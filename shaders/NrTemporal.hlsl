@@ -209,7 +209,12 @@ groupshared float TileError[100];
             if(Route==4)historyValid=GatherHistory(previous,Guide(base.rgb),old);
             else old=Bilinear(History,previous);
             if(historyValid&&all(isfinite(old))&&old.a>=.999){
-                float3 margin=.02+q*abs(old.rgb);
+                // the fixed 0.02 linear floor is about sRGB code 38 at
+                // black, larger than the whole residual on dark clothing, so a stale
+                // history passed the clamp there and trailed. Scale the floor with
+                // the local brightness (unchanged from linear 0.08 up, about code 80).
+                const float floorMargin=clamp(.25*dot(base.rgb,float3(.2126,.7152,.0722)),.002,.02);
+                float3 margin=floorMargin+q*abs(old.rgb);
                 float3 safe=clamp(old.rgb,lo-margin,hi+margin);
                 if(Route==3){
                     // 60 ms attack / 180 ms release, derived from the same

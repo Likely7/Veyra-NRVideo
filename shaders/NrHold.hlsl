@@ -28,9 +28,8 @@ cbuffer Settings : register(b0) {
     float Tolerance;      // relative box-luma delta that still counts as unchanged
     uint UseHistory;      // 0 on reset: publish current, seed history, hold nothing
 };
-// Perceptual luminance, matching the guide distance in NrTemporal.hlsl, so a
-// given tolerance means the same thing in shadows as in highlights. The stored
-// value is always linear, never mapped.
+// Linear luminance (the relative test with DarkFloor below makes the tolerance
+// comparable across brightness). The stored value is always linear, never mapped.
 float Luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 int2 ClampBase(int2 p) { return clamp(p, int2(0, 0), int2(BaseSize) - int2(1, 1)); }
 // Mean luminance of the 3x3 neighbourhood, clamped at the frame edge. A mean
@@ -71,13 +70,23 @@ void main(uint3 id : SV_DispatchThreadID) {
     if (!all(isfinite(previous)) || previous.a < .999) { Output[p] = current; return; }
     const float currentLuma = BoxLumaBase(p, scale);
     const float previousLuma = BoxLumaPreviousBase(p, scale);
-    // Relative difference, so one tolerance holds in both shadows and
-    // highlights. The epsilon keeps a near-black anchor from turning the
-    // smallest representable change into a large relative one.
-    const float delta = abs(currentLuma - previousLuma) / max(max(currentLuma, previousLuma), 1e-4);
+    // Relative difference above a dark floor, absolute below it. The luma is
+    // linear, so near black one or two 8-bit code values of capture-card noise
+    // are a 5-10% relative change; with a bare epsilon the hold never engaged
+    // in exactly the shadows where NR flickers. Below DarkFloor (linear 0.05,
+    // about sRGB code 63) the tolerance is an absolute 0.05 * Tolerance
+    // (0.001 at the 0.02 default: about 1-2 codes in deep shadow), while a dark
+    // object that really moves still changes by several codes and is not held.
+    static const float DarkFloor = 0.05;
+    const float delta = abs(currentLuma - previousLuma) / max(max(currentLuma, previousLuma), DarkFloor);
     // Moved (or visibly changed) beyond tolerance: publish the new value and
     // hold nothing. This is what keeps motion from smearing.
     if (delta > Tolerance) { Output[p] = current; return; }
-    // Unchanged: blend toward the previous output.
-    Output[p] = float4(lerp(current.rgb, previous.rgb, HoldStrength), current.a);
+    // Unchanged: blend toward the previous output, fading the hold out over
+    // the upper half of the tolerance instead of switching at it. Capture noise that
+    // sits near the tolerance toggled pixels between "held" and "current" each frame,
+    // which mottled exactly the shadows the stabiliser is meant to calm. Above the
+    // tolerance nothing is held, as before, so motion still cannot smear.
+    const float hold = HoldStrength * (1.0 - smoothstep(0.5 * Tolerance, Tolerance, delta));
+    Output[p] = float4(lerp(current.rgb, previous.rgb, hold), current.a);
 }
