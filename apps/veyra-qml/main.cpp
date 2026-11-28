@@ -683,20 +683,11 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     // Module presence does not prove an active OSD server. A user-accepted
     // compatibility restart carries its intent for this launch only, so timing
     // changes in server detection cannot turn that restart into another prompt.
-    const bool rivaTuner = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_RTSS", nullptr, 0)
-                           && veyra::gfx::rivaTunerRunning();
-    // NVIDIA's in-game overlay and GamePP (游戏加加) hook every swapchain too; with the
-    // interface on D3D12 next to the video, the two presenting threads deadlocked in the
-    // field (logs(15)) and GamePP broke every resize (see gfx/PresentationHooks.h).
-    // VEYRA_TEST_IGNORE_NVIDIA_OVERLAY / VEYRA_TEST_IGNORE_GAMEPP start as if they were off.
-    const bool nvidiaOverlay = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_NVIDIA_OVERLAY", nullptr, 0)
-                               && veyra::gfx::nvidiaOverlayRunning();
-    const bool gamePP = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_GAMEPP", nullptr, 0) && veyra::gfx::gamePPRunning();
-    // 抖音直播伴侣 captures the screen or this window while Veyra runs; with it the GPU
-    // hung in the field (gfx/PresentationHooks.h). The interface leaves the GPU like for
-    // the other capture and overlay tools; the bridge also lowers the GPU priority while
-    // it runs. VEYRA_TEST_IGNORE_DOUYIN=1 starts as if it were not running.
-    const bool douyin = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_DOUYIN", nullptr, 0) && veyra::gfx::douyinLiveCompanionRunning();
+    const auto overlays = veyra::gfx::scanPresentationOverlays();
+    const bool rivaTuner = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_RTSS", nullptr, 0) && overlays.rivaTuner;
+    const bool nvidiaOverlay = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_NVIDIA_OVERLAY", nullptr, 0) && overlays.nvidiaOverlay;
+    const bool gamePP = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_GAMEPP", nullptr, 0) && overlays.gamePP;
+    const bool douyin = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_DOUYIN", nullptr, 0) && overlays.douyin;
     // 设置 → 界面绘制 (software unless GPU is chosen) together with the compatibility
     // rules above, which are unchanged: veyra/ui/InterfaceRenderer.h.
     const auto renderer = veyra::ui::decideInterfaceRenderer({gpuUiChosen, obsGameCapture, overlayCompatAuto,
@@ -885,14 +876,48 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
             qgetenv("QML_DISK_CACHE_PATH"), qgetenv("QML_DISABLE_DISK_CACHE"));
         QString outcome = cache.note;
         if (!cache.directory.isEmpty()) {
-            const QString folder = QDir::toNativeSeparators(cache.directory);
-            const QByteArray local = folder.toLocal8Bit();
-            if (QString::fromLocal8Bit(local) == folder) {
+            const auto tryAnsiPath = [](const QString& target) -> QByteArray {
+                QDir().mkpath(target);
+                const QString native = QDir::toNativeSeparators(target);
+                QByteArray local = native.toLocal8Bit();
+                if (QString::fromLocal8Bit(local) == native) return local;
+                wchar_t shortBuf[32768]{};
+                const DWORD n = GetShortPathNameW(reinterpret_cast<LPCWSTR>(native.utf16()), shortBuf, 32768);
+                if (n > 0 && n < 32768) {
+                    const QString shortStr = QString::fromWCharArray(shortBuf, int(n));
+                    local = shortStr.toLocal8Bit();
+                    if (QString::fromLocal8Bit(local) == shortStr) return local;
+                }
+                return {};
+            };
+            QByteArray local = tryAnsiPath(cache.directory);
+            QString activeRoot = QFileInfo(cache.directory).absolutePath();
+            if (local.isEmpty() && testRoot.isEmpty()) {
+                // Non-ASCII user profile with 8.3 short names disabled: fall back to
+                // ASCII-safe %ProgramData%\Veyra\qmlcache so Chinese usernames keep disk cache!
+                wchar_t progData[32768]{};
+                const DWORD n = GetEnvironmentVariableW(L"ProgramData", progData, 32768);
+                if (n > 0 && n < 32768) {
+                    const QString fallbackRoot = QString::fromWCharArray(progData, int(n)) + QStringLiteral("\\Veyra\\qmlcache");
+                    const QString fallbackDir = QDir(fallbackRoot).filePath(QStringLiteral("qmlcache-") + cache.digest);
+                    local = tryAnsiPath(fallbackDir);
+                    if (!local.isEmpty()) activeRoot = fallbackRoot;
+                }
+            }
+            if (!local.isEmpty()) {
                 qputenv("QML_DISK_CACHE_PATH", local);
-                outcome = QStringLiteral("folder=") + folder;
+                outcome = QStringLiteral("folder=") + QString::fromLocal8Bit(local);
+                // Prune older qmlcache-* folders asynchronously after startup.
+                const QString keepName = QStringLiteral("qmlcache-") + cache.digest;
+                std::thread([activeRoot, keepName] {
+                    QDir dir(activeRoot);
+                    for (const auto& entry : dir.entryList({QStringLiteral("qmlcache-*")}, QDir::Dirs | QDir::NoDotAndDotDot)) {
+                        if (entry != keepName) QDir(dir.filePath(entry)).removeRecursively();
+                    }
+                }).detach();
             } else {
                 qputenv("QML_DISABLE_DISK_CACHE", "1");
-                outcome = QStringLiteral("disk cache off: the code page cannot spell ") + folder;
+                outcome = QStringLiteral("disk cache off: the code page cannot spell ") + QDir::toNativeSeparators(cache.directory);
             }
         }
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
@@ -1250,7 +1275,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     // the key is rebindable (设置 → 快捷键) and can be switched off (显示 →
     // 按住 V 查看原画). A second hard-wired V filter here used to override both.
     QObject::connect(window, &QQuickWindow::afterAnimating, &app, follow);
-    QObject::connect(&bridge, &ui::QmlPlayerBridge::snapshotChanged, &app, follow);
+    QObject::connect(&bridge, &ui::QmlPlayerBridge::mediaStateChanged, &app, follow);
     // The first frame may come before the page layout settles; one pass after the
     // event loop starts covers a scene that then never animates.
     QTimer::singleShot(0, &app, follow);
@@ -1368,7 +1393,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
             else if (!openPath.isEmpty()) bridge.openPath(openPath);
             else bridge.autoResumeLastSource(!anotherVeyraLogHolder || explicitDataDirectory);
         });
-        startupOpen.start(protocolUrl.isEmpty() ? 600 : 1500);
+        startupOpen.start(protocolUrl.isEmpty() ? 80 : 300);
     }
     profileInstance.listen(reinterpret_cast<HWND>(window->winId()), [&](const QString& target) {
         // Acknowledge the handoff before running callbacks that may open media.

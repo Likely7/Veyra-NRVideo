@@ -45,9 +45,13 @@ Window {
     // node configuration is active, so the dock never drops into the list UI.
     function goPageTarget(p) { return p === "pro" && veyra.nodeMode === 1 ? "node" : p }
     function goPage(p) { page = goPageTarget(p) }
+    property string settingsSection: "general"
+    property string pendingProTab: ""
+    property int pendingProEffect: -1
     // 设置 → 赞助作者, from the home page's coffee line.
     function showSponsor() {
-        settingsPage.section = "sponsor"
+        root.settingsSection = "sponsor"
+        if (settingsPage) settingsPage.section = "sponsor"
         goPage("set")
     }
     // Test switches from the command line (main.cpp, G0.3); empty in normal use.
@@ -178,13 +182,17 @@ Window {
     }
     // The page on screen (entering or settled) and the one sinking out.
     property string shownPage: "home"
+    readonly property var proPage: proLoader.item
+    readonly property var nodePage: nodeLoader.item
+    readonly property var exportPage: exportLoader.item
+    readonly property var settingsPage: settingsLoader.item
     readonly property var pageItems: [homePage, minPage, proPage, nodePage, exportPage, settingsPage]
     property string leavingPage: ""
     function showPage(animated) {
         shownPage = page
         if (animated)
             // By list, not pages.children: hidden pages are out of the scene (VPage.home).
-            for (const p of root.pageItems) if (p.pageId === page) p.enter()
+            for (const p of root.pageItems) if (p && p.pageId === page) p.enter()
         // The video rect follows the page, and it must be settled before the
         // engine opens anything: it samples the window's client size once. It moves
         // here, once, not at the click: the native window cannot fade with the pages.
@@ -218,8 +226,8 @@ Window {
     FullscreenBackground {
         id: ultrawideBackground
         readonly property Item previewHost: root.fullscreen ? null
-            : root.shownPage === "pro" ? proPage.videoBackgroundHost
-            : root.shownPage === "node" ? nodePage.videoBackgroundHost
+            : root.shownPage === "pro" ? (root.proPage ? root.proPage.videoBackgroundHost : null)
+            : root.shownPage === "node" ? (root.nodePage ? root.nodePage.videoBackgroundHost : null)
             : root.shownPage === "min" ? minPage.videoBackgroundHost : null
         parent: previewHost || fullscreenBackgroundHost
         width: videoHost.width
@@ -229,7 +237,7 @@ Window {
             && (veyra.aspectMode === 0 || veyra.aspectMode >= 4)
         pictureAspect: root.reportedAspect
         pixelRatio: root.Screen.devicePixelRatio
-        settingsOpen: root.page === "set" && settingsPage.section === "look"
+        settingsOpen: root.page === "set" && root.settingsSection === "look"
     }
 
     // The one host item for the native video window; main.cpp finds it by name.
@@ -260,11 +268,11 @@ Window {
         case "pro":
             // Share the page's responsive header, transport and status dimensions.
             // A second fixed-height formula let the HWND cover the playback bar.
-            return proPage.videoViewport
+            return root.proPage ? root.proPage.videoViewport : { x: 0, y: 0, width: 0, height: 0 }
         case "node":
-            return nodePage.videoViewport
+            return root.nodePage ? root.nodePage.videoViewport : { x: 0, y: 0, width: 0, height: 0 }
         case "exp":
-            return ExportLayout.calculate(videoAreaWidth, height, exportPage.compactTab).video
+            return ExportLayout.calculate(videoAreaWidth, height, root.exportPage ? root.exportPage.compactTab : false).video
         default:
             return { x: 0, y: 0, width: 0, height: 0 }
         }
@@ -299,50 +307,89 @@ Window {
             onRequestAspect: aspect => { if (root.testAspect <= 0) root.fitToFilm(aspect) }
             onRequestFullscreen: root.toggleFullscreen()
         }
-        ProPage {
-            id: proPage
-            pageId: "pro"
-            // Also follows wrapping status text and the compact header/transport.
-            onVideoViewportChanged: if (root.page === "pro" && !root.fullscreen) videoHost.syncRect()
-            home: pages
-            onboardingActive: root.onboardingActive
-            playlistActionEnabled: root.playlistActionEnabled
-            overlay: root.quickPanelShown && root.page === "pro"
-            onRequestFullscreen: root.toggleFullscreen()
-            onRequestPage: p => root.goPage(p)
-            onRequestDialog: key => dialogs.open(key)
-        }
-        NodePage {
-            id: nodePage
-            pageId: "node"
-            dragStripHeight: 14
-            onVideoViewportChanged: if (root.page === "node" && !root.fullscreen) videoHost.syncRect()
-            home: pages
-            videoHeight: root.nodeVideoHeight
-            overlay: root.quickPanelShown && root.page === "node"
-            onVideoHeightEdited: h => { root.nodeVideoHeight = h; videoHost.syncRect() }
-            onRequestFullscreen: root.toggleFullscreen()
-            onRequestPage: p => root.goPage(p)
-            onRequestDialog: key => dialogs.open(key)
-            onRequestInspector: (index, type) => {
-                proPage.selectedEffect = index
-                veyra.selectedNrLayer = index
-                veyra.selectedColourLayer = index
-                proPage.tab = type === "color" ? "color" : "quality"
-                root.page = "pro"
+        // Heavy pages (Pro/Node/Export/Settings) are lazy-loaded on demand so startup
+        // to Home or Minimal does not instantiate ~6,600 lines of hidden QML.
+        Loader {
+            id: proLoader
+            property bool keepLoaded: false
+            active: keepLoaded || root.page === "pro" || root.shownPage === "pro" || root.leavingPage === "pro"
+                    || root.onboardingActive || root.test.tab !== undefined || root.test.menu !== undefined
+                    || root.test.motionProbe === "page" || root.test.motionProbe === "menu"
+            onLoaded: {
+                keepLoaded = true
+                if (root.pendingProEffect >= 0) { item.selectedEffect = root.pendingProEffect; root.pendingProEffect = -1 }
+                if (root.pendingProTab.length > 0) { item.tab = root.pendingProTab; root.pendingProTab = "" }
+                if (root.page === "pro" && !root.fullscreen) Qt.callLater(videoHost.syncRect)
+            }
+            sourceComponent: ProPage {
+                pageId: "pro"
+                onVideoViewportChanged: if (root.page === "pro" && !root.fullscreen) videoHost.syncRect()
+                home: pages
+                onboardingActive: root.onboardingActive
+                playlistActionEnabled: root.playlistActionEnabled
+                overlay: root.quickPanelShown && root.page === "pro"
+                onRequestFullscreen: root.toggleFullscreen()
+                onRequestPage: p => root.goPage(p)
+                onRequestDialog: key => dialogs.open(key)
             }
         }
-        ExportPage { id: exportPage; pageId: "exp"; home: pages; onRequestPage: p => root.goPage(p) }
-        SettingsPage {
-            id: settingsPage
-            pageId: "set"
-            home: pages
-            fullscreenBackground: ultrawideBackground
-            fullscreenDisplays: root.fullscreenDisplays
-            onRequestPage: p => {
-                if (p === "perf-diagnostics") perfDialog.open()
-                else if (p === "translation" || p === "update" || p === "xbox") dialogs.open(p)
-                else root.goPage(p)
+        Loader {
+            id: nodeLoader
+            property bool keepLoaded: false
+            active: keepLoaded || root.page === "node" || root.shownPage === "node" || root.leavingPage === "node"
+            onLoaded: {
+                keepLoaded = true
+                if (root.page === "node" && !root.fullscreen) Qt.callLater(videoHost.syncRect)
+            }
+            sourceComponent: NodePage {
+                pageId: "node"
+                dragStripHeight: 14
+                onVideoViewportChanged: if (root.page === "node" && !root.fullscreen) videoHost.syncRect()
+                home: pages
+                videoHeight: root.nodeVideoHeight
+                overlay: root.quickPanelShown && root.page === "node"
+                onVideoHeightEdited: h => { root.nodeVideoHeight = h; videoHost.syncRect() }
+                onRequestFullscreen: root.toggleFullscreen()
+                onRequestPage: p => root.goPage(p)
+                onRequestDialog: key => dialogs.open(key)
+                onRequestInspector: (index, type) => {
+                    root.pendingProEffect = index
+                    root.pendingProTab = type === "color" ? "color" : "quality"
+                    if (root.proPage) {
+                        root.proPage.selectedEffect = index
+                        root.proPage.tab = root.pendingProTab
+                        root.pendingProEffect = -1
+                        root.pendingProTab = ""
+                    }
+                    veyra.selectedNrLayer = index
+                    veyra.selectedColourLayer = index
+                    root.page = "pro"
+                }
+            }
+        }
+        Loader {
+            id: exportLoader
+            active: root.page === "exp" || root.shownPage === "exp" || root.leavingPage === "exp"
+            onLoaded: if (root.page === "exp" && !root.fullscreen) Qt.callLater(videoHost.syncRect)
+            sourceComponent: ExportPage { pageId: "exp"; home: pages; onRequestPage: p => root.goPage(p) }
+        }
+        Loader {
+            id: settingsLoader
+            active: root.page === "set" || root.shownPage === "set" || root.leavingPage === "set"
+            onLoaded: {
+                if (root.settingsSection.length > 0) item.section = root.settingsSection
+            }
+            sourceComponent: SettingsPage {
+                pageId: "set"
+                home: pages
+                fullscreenBackground: ultrawideBackground
+                fullscreenDisplays: root.fullscreenDisplays
+                onSectionChanged: root.settingsSection = section
+                onRequestPage: p => {
+                    if (p === "perf-diagnostics") perfDialog.open()
+                    else if (p === "translation" || p === "update" || p === "xbox") dialogs.open(p)
+                    else root.goPage(p)
+                }
             }
         }
     }
@@ -377,20 +424,23 @@ Window {
         property real savedHomeScroll
         targetFor: key => {
             if (key === "capture") return { item: homePage.captureCard(), viewport: homePage.sourceViewport }
-            if (dialogs.dialog === "capture") return dialogs.captureSettings.onboardingTarget(key)
-            return proPage.onboardingTarget(key)
+            if (dialogs.dialog === "capture") return dialogs.captureSettings ? dialogs.captureSettings.onboardingTarget(key) : null
+            return root.proPage ? root.proPage.onboardingTarget(key) : null
         }
         onAboutToShow: {
-            savedProView = proPage.saveOnboardingView()
-            savedCaptureScroll = dialogs.captureSettings.bodyViewport.contentY
+            proLoader.keepLoaded = true
+            dialogs.ensureCaptureLoaded()
+            savedProView = root.proPage ? root.proPage.saveOnboardingView() : null
+            savedCaptureScroll = dialogs.captureSettings ? dialogs.captureSettings.bodyViewport.contentY : 0
             savedHomeScroll = homePage.sourceViewport.contentY
         }
         onStepRequested: step => {
             // Only the displayed page changes. The player, remembered page and
             // native video window stay in the same state as on the home page.
             if (step.tab) {
+                proLoader.keepLoaded = true
                 dialogs.close()
-                proPage.showOnboardingStep(step)
+                if (root.proPage) root.proPage.showOnboardingStep(step)
                 root.shownPage = "pro"
             } else {
                 root.shownPage = "home"
@@ -399,10 +449,10 @@ Window {
         }
         onAboutToHide: {
             dialogs.close()
-            dialogs.captureSettings.bodyViewport.contentY = savedCaptureScroll
+            if (dialogs.captureSettings) dialogs.captureSettings.bodyViewport.contentY = savedCaptureScroll
             homePage.sourceViewport.contentY = savedHomeScroll
             root.shownPage = "home"
-            proPage.restoreOnboardingView(savedProView)
+            if (root.proPage && savedProView) root.proPage.restoreOnboardingView(savedProView)
         }
         onClosed: if (root.page === "home" && dialogs.dialog === "") homePage.onboardingEntry.forceActiveFocus()
     }
@@ -683,7 +733,7 @@ Window {
         property bool moving: false
         onPressed: mouse => {
             const p = mapToItem(null, mouse.x, mouse.y)
-            if (root.overVideoCover(p) || (root.quickPanelShown && (proPage.overlayContains(p.x,p.y) || nodePage.overlayContains(p.x,p.y)))) { mouse.accepted = false; return }
+            if (root.overVideoCover(p) || (root.quickPanelShown && ((root.proPage && root.proPage.overlayContains(p.x,p.y)) || (root.nodePage && root.nodePage.overlayContains(p.x,p.y))))) { mouse.accepted = false; return }
             start = Qt.point(mouse.x / width, mouse.y / height)
             drawing = veyra.protectionDrawShape.length > 0
             moving = !drawing && veyra.beginExclusionMove(start.x,start.y)
@@ -754,7 +804,7 @@ Window {
             if (pressOnCover || !pressOnPicture) return
             if (root.page !== "min" && root.page !== "pro" && root.page !== "node" && !root.fullscreen) return
             if (dialogs.dialog !== "" || !veyra.hasSource) return
-            if (root.fullscreen && root.quickPanelShown && (proPage.overlayContains(p.x, p.y) || nodePage.overlayContains(p.x, p.y))) return
+            if (root.fullscreen && root.quickPanelShown && ((root.proPage && root.proPage.overlayContains(p.x, p.y)) || (root.nodePage && root.nodePage.overlayContains(p.x, p.y)))) return
             // Do not re-test geometry on release: a picture double click may
             // already have left fullscreen before this second tap restores play.
             root.contentItem.forceActiveFocus()
@@ -775,7 +825,7 @@ Window {
             const p = eventPoint.position
             if (pressOnCover || !pressOnPicture) return
             if (root.fullscreen) {
-                if (root.quickPanelShown && (proPage.overlayContains(p.x, p.y) || nodePage.overlayContains(p.x, p.y))) return
+                if (root.quickPanelShown && ((root.proPage && root.proPage.overlayContains(p.x, p.y)) || (root.nodePage && root.nodePage.overlayContains(p.x, p.y)))) return
                 root.toggleFullscreen()
                 return
             }
@@ -997,7 +1047,7 @@ Window {
     Binding { target: veyra; property: "subtitleBottomInset"; value: fullBar.shown ? (root.fullscreen ? 84 : 56) : 0 }
     readonly property bool playlistActionEnabled: !root.fullLocked && !root.onboardingActive
         && !root.ps5InputLocked && !veyra.moonlightCaptured && !screenCrop.editing && dialogs.dialog === ""
-        && (!settingsPage.visible || settingsPage.capturingKey === "")
+        && (!root.settingsPage || !root.settingsPage.visible || root.settingsPage.capturingKey === "")
     // Rebindable (设置 → 快捷键); the hold-to-compare key is handled by the bridge's
     // application event filter because it needs the key release too.
     Shortcut { sequence: veyra.shortcuts.playPause; enabled: !screenCrop.editing; onActivated: veyra.togglePlayPause() }
@@ -1024,9 +1074,9 @@ Window {
             // the hidden playlist must never compete with fullscreen's shortcut.
             if (root.quickPanelShown && veyra.protectionDrawShape.length > 0)
                 veyra.beginProtectionDraw("")
-            else if (root.quickPanelShown && root.page === "node" &&
-                     (nodePage.wireFrom >= 0 || nodePage.marked.length > 0))
-                nodePage.clearSelection()
+            else if (root.quickPanelShown && root.page === "node" && root.nodePage &&
+                     (root.nodePage.wireFrom >= 0 || root.nodePage.marked.length > 0))
+                root.nodePage.clearSelection()
             else root.toggleFullscreen()
         }
     }
@@ -1076,7 +1126,8 @@ Window {
         anchors.horizontalCenter: parent.horizontalCenter
         width: Math.min(500, root.width - 32)
         onOpenRequested: {
-            settingsPage.section = "about"
+            root.settingsSection = "about"
+            if (root.settingsPage) root.settingsPage.section = "about"
             root.goPage("set")
         }
     }
@@ -1377,7 +1428,10 @@ Window {
         // override a test passes on the command line.
         if (veyra.initialPage.length > 0)
             root.page = veyra.initialPage === "pro" && veyra.nodeMode === 1 ? "node" : veyra.initialPage
-        if (root.test.tab !== undefined) proPage.tab = root.test.tab
+        if (root.test.tab !== undefined) {
+            root.pendingProTab = root.test.tab
+            if (root.proPage) { root.proPage.tab = root.test.tab; root.pendingProTab = "" }
+        }
         if (root.testAspect > 0) root.fitToFilm(root.testAspect)
         if (root.test.dialog !== undefined) dialogs.open(root.test.dialog)
         videoHost.syncRect()

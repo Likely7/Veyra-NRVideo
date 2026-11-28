@@ -68,11 +68,10 @@ VPage {
             implicitHeight: logoImg.implicitHeight + 80
             property real breath: 0
             scale: 1 + 0.02 * breath
-            // Only while the home page shows: running behind other pages it redrew the whole
-            // window every vsync during playback (~300 presents/s on a 320 Hz screen), which
-            // cost GPU time and kept OBS game capture on the UI instead of the video.
+            // Only while the home page shows on GPU UI; in software UI mode keep the
+            // idle home page completely static (0 presents/s) so CPU stays at 0%.
             SequentialAnimation on breath {
-                running: !Theme.reduced && mark.visible
+                running: !Theme.reduced && mark.visible && !(typeof vySoftwareUi !== "undefined" && vySoftwareUi)
                 loops: Animation.Infinite
                 NumberAnimation { to: 1; duration: Theme.d(2250); easing.type: Easing.InOutSine }
                 NumberAnimation { to: 0; duration: Theme.d(2250); easing.type: Easing.InOutSine }
@@ -111,9 +110,9 @@ VPage {
             implicitWidth: wordmark.width
             implicitHeight: wordmark.height
             property real breath: 0
-            // Only while it shows, as the gamepad's breath (see above).
+            // Only while it shows on GPU UI; keep software UI idle at 0 presents/s.
             SequentialAnimation on breath {
-                running: !Theme.reduced && duskMark.visible && !root.introHold
+                running: !Theme.reduced && duskMark.visible && !root.introHold && !(typeof vySoftwareUi !== "undefined" && vySoftwareUi)
                 loops: Animation.Infinite
                 NumberAnimation { to: 1; duration: Theme.d(2250); easing.type: Easing.InOutSine }
                 NumberAnimation { to: 0; duration: Theme.d(2250); easing.type: Easing.InOutSine }

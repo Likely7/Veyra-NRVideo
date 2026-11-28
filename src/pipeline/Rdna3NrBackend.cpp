@@ -181,7 +181,31 @@ bool Rdna3NrBackend::start(const std::filesystem::path& directory,ID3D12Device* 
     }
     Init init;const auto luid=device->GetAdapterLuid();init.adapterLuid=uint64_t(uint32_t(luid.HighPart))<<32|luid.LowPart;
     init.width=w;init.height=h;init.preset=smallModel?2:1;
-    std::error_code ec;const auto data=directory/L"cache";std::filesystem::create_directories(data/L"tmp",ec);
+    std::error_code ec;
+    // Keep ZLUDA/HIP compiled kernel caches in persistent userDataDirectory()/cache/rdna3
+    // so portable updates do not force minutes-long shader recompilation.
+    auto data = runtime::userDataDirectory() / L"cache" / L"rdna3";
+    std::filesystem::create_directories(data / L"tmp", ec);
+    if (ec || !pathTo(init.data, data)) {
+        ec.clear();
+        data = directory / L"cache";
+        std::filesystem::create_directories(data / L"tmp", ec);
+    }
+    // Cap stale RDNA3 worker logs in cache folder to avoid unbounded growth.
+    {
+        std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> oldLogs;
+        std::error_code lec;
+        for (const auto& entry : std::filesystem::directory_iterator(data, lec)) {
+            if (!entry.is_regular_file(lec)) continue;
+            const auto name = entry.path().filename().wstring();
+            if (name.starts_with(L"worker-") && name.ends_with(L".log"))
+                oldLogs.emplace_back(entry.last_write_time(lec), entry.path());
+        }
+        if (oldLogs.size() > 8) {
+            std::sort(oldLogs.begin(), oldLogs.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+            for (size_t idx = 8; idx < oldLogs.size(); ++idx) std::filesystem::remove(oldLogs[idx].second, lec);
+        }
+    }
     if(!pathTo(init.runtime,directory)||!pathTo(init.data,data)||!pathTo(init.log,data/std::format(L"worker-{}.log",process.dwProcessId))){TerminateProcess(s.process,126);drop(process.hThread);return s.fail("RDNA3 runtime path exceeds protocol limit");}
     ID3D12DeviceChild* shared[]={s.image[0].Get(),s.image[1].Get(),s.image[2].Get(),s.image[3].Get(),s.producer.Get(),s.done.Get(),s.valid.Get()};
     for(unsigned i=0;i<7;++i){

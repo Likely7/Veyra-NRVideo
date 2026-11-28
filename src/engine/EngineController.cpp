@@ -1014,8 +1014,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                  std::vector<uint8_t> poster;uint32_t pw=0,ph=0;
                  const AVFrame* posterSource=cachedFrame?cachedFrame:imageFrame;
                  if(posterSource&&makePosterFrame(posterSource,320,180,poster,pw,ph)){
-                     snapshot_.posterRgba=std::move(poster);snapshot_.posterWidth=pw;snapshot_.posterHeight=ph;
-                 }else{snapshot_.posterRgba.clear();snapshot_.posterWidth=snapshot_.posterHeight=0;}}
+                     snapshot_.posterRgba=std::make_shared<const std::vector<uint8_t>>(std::move(poster));snapshot_.posterWidth=pw;snapshot_.posterHeight=ph;
+                 }else{snapshot_.posterRgba.reset();snapshot_.posterWidth=snapshot_.posterHeight=0;}}
                 {std::lock_guard lock(mutex_);snapshot_.sourceNotice=activeSource->info().dolbyVision.description();
                  const auto& si=activeSource->info();if(si.deinterlaced)snapshot_.sourceNotice+=std::format(L"{}去隔行：{} · {:.3f}i → {:.3f}p",snapshot_.sourceNotice.empty()?L"":L" · ",si.deinterlacePath=="d3d12-video-processor"?L"GPU":L"兼容软解",si.averageFps*0.5,si.averageFps);}
             }

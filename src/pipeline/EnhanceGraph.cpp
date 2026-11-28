@@ -5338,7 +5338,22 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
         for(unsigned i=0;i<engine::kMaxNrInstances;++i)residualEdit.nrLayers[i].residual=s.nrLayers[i].residual;
         pausedNrResidualOnly_=residualEdit==s;
     }
-    if(!pausedNrResidualOnly_)pausedNrCacheValid_=false;
+    // Pure presentation/output-only uniform updates (HDR curve, Dolby Vision L1 follow,
+    // FSR RCAS sharpness, NR hold strength/tolerance) do not alter NR inference outputs;
+    // keep NR reuse and temporal history intact so dragging those sliders never hitches.
+    const bool nrInputsChanged =
+        !(s.color == desc_.color) ||
+        s.videoDenoise != desc_.videoDenoise ||
+        s.model != desc_.model ||
+        s.residual != desc_.residual ||
+        s.protection != desc_.protection ||
+        nextNr.nrLayersModel != desc_.nrLayersModel ||
+        nextNr.nrLayersResidual != desc_.nrLayersResidual ||
+        nextNr.nrLayersProtection != desc_.nrLayersProtection ||
+        nextNr.antiAlias != desc_.antiAlias ||
+        nextNr.beauty != desc_.beauty ||
+        nextNr.beautyDetection != desc_.beautyDetection;
+    if(!pausedNrResidualOnly_&&nrInputsChanged)pausedNrCacheValid_=false;
     lastAppliedSettings_=s;
     desc_.videoHdr=s.videoHdr;
     // The static HDR output tuning is live - the present blit reads the curve and
@@ -5386,9 +5401,9 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
             veyra::log::info("nr-reuse",std::format("live mode={} level={}",int(desc_.nrReuse),nrReuseScheduler_.level()));
         }
     }
-    // Every live change resets NR's own history below, so the next frame
-    // infers instead of carrying a change made with the old parameters.
-    nrReuseScheduler_.reset();nrReuseKeyValid_=false;
+    // Reset NR reuse and per-layer temporal history only when NR inputs or NR
+    // parameters actually changed (not on pure HDR curve / sharpness / hold edits).
+    if(nrInputsChanged){nrReuseScheduler_.reset();nrReuseKeyValid_=false;}
     desc_.nrLayersModel=std::move(nextNr.nrLayersModel);
     desc_.nrLayersResidual=std::move(nextNr.nrLayersResidual);
     desc_.nrLayersTemporal=std::move(nextNr.nrLayersTemporal);
@@ -5399,19 +5414,23 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
         if(s.nr){
             layer.model=i<desc_.nrLayersModel.size()?desc_.nrLayersModel[i]:s.model;
             layer.residualSettings=i<desc_.nrLayersResidual.size()?desc_.nrLayersResidual[i]:s.residual;
-            const auto& correction=layer.residualSettings.correction;
-            veyra::log::info("nr-correction",std::format("live revision={} layer={} gain={} mode={} temporal={} style={} amount={} manual={}/{}/{}/{}/{}/{}/{}/{}/{}",
-                s.revision,i+1,layer.residualSettings.total,correction.enabled?(correction.automatic?"auto":"manual"):"off",
-                layer.temporalEnabled,layer.model.style,correction.autoAmount,
-                correction.hue,correction.chroma,correction.highlight,correction.compression,correction.stability,
-                correction.neutral,correction.colorKeep,correction.lumaKeep,correction.shadow));
+            if(nrInputsChanged){
+                const auto& correction=layer.residualSettings.correction;
+                veyra::log::info("nr-correction",std::format("live revision={} layer={} gain={} mode={} temporal={} style={} amount={} manual={}/{}/{}/{}/{}/{}/{}/{}/{}",
+                    s.revision,i+1,layer.residualSettings.total,correction.enabled?(correction.automatic?"auto":"manual"):"off",
+                    layer.temporalEnabled,layer.model.style,correction.autoAmount,
+                    correction.hue,correction.chroma,correction.highlight,correction.compression,correction.stability,
+                    correction.neutral,correction.colorKeep,correction.lumaKeep,correction.shadow));
+            }
             layer.protection=i<desc_.nrLayersProtection.size()?desc_.nrLayersProtection[i]:s.protection;
         }
-        layer.temporal().reset();
-        // Reset this feature and its downstream consumers after input/parameter
-        // changes, not just the final temporal filter. Rejected settings above
-        // leave both the parameters and the history untouched.
-        ++layer.inputRevision;
+        if(nrInputsChanged){
+            layer.temporal().reset();
+            // Reset this feature and its downstream consumers after input/parameter
+            // changes, not just the final temporal filter. Rejected settings above
+            // leave both the parameters and the history untouched.
+            ++layer.inputRevision;
+        }
     }
     desc_.fgMultiplier=std::max(2u,s.multiplier);
     const bool temporalMotion=s.usesNrTemporal();

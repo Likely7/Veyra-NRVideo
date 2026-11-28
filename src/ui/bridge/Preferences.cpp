@@ -174,11 +174,17 @@ void QmlPlayerBridge::setLaunchAtLogin(bool enabled) {
 }
 QString QmlPlayerBridge::gpuPriorityStatus() const {
     const auto status=gfx::gpuPriorityStatus();
+    const auto mode=impl_->prefString("gpuPriority");
+    const bool adaptive=mode.isEmpty()||mode==QLatin1String("auto");
     const auto name=[](int priority){return priority==5?tr("实时"):priority==4?tr("高"):tr("普通");};
-    if(status.state==gfx::GpuPriorityState::Pending)return tr("创建显卡会话后生效");
+    if(status.state==gfx::GpuPriorityState::Pending)
+        return adaptive?tr("自动（全屏实时 · 窗口高），创建显卡会话后生效"):tr("创建显卡会话后生效");
     if(status.state==gfx::GpuPriorityState::Unavailable)return tr("系统不支持调整 GPU 优先级");
     if(status.state==gfx::GpuPriorityState::Rejected)return tr("系统未接受设置，当前：%1").arg(status.actual<0?tr("未知"):name(status.actual));
     if(status.capped)return tr("已生效：%1（抖音直播伴侣运行中，暂不使用实时）").arg(name(status.actual));
+    if(adaptive)return impl_->presentation.fullscreen
+        ?tr("自动 · 当前全屏（%1）").arg(name(status.actual))
+        :tr("自动 · 当前窗口（%1）").arg(name(status.actual));
     return tr("已生效：%1").arg(name(status.actual));
 }
 bool QmlPlayerBridge::enhancementPrewarmAvailable() const {
@@ -406,7 +412,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         stored = v;
     } else if (key == QLatin1String("gpuPriority")) {
         const QString v=value.toString();
-        if(v!=QLatin1String("normal")&&v!=QLatin1String("high")&&v!=QLatin1String("realtime"))return false;
+        if(v!=QLatin1String("auto")&&v!=QLatin1String("normal")&&v!=QLatin1String("high")&&v!=QLatin1String("realtime"))return false;
         stored=v;
     } else if (key == QLatin1String("decode")) {
         const QString v = value.toString();
@@ -496,12 +502,17 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     }
     if(key==QLatin1String("gpuPriority")){
         const auto value=impl_->prefString("gpuPriority");
-        // Fresh profiles request the Realtime scheduling class.
-        gfx::requestGpuPriority(value==QLatin1String("normal")?gfx::GpuPriority::Normal:
-                                value==QLatin1String("high")?gfx::GpuPriority::High:gfx::GpuPriority::Realtime);
+        // Default ("auto" or unset): Fullscreen uses Realtime (5), Windowed uses High (4).
+        // Explicit manual choices ("normal"/"high"/"realtime") are preserved.
+        const gfx::GpuPriority target =
+            value==QLatin1String("normal") ? gfx::GpuPriority::Normal :
+            value==QLatin1String("high") ? gfx::GpuPriority::High :
+            value==QLatin1String("realtime") ? gfx::GpuPriority::Realtime :
+            (impl_->presentation.fullscreen ? gfx::GpuPriority::Realtime : gfx::GpuPriority::High);
+        gfx::requestGpuPriority(target);
     }
     if(key==QLatin1String("overlayCompat"))updateLiveCompanionCompat();
-    if(key==QLatin1String("fullscreenMemoryProtection")){impl_->engine.setFullscreenMemoryProtection(impl_->prefBool("fullscreenMemoryProtection",false));emit snapshotChanged();}
+    if(key==QLatin1String("fullscreenMemoryProtection")){impl_->engine.setFullscreenMemoryProtection(impl_->prefBool("fullscreenMemoryProtection",false));emit mediaStateChanged();emit snapshotChanged();}
     if(key==QLatin1String("fullscreenFrameStats")||key==QLatin1String("fullscreenFrameStatsCorner")){
         const auto corner=impl_->prefs.value(QStringLiteral("fullscreenFrameStatsCorner"),1).toInt();
         impl_->engine.setFullscreenFrameStats(impl_->prefBool("fullscreenFrameStats",false)?std::clamp(corner,0,3):-1);
@@ -822,8 +833,7 @@ bool QmlPlayerBridge::eventFilter(QObject* watched, QEvent* event) {
 void QmlPlayerBridge::rememberPosition(bool flush) {
     const auto& s = impl_->snapshot;
     const QString file = QString::fromStdWString(impl_->sourceLabel);
-    if (impl_->liveKind.isEmpty() && s.running && !s.image && !s.capture && s.duration > 0 &&
-        !file.isEmpty() && QFileInfo(file).isFile()) {
+    if (impl_->liveKind.isEmpty() && s.running && !s.image && !s.capture && s.duration > 0 && !file.isEmpty()) {
         auto positions = impl_->prefs.value("positions").toMap();
         const double at = s.position;
         if (at >= 0.5 && at < s.duration - 0.5) positions[file] = QVariantMap{{"at", at}, {"t", QDateTime::currentSecsSinceEpoch()}};
@@ -1076,9 +1086,9 @@ QString QmlPlayerBridge::fileThumbnailId(const QString& path, double seconds) co
 
 QString QmlPlayerBridge::capturePreviewUrl() const {
     const auto& s = impl_->snapshot;
-    if (!s.running || s.posterRgba.empty() || !s.posterWidth || !s.posterHeight) return {};
+    if (!s.running || !s.posterRgba || s.posterRgba->empty() || !s.posterWidth || !s.posterHeight) return {};
     if (impl_->posterSession != s.sessionId || impl_->posterUrl.isEmpty()) {
-        const QImage image(s.posterRgba.data(), int(s.posterWidth), int(s.posterHeight), int(s.posterWidth * 4),
+        const QImage image(s.posterRgba->data(), int(s.posterWidth), int(s.posterHeight), int(s.posterWidth * 4),
                            QImage::Format_RGBA8888);
         QByteArray png;
         QBuffer buffer(&png);

@@ -172,7 +172,8 @@ void QmlPlayerBridge::setAudioOffsetMs(int value) {
     s.audioOffsetMs = value;
     if (!impl_->commit(std::move(s))) return;
     impl_->prefs[QStringLiteral("audioOffsetMs")] = value;
-    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "audio offset not saved");
+    if (impl_->prefsSaveTimer) impl_->prefsSaveTimer->start();
+    else if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "audio offset not saved");
     emit settingsChanged();
 }
 #undef VEYRA_BOOL_PROP
@@ -270,9 +271,11 @@ bool QmlPlayerBridge::commitHdrTuning(engine::EnhancementSettings settings){
     after.hdrCurve=curve;after.hdrMetadata=metadata;
     impl_->facade.setPending(after);
     impl_->draftGlobals.hdrCurve=curve;impl_->draftGlobals.hdrMetadata=metadata;
-    impl_->persistSession();
+    if(impl_->sessionSaveTimer)impl_->sessionSaveTimer->start();
+    else impl_->persistSession();
     if(!impl_->hdrRestoring&&impl_->hdrMemorySaveTimer){impl_->hdrMemoryDirty=true;impl_->hdrMemorySaveTimer->start();}
     emit settingsChanged();
+    emit mediaStateChanged();
     if(chainValid()!=wasValid)emitChainChanged();
     return true;
 }
@@ -342,7 +345,7 @@ QVariantMap QmlPlayerBridge::hdrCurveCoverage() const {
           {"lift",snap.hdrInLiftPercent}};
 }
 
-void QmlPlayerBridge::observeHdrCoverage(bool on){if(impl_->hdrCoverageObserved==on)return;impl_->hdrCoverageObserved=on;impl_->engine.observeHdrCoverage(on);emit snapshotChanged();}
+void QmlPlayerBridge::observeHdrCoverage(bool on){if(impl_->hdrCoverageObserved==on)return;impl_->hdrCoverageObserved=on;impl_->engine.observeHdrCoverage(on);emit telemetryChanged();}
 QVariantMap QmlPlayerBridge::hdrCurveGraph() const {
   auto base=settings().hdrCurve;if(!base.displayPeakNits)base.displayPeakNits=effectiveHdrDisplayPeakNits();
   engine::HdrCurveSettings c;engine::HdrMetadataSettings metadata;
@@ -1283,7 +1286,8 @@ void QmlPlayerBridge::setNrHoldStrength(double value) {
         emit notice(uiText(error),true);return;
     }
     impl_->prefs[QStringLiteral("nrHoldStrength")]=value;
-    if(!impl_->savePrefs())veyra::log::warn("ui-prefs","output stabiliser strength not saved");
+    if(impl_->prefsSaveTimer)impl_->prefsSaveTimer->start();
+    else if(!impl_->savePrefs())veyra::log::warn("ui-prefs","output stabiliser strength not saved");
     emit settingsChanged();
     if(previous.enabled!=node->enabled)emitChainChanged();
     else emitParameterChanged(&QmlPlayerBridge::nrStabilizerChanged,wasValid);
@@ -1314,7 +1318,8 @@ void QmlPlayerBridge::setNrHoldTolerance(double value) {
         if(!impl_->commit(settings))return;
     }
     impl_->prefs[QStringLiteral("nrHoldTolerance")]=value;
-    if(!impl_->savePrefs())veyra::log::warn("ui-prefs","output stabiliser tolerance not saved");
+    if(impl_->prefsSaveTimer)impl_->prefsSaveTimer->start();
+    else if(!impl_->savePrefs())veyra::log::warn("ui-prefs","output stabiliser tolerance not saved");
     emit settingsChanged();
 }
 
@@ -1330,6 +1335,7 @@ void QmlPlayerBridge::setVolume(double value) {
     const double volume = std::clamp(value, 0.0, double(sink::kMaxAudioGain));
     impl_->engine.setVolume(float(volume), impl_->snapshot.muted);
     impl_->snapshot.volume=float(volume);
+    emit mediaStateChanged();
     emit snapshotChanged();
     // Kept for the next launch (user 2026-11-08). A slider drag calls this for
     // every move, so the file is written 0.5 s after the last change and on exit.
@@ -1345,6 +1351,7 @@ void QmlPlayerBridge::setMuted(bool value) {
     impl_->snapshot.muted=value;
     impl_->prefs[QStringLiteral("audioMuted")]=value;
     if(impl_->prefsSaveTimer)impl_->prefsSaveTimer->start();
+    emit mediaStateChanged();
     emit snapshotChanged();
 }
 double QmlPlayerBridge::playbackSpeed() const { return impl_->snapshot.playbackSpeed; }
@@ -1353,7 +1360,7 @@ double QmlPlayerBridge::minimumPlaybackRate() const { return engine::kMinPlaybac
 double QmlPlayerBridge::maximumPlaybackRate() const { return engine::kMaxPlaybackRate; }
 void QmlPlayerBridge::setPlaybackRate(double rate) {
     if(!impl_->engine.setPlaybackRate(rate))return;
-    impl_->snapshot.playbackRate=rate;emit snapshotChanged();
+    impl_->snapshot.playbackRate=rate;emit mediaStateChanged();emit snapshotChanged();
 }
 
 

@@ -682,6 +682,7 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
                 uiState.transition(list,sourceHudless,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
                 uiState.transition(list,hudless,D3D12_RESOURCE_STATE_RENDER_TARGET);
                 const D3D12_CPU_DESCRIPTOR_HANDLE hudlessRtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(5)*inc_};
+                const float black[4]{0,0,0,1};
                 list->ClearRenderTargetView(hudlessRtv,black,0,nullptr);
                 list->OMSetRenderTargets(1,&hudlessRtv,FALSE,nullptr);
                 list->RSSetScissorRects(1,&all);

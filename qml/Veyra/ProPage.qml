@@ -495,7 +495,7 @@ VPage {
                         anchors.verticalCenter: parent.verticalCenter
                         color: Theme.err
                         SequentialAnimation on opacity {
-                            running: veyra.recording || recordControl.countdown > 0
+                            running: recordDot.visible && !Theme.reduced && (veyra.recording || recordControl.countdown > 0)
                             loops: Animation.Infinite
                             NumberAnimation { to: 0.25; duration: veyra.recording ? 700 : 380; easing.type: Easing.InOutQuad }
                             NumberAnimation { to: 1.0; duration: veyra.recording ? 700 : 380; easing.type: Easing.InOutQuad }

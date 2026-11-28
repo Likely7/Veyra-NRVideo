@@ -167,7 +167,9 @@ QString fgEffectId(engine::FrameGenerationBackend backend) {
     return {};
 }
 QString unavailableEffects(const engine::EnhancementSettings& settings) {
-    const auto caps = currentEffectCapabilities(true);
+    // Use cached effect capabilities on the hot commit/revalidate path instead of
+    // re-statting ~30 runtime files on every slider drag tick.
+    const auto caps = currentEffectCapabilities(false);
     QStringList requested;
     if (settings.nr) requested << "nr" + QString::number(int(engine::currentNrRuntime(settings.nrRuntime)));
     if (settings.sr) requested << "sr" + QString::number(settings.videoSrQuality);

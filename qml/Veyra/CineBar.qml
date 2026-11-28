@@ -253,10 +253,14 @@ Rectangle {
                     // .seek:hover .thumb { left: 44% } - the thumb tracks the real
                     // progress, not the design's hard-coded 44%.
                     readonly property real frac: scrubbing ? scrubFrac : Math.max(0, Math.min(1, shownProgress))
-                    // Twice a second, not every snapshot: the pill is its own window and a rail
-                    // that moved every tick made it present ~50 times a second, more often than
-                    // a film plays, so OBS game capture could lock onto the pill.
-                    property real shownProgress: veyra.progress
+                    // Twice a second, not every tick: initialize imperatively instead of a
+                    // live binding so a hidden CineBar never evaluates veyra.progress.
+                    property real shownProgress: 0
+                    Component.onCompleted: shownProgress = veyra.progress
+                    Connections {
+                        target: bar
+                        function onVisibleChanged() { if (bar.visible) seekArea.shownProgress = veyra.progress }
+                    }
                     // Where the last scrub seek was sent, so a release that lands on
                     // the same spot does not interrupt it with a duplicate.
                     property real lastSeekTarget: -1

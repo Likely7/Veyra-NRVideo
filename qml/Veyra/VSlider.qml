@@ -139,19 +139,21 @@ Item {
         border.color: Theme.accent
         Behavior on scale { NumberAnimation { duration: Theme.d(350); easing.bezierCurve: Theme.spring } }
     }
-    // box-shadow: 0 2px 6px rgba(0,0,0,.5). A sibling MultiEffect, not layer.effect: Qt recreates a layer's effect item on
-    // a screen DPI change while it walks the parent's children, and the walk then touched
-    // the deleted item (crash moving the window to a 200 % monitor, field 2026-10-01).
-    MultiEffect {
-        source: knob
+    // Skip MultiEffect instantiation in software UI mode (software backend ignores shader effects).
+    Loader {
+        active: !(typeof vySoftwareUi !== "undefined" && vySoftwareUi)
         anchors.fill: knob
-        scale: knob.scale
-        shadowEnabled: true
-        shadowColor: Qt.rgba(0, 0, 0, 0.5)
-        shadowVerticalOffset: 2
-        shadowBlur: 0.5
-        blurMax: 12
-        autoPaddingEnabled: true
+        sourceComponent: MultiEffect {
+            source: knob
+            anchors.fill: parent
+            scale: knob.scale
+            shadowEnabled: true
+            shadowColor: Qt.rgba(0, 0, 0, 0.5)
+            shadowVerticalOffset: 2
+            shadowBlur: 0.5
+            blurMax: 12
+            autoPaddingEnabled: true
+        }
     }
     Item {
     id: trackInput
@@ -245,15 +247,18 @@ Item {
             onActiveFocusChanged: if (!activeFocus && editor.visible) slider.closeEditor(true)
         }
     }
-    // Empty space often does not take focus. Observe outside presses passively,
-    // so they commit without swallowing the next control's click or drag.
-    TapHandler {
-        parent: slider.Window.window ? slider.Window.window.contentItem : slider
-        enabled: slider.editing
-        gesturePolicy: TapHandler.DragThreshold
-        onPressedChanged: if (pressed) {
-            const p = editor.mapFromItem(parent, point.position.x, point.position.y)
-            if (!editor.contains(p)) slider.closeEditor(true)
+    // Only attach the window-level outside-click TapHandler while the inline numeric editor is open
+    // (avoids 60+ permanently active TapHandlers on window.contentItem).
+    Loader {
+        active: slider.editing
+        sourceComponent: TapHandler {
+            parent: slider.Window.window ? slider.Window.window.contentItem : slider
+            enabled: slider.editing
+            gesturePolicy: TapHandler.DragThreshold
+            onPressedChanged: if (pressed) {
+                const p = editor.mapFromItem(parent, point.position.x, point.position.y)
+                if (!editor.contains(p)) slider.closeEditor(true)
+            }
         }
     }
     ToolButton {

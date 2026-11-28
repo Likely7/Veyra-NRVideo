@@ -186,10 +186,27 @@ QJsonObject QmlPlayerBridge::localCaptureControlState() const {
 // at the poll rate.
 void QmlPlayerBridge::pollReplay() {
     const auto live = impl_->engine.replaySnapshot();
+    const int secs = int(std::floor(live.bufferedSeconds));
+    const int mb = int(live.bufferedBytes / (uint64_t(10) << 20) * 10);
+    auto& i = *impl_;
+    if (i.hasLastReplay &&
+        live.active == i.lastRpActive && secs == i.lastRpSecs && mb == i.lastRpMb &&
+        live.memoryLimited == i.lastRpMemLim && live.saving == i.lastRpSaving &&
+        live.failed == i.lastRpFailed && live.audio == i.lastRpAudio &&
+        live.microphone == i.lastRpMic && live.saved == i.lastRpSaved &&
+        live.error == i.lastRpErr && live.path == i.lastRpPath &&
+        live.encoder == i.lastRpEnc && live.microphoneError == i.lastRpMicErr) return;
+    i.hasLastReplay = true;
+    i.lastRpActive = live.active; i.lastRpSecs = secs; i.lastRpMb = mb;
+    i.lastRpMemLim = live.memoryLimited; i.lastRpSaving = live.saving;
+    i.lastRpFailed = live.failed; i.lastRpAudio = live.audio;
+    i.lastRpMic = live.microphone; i.lastRpSaved = live.saved;
+    i.lastRpErr = live.error; i.lastRpPath = live.path;
+    i.lastRpEnc = live.encoder; i.lastRpMicErr = live.microphoneError;
     QVariantMap state;
     state["active"] = live.active;
-    state["seconds"] = int(std::floor(live.bufferedSeconds));
-    state["megabytes"] = int(live.bufferedBytes / (uint64_t(10) << 20) * 10);
+    state["seconds"] = secs;
+    state["megabytes"] = mb;
     state["memoryLimited"] = live.memoryLimited;
     state["saving"] = live.saving;
     state["failed"] = live.failed;

@@ -26,7 +26,12 @@ namespace veyra::gfx {
 using Microsoft::WRL::ComPtr;
 
 namespace {
-std::filesystem::path runtimeDirectory() { return runtime::applicationRoot() / "runtime" / "rife"; }
+std::filesystem::path runtimeDirectory() {
+    std::error_code ec;
+    const auto userRife = runtime::userDataDirectory() / "components" / "rife";
+    if (std::filesystem::exists(userRife / "onnxruntime.dll", ec)) return userRife;
+    return runtime::applicationRoot() / "runtime" / "rife";
+}
 // 2X takes the full RIFE 4.26; 3X the lite 4.22, which leaves more of the
 // 33 ms of a 30 fps pair for the rest of the graph (RX 9070 XT, 2026-11-22:
 // 11.4 vs 8.9 ms per frame at 1088x1920 fp16).

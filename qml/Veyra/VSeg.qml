@@ -50,18 +50,21 @@ Rectangle {
         }
     }
 
-    // box-shadow 0 4px 10px rgba(0,0,0,.35): card3 alone is the same grey as the seg
-    // background, so the shadow is what makes the indicator visible (G1.5).
-    MultiEffect {
-        source: indicator
+    // Skip MultiEffect in software UI mode; use a crisp subtle border instead.
+    Loader {
+        active: !(typeof vySoftwareUi !== "undefined" && vySoftwareUi)
         anchors.fill: indicator
-        visible: indicator.visible
-        shadowEnabled: true
-        shadowColor: Qt.rgba(0, 0, 0, 0.35)
-        shadowVerticalOffset: 4
-        shadowHorizontalOffset: 0
-        blurMax: 16
-        shadowBlur: 0.625
+        sourceComponent: MultiEffect {
+            source: indicator
+            anchors.fill: parent
+            visible: indicator.visible
+            shadowEnabled: true
+            shadowColor: Qt.rgba(0, 0, 0, 0.35)
+            shadowVerticalOffset: 4
+            shadowHorizontalOffset: 0
+            blurMax: 16
+            shadowBlur: 0.625
+        }
     }
 
     RowLayout {

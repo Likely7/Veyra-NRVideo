@@ -241,15 +241,68 @@ bool instanceNotice(instance::Notice notice, DWORD pid, const fs::path& dump) {
     return false;
 }
 
-fs::path resolveProfile(const fs::path& root, const fs::path& versions, const std::vector<std::wstring>& args) {
+fs::path resolveProfile(const fs::path& root, const std::vector<std::wstring>& args) {
     auto profile = root / L"runtime_local" / L"user-data-2.0.0";
     for (size_t i = 0; i + 1 < args.size(); ++i) {
         if (args[i] == L"--data-dir") {
-            const auto current = installedVersions(root).current;
-            profile = current.empty() ? fs::path(args[++i]) : versions / current / args[++i];
+            const auto active = activeVersionDirectory(root, installedVersions(root));
+            profile = active.empty() ? fs::path(args[++i]) : active / args[++i];
         }
     }
     return profile;
+}
+
+bool activateStableSwap(const fs::path& root, InstalledVersions& state) {
+    const auto updates = root / updateFolder;
+    const auto receipt = readSmallFile(updates / preparedState);
+    const auto newline = receipt.find('\n');
+    if (newline == std::string::npos) return false;
+    const auto identifier = receipt.substr(0, newline);
+    const auto newVersion = std::string(versionFromDirectory(identifier));
+    if (newVersion.empty()) return false;
+    const auto stagedDir = root / versionsFolder / identifier;
+    if (!plainPath(stagedDir, true) || !plainPath(stagedDir / playerName, false)) return false;
+
+    const auto currentDir = activeVersionDirectory(root, state);
+    const auto stableDir = root / activeFolder;
+    const auto rollbackDir = root / rollbackFolder;
+    const auto failedRollback = root / L"rollback.old";
+
+    if (plainPath(failedRollback, true)) removeDirectoryTree(failedRollback);
+    const bool hadRollback = plainPath(rollbackDir, true);
+    if (hadRollback && !MoveFileExW(rollbackDir.c_str(), failedRollback.c_str(), MOVEFILE_WRITE_THROUGH))
+        return false;
+
+    bool movedCurrent = false;
+    if (!currentDir.empty() && plainPath(currentDir, true)) {
+        if (!MoveFileExW(currentDir.c_str(), rollbackDir.c_str(), MOVEFILE_WRITE_THROUGH)) {
+            if (hadRollback) MoveFileExW(failedRollback.c_str(), rollbackDir.c_str(), MOVEFILE_WRITE_THROUGH);
+            return false;
+        }
+        movedCurrent = true;
+    }
+
+    if (!MoveFileExW(stagedDir.c_str(), stableDir.c_str(), MOVEFILE_WRITE_THROUGH)) {
+        if (movedCurrent) MoveFileExW(rollbackDir.c_str(), currentDir.c_str(), MOVEFILE_WRITE_THROUGH);
+        if (hadRollback) MoveFileExW(failedRollback.c_str(), rollbackDir.c_str(), MOVEFILE_WRITE_THROUGH);
+        return false;
+    }
+
+    const InstalledVersions nextState{newVersion, std::string(versionFromDirectory(state.current))};
+    if (!setInstalledVersions(root, nextState)) {
+        MoveFileExW(stableDir.c_str(), stagedDir.c_str(), MOVEFILE_WRITE_THROUGH);
+        if (movedCurrent) MoveFileExW(rollbackDir.c_str(), currentDir.c_str(), MOVEFILE_WRITE_THROUGH);
+        if (hadRollback) MoveFileExW(failedRollback.c_str(), rollbackDir.c_str(), MOVEFILE_WRITE_THROUGH);
+        return false;
+    }
+    state = nextState;
+    DeleteFileW((updates / preparedState).c_str());
+    DeleteFileW((updates / L"pending.json").c_str());
+    if (plainPath(failedRollback, true)) removeDirectoryTree(failedRollback);
+    pruneStaleUpdateDirs(root, "", "");
+    replaceLauncherIfStaged(root);
+    writeSmallFile(updates / L"result.txt", "installed\n");
+    return true;
 }
 
 } // namespace
@@ -260,6 +313,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (length == 0 || length >= std::size(executable)) return 1;
     const auto root = fs::path(executable).parent_path();
     const auto versions = root / versionsFolder;
+    // Clean up previous self-updated launcher backup if present.
+    if (plainPath(root / oldLauncherName, false)) DeleteFileW((root / oldLauncherName).c_str());
     if (packageFlavor(root).empty() || !plainPath(root / versionState, false))
         return showError(L"便携包文件不完整，请重新解压。\nExtract the complete Veyra portable ZIP.");
 
@@ -272,7 +327,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
     const bool manualRollback = initialArgs.size() == 1 && initialArgs.front() == L"--rollback";
     if (manualRollback) initialArgs.clear();
-    const auto profile = resolveProfile(root, versions, initialArgs);
+    const auto profile = resolveProfile(root, initialArgs);
 
     Handle lock{openRunLock(root)};
     DWORD lockError = lock.value == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
@@ -297,9 +352,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (lockError == ERROR_SHARING_VIOLATION)
         return showError(L"这份 Veyra 正在运行或更新。\nThis copy of Veyra is running or updating.");
     if (lockError != ERROR_SUCCESS) {
-        const auto current = installedVersions(root).current;
+        const auto active = activeVersionDirectory(root, installedVersions(root));
         const auto path = root / L".veyra-running.lock";
-        const auto program = current.empty() ? path : versions / current / playerName;
+        const auto program = active.empty() ? path : active / playerName;
         const Failure failure{FailureKind::Lock, lockError, path};
         const auto diagnostic = recordFailure(root, program, failure, false);
         showFailure(program, failure, diagnostic);
@@ -310,6 +365,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (state.current.empty()) return showError(L"便携包版本记录损坏。\nInvalid Veyra version record.");
 
     auto rollback = [&] {
+        // Option A rollback: swap rollback\ back into stable app\.
+        const auto stableDir = root / activeFolder;
+        const auto rollbackDir = root / rollbackFolder;
+        if (!state.previous.empty() && plainPath(rollbackDir, true) && plainPath(rollbackDir / playerName, false)) {
+            const auto failedDir = root / L"app.failed";
+            if (plainPath(failedDir, true)) removeDirectoryTree(failedDir);
+            const bool hadStable = plainPath(stableDir, true);
+            if (!hadStable || MoveFileExW(stableDir.c_str(), failedDir.c_str(), MOVEFILE_WRITE_THROUGH)) {
+                if (MoveFileExW(rollbackDir.c_str(), stableDir.c_str(), MOVEFILE_WRITE_THROUGH)) {
+                    const InstalledVersions fallback{state.previous, {}};
+                    if (setInstalledVersions(root, fallback)) {
+                        state = fallback;
+                        if (plainPath(failedDir, true)) removeDirectoryTree(failedDir);
+                        const auto updates = root / updateFolder;
+                        if (plainPath(updates, true)) writeSmallFile(updates / L"result.txt", "rolled-back\n");
+                        return true;
+                    }
+                    MoveFileExW(stableDir.c_str(), rollbackDir.c_str(), MOVEFILE_WRITE_THROUGH);
+                }
+                if (hadStable) MoveFileExW(failedDir.c_str(), stableDir.c_str(), MOVEFILE_WRITE_THROUGH);
+            }
+            return false;
+        }
+        // Legacy Layout v1 rollback: versions\<previous>.
         if (state.previous.empty() || !plainPath(versions, true) || !plainPath(versions / state.previous, true)
             || !plainPath(versions / state.previous / playerName, false)) return false;
         const InstalledVersions fallback{state.previous, {}};
@@ -326,10 +405,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     for (;;) {
         auto playerArgs = args;
         playerArgs.insert(playerArgs.begin(), L"--managed-portable");
-        const auto currentProfile = resolveProfile(root, versions, playerArgs);
+        const auto currentProfile = resolveProfile(root, playerArgs);
         instance::clearOwnerStamp(currentProfile);
         const auto started = GetTickCount64();
-        const auto program = versions / state.current / playerName;
+        const auto activeDir = activeVersionDirectory(root, state);
+        const auto program = activeDir / playerName;
         auto result = run(program, playerArgs);
         if (!result.failure && (result.exitCode == kInvalidImage || result.exitCode == kInvalidImageNotMz
                                 || result.exitCode == kDllNotFound)) {
@@ -354,11 +434,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         if (result.exitCode == applyExitCode) {
             instance::clearOwnerStamp(currentProfile);
-            const auto worker = versions / state.current / workerName;
-            const auto applied = run(worker, {root.native()}, true);
-            if (applied.failure) recordFailure(root, worker, *applied.failure);
+            const auto worker = activeDir / workerName;
+            // Verify signature & prepared digest via worker, then release all handles
+            // inside app\ so Launcher.exe can perform the Option A atomic stable swap.
+            const auto verified = run(worker, {L"--verify", root.native()}, true);
+            bool ok = !verified.failure && verified.exitCode == 0 && activateStableSwap(root, state);
+            if (!ok) {
+                // Fallback to legacy worker activation if worker did not support --verify.
+                const auto applied = run(worker, {root.native()}, true);
+                if (applied.failure) recordFailure(root, worker, *applied.failure);
+                ok = !applied.failure && applied.exitCode == 0;
+            }
             const auto updates = root / updateFolder;
-            if ((applied.failure || applied.exitCode != 0) && plainPath(updates, true)) {
+            if (!ok && plainPath(updates, true)) {
                 for (const auto* name : {L"pending.json", L"download.zip"})
                     if (plainPath(updates / name, false)) DeleteFileW((updates / name).c_str());
                 if (readSmallFile(updates / L"result.txt").empty())

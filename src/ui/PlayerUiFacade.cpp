@@ -346,8 +346,10 @@ bool PlayerUiFacade::loadPreferences() {
         }
         auto local = wide(path);
         if (local.empty() || media::networkMediaInput(local)) continue;
-        const bool exists = std::filesystem::exists(local);
-        recent.push_back({std::move(local), wide(label), exists, {}});
+        // Avoid synchronous std::filesystem::exists() on startup (offline NAS/SMB
+        // shares or spun-down HDDs can block startup for 15-30 seconds). Existence
+        // is verified when the user clicks the chip or refreshes the list.
+        recent.push_back({std::move(local), wide(label), true, {}});
     }
     CaptureSession session;
     int valid = 0;

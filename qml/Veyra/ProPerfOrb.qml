@@ -29,8 +29,9 @@ Item {
         animate: orb.visible && !Theme.reduced && (!veyra.paused || (typeof vyTest !== "undefined" && vyTest.disablePausedUiIdle === true))
         duration: 600
     }
-    onShownChanged: ring.requestPaint()
-    onToneChanged: ring.requestPaint()
+    onShownChanged: if (orb.visible) ring.requestPaint()
+    onToneChanged: if (orb.visible) ring.requestPaint()
+    onVisibleChanged: if (orb.visible) ring.requestPaint()
     // Layout footprint of the ring: always orb.size square, so rows of orbs
     // keep their spacing and the label sits where it always has.
     Item {
@@ -38,11 +39,8 @@ Item {
         width: orb.size; height: orb.size
         anchors.horizontalCenter: parent.horizontalCenter
     }
-    // The canvas is larger than ringBox so the shadowBlur glow around the
-    // arc has room to fade out. Drawn at exactly orb.size, the glow was cut
-    // off flat at the canvas edges (squared-off halo on all four sides).
-    readonly property real glowBlur: 8
-    readonly property real glowPad: glowBlur + 4
+    // Lightweight dual-stroke halo replaces expensive CPU shadowBlur=8 on Canvas.
+    readonly property real glowPad: 4
     Canvas {
         id: ring
         width: orb.size + orb.glowPad * 2; height: width
@@ -54,9 +52,16 @@ Item {
             c.strokeStyle = Qt.rgba(1, 1, 1, 0.08)
             c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke()
             if (orb.shown > 0.001) {
+                const startA = -Math.PI / 2, endA = startA + Math.PI * 2 * orb.shown
+                c.save()
+                c.globalAlpha = 0.22
+                c.lineWidth = 9
                 c.strokeStyle = orb.tone
-                c.shadowColor = orb.tone; c.shadowBlur = orb.glowBlur
-                c.beginPath(); c.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * orb.shown); c.stroke()
+                c.beginPath(); c.arc(cx, cy, r, startA, endA); c.stroke()
+                c.restore()
+                c.lineWidth = 5
+                c.strokeStyle = orb.tone
+                c.beginPath(); c.arc(cx, cy, r, startA, endA); c.stroke()
             }
         }
     }

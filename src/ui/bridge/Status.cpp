@@ -78,10 +78,19 @@ bool QmlPlayerBridge::queuedFramesKnown() const {
 int QmlPlayerBridge::skippedFrames() const { return int(impl_->snapshot.previewSkipped); }
 
 QString QmlPlayerBridge::flowBackend() const {
-    // The snapshot carries a performance figure and a content rate, not a backend
-    // name; report the fact we do have and let it read as unmeasured otherwise.
     const auto& s = impl_->snapshot;
-    if (s.flowPerf == 0) return {};
+    if (!s.running) return {};
+    const auto& a = s.applied;
+    const bool flowUsed = a.usesDlaa() || (a.nr && (engine::motionUsesFlow(a.nrMotion) || a.usesNrTemporal())) ||
+        (a.sr && a.temporalSr() && engine::motionUsesFlow(a.srMotion)) ||
+        (a.multiplier > 1 && engine::motionUsesFlow(a.fgMotion, a.frameGenerationBackend));
+    if (!flowUsed && s.flowPerf == 0) return {};
+    switch (a.opticalFlowBackend) {
+    case engine::OpticalFlowBackend::Nvidia: return tr("NVIDIA 光流");
+    case engine::OpticalFlowBackend::AmdFidelityFx:
+        return a.amdFlowHalfResolution ? tr("AMD 光流 · 性能档") : tr("AMD 光流");
+    case engine::OpticalFlowBackend::GpuDis: return tr("GPU DIS 光流");
+    }
     return tr("GPU 光流");
 }
 
@@ -100,6 +109,9 @@ bool QmlPlayerBridge::setOpticalFlowChoice(int backend) {
 }
 
 QVariantList QmlPlayerBridge::stageTimings() const {
+    const QString lang = i18n::current();
+    if (impl_->stageTimingsGen == impl_->telemetryGeneration && impl_->stageTimingsLang == lang)
+        return impl_->cachedStageTimings;
     // Consume the existing GPU timestamp aggregates. Repeated NR layers share
     // a timestamp slot: this is stage sampling, NOT per-node attribution.
     // XeSS-internal FG is not measured by the graph's DLSS FG batch query.
@@ -166,10 +178,16 @@ QVariantList QmlPlayerBridge::stageTimings() const {
         item["fraction"] = (measured && budget > 0.01) ? ms / budget : 0.0;
         out << item;
     }
+    impl_->stageTimingsGen = impl_->telemetryGeneration;
+    impl_->stageTimingsLang = lang;
+    impl_->cachedStageTimings = out;
     return out;
 }
 
 QVariantList QmlPlayerBridge::cpuTimings() const {
+    const QString lang = i18n::current();
+    if (impl_->cpuTimingsGen == impl_->telemetryGeneration && impl_->cpuTimingsLang == lang)
+        return impl_->cachedCpuTimings;
     const auto& flow=impl_->snapshot.metrics.flow;
     using Stage=diagnostics::CpuStage;
     const auto row=[&](const QString& label,Stage stage) {
@@ -177,12 +195,19 @@ QVariantList QmlPlayerBridge::cpuTimings() const {
         const bool measured=queuedFramesKnown()&&sample.samples&&sample.p95.has_value();
         return QVariantMap{{"label",label},{"measured",measured},{"p95",measured?*sample.p95:0.0}};
     };
-    return {row(tr("解码"),Stage::Decode),row(tr("提交"),Stage::Submit),
+    QVariantList out{row(tr("解码"),Stage::Decode),row(tr("提交"),Stage::Submit),
         row(tr("命令槽等待"),Stage::SlotWait),row(tr("GPU 就绪等待"),Stage::ReadyWait),
         row(tr("调度等待"),Stage::DeadlineWait),row(tr("呈现"),Stage::Present)};
+    impl_->cpuTimingsGen = impl_->telemetryGeneration;
+    impl_->cpuTimingsLang = lang;
+    impl_->cachedCpuTimings = out;
+    return out;
 }
 
 QVariantMap QmlPlayerBridge::nodeTimings() const {
+    const QString lang = i18n::current();
+    if (impl_->nodeTimingsGen == impl_->telemetryGeneration && impl_->nodeTimingsLang == lang)
+        return impl_->cachedNodeTimings;
     // Per-node GPU timestamp P95, keyed by the card id chain() publishes. An
     // editor node borrows a number only when the wired path it sits on is the
     // chain actually running; drafts, detached and disabled nodes never do.
@@ -283,6 +308,9 @@ QVariantMap QmlPlayerBridge::nodeTimings() const {
         if (!n.enabled) { publish(i, QStringLiteral("disabled"), std::nullopt); continue; }
         publish(i, waiting, stage);
     }
+    impl_->nodeTimingsGen = impl_->telemetryGeneration;
+    impl_->nodeTimingsLang = lang;
+    impl_->cachedNodeTimings = out;
     return out;
 }
 

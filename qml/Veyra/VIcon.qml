@@ -33,35 +33,41 @@ Item {
         return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)
     }
 
-    Image {
-        objectName: "software-icon-image"
-        width: icon.size; height: icon.size
-        visible: icon.known && icon.softwareRendering
-        source: visible ? icon.softwareSvg() : ""
-        sourceSize.width: Math.max(1, Math.ceil(icon.size * Screen.devicePixelRatio))
-        sourceSize.height: Math.max(1, Math.ceil(icon.size * Screen.devicePixelRatio))
-        cache: true
-        smooth: true
+    // Instantiate only ONE render node (Image for software UI, Shape for GPU UI)
+    // to halve scene-graph node count across hundreds of icons.
+    Loader {
+        anchors.fill: parent
+        active: icon.known
+        sourceComponent: icon.softwareRendering ? swIconComp : gpuIconComp
     }
-
-    Shape {
-        // Qt 6.8.3's software Shape render node still paints when its clip is
-        // empty. Rasterize the same SVG path once: the normal image node then
-        // respects ancestor clips and damage regions, including while scrolling.
-        // The GPU path stays vector based. No timer or full-window repaint.
-        width: 24
-        height: 24
-        scale: icon.size / 24
-        transformOrigin: Item.TopLeft
-        preferredRendererType: Shape.CurveRenderer
-        visible: icon.known && !icon.softwareRendering
-        ShapePath {
-            fillColor: icon.filled ? icon.color : "transparent"
-            strokeColor: icon.filled ? "transparent" : icon.color
-            strokeWidth: icon.strokeWidth
-            capStyle: ShapePath.RoundCap
-            joinStyle: ShapePath.RoundJoin
-            PathSvg { path: icon.known ? IconData.paths[icon.name] + (icon.deviceGeneration % 2 ? " " : "") : "" }
+    Component {
+        id: swIconComp
+        Image {
+            objectName: "software-icon-image"
+            width: icon.size; height: icon.size
+            source: icon.softwareSvg()
+            sourceSize.width: Math.max(1, Math.ceil(icon.size * Screen.devicePixelRatio))
+            sourceSize.height: Math.max(1, Math.ceil(icon.size * Screen.devicePixelRatio))
+            cache: true
+            smooth: true
+        }
+    }
+    Component {
+        id: gpuIconComp
+        Shape {
+            width: 24
+            height: 24
+            scale: icon.size / 24
+            transformOrigin: Item.TopLeft
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: icon.filled ? icon.color : "transparent"
+                strokeColor: icon.filled ? "transparent" : icon.color
+                strokeWidth: icon.strokeWidth
+                capStyle: ShapePath.RoundCap
+                joinStyle: ShapePath.RoundJoin
+                PathSvg { path: icon.known ? IconData.paths[icon.name] + (icon.deviceGeneration % 2 ? " " : "") : "" }
+            }
         }
     }
 }

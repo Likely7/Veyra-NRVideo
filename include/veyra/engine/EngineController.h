@@ -164,8 +164,9 @@ struct PlayerSnapshot {
     double sourceDisplayAspect=0.0;
     int sourceRotationDegrees=0;
     // Poster frame for the minimal-mode bar, as a small RGBA8 image. Empty when
-    // unavailable; the UI must not fabricate one.
-    std::vector<uint8_t> posterRgba;
+    // unavailable; the UI must not fabricate one. Shared pointer avoids deep-copying
+    // 225 KB under EngineController::mutex_ on every 16 ms UI snapshot poll.
+    std::shared_ptr<const std::vector<uint8_t>> posterRgba;
     uint32_t posterWidth=0,posterHeight=0;
     diagnostics::FrameMetrics metrics;
     std::optional<double> submissionFps;

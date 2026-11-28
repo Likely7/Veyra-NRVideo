@@ -704,6 +704,24 @@ struct EnhancementSettings {
         }
         video.videoHdr=target.videoHdr;
         video.videoHdr.enabled=videoHdr.enabled;
+        video.hdrCurve=target.hdrCurve;
+        video.doviFollow=target.doviFollow;
+        video.doviFollowAverage=target.doviFollowAverage;
+        video.fsrSrSharpness=target.fsrSrSharpness;
+        if((video.nrHoldStrength>0.0f)==(target.nrHoldStrength>0.0f)){
+            video.nrHoldStrength=target.nrHoldStrength;
+            video.nrHoldTolerance=target.nrHoldTolerance;
+        }
+        if(video.residual.correction.enabled==target.residual.correction.enabled&&
+           video.residual.correction.usesHistory()==target.residual.correction.usesHistory()){
+            video.residual=target.residual;
+        }
+        for(uint32_t i=0;i<nrLayerCount&&i<nrLayers.size();++i){
+            if(video.nrLayers[i].residual.correction.enabled==target.nrLayers[i].residual.correction.enabled&&
+               video.nrLayers[i].residual.correction.usesHistory()==target.nrLayers[i].residual.correction.usesHistory()){
+                video.nrLayers[i].residual=target.nrLayers[i].residual;
+            }
+        }
         video.videoDenoise=target.videoDenoise;
         // Anti-aliasing thresholds and history weights are uniforms; the method,
         // tier and temporal mode decide which passes exist.

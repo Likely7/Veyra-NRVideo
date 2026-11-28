@@ -566,6 +566,31 @@ struct QmlPlayerBridge::Impl {
     // --- performance orbs / status light (#13) ---
     ui::live_status::DashboardHistory history;
     int historyTicks = 0;
+    int playbackTickCounter = 0;
+    double lastPublishedPosition = -1.0;
+    double lastPublishedSpeed = -1.0;
+    uint64_t telemetryGeneration = 0;
+    mutable uint64_t stageTimingsGen = ~0ull, cpuTimingsGen = ~0ull, nodeTimingsGen = ~0ull;
+    mutable QString stageTimingsLang, cpuTimingsLang, nodeTimingsLang;
+    mutable QVariantList cachedStageTimings, cachedCpuTimings;
+    mutable QVariantMap cachedNodeTimings;
+    bool hasLastRecording = false;
+    bool lastRecActive = false, lastRecFailed = false, lastRecFinishing = false, lastRecAudio = false, lastRecMic = false;
+    uint64_t lastRecFrames = 0, lastRecDropped = 0, lastRecSaved = 0;
+    int lastRecFiles = 0, lastRecQuarterSec = -1;
+    std::wstring lastRecPath, lastRecError, lastRecNote, lastRecEncoder;
+    bool hasLastVirtualCam = false;
+    bool lastVcActive = false, lastVcInstalled = false, lastVcFailed = false, lastVcSysInstalled = false, lastVcInstalling = false, lastVcOutdated = false;
+    uint32_t lastVcW = 0, lastVcH = 0, lastVcFpsLim = 0, lastVcProcW = 0, lastVcProcH = 0;
+    double lastVcConsFps = -1, lastVcPresFps = -1;
+    uint64_t lastVcFrames = 0, lastVcDropped = 0;
+    std::wstring lastVcError, lastVcSetupError;
+    bool hasLastReplay = false;
+    bool lastRpActive = false, lastRpMemLim = false, lastRpSaving = false, lastRpFailed = false, lastRpAudio = false, lastRpMic = false;
+    int lastRpSecs = -1, lastRpMb = -1;
+    uint64_t lastRpSaved = 0;
+    std::wstring lastRpErr, lastRpPath, lastRpEnc, lastRpMicErr;
+    std::atomic<bool> overlayScanRunning{false};
     QString runStatus, runLevel, runDetail, runAction, runHint;
     QStringList runOptions;
     double effectiveOutputFps=-1;
@@ -608,19 +633,17 @@ struct QmlPlayerBridge::Impl {
         return found;
     }
     void enumerateGpuAdapters() {
-        const auto measured = gpuEngineLuids();
+        // Avoid synchronous PdhEnumObjectItemsW("GPU Engine") on the GUI thread at startup
+        // (150-600 ms stall). Hardware adapters are enumerated directly via DXGI; software
+        // and virtual display adapters with 0 dedicated VRAM (non-IGP) are filtered out.
         Microsoft::WRL::ComPtr<IDXGIFactory6> factory;
         if (FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)))) return;
         Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
         for (UINT i = 0; SUCCEEDED(factory->EnumAdapterByGpuPreference(i, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(adapter.ReleaseAndGetAddressOf()))); ++i) {
             DXGI_ADAPTER_DESC1 d{};
             if (FAILED(adapter->GetDesc1(&d)) || (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) || d.VendorId == 0x1414) continue;
-            const uint64_t luid = uint64_t(uint32_t(d.AdapterLuid.HighPart)) << 32 | d.AdapterLuid.LowPart;
-            if (!measured.empty() && !measured.count(luid)) {
-                veyra::log::info("perf", std::format("gpu adapter skipped (no engine counters) luid={:08X}:{:08X} {}", uint32_t(luid >> 32), uint32_t(luid),
-                    QString::fromWCharArray(d.Description).toStdString()));
-                continue;
-            }
+            // Skip duplicate virtual display adapters sharing the same vendor/device/subsys and zero VRAM.
+            if (d.DedicatedVideoMemory == 0 && d.VendorId != 0x8086 && d.VendorId != 0x1002 && d.VendorId != 0x10DE) continue;
             // LUIDs change at every boot, so the saved choice is vendor:device:subsystem,
             // with an ordinal for two identical cards.
             QString id = QStringLiteral("%1:%2:%3").arg(d.VendorId, 4, 16, QLatin1Char('0')).arg(d.DeviceId, 4, 16, QLatin1Char('0')).arg(d.SubSysId, 8, 16, QLatin1Char('0'));

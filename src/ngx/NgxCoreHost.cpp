@@ -7,6 +7,8 @@
 
 #include "veyra/Log.h"
 #include "veyra/NgxResult.h"
+#include "veyra/RuntimePaths.h"
+#include <filesystem>
 
 namespace veyra::ngx {
 
@@ -124,9 +126,19 @@ bool NgxCoreHost::initialize(ID3D12Device* device,
         common.LoggingInfo.DisableOtherLoggingSinks = true;
     }
 
+    // Persist NGX applicationDataPath in userDataDirectory()/cache/ngx so portable
+    // updates never invalidate NGX caches or trigger 10-second cold re-initialization.
+    std::wstring appDataPath = runtimeDir;
+    {
+        std::error_code ec;
+        const auto cacheDir = runtime::userDataDirectory() / L"cache" / L"ngx";
+        std::filesystem::create_directories(cacheDir, ec);
+        if (!ec) appDataPath = cacheDir.wstring();
+    }
+
     uint32_t sehCode = 0;
     const NVSDK_NGX_Result result = CallInitWithProjectId(projectId, NVSDK_NGX_ENGINE_TYPE_CUSTOM,
-        engineVersion, runtimeDir.c_str(), device, &common, NVSDK_NGX_Version_API, sehCode);
+        engineVersion, appDataPath.c_str(), device, &common, NVSDK_NGX_Version_API, sehCode);
     initResult_ = static_cast<uint64_t>(result);
 
     veyra::log::info("ngx", std::format("core-host: Init_with_ProjectID result={} seh={} runtimeDirLen={} projectId={} priorityDirLen={}",

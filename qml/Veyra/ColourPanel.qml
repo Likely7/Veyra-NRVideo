@@ -342,7 +342,7 @@ ColumnLayout {
                 color:Theme.t3;font.pixelSize:11;wrapMode:Text.WordWrap
             }
             Loader {
-                Layout.fillWidth:true;active:section.index===2;visible:active
+                Layout.fillWidth:true;active:section.index===2&&panel.visible&&section.open;visible:active
                 sourceComponent:ColumnLayout {
                 VSeg {
                     objectName:"colour-curve-mode"
@@ -359,7 +359,7 @@ ColumnLayout {
                 }
             }
             Loader {
-                Layout.fillWidth:true;active:section.index===3;visible:active
+                Layout.fillWidth:true;active:section.index===3&&panel.visible&&section.open;visible:active
                 sourceComponent:ColourMixer {
                 objectName:"colour-mixer"
                 state:panel.state
@@ -368,7 +368,7 @@ ColumnLayout {
                 }
             }
             Loader {
-                Layout.fillWidth:true;active:section.index===4;visible:active
+                Layout.fillWidth:true;active:section.index===4&&panel.visible&&section.open;visible:active
                 sourceComponent:ColumnLayout {
                 GridLayout {
                     Layout.fillWidth:true;columns:2;columnSpacing:14;rowSpacing:14
@@ -396,7 +396,7 @@ ColumnLayout {
                 keys:section.index===5?["calibrationShadowTint","calibrationHue.0","calibrationSaturation.0","calibrationHue.1","calibrationSaturation.1","calibrationHue.2","calibrationSaturation.2"]:[]
             }
             Loader {
-                Layout.fillWidth:true;active:section.index===6;visible:active
+                Layout.fillWidth:true;active:section.index===6&&panel.visible&&section.open;visible:active
                 sourceComponent:ColumnLayout {
                 VRow {
                     label:qsTr("LUT 文件")
