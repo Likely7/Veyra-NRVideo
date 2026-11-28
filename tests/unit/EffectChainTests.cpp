@@ -2236,8 +2236,8 @@ int main() {
         StageRequest req;req.width=2560;req.height=1440;req.fg=true;req.fgMultiplier=2;req.nvidiaAdapter=true;
         veyra::pipeline::EnhanceGraphDesc d;
         const auto plan=describeStages(req,a,d);
-        check(d.fgBorderGuard&&d.borderGuardOwnHalfFlow&&plan.flow==veyra::pipeline::Extent{1280,720}&&d.flowWidth==1280&&d.flowHeight==720,
-            "BorderGuard: sole flow consumer (VFG without NR/SR) uses own-half flow extent");
+        check(d.fgBorderGuard&&d.borderGuardOwnHalfFlow&&plan.flow==veyra::pipeline::Extent{960,540}&&d.flowWidth==960&&d.flowHeight==540,
+            "BorderGuard: sole flow consumer (VFG without NR/SR) uses capped own-half flow extent (max 960x540)");
         req.nr=true;a.nr=true;a.nrPolicy=veyra::pipeline::NrSizePolicy::P1440;
         const auto sharedPlan=describeStages(req,a,d);
         check(d.fgBorderGuard&&!d.borderGuardOwnHalfFlow&&sharedPlan.flow==veyra::pipeline::Extent{2560,1440},

@@ -1553,7 +1553,8 @@ bool EnhanceGraph::initNvof()
     nd.width = nvofW_; nd.height = nvofH_;
     nd.inFence = context_.fence();
     nd.outFence = nvofOutFence_.Get();
-    nd.gridSize = nvofGrid_;nd.quality=uint32_t(desc_.flowQuality);
+    nd.gridSize = nvofGrid_;
+    nd.quality = uint32_t(desc_.borderGuardOwnHalfFlow ? engine::FlowQuality::Performance : desc_.flowQuality);
     // s6 contract: B8G8R8A8 inputs, raw R16G16_SINT + R8_UINT cost at grid
     // extent, passed explicitly; allocation failure = fail closed.
     if(flowConsistency_){nd.reverseFlow=nvofReverseTex_.Get();nd.reverseCost=nvofReverseCostTex_.Get();}

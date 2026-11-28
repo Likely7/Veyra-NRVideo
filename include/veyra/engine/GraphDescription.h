@@ -291,8 +291,11 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         const bool nrOnlyFlow=desc.enableNr&&!hasFgFlow&&!hasSrFlow&&!hasDlaaFlow;
         const bool nonNvidiaFlow=!request.nvidiaAdapter||settings.opticalFlowBackend!=OpticalFlowBackend::Nvidia;
         if(borderGuardFlow&&!desc.enableNvofStandalone&&!hasFgFlow&&!hasSrFlow&&!hasDlaaFlow&&!request.exportJob){
-            plan.flow={std::min(plan.source.width,std::max(64u,(plan.source.width/2u)&~1u)),
-                       std::min(plan.source.height,std::max(64u,(plan.source.height/2u)&~1u))};
+            const double halfScale=0.5;
+            const double capScale=std::min({halfScale,960.0/double(plan.source.width),540.0/double(plan.source.height)});
+            const uint32_t fw=std::min(plan.source.width,std::max(64u,uint32_t(double(plan.source.width)*capScale+1e-6)&~1u));
+            const uint32_t fh=std::min(plan.source.height,std::max(64u,uint32_t(double(plan.source.height)*capScale+1e-6)&~1u));
+            plan.flow={fw,fh};
             desc.borderGuardOwnHalfFlow=true;
         }else if(!desc.enableNr||(nonNvidiaFlow&&!nrOnlyFlow)){
             plan.flow=plan.source;
