@@ -109,6 +109,69 @@ double PresentSink::displayRefreshFps(HWND window){
     return double(mode.dmDisplayFrequency);
 }
 
+namespace {
+bool findActiveDisplayPath(HMONITOR monitor,DISPLAYCONFIG_PATH_INFO& matchedPath){
+    if(!monitor)return false;
+    MONITORINFOEXW mi{};mi.cbSize=sizeof(mi);
+    if(!GetMonitorInfoW(monitor,&mi))return false;
+    UINT32 pathCount=0,modeCount=0;
+    if(GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS,&pathCount,&modeCount)!=ERROR_SUCCESS)return false;
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths(pathCount);
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes(modeCount);
+    if(QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS,&pathCount,paths.data(),&modeCount,modes.data(),nullptr)!=ERROR_SUCCESS)return false;
+    for(UINT32 i=0;i<pathCount;++i){
+        const auto& path=paths[i];
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME name{};
+        name.header.type=DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+        name.header.size=sizeof(name);
+        name.header.adapterId=path.sourceInfo.adapterId;
+        name.header.id=path.sourceInfo.id;
+        if(DisplayConfigGetDeviceInfo(&name.header)==ERROR_SUCCESS&&wcscmp(name.viewGdiDeviceName,mi.szDevice)==0){
+            matchedPath=path;
+            return true;
+        }
+    }
+    return false;
+}
+}
+
+std::optional<bool> PresentSink::queryMonitorHdrEnabled(HMONITOR monitor){
+    DISPLAYCONFIG_PATH_INFO path{};
+    if(!findActiveDisplayPath(monitor,path))return std::nullopt;
+    DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO info{};
+    info.header.type=DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO;
+    info.header.size=sizeof(info);
+    info.header.adapterId=path.targetInfo.adapterId;
+    info.header.id=path.targetInfo.id;
+    if(DisplayConfigGetDeviceInfo(&info.header)!=ERROR_SUCCESS)return std::nullopt;
+    if(!info.advancedColorSupported)return std::nullopt;
+    return info.advancedColorEnabled!=0;
+}
+
+bool PresentSink::setMonitorHdrEnabled(HMONITOR monitor,bool enable){
+    DISPLAYCONFIG_PATH_INFO path{};
+    if(!findActiveDisplayPath(monitor,path))return false;
+    DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO info{};
+    info.header.type=DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO;
+    info.header.size=sizeof(info);
+    info.header.adapterId=path.targetInfo.adapterId;
+    info.header.id=path.targetInfo.id;
+    if(DisplayConfigGetDeviceInfo(&info.header)!=ERROR_SUCCESS||!info.advancedColorSupported)return false;
+    if((info.advancedColorEnabled!=0)==enable)return true;
+    DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE req{};
+    req.header.type=DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE;
+    req.header.size=sizeof(req);
+    req.header.adapterId=path.targetInfo.adapterId;
+    req.header.id=path.targetInfo.id;
+    req.enableAdvancedColor=enable?TRUE:FALSE;
+    const LONG rc=DisplayConfigSetDeviceInfo(&req.header);
+    if(rc!=ERROR_SUCCESS){
+        log::warn("display-color",std::format("DisplayConfigSetDeviceInfo(enable={}) failed rc={}",enable,rc));
+        return false;
+    }
+    return true;
+}
+
 PresentSink::~PresentSink()
 {
     shutdown();
