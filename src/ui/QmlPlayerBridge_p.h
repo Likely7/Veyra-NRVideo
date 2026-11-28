@@ -770,6 +770,15 @@ struct QmlPlayerBridge::Impl {
                 initial.opticalFlowBackend=engine::OpticalFlowBackend::AmdFidelityFx;
                 initial.videoSrQuality=engine::kVideoSrFsr;
             }
+            // AMD NR (lmxxf) starts NR -> SR. The network then sees the
+            // native capture frame instead of an SR result reduced back to its 1080p
+            // budget, and the residual needs no bilateral upsample (tested better on
+            // RX 9070 XT + PS5 capture). Preview only; export keeps SR -> NR.
+            if(initial.nrRuntime==engine::NrRuntime::LmxxfAmd){
+                initial.lowLatency=true;
+                for(uint32_t i=0;i<initial.nrLayerCount&&i<initial.nrLayers.size();++i)
+                    initial.nrLayers[i].lowLatencyPairing=true;
+            }
             // RX 9000 / RDNA4 starts on FSR 4 ML (the same rule as its menu gate, effectGpu()).
             initial.frameGenerationBackend=engine::defaultFrameGenerationBackend(desc.VendorId,
                 pipeline::isAmdRdna4(desc.VendorId,desc.DeviceId,desc.Description));
