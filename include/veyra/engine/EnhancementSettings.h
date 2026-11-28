@@ -558,6 +558,9 @@ struct EnhancementSettings {
     FlowQuality flow=FlowQuality::Balanced;
     OpticalFlowBackend opticalFlowBackend=OpticalFlowBackend::Nvidia;
     bool amdFlowHalfResolution=false;
+    // UI "建筑/周期纹理稳流": phase-correlation pyramid + affine planes over AMD
+    // FidelityFX optical flow (Issue #391). Global preference, default off.
+    bool amdFlowPyramid=false;
     // UI "边缘神盾": refined optical-flow motion for frame generation (edge refinement and
     // the uncovered-background fill): DLSS, FSR and ANR, and XeSS with the optical-flow
     // source (2026-11-13; VFG estimates its own motion). A global control kept in shell
@@ -667,7 +670,7 @@ struct EnhancementSettings {
             (sr&&temporalSr()&&motionUsesFlow(srMotion))||
             (multiplier>1&&motionUsesFlow(fgMotion,frameGenerationBackend))||
             borderGuardUsed;
-        if(!flowUsed){active.flow=defaults.flow;active.opticalFlowBackend=defaults.opticalFlowBackend;active.amdFlowHalfResolution=defaults.amdFlowHalfResolution;}
+        if(!flowUsed){active.flow=defaults.flow;active.opticalFlowBackend=defaults.opticalFlowBackend;active.amdFlowHalfResolution=defaults.amdFlowHalfResolution;active.amdFlowPyramid=defaults.amdFlowPyramid;}
         // Every frame generation that takes its motion from optical flow reads the refined
         // vectors (DLSS, FSR, ANR; XeSS only with the optical-flow source; never VFG).
         if(!(multiplier>1&&motionUsesFlow(fgMotion,frameGenerationBackend)))

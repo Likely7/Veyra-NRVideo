@@ -236,6 +236,16 @@ void QmlPlayerBridge::setAmdFlowHalf(bool value) {
     if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受 AMD 性能档，原设置保留"), true); return; }
     emit settingsChanged();
 }
+bool QmlPlayerBridge::amdFlowPyramid() const { return settings().amdFlowPyramid; }
+void QmlPlayerBridge::setAmdFlowPyramid(bool value) {
+    auto s = settings();
+    if (s.amdFlowPyramid == value) return;
+    s.amdFlowPyramid = value;
+    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受 AMD 纹理稳流设置，原设置保留"), true); return; }
+    impl_->prefs[QStringLiteral("amdFlowPyramid")] = value;
+    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "AMD flow pyramid preference not saved");
+    emit settingsChanged();
+}
 bool QmlPlayerBridge::edgeAegis() const { return settings().fgMotionRefine; }
 void QmlPlayerBridge::setEdgeAegis(bool value) {
     auto s = settings();

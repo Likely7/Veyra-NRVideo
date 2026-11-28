@@ -489,6 +489,8 @@ class QmlPlayerBridge : public QObject {
     // AMD half-resolution flow, content cadence (engine::ContentRate order).
     Q_PROPERTY(int flowQuality READ flowQuality WRITE setFlowQuality NOTIFY settingsChanged)
     Q_PROPERTY(bool amdFlowHalf READ amdFlowHalf WRITE setAmdFlowHalf NOTIFY settingsChanged)
+    // 建筑/周期纹理稳流: phase-correlation pyramid + affine planes for AMD FidelityFX flow (Issue #391).
+    Q_PROPERTY(bool amdFlowPyramid READ amdFlowPyramid WRITE setAmdFlowPyramid NOTIFY settingsChanged)
     // 边缘神盾: refined optical-flow motion for XeSS (EnhancementSettings::fgMotionRefine).
     Q_PROPERTY(bool edgeAegis READ edgeAegis WRITE setEdgeAegis NOTIFY settingsChanged)
     // 画面边缘修补: post-FG border splat repair (EnhancementSettings::fgBorderGuard).
@@ -1233,6 +1235,8 @@ public:
     void setFlowQuality(int value);
     bool amdFlowHalf() const;
     void setAmdFlowHalf(bool value);
+    bool amdFlowPyramid() const;
+    void setAmdFlowPyramid(bool value);
     bool edgeAegis() const;
     void setEdgeAegis(bool value);
     bool edgeRepair() const;

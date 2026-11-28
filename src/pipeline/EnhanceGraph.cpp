@@ -60,6 +60,7 @@
 #include "veyra/ngx/NgxParameters.h"
 #include "veyra/ngx/NvOfSession.h"
 #include "veyra/guidance/AmdOpticalFlow.h"
+#include "veyra/pipeline/AmdFlowPyramid.h"
 #include "veyra/guidance/GpuDisOpticalFlow.h"
 
 extern "C" {
@@ -873,7 +874,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
         (desc_.finalSrQuality()==engine::kVideoSrXess||desc_.firstSrRuns(engine::kVideoSrXess))));
     if((vendor==0x1002||intelXess)&&desc_.opticalFlowBackend==engine::OpticalFlowBackend::Nvidia)
         desc_.opticalFlowBackend=engine::OpticalFlowBackend::AmdFidelityFx;
-    if(desc_.opticalFlowBackend==engine::OpticalFlowBackend::AmdFidelityFx&&desc.amdFlowHalfResolution){nvofW_=std::max(1u,nvofW_/2);nvofH_=std::max(1u,nvofH_/2);}
+    if(desc_.opticalFlowBackend==engine::OpticalFlowBackend::AmdFidelityFx&&desc.amdFlowHalfResolution&&!desc_.borderGuardOwnHalfFlow){nvofW_=std::max(1u,nvofW_/2);nvofH_=std::max(1u,nvofH_/2);}
     diagnostics::DiagnosticEvent initDiagnostic;initDiagnostic.stage="initialize";initDiagnostic.identity={epoch_+1,desc.settingsRevision,0};initDiagnostic.resolution.source={srcW_,srcH_};initDiagnostic.resolution.base=initDiagnostic.resolution.fg=initDiagnostic.resolution.output={workW_,workH_};initDiagnostic.resolution.nr={nrW_,nrH_};initDiagnostic.resolution.flow={nvofW_,nvofH_};initDiagnostic.flowApplied=std::to_string(unsigned(desc.flowQuality));initDiagnostic.runtimeHash="unverified-user-replaceable";Logger::diagnosticContext(initDiagnostic);
     veyra::log::info("resolution",std::format("source={}x{} base={}x{} nr={}x{} flow={}x{} fg={}x{} output={}x{}",srcW_,srcH_,workW_,workH_,nrW_,nrH_,nvofW_,nvofH_,workW_,workH_,workW_,workH_));
     veyra::log::info("pipeline-order",desc.splitNrAcrossSr()?"NR(source) -> SR -> NR(work) -> FG (node preview)":desc.nrBeforeSr?"NR -> residual(source) -> SR -> FG (experimental preview)":"SR -> NR -> residual -> FG");
@@ -1550,8 +1551,23 @@ bool EnhanceGraph::initNvof()
     if(desc_.opticalFlowBackend==engine::OpticalFlowBackend::AmdFidelityFx){
         amdOf_=std::make_unique<guidance::AmdOpticalFlow>();
         if(!amdOf_->initialize(context_.device(),nvofW_,nvofH_))return false;
-        nvofRawTex_=amdOf_->vectors();rawW_=amdOf_->width();rawH_=amdOf_->height();selectedGrid_=8;
+        amdRawVectors_=amdOf_->vectors();
+        nvofRawTex_=amdRawVectors_;rawW_=amdOf_->width();rawH_=amdOf_->height();selectedGrid_=8;
         mvecSource_="amd-fidelityfx + photometric confidence";
+        wchar_t envPyr[4]{}, envPlane[4]{};
+        const bool wantPyr=desc_.amdFlowPyramid||(GetEnvironmentVariableW(L"VEYRA_AMD_FLOW_PYRAMID",envPyr,4)>0&&envPyr[0]==L'1');
+        const bool wantPlane=(presentSinkFg()&&desc_.fgUsesFlow())||(GetEnvironmentVariableW(L"VEYRA_AMD_FLOW_PLANE",envPlane,4)>0&&envPlane[0]==L'1');
+        if(wantPyr){
+            amdPyr_=std::make_unique<AmdFlowPyramid>();amdPyrFrames_=0;
+            if(amdPyr_->initialize(context_.device(),nvofW_,nvofH_,rawW_,rawH_,nvofInA_.Get(),nvofInB_.Get(),amdRawVectors_)){
+                nvofRawTex_=amdPyr_->output();
+                mvecSource_+=" + flow pyramid";
+                if(wantPlane&&amdPyr_->enablePlane(workW_,workH_))mvecSource_+=" + affine planes";
+            }else{
+                amdPyr_.reset();
+            }
+            veyra::log::info("amd-of",std::format("flow pyramid (phase correlation 1024 + windows 512/256/128/64 + temporal) {}",amdPyr_?"enabled":"unavailable"));
+        }
         return true;
     }
     nvof_ = std::make_unique<ngx::NvOfSession>();
@@ -4344,6 +4360,19 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             if(!haveFlow&&!borderGuardFlowOnly)gpuTimer_.mark(list,GpuStage::Flow,true);
             }
             if(haveFlow && !pendingBorderGuardNvof) {
+                if(amdPyr_){
+                    tracker_.queueTransition(list,amdRawVectors_,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                    tracker_.queueTransition(list,nvofInA_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                    tracker_.queueTransition(list,nvofInB_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                    tracker_.queueTransition(list,amdPyr_->output(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                    tracker_.flushBarriers(list);
+                    const bool temporal=prevValid_&&amdPyrFrames_>0&&!reset;
+                    amdPyr_->dispatch(list,temporal,flowSwap);
+                    amdPyrFrames_=prevValid_&&!reset?amdPyrFrames_+1:1;
+                    tracker_.queueTransition(list,amdPyr_->output(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                    tracker_.queueTransition(list,amdRawVectors_,D3D12_RESOURCE_STATE_COMMON);
+                    tracker_.flushBarriers(list);
+                }
                 if(amdOf_)tracker_.queueTransition(list,amdOf_->sceneChanges(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                 tracker_.queueTransition(list,nvofRawTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                 tracker_.queueTransition(list,nvofInA_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -5124,7 +5153,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.flushBarriers(list);
     }
     auto* fgMotion=desc_.fgMotionProbe?desc_.fgMotionProbe:
-        haveFlow&&desc_.fgUsesFlow()?(flowRefine_?fgBaseFlow_.Get():baseFlow_.Get()):nrZeroMotion_.Get();
+        haveFlow&&desc_.fgUsesFlow()?(amdPyr_&&amdPyr_->motion()?amdPyr_->motion():flowRefine_?fgBaseFlow_.Get():baseFlow_.Get()):nrZeroMotion_.Get();
     if(hudProtect_){
         const bool useFgFlow=haveFlow&&desc_.fgUsesFlow()&&!desc_.fgMotionProbe;
         hudProtect_->prepare(list,tracker_,gpuTimer_,parity,reset||!prevValid_,useFgFlow,ring_->fence());
@@ -5587,7 +5616,8 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
         ?engine::OpticalFlowBackend::AmdFidelityFx:s.opticalFlowBackend;
     const bool usesSharedFlow=dlaaRequested()||nvofStandalone_||(desc_.enableFg&&desc_.fgUsesFlow())||
         (srEnabled_&&desc_.srUsesFlow()&&temporalSrPass(desc_))||borderGuard_!=nullptr;
-    if(usesSharedFlow&&(requestedFlow!=desc_.opticalFlowBackend||s.amdFlowHalfResolution!=desc_.amdFlowHalfResolution))return false;
+    if(usesSharedFlow&&(requestedFlow!=desc_.opticalFlowBackend||
+        (requestedFlow==engine::OpticalFlowBackend::AmdFidelityFx&&(s.amdFlowHalfResolution!=desc_.amdFlowHalfResolution||s.amdFlowPyramid!=desc_.amdFlowPyramid))))return false;
     // The FG motion refinement (XeSS present sink, graph DLSS/FSR/ANR) owns textures,
     // passes and NVOF's direction.
     if((presentSinkFg()||desc_.enableFg)&&desc_.fgUsesFlow()&&s.fgMotionRefine!=desc_.fgMotionRefine)return false;
@@ -5965,6 +5995,9 @@ void EnhanceGraph::shutdown()
     nvofCostTex_.Reset();
     nvofRawTex_.Reset();
     nvofReverseCostTex_.Reset();nvofReverseTex_.Reset();
+    amdPyr_.reset();
+    amdRawVectors_ = nullptr;
+    amdPyrFrames_ = 0;
     nvofInB_.Reset();
     nvofInA_.Reset();
     nvofSwap_ = false;

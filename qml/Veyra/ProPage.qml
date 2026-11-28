@@ -2182,6 +2182,16 @@ VPage {
                                     }
                                 }
                                 VRow {
+                                    label: qsTr("建筑/周期纹理稳流")
+                                    hint: qsTr("多尺度相位相关光流与仿射平面稳流，抑制玻璃幕墙、围栏等重复纹理补帧跳变（额外占用约 2–4 ms）")
+                                    visible: veyra.opticalFlowChoice === 1
+                                    VSwitch {
+                                        objectName: "list-amd-flow-pyramid"
+                                        checked: veyra.amdFlowPyramid
+                                        onToggled: checked => veyra.amdFlowPyramid = checked
+                                    }
+                                }
+                                VRow {
                                     label: qsTr("运动估算质量")
                                     VSeg {
                                         objectName: "list-flow-quality"

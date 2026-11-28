@@ -176,7 +176,7 @@ bool VideoPresenter::open(gfx::D3D12DeviceContext& ctx,HWND window,pipeline::Enh
     // Opening a source never opts the user in or allocates the copy surface.
     // configurePresentation applies the saved global choice on the GPU owner.
     copyBeforePresent_=false;
-    D3D12_DESCRIPTOR_HEAP_DESC hd{};hd.Type=D3D12_DESCRIPTOR_HEAP_TYPE_RTV;hd.NumDescriptors=6;
+    D3D12_DESCRIPTOR_HEAP_DESC hd{};hd.Type=D3D12_DESCRIPTOR_HEAP_TYPE_RTV;hd.NumDescriptors=7;
     if(FAILED(ctx.device()->CreateDescriptorHeap(&hd,IID_PPV_ARGS(&rtvs_))))return false;
     inc_=ctx.device()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);if(!refresh(ctx.device()))return false;
     veyra::log::info("present-copy",std::format("enabled={} format={} extent={}x{} (GPU-only final composition; no pixel readback)",copyBeforePresent_,unsigned(graph.outputFormat()),sink_.bufferWidth(),sink_.bufferHeight()));
@@ -205,7 +205,9 @@ bool VideoPresenter::refresh(ID3D12Device* device){
     // Request a resend without forgetting an active hint that must be cleared
     // if the user disables metadata immediately after a resize.
     Microsoft::WRL::ComPtr<ID3D12Resource> bb;
-    for(unsigned i=0;i<3;++i){
+    DXGI_SWAP_CHAIN_DESC1 chainDesc{};
+    const unsigned buffers=SUCCEEDED(sink_.swapChain()->GetDesc1(&chainDesc))?std::min(4u,unsigned(chainDesc.BufferCount)):3u;
+    for(unsigned i=0;i<buffers;++i){
         bb.Reset();const HRESULT hr=sink_.swapChain()->GetBuffer(i,IID_PPV_ARGS(&bb));
         if(FAILED(hr)){veyra::log::error("present-copy",std::format("GetBuffer index={} hr=0x{:X}",i,unsigned(hr)));return false;}
         device->CreateRenderTargetView(bb.Get(),nullptr,{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(i)*inc_});
@@ -227,13 +229,13 @@ bool VideoPresenter::refresh(ID3D12Device* device){
                 veyra::log::info("present-copy",std::format("composition allocation {}x{} format={} bytes={} surfaces=1",desc.Width,desc.Height,unsigned(desc.Format),allocation.SizeInBytes));
             }
         }
-        if(compositeTarget_)device->CreateRenderTargetView(compositeTarget_.Get(),nullptr,{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(3)*inc_});
+        if(compositeTarget_)device->CreateRenderTargetView(compositeTarget_.Get(),nullptr,{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(4)*inc_});
     }
     xessFrameStatsFailed_=false;
     return !exclusionUiEnabled_||ensureXessUiSurfaces(device,bb->GetDesc());
 }
 bool VideoPresenter::ensureXessUiSurfaces(ID3D12Device* device,D3D12_RESOURCE_DESC desc){
-    unsigned index=4;
+    unsigned index=5;
     for(auto* surface:{std::addressof(exclusionUiTarget_),std::addressof(exclusionHudlessTarget_)}){
         const bool matches=*surface&&(*surface)->GetDesc().Width==desc.Width&&
             (*surface)->GetDesc().Height==desc.Height&&(*surface)->GetDesc().Format==desc.Format;
@@ -466,7 +468,7 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     for(auto& b:barriers){b.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;b.Transition.StateBefore=D3D12_RESOURCE_STATE_COMMON;b.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;}
     barriers[0].Transition.pResource=source;barriers[0].Transition.StateAfter=D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     barriers[1].Transition.pResource=renderTarget;barriers[1].Transition.StateAfter=D3D12_RESOURCE_STATE_RENDER_TARGET;list->ResourceBarrier(2,barriers);
-    D3D12_CPU_DESCRIPTOR_HANDLE rtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(copyBeforePresent_?3:backBufferIndex)*inc_};
+    D3D12_CPU_DESCRIPTOR_HANDLE rtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(copyBeforePresent_?4:backBufferIndex)*inc_};
     // PresentBlit fullscreen quad writes every pixel of the swapchain backbuffer
     // (including letterbox black at PresentBlit.hlsl:259), so ClearRenderTargetView
     // is completely redundant unless alpha-premultiplied overlay compositing is active.
@@ -689,7 +691,7 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
                 pipeline::StateTracker uiState;
                 uiState.transition(list,sourceUi,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
                 uiState.transition(list,ui,D3D12_RESOURCE_STATE_RENDER_TARGET);
-                const D3D12_CPU_DESCRIPTOR_HANDLE uiRtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(4)*inc_};
+                const D3D12_CPU_DESCRIPTOR_HANDLE uiRtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(5)*inc_};
                 const float transparent[4]{};
                 list->ClearRenderTargetView(uiRtv,transparent,0,nullptr);
                 list->OMSetRenderTargets(1,&uiRtv,FALSE,nullptr);
@@ -710,7 +712,7 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
                 auto* sourceHudless=graph.fgInput(slot);
                 uiState.transition(list,sourceHudless,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
                 uiState.transition(list,hudless,D3D12_RESOURCE_STATE_RENDER_TARGET);
-                const D3D12_CPU_DESCRIPTOR_HANDLE hudlessRtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(5)*inc_};
+                const D3D12_CPU_DESCRIPTOR_HANDLE hudlessRtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(6)*inc_};
                 const float black[4]{0,0,0,1};
                 list->ClearRenderTargetView(hudlessRtv,black,0,nullptr);
                 list->OMSetRenderTargets(1,&hudlessRtv,FALSE,nullptr);
@@ -727,7 +729,7 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
                 ui=exclusionUiTarget_.Get();hudless=exclusionHudlessTarget_.Get();
                 pipeline::StateTracker uiState;
                 uiState.transition(list,ui,D3D12_RESOURCE_STATE_RENDER_TARGET);
-                const D3D12_CPU_DESCRIPTOR_HANDLE uiRtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(4)*inc_};
+                const D3D12_CPU_DESCRIPTOR_HANDLE uiRtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(5)*inc_};
                 const float transparent[4]{};
                 list->ClearRenderTargetView(uiRtv,transparent,0,nullptr);
                 frameStats_.draw(list,uiRtv,bufferWidth,bufferHeight,overlayCorner);

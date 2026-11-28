@@ -96,7 +96,7 @@ std::wstring queryNvidiaDriverVersion()
     return {};
 }
 
-bool fillAdapterInfo(const DXGI_ADAPTER_DESC1& desc, AdapterInfo& info)
+bool fillAdapterInfo(IDXGIAdapter1* adapter, const DXGI_ADAPTER_DESC1& desc, AdapterInfo& info)
 {
     info.description = desc.Description;
     info.vendorId = desc.VendorId;
@@ -112,6 +112,15 @@ bool fillAdapterInfo(const DXGI_ADAPTER_DESC1& desc, AdapterInfo& info)
     info.isSoftware = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
     info.driverVersion = info.isNvidia?queryNvidiaDriverVersion():std::wstring{};
     info.driverVersionSource = info.driverVersion.empty() ? L"unavailable" : L"registry";
+    if (info.driverVersion.empty() && adapter) {
+        LARGE_INTEGER umdVer{};
+        if (SUCCEEDED(adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &umdVer)) && umdVer.QuadPart != 0) {
+            info.driverVersion = std::format(L"{}.{}.{}.{}",
+                HIWORD(umdVer.HighPart), LOWORD(umdVer.HighPart),
+                HIWORD(umdVer.LowPart), LOWORD(umdVer.LowPart));
+            info.driverVersionSource = L"dxgi-umd";
+        }
+    }
     return !info.isSoftware;
 }
 
@@ -244,7 +253,7 @@ bool D3D12DeviceContext::initialize(const DeviceContextDesc& desc, Status& statu
         (luid == preferred ? veyra::log::info : veyra::log::warn)("gfx", std::format("compute adapter preference={:016X} used={} desc={}",
             preferred, luid == preferred ? "yes" : "no (unavailable; default order)", narrow(chosenDesc.Description)));
     }
-    fillAdapterInfo(chosenDesc, adapterInfo_);
+    fillAdapterInfo(adapter_.Get(), chosenDesc, adapterInfo_);
 
     // 4. Device at minimum feature level 12_0, reporting the highest level.
     result = D3D12CreateDevice(adapter_.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device_));

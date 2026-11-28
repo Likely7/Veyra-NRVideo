@@ -2242,6 +2242,14 @@ int main() {
         const auto sharedPlan=describeStages(req,a,d);
         check(d.fgBorderGuard&&!d.borderGuardOwnHalfFlow&&sharedPlan.flow==veyra::pipeline::Extent{2560,1440},
             "BorderGuard: shares NR optical flow when NR is enabled");
+        // AMD Flow Pyramid rebuild contract (Issue #391)
+        EnhancementSettings p0;p0.multiplier=2;p0.opticalFlowBackend=OpticalFlowBackend::AmdFidelityFx;p0.amdFlowPyramid=false;
+        auto p1=p0;p1.amdFlowPyramid=true;
+        check(requiresGraphRebuild(p0,p1),"AmdFlowPyramid: toggling amdFlowPyramid triggers graph rebuild");
+        StageRequest amdReq;amdReq.width=1920;amdReq.height=1080;amdReq.fg=true;amdReq.fgMultiplier=2;amdReq.amdAdapter=true;
+        veyra::pipeline::EnhanceGraphDesc amdDesc;
+        describeStages(amdReq,p1,amdDesc);
+        check(amdDesc.amdFlowPyramid,"AmdFlowPyramid: flows through describeStages into EnhanceGraphDesc");
     }
     std::printf(failures ? "effect chain: %d FAILURES\n" : "effect chain: all checks passed\n", failures);
     return failures ? 1 : 0;

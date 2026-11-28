@@ -24,7 +24,7 @@ template<size_t N> bool pathTo(std::array<wchar_t,N>& dest,const std::filesystem
 constexpr auto kCommon=D3D12_RESOURCE_STATE_COMMON;
 constexpr auto kRead=D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 constexpr auto kUav=D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
-constexpr DWORD kSynchronousStartupMs=180000;
+constexpr DWORD kSynchronousStartupMs=900000;
 constexpr DWORD kBackgroundStartupMs=900000;
 }
 struct Rdna3NrBackend::Impl {
@@ -99,7 +99,13 @@ struct Rdna3NrBackend::Impl {
 };
 Rdna3NrBackend::Rdna3NrBackend():impl_(std::make_unique<Impl>()){}
 Rdna3NrBackend::~Rdna3NrBackend(){close();}
+bool Rdna3NrBackend::nativeD3d12RuntimeAvailable(const std::filesystem::path& p){
+    std::error_code ec;
+    return std::filesystem::is_regular_file(p/L"veyra_amd_nr_worker.exe",ec)
+        && std::filesystem::is_regular_file(p/L"mochi/dlssnr-amd/aco/rdna3/d3d12_outer.nra",ec);
+}
 bool Rdna3NrBackend::runtimeAvailable(const std::filesystem::path& p){
+    if(nativeD3d12RuntimeAvailable(p))return true;
     std::error_code ec;
     for(const auto* n:{L"veyra_amd_nr_worker.exe",L"nvngx_dlssnr.dll",L"zluda/nvcuda.dll",L"zluda/nvngx.dll",L"zluda/nvapi64.dll",L"zluda/zluda_real.dll",L"kernels/kernels.txt",L"cache/ComputeCache/coverage.txt",L"cache/ComputeCache/zluda2.db"})
         if(!std::filesystem::is_regular_file(p/n,ec))return false;
@@ -295,22 +301,52 @@ bool Rdna3NrBackend::recordInputs(ID3D12GraphicsCommandList* list,ID3D12Resource
         auto flagVisible=s.encode.heap->GetCPUDescriptorHandleForHeapStart();flagVisible.ptr+=4*s.encode.increment;s.device->CopyDescriptorsSimple(1,flagVisible,flagCpu,D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
         D3D12_SHADER_RESOURCE_VIEW_DESC flagSrv{};flagSrv.Format=DXGI_FORMAT_R32_TYPELESS;flagSrv.ViewDimension=D3D12_SRV_DIMENSION_BUFFER;flagSrv.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;flagSrv.Buffer.NumElements=4;flagSrv.Buffer.Flags=D3D12_BUFFER_SRV_FLAG_RAW;s.views.stageSrv(s.valid.Get(),&flagSrv,s.decode.heap.Get(),4);
     }
-    barrier(list,s.image[0].Get(),kCommon,kUav);
+    {
+        D3D12_RESOURCE_BARRIER pre[4]{};
+        UINT preN=0;
+        auto push=[&](ID3D12Resource* r,D3D12_RESOURCE_STATES a,D3D12_RESOURCE_STATES b){
+            pre[preN].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            pre[preN++].Transition={r,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,a,b};
+        };
+        push(s.image[0].Get(),kCommon,kUav);
+        push(s.valid.Get(),kCommon,kUav);
+        if(!s.guidanceCleared){push(s.image[2].Get(),kCommon,kUav);push(s.image[3].Get(),kCommon,kUav);}
+        list->ResourceBarrier(preN,pre);
+    }
     float constants[8]={1,1,1,0};memcpy(constants+4,&s.w,4);memcpy(constants+5,&s.h,4);
     const auto gpu=s.encode.heap->GetGPUDescriptorHandleForHeapStart();s.encode.bind(list,constants,gpu.ptr,gpu.ptr+s.encode.increment);list->Dispatch((s.w+15)/16,(s.h+15)/16,1);
     // Zero guidance textures (image[2..3]) are read-only in the worker, so clearing
     // them once on the first frame avoids two redundant full-frame UAV clears per frame.
     ID3D12DescriptorHeap* heaps[]={s.encode.heap.Get()};list->SetDescriptorHeaps(1,heaps);
-    if(!s.guidanceCleared){
+    const bool clearingGuidance=!s.guidanceCleared;
+    if(clearingGuidance){
         const float zeros[4]={};
-        for(unsigned i=2;i<4;++i){barrier(list,s.image[i].Get(),kCommon,kUav);auto g=gpu;g.ptr+=i*s.encode.increment;auto c=s.clearHeap->GetCPUDescriptorHandleForHeapStart();c.ptr+=(i-2)*s.encode.increment;
-            list->ClearUnorderedAccessViewFloat(g,c,s.image[i].Get(),zeros,0,nullptr);barrier(list,s.image[i].Get(),kUav,kCommon);}
+        for(unsigned i=2;i<4;++i){auto g=gpu;g.ptr+=i*s.encode.increment;auto c=s.clearHeap->GetCPUDescriptorHandleForHeapStart();c.ptr+=(i-2)*s.encode.increment;
+            list->ClearUnorderedAccessViewFloat(g,c,s.image[i].Get(),zeros,0,nullptr);}
         s.guidanceCleared=true;
     }
-    barrier(list,s.valid.Get(),kCommon,kUav);auto flagGpu=gpu;flagGpu.ptr+=4*s.encode.increment;auto flagCpu=s.clearHeap->GetCPUDescriptorHandleForHeapStart();flagCpu.ptr+=2*s.encode.increment;const UINT clearFlag[4]={};list->ClearUnorderedAccessViewUint(flagGpu,flagCpu,s.valid.Get(),clearFlag,0,nullptr);barrier(list,s.valid.Get(),kUav,kCommon);
-    barrier(list,s.image[0].Get(),kUav,D3D12_RESOURCE_STATE_COPY_SOURCE);barrier(list,s.image[1].Get(),kCommon,D3D12_RESOURCE_STATE_COPY_DEST);
+    auto flagGpu=gpu;flagGpu.ptr+=4*s.encode.increment;auto flagCpu=s.clearHeap->GetCPUDescriptorHandleForHeapStart();flagCpu.ptr+=2*s.encode.increment;const UINT clearFlag[4]={};
+    list->ClearUnorderedAccessViewUint(flagGpu,flagCpu,s.valid.Get(),clearFlag,0,nullptr);
+    {
+        D3D12_RESOURCE_BARRIER mid[5]{};
+        UINT midN=0;
+        auto push=[&](ID3D12Resource* r,D3D12_RESOURCE_STATES a,D3D12_RESOURCE_STATES b){
+            mid[midN].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            mid[midN++].Transition={r,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,a,b};
+        };
+        push(s.image[0].Get(),kUav,D3D12_RESOURCE_STATE_COPY_SOURCE);
+        push(s.image[1].Get(),kCommon,D3D12_RESOURCE_STATE_COPY_DEST);
+        push(s.valid.Get(),kUav,kCommon);
+        if(clearingGuidance){push(s.image[2].Get(),kUav,kCommon);push(s.image[3].Get(),kUav,kCommon);}
+        list->ResourceBarrier(midN,mid);
+    }
     list->CopyResource(s.image[1].Get(),s.image[0].Get());
-    barrier(list,s.image[0].Get(),D3D12_RESOURCE_STATE_COPY_SOURCE,kCommon);barrier(list,s.image[1].Get(),D3D12_RESOURCE_STATE_COPY_DEST,kCommon);
+    {
+        D3D12_RESOURCE_BARRIER post[2]{};
+        post[0].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;post[0].Transition={s.image[0].Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_COPY_SOURCE,kCommon};
+        post[1].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;post[1].Transition={s.image[1].Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_COPY_DEST,kCommon};
+        list->ResourceBarrier(2,post);
+    }
     ++s.sequence;s.sourceFrame=frame;s.prepared=true;s.enqueued=s.outputs=false;
     // Parameters are part of this source transaction, not process-global flags.
     rdna3::Evaluate request;request.h.sequence=s.sequence;request.intensity=std::clamp(intensity,0.f,1.f);request.reset=1;
@@ -332,14 +368,27 @@ bool Rdna3NrBackend::enqueue(){
 }
 bool Rdna3NrBackend::recordOutputs(ID3D12GraphicsCommandList* list,ID3D12Resource* destination){
     auto& s=*impl_;if(!ready()||!s.enqueued||s.outputs||!list||!destination)return s.fail("RDNA3 output without current-frame evaluation");
-    barrier(list,s.image[0].Get(),kCommon,kRead);barrier(list,s.image[1].Get(),kCommon,kRead);barrier(list,s.decoded.Get(),kCommon,kUav);barrier(list,s.valid.Get(),kCommon,kRead);
+    {
+        D3D12_RESOURCE_BARRIER pre[4]{};
+        pre[0].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;pre[0].Transition={s.image[0].Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,kCommon,kRead};
+        pre[1].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;pre[1].Transition={s.image[1].Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,kCommon,kRead};
+        pre[2].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;pre[2].Transition={s.decoded.Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,kCommon,kUav};
+        pre[3].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;pre[3].Transition={s.valid.Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,kCommon,kRead};
+        list->ResourceBarrier(4,pre);
+    }
     // Same AMD host contract as transfer_strength in the existing runtime:
     // strength changes mix the full model result, never churn model instances.
     float constants[8]={1,s.pending.intensity,1,0};memcpy(constants+4,&s.w,4);memcpy(constants+5,&s.h,4);
     const auto gpu=s.decode.heap->GetGPUDescriptorHandleForHeapStart();s.decode.bind(list,constants,gpu.ptr,gpu.ptr+3*s.decode.increment,gpu.ptr+4*s.decode.increment);list->Dispatch((s.w+15)/16,(s.h+15)/16,1);
     barrier(list,s.decoded.Get(),kUav,D3D12_RESOURCE_STATE_COPY_SOURCE);list->CopyResource(destination,s.decoded.Get());
-    barrier(list,s.decoded.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE,kCommon);barrier(list,s.image[0].Get(),kRead,kCommon);barrier(list,s.image[1].Get(),kRead,kCommon);
-    barrier(list,s.valid.Get(),kRead,kCommon);
+    {
+        D3D12_RESOURCE_BARRIER post[4]{};
+        post[0].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;post[0].Transition={s.decoded.Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_COPY_SOURCE,kCommon};
+        post[1].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;post[1].Transition={s.image[0].Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,kRead,kCommon};
+        post[2].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;post[2].Transition={s.image[1].Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,kRead,kCommon};
+        post[3].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;post[3].Transition={s.valid.Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,kRead,kCommon};
+        list->ResourceBarrier(4,post);
+    }
     s.outputs=true;return true;
 }
 bool Rdna3NrBackend::retireSubmitted(){auto& s=*impl_;if(!s.outputs)return true;if(!ready())return false;s.prepared=s.enqueued=s.outputs=false;return true;}

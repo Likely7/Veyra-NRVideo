@@ -7385,6 +7385,32 @@
       "ru": "Устраняет ритмичные рывки консольных игр в 30 к/с; включайте только при заметных подёргиваниях с FG (выкл. даёт меньшую задержку)"
     },
     {
+      "zh": "丝滑防抖",
+      "src": "qml/NvidiaLowLatencyEditor.qml",
+      "zh-TW": "絲滑防抖",
+      "en": "Smooth Anti-Jitter",
+      "ja": "滑らか防ブレ",
+      "ko": "부드러운 떨림 방지",
+      "es": "Fluido anti-jitter",
+      "fr": "Fluide anti-saccades",
+      "de": "Weich & Stabil",
+      "pt-BR": "Suave anti-tremor",
+      "ru": "Плавный анти-джиттер"
+    },
+    {
+      "zh": "丝滑防抖：完整防抖与储备，适合观影或抖动较大的 USB 采集卡",
+      "src": "qml/NvidiaLowLatencyEditor.qml",
+      "zh-TW": "絲滑防抖：完整防抖與儲備，適合觀影或抖動較大的 USB 擷取卡",
+      "en": "Smooth Anti-Jitter: full pacing buffer and reserve, ideal for movies or jittery USB capture cards",
+      "ja": "滑らか防ブレ：完全なバッファと予備を確保し、映画視聴やジッターが大きい USB キャプチャカードに最適",
+      "ko": "부드러운 떨림 방지: 전체 떨림 방지 버퍼와 여유분을 유지하여 영상 감상이나 지터가 큰 USB 캡처 카드에 적합",
+      "es": "Fluido anti-jitter: búfer y reserva completos, ideal para películas o capturadoras USB inestables",
+      "fr": "Fluide anti-saccades : tampon et réserve complets, idéal pour les films ou cartes d’acquisition USB instables",
+      "de": "Weich & Stabil: voller Puffer und Reserve, ideal für Filme oder USB-Capture-Karten mit Jitter",
+      "pt-BR": "Suave anti-tremor: buffer e reserva completos, ideal para filmes ou placas de captura USB instáveis",
+      "ru": "Плавный анти-джиттер: полный буфер сглаживания и запас, идеально для кино или нестабильных USB-карт захвата"
+    },
+    {
       "zh": "丢包 %1",
       "src": "qml/StreamHud.qml",
       "zh-TW": "丟包 %1",
@@ -15407,6 +15433,19 @@
       "ru": "Сбалансированный"
     },
     {
+      "zh": "均衡低延迟：默认推荐，兼顾超低延迟与画面稳定性",
+      "src": "qml/NvidiaLowLatencyEditor.qml",
+      "zh-TW": "均衡低延遲：預設推薦，兼顧超低延遲與畫面穩定性",
+      "en": "Balanced Low Latency: default recommendation balancing ultra-low latency and frame pacing stability",
+      "ja": "バランス低遅延：標準推奨。超低遅延と安定したフレームペーシングを両立",
+      "ko": "균형 저지연: 기본 권장 설정으로 초저지연과 화면 안정성을 모두 균형 있게 유지",
+      "es": "Baja latencia equilibrada: opción recomendada por defecto que equilibra latencia ultrabaja y estabilidad",
+      "fr": "Faible latence équilibrée : recommandé par défaut, alliant latence ultra-basse et stabilité d’image",
+      "de": "Ausgewogene Niedriglatenz: Standardempfehlung für extrem niedrige Latenz und stabile Bildausgabe",
+      "pt-BR": "Baixa latência equilibrada: padrão recomendado equilibrando latência ultrabaixa e estabilidade",
+      "ru": "Сбалансированная низкая задержка: рекомендуемый режим, сочетающий минимальную задержку и плавность"
+    },
+    {
       "zh": "垂直位置",
       "src": "qml/LiveTranslationDialog.qml",
       "zh-TW": "垂直位置",
@@ -16146,6 +16185,19 @@
       "de": "Mischen Sie Mehrkanalquellen bis zu Stereo (Kopfhörer); Wenn Sie ausgeschaltet sind, folgen die Kanäle dem Gerätelayout",
       "pt-BR": "Misture fontes multicanais até estéreo (headphones); quando desligados, os canais seguem a disposição do dispositivo",
       "ru": "Смешайте многоканальные источники вплоть до стерео (наушники); при выключении каналы следуют за компоновкой устройства."
+    },
+    {
+      "zh": "多尺度相位相关光流与仿射平面稳流，抑制玻璃幕墙、围栏等重复纹理补帧跳变（额外占用约 2–4 ms）",
+      "src": "qml/ProPage.qml",
+      "zh-TW": "多尺度相位相關光流與仿射平面穩流，抑制玻璃帷幕、圍欄等重複紋理補幀跳變（額外佔用約 2–4 ms）",
+      "en": "Multi-scale phase-correlation flow and affine plane stabilization to prevent frame-gen jumps on repeating textures like glass facades and fences (~2–4 ms extra GPU time)",
+      "ja": "マルチスケール位相相関オプティカルフローとアフィン平面安定化により、ガラス壁面やフェンスなど周期模様でのフレーム生成ジャンプを抑制（追加約 2–4 ms）",
+      "ko": "다중 스케일 위상 상관 광학 흐름 및 아핀 평면 안정화로 유리 외벽·울타리 등 반복 패턴의 프레임 생성 튐 현상 억제(추가 약 2–4 ms)",
+      "es": "Flujo de correlación de fase multiescala y estabilización de planos afines para evitar saltos de generación de fotogramas en texturas repetitivas (~2–4 ms extra)",
+      "fr": "Flux par corrélation de phase multi-échelle et stabilisation affine pour éviter les sauts sur les textures répétitives comme les façades vitrées ou clôtures (~2–4 ms en plus)",
+      "de": "Mehrskaliger Phasenkorrelations-Flow und affine Ebenenstabilisierung gegen Frame-Gen-Sprünge bei sich wiederholenden Mustern (~2–4 ms extra)",
+      "pt-BR": "Fluxo de correlação de fase multiescala e estabilização de planos afins para evitar saltos em texturas repetitivas como fachadas de vidro e cercas (~2–4 ms extras)",
+      "ru": "Многомасштабный фазово-корреляционный поток и стабилизация аффинных плоскостей против рывков генерации кадров на повторяющихся текстурах (~2–4 мс доп.)"
     },
     {
       "zh": "多层 NR 可尝试前层 720p、末层 1080p；三层可尝试 480p / 720p / 1080p。降低前层分辨率会改变画面，视频导出同样按各层所选分辨率处理。",
@@ -20529,6 +20581,19 @@
       "ru": "Отступ снизу"
     },
     {
+      "zh": "建筑/周期纹理稳流",
+      "src": "qml/NodePage.qml",
+      "zh-TW": "建築/週期紋理穩流",
+      "en": "Periodic Texture Flow Stabilization",
+      "ja": "建築・周期テクスチャ安定化",
+      "ko": "건축/반복 패턴 광학 흐름 안정화",
+      "es": "Estabilización de flujo en texturas periódicas",
+      "fr": "Stabilisation de flux pour textures périodiques",
+      "de": "Periodische Textur-Flow-Stabilisierung",
+      "pt-BR": "Estabilização de fluxo em texturas periódicas",
+      "ru": "Стабилизация потока на периодических текстурах"
+    },
+    {
       "zh": "开",
       "src": "qml/NvidiaLowLatencyEditor.qml",
       "zh-TW": "開",
@@ -20540,6 +20605,19 @@
       "de": "An",
       "pt-BR": "Ligado",
       "ru": "Вкл."
+    },
+    {
+      "zh": "开+增强",
+      "src": "qml/NvidiaLowLatencyEditor.qml",
+      "zh-TW": "開+增強",
+      "en": "On + Boost",
+      "ja": "オン + ブースト",
+      "ko": "켜기 + 부스트",
+      "es": "Activado + Boost",
+      "fr": "Activé + Boost",
+      "de": "Ein + Boost",
+      "pt-BR": "Ligado + Boost",
+      "ru": "Вкл. + Boost"
     },
     {
       "zh": "开关、进度、选中状态",
@@ -20930,6 +21008,19 @@
       "de": "Der Motor hat den Leistungsmodus AMD nicht akzeptiert; vorherige Einstellung beibehalten",
       "pt-BR": "O motor não aceitou AMD modo de desempenho; configuração anterior mantida",
       "ru": "Двигатель не принимал режим работы AMD; предыдущая настройка сохранялась"
+    },
+    {
+      "zh": "引擎未接受 AMD 纹理稳流设置，原设置保留",
+      "src": "src/ui/bridge/FrameGeneration.cpp",
+      "zh-TW": "引擎未接受 AMD 紋理穩流設定，原設定保留",
+      "en": "The engine did not accept the AMD periodic texture flow setting; previous setting kept",
+      "ja": "エンジンが AMD 周期テクスチャ安定化設定を受け付けなかったため、元の設定を維持しました",
+      "ko": "엔진이 AMD 반복 패턴 안정화 설정을 수락하지 않아 기존 설정을 유지했습니다",
+      "es": "El motor no aceptó el ajuste de estabilización de flujo AMD; se conservó el ajuste anterior",
+      "fr": "Le moteur n’a pas accepté le réglage de stabilisation de flux AMD ; le paramètre précédent est conservé",
+      "de": "Die Engine hat die AMD-Flow-Stabilisierungseinstellung nicht akzeptiert; vorherige Einstellung beibehalten",
+      "pt-BR": "O motor não aceitou a configuração de estabilização de fluxo AMD; configuração anterior mantida",
+      "ru": "Движок не принял настройку стабилизации потока AMD; прежнее значение сохранено"
     },
     {
       "zh": "引擎未接受 DLSS 性能模式，原设置保留",
@@ -29588,6 +29679,32 @@
       "de": "Endgültig",
       "pt-BR": "Final",
       "ru": "Абсолютный"
+    },
+    {
+      "zh": "极速竞技",
+      "src": "qml/NvidiaLowLatencyEditor.qml",
+      "zh-TW": "極速競技",
+      "en": "Ultra-Low Latency",
+      "ja": "競技・超低遅延",
+      "ko": "초저지연 경기",
+      "es": "Latencia ultrabaja",
+      "fr": "Compétitif ultra-basse latence",
+      "de": "Ultra-Niedriglatenz",
+      "pt-BR": "Competitivo ultrabaixa latência",
+      "ru": "Ультранизкая задержка"
+    },
+    {
+      "zh": "极速竞技：跳过非补帧防抖缓冲、缩短补帧滞后储备、开启 Reflex 加速与低延迟送显",
+      "src": "qml/NvidiaLowLatencyEditor.qml",
+      "zh-TW": "極速競技：跳過非補幀防抖緩衝、縮短補幀滯後儲備、開啟 Reflex 加速與低延遲送顯",
+      "en": "Ultra-Low Latency: bypasses non-FG jitter buffering, trims FG lag reserve, enables Reflex Boost and low-latency present",
+      "ja": "競技・超低遅延：非補間時の防ブレバッファを省略し、補間遅延の予備を短縮、Reflex ブーストと低遅延表示を有効化",
+      "ko": "초저지연 경기: 비보간 떨림 버퍼 생략, 보간 지연 예비 축소, Reflex 부스트 및 저지연 출력 활성화",
+      "es": "Latencia ultrabaja: omite el búfer anti-jitter sin FG, reduce la reserva de FG y activa Reflex Boost y presentación de baja latencia",
+      "fr": "Compétitif ultra-basse latence : contourne le tampon anti-saccades hors FG, réduit la réserve FG et active Reflex Boost",
+      "de": "Ultra-Niedriglatenz: umgeht Jitter-Puffer ohne FG, verkürzt FG-Reserve und aktiviert Reflex Boost samt Niedriglatenz-Ausgabe",
+      "pt-BR": "Competitivo ultrabaixa latência: ignora buffer anti-tremor sem FG, reduz reserva de FG e ativa Reflex Boost",
+      "ru": "Ультранизкая задержка: пропускает буфер без FG, сокращает резерв FG и включает Reflex Boost с быстрым выводом"
     },
     {
       "zh": "极高",
@@ -38703,6 +38820,19 @@
       "ru": "NVIDIA Низкая задержка: выключено"
     },
     {
+      "zh": "英伟达低延迟：开 + 增强（已启用）",
+      "src": "src/engine/VideoPresenter.cpp",
+      "zh-TW": "輝達低延遲：開 + 增強（已啟用）",
+      "en": "NVIDIA Low Latency: On + Boost (Active)",
+      "ja": "NVIDIA 低遅延：オン + ブースト（有効）",
+      "ko": "NVIDIA 저지연: 켜기 + 부스트(활성화됨)",
+      "es": "NVIDIA Baja latencia: Activado + Boost (activo)",
+      "fr": "NVIDIA Faible latence : Activé + Boost (actif)",
+      "de": "NVIDIA Niedrige Latenz: Ein + Boost (aktiv)",
+      "pt-BR": "NVIDIA Baixa latência: Ligado + Boost (ativo)",
+      "ru": "NVIDIA Низкая задержка: Вкл. + Boost (активно)"
+    },
+    {
       "zh": "英伟达低延迟：开（已启用）",
       "src": "src/engine/VideoPresenter.cpp",
       "zh-TW": "NVIDIA 低延遲：開（已啟用）",
@@ -45554,6 +45684,19 @@
       "ru": "Enter частота кадров захвата от 1 до 1000 (числа разрешены) или 0 для устройства по умолчанию"
     },
     {
+      "zh": "采集延迟策略",
+      "src": "qml/NvidiaLowLatencyEditor.qml",
+      "zh-TW": "擷取延遲策略",
+      "en": "Capture Latency Profile",
+      "ja": "キャプチャ遅延モード",
+      "ko": "캡처 지연 전략",
+      "es": "Perfil de latencia de captura",
+      "fr": "Profil de latence d’acquisition",
+      "de": "Aufnahme-Latenzprofil",
+      "pt-BR": "Perfil de latência de captura",
+      "ru": "Профиль задержки захвата"
+    },
+    {
       "zh": "采集恢复时GPU排空失败",
       "src": "src/engine/EngineController.cpp",
       "zh-TW": "擷取恢復時GPU排空失敗",
@@ -47047,6 +47190,19 @@
       "de": "PIN nötig",
       "pt-BR": "PIN necessário",
       "ru": "Нужен PIN-код"
+    },
+    {
+      "zh": "需要 Windows 11 及 AMD RX 9000",
+      "src": "src/ui/bridge/Hardware.cpp",
+      "zh-TW": "需要 Windows 11 及 AMD RX 9000",
+      "en": "Requires Windows 11 and AMD RX 9000",
+      "ja": "Windows 11 および AMD RX 9000 が必要です",
+      "ko": "Windows 11 및 AMD RX 9000이 필요합니다",
+      "es": "Requiere Windows 11 y AMD RX 9000",
+      "fr": "Nécessite Windows 11 et une AMD RX 9000",
+      "de": "Erfordert Windows 11 und eine AMD RX 9000",
+      "pt-BR": "Requer Windows 11 e AMD RX 9000",
+      "ru": "Требуется Windows 11 и AMD RX 9000"
     },
     {
       "zh": "需要 runtime/rife 中的 ONNX Runtime、DirectML 和 RIFE 模型",

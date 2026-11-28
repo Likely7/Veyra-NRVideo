@@ -57,8 +57,25 @@ unsigned normalizeFgMultiplier(unsigned value,engine::FrameGenerationBackend bac
 }
 bool QmlPlayerBridge::amdNrGpu() const { return primaryGpuVendor()==0x1002; }
 
+static bool windows11OrNewer() {
+    static const bool cached = [] {
+        using RtlGetVersionFn = LONG(WINAPI*)(OSVERSIONINFOW*);
+        if (const auto ntdll = GetModuleHandleW(L"ntdll.dll")) {
+            if (const auto fn = reinterpret_cast<RtlGetVersionFn>(GetProcAddress(ntdll, "RtlGetVersion"))) {
+                OSVERSIONINFOW info{};
+                info.dwOSVersionInfoSize = sizeof(info);
+                if (fn(&info) == 0)
+                    return info.dwMajorVersion > 10 || (info.dwMajorVersion == 10 && info.dwBuildNumber >= 22000);
+            }
+        }
+        return true;
+    }();
+    return cached;
+}
+
 ui::EffectGpu effectGpu() {
     ui::EffectGpu result;
+    result.win11 = windows11OrNewer();
     const auto* d = engineAdapterDesc();
     if (!d) return result;
     const auto name = QString::fromWCharArray(d->Description);
@@ -68,8 +85,9 @@ ui::EffectGpu effectGpu() {
     result.blackwell = name.contains("RTX 50", Qt::CaseInsensitive) || name.contains("Blackwell", Qt::CaseInsensitive);
     result.ada = name.contains("RTX 40", Qt::CaseInsensitive) || name.contains("Ada", Qt::CaseInsensitive);
     result.ampere = name.contains("GeForce RTX 30", Qt::CaseInsensitive);
-    result.rx9000 = name.contains("RX 90", Qt::CaseInsensitive);
-    result.rx7000 = pipeline::amdNrProvider(d->VendorId,d->Description)==pipeline::AmdNrProvider::RedDukeRdna3;
+    const auto amdProvider = pipeline::amdNrProvider(d->VendorId, d->Description);
+    result.rx9000 = amdProvider == pipeline::AmdNrProvider::LmxxfRdna4;
+    result.rx7000 = amdProvider == pipeline::AmdNrProvider::RedDukeRdna3;
     return result;
 }
 
@@ -92,11 +110,12 @@ static QVariantMap scanEffectCapabilities() {
         {"reason",gpu.deviceId!=0x2f04?QObject::tr("自动 NR 当前仅验证 RTX 5070"):!out.value("nr0").toMap().value("available").toBool()?QObject::tr("当前包缺少此功能的运行组件"):QString{}}};
     add("nr3", H::NvidiaNr50, exists(nr / "nr-original/nvngx_dlssnr.dll"), QObject::tr("需要 NVIDIA RTX 50 / Blackwell"));
     const auto rdna3Directory=(nr/"../amd-nr-rdna3").lexically_normal();
+    const bool nativeD3d12=gpu.rx7000&&pipeline::Rdna3NrBackend::nativeD3d12RuntimeAvailable(rdna3Directory);
     const bool amdNrFiles=gpu.rx7000?pipeline::Rdna3NrBackend::runtimeAvailable(rdna3Directory):exists(nr / "../amd-nr/LmxxfNrRuntime.dll");
     add("nr4", H::AmdNr, amdNrFiles, QObject::tr("需要 AMD RX 7000 / 9000"));
     if(gpu.rx7000&&!amdNrFiles){auto cap=out.value("nr4").toMap();cap["reason"]=QObject::tr("当前包缺少 RX 7000 NR 运行组件");out["nr4"]=cap;}
     wchar_t systemDir[MAX_PATH]{};
-    const bool hipMissing=gpu.rx7000?!pipeline::Rdna3NrBackend::hipRuntimeAvailable():
+    const bool hipMissing=gpu.rx7000?(!nativeD3d12&&!pipeline::Rdna3NrBackend::hipRuntimeAvailable()):
         GetSystemDirectoryW(systemDir, MAX_PATH)&&!exists(std::filesystem::path(systemDir)/"amdhip64_7.dll")&&!GetModuleHandleW(L"amdhip64_7.dll");
     if (hipMissing) {
         auto cap = out.value("nr4").toMap();
@@ -128,7 +147,8 @@ static QVariantMap scanEffectCapabilities() {
     add("vfg", H::Vfg, pipeline::VfgBackend::runtimeAvailable(nr.wstring()), QObject::tr("需要 NVIDIA RTX 30 / 40 / 50（30 系为实验兼容）"));
     add("xess", H::CrossVendor, exists(data / "intel/experimental/libxess_fg.dll") && exists(data / "intel/experimental/libxell.dll"), QObject::tr("需要支持 DirectX 12 的硬件显卡"));
     add("fsr3", H::CrossVendor, fsrLoader && exists(fsr / "amd_fidelityfx_framegeneration_dx12.dll"), QObject::tr("需要支持 DirectX 12 的硬件显卡"));
-    add("fsr4", H::Fsr4, fsrLoader && exists(fsr / "amd_fidelityfx_framegeneration_dx12.dll"), QObject::tr("需要 AMD RX 9000"));
+    add("fsr4", H::Fsr4, fsrLoader && exists(fsr / "amd_fidelityfx_framegeneration_dx12.dll"),
+        gpu.vendor == 0x1002 && gpu.rx9000 && !gpu.win11 ? QObject::tr("需要 Windows 11 及 AMD RX 9000") : QObject::tr("需要 AMD RX 9000"));
     // AMD FRC uses the AMF runtime the AMD driver installs; nothing ships with Veyra.
     add("amdfrc", H::AmdFrc, gfx::AmfFrcBackend::runtimeInstalled(), QObject::tr("需要 AMD 显卡（驱动自带 AMF 运行库）"));
     const bool rifeHardware = ui::hardwareSupports(H::CrossVendor, gpu);

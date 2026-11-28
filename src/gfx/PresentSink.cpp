@@ -208,7 +208,16 @@ bool PresentSink::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
     scd.Format = desc.hdr10?DXGI_FORMAT_R10G10B10A2_UNORM:desc.hdr?DXGI_FORMAT_R16G16B16A16_FLOAT:DXGI_FORMAT_R8G8B8A8_UNORM;
     scd.SampleDesc.Count = 1;
     scd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    scd.BufferCount = 3;
+    // XeSS 4X+ bursts 3 generated frames per source frame; 4 swapchain buffers
+    // prevent buffer-starvation stalls (Veyra-AMD #391). Env override supported.
+    bufferCount_ = (desc.xess && desc.fgMultiplier >= 4) ? 4u : 3u;
+    if (desc.xess) {
+        wchar_t v[4]{};
+        if (GetEnvironmentVariableW(L"VEYRA_AMD_XESS_BUFFERS", v, 4) > 0 && v[0] >= L'2' && v[0] <= L'4')
+            bufferCount_ = UINT(v[0] - L'0');
+    }
+    if (bufferCount_ != 3) log::info("present", std::format("XeSS swapchain buffers={} (fgMultiplier={})", bufferCount_, desc.fgMultiplier));
+    scd.BufferCount = bufferCount_;
     // Opt-in capture experiment; actual capture support depends on the
     // external capture API. Neither mode changes the pixel format.
     scd.SwapEffect = desc.captureCompatible ? DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL : DXGI_SWAP_EFFECT_FLIP_DISCARD;
@@ -296,7 +305,7 @@ bool PresentSink::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
     DXGI_SWAP_CHAIN_DESC1 actual{};
     const HRESULT descResult=swapChain_->GetDesc1(&actual);
     const bool flip=actual.SwapEffect==DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL||actual.SwapEffect==DXGI_SWAP_EFFECT_FLIP_DISCARD;
-    if(FAILED(descResult)||!flip||actual.Format!=scd.Format||actual.BufferCount!=3||
+    if(FAILED(descResult)||!flip||actual.Format!=scd.Format||actual.BufferCount!=bufferCount_||
        actual.Width!=scd.Width||actual.Height!=scd.Height||actual.SampleDesc.Count!=1||actual.SampleDesc.Quality!=0){
         log::error("present",std::format("swapchain contract rejected hr=0x{:X} requestedMode={} actualMode={} format={} buffers={} extent={}x{} samples={}/{}",unsigned(descResult),unsigned(scd.SwapEffect),unsigned(actual.SwapEffect),unsigned(actual.Format),actual.BufferCount,actual.Width,actual.Height,actual.SampleDesc.Count,actual.SampleDesc.Quality));
         status=Status::WindowFailure;return false;
@@ -314,15 +323,15 @@ bool PresentSink::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
     displayLatencyEnabled_=GetEnvironmentVariableW(L"VEYRA_TEST_NO_DISPLAY_STATS",nullptr,0)==0;
     pendingPresents_={};lastDisplayedPresent_=0;lastSyncRefresh_=0;lastPresentRefresh_=0;replacedPresents_=0;lastSyncQpc_=0;refreshQpc_=0;displayLatencyMs_.clear();
     log::info("display-refresh",std::format("monitor refresh={:.3f} Hz at swapchain creation (0 = unknown); submissions above this rate cannot all be scanned out",displayRefreshHz_));
-    log::info("present", std::format("present-sink: window {}x{} swapEffect={} buffers=3 vsync={} tearing={} captureCompatible={} (capture not verified)",
-        width_, height_, actual.SwapEffect==DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL?"flip-sequential":"flip-discard", desc_.vsync ? 1 : 0, (desc_.tearing && tearingSupported_) ? 1 : 0, desc.captureCompatible));
+    log::info("present", std::format("present-sink: window {}x{} swapEffect={} buffers={} vsync={} tearing={} captureCompatible={} (capture not verified)",
+        width_, height_, actual.SwapEffect==DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL?"flip-sequential":"flip-discard", bufferCount_, desc_.vsync ? 1 : 0, (desc_.tearing && tearingSupported_) ? 1 : 0, desc.captureCompatible));
     return true;
 }
 
 bool PresentSink::refetchBackBuffers()
 {
     for (auto& b : backBuffers_) b.Reset();
-    for (UINT i = 0; i < 3; ++i) {
+    for (UINT i = 0; i < bufferCount_; ++i) {
         if (FAILED(swapChain_->GetBuffer(i, IID_PPV_ARGS(&backBuffers_[i])))) {
             log::error("present", std::format("GetBuffer({}) failed", i));
             return false;
@@ -367,7 +376,7 @@ ID3D12Resource* PresentSink::currentBackBuffer(uint32_t* acquiredIndex)
     // Provider proxy swapchains own their buffer rotation. Acquire once for
     // both the resource barriers and the matching render-target descriptor.
     backBufferIndex_=swapChain_->GetCurrentBackBufferIndex();
-    if(backBufferIndex_>=3)return nullptr;
+    if(backBufferIndex_>=bufferCount_)return nullptr;
     if(acquiredIndex)*acquiredIndex=backBufferIndex_;
     return backBuffers_[backBufferIndex_].Get();
 }
@@ -647,7 +656,7 @@ void PresentSink::resize(uint32_t width, uint32_t height)
     trace.mark("queueIdle");
     for (auto& b : backBuffers_) b.Reset();
     trace.mark("releaseBuffers");
-    HRESULT hr = swapChain_->ResizeBuffers(3, width, height,
+    HRESULT hr = swapChain_->ResizeBuffers(bufferCount_, width, height,
         desc_.hdr10?DXGI_FORMAT_R10G10B10A2_UNORM:desc_.hdr?DXGI_FORMAT_R16G16B16A16_FLOAT:DXGI_FORMAT_R8G8B8A8_UNORM, flags);
     trace.mark("resizeBuffers");
     if (FAILED(hr)) {

@@ -37,7 +37,9 @@ bool LmxxfNrBackend::open(const std::filesystem::path& directory, ID3D12Device* 
     }
     const auto assets = directory / L"assets";
     if (!assetsReady(assets.c_str())) {
-        error_ = "AMD NR Small model assets are incomplete; refusing silent fallback to the original model";
+        error_ = performance
+            ? "AMD NR Small model assets are incomplete; refusing silent fallback to the original model"
+            : "AMD NR Original model assets are incomplete";
         log::error("amd-nr", error_); close(); return false;
     }
     const auto getApi = reinterpret_cast<decltype(&LmxxfNrGetApi)>(GetProcAddress(module_, "LmxxfNrGetApi"));
@@ -78,16 +80,19 @@ bool LmxxfNrBackend::open(const std::filesystem::path& directory, ID3D12Device* 
         const LUID adapter = device->GetAdapterLuid();
         const uint64_t luid = (uint64_t(uint32_t(adapter.HighPart)) << 32) | adapter.LowPart;
         const int current = gfx::gpuPriorityStatus().actual;
-        const auto outcome = amdhip::preflightOnce(luid, current);
+        // Probe at Realtime (highest class the process may later raise to, e.g. on fullscreen,
+        // issue #88) so a later elevation cannot trigger an unhandled HIP crash in-process.
+        const int probePriority = std::max(current, int(gfx::GpuPriority::Realtime));
+        const auto outcome = amdhip::preflightOnce(luid, probePriority);
         if (!outcome.ok) {
             error_ = "AMD HIP self-test failed, AMD NR stays off so playback continues (" + outcome.summary +
                      "). Update the AMD driver and send this log";
             log::error("amd-nr", error_); close(); return false;
         }
-        if (outcome.priority > 0 && current > outcome.priority) {
+        if (outcome.priority > 0 && outcome.priority < int(gfx::GpuPriority::Realtime)) {
             gfx::setGpuPriorityComputeCap(gfx::GpuPriority(outcome.priority));
-            log::warn("amd-nr", std::format("HIP failed at GPU scheduling class {} and passed at {}; this process stays at {} ({})",
-                current, outcome.priority, gfx::gpuPriorityStatus().actual, outcome.summary));
+            log::warn("amd-nr", std::format("HIP failed at GPU scheduling class {} and passed at {}; capping process GPU priority to {} ({})",
+                probePriority, outcome.priority, gfx::gpuPriorityStatus().actual, outcome.summary));
         } else {
             log::info("amd-nr", std::format("HIP self-test passed at GPU scheduling class {} ({})", outcome.priority, outcome.summary));
         }

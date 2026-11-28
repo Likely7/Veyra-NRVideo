@@ -752,6 +752,12 @@ VPage {
                             NodeLabel { Layout.fillWidth: true; text: qsTr("AMD 性能档（宽高减半）") }
                             VSwitch { objectName: "node-amd-half"; checked: veyra.amdFlowHalf; onToggled: checked => veyra.amdFlowHalf = checked }
                         }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: veyra.opticalFlowChoice === 1
+                            NodeLabel { Layout.fillWidth: true; text: qsTr("建筑/周期纹理稳流") }
+                            VSwitch { objectName: "node-amd-flow-pyramid"; checked: veyra.amdFlowPyramid; onToggled: checked => veyra.amdFlowPyramid = checked }
+                        }
                         DedupModeRow { backend: veyra; namePrefix: "node"; showHelp: false }
                         Text {
                             Layout.fillWidth: true

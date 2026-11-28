@@ -12,6 +12,7 @@ struct EffectGpu {
     uint32_t deviceId = 0;
     bool rx7000 = false;
     bool ampere = false;
+    bool win11 = true;
 };
 constexpr bool hardwareSupports(HardwareEffect effect, EffectGpu gpu) {
     switch (effect) {
@@ -21,7 +22,7 @@ constexpr bool hardwareSupports(HardwareEffect effect, EffectGpu gpu) {
     case HardwareEffect::Vfg: return gpu.vendor == 0x10DE && (gpu.ada || gpu.blackwell || gpu.ampere);
     case HardwareEffect::NvidiaAmpere: return gpu.vendor == 0x10DE && (gpu.ampere || gpu.ada || gpu.blackwell);
     case HardwareEffect::AmdNr: return gpu.vendor == 0x1002 && (gpu.rx9000 || gpu.rx7000);
-    case HardwareEffect::Fsr4: return gpu.vendor == 0x1002 && gpu.rx9000;
+    case HardwareEffect::Fsr4: return gpu.vendor == 0x1002 && gpu.rx9000 && gpu.win11;
     case HardwareEffect::AmdFrc: return gpu.vendor == 0x1002;
     case HardwareEffect::CrossVendor: return gpu.vendor == 0x10DE || gpu.vendor == 0x1002 || gpu.vendor == 0x8086;
     }

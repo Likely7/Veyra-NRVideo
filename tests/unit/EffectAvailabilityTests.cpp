@@ -31,6 +31,11 @@ int main() {
     verify(hardwareSupports(HardwareEffect::AmdNr,rdna3Gpu));
     verify(!hardwareSupports(HardwareEffect::Fsr4,rdna3Gpu));
     verify(!hardwareSupports(HardwareEffect::NvidiaNrSf,rdna3Gpu));
+    EffectGpu rdna4Win10{};rdna4Win10.vendor=0x1002;rdna4Win10.rx9000=true;rdna4Win10.win11=false;
+    verify(hardwareSupports(HardwareEffect::AmdNr,rdna4Win10));
+    verify(!hardwareSupports(HardwareEffect::Fsr4,rdna4Win10));
+    rdna4Win10.win11=true;
+    verify(hardwareSupports(HardwareEffect::Fsr4,rdna4Win10));
     EffectGpu ampereGpu{};ampereGpu.vendor=0x10DE;ampereGpu.rtx=true;ampereGpu.ampere=true;
     verify(hardwareSupports(HardwareEffect::Vfg,ampereGpu));
     verify(!hardwareSupports(HardwareEffect::NvidiaNr50,ampereGpu));

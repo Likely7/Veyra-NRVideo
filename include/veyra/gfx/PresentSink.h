@@ -212,7 +212,8 @@ private:
     ComPtr<IDXGISwapChain3> swapChain_;
     ComPtr<IDXGISwapChain4> swapChain4_; // custom: cached QI for SetHDRMetaData
     std::unique_ptr<XessPresenter> xess_;
-    ComPtr<ID3D12Resource> backBuffers_[3];
+    ComPtr<ID3D12Resource> backBuffers_[4];
+    UINT bufferCount_ = 3;
     UINT backBufferIndex_ = 0;
     bool closed_ = false;
     bool shutdownCalled_ = false;

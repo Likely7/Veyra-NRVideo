@@ -1241,10 +1241,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(xessState.applied)capabilityGeneratedFrames=int(xessState.maxInterpolations);
                     }
                     else if(fsrFrameGeneration(reduced.frameGenerationBackend)){
-                        capabilityGeneratedFrames=int((graph->fsrActive()?1u:0u));
+                        capabilityGeneratedFrames=1;
                     }
                     else if(reduced.frameGenerationBackend==FrameGenerationBackend::AmdFrc){
-                        capabilityGeneratedFrames=int((graph->amfFrcActive()?1u:0u));
+                        capabilityGeneratedFrames=1;
                     }
                     else if(reduced.frameGenerationBackend==FrameGenerationBackend::Rife){
                         capabilityGeneratedFrames=graph->rifeActive()?graph->fgMultiFrameCountMax():0;
