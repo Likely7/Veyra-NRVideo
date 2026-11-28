@@ -1105,6 +1105,11 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
         veyra::log::error("backend-recovery-test","test-only NR initialization rejection before SDK call; not a hardware failure");return false;
     }
     if (!initNgxFeatures(rdna3StartupCancel)) return false;
+    // A parked session this graph did not take although it runs NR (other model or
+    // runtime) would otherwise hold its model and buffers in VRAM until playback
+    // closes. With NR switched off it stays parked: turning NR straight back on (A/B)
+    // then costs no reopen and warm-up.
+    if (desc_.nrSessionParking && nrEnabled_) LmxxfNrBackend::releaseParked("not reused by the new graph");
     failedBackend_=engine::FailedBackend::Infrastructure;
     if(desc_.hdrWorking()){
         const bool finalTemporal=fsrSrBackend_||xessSrBackend_||(srBackend_&&srBackend_->created());
@@ -2246,7 +2251,7 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
                     const auto directory=(std::filesystem::path(desc_.runtimeAbsPath)/L".."/L"amd-nr").lexically_normal();
                     // reuse the session the previous graph parked (same device,
                     // queue, runtime and model) instead of reopening and warming up HIP.
-                    auto backend=index==0?LmxxfNrBackend::takeParked({context_.device(),ring_->queue(),directory,instance->model.performance}):nullptr;
+                    auto backend=index==0&&desc_.nrSessionParking?LmxxfNrBackend::takeParked({context_.device(),ring_->queue(),directory,instance->model.performance}):nullptr;
                     if(!backend){
                         backend=std::make_unique<LmxxfNrBackend>();
                         if(!backend->open(directory,context_.device(),ring_->queue(),context_.adapter().vendorId,instance->model.performance))return false;
@@ -5631,7 +5636,7 @@ void EnhanceGraph::shutdown()
     // same session, so the order is simply back-to-front of creation.
     // park the first layer's idle lmxxf session for the next graph (the
     // queue was drained above). Not after a device loss or with an unfinished job.
-    if(lmxxfNr_&&!nrInstances_.empty()&&nrInstances_.front()->amd){
+    if(desc_.nrSessionParking&&lmxxfNr_&&!nrInstances_.empty()&&nrInstances_.front()->amd){
         uint32_t removed=0;
         if(dynamic_cast<LmxxfNrBackend*>(nrInstances_.front()->amd.get())&&context_.checkDeviceAlive(removed)){
             std::unique_ptr<LmxxfNrBackend> lmxxf(static_cast<LmxxfNrBackend*>(nrInstances_.front()->amd.release()));

@@ -146,6 +146,10 @@ struct EnhanceGraphDesc {
     // The driver's bytes are uploaded 1:1 and unpacked by the upload shader.
     uint32_t packedInput = 0;
     bool stillImage = false;     // no temporal motion/FG history for a single image
+    // Live preview only. The graph may take the lmxxf session the previous graph
+    // parked and parks its own on shutdown; export and still-image graphs (other
+    // rings, other lifetimes) never touch the slot.
+    bool nrSessionParking = false;
     uint32_t nrWidth=0,nrHeight=0; // zero preserves legacy native working extent
     uint32_t flowWidth=0,flowHeight=0; // zero preserves legacy source-space NVOF extent
     // Three-step SR (RTX Video SR): what SR reads after the prescale and what it

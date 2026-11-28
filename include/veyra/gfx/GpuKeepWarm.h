@@ -6,7 +6,7 @@
 // slower (SR, flow, FG and NR alike) for about a second before they snap back, the
 // signature of the driver dropping clocks during the idle gap and ramping them up again.
 // While alive this object streams buffer copies on its own compute queue (never the
-// drained direct queue the graph is rebuilt on) at roughly half duty cycle.
+// drained direct queue the graph is rebuilt on) at roughly half duty cycle. AMD only.
 #pragma once
 #include <d3d12.h>
 #include <wrl/client.h>
@@ -16,8 +16,9 @@
 namespace veyra::gfx {
 class GpuKeepWarm {
 public:
-    // Starts immediately; does nothing when VEYRA_REBUILD_KEEPWARM=0 or setup fails.
-    explicit GpuKeepWarm(ID3D12Device* device);
+    // Starts immediately on AMD (vendor 0x1002); does nothing elsewhere, when
+    // VEYRA_REBUILD_KEEPWARM=0 or when setup fails (=1 forces it on any vendor).
+    GpuKeepWarm(ID3D12Device* device, uint32_t vendorId);
     ~GpuKeepWarm();
     GpuKeepWarm(const GpuKeepWarm&) = delete;
     GpuKeepWarm& operator=(const GpuKeepWarm&) = delete;
@@ -27,8 +28,8 @@ public:
 private:
     void run() noexcept;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> queue_;
-    Microsoft::WRL::ComPtr<ID3D12CommandAllocator> allocator_;
-    Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> list_;
+    Microsoft::WRL::ComPtr<ID3D12CommandAllocator> allocators_[2];
+    Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> lists_[2];
     Microsoft::WRL::ComPtr<ID3D12Resource> a_, b_;
     Microsoft::WRL::ComPtr<ID3D12Fence> fence_;
     HANDLE event_ = nullptr;

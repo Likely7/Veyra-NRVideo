@@ -2666,7 +2666,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(accepted&&rebuild){
                         if(!presenter->prepareGraphChange()){finishReset(diagnostics::ResetOutcome::Failed);status(L"设置切换呈现排空失败，已停止",true);break;}
                         // hold GPU clocks through the ~0.5 s rebuild (GpuKeepWarm.h).
-                        gfx::GpuKeepWarm keepWarm(ctx.device());
+                        gfx::GpuKeepWarm keepWarm(ctx.device(),ctx.adapter().vendorId);
                         bool reused=false;
                         const bool mayRetain=recentCacheAllowed&&!isCapture&&!isImage&&
                             RecentGraphCache::eligible(gd)&&RecentGraphCache::effectsOff(nextDesc);
