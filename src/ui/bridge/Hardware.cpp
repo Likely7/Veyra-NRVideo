@@ -68,8 +68,8 @@ ui::EffectGpu effectGpu() {
     result.blackwell = name.contains("RTX 50", Qt::CaseInsensitive) || name.contains("Blackwell", Qt::CaseInsensitive);
     result.ada = name.contains("RTX 40", Qt::CaseInsensitive) || name.contains("Ada", Qt::CaseInsensitive);
     result.ampere = name.contains("GeForce RTX 30", Qt::CaseInsensitive);
-    result.rx9000 = name.contains("RX 90", Qt::CaseInsensitive);
-    result.rx7000 = pipeline::amdNrProvider(d->VendorId,d->Description)==pipeline::AmdNrProvider::RedDukeRdna3;
+    result.rx9000 = pipeline::isAmdRdna4(d->VendorId, d->DeviceId, d->Description);
+    result.rx7000 = pipeline::amdNrProvider(d->VendorId,d->DeviceId,d->Description)==pipeline::AmdNrProvider::RedDukeRdna3;
     return result;
 }
 
