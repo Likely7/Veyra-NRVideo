@@ -1607,7 +1607,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             graph->recordGpuTimings();presenter->recordGpuTimings();
             struct LiveStats {uint64_t submitted=0,expired=0;double waitMs=0,presentMs=0,readyMs=0,ageMs=0,fps=0,ageP95=0,waitP95=0,presentP95=0,readyP95=0;diagnostics::GpuSample blit;};
             LiveStats liveStats;std::deque<int64_t> liveSubmissions;
-            TimingWindow liveAges,liveWaits;
+            // 2 s like the GPU windows. Without an age limit these held ~20 s
+            // (1200 samples), so one disturbance pinned callbackToPresentReturnP95Ms near
+            // 35 ms and schedulingWaitP95Ms near 16 ms for 20 s; steady state is ~23.5/9.
+            TimingWindow liveAges{std::chrono::seconds(2)},liveWaits{std::chrono::seconds(2)};
             TimingWindow liveReady{std::chrono::seconds(2)}; // recent, like the GPU stage windows
             TimingWindow livePresent{std::chrono::seconds(1)};
             TimingWindow livePresentGpu{std::chrono::seconds(1)};
