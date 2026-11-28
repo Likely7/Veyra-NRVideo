@@ -2243,9 +2243,14 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
                     pendingNrEnabled_=deferred;
                     instance->amd=std::move(backend);
                 }else{
-                    auto backend=std::make_unique<LmxxfNrBackend>();
-                    const auto directory=std::filesystem::path(desc_.runtimeAbsPath)/L".."/L"amd-nr";
-                    if(!backend->open(directory.lexically_normal(),context_.device(),ring_->queue(),context_.adapter().vendorId,instance->model.performance))return false;
+                    const auto directory=(std::filesystem::path(desc_.runtimeAbsPath)/L".."/L"amd-nr").lexically_normal();
+                    // reuse the session the previous graph parked (same device,
+                    // queue, runtime and model) instead of reopening and warming up HIP.
+                    auto backend=index==0?LmxxfNrBackend::takeParked({context_.device(),ring_->queue(),directory,instance->model.performance}):nullptr;
+                    if(!backend){
+                        backend=std::make_unique<LmxxfNrBackend>();
+                        if(!backend->open(directory,context_.device(),ring_->queue(),context_.adapter().vendorId,instance->model.performance))return false;
+                    }
                     instance->amd=std::move(backend);
                 }
                 if(!nrPreparing_&&!instance->amd->admits(extent.width,extent.height))return false;
@@ -5624,6 +5629,15 @@ void EnhanceGraph::shutdown()
     // Release every layer's handle before the session goes away. The snippet
     // requires release before Shutdown1, and each handle was created on this
     // same session, so the order is simply back-to-front of creation.
+    // park the first layer's idle lmxxf session for the next graph (the
+    // queue was drained above). Not after a device loss or with an unfinished job.
+    if(lmxxfNr_&&!nrInstances_.empty()&&nrInstances_.front()->amd){
+        uint32_t removed=0;
+        if(dynamic_cast<LmxxfNrBackend*>(nrInstances_.front()->amd.get())&&context_.checkDeviceAlive(removed)){
+            std::unique_ptr<LmxxfNrBackend> lmxxf(static_cast<LmxxfNrBackend*>(nrInstances_.front()->amd.release()));
+            (void)LmxxfNrBackend::park(std::move(lmxxf));
+        }
+    }
     for(auto& layer:nrInstances_){
         layer->amd.reset(); // drain HIP while the borrowed graph input/queue still exist
         if(layer->handle()==nullptr)continue;

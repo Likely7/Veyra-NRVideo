@@ -48,6 +48,7 @@
 #include "veyra/ngx/AmpereMfgUnlock.h"
 #include "veyra/ngx/DlssgTransfusion.h"
 #include "veyra/ngx/NgxCoreCache.h"
+#include "veyra/pipeline/LmxxfNrBackend.h"
 #include "veyra/diagnostics/ResetCause.h"
 #include "veyra/diagnostics/CpuStallTrace.h"
 #include "veyra/sink/WasapiAudioSink.h"
@@ -4635,6 +4636,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     screenSource.close();source.close();av_frame_free(&cachedFrame);av_frame_free(&imageFrame);
     veyra::log::info("engine",captureDriver?"teardown: capture detached; driver cleanup requested":"teardown: sources closed");
     capturePreparation.finish(capturePreviewWindow);
+    pipeline::LmxxfNrBackend::releaseParked("session-close");
     (void)coreCache.close();
     if(gpuFailureAwaitingRemoval){
         // Usually the drain above already waited for the reset; allow it a little longer.

@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
+#include <mutex>
 #include <string>
 
 namespace veyra::pipeline {
@@ -139,6 +140,7 @@ bool LmxxfNrBackend::open(const std::filesystem::path& directory, ID3D12Device* 
     queue_ = queue;
     static std::atomic<uint64_t> next{1}; session_ = next++;
     temporalMode_ = temporalMode; motionAbi_ = true; motionLogState_ = -1; motionLogCount_ = 0; motion_ = nullptr;
+    device_ = device; queueRef_ = queue; directory_ = directory; performance_ = performance;
     log::info("amd-nr", std::format("lmxxf 0.44 model={} history={} ABI={} session={} maxInput={}x{}; module metadata admitted, HIP inference initializes on first frame", performance ? "Small" : "Original", temporalMode==1 ? "fast-history" : "off", api_.abi_version, session_, caps_.max_input_width, caps_.max_input_height));
     return true;
 }
@@ -179,6 +181,7 @@ bool LmxxfNrBackend::recordInputs(ID3D12GraphicsCommandList* list, ID3D12Resourc
     } else {
         info.struct_size = LMXXF_NR_FRAME_INFO_V2_SIZE;
     }
+    ID3D12Resource* const frameMotion = withMotion ? motion_ : nullptr;
     motion_ = nullptr; // per frame: the graph sets it again before the next input
     job_ = {}; job_.struct_size = sizeof(job_);
     int32_t prepared=api_.PrepareFrame(context_,&info,&job_);
@@ -207,6 +210,9 @@ bool LmxxfNrBackend::recordInputs(ID3D12GraphicsCommandList* list, ID3D12Resourc
     auto* output = static_cast<ID3D12Resource*>(job_.private_output);
     const auto out = output->GetDesc();
     if (out.Format != desc.Format || out.Width != desc.Width || out.Height != desc.Height) { error_ = "lmxxf output format/extent differs from the linear input"; return false; }
+    // The runtime now remembers these by pointer (see lastColor_ in the header).
+    lastColor_ = color;
+    if (frameMotion) lastMotion_ = frameMotion;
     return result(api_.RecordInputs(context_, job_.handle, list), "RecordInputs");
 }
 bool LmxxfNrBackend::enqueue() {
@@ -244,5 +250,46 @@ void LmxxfNrBackend::close() noexcept {
     context_ = nullptr; queue_ = nullptr; job_ = {}; api_ = {}; caps_ = {};
     enqueued_ = outputsRecorded_ = diagnosticsLogged_ = false;
     if (module_) FreeLibrary(module_); module_ = nullptr;
+    lastColor_.Reset(); lastMotion_.Reset(); queueRef_.Reset(); device_.Reset();
+}
+
+namespace {
+std::mutex& parkMutex() { static std::mutex m; return m; }
+std::unique_ptr<LmxxfNrBackend>& parkSlot() { static std::unique_ptr<LmxxfNrBackend> slot; return slot; }
+}
+bool LmxxfNrBackend::park(std::unique_ptr<LmxxfNrBackend> backend) {
+    if (!backend) return false;
+    if (!backend->idle()) { log::info("amd-nr", "session not parked: not idle"); backend.reset(); return false; }
+    std::unique_ptr<LmxxfNrBackend> previous;
+    {
+        std::lock_guard lock(parkMutex());
+        previous = std::move(parkSlot());
+        log::info("amd-nr", std::format("session={} parked for the next graph (model={})", backend->session_,
+            backend->performance_ ? "Small" : "Original"));
+        parkSlot() = std::move(backend);
+    }
+    return true; // `previous` (if any) closes here, outside the lock
+}
+std::unique_ptr<LmxxfNrBackend> LmxxfNrBackend::takeParked(const ParkKey& key) {
+    std::unique_ptr<LmxxfNrBackend> parked;
+    {
+        std::lock_guard lock(parkMutex());
+        parked = std::move(parkSlot());
+    }
+    if (!parked) return nullptr;
+    if (!(parked->parkKey() == key) || !parked->idle()) {
+        log::info("amd-nr", std::format("parked session={} not reused: different device, queue, runtime or model", parked->session_));
+        return nullptr; // closes the mismatching session
+    }
+    log::info("amd-nr", std::format("session={} reused across the graph rebuild (no reopen, no warm-up)", parked->session_));
+    return parked;
+}
+void LmxxfNrBackend::releaseParked(const char* reason) {
+    std::unique_ptr<LmxxfNrBackend> parked;
+    {
+        std::lock_guard lock(parkMutex());
+        parked = std::move(parkSlot());
+    }
+    if (parked) log::info("amd-nr", std::format("parked session={} released ({})", parked->session_, reason ? reason : ""));
 }
 }
