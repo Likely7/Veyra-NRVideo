@@ -21,7 +21,10 @@ public:
     void close() noexcept;
     bool ready() const { return context_ != nullptr; }
     // No unretired job: the session can be parked or destroyed cleanly.
-    bool idle() const { return ready() && job_.handle == nullptr; }
+    // A session whose runtime reported FAILED/UNAVAILABLE (it poisons itself on any
+    // internal exception) or whose job could not be cancelled is never parked again.
+    bool idle() const { return ready() && job_.handle == nullptr && !faulted_; }
+    bool faulted() const { return faulted_; }
     bool admits(uint32_t width, uint32_t height) const;
     void setMotion(ID3D12Resource* motion, uint32_t width, uint32_t height) override;
     bool recordInputs(ID3D12GraphicsCommandList*, ID3D12Resource* color, uint64_t frame, bool reset, float intensity = 1);
@@ -59,6 +62,7 @@ private:
     // could not confirm either step; the session is then unusable.
     bool abandonJob(const char* why) noexcept;
     bool historyDirty_ = false;
+    bool faulted_ = false;
     HMODULE module_ = nullptr;
     LmxxfNrApi api_{};
     LmxxfNrCapabilities caps_{};

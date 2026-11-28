@@ -76,6 +76,7 @@ int main(){
     check(nr.recordInputs(failList,input.Get(),13,true),"prepare failure job");
     check(ring.submitAndSignal(failSlot)&&!nr.enqueue(),"enqueue failure is not reported as successful NR");
     check(!nr.recordOutputs(failList,output.Get()),"failed enqueue exposes no output");
+    check(nr.faulted()&&!nr.idle(),"a runtime FAILED marks the session faulted, so it is never parked");
     check(ring.waitIdle(),"failure producer completes before teardown");nr.close();
     SetEnvironmentVariableW(L"VEYRA_TEST_LMXXF_MODE",nullptr);
     uint32_t removed=0;check(ctx.checkDeviceAlive(removed),"GPU stays alive across command allocator reuse");

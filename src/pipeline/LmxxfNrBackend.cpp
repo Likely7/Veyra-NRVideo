@@ -47,6 +47,7 @@ bool LmxxfNrBackend::result(int32_t code, const char* operation) {
     if (api_.GetLastError) api_.GetLastError(detail, sizeof(detail));
     error_ = std::format("{} code={} {}", operation, code, detail);
     log::error("amd-nr", error_);
+    if (code == LMXXF_NR_FAILED || code == LMXXF_NR_UNAVAILABLE) faulted_ = true;
     return false;
 }
 bool LmxxfNrBackend::open(const std::filesystem::path& directory, ID3D12Device* device, ID3D12CommandQueue* queue, uint32_t vendor, bool performance) {
@@ -249,6 +250,7 @@ bool LmxxfNrBackend::abandonJob(const char* why) noexcept {
     const bool cancelled = result(api_.CancelUnsubmitted(context_, job_.handle), "CancelUnsubmitted");
     job_ = {}; enqueued_ = outputsRecorded_ = false;
     historyDirty_ = true; // the partial frame may have advanced Fast History
+    if (!drained || !cancelled) faulted_ = true;
     return drained && cancelled;
 }
 bool LmxxfNrBackend::enqueue() {
@@ -287,7 +289,7 @@ void LmxxfNrBackend::close() noexcept {
         (void)result(api_.Drain(context_),"Drain"); (void)result(api_.Destroy(context_),"Destroy");
     }
     context_ = nullptr; queue_ = nullptr; job_ = {}; api_ = {}; caps_ = {};
-    enqueued_ = outputsRecorded_ = diagnosticsLogged_ = historyDirty_ = false;
+    enqueued_ = outputsRecorded_ = diagnosticsLogged_ = historyDirty_ = faulted_ = false;
     if (module_) FreeLibrary(module_); module_ = nullptr;
     lastColor_.Reset(); lastMotion_.Reset(); queueRef_.Reset(); device_.Reset();
 }
@@ -303,7 +305,7 @@ bool LmxxfNrBackend::park(std::unique_ptr<LmxxfNrBackend> backend) {
     if (backend->ready() && backend->job_.handle && !backend->abandonJob("graph rebuilt after a failed frame")) {
         log::info("amd-nr", "session not parked: leftover job could not be cancelled"); backend.reset(); return false;
     }
-    if (!backend->idle()) { log::info("amd-nr", "session not parked: not idle"); backend.reset(); return false; }
+    if (!backend->idle()) { log::info("amd-nr", backend->faulted_ ? "session not parked: runtime reported a failure" : "session not parked: not idle"); backend.reset(); return false; }
     std::unique_ptr<LmxxfNrBackend> previous;
     {
         std::lock_guard lock(parkMutex());
