@@ -42,9 +42,12 @@ with zipfile.ZipFile(a.archive) as archive:
         if line.startswith(('DLSS5_HIP_','DLSS5_SKIP_BLOCKS=','DLSS5_NETWORK_HEIGHT=',
             'DLSS5_NETWORK_1080_ROWS=','DLSS5_NETWORK_FREE_RES=','DLSS5_FIT_LARGE=',
             'DLSS5_STYLE=','DLSS5_DIRECT_IO=')):selected.append(line)
+    # TEMPORAL_MODE=1 (Fast History) feeds the previous output back
+    # into the network and uses its learned history gate; per-frame inference
+    # flickers on capture sources. LmxxfNrBackend admits exactly mode 1.
     selected+=['DLSS5_FAST_NUMERIC=0','DLSS5_FRAME_STATS=0','DLSS5_STRENGTH=auto',
         'DLSS5_HOT_RELOAD=0','DLSS5_MULTI_PASS_HOTKEY=0','DLSS5_VIT_REUSE_HOTKEY=0',
-        'DLSS5_VIT_ADAPTIVE=0','DLSS5_TEMPORAL_MODE=0','DLSS5_FAST_HISTORY=0',
+        'DLSS5_VIT_ADAPTIVE=0','DLSS5_TEMPORAL_MODE=1','DLSS5_FAST_HISTORY=0',
         'DLSS5_TEMPORAL_HISTORY_EXPERIMENT=0']
     (a.out/'assets/native-game-flags.txt').write_text('\n'.join(selected)+'\n','ascii')
 for src,name in ((a.dll,'LmxxfNrRuntime.dll'),(a.original_dll,'LmxxfNrRuntime-Original.dll')):shutil.copy2(src,a.out/name)

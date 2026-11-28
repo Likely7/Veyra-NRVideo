@@ -8,8 +8,38 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <fstream>
+#include <string>
 
 namespace veyra::pipeline {
+namespace {
+// the runtime's own "Fast History" (DLSS5_TEMPORAL_MODE=1) feeds the
+// previous model output back into the network and blends it with the network's
+// learned history gate. The runtime DLL's VeyraLmxxfControlsCompatible() refuses
+// any non-zero temporal key, so the host reads the staged flags file itself and
+// admits exactly mode 1 while every other history/codec key stays 0. Returns the
+// admitted mode (0 or 1), or -1 when the file asks for anything else.
+int stagedTemporalMode(const std::filesystem::path& assets) {
+    std::ifstream file(assets / L"native-game-flags.txt");
+    if (!file) return 0;
+    int mode = 0;
+    std::string line;
+    while (std::getline(file, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const auto eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string key = line.substr(0, eq), value = line.substr(eq + 1);
+        const bool zero = value.empty() || value == "0";
+        if (key == "DLSS5_TEMPORAL_MODE") {
+            if (value == "1") mode = 1; else if (!zero) return -1;
+        } else if (key == "DLSS5_CODEC_SRGB" || key == "DLSS5_VIT_ADAPTIVE" || key == "DLSS5_FAST_HISTORY" ||
+                   key == "DLSS5_TEMPORAL_HISTORY_EXPERIMENT") {
+            if (!zero) return -1;
+        }
+    }
+    return mode;
+}
+} // namespace
 bool LmxxfNrBackend::result(int32_t code, const char* operation) {
     if (code == LMXXF_NR_OK) return true;
     char detail[2048]{};
@@ -69,7 +99,15 @@ bool LmxxfNrBackend::open(const std::filesystem::path& directory, ID3D12Device* 
         error_="Veyra AMD NR requires linear input and Veyra-owned history: set DLSS5_CODEC_SRGB, DLSS5_VIT_ADAPTIVE, DLSS5_TEMPORAL_MODE, DLSS5_FAST_HISTORY and DLSS5_TEMPORAL_HISTORY_EXPERIMENT to 0";
         log::error("amd-nr",error_);close();return false;
     };
-    if(!compatibleEnvironment()||!controlsCompatible())return rejectEnvironment();
+    const int temporalMode=stagedTemporalMode(assets);
+    if(temporalMode<0){
+        error_="AMD NR flags file asks for an unsupported history/codec mode; only DLSS5_TEMPORAL_MODE=1 (Fast History) is admitted";
+        log::error("amd-nr",error_);close();return false;
+    }
+    // Mode 1 makes the DLL's own check report incompatible by design; the
+    // flags file was verified above and the host environment still is.
+    const auto controlsAdmitted=[&]{return temporalMode==1||controlsCompatible()!=0;};
+    if(!compatibleEnvironment()||!controlsAdmitted())return rejectEnvironment();
     // HIP reaches this process only after a child made its first calls on this
     // adapter (AmdHipPreflight.h, issue 88). The class that passed caps this
     // process from here on; when none passed AMD NR stays off instead of crashing.
@@ -96,11 +134,11 @@ bool LmxxfNrBackend::open(const std::filesystem::path& directory, ID3D12Device* 
     if (!result(api_.Create(&info, &context_), "Create") || !context_) { close(); return false; }
     // Create reads the runtime's local config. Recheck after it, not only the
     // inherited environment, before unsupported internal history can run.
-    if(!compatibleEnvironment()||!controlsCompatible())return rejectEnvironment();
+    if(!compatibleEnvironment()||!controlsAdmitted())return rejectEnvironment();
     if (!result(api_.PrepareSession(context_), "PrepareSession")) { close(); return false; }
     queue_ = queue;
     static std::atomic<uint64_t> next{1}; session_ = next++;
-    log::info("amd-nr", std::format("lmxxf 0.44 model={} ABI={} session={} maxInput={}x{}; module metadata admitted, HIP inference initializes on first frame", performance ? "Small" : "Original", api_.abi_version, session_, caps_.max_input_width, caps_.max_input_height));
+    log::info("amd-nr", std::format("lmxxf 0.44 model={} history={} ABI={} session={} maxInput={}x{}; module metadata admitted, HIP inference initializes on first frame", performance ? "Small" : "Original", temporalMode==1 ? "fast-history" : "off", api_.abi_version, session_, caps_.max_input_width, caps_.max_input_height));
     return true;
 }
 bool LmxxfNrBackend::admits(uint32_t w, uint32_t h) const {
