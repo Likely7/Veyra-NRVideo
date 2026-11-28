@@ -1219,6 +1219,9 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
     if (swingP99 > 0.2 && swingAvg < swingP99 * 0.5)
         add(c, Finding{"R17", "info", "“1% low”读数在台阶式跳动，帧时间分布本身稳定", "界面的 1% low 是最近 10 秒帧间隔的第 99 百分位；长间隔次数刚好跨过门槛时读数会成台阶跳，不代表变卡。",
                        "10 秒窗口的 P99 读数波动 " + fmt(swingP99 * 100, 0) + "%，最慢 1% 平均只波动 " + fmt(swingAvg * 100, 0) + "%", "Step artefact of the P99 readout (2026-11-26).", 10});
+    if (report["summary"]["logOnly"].boolean(false))
+        add(c, Finding{"G3", "info", "只有日志，没有逐帧数据", "这个版本没有内置记录器；结论只来自每秒统计，卡顿归因需要新版的性能诊断。",
+                       "日志 " + fmt(c.durationMs / 1000.0, 0) + " 秒，送显统计 " + fmt(out["presentCallsPerSecond"]["n"].number(), 0) + " 秒", "Log-only analysis.", 2});
     // General: dropped trace events, incomplete recording.
     if (c.trace.dropped > 0 || c.trace.partial)
         add(c, Finding{"G1", "info", "记录不完整", "数据仍可分析；如反复出现，请缩短诊断时长。",
@@ -1348,21 +1351,44 @@ Value environment(const Context& c) {
 
 std::string headline(const Object& summary) {
     const Value s = Value(summary);
+    if (s["logOnly"].boolean(false))
+        return "仅日志：每秒送显平均 " + fmt(s["averageFps"].number(), 1) + " 次 · 最低一秒 " + fmt(s["minSecondFps"].number(), 0) + " 次（没有逐帧数据）";
     std::string text = "平均 " + fmt(s["averageFps"].number(), 1) + " fps · 最慢1%平均 " + fmt(s["low1FpsSlowestAverage"].number(), 1) +
                        " · 1% low(P99) " + fmt(s["low1FpsP99"].number(), 1) + " · 卡顿 " + fmt(s["hitches"].number(), 0) + " 次";
     return text;
 }
 
 void analyzeLogOnly(Context& c, Object& summary) {
-    // Versions without the recorder: per-second log statistics only.
+    // Versions without the recorder: the periodic log statistics only. The
+    // player-timing lines carry each stage's P95 (decode, graph submit, GPU
+    // ready, NR, FG batch, present …), which is what a version comparison of
+    // processing cost needs.
     std::vector<double> calls;
-    for (const auto& l : c.log) if (l.tag == "display-stats") calls.push_back(l.d("presentCalls", 0));
+    std::map<std::string, std::vector<double>> timing;
+    double first = NAN, last = NAN;
+    for (const auto& l : c.log) {
+        if (std::isfinite(l.t)) {
+            first = std::isfinite(first) ? std::min(first, l.t) : l.t;
+            last = std::isfinite(last) ? std::max(last, l.t) : l.t;
+        }
+        if (l.tag == "display-stats") calls.push_back(l.d("presentCalls", 0));
+        if (l.tag == "player-timing")
+            for (const auto& [key, value] : l.kv)
+                if (key.size() > 5 && key.ends_with("P95Ms")) {
+                    const double v = num<double>(value, NAN);
+                    if (std::isfinite(v) && v > 0) timing[key].push_back(v);
+                }
+    }
     const Dist d = distOf(calls);
     summary["averageFps"] = round3(d.mean);
     summary["minSecondFps"] = round3(d.min);
     summary["logOnly"] = true;
+    if (std::isfinite(first) && last > first) c.durationMs = last - first;
     Object out;
     out["presentCallsPerSecond"] = distJson(d);
+    Object stages;
+    for (const auto& [key, values] : timing) stages[key] = distJson(distOf(values));
+    out["playerTimingP95Ms"] = stages;
     c.report["output"] = out;
 }
 } // namespace

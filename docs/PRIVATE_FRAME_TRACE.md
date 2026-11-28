@@ -34,6 +34,13 @@ timeline. Use `(session, revision, epoch, source)` to join source work and add
 endpoint of a continuous A/B pair. Use separate display instrumentation for
 display timing. The trace stores only categorical labels, numbers and clocks.
 
+In-app 性能诊断 uses the same CSV through a streaming writer: rows are appended
+while the session runs (so a recording is not limited by memory), the header
+counters are rewritten in place when it ends, and a process that dies leaves a
+readable `<path>.partial` with zero counters. It adds the `Mark` event (user
+mark, `detail` is the mark number) and the header keys `writer`,
+`started_utc_ms` and `finalized`. See [性能诊断](PERF_DIAGNOSTICS.md).
+
 The source-only tool `tools/frame_analyzer/veyra_frame_analyzer.py` reads the
 CSV locally with Python 3.10 or later and produces HTML, JSON and a frame table.
 Use a fresh output directory.
