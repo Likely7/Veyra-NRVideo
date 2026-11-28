@@ -277,7 +277,9 @@ DialogLayer {
             id: pixelFormatRow
             label: qsTr("像素格式")
             // Never search veyra.captureFormats here: a card can list 15000+ (logs(18)).
-            hint: veyra.captureFormatCostHint ? qsTr("该格式比低延迟格式多一道处理环节，高分辨率/高帧率下建议优先低延迟格式") : qsTr("只列出当前分辨率和帧率下的像素格式")
+            hint: veyra.captureFormatCostHint
+                ? qsTr("该格式需额外解码转换（延迟更高、更吃 CPU）；建议优先选 NV12（最省带宽）、YUY2（文字更锐利）或 P010（HDR 专用）")
+                : qsTr("推荐 NV12（最省带宽 · 通用）或 YUY2（文字更锐利）；HDR 请选 P010")
             VSelect {
                 objectName: "capture-format"
                 enabled: !veyra.captureQueryBusy && veyra.captureResolutionId.length > 0 && veyra.captureFrameRateId.length > 0

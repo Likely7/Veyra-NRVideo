@@ -475,6 +475,9 @@ class QmlPlayerBridge : public QObject {
     // Live FG output hint ("当前帧率…超出屏幕刷新率，建议降至…"), empty when the
     // output fits; a suggestion only, the multiplier is never changed.
     Q_PROPERTY(QString fgDisplayHint READ fgDisplayHint NOTIFY perfChanged)
+    Q_PROPERTY(bool fgOverBudget READ fgOverBudget NOTIFY perfChanged)
+    Q_PROPERTY(QString fgDowngradeLabel READ fgDowngradeLabel NOTIFY perfChanged)
+    Q_PROPERTY(QVariantList scenarioPresets READ scenarioPresets NOTIFY effectCapabilitiesChanged)
     Q_PROPERTY(QStringList runOptions READ runOptions NOTIFY perfChanged)
     Q_PROPERTY(double effectiveOutputFps READ effectiveOutputFps NOTIFY perfChanged)
     // Achieved output rate / effective policy target; -1 while unknown.
@@ -540,6 +543,9 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool compareBase READ compareBase WRITE setCompareBase NOTIFY compareChanged)
     Q_PROPERTY(double compareSplit READ compareSplit NOTIFY compareChanged)
     Q_PROPERTY(int aspectMode READ aspectMode WRITE setAspectMode NOTIFY compareChanged)
+    Q_PROPERTY(double viewZoom READ viewZoom WRITE setViewZoom NOTIFY compareChanged)
+    Q_PROPERTY(double viewPanX READ viewPanX WRITE setViewPanX NOTIFY compareChanged)
+    Q_PROPERTY(double viewPanY READ viewPanY WRITE setViewPanY NOTIFY compareChanged)
     Q_PROPERTY(int adaptivePreservation READ adaptivePreservation WRITE setAdaptivePreservation NOTIFY compareChanged)
     Q_PROPERTY(int adaptiveZoom READ adaptiveZoom WRITE setAdaptiveZoom NOTIFY compareChanged)
     // Measured audio/video skew of a live source (ms); unknown otherwise.
@@ -1260,6 +1266,11 @@ public:
     bool displayChecking() const;
     Q_INVOKABLE void recheckDisplay();
     QString fgDisplayHint() const;
+    bool fgOverBudget() const;
+    QString fgDowngradeLabel() const;
+    Q_INVOKABLE bool applyFgDowngrade();
+    QVariantList scenarioPresets() const;
+    Q_INVOKABLE bool applyScenarioPreset(const QString& id);
     Q_INVOKABLE void setPresentationFullscreen(bool value);
     bool fullscreenMemorySafe() const;
     int outputRateMode() const;
@@ -1275,6 +1286,14 @@ public:
     double compareSplit() const;
     int aspectMode() const;
     void setAspectMode(int value);
+    double viewZoom() const;
+    void setViewZoom(double value);
+    double viewPanX() const;
+    void setViewPanX(double value);
+    double viewPanY() const;
+    void setViewPanY(double value);
+    Q_INVOKABLE void resetPreviewView();
+    Q_INVOKABLE void applyQuickCropPreset(const QString& id);
     int adaptivePreservation() const;
     void setAdaptivePreservation(int value);
     int adaptiveZoom() const;

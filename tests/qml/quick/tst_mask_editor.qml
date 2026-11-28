@@ -100,8 +100,7 @@ Item {
         function test_manual_drawing_is_inline_and_only_visible_in_manual_mode() {
             const control=createTemporaryObject(protectionControl,fixture)
             verify(control)
-            compare(control.expanded,false)
-            control.expanded=true
+            compare(control.expanded,true)
             const select=findChild(control,"fixture-hud-mode")
             verify(select)
             compare(findChild(control,"fixture-hud-draw-rect"),null)

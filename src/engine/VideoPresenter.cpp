@@ -446,7 +446,7 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     D3D12_RECT rect{0,0,LONG(sink_.bufferWidth()),LONG(sink_.bufferHeight())};list->RSSetViewports(1,&viewport);list->RSSetScissorRects(1,&rect);
     ID3D12DescriptorHeap* heaps[]={pass_.heap.Get()};list->SetDescriptorHeaps(1,heaps);list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
     const float rotationFlags=float(view.quarterTurns()<<6);
-    const float samplingFlags=(graph.highQualityPresentation()?2.0f:0.0f)+rotationFlags;
+    const float samplingFlags=((graph.highQualityPresentation()&&highQualityScaling_)?2.0f:0.0f)+rotationFlags;
     // PresentBlit uses a contain mapping. Cancel its fit so these dimensions
     // express the exact shared display transform, including stretch/SAR/fill.
     const float inverseFit=1.0f/std::min(float(rc.right)/renderW,float(rc.bottom)/renderH);
@@ -894,6 +894,10 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
     // The NVIDIA choice only runs on an NVIDIA adapter, where it implies the
     // low queue. Another adapter keeps the plain switch's value; the UI retains
     // the choice for the next NVIDIA session (syncNvidiaLowLatencyQueue).
+    if (highQualityScaling_ != requested.highQualityScaling) {
+        highQualityScaling_ = requested.highQualityScaling;
+        retainedFrame_.reset();
+    }
     const bool nvidia=ctx.adapter().isNvidia;
     if(!nvidia)requested.nvidiaLowLatency=NvidiaLowLatency::Off;
     else if(requested.nvidiaLowLatency!=NvidiaLowLatency::Off)requested.enabled=true;
@@ -928,6 +932,7 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
     }
     auto effective=requested;
     effective.hdrFgCompatibility=copyBeforePresent_;
+    effective.highQualityScaling=highQualityScaling_;
     std::wstring capNotice;
     if((xessActive())&&requested.outputRate!=OutputRateMode::Off){
         // Provider owns generated Present calls. Capping our real-frame input

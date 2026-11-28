@@ -16,13 +16,17 @@ Item {
     property bool onboardingActive: false
     readonly property var captureSettings: captureDialogLoader.item
     readonly property bool captureGuideOpen: captureGuideLoader.item ? captureGuideLoader.item.visible : false
+    property bool pendingGuideOpen: false
     function ensureCaptureLoaded() { captureDialogLoader.keepLoaded = true }
-    function openCaptureGuide() { captureGuideLoader.keepLoaded = true; if (captureGuideLoader.item) captureGuideLoader.item.open() }
+    function openCaptureGuide() {
+        captureGuideLoader.keepLoaded = true
+        if (captureGuideLoader.item) captureGuideLoader.item.open()
+        else pendingGuideOpen = true
+    }
     onDialogChanged: {
         if (dialog !== "" && veyra.ps5Input) veyra.ps5Input.releasePs5()
         if (dialog !== "capture") {
             if (legacyCapturePickerLoader.item) legacyCapturePickerLoader.item.close()
-            if (captureGuideLoader.item) captureGuideLoader.item.close()
         }
     }
 
@@ -57,6 +61,7 @@ Item {
         id: captureGuideLoader
         property bool keepLoaded: false
         active: keepLoaded || host.dialog === "capture"
+        onLoaded: if (host.pendingGuideOpen) { host.pendingGuideOpen = false; item.open() }
         sourceComponent: CaptureGuideDialog { id: captureGuide }
     }
 

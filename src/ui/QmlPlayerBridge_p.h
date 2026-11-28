@@ -345,6 +345,8 @@ struct QmlPlayerBridge::Impl {
     double exportTrimEndSeconds = 0.0;
     std::wstring exportPresetName;
     std::wstring lastAppliedPresetName;
+    QString lastSourceMemoryKind;
+    bool restoringSourcePreset = false;
     QString initialPageOverride;
     QString currentPage;
     std::wstring captureDevice;

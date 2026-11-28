@@ -364,6 +364,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         const auto saved = impl_->prefs.value(QStringLiteral("presentation")).toMap();
         auto& pr = impl_->presentation;
         pr.hdrFgCompatibility = impl_->prefBool("hdrFgCompatibility", false);
+        pr.highQualityScaling = impl_->prefString("presentScaling") != QLatin1String("fast");
         if (!saved.isEmpty()) {
             pr.enabled = saved.value(QStringLiteral("lowQueue")).toBool();
             // Before NVIDIA-specific choices, the low queue meant On on NVIDIA.

@@ -22,6 +22,12 @@ VPage {
     signal requestPage(string page)
     signal requestDialog(string key)
     signal requestFullscreen()
+    signal requestGuide()
+    signal requestDiagnostics()
+    signal requestSettingsSection(string sec)
+    property bool controllerPanelAvailable: false
+    property bool controllerPanelOpen: false
+    signal requestControllerPanel()
     // Fullscreen quick-adjust (Home, Main.qml): only the inspector is shown, moved
     // to the left of the picture, cut out of the native video window.
     property bool overlay: false
@@ -616,6 +622,27 @@ VPage {
                 onClicked: veyra.saveReplay("pro-button")
             }
             VButton {
+                objectName: "pro-record-settings"
+                icon: true; ghost: true; iconName: "settings"
+                tip: qsTr("录制、回放与虚拟摄像机设置")
+                onClicked: root.requestSettingsSection("record")
+            }
+            ControllerPanelButton {
+                objectName: "pro-controller-panel"
+                visible: root.controllerPanelAvailable
+                icon: true
+                iconName: "gamepad"
+                ghost: !root.controllerPanelOpen
+                tip: qsTr("手柄控制与键鼠映射（Ctrl+Alt+F1）")
+                onClicked: root.requestControllerPanel()
+            }
+            VButton {
+                objectName: "pro-guide"
+                icon: true; ghost: true; iconName: "info"
+                tip: qsTr("画质与采集速查指南")
+                onClicked: root.requestGuide()
+            }
+            VButton {
                 id: presetBtn
                 iconName: "layers"
                 trailingIcon: "down"
@@ -878,8 +905,8 @@ VPage {
                     id: proCcButton
                     objectName: "pro-subtitles"
                     glyph: "cc"
-                    tip: qsTr("字幕")
-                    visible: veyra.hasSource && !veyra.isCapture
+                    tip: qsTr("字幕与实时翻译")
+                    visible: veyra.hasSource
                     onTapped: proCcMenu.openAt(proCcButton, "up")
                 }
                 BarButton {
@@ -1267,9 +1294,9 @@ VPage {
                                 horizontalAlignment: Text.AlignRight
                             }
                         }
-                        PerfOrbs { visible: !meter3.wide; size: 38; spacing: 6 }
+                        PerfOrbs { visible: !meter3.wide; size: 38; spacing: 6; onDiagnosticsRequested: root.requestDiagnostics() }
                     }
-                    PerfOrbs { visible: meter3.wide; size: 50; Layout.alignment: Qt.AlignVCenter }
+                    PerfOrbs { visible: meter3.wide; size: 50; Layout.alignment: Qt.AlignVCenter; onDiagnosticsRequested: root.requestDiagnostics() }
                 }
                 StatusSummary { Layout.fillWidth: true }
             }
@@ -1428,8 +1455,17 @@ VPage {
                     spacing: 7
                     RowLayout {
                         Layout.fillWidth: true
-                        VEyebrow { text: qsTr("处理顺序"); Layout.fillWidth: true; Layout.minimumWidth: 0; wrapMode: Text.Wrap }
-                        Text { text: qsTr("点击定位"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11 }
+                        spacing: 6
+                        VEyebrow { text: qsTr("实时画质管线"); Layout.fillWidth: true; Layout.minimumWidth: 0; wrapMode: Text.Wrap }
+                        Text {
+                            readonly property bool hasBudget: veyra.chainTotalMsKnown === true && veyra.stageBudgetMs > 0
+                            readonly property real headroom: hasBudget ? (veyra.stageBudgetMs - veyra.chainTotalMs) : 0
+                            visible: hasBudget
+                            text: headroom >= 0 ? qsTr("余量 %1 ms").arg(headroom.toFixed(1)) : qsTr("超预算 %1 ms").arg(Math.abs(headroom).toFixed(1))
+                            color: headroom < 0 ? Theme.err : headroom < 2.0 ? Theme.warn : Theme.ok
+                            font.family: Theme.fontMono; font.pixelSize: 11; font.weight: Font.Medium
+                        }
+                        Text { visible: !(veyra.chainTotalMsKnown === true && veyra.stageBudgetMs > 0); text: qsTr("点击定位"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11 }
                     }
                     Flow {
                         Layout.fillWidth: true
@@ -1445,16 +1481,18 @@ VPage {
                             Text {
                                 id: inChip
                                 anchors.centerIn: parent
-                                text: qsTr("输入")
+                                text: veyra.sourceSummary && veyra.sourceSummary.length > 0 ? veyra.sourceSummary : qsTr("输入")
                                 color: Theme.t3
                                 font.family: Theme.fontUi
-                                font.pixelSize: 12
+                                font.pixelSize: 11
                             }
                         }
                         Repeater {
                             model: root.processingOrder(veyra.chain, root.smartSrOrder)
                             delegate: Row {
                                 required property var modelData
+                                readonly property var nodeTiming: (veyra.nodeTimings || ({}))[String(modelData.id)] || ({})
+                                readonly property string msBadge: nodeTiming.state === "measured" ? (" " + Number(nodeTiming.ms).toFixed(1) + "ms") : ""
                                 spacing: 2
                                 Text { text: "→"; color: Theme.t3; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter }
                                 Rectangle {
@@ -1463,21 +1501,39 @@ VPage {
                                     radius: 99
                                     color: Theme.card3
                                     border.width: 1
-                                    border.color: Theme.stroke
+                                    border.color: nodeTiming.state === "failed" ? Theme.err : Theme.stroke
                                     opacity: modelData.enabled ? 1.0 : 0.4
                                     Text {
                                         id: chipLabel
                                         anchors.centerIn: parent
-                                        text: modelData.label
+                                        text: modelData.label + parent.parent.msBadge
                                         color: Theme.t1
                                         font.family: Theme.fontUi
-                                        font.pixelSize: 12
+                                        font.pixelSize: 11
                                         font.strikeout: !modelData.enabled
                                     }
                                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                                     TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: root.locateNode(modelData) }
                                 }
                             }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        visible: (veyra.flowBackend || "").length > 0 || (veyra.fgDowngradeLabel || "").length > 0
+                        Text {
+                            visible: (veyra.flowBackend || "").length > 0
+                            text: qsTr("光流：") + (veyra.flowBackend || "")
+                            color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11
+                            Layout.fillWidth: true; elide: Text.ElideRight
+                        }
+                        VButton {
+                            objectName: "pipeline-fg-downgrade"
+                            visible: (veyra.fgDowngradeLabel || "").length > 0
+                            primary: true
+                            text: veyra.fgDowngradeLabel || ""
+                            onClicked: veyra.applyFgDowngrade()
                         }
                     }
                 }
@@ -1560,8 +1616,13 @@ VPage {
                             Layout.fillWidth: true
                             glyph: "sparkles"
                             hue: "#4F7BFF"
-                            title: qsTr("超分辨率")
+                            title: qsTr("AI 超分辨率")
                             switchAvailable: Support.available(veyra, "sr")
+                            headerActions: VTag {
+                                visible: veyra.running === true && veyra.applying !== true && veyra.srEnabled === true && veyra.srActive === false
+                                text: qsTr("直通未生效")
+                                kind: "warn"
+                            }
                             summary: !switchAvailable ? Support.reason(veyra, "sr") : (veyra.srEnabled ? (veyra.srBackendChoices?.find(o => o.id === veyra.srAlgorithmOf(veyra.videoSrQuality))?.label || qsTr("RTX 视频超分")) : qsTr("已关闭"))
                                      + " · " + veyra.srTargetLabel
                                      + (supersampleShown ? "→" + (veyra.srOutput === 1 ? qsTr("片源尺寸") : ["", "", "2K", "4K", "5K", "6K", "7K"][veyra.srOutput]) : "")
@@ -1665,7 +1726,7 @@ VPage {
                             Layout.fillWidth: true
                             glyph: "wand"
                             hue: Theme.accent
-                            title: qsTr("NR 画面增强")
+                            title: qsTr("AI 画质增强（NR）")
                             summary: veyra.nrLayers.length > 0 ? veyra.nrLayers.length + qsTr(" 层依次处理 · 每层参数独立") : qsTr("未添加 NR 层")
                             // Master switch (field request 2026-10-02): every layer off
                             // at once; on again brings back the layers that were on.
@@ -1677,6 +1738,11 @@ VPage {
                             onToggled: on => veyra.setAllNrEnabled(on)
                             open: true
                             headerActions: [
+                                VTag {
+                                    visible: veyra.running === true && veyra.applying !== true && veyra.nrAnyEnabled === true && veyra.nrActive === false
+                                    text: qsTr("未生效")
+                                    kind: "warn"
+                                },
                                 VTag { text: qsTr("实验"); kind: "exp" },
                                 Row {
                                     objectName: "list-nr-count"
@@ -1783,10 +1849,10 @@ VPage {
                                 Layout.fillWidth: true
                                 Layout.topMargin: 4
                                 visible: veyra.nodeMode === 0
-                                title: qsTr("NR 自动推理复用")
+                                title: qsTr("AI 增强省性能模式（隔帧复用）")
                                 glyph: "zap"; hue: Theme.accent
                                 summary: veyra.nrReuseMode === 0
-                                         ? qsTr("默认关闭 · 跟不上时让部分帧沿用上一帧的 NR 结果")
+                                         ? qsTr("默认关闭 · 画面变化小时借用上一帧结果，最高省 30–50% 耗时")
                                          : veyra.nrReuseStatus.length > 0 ? veyra.nrReuseStatus
                                          : veyra.nrReuseMode === 1 ? qsTr("已开启 · 自动")
                                          : qsTr("已开启 · 每 ") + veyra.nrReuseMode + qsTr(" 帧复用 1 帧")
@@ -1794,21 +1860,20 @@ VPage {
                                 onToggled: on => veyra.nrReuseMode = on ? 1 : 0
                                 Text {
                                     Layout.fillWidth: true
-                                    text: qsTr("只在实时预览生效：被复用的帧不跑 NR 推理，改用上一帧的 NR 变化按光流对齐后叠加，下一帧一定重新推理；对不齐的地方显示原画面。") +
-                                          qsTr("导出、暂停单帧和图片照常逐帧完整推理。目前支持英伟达 NR、SDR 和列表模式。")
+                                    text: qsTr("画面变化不大时借用上一帧 AI 增强结果并按运动对齐叠加，大幅降低显卡压力。60fps 以上或 4K 掉帧时推荐开启；高速甩镜头若觉有残影可关闭。导出和暂停单帧始终逐帧完整处理。")
                                     wrapMode: Text.WordWrap
                                     color: Theme.t3
                                     font.family: Theme.fontUi; font.pixelSize: 11
                                 }
                                 VRow {
                                     label: qsTr("复用方式")
-                                    hint: qsTr("自动：只在跟不上时复用，最多每 2 帧复用 1 帧；手动：固定比例")
+                                    hint: qsTr("自动：只在显卡跟不上时启用；手动：按固定比例省性能")
                                     visible: veyra.nrReuseMode !== 0
                                     VSelect {
                                         objectName: "list-nr-reuse-mode"
                                         implicitWidth: 210
                                         options: [
-                                            { id: "1", label: qsTr("自动") },
+                                            { id: "1", label: qsTr("自动（推荐）") },
                                             { id: "2", label: qsTr("手动 1/2 · 每 2 帧复用 1 帧") },
                                             { id: "3", label: qsTr("手动 1/3 · 每 3 帧复用 1 帧") },
                                             { id: "4", label: qsTr("手动 1/4 · 每 4 帧复用 1 帧") }
@@ -1816,6 +1881,17 @@ VPage {
                                         value: (options.find(o => o.id === String(veyra.nrReuseMode)) || options[0]).label
                                         onPicked: id => veyra.nrReuseMode = Number(id)
                                     }
+                                }
+                            }
+
+                            VRow {
+                                visible: veyra.nodeMode === 0 && veyra.opticalFlowChoice === 1
+                                label: qsTr("AMD 光流省性能档")
+                                hint: qsTr("纯开画质增强时可减半光流分辨率、明显降低 4K 掉帧（与补帧页同步）")
+                                VSwitch {
+                                    objectName: "list-nr-amd-half-shortcut"
+                                    checked: veyra.amdFlowHalf
+                                    onToggled: checked => veyra.amdFlowHalf = checked
                                 }
                             }
 
@@ -1920,12 +1996,17 @@ VPage {
                             Layout.fillWidth: true
                             glyph: "layers"
                             hue: "#3DDC84"
-                            title: qsTr("补帧")
+                            title: qsTr("AI 补帧")
                             summary: qsTr("始终在所有画质效果之后") + (veyra.fgEnabled
                                      ? " · " + veyra.fgMultiplier + "X " + Support.fgBackendShortLabel(backendOption)
                                      : qsTr(" · 已关闭"))
                             switchObjectName: "list-fg-enabled"
                             switchAvailable: Support.available(veyra, "frame-generation")
+                            headerActions: VTag {
+                                visible: veyra.running === true && veyra.applying !== true && veyra.fgEnabled === true && veyra.fgActive === false
+                                text: qsTr("未生效")
+                                kind: "warn"
+                            }
                             on: veyra.fgEnabled
                             onToggled: on => veyra.fgEnabled = on
                             open: true
@@ -1981,9 +2062,9 @@ VPage {
                                 }
                             }
                             VRow {
-                                label: qsTr("VFG 质量")
+                                label: qsTr("VFG 补帧画质")
                                 visible: veyra.fgBackendName === "vfg"
-                                hint: qsTr("高质量更耗时；混合档：每对原帧的中间帧用前一档，其余用后一档")
+                                hint: qsTr("高：边缘最稳（30→60 推荐）· 混合：关键帧高画质、过渡帧省性能（3X/4X 推荐）· 中 / 低：显卡吃紧时用")
                                 VSelect {
                                     objectName: "list-vfg-quality"
                                     options: [{id:"0",label:qsTr("低")},{id:"1",label:qsTr("中")},{id:"2",label:qsTr("高")},{id:"3",label:qsTr("高+中")},{id:"4",label:qsTr("高+低")},{id:"5",label:qsTr("中+低")}]
@@ -2025,9 +2106,9 @@ VPage {
                             }
                             VRow {
                                 objectName: "list-pacing-repair"
-                                label: qsTr("帧节奏修复")
+                                label: qsTr("修复主机游戏卡顿（帧节奏整理）")
                                 visible: veyra.fgBackendName !== "xess"
-                                hint: qsTr("锁 30 帧但送帧不均（17/50 ms 交替）的主机游戏，补帧前把真实帧排回均匀间隔；只处理能确认是不均匀送帧的情况，最多晚一个采集刷新 · 需自动去重 · 默认关闭")
+                                hint: qsTr("专治部分 30 帧主机游戏出帧不均导致的“一顿一顿”；开了补帧仍规律小卡时开启，正常流畅时保持关闭（关了延迟更低）")
                                 VSwitch {
                                     objectName: "list-pacing-repair-switch"
                                     checked: veyra.pacingRepair
@@ -2040,12 +2121,12 @@ VPage {
                                 instantExpansion: root.onboardingActive
                                 Layout.fillWidth: true
                                 Layout.topMargin: 6
-                                label: qsTr("光流 · 运动估算")
+                                label: qsTr("运动追踪（光流）与边缘保护")
                                 count: veyra.opticalFlowChoice === 1 ? 5 : 4
                                 expanded: true
                                 VRow {
                                     label: qsTr("光流算法")
-                                    hint: qsTr("补帧与 NR 共用 · 输入后计算一次")
+                                    hint: qsTr("补帧与画质增强共用 · 每帧只算一次")
                                     VSelect {
                                         objectName: "list-flow-choice"
                                         options: [Support.option(veyra,"0","NVIDIA NVOF","flow0"),Support.option(veyra,"1","AMD FidelityFX","flow1")]
@@ -2054,8 +2135,8 @@ VPage {
                                     }
                                 }
                                 VRow {
-                                    label: qsTr("边缘神盾")
-                                    hint: qsTr("DLSS、FSR、ANR 补帧，及运动来源选“光流”的 XeSS 生效：修人物边缘果冻，背景不再被人物拖着晃")
+                                    label: qsTr("人物边缘防重影（边缘神盾）")
+                                    hint: qsTr("减少 DLSS / FSR / ANR 及光流模式 XeSS 补帧时的人物边缘撕裂与果冻感（VFG 无需开启）")
                                     VSwitch {
                                         objectName: "list-edge-aegis"
                                         checked: veyra.edgeAegis
@@ -2063,8 +2144,8 @@ VPage {
                                     }
                                 }
                                 VRow {
-                                    label: qsTr("AMD 性能档")
-                                    hint: qsTr("光流宽高减半，更省但更糙")
+                                    label: qsTr("AMD 光流省性能档")
+                                    hint: qsTr("降低动态计算分辨率（约省 50% 光流耗时），4K 仅开画质增强或显卡吃紧时开可明显减掉帧")
                                     visible: veyra.opticalFlowChoice === 1
                                     VSwitch {
                                         objectName: "list-amd-half"
@@ -2218,15 +2299,20 @@ VPage {
     // presets.js VY.presetMenu(app, anchor, 'list').
     VMenu {
         id: presetMenu
-        title: veyra.nodeMode === 1 ? qsTr("节点预设") : qsTr("列表预设")
-        items: veyra.presets.filter(p => p.nodeMode === (veyra.nodeMode === 1))
-            .map(p => ({ label: p.name, note: p.note, checked: p.name === veyra.currentPresetName,
-                         tag: p.builtin ? qsTr("内置") : "", preset: p.index }))
+        title: veyra.nodeMode === 1 ? qsTr("节点预设") : qsTr("预设与场景方案")
+        readonly property var scenarios: veyra.nodeMode === 0
+            ? (veyra.scenarioPresets || []).map(s => ({ label: s.label, note: s.note, tag: qsTr("方案"), scenario: s.id }))
+            : []
+        items: (scenarios.length > 0 ? [{ head: qsTr("推荐场景方案（按显卡自动适配）") }].concat(scenarios).concat([{ head: qsTr("已保存与内置预设") }]) : [])
+            .concat(veyra.presets.filter(p => p.nodeMode === (veyra.nodeMode === 1))
+                .map(p => ({ label: p.name, note: p.note, checked: p.name === veyra.currentPresetName,
+                             tag: p.builtin ? qsTr("内置") : "", preset: p.index })))
             .concat([{ sep: true },
                      { label: qsTr("把当前设置另存为预设…"), icon: "plus", act: "save" },
                      { label: qsTr("管理预设…"), note: qsTr("重命名 · 复制 · 删除"), icon: "settings", act: "manage" }])
         onPicked: (i, o) => {
             if (o.act) root.requestDialog(o.act)
+            else if (o.scenario) veyra.applyScenarioPreset(o.scenario)
             else veyra.applyPresetIndex(o.preset)
         }
     }

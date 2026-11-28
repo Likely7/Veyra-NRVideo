@@ -6,8 +6,8 @@ VSubGroup {
     property var bridge: veyra
     property string namePrefix: objectName
     Layout.fillWidth: true
-    label: qsTr("HUD 保护")
-    expanded: false
+    label: qsTr("防重影与区域保护（准心 / HUD / 字幕）")
+    expanded: true
     VRow {
         label: qsTr("剔除所有效果")
         hintBelow: true

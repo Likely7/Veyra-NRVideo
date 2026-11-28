@@ -30,7 +30,7 @@ VPage {
         // render(true): 480 ms, i*40 ms, y 12).
         Qt.callLater(() => stagger(sectionColumns[section] || null))
     }
-    readonly property var sectionColumns: ({ look: secLook, window: secWindow, play: secPlay, audio: secAudio, perf: secPerf, compat: secCompat, ps5: secPs5, xbox: secXbox, keys: secKeys, comp: secComp, about: secAbout, sponsor: secSponsor })
+    readonly property var sectionColumns: ({ look: secLook, window: secWindow, play: secPlay, record: secRecord, sub: secSub, audio: secAudio, perf: secPerf, compat: secCompat, ps5: secPs5, xbox: secXbox, keys: secKeys, comp: secComp, about: secAbout, sponsor: secSponsor })
     readonly property var portableUpdate: veyra.updates.portable
     Component { id: staggerComp; VRise.Stagger {} }
     function stagger(col) {
@@ -47,9 +47,11 @@ VPage {
     readonly property var sections: [
         { id: "look",   label: qsTr("外观"), icon: "palette" },
         { id: "window", label: qsTr("启动与窗口"), icon: "appwin" },
-        { id: "play",   label: qsTr("播放", "section"), icon: "play" },
+        { id: "play",   label: qsTr("播放与解码"), icon: "play" },
+        { id: "record", label: qsTr("录制与摄像机"), icon: "video" },
+        { id: "sub",    label: qsTr("字幕与翻译"), icon: "type" },
         { id: "audio",  label: qsTr("音频"), icon: "vol" },
-        { id: "perf",   label: qsTr("性能"), icon: "gauge" },
+        { id: "perf",   label: qsTr("性能与诊断"), icon: "gauge" },
         { id: "compat", label: qsTr("兼容"), icon: "monitor" },
         { id: "ps5",   label: qsTr("PS5 串流"), icon: "gamepad" },
         { id: "xbox",  label: qsTr("Xbox 串流"), icon: "gamepad" },
@@ -234,11 +236,11 @@ VPage {
                         }
                         VRow {
                             label: qsTr("页面切换栏")
-                            hint: qsTr("平时隐藏；鼠标碰到窗口顶部时弹下来")
+                            hint: qsTr("默认始终显示；想要更极简可切「自动隐藏」（鼠标移到窗口顶部时弹下）")
                             VSeg {
                                 objectName: "set-dock"
                                 options: [{ id: "auto", label: qsTr("自动隐藏") }, { id: "always", label: qsTr("始终显示") }]
-                                current: veyra.preferences.dockPinned === true ? "always" : "auto"
+                                current: veyra.preferences.dockPinned !== false ? "always" : "auto"
                                 onPicked: id => veyra.setPreference("dockPinned", id === "always")
                             }
                         }
@@ -446,15 +448,15 @@ VPage {
                     }
                 }
 
-                // --- 播放 ---
+                // --- 播放与解码 ---
                 ColumnLayout {
                     id: secPlay
                     Layout.fillWidth: true
                     spacing: 12
                     visible: root.section === "play"
-                    VH1 { text: qsTr("播放", "section") }
+                    VH1 { text: qsTr("播放与解码") }
                     Text {
-                        text: qsTr("文件播放、字幕与截图的默认行为。")
+                        text: qsTr("解码方式、网络流缓冲、按片源记忆预设与截图目录。")
                         color: Theme.t2
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fsBody
@@ -476,8 +478,26 @@ VPage {
                         }
                         VRow {
                             label: qsTr("HDR 输出格式")
-                            hint: qsTr("HDR10 默认；补帧固定 HDR10，需要 Windows HDR 开启")
-                            VSeg { options: [{id:"0",label:"HDR10"},{id:"1",label:qsTr("scRGB 浮点")}]; current: String(veyra.hdrOutputMode); onPicked: id => veyra.hdrOutputMode = Number(id) }
+                            hint: qsTr("HDR10（推荐，兼容全部补帧）；高精度浮点仅用于无补帧精细调色，均需开启 Windows HDR")
+                            VSeg { options: [{id:"0",label:"HDR10"},{id:"1",label:qsTr("高精度浮点")}]; current: String(veyra.hdrOutputMode); onPicked: id => veyra.hdrOutputMode = Number(id) }
+                        }
+                        VRow {
+                            label: qsTr("HDR 亮度曲线与杜比视界")
+                            hint: qsTr("可在播放画面旁实时看曲线图与高光抽样，调节更直观")
+                            VButton {
+                                text: qsTr("前往专业模式调节")
+                                ghost: true
+                                onClicked: root.requestPage("pro")
+                            }
+                        }
+                        VRow {
+                            label: qsTr("按片源自动记住预设")
+                            hint: qsTr("开启后自动记住采集卡、PS5、Xbox、本地视频各自上次使用的场景方案或预设，切换片源自动套用")
+                            VSwitch {
+                                objectName: "set-source-preset-memory"
+                                checked: veyra.preferences.sourcePresetMemory === true
+                                onToggled: checked => veyra.setPreference("sourcePresetMemory", checked)
+                            }
                         }
                         VRow {
                             label: qsTr("自动去隔行")
@@ -532,163 +552,6 @@ VPage {
                             }
                         }
                         VRow {
-                            label: qsTr("HDR 亮度曲线") + " / " + qsTr("HDR 元数据")
-                            VButton {
-                                objectName: "set-hdr-advanced-toggle"
-                                text: root.hdrAdvancedExpanded ? qsTr("收起") : qsTr("展开")
-                                trailingIcon: root.hdrAdvancedExpanded ? "up" : "down"
-                                onClicked: root.hdrAdvancedExpanded = !root.hdrAdvancedExpanded
-                            }
-                        }
-                        ColumnLayout {
-                            objectName: "set-hdr-advanced-body"
-                            Layout.fillWidth: true
-                            spacing: 0
-                            visible: root.hdrAdvancedExpanded
-                            // HDR 亮度曲线: static, so the highlights are protected.
-                            // One-click presets (same ids as the list page).
-                            Flow {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: implicitHeight
-                                spacing: 6
-                                Repeater {
-                                    model: [{id:"standard",label:qsTr("标准")},
-                                            {id:"darkLift",label:qsTr("暗场提亮")},
-                                            {id:"highlightGuard",label:qsTr("高光保护")},
-                                            {id:"darkAndBright",label:qsTr("暗亮双修")},
-                                            {id:"brightRoom",label:qsTr("明亮环境")},
-                                            {id:"darkRoom",label:qsTr("暗室观影")},
-                                            {id:"punch",label:qsTr("强化冲击")}]
-                                    delegate: VButton {
-                                        required property var modelData
-                                        text: modelData.label
-                                        ghost: true
-                                        primary: veyra.hdrTuningPreset === modelData.id
-                                        onClicked: veyra.applyHdrTuningPreset(modelData.id)
-                                    }
-                                }
-                            }
-                            VRow {
-                                label: qsTr("HDR 亮度曲线")
-                                hint: qsTr("静态曲线：抬暗部、定中灰、压高光")
-                                value: veyra.hdrCurve ? qsTr("已开启") : qsTr("已关闭")
-                                VSwitch {
-                                    objectName: "hdrcurve-enabled"
-                                    checked: veyra.hdrCurve
-                                    onToggled: checked => veyra.hdrCurve = checked
-                                }
-                            }
-                            VRow {
-                                label: qsTr("强度")
-                                hint: qsTr("0% 关闭曲线；峰值保护与元数据独立")
-                                value: veyra.hdrCurveStrength + "%"
-                                VSlider {
-                                    objectName: "hdrcurve-strength"
-                                    implicitWidth: 120
-                                    valueFromModel: true
-                                    resettable: true; defaultValue: 100
-                                    from: 0; to: 200
-                                    value: veyra.hdrCurveStrength
-                                    onMoved: value => veyra.hdrCurveStrength = Math.round(value)
-                                }
-                            }
-                            VRow {
-                                label: qsTr("显示设备峰值 (nit)")
-                                hint: veyra.hdrDisplayInfo.valid
-                                    ? qsTr("系统报告：峰值 %1、全屏 %2、黑位 %3 nit")
-                                        .arg(veyra.hdrDisplayInfo.peakNits)
-                                        .arg(veyra.hdrDisplayInfo.fullFrameNits)
-                                        .arg(Number(veyra.hdrDisplayInfo.minNits).toFixed(3))
-                                    : qsTr("0 = 自动使用系统报告值")
-                                value: veyra.hdrDisplayPeakNits > 0
-                                    ? (veyra.hdrDisplayPeakNits + " nit") : qsTr("自动")
-                                VSlider {
-                                    objectName: "hdrcurve-displaypeak"
-                                    implicitWidth: 120
-                                    valueFromModel: true
-                                    resettable: true; defaultValue: 0
-                                    from: 0; to: 4000
-                                    value: veyra.hdrDisplayPeakNits
-                                    onMoved: value => veyra.hdrDisplayPeakNits = Math.round(value)
-                                }
-                            }
-                            Repeater {
-                                model: [{key:"shadowLiftEv100",label:qsTr("暗部抬升 (0.01 EV)"),from:-200,to:200,def:0},
-                                        {key:"shadowRangeNits",label:qsTr("抬升范围 (nit)"),from:1,to:100,def:10,hint:qsTr("只在这个亮度以下的暗部生效")},
-                                        {key:"midGrayNits",label:qsTr("中灰 (nit)"),from:100,to:500,def:203,hint:qsTr("203 = 中性；调高整体变亮，峰值不变")},
-                                        {key:"highlightStartNits",label:qsTr("高光起点 (nit)"),from:0,to:2000,def:0,hint:qsTr("0 = 不做高光滚降")},
-                                        {key:"rollOffPercent",label:qsTr("滚降强度 (%)"),from:10,to:200,def:100},
-                                        {key:"peakCapNits",label:qsTr("峰值上限 (nit)"),from:0,to:4000,def:0,hint:qsTr("0 = 不限制")}]
-                                delegate: VRow {
-                                    required property var modelData
-                                    label: modelData.label
-                                    hint: modelData.hint || ""
-                                    value: String(veyra.hdrCurveParams[modelData.key] ?? "—")
-                                    VSlider {
-                                        objectName: "hdrcurve-" + modelData.key
-                                        implicitWidth: 150
-                                        valueFromModel: true
-                                        resettable: true; defaultValue: modelData.def
-                                        from: modelData.from; to: modelData.to
-                                        value: veyra.hdrCurveParams[modelData.key] ?? modelData.def
-                                        onMoved: value => veyra.setHdrCurveParameter(modelData.key, Math.round(value))
-                                    }
-                                }
-                            }
-                            // HDR 元数据: what the display's own tone mapping works from.
-                            VRow {
-                                label: qsTr("HDR 元数据")
-                                hint: qsTr("HDR10 提示；系统或显示器可能忽略")
-                                value: veyra.hdrMetadataEnabled ? qsTr("已启用（HDR10）") : qsTr("已关闭")
-                                VSwitch {
-                                    objectName: "hdrmeta-enabled"
-                                    checked: veyra.hdrMetadataEnabled
-                                    onToggled: checked => veyra.hdrMetadataEnabled = checked
-                                }
-                            }
-                            Repeater {
-                                model: [{key:"masteringPeakNits",label:qsTr("母版峰值 (nit)"),from:0,to:4000,def:0,hint:qsTr("0 = 跟随片源；实际效果取决于显示设备")},
-                                        {key:"maxCllNits",label:qsTr("MaxCLL (nit)"),from:0,to:4000,def:0,hint:qsTr("0 = 跟随片源")},
-                                        {key:"maxFallNits",label:qsTr("MaxFALL (nit)"),from:0,to:4000,def:0,hint:qsTr("0 = 跟随片源")}]
-                                delegate: VRow {
-                                    required property var modelData
-                                    label: modelData.label
-                                    hint: modelData.hint || ""
-                                    value: String(veyra.hdrMetadataParams[modelData.key] ?? "—")
-                                    VSlider {
-                                        objectName: "hdrmeta-" + modelData.key
-                                        implicitWidth: 150
-                                        valueFromModel: true
-                                        resettable: true; defaultValue: modelData.def
-                                        from: modelData.from; to: modelData.to
-                                        value: veyra.hdrMetadataParams[modelData.key] ?? modelData.def
-                                        onMoved: value => veyra.setHdrMetadataParameter(modelData.key, Math.round(value))
-                                    }
-                                }
-                            }
-
-                        }
-                        VRow {
-                            label: qsTr("字幕默认字号")
-                            hint: qsTr("双行不自动缩小；更多样式在字幕设置里")
-                            VSeg {
-                                objectName: "set-subsize"
-                                readonly property int size: veyra.preferences.subtitleSize || 22
-                                options: [{ id: "18", label: qsTr("小") }, { id: "22", label: qsTr("中") }, { id: "28", label: qsTr("大") }]
-                                current: size <= 19 ? "18" : size >= 26 ? "28" : "22"
-                                onPicked: id => veyra.setPreference("subtitleSize", Number(id))
-                            }
-                        }
-                        VRow {
-                            visible: (veyra.liveTranslation || null) !== null
-                            label: qsTr("实时翻译")
-                            VButton {
-                                objectName: "set-live-translation"
-                                text: qsTr("实时翻译设置…")
-                                onClicked: root.requestPage("translation")
-                            }
-                        }
-                        VRow {
                             label: qsTr("截图保存位置")
                             hint: veyra.screenshotDirectory + qsTr("（SDR 存 PNG，HDR 存 JPEG XR）")
                             RowLayout {
@@ -697,6 +560,24 @@ VPage {
                                 VButton { objectName: "set-shotdir"; text: qsTr("更改…"); onClicked: veyra.chooseScreenshotDirectory() }
                             }
                         }
+                    }
+                }
+
+                // --- 录制与摄像机 ---
+                ColumnLayout {
+                    id: secRecord
+                    Layout.fillWidth: true
+                    spacing: 12
+                    visible: root.section === "record"
+                    VH1 { text: qsTr("录制、回放与虚拟摄像机") }
+                    Text {
+                        text: qsTr("实时录制增强后的画面与声音、随时保存精彩片段回放，或输出虚拟摄像机给 OBS 等直播软件。")
+                        color: Theme.t2
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsBody
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                    }
                     VGroup {
                         objectName: "set-recording"
                         VRow {
@@ -793,8 +674,8 @@ VPage {
                             }
                         }
                         VRow {
-                            label: qsTr("二次编码")
-                            hint: qsTr("编码器先快速分析一遍画面再分配码率，同样码率下快速运动和复杂画面更清晰；仅 NVIDIA（NVENC），四分之一分辨率首遍更轻，完整分辨率最好但更重 · 默认关闭")
+                            label: qsTr("双通道画质编码")
+                            hint: qsTr("先快速预分析画面再分配码率，同等文件大小下动作场面更清晰（仅 NVIDIA NVENC，四分之一更省算力）")
                             VSeg {
                                 objectName: "set-recmultipass"
                                 options: [{ id: "0", label: qsTr("关闭") }, { id: "1", label: qsTr("四分之一") }, { id: "2", label: qsTr("完整") }]
@@ -803,8 +684,8 @@ VPage {
                             }
                         }
                         VRow {
-                            label: qsTr("心理视觉调优")
-                            hint: qsTr("自适应量化：把码率挪到眼睛更敏感的地方（平坦天空、暗部、静止细节），减少色块；仅 NVIDIA（NVENC），显卡支持时再加时间自适应量化 · 默认关闭")
+                            label: qsTr("智能暗部码率分配")
+                            hint: qsTr("把更多码率分配给暗部、天空和细腻表面，减少画面色块（仅 NVIDIA NVENC）")
                             VSwitch {
                                 objectName: "set-recpsychoaq"
                                 checked: veyra.preferences.recordPsychoAq === true
@@ -953,31 +834,54 @@ VPage {
                             }
                         }
                     }
+                }
+
+                // --- 字幕与翻译 ---
+                ColumnLayout {
+                    id: secSub
+                    Layout.fillWidth: true
+                    spacing: 12
+                    visible: root.section === "sub"
+                    VH1 { text: qsTr("字幕与实时翻译") }
+                    Text {
+                        text: qsTr("配置视频外挂/内嵌字幕外观，以及采集卡主机游戏、外语视频的画面文字 OCR 与语音实时翻译。")
+                        color: Theme.t2
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsBody
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
                     }
                     VGroup {
-                        objectName: "set-smooth-motion"
                         VRow {
-                            label: qsTr("Smooth Motion 开启方法")
-                            hint: qsTr("NVIDIA 驱动级 AI 插帧，与软件内补帧二选一")
-                            VButton {
-                                text: smoothHelp.visible ? qsTr("收起") : qsTr("查看")
-                                ghost: true
-                                onClicked: smoothHelp.visible = !smoothHelp.visible
+                            label: qsTr("字幕默认字号")
+                            hint: qsTr("双行不自动缩小；更多字体、描边与位置样式在字幕设置里")
+                            VSeg {
+                                objectName: "set-subsize"
+                                readonly property int size: veyra.preferences.subtitleSize || 22
+                                options: [{ id: "18", label: qsTr("小") }, { id: "22", label: qsTr("中") }, { id: "28", label: qsTr("大") }]
+                                current: size <= 19 ? "18" : size >= 26 ? "28" : "22"
+                                onPicked: id => veyra.setPreference("subtitleSize", Number(id))
                             }
                         }
-                        Text {
-                            id: smoothHelp
-                            visible: false
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 12; Layout.rightMargin: 12; Layout.bottomMargin: 10
-                            text: qsTr("只用驱动补帧时：在专业模式的补帧页关闭补帧，再到 NVIDIA App 打开 Smooth Motion（AI 插帧）。") + "\n"
-                                  + qsTr("只用 DLSS / XeSS 补帧时：到 NVIDIA App 关闭 Smooth Motion。") + "\n"
-                                  + qsTr("软件不检测、不拦截两者叠加，也不修改驱动配置；AMD FSR 补帧暂不提供。")
-                            color: Theme.t2
-                            font.family: Theme.fontUi
-                            font.pixelSize: 12
-                            wrapMode: Text.WordWrap
-                            lineHeight: 1.3
+                        VRow {
+                            label: qsTr("字幕外观与延时")
+                            hint: qsTr("调整字体、描边、背景半透明与时间偏移")
+                            VButton {
+                                text: qsTr("字幕设置…")
+                                ghost: true
+                                onClicked: veyra.openSubtitleDialog()
+                            }
+                        }
+                        VRow {
+                            visible: (veyra.liveTranslation || null) !== null
+                            label: qsTr("实时翻译（语音 / 画面文字 OCR）")
+                            hint: qsTr("支持本地视频与采集卡主机画面实时翻译，免切窗口")
+                            VButton {
+                                objectName: "set-live-translation"
+                                primary: true
+                                text: qsTr("实时翻译设置…")
+                                onClicked: root.requestPage("translation")
+                            }
                         }
                     }
                 }
@@ -1040,15 +944,15 @@ VPage {
                     }
                 }
 
-                // --- 性能 ---
+                // --- 性能与诊断 ---
                 ColumnLayout {
                     id: secPerf
                     Layout.fillWidth: true
                     spacing: 12
                     visible: root.section === "perf"
-                    VH1 { text: qsTr("性能") }
+                    VH1 { text: qsTr("性能与诊断") }
                     Text {
-                        text: qsTr("显卡调度、预热与资源监控。默认设置适合大多数机器。")
+                        text: qsTr("一键卡顿诊断、显卡调度优先级、送显缩放与全屏帧率。默认设置适合绝大多数电脑。")
                         color: Theme.t2
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fsBody
@@ -1057,13 +961,46 @@ VPage {
                     }
                     VGroup {
                         VRow {
+                            objectName: "set-perf-diagnostics-primary"
+                            readonly property var diag: veyra.perfDiagnostics
+                            function clock(seconds) {
+                                const s = Math.max(0, Math.floor(seconds))
+                                return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0")
+                            }
+                            label: qsTr("一键性能诊断（卡顿自动体检）")
+                            hint: !diag ? ""
+                                  : diag.state === "recording" ? qsTr("记录中 %1 / %2 · 觉得卡时按 Ctrl+Alt+M 标记").arg(clock(diag.elapsedSeconds)).arg(clock(diag.durationSeconds))
+                                  : diag.state === "analyzing" ? qsTr("正在分析…")
+                                  : diag.state === "done" ? diag.headline
+                                  : diag.state === "failed" ? diag.message
+                                  : qsTr("录 3–10 分钟，自动定位掉帧/卡顿/显存/设置冲突原因并生成报告；也可直接点击专业页「性能球」打开")
+                            VButton {
+                                objectName: "set-perf-diagnostics-primary-open"
+                                primary: true
+                                text: parent.diag && parent.diag.state === "idle" ? qsTr("开始诊断…") : qsTr("查看进度")
+                                onClicked: root.requestPage("perf-diagnostics")
+                            }
+                        }
+                    }
+                    VGroup {
+                        VRow {
                             label: qsTr("GPU 优先级")
-                            hint: veyra.gpuPriorityStatus + qsTr("。默认使用“实时”。同时运行游戏或其他重负载程序变慢时，可选择“普通”。")
+                            hint: veyra.gpuPriorityStatus + qsTr("。推荐「自动」：全屏时使用实时优先级最跟手，窗口化切为高优先级不抢其他程序。")
                             VSeg {
                                 objectName: "set-gpu-priority"
-                                options: [{ id: "normal", label: qsTr("普通") }, { id: "high", label: qsTr("高") }, { id: "realtime", label: qsTr("实时") }]
-                                current: veyra.preferences.gpuPriority || "realtime"
+                                options: [{ id: "auto", label: qsTr("自动") }, { id: "normal", label: qsTr("普通") }, { id: "high", label: qsTr("高") }, { id: "realtime", label: qsTr("实时") }]
+                                current: veyra.preferences.gpuPriority || "auto"
                                 onPicked: id => veyra.setPreference("gpuPriority", id)
+                            }
+                        }
+                        VRow {
+                            label: qsTr("送显画面缩放")
+                            hint: qsTr("默认高质量（Lanczos-2 AA 抗混叠），全屏和窗口缩放更清晰锐利；中端显卡高刷吃紧时可切「省性能」（双线性）。")
+                            VSeg {
+                                objectName: "set-present-scaling"
+                                options: [{ id: "high", label: qsTr("高质量（默认）") }, { id: "fast", label: qsTr("省性能") }]
+                                current: (veyra.preferences.presentScaling || "high") === "fast" ? "fast" : "high"
+                                onPicked: id => veyra.setPreference("presentScaling", id)
                             }
                         }
                         VRow {
@@ -1241,6 +1178,31 @@ VPage {
                             }
                         }
                     }
+                    VGroup {
+                        objectName: "set-smooth-motion"
+                        VRow {
+                            label: qsTr("NVIDIA Smooth Motion 开启说明")
+                            hint: qsTr("NVIDIA 驱动级 AI 插帧，请勿与软件内补帧同时叠加")
+                            VButton {
+                                text: smoothHelp.visible ? qsTr("收起") : qsTr("查看")
+                                ghost: true
+                                onClicked: smoothHelp.visible = !smoothHelp.visible
+                            }
+                        }
+                        Text {
+                            id: smoothHelp
+                            visible: false
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12; Layout.rightMargin: 12; Layout.bottomMargin: 10
+                            text: qsTr("只用驱动补帧时：在专业模式的补帧页关闭补帧，再到 NVIDIA App 打开 Smooth Motion（AI 插帧）。") + "\n"
+                                  + qsTr("只用软件内补帧（VFG / DLSS / XeSS）时：请到 NVIDIA App 关闭 Smooth Motion，避免双重插帧卡顿。")
+                            color: Theme.t2
+                            font.family: Theme.fontUi
+                            font.pixelSize: 12
+                            wrapMode: Text.WordWrap
+                            lineHeight: 1.3
+                        }
+                    }
                 }
 
                 // --- PS5 串流 --------------------------------------------
@@ -1400,7 +1362,7 @@ VPage {
                                 { id: "hold", a: qsTr("按住查看原画") },
                                 { id: "screenshot", a: qsTr("截图") },
                                 { id: "record", a: qsTr("开始 / 停止录制") },
-                                { id: "replay", a: qsTr("保存即时回放"), note: qsTr("需先在「设置 → 播放」开启即时回放") },
+                                { id: "replay", a: qsTr("保存即时回放"), note: qsTr("需先在「设置 → 录制与摄像机」开启即时回放") },
                                 { id: "fullscreenStats", a: qsTr("显示 / 隐藏全屏帧率") },
                                 { id: "playlist", a: qsTr("播放列表") },
                                 { id: "toggleMode", a: qsTr("切换极简 / 专业") }
@@ -1440,10 +1402,16 @@ VPage {
                     VGroup {
                         Repeater {
                             model: [
+                                { a: qsTr("全屏快速调参面板"), k: "Home" },
+                                { a: qsTr("切换全屏"), k: qsTr("双击画面 / F11 / Alt+Enter") },
                                 { a: qsTr("后退 / 前进 5 秒"), k: "← / →" },
                                 { a: qsTr("播放 / 暂停（播放文件时）"), k: qsTr("单击画面") },
-                                { a: qsTr("音量"), k: "↑ / ↓" },
-                                { a: qsTr("打开文件 / 导出页"), k: "Ctrl+O / Ctrl+E" },
+                                { a: qsTr("音量增减"), k: "↑ / ↓" },
+                                { a: qsTr("打开文件 / 网络地址 / 导出页"), k: "Ctrl+O / Ctrl+U / Ctrl+E" },
+                                { a: qsTr("手柄映射侧边面板"), k: "Ctrl+Alt+F1" },
+                                { a: qsTr("键鼠映射速查表 / 释放键鼠"), k: "F2 / F1" },
+                                { a: qsTr("性能诊断卡顿打点（记录中）"), k: "Ctrl+Alt+M" },
+                                { a: qsTr("串流状态浮层"), k: "Ctrl+Alt+Shift+S" },
                                 { a: qsTr("字幕开关 / 主轨 / 副轨"), k: "B / T / Y" },
                                 { a: qsTr("字幕延时 50 ms（Shift = 1 s）"), k: "Z / X" },
                             ]

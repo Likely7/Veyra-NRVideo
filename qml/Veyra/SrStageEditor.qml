@@ -21,8 +21,9 @@ ColumnLayout {
         VSeg { objectName: editor.namePrefix+"-sr-target"; options: editor.targets; current: String(veyra.srTargetIndex); onPicked: id => veyra.srTargetIndex=Number(id) }
     }
     VRow {
+        visible: !editor.supported
         label: qsTr("超分运动来源")
-        hint: qsTr("零运动会限制时序重建；RTX 视频超分不使用此输入")
+        hint: qsTr("供 DLSS / FSR / XeSS 时序重建参考运动信息")
         VSeg { options:[{id:"0",label:qsTr("零运动")},{id:"1",label:qsTr("光流")}]; current:String(veyra.srMotionSource); onPicked:id=>veyra.srMotionSource=Number(id) }
     }
     VRow {
@@ -38,10 +39,10 @@ ColumnLayout {
     }
     // Supersampling: a single RTX Video SR pass at the target, shrunk into this size.
     VRow {
-        label: qsTr("超分后缩回到")
-        hint: !editor.supported ? qsTr("超分后缩回目前使用 RTX 视频超分")
+        label: qsTr("先超清再缩回（超采样抗锯齿）")
+        hint: !editor.supported ? qsTr("超采样缩回目前仅支持 RTX 视频超分")
             : veyra.dualSrEnabled ? qsTr("双重超分开启时不使用；关闭双重超分后恢复。")
-            : qsTr("超分到目标尺寸后，以 Lanczos-2 AA 抗混叠缩回。NR 和补帧按缩回后的尺寸处理。")
+            : qsTr("先放大到更高清再细腻缩回，锯齿更少，还能减轻后续画质增强和补帧的显卡负担。1080p/2K 屏想看接近 4K 边缘时推荐开。")
         enabled: editor.supported && !veyra.dualSrEnabled
         opacity: enabled ? 1 : 0.4
         VSelect {
@@ -128,8 +129,8 @@ ColumnLayout {
         visible: editor.finalFsr
         enabled: Support.available(veyra, "sr5")
         opacity: enabled ? 1 : 0.4
-        label: qsTr("FSR 锐化")
-        hint: qsTr("使用最终超分阶段的 FSR 内置 RCAS。0 为关闭。")
+        label: qsTr("画面锐化（FSR 内置）")
+        hint: qsTr("提升纹理清晰度；画面偏糊调至 20–40%，文字出现白边则调低或设 0。")
         value: Math.round(sharpness.displayedValue) + "%"
         VSlider {
             id: sharpness

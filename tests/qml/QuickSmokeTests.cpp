@@ -130,6 +130,19 @@ QtObject {
     property string runStatusDetail: ""
     property string runStatusAction: ""
     property string runStatusHint: ""
+    property string fgDowngradeLabel: ""
+    property bool fgOverBudget: false
+    property var scenarioPresets: []
+    property real viewZoom: 1.0
+    property real viewPanX: 0.5
+    property real viewPanY: 0.5
+    property bool srActive: false
+    property bool nrActive: false
+    property bool fgActive: false
+    property bool applying: false
+    property string backendWarning: ""
+    property string flowBackend: ""
+    property var dlssSrModelChoices: [{id:"0",label:"DLSS 4 · K"},{id:"1",label:"DLSS 4.5 · M"},{id:"2",label:"DLSS 4.5 · L"}]
     property var appliedCrop: ({})
     // Off by default, as before these existed: only the low latency test turns them on.
     property bool nvidiaLowLatencyAvailable: false
@@ -154,6 +167,12 @@ QtObject {
         appliedCrop = {left, top, right, bottom}
         return true
     }
+    function applyFgDowngrade() { return true }
+    function applyScenarioPreset(id) { return true }
+    function applyQuickCropPreset(id) {}
+    function resetPreviewView() {}
+    function openAudioDialog() {}
+    function openSubtitleDialog() {}
 })qml", QUrl());
         auto* model = snapshot.create(engine->rootContext());
         if (!model) qFatal("Cannot create explicit component snapshot: %s", qPrintable(snapshot.errorString()));

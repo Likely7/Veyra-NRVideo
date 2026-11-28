@@ -31,7 +31,7 @@ Popup {
         return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0")
     }
     function severityColor(severity) {
-        return severity === "high" ? "#FF5D6C" : severity === "medium" ? Theme.warn : severity === "pass" ? "#3DDC84" : Theme.t2
+        return severity === "high" ? Theme.err : severity === "medium" ? Theme.warn : severity === "pass" ? Theme.ok : Theme.t2
     }
 
     background: Rectangle {
@@ -125,7 +125,7 @@ Popup {
         RowLayout {
             visible: dialog.state === "analyzing"
             spacing: 10
-            BusyIndicator { running: dialog.state === "analyzing"; implicitWidth: 28; implicitHeight: 28 }
+            VSpinner { size: 22 }
             Text { text: qsTr("正在分析并打包，通常需要几秒到半分钟…"); color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody }
         }
 

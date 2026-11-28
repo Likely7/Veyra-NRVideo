@@ -346,10 +346,24 @@ bool PlayerUiFacade::loadPreferences() {
         }
         auto local = wide(path);
         if (local.empty() || media::networkMediaInput(local)) continue;
-        // Avoid synchronous std::filesystem::exists() on startup (offline NAS/SMB
-        // shares or spun-down HDDs can block startup for 15-30 seconds). Existence
-        // is verified when the user clicks the chip or refreshes the list.
-        recent.push_back({std::move(local), wide(label), true, {}});
+        // Skip synchronous existence checks for UNC shares and mapped network drives
+        // (offline NAS/SMB can stall startup for 15-30 seconds), while preserving fast
+        // local-drive presence checks.
+        bool exists = true;
+        const bool isUnc = (local.size() >= 2 && ((local[0] == L'\\' && local[1] == L'\\') || (local[0] == L'/' && local[1] == L'/')));
+        if (!isUnc) {
+            bool remoteDrive = false;
+            if (local.size() >= 2 && local[1] == L':') {
+                const wchar_t root[4]{local[0], L':', L'\\', L'\0'};
+                const UINT dtype = GetDriveTypeW(root);
+                remoteDrive = (dtype == DRIVE_REMOTE || dtype == DRIVE_NO_ROOT_DIR);
+            }
+            if (!remoteDrive) {
+                std::error_code ec;
+                exists = std::filesystem::exists(local, ec);
+            }
+        }
+        recent.push_back({std::move(local), wide(label), exists, {}});
     }
     CaptureSession session;
     int valid = 0;

@@ -20,11 +20,11 @@ Item {
         function toggle(prefix) { mouseClick(findChild(fixture,"fixture-"+prefix+"-dedup-enabled")) }
         function test_three_modes_are_offered() {
             for(const editor of [list,node]) {
-                compare(editor.label,"去除重复帧")
+                compare(editor.label,"识别 30 帧主机游戏（去除重复帧）")
                 compare(editor.modes.length,3)
-                compare(editor.modes[0].id,"6");compare(editor.modes[0].label,"60→30")
-                compare(editor.modes[1].id,"5");compare(editor.modes[1].label,"60→30（兼容自动去重）")
-                compare(editor.modes[2].id,"1");compare(editor.modes[2].label,"自动去除")
+                compare(editor.modes[0].id,"6");compare(editor.modes[0].label,"固定 60→30（主机 30 帧推荐）")
+                compare(editor.modes[1].id,"5");compare(editor.modes[1].label,"60→30（智能兼容）")
+                compare(editor.modes[2].id,"1");compare(editor.modes[2].label,"自动识别帧率")
             }
         }
         function test_default_stays_off_until_enabled() {
@@ -38,14 +38,14 @@ Item {
             fakeBridge.contentRate=1
             selectRow("list").picked("5")
             compare(fakeBridge.contentRate,5)
-            compare(selectRow("list").value,"60→30（兼容自动去重）")
-            compare(selectRow("node").value,"60→30（兼容自动去重）")
+            compare(selectRow("list").value,"60→30（智能兼容）")
+            compare(selectRow("node").value,"60→30（智能兼容）")
             selectRow("node").picked("6")
             compare(fakeBridge.contentRate,6)
-            compare(selectRow("list").value,"60→30")
-            compare(selectRow("node").value,"60→30")
+            compare(selectRow("list").value,"固定 60→30（主机 30 帧推荐）")
+            compare(selectRow("node").value,"固定 60→30（主机 30 帧推荐）")
             fakeBridge.contentRate=1
-            compare(selectRow("list").value,"自动去除")
+            compare(selectRow("list").value,"自动识别帧率")
             selectRow("list").picked("3")
             compare(fakeBridge.contentRate,1)
         }
@@ -60,7 +60,7 @@ Item {
         function test_legacy_label_and_narrow_layout() {
             for(const legacy of [2,3,4]){
                 fakeBridge.contentRate=legacy
-                compare(selectRow("list").value,"自动去除")
+                compare(selectRow("list").value,"自动识别帧率")
             }
             fixture.width=240
             fakeBridge.contentRate=5

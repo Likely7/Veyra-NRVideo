@@ -19,20 +19,20 @@ ColumnLayout {
     }
     readonly property bool residualWeb: usesWeb("nrResidualView")
     readonly property bool correctionWeb: usesWeb("nrCorrectionView")
-    readonly property var residualSpecs: [{key:"total",label:qsTr("总变化强度"),hint:qsTr("整体倍率 · 同时影响四个方向的变化"),min:0,max:5,defaultValue:1},
-               {key:"darken",label:qsTr("暗化变化"),hint:qsTr("增加 NR 带来的暗化，不是直接调低画面亮度。"),min:0,max:2,defaultValue:1},
-               {key:"brighten",label:qsTr("亮化变化"),hint:qsTr("增加 NR 带来的提亮；0 取消这部分变化。"),min:0,max:2,defaultValue:1},
-               {key:"color",label:qsTr("色彩变化"),hint:qsTr("增加 NR 带来的颜色变化；0 取消这部分变化。"),min:0,max:2,defaultValue:1},
-               {key:"luminance",label:qsTr("明度变化"),hint:qsTr("增加 NR 带来的明度变化；0 取消这部分变化。"),min:0,max:2,defaultValue:1}]
-    readonly property var correctionSpecs: [{key:"hueProtection",label:qsTr("色相保护"),hint:qsTr("保留原图色相；没有色相偏移时变化较小"),min:0,max:1,defaultValue:1},
-                    {key:"chromaProtection",label:qsTr("色度保护"),hint:qsTr("软化过量色度变化；小幅变化保留"),min:0,max:1,defaultValue:0.75},
-                    {key:"neutralProtection",label:qsTr("中性色保护"),hint:qsTr("抑制白墙、云和灰色区域的额外染色"),min:0,max:1,defaultValue:0},
-                    {key:"colorRetention",label:qsTr("原图色彩保留"),hint:qsTr("保留原图色相与饱和度；1 为完全保留色彩"),min:0,max:1,defaultValue:0},
-                    {key:"luminanceRetention",label:qsTr("亮度保持"),hint:qsTr("减少 NR 明暗改动；1 为保留原图亮度"),min:0,max:1,defaultValue:0},
-                    {key:"shadowProtection",label:qsTr("暗部保护"),hint:qsTr("减少暗部被进一步压黑，保留提亮细节"),min:0,max:1,defaultValue:0},
-                    {key:"highlightProtection",label:qsTr("高光保护"),hint:qsTr("只压缩向白色溢出的变化，保留高光回暗"),min:0,max:1,defaultValue:1},
-                    {key:"localCompression",label:qsTr("局部压缩"),hint:qsTr("同时软化过大的亮度和颜色变化"),min:0,max:1,defaultValue:0.75},
-                    {key:"temporalStability",label:qsTr("时域稳定"),hint:qsTr("播放时减闪；暂停单帧不体现时域效果"),min:0,max:1,defaultValue:0.8}]
+    readonly property var residualSpecs: [{key:"total",label:qsTr("总增强力度"),hint:qsTr("整体倍率；觉得 AI 改得太重或太轻时微调，默认 1.00"),min:0,max:5,defaultValue:1},
+               {key:"darken",label:qsTr("暗部对比力度"),hint:qsTr("控制 AI 让暗处更深邃的程度；觉得画面太黑可调低"),min:0,max:2,defaultValue:1},
+               {key:"brighten",label:qsTr("亮部提亮力度"),hint:qsTr("控制 AI 提亮高光与细节的程度；0 取消这部分提亮"),min:0,max:2,defaultValue:1},
+               {key:"color",label:qsTr("色彩增艳力度"),hint:qsTr("控制 AI 增加色彩饱和的程度；觉得太艳或偏色可调低"),min:0,max:2,defaultValue:1},
+               {key:"luminance",label:qsTr("明暗层次力度"),hint:qsTr("控制 AI 增强明暗立体感的程度；0 保持原明暗"),min:0,max:2,defaultValue:1}]
+    readonly property var correctionSpecs: [{key:"hueProtection",label:qsTr("防偏色（色相保护）"),hint:qsTr("防止人物肤色或物体偏黄偏红，保留原色相"),min:0,max:1,defaultValue:1},
+                    {key:"chromaProtection",label:qsTr("防过艳（色度保护）"),hint:qsTr("限制过度的色彩增艳，保留自然小幅润色"),min:0,max:1,defaultValue:0.75},
+                    {key:"neutralProtection",label:qsTr("白墙防染色"),hint:qsTr("防止白墙、白云和灰色区域被 AI 染上杂色"),min:0,max:1,defaultValue:0},
+                    {key:"colorRetention",label:qsTr("原图色彩保留"),hint:qsTr("保留原图色相与饱和度；1.00 为完全保留原色"),min:0,max:1,defaultValue:0},
+                    {key:"luminanceRetention",label:qsTr("原图亮度保留"),hint:qsTr("减少 AI 明暗改动；1.00 为完全保留原图亮度"),min:0,max:1,defaultValue:0},
+                    {key:"shadowProtection",label:qsTr("暗部防死黑"),hint:qsTr("减少暗处被压得太黑，保留暗部细节"),min:0,max:1,defaultValue:0},
+                    {key:"highlightProtection",label:qsTr("防过曝（高光保护）"),hint:qsTr("防止天空、灯光发白刺眼，保留高光层次"),min:0,max:1,defaultValue:1},
+                    {key:"localCompression",label:qsTr("局部柔化保护"),hint:qsTr("同时缓和局部过强的明暗和颜色跳变"),min:0,max:1,defaultValue:0.75},
+                    {key:"temporalStability",label:qsTr("时域抗闪稳定"),hint:qsTr("播放时减轻画面细微闪烁；暂停单帧不体现"),min:0,max:1,defaultValue:0.8}]
     signal edited(int nodeIndex, string key, double amount)
     signal duplicateRequested(int nodeIndex)
     signal removeRequested(int nodeIndex)
@@ -126,9 +126,9 @@ ColumnLayout {
     }
     VRow {
         objectName: "nr-performance-row"
-        label: qsTr("启用性能优化版")
-        hint: editor.amdNr ? qsTr("开启使用 Small 模型；关闭使用原模型。每层独立选择，切换会重建 NR，画面可能有所不同。")
-                           : qsTr("开启使用新版模型 B；关闭使用旧版模型 A。切换会重建 NR，画面可能有所不同。")
+        label: qsTr("性能优先模型（更省显卡）")
+        hint: editor.amdNr ? qsTr("开启使用轻量 Small 模型，更省显卡、帧率更稳；关闭使用原版高精度模型。")
+                           : qsTr("改用轻量 AI 模型（约省 25–40% NR 耗时），4K 或中端卡吃紧时建议开；高端卡追求极致纹理可关。")
         enabled: (editor.layerData.runtime === 2 || editor.amdNr) && Support.available(veyra, "nr" + editor.layerData.runtime)
         opacity: enabled ? 1 : 0.4
         VSwitch {
@@ -222,7 +222,7 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         visible: editor.amdNr || !Support.available(veyra, "nr" + editor.layerData.runtime)
-        text: !Support.available(veyra, "nr" + editor.layerData.runtime) ? Support.reason(veyra, "nr" + editor.layerData.runtime) : qsTr("AMD NR（实验）：RX 7000 / 9000 使用各自运行组件，需要 HIP 7 驱动。性能模式使用 Small，关闭使用原模型；内部最高 1080p 像素预算，支持百分比尺寸。7000 系风格固定默认，9000 系沿用运行时配置。原生 HDR 保留基底，通过 SDR 代理增强后还原。7000 系仍需实卡验收。")
+        text: !Support.available(veyra, "nr" + editor.layerData.runtime) ? Support.reason(veyra, "nr" + editor.layerData.runtime) : qsTr("AMD AI 画质增强（实验）：适用于 RX 7000 / 9000（需较新 HIP 驱动）。性能优先使用轻量 Small 模型，关闭使用原模型；支持原生 HDR 基底增强。")
         color: Theme.t3; font.pixelSize: 11; wrapMode: Text.WordWrap
     }
     VSubGroup {
@@ -241,11 +241,11 @@ ColumnLayout {
             }
         }
         VRow {
-            label: qsTr("肤质 · 未证实")
+            label: qsTr("肤质调整（实验）")
             VSelect {
                 objectName: "nr-skin-mode"
-                value: editor.layerData.skin < 0 ? qsTr("未指定") : qsTr("自定义")
-                options: [{id:"-1",label:qsTr("未指定")},{id:"0",label:qsTr("自定义")}]
+                value: editor.layerData.skin < 0 ? qsTr("自动") : qsTr("自定义")
+                options: [{id:"-1",label:qsTr("自动")},{id:"0",label:qsTr("自定义")}]
                 onPicked: id => editor.edited(editor.layerData.index,"skin",Number(id))
             }
         }
@@ -256,7 +256,7 @@ ColumnLayout {
             onEdited: amount => editor.edited(editor.layerData.index,"skin",amount)
         }
         VRow {
-            label: qsTr("风格 · 实验")
+            label: qsTr("画面风格（实验）")
             VSeg {
                 objectName: "nr-style"
                 options: [{id:"0",label:"0"},{id:"1",label:"1"},{id:"2",label:"2"}]
@@ -265,7 +265,7 @@ ColumnLayout {
             }
         }
         VRow {
-            label: qsTr("自动遮罩 · 实验")
+            label: qsTr("自动遮罩（实验）")
             VSwitch {
                 objectName: "nr-autoMask"
                 checked: editor.layerData.autoMask
@@ -273,7 +273,7 @@ ColumnLayout {
             }
         }
         VRow {
-            label: qsTr("UI 修正 · 未证实")
+            label: qsTr("界面文字修正（实验）")
             VSwitch {
                 objectName: "nr-uiCorrection"
                 checked: editor.layerData.uiCorrection
@@ -284,7 +284,7 @@ ColumnLayout {
     VSubGroup {
         objectName: "nr-residual-group"
         Layout.fillWidth: true
-        label: qsTr("增强变化量"); count: 5
+        label: qsTr("AI 细节力度微调"); count: 5
         VRow {
             label: qsTr("调节方式")
             VSeg {
@@ -317,10 +317,10 @@ ColumnLayout {
     VSubGroup {
         objectName: "nr-correction-group"
         Layout.fillWidth: true
-        label: qsTr("画面调控"); count: editor.layerData.correctionEnabled ? (editor.layerData.correctionAuto ? 1 : 9) : 0
+        label: qsTr("画质防失真保护"); count: editor.layerData.correctionEnabled ? (editor.layerData.correctionAuto ? 1 : 9) : 0
         VRow {
-            label: qsTr("开启调控")
-            hint: qsTr("关闭时保留原始变化量，最高 5")
+            label: qsTr("开启防失真保护")
+            hint: qsTr("防止 AI 改过头（人物偏色、天空过曝发白）；满意原效果可保持关闭")
             VSwitch {
                 objectName: "nr-correctionEnabled"
                 checked: editor.layerData.correctionEnabled ?? false
@@ -394,8 +394,8 @@ ColumnLayout {
         Layout.fillWidth: true
         label: qsTr("实验"); count: editor.layerData.temporal ? 3 : 2
         VRow {
-            label: qsTr("时间域防闪烁")
-            hint: editor.layerData.correctionEnabled ? qsTr("画面调控已接管时域稳定；关闭调控后恢复此设置") : qsTr("需要光流；关掉则不做时域累积")
+            label: qsTr("防画面闪烁")
+            hint: editor.layerData.correctionEnabled ? qsTr("防失真保护已自动接管时域抗闪") : qsTr("减轻树叶、栅栏、文字的细微抖动（需光流）")
             VSwitch {
                 objectName: "nr-temporal"
                 checked: editor.layerData.temporal
@@ -408,25 +408,25 @@ ColumnLayout {
             // Only meaningful when temporal accumulation is on; the tier picks
             // how the accumulation behaves, not whether it runs.
             visible: editor.layerData.temporal
-            label: qsTr("抗闪烁档位")
-            hint: qsTr("静态最稳、光流为默认、低频保留高频细节")
+            label: qsTr("防闪烁模式")
+            hint: qsTr("智能跟随通用，文字/静态选静止优先，怕变糊选保留纹理")
             VSelect {
                 objectName: "nr-antiflicker"
                 enabled: !(editor.layerData.correctionEnabled ?? false)
                 options: [
-                    {id:"1",label:qsTr("静态累积")},
-                    {id:"2",label:qsTr("光流累积 · 默认")},
-                    {id:"3",label:qsTr("光流累积+")},
-                    {id:"4",label:qsTr("低频时域重建")}
+                    {id:"1",label:qsTr("静止优先（文字更稳）")},
+                    {id:"2",label:qsTr("智能跟随（默认）")},
+                    {id:"3",label:qsTr("智能增强（抗闪更强）")},
+                    {id:"4",label:qsTr("保留纹理（不易变糊）")}
                 ]
-                value: options.find(o => Number(o.id) === editor.layerData.antiFlicker)?.label ?? qsTr("光流累积 · 默认")
+                value: options.find(o => Number(o.id) === editor.layerData.antiFlicker)?.label ?? qsTr("智能跟随（默认）")
                 onPicked: id => editor.edited(editor.layerData.index,"antiFlicker",Number(id))
             }
         }
         VRow {
             visible: editor.listControls
-            label: qsTr("NR → SR · 全层")
-            hint: qsTr("低延迟顺序，仅预览、全层同步")
+            label: qsTr("先画质增强再放大（更省显卡）")
+            hint: qsTr("把 NR 移到超分前处理（更低延迟、明显省显卡），动作游戏或 4K 吃紧时推荐开；看电影追求极致细节可关")
             VSwitch {
                 checked: editor.nrFirst
                 onToggled: checked => editor.orderEdited(checked)

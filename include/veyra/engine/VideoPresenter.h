@@ -263,5 +263,6 @@ private:
     FullscreenFrameStats frameStats_;
     int frameStatsCorner_=-1;
     bool xessFrameStatsFailed_=false;
+    bool highQualityScaling_=true;
 };
 }

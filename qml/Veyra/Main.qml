@@ -45,7 +45,7 @@ Window {
     // node configuration is active, so the dock never drops into the list UI.
     function goPageTarget(p) { return p === "pro" && veyra.nodeMode === 1 ? "node" : p }
     function goPage(p) { page = goPageTarget(p) }
-    property string settingsSection: "general"
+    property string settingsSection: "look"
     property string pendingProTab: ""
     property int pendingProEffect: -1
     // 设置 → 赞助作者, from the home page's coffee line.
@@ -296,6 +296,7 @@ Window {
             home: pages
             onRequestPage: p => root.goPage(p)
             onRequestSponsor: root.showSponsor()
+            onRequestGuide: dialogs.openCaptureGuide()
             onRequestOnboarding: if (root.page === "home" && dialogs.dialog === "") onboarding.start()
         }
         MinimalPage {
@@ -316,7 +317,7 @@ Window {
                     || root.onboardingActive || root.test.tab !== undefined || root.test.menu !== undefined
                     || root.test.motionProbe === "page" || root.test.motionProbe === "menu"
             onLoaded: {
-                keepLoaded = true
+                Qt.callLater(() => { proLoader.keepLoaded = true })
                 if (root.pendingProEffect >= 0) { item.selectedEffect = root.pendingProEffect; root.pendingProEffect = -1 }
                 if (root.pendingProTab.length > 0) { item.tab = root.pendingProTab; root.pendingProTab = "" }
                 if (root.page === "pro" && !root.fullscreen) Qt.callLater(videoHost.syncRect)
@@ -327,10 +328,20 @@ Window {
                 home: pages
                 onboardingActive: root.onboardingActive
                 playlistActionEnabled: root.playlistActionEnabled
+                controllerPanelAvailable: root.controllerEntryAvailable
+                controllerPanelOpen: controllerPanel.opened
                 overlay: root.quickPanelShown && root.page === "pro"
                 onRequestFullscreen: root.toggleFullscreen()
                 onRequestPage: p => root.goPage(p)
                 onRequestDialog: key => dialogs.open(key)
+                onRequestGuide: dialogs.openCaptureGuide()
+                onRequestDiagnostics: perfDialog.open()
+                onRequestControllerPanel: root.toggleControllerPanel()
+                onRequestSettingsSection: sec => {
+                    root.settingsSection = sec
+                    if (root.settingsPage) root.settingsPage.section = sec
+                    root.goPage("set")
+                }
             }
         }
         Loader {
@@ -338,7 +349,7 @@ Window {
             property bool keepLoaded: false
             active: keepLoaded || root.page === "node" || root.shownPage === "node" || root.leavingPage === "node"
             onLoaded: {
-                keepLoaded = true
+                Qt.callLater(() => { nodeLoader.keepLoaded = true })
                 if (root.page === "node" && !root.fullscreen) Qt.callLater(videoHost.syncRect)
             }
             sourceComponent: NodePage {
@@ -467,7 +478,7 @@ Window {
         // The node page is the professional mode's node view.
         currentPage: root.page === "node" ? "pro" : root.page
         maximized: root.maximized || root.fullscreen
-        pinned: root.test.dockPinned === true || veyra.preferences.dockPinned === true
+        pinned: root.test.dockPinned === true || veyra.preferences.dockPinned !== false
         locked: root.fullLocked
         forcedTip: root.test.tip !== undefined ? root.test.tip : ""
         opened: pinned
@@ -1000,6 +1011,15 @@ Window {
         owner: root
         playlist: veyra.playlist
         hasRecentFiles: veyra.recentFiles.length > 0
+        toggleShortcut: veyra.shortcuts.playlist || "Ctrl+P"
+        pinned: veyra.preferences.playlistPinned === true
+        savedWidth: Number(veyra.preferences.playlistWidth || 500)
+        savedHeight: Number(veyra.preferences.playlistHeight || 600)
+        onPinnedToggled: on => veyra.setPreference("playlistPinned", on)
+        onSizeSaved: (w, h) => {
+            veyra.setPreference("playlistWidth", w)
+            veyra.setPreference("playlistHeight", h)
+        }
         onAddFiles: veyra.addPlaylistFilesDialog()
         onAddFolder: veyra.addPlaylistFolderDialog()
         onClearRecentFiles: veyra.clearRecentFiles()
@@ -1100,7 +1120,7 @@ Window {
         sequence: veyra.shortcuts.playlist
         autoRepeat: false
         enabled: root.playlistActionEnabled
-        onActivated: veyra.showPlaylist()
+        onActivated: playlistWindow.toggle()
     }
     Shortcut {
         sequence: veyra.shortcuts.lock
@@ -1184,7 +1204,81 @@ Window {
         }
     }
 
-    // 性能诊断 (设置 → 关于): the dialog, a timer pill over the picture while it
+    // Runtime backend warning banner (binds veyra.backendWarning): dismissible per message.
+    Rectangle {
+        id: backendWarningBanner
+        objectName: "videoCover"
+        property real coverRadius: 10
+        property string dismissedText: ""
+        readonly property string warningText: veyra.backendWarning || ""
+        onWarningTextChanged: if (warningText !== dismissedText) dismissedText = ""
+        z: 32
+        visible: warningText.length > 0 && warningText !== dismissedText && !root.fullscreen && dialogs.dialog === ""
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: dock.pinned ? 56 : 14
+        width: Math.min(640, root.videoAreaWidth - 48)
+        height: warnRow.implicitHeight + 14
+        radius: 10
+        color: "#2D2114"
+        border.width: 1
+        border.color: Theme.warn
+        RowLayout {
+            id: warnRow
+            anchors.fill: parent
+            anchors.leftMargin: 12; anchors.rightMargin: 8; anchors.topMargin: 6; anchors.bottomMargin: 6
+            spacing: 8
+            VIcon { name: "info"; size: 15; color: Theme.warn }
+            Text {
+                objectName: "backend-warning-text"
+                Layout.fillWidth: true
+                text: backendWarningBanner.warningText
+                color: "#FFE3B6"
+                font.family: Theme.fontUi; font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
+            }
+            VButton {
+                objectName: "backend-warning-dismiss"
+                icon: true; ghost: true; iconName: "x"; tip: qsTr("知道了")
+                implicitWidth: 24; implicitHeight: 24
+                onClicked: backendWarningBanner.dismissedText = backendWarningBanner.warningText
+            }
+        }
+    }
+    // Live applying pill (binds veyra.applying): clear feedback during graph rebuilds.
+    Rectangle {
+        id: applyingPill
+        objectName: "videoCover"
+        property real coverRadius: 9
+        z: 32
+        visible: veyra.applying === true && veyra.running === true && !root.fullscreen && dialogs.dialog === ""
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.leftMargin: 16
+        anchors.topMargin: dock.pinned ? 56 : 14
+        width: applyingRow.implicitWidth + 20
+        height: applyingRow.implicitHeight + 10
+        radius: 9
+        color: Theme.dialog
+        border.width: 1
+        border.color: Theme.accent
+        Row {
+            id: applyingRow
+            anchors.centerIn: parent
+            spacing: 7
+            VSpinner { size: 13; anchors.verticalCenter: parent.verticalCenter }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("正在应用画质设置…")
+                color: Theme.t1
+                font.family: Theme.fontUi; font.pixelSize: 12
+            }
+        }
+    }
+
+    // 性能诊断 (设置 → 性能 / 关于): the dialog, a timer pill over the picture while it
     // records (also in fullscreen), and Ctrl+Alt+M to mark a stutter.
     PerfDiagnosticsDialog { id: perfDialog }
     Rectangle {

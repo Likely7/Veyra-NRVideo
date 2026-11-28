@@ -325,6 +325,8 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         // 列表模式 parameter panel width (ProPage splitter); QML clamps it to the window.
         {"listInspectorWidth", {376, 4000}},
         {"controllerPanelWidth", {380, 520}},
+        {"playlistWidth", {420, 1600}},
+        {"playlistHeight", {320, 1400}},
         // Network sources (#48): seconds to collect before the first picture; -1 follows the buffer level.
         {"networkPrebuffer", {-1, 60}},
         {"networkTimeshift", {0, 600}},
@@ -344,7 +346,8 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
                                    // 设置 → 外观 → 启动动画 / 启动音乐 / 剔除遮罩（2.1.9）
-                                   "introAnimation", "introMusic", "exclusionOverlay", "fullscreenFrameStats"};
+                                   "introAnimation", "introMusic", "exclusionOverlay", "fullscreenFrameStats",
+                                   "sourcePresetMemory", "playlistPinned"};
     QVariant stored;
     if (ranges.contains(key)) {
         bool ok = false; const int n = value.toInt(&ok);
@@ -414,6 +417,10 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         const QString v=value.toString();
         if(v!=QLatin1String("auto")&&v!=QLatin1String("normal")&&v!=QLatin1String("high")&&v!=QLatin1String("realtime"))return false;
         stored=v;
+    } else if (key == QLatin1String("presentScaling")) {
+        const QString v = value.toString();
+        if (v != QLatin1String("high") && v != QLatin1String("fast")) return false;
+        stored = v;
     } else if (key == QLatin1String("decode")) {
         const QString v = value.toString();
         if (v != QLatin1String("auto") && v != QLatin1String("software") && v != QLatin1String("hardware")) return false;
@@ -493,6 +500,11 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     if (replayKeys.contains(key)) syncReplay();
     if(key==QLatin1String("hdrFgCompatibility")){
         impl_->presentation.hdrFgCompatibility=impl_->prefBool("hdrFgCompatibility",false);
+        impl_->engine.requestPresentation(impl_->presentation);
+        emit presentationChanged();
+    }
+    if(key==QLatin1String("presentScaling")){
+        impl_->presentation.highQualityScaling=impl_->prefString("presentScaling")!=QLatin1String("fast");
         impl_->engine.requestPresentation(impl_->presentation);
         emit presentationChanged();
     }

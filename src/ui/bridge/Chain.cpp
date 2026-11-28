@@ -980,8 +980,155 @@ bool QmlPlayerBridge::applyPresetIndex(int index) {
         impl_->prefs[QStringLiteral("contentRate")] = int(this->settings().content);
         if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "preset content cadence not saved");
     }
+    if (!impl_->restoringSourcePreset && impl_->prefBool("sourcePresetMemory", false)) {
+        const QString kind = sourceKind();
+        if (!kind.isEmpty()) {
+            auto map = impl_->prefs.value(QStringLiteral("sourcePresets")).toMap();
+            map[kind] = QStringLiteral("preset:") + utf8Of(entry.name);
+            impl_->prefs[QStringLiteral("sourcePresets")] = map;
+            impl_->prefsSaveTimer->start();
+        }
+    }
     emit settingsChanged();
     emitChainChanged();
+    return true;
+}
+
+QVariantList QmlPlayerBridge::scenarioPresets() const {
+    return {
+        QVariantMap{{"id", "pure"}, {"label", tr("纯净原画")}, {"note", tr("零处理直通，最低延迟，适合核对原画基准")}},
+        QVariantMap{{"id", "console30"}, {"label", tr("主机 30 帧 → 流畅 60 帧")}, {"note", tr("PS5 / Switch / Xbox 推荐：固定 60→30 去重 + 2X 补帧 + 准心保护")}},
+        QVariantMap{{"id", "consoleRemaster"}, {"label", tr("主机高清重制")}, {"note", tr("画质与流畅兼顾：4K 超分 + 1 层性能 NR + 2X 补帧")}},
+        QVariantMap{{"id", "cinema"}, {"label", tr("电影 / 番剧质感增强")}, {"note", tr("适合 24/30 帧影视：4K 超分 + 1 层 NR + 柔和防闪烁")}},
+        QVariantMap{{"id", "esports"}, {"label", tr("低延迟竞技采集")}, {"note", tr("无补帧零拖影：轻度超分 + 低延迟队列，极致跟手")}},
+        QVariantMap{{"id", "efficient"}, {"label", tr("中端显卡 / 笔记本省性能")}, {"note", tr("2K 轻载超分 + 性能模型 + 2X 省载补帧 + 省性能送显")}}
+    };
+}
+
+bool QmlPlayerBridge::applyScenarioPreset(const QString& id) {
+    if (impl_->chain.mode == engine::ChainMode::Node) setNodeMode(0);
+    const auto caps = effectCapabilities();
+    const auto capOk = [&](const char* key) { return caps.value(QLatin1String(key)).toMap().value(QStringLiteral("available")).toBool(); };
+    const auto bestFg = [&]() -> std::optional<engine::FrameGenerationBackend> {
+        if (capOk("vfg")) return engine::FrameGenerationBackend::Vfg;
+        if (capOk("dlss")) return engine::FrameGenerationBackend::Dlss;
+        if (capOk("fsr4")) return engine::FrameGenerationBackend::Fsr4;
+        if (capOk("fsr3")) return engine::FrameGenerationBackend::Fsr;
+        if (capOk("amdfrc")) return engine::FrameGenerationBackend::AmdFrc;
+        if (capOk("xess")) return engine::FrameGenerationBackend::XeSS;
+        return std::nullopt;
+    };
+    const auto bestNr = [&]() -> std::optional<engine::NrRuntime> {
+        if (capOk("nr2")) return engine::NrRuntime::Ampere;
+        if (capOk("nr3")) return engine::NrRuntime::NvidiaOriginal;
+        if (capOk("nr4")) return engine::NrRuntime::LmxxfAmd;
+        return std::nullopt;
+    };
+    const uint32_t bestSr = capOk("sr") && primaryGpuVendor() == 0x10de
+        ? engine::kDefaultVideoSrQuality
+        : engine::kVideoSrFsr;
+    const auto previous = impl_->facade.pendingSettings();
+    auto s = previous;
+    s.nr = false; s.sr = false; s.multiplier = 1;
+    s.videoHdr.enabled = false; s.color.enabled = false;
+    s.videoDenoiseEnabled = false; s.antiAlias.enabled = false;
+    s.nrLayerCount = 0; s.nrHoldStrength = 0.0f; s.nrReuse = engine::NrReuseMode::Off;
+    s.lowLatency = false; s.smartSr = false; s.dualSrEnabled = false;
+    s.srTarget = pipeline::SrTarget::Uhd4K;
+    s.videoSrQuality = bestSr;
+    s.hudProtect = engine::HudProtectMode::Off;
+    s.content = engine::ContentRate::Transport;
+
+    QString title;
+    bool nrPerf = true;
+    engine::NrAntiFlicker nrFlicker = engine::NrAntiFlicker::Off;
+    bool wantLowQueue = false;
+    bool wantFastPresent = false;
+
+    if (id == QLatin1String("pure")) {
+        title = tr("纯净原画");
+    } else if (id == QLatin1String("console30")) {
+        title = tr("主机 30 帧 → 流畅 60 帧");
+        s.content = engine::ContentRate::Capture60To30Original;
+        s.hudProtect = engine::HudProtectMode::Center;
+        if (const auto fg = bestFg()) {
+            s.frameGenerationBackend = *fg;
+            s.multiplier = 2;
+            if (*fg == engine::FrameGenerationBackend::Vfg) s.vfgQuality = 2;
+        }
+    } else if (id == QLatin1String("consoleRemaster")) {
+        title = tr("主机高清重制");
+        s.sr = capOk("sr");
+        if (const auto nr = bestNr()) { s.nr = true; s.nrRuntime = *nr; nrPerf = true; }
+        if (const auto fg = bestFg()) {
+            s.frameGenerationBackend = *fg;
+            s.multiplier = 2;
+            if (*fg == engine::FrameGenerationBackend::Vfg) s.vfgQuality = 1;
+        }
+    } else if (id == QLatin1String("cinema")) {
+        title = tr("电影 / 番剧质感增强");
+        s.sr = capOk("sr");
+        if (const auto nr = bestNr()) { s.nr = true; s.nrRuntime = *nr; nrPerf = false; nrFlicker = engine::NrAntiFlicker::Flow; }
+    } else if (id == QLatin1String("esports")) {
+        title = tr("低延迟竞技采集");
+        s.sr = capOk("sr");
+        s.lowLatency = true;
+        wantLowQueue = true;
+    } else if (id == QLatin1String("efficient")) {
+        title = tr("中端显卡 / 笔记本省性能");
+        s.sr = capOk("sr");
+        s.srTarget = pipeline::SrTarget::Qhd;
+        if (const auto nr = bestNr()) { s.nr = true; s.nrRuntime = *nr; nrPerf = true; }
+        if (const auto fg = bestFg()) {
+            s.frameGenerationBackend = *fg;
+            s.multiplier = 2;
+            if (*fg == engine::FrameGenerationBackend::Vfg) s.vfgQuality = 0;
+        }
+        s.amdFlowHalfResolution = true;
+        wantFastPresent = true;
+    } else {
+        return false;
+    }
+
+    auto candidate = engine::toChain(s);
+    for (uint32_t i = 0; i < candidate.nodeCount; ++i) {
+        if (candidate.nodes[i].type == engine::EffectType::NrEnhance) {
+            candidate.nodes[i].nr.model.performance = nrPerf;
+            candidate.nodes[i].nr.antiFlicker = nrFlicker;
+            candidate.nodes[i].nr.temporal = nrFlicker != engine::NrAntiFlicker::Off;
+        }
+    }
+    engine::fromChain(candidate, s);
+    auto oldChain = std::make_unique<engine::EffectChain>(impl_->chain);
+    impl_->chain = candidate;
+    impl_->facade.setPending(s);
+    if (!impl_->revalidate(true, &previous)) {
+        const auto error = impl_->validation.message;
+        impl_->chain = *oldChain;
+        impl_->facade.setPending(previous);
+        impl_->revalidate();
+        emit notice(uiText(error), true);
+        return false;
+    }
+    impl_->selectedNr = -1;
+    impl_->selectedColour = -1;
+    impl_->lastAppliedPresetName = wideOf(title);
+    impl_->prefs[QStringLiteral("contentRate")] = int(this->settings().content);
+    impl_->prefs[QStringLiteral("hudProtect")] = int(this->settings().hudProtect);
+    if (wantLowQueue) setFgLowQueue(true);
+    if (wantFastPresent) setPreference(QStringLiteral("presentScaling"), QStringLiteral("fast"));
+    if (!impl_->restoringSourcePreset && impl_->prefBool("sourcePresetMemory", false)) {
+        const QString kind = sourceKind();
+        if (!kind.isEmpty()) {
+            auto map = impl_->prefs.value(QStringLiteral("sourcePresets")).toMap();
+            map[kind] = QStringLiteral("scenario:") + id;
+            impl_->prefs[QStringLiteral("sourcePresets")] = map;
+        }
+    }
+    impl_->prefsSaveTimer->start();
+    emit settingsChanged();
+    emitChainChanged();
+    emit notice(tr("已应用方案「%1」").arg(title), false);
     return true;
 }
 

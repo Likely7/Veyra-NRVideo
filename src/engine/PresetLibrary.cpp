@@ -84,11 +84,12 @@ bool nameOk(const std::wstring& s) {
 void PresetLibrary::addBuiltins() {
     if (!includeBuiltins_) return;
     auto add = [this](const wchar_t* name, const wchar_t* note, ChainMode kind, bool nr, bool sr,
-                      uint32_t multiplier, bool hdr, bool color) {
+                      uint32_t multiplier, bool hdr, bool color,
+                      pipeline::SrTarget srTarget = pipeline::SrTarget::Uhd4K) {
         PresetEntry entry;
         entry.name = name; entry.note = note; entry.kind = kind; entry.builtin = true;
         EnhancementSettings s;
-        s.nr = nr; s.sr = sr; s.multiplier = multiplier;
+        s.nr = nr; s.sr = sr; s.srTarget = srTarget; s.multiplier = multiplier;
         s.videoHdr.enabled = hdr; s.color.enabled = color;
         entry.chain = toChain(s);
         entry.color = s.color;
@@ -99,7 +100,7 @@ void PresetLibrary::addBuiltins() {
     // Built-ins are the same in both modes: the chain differs only by order,
     // and a list preset describes the product order by construction.
     add(L"原画", L"所有增强关闭", ChainMode::List, false, false, 1, false, false);
-    add(L"流畅", L"超分 2K · 补帧 2X", ChainMode::List, false, true, 2, false, false);
+    add(L"流畅", L"超分 2K · 补帧 2X", ChainMode::List, false, true, 2, false, false, pipeline::SrTarget::Qhd);
     add(L"均衡", L"超分 4K · NR 1 层 · 补帧 2X", ChainMode::List, true, true, 2, false, false);
     add(L"极致", L"超分 4K · NR 1 层 · HDR · 补帧 2X", ChainMode::List, true, true, 2, true, false);
 }
@@ -490,7 +491,13 @@ void PresetLibrary::apply(const PresetEntry& entry, EnhancementSettings& setting
     applyRenderingPreset(entry,settings);
     const auto keepAudioSync = settings.audioSync;
     const auto keepAudioOffset = settings.audioOffsetMs;
-    if (entry.contents & presetContentMask(PresetContent::Chain)) fromChain(entry.chain, settings);
+    if (entry.contents & presetContentMask(PresetContent::Chain)) {
+        fromChain(entry.chain, settings);
+        if (entry.builtin && !entry.globals) {
+            if (entry.name == L"流畅") settings.srTarget = pipeline::SrTarget::Qhd;
+            else if (entry.name == L"均衡" || entry.name == L"极致") settings.srTarget = pipeline::SrTarget::Uhd4K;
+        }
+    }
     if (entry.contents & presetContentMask(PresetContent::Color)) {
         auto colors = settings;
         fromChain(entry.chain, colors);

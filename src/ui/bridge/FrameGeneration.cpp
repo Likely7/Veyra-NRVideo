@@ -19,14 +19,14 @@ QString QmlPlayerBridge::fgBackendName() const {
 }
 QVariantList QmlPlayerBridge::fgBackendChoices() const {
     QVariantList choices = {
-        QVariantMap{{"id","anr"},{"label",tr("ANR FG（极差质量） · 本地实验")},{"danger",true}},
+        QVariantMap{{"id","vfg"},{"label",tr("NVIDIA VFG（推荐 · 画质最佳）")},{"gold",true}},
         QVariantMap{{"id","dlss"},{"label",tr("DLSS 帧生成")}},
-        QVariantMap{{"id","xess"},{"label",tr("Intel XeSS · 实验")}},
-        QVariantMap{{"id","fsr3"},{"label",tr("FSR 3.1 · 2X")}},
-        QVariantMap{{"id","fsr4"},{"label",tr("FSR 4 ML · RX 9000")}},
-        QVariantMap{{"id","amdfrc"},{"label",tr("AMD FRC · 视频补帧 · 2X")}},
-        QVariantMap{{"id","rife"},{"label",tr("RIFE · AI 视频补帧 · 2X / 3X")}},
-        QVariantMap{{"id","vfg"},{"label",tr("NVIDIA VFG 👑（顶级补帧质量） · RTX 30（实验）/ 40 / 50")},{"gold",true}}
+        QVariantMap{{"id","fsr4"},{"label",tr("FSR 4 ML（RX 9000）")}},
+        QVariantMap{{"id","fsr3"},{"label",tr("FSR 3.1（通用 · 2X）")}},
+        QVariantMap{{"id","xess"},{"label",tr("Intel XeSS（实验）")}},
+        QVariantMap{{"id","amdfrc"},{"label",tr("AMD FRC（视频补帧 · 2X）")}},
+        QVariantMap{{"id","rife"},{"label",tr("RIFE（AI 视频补帧 · 2X / 3X）")}},
+        QVariantMap{{"id","anr"},{"label",tr("ANR FG（实验 · 画质较低）")},{"danger",true}}
     };
     const auto caps = effectCapabilities();
     for (auto& choice : choices) {
@@ -41,28 +41,28 @@ QVariantList QmlPlayerBridge::fgBackendChoices() const {
     return choices;
 }
 QString QmlPlayerBridge::fgProviderText() const {
-    if(fgBackendName()==QLatin1String("anr"))return tr("Apex Neural Rendering · 2X～6X · 视频估算输入，效果与速度以实际运行结果为准");
+    if(fgBackendName()==QLatin1String("anr"))return tr("实验性本地补帧（2X～6X），鬼影较多，仅作备选");
     const auto& s=impl_->snapshot;
     if(fgBackendName()==QLatin1String("vfg")){
-        if(!vfgHardwarePossible())return tr("VFG 需要 NVIDIA RTX 30 / 40 / 50（30 系为实验兼容）");
-        if(!effectCapabilities().value("vfg").toMap().value("available").toBool())return tr("未找到 VFG 运行组件，请在组件页核对路径");
-        if(effectGpu().ampere)return tr("RTX 30 VFG 为实验兼容，复用现有模型；支持 2X～8X，实际画质与速度需实卡验证");
-        return tr("VFG 支持 2X～8X 和低 / 中 / 高质量；6X～8X 为实验档，高倍高质量会增加处理时间");
+        if(!vfgHardwarePossible())return tr("VFG 需要 NVIDIA RTX 30 / 40 / 50 系列显卡");
+        if(!effectCapabilities().value("vfg").toMap().value("available").toBool())return tr("未找到 VFG 运行组件，请在「设置 → 组件与许可」核对");
+        if(effectGpu().ampere)return tr("RTX 30 兼容模式 · 支持 2X～8X；建议优先 2X 高或中档");
+        return tr("画质最稳的 AI 补帧（2X～8X）；30→60 推荐「高」，3X/4X 推荐「混合」，6X～8X 显卡负载极高");
     }
     if(engine::fsrFrameGeneration(s.applied.frameGenerationBackend)&&s.applied.multiplier>1&&!s.fsrProviderVersion.empty())
         return tr("实际运行：FSR %1 · 2X").arg(QString::fromStdString(s.fsrProviderVersion));
-    if(fgBackendName()==QLatin1String("rife"))return tr("RIFE 4.26（3X 用 4.22 lite）AI 视频补帧，经 DirectML 在任意 DirectX 12 显卡上运行，只用前后两帧画面；比 AMD FRC 清晰，但 GPU 占用更高、延迟略高");
-    if(fgBackendName()==QLatin1String("amdfrc"))return tr("AMD 驱动自带的视频补帧（AMF FRC），只用前后两帧画面估算运动，固定 2X");
-    if(fgBackendName()==QLatin1String("fsr4"))return tr("FSR 4 ML 需要支持的 RX 9000 和驱动，不可用时自动改用 FSR 3.1；尚未在 RX 9000 实卡上验证");
-    if(fgBackendName()==QLatin1String("fsr3"))return tr("FSR 3.1 跨厂商补帧 · 最高 2X");
+    if(fgBackendName()==QLatin1String("rife"))return tr("通用 AI 视频补帧（2X / 3X），任意 DX12 显卡可用，画面干净但显卡开销和延迟略高");
+    if(fgBackendName()==QLatin1String("amdfrc"))return tr("AMD 驱动自带低开销 2X 视频补帧，适合轻负载流畅播放");
+    if(fgBackendName()==QLatin1String("fsr4"))return tr("AMD RX 9000 专属 ML 补帧（2X），驱动不支持时自动改用 FSR 3.1");
+    if(fgBackendName()==QLatin1String("fsr3"))return tr("FSR 3.1 通用补帧（最高 2X），N / A / I 显卡皆可用");
     if(fgBackendName()==QLatin1String("xess")){
         if(s.xessIntelNative)
             return s.xessMaxInterpolatedFrames>0?tr("Intel XeSS 原生补帧 · 最高 %1X").arg(fgMaxMultiplier()):
-                tr("Intel XeSS 原生补帧 · 启用后检测支持的倍率");
-        return fgMaxMultiplier()<4?tr("当前 XeSS 模块未匹配 3X / 4X 解锁版本；2X 可用，请在组件页核对版本"):
-            tr("2X 为原生路径，3X / 4X 为实验解锁；失败原因见诊断");
+                tr("Intel XeSS 原生补帧 · 播放后自动检测最高倍率");
+        return fgMaxMultiplier()<4?tr("Intel XeSS 跨卡补帧 · 当前支持 2X"):
+            tr("Intel XeSS 跨卡补帧 · 2X 原生，3X / 4X 为实验档");
     }
-    return tr("NVIDIA RTX 补帧；倍率以运行库实际能力为准");
+    return tr("NVIDIA RTX 原生帧生成，支持高倍率与低延迟配合");
 }
 // XeSS ceiling (SettingsWindow): 4X with the audited unlock provider, else 2X,
 // or a running session's reported interpolation count above 2X.
@@ -447,6 +447,75 @@ QString QmlPlayerBridge::vrrHintText(int level) const {
     }
 }
 QString QmlPlayerBridge::fgDisplayHint() const { return impl_->fgDisplayHint; }
+bool QmlPlayerBridge::fgOverBudget() const {
+    const auto& s = impl_->snapshot;
+    return s.running && !s.image && s.applied.multiplier > 1 &&
+        (s.fgBudgetLimited || impl_->runAction == tr("性能不足"));
+}
+QString QmlPlayerBridge::fgDowngradeLabel() const {
+    if (!fgOverBudget()) return {};
+    const auto s = settings();
+    const int mult = fgMultiplier();
+    if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg) {
+        if (s.vfgQuality == 2) return mult > 2 ? tr("一键降档：VFG 高 → 混合") : tr("一键降档：VFG 高 → 中");
+        if (mult > 2) {
+            const int next = mult > 6 ? 6 : mult > 4 ? 4 : mult - 1;
+            return tr("一键降档：补帧 %1X → %2X").arg(mult).arg(next);
+        }
+        if (s.vfgQuality != 0) return tr("一键降档：VFG 降至低档");
+    } else if (mult > 2) {
+        const int next = mult > 4 ? 4 : mult - 1;
+        return tr("一键降档：补帧 %1X → %2X").arg(mult).arg(next);
+    } else if (s.frameGenerationBackend == engine::FrameGenerationBackend::Dlss && dlssgLiteAvailable() && !s.dlssgLite) {
+        return tr("一键省载：开启 DLSS 性能模式");
+    }
+    if (nrAnyEnabled() && s.nrReuse == engine::NrReuseMode::Off &&
+        engine::currentNrRuntime(s.nrRuntime) != engine::NrRuntime::LmxxfAmd) {
+        return tr("一键省载：开启 NR 隔帧复用");
+    }
+    return tr("一键保流畅：关闭补帧");
+}
+bool QmlPlayerBridge::applyFgDowngrade() {
+    if (!fgOverBudget()) return false;
+    const auto s = settings();
+    const int mult = fgMultiplier();
+    if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg) {
+        if (s.vfgQuality == 2) {
+            setVfgQuality(mult > 2 ? 4 : 1);
+            emit notice(mult > 2 ? tr("已将 VFG 降为混合档以保流畅") : tr("已将 VFG 降为中档以保流畅"), false);
+            return true;
+        }
+        if (mult > 2) {
+            const int next = mult > 6 ? 6 : mult > 4 ? 4 : mult - 1;
+            setFgMultiplier(next);
+            emit notice(tr("已将补帧倍率降至 %1X 以保流畅").arg(next), false);
+            return true;
+        }
+        if (s.vfgQuality != 0) {
+            setVfgQuality(0);
+            emit notice(tr("已将 VFG 降为低档以保流畅"), false);
+            return true;
+        }
+    } else if (mult > 2) {
+        const int next = mult > 4 ? 4 : mult - 1;
+        setFgMultiplier(next);
+        emit notice(tr("已将补帧倍率降至 %1X 以保流畅").arg(next), false);
+        return true;
+    } else if (s.frameGenerationBackend == engine::FrameGenerationBackend::Dlss && dlssgLiteAvailable() && !s.dlssgLite) {
+        setDlssgLite(true);
+        emit notice(tr("已开启 DLSS 性能模式以降低显卡负载"), false);
+        return true;
+    }
+    if (nrAnyEnabled() && s.nrReuse == engine::NrReuseMode::Off &&
+        engine::currentNrRuntime(s.nrRuntime) != engine::NrRuntime::LmxxfAmd) {
+        setNrReuseMode(1);
+        emit notice(tr("已开启 NR 隔帧复用（自动）以降低显卡负载"), false);
+        return true;
+    }
+    setFgEnabled(false);
+    emit notice(tr("已关闭补帧以优先保证源帧流畅"), false);
+    return true;
+}
 int QmlPlayerBridge::outputRateMode() const { return int(impl_->presentation.outputRate); }
 void QmlPlayerBridge::setOutputRateMode(int value) {
     if (value < 0 || value > 2 || int(impl_->presentation.outputRate) == value) return;

@@ -49,13 +49,23 @@ ColumnLayout {
         }
         VRow {
             label: qsTr("音频偏移")
-            hint: qsTr("正值延后音频")
+            hint: qsTr("正值延后声音、负值提前声音（仅手动模式生效）")
             value: veyra.audioOffsetMs + " ms"
             VSlider {
                 implicitWidth: 150
                 center: true
                 from: -250; to: 250; value: veyra.audioOffsetMs; enabledControl: veyra.audioSyncMode === 1
                 onMoved: value => veyra.audioOffsetMs = Math.round(value)
+            }
+        }
+        VRow {
+            label: qsTr("输出设备与声道")
+            hint: veyra.audioOutputStatus || qsTr("选择播放设备、强制立体声下混或 HDMI 直通")
+            VButton {
+                objectName: "pro-audio-more"
+                text: qsTr("更多音频设置…")
+                ghost: true
+                onClicked: veyra.openAudioDialog()
             }
         }
     }

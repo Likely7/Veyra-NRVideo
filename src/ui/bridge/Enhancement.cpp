@@ -36,9 +36,9 @@ void QmlPlayerBridge::setFsrSrSharpness(int value) {
     if(impl_->commit(s))emit settingsChanged();
 }
 QVariantList QmlPlayerBridge::dlssSrModelChoices() const {
-    return {QVariantMap{{"id", "0"}, {"label", "DLSS 4 · K"}},
-            QVariantMap{{"id", "1"}, {"label", "DLSS 4.5 · M"}},
-            QVariantMap{{"id", "2"}, {"label", "DLSS 4.5 · L"}}};
+    return {QVariantMap{{"id", "0"}, {"label", tr("DLSS 4 · 经典稳定版（K · 省显卡）")}},
+            QVariantMap{{"id", "1"}, {"label", tr("DLSS 4.5 · 新一代高清版（M · 鬼影更少）")}},
+            QVariantMap{{"id", "2"}, {"label", tr("DLSS 4.5 · 低清强化版（L · 适合 720p/1080p）")}}};
 }
 void QmlPlayerBridge::setDlssSrModel(int value) {
     if (value < 0 || unsigned(value) >= engine::kDlssSrModelCount) return;
@@ -671,12 +671,21 @@ bool QmlPlayerBridge::applyRecommendedHdrTuning(){
   // The finding is the same in both modes; only the thing it names differs. In the
   // axes mode the content comes from the source and the environment stays the user's
   // choice, exactly like a manual pick there.
+  const auto hdrPresetLabel = [](const QString& key) -> QString {
+    if (key == QLatin1String("darkLift") || key == QLatin1String("dark")) return QmlPlayerBridge::tr("暗场提亮");
+    if (key == QLatin1String("highlightGuard") || key == QLatin1String("highlight")) return QmlPlayerBridge::tr("高光保护");
+    if (key == QLatin1String("darkAndBright")) return QmlPlayerBridge::tr("暗亮双修");
+    if (key == QLatin1String("brightRoom")) return QmlPlayerBridge::tr("明亮环境");
+    if (key == QLatin1String("darkRoom")) return QmlPlayerBridge::tr("暗室观影");
+    if (key == QLatin1String("punch")) return QmlPlayerBridge::tr("强化冲击");
+    return QmlPlayerBridge::tr("标准");
+  };
   if(hdrPresetMode()==QLatin1String("axes")){
     QString environment=impl_->prefString("hdrAxesEnvironment");
     if(environment.isEmpty())environment=QStringLiteral("compensate");
     const QString content=QString::fromLatin1(engine::hdrAxesContentForPreset(rec.presetId));
     if(!applyHdrAxesPreset(content,environment))return false;
-    emit notice(tr("已按片源自动选档：%1").arg(content),false);
+    emit notice(tr("已按片源自动选档：%1").arg(hdrPresetLabel(content)),false);
     return true;
   }
   const auto* preset=engine::findHdrTuningPreset(rec.presetId);
@@ -701,7 +710,7 @@ bool QmlPlayerBridge::applyRecommendedHdrTuning(){
   veyra::log::info("hdr-recommend",std::format("applied preset={} reason={} cll={} fall={} mastering={} displayPeak={} mode={}",
       rec.presetId,rec.reasonKey,rec.cllNits,rec.fallNits,snap.sourceMasteringPeakNits,
       effectiveHdrDisplayPeakNits(),hdrPresetMode().toStdString()));
-  emit notice(tr("已按片源自动选档：%1").arg(QString::fromLatin1(rec.presetId)),false);
+  emit notice(tr("已按片源自动选档：%1").arg(hdrPresetLabel(QString::fromLatin1(rec.presetId))),false);
   return true;
 }
 

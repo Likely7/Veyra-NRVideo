@@ -507,6 +507,37 @@ Rectangle {
             RotateButton { objectName: "cine-rotate"; visible: !bar.narrowWorkspace }
 
             Item {
+                objectName: "cine-pro"
+                visible: bar.width >= 880
+                implicitWidth: 30; implicitHeight: 30
+                VIcon { anchors.centerIn: parent; name: "sliders"; color: proQuickHover.hovered ? "#FFFFFF" : Theme.t2 }
+                HoverHandler { id: proQuickHover; cursorShape: Qt.PointingHandCursor }
+                ToolTip.visible: proQuickHover.hovered
+                ToolTip.text: qsTr("专业调节（画质 / 补帧 / 色彩）")
+                TapHandler { onTapped: bar.requestPage("pro") }
+            }
+            Item {
+                objectName: "cine-translate"
+                visible: bar.width >= 940 && (veyra.liveTranslation || null) !== null
+                implicitWidth: 30; implicitHeight: 30
+                VIcon { anchors.centerIn: parent; name: "type"; color: (veyra.liveTranslation && veyra.liveTranslation.enabled) ? Theme.accent : trQuickHover.hovered ? "#FFFFFF" : Theme.t2 }
+                HoverHandler { id: trQuickHover; cursorShape: Qt.PointingHandCursor }
+                ToolTip.visible: trQuickHover.hovered
+                ToolTip.text: qsTr("实时翻译（画面文字 / 语音）")
+                TapHandler { onTapped: bar.requestDialog("translation") }
+            }
+            Item {
+                objectName: "cine-settings"
+                visible: bar.width >= 980
+                implicitWidth: 30; implicitHeight: 30
+                VIcon { anchors.centerIn: parent; name: "settings"; color: setQuickHover.hovered ? "#FFFFFF" : Theme.t2 }
+                HoverHandler { id: setQuickHover; cursorShape: Qt.PointingHandCursor }
+                ToolTip.visible: setQuickHover.hovered
+                ToolTip.text: qsTr("设置")
+                TapHandler { onTapped: bar.requestPage("set") }
+            }
+
+            Item {
                 implicitWidth: 32; implicitHeight: 32
                 VIcon {
                     anchors.centerIn: parent
@@ -551,11 +582,14 @@ Rectangle {
         title: qsTr("预设")
         readonly property var mk: p => ({ label: p.name, note: p.note, checked: p.name === veyra.currentPresetName,
                                           tag: p.nodeMode ? qsTr("节点") : "", preset: p.index })
-        items: [{ head: qsTr("列表预设") }].concat(veyra.presets.filter(p => !p.nodeMode).map(mk))
+        readonly property var scenarios: (veyra.scenarioPresets || []).map(s => ({ label: s.label, note: s.note, tag: qsTr("方案"), scenario: s.id }))
+        items: (scenarios.length > 0 ? [{ head: qsTr("推荐场景方案") }].concat(scenarios) : [])
+            .concat([{ head: qsTr("列表预设") }]).concat(veyra.presets.filter(p => !p.nodeMode).map(mk))
             .concat([{ head: qsTr("节点预设") }]).concat(veyra.presets.filter(p => p.nodeMode).map(mk))
             .concat([{ sep: true }, { label: qsTr("去专业模式管理预设…"), icon: "sliders", act: "pro" }])
         onPicked: (i, o) => {
             if (o.act === "pro") bar.requestPage("pro")
+            else if (o.scenario) veyra.applyScenarioPreset(o.scenario)
             else veyra.applyPresetIndex(o.preset)
         }
     }
@@ -572,10 +606,12 @@ Rectangle {
                                                      disabled: !t.usable, checked: t.index === veyra.subtitlePrimary })))
             .concat([{ label: qsTr("加载外部字幕…"), icon: "import", act: "load" },
                      { sep: true },
-                     { label: qsTr("字幕设置…"), note: qsTr("字体、字号、描边、位置、延时"), icon: "type", act: "dlg" }])
+                     { label: qsTr("字幕设置…"), note: qsTr("字体、字号、描边、位置、延时"), icon: "type", act: "dlg" },
+                     { label: qsTr("实时翻译设置…"), note: qsTr("语音 / 画面文字实时翻译"), icon: "type", act: "translation" }])
         onPicked: (i, o) => {
             if (o.act === "load") veyra.loadSubtitleDialog()
             else if (o.act === "dlg") bar.requestDialog("subtitle")
+            else if (o.act === "translation") bar.requestDialog("translation")
             else if (o.track !== undefined) veyra.subtitlePrimary = o.track
         }
     }

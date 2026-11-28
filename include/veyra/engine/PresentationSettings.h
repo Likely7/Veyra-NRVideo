@@ -29,6 +29,9 @@ struct PresentationSettings {
     // explicit Vsync (G-SYNC/FreeSync + V-SYNC, see presentationVsync below).
     bool variableRefresh=false;
     NvidiaLowLatency nvidiaLowLatency=NvidiaLowLatency::Off;
+    // Present scaling quality: true = Lanczos-2 AA / Catmull-Rom (default, sharp fullscreen),
+    // false = bilinear fast path (opt-in power/GPU saving).
+    bool highQualityScaling=true;
     bool operator==(const PresentationSettings&) const = default;
     bool valid()const{return unsigned(mode)<=2&&unsigned(display)<=2&&unsigned(outputRate)<=2&&unsigned(nvidiaLowLatency)<=1&&std::isfinite(customFps)&&customFps>=1.0&&customFps<=1000.0;}
 };

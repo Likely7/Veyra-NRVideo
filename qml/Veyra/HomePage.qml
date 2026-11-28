@@ -12,6 +12,7 @@ VPage {
     id: root
     signal requestPage(string page)
     signal requestOnboarding()
+    signal requestGuide()
     readonly property Item onboardingEntry: guideEntry
     readonly property alias sourceViewport: homeScroll
     readonly property bool compact: height < 500
@@ -554,6 +555,12 @@ VPage {
                 forceActiveFocus()
                 root.requestOnboarding()
             }
+        }
+        VButton {
+            objectName: "home-guide"
+            ghost: true
+            text: qsTr("画质与采集速查指南")
+            onClicked: root.requestGuide()
         }
     }
 
