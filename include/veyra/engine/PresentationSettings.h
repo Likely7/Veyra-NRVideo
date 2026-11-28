@@ -10,9 +10,10 @@ namespace veyra::engine {
 enum class PacingMode : unsigned { LowQueue, Even, Reflex };
 enum class DisplaySync : unsigned { Tearing, Vsync, Automatic };
 enum class OutputRateMode : unsigned { Off, FollowDisplay, Custom };
-enum class NvidiaLowLatency : unsigned { Off=0, On=1 };
-// Legacy value 2 selected On + Boost; keep the opt-in, but never enable Boost.
-constexpr NvidiaLowLatency savedNvidiaLowLatency(int value){return value==1||value==2?NvidiaLowLatency::On:NvidiaLowLatency::Off;}
+enum class NvidiaLowLatency : unsigned { Off=0, On=1, OnBoost=2 };
+enum class LatencyProfile : unsigned { Balanced=0, UltraLow=1, Smooth=2 };
+constexpr NvidiaLowLatency savedNvidiaLowLatency(int value){return value==2?NvidiaLowLatency::OnBoost:value==1?NvidiaLowLatency::On:NvidiaLowLatency::Off;}
+constexpr LatencyProfile savedLatencyProfile(int value){return value==1?LatencyProfile::UltraLow:value==2?LatencyProfile::Smooth:LatencyProfile::Balanced;}
 struct PresentationSettings {
     // Low-latency queue: DXGI maximum frame latency 1 instead of 3.
     // Native NVIDIA Reflex is selected separately below. Reduces queueing,
@@ -29,11 +30,15 @@ struct PresentationSettings {
     // explicit Vsync (G-SYNC/FreeSync + V-SYNC, see presentationVsync below).
     bool variableRefresh=false;
     NvidiaLowLatency nvidiaLowLatency=NvidiaLowLatency::Off;
+    // Live capture latency policy: Balanced (default), UltraLow (competitive:
+    // bypass non-FG pacer, tighter FG lag reserve, faster phase slew, Reflex
+    // Boost / VRR tearing when applicable), Smooth (cinema anti-jitter).
+    LatencyProfile latencyProfile=LatencyProfile::Balanced;
     // Present scaling quality: true = Lanczos-2 AA / Catmull-Rom (default, sharp fullscreen),
     // false = bilinear fast path (opt-in power/GPU saving).
     bool highQualityScaling=true;
     bool operator==(const PresentationSettings&) const = default;
-    bool valid()const{return unsigned(mode)<=2&&unsigned(display)<=2&&unsigned(outputRate)<=2&&unsigned(nvidiaLowLatency)<=1&&std::isfinite(customFps)&&customFps>=1.0&&customFps<=1000.0;}
+    bool valid()const{return unsigned(mode)<=2&&unsigned(display)<=2&&unsigned(outputRate)<=2&&unsigned(nvidiaLowLatency)<=2&&unsigned(latencyProfile)<=2&&std::isfinite(customFps)&&customFps>=1.0&&customFps<=1000.0;}
 };
 // Who owns the low queue in the interface: on an NVIDIA adapter the two
 // NVIDIA states (开 implies it, 关 clears it); on another adapter the

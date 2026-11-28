@@ -137,6 +137,7 @@ public:
     };
     DisplayLatencySummary takeDisplayLatency();
     // Host 100 ns (steady_clock). The last vblank in the frame statistics and the
+    HANDLE latencyHandle() const { return pacing_ ? latencyHandle_ : nullptr; }
     // measured period; latch is how long before a vblank a Present still makes it:
     // the shortest Present to scanout seen lately. Empty before any statistics.
     struct RefreshGrid { int64_t lastVblank100ns=0; double period100ns=0,latch100ns=0; };

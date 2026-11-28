@@ -97,6 +97,7 @@ inline uint32_t captureUploadPixelBytes(AVPixelFormat format) {
     case AV_PIX_FMT_YUYV422: case AV_PIX_FMT_UYVY422: case AV_PIX_FMT_YVYU422: return 2;
     case AV_PIX_FMT_RGB555LE: case AV_PIX_FMT_RGB565LE: return 2;
     case AV_PIX_FMT_BGR24: return 3;
+    case AV_PIX_FMT_BGR0: case AV_PIX_FMT_BGRA: case AV_PIX_FMT_RGB0: case AV_PIX_FMT_RGBA: return 4;
     default: return 0;
     }
 }

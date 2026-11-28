@@ -196,11 +196,18 @@ bool QmlPlayerBridge::nvidiaLowLatencyAvailable()const{return primaryGpuVendor()
 void QmlPlayerBridge::setNvidiaLowLatency(int value){
     const bool nvidia=nvidiaLowLatencyAvailable();
     if(value<0||value>2||(!nvidia&&value!=0))return;
-    // Legacy UI value 2 migrates to On; no UI/API request can enable Boost.
     auto p=impl_->presentation;p.nvidiaLowLatency=engine::savedNvidiaLowLatency(value);
     engine::syncNvidiaLowLatencyQueue(p,nvidia);
     if(p==impl_->presentation)return;
     impl_->presentation=p;applyPresentation();
+}
+int QmlPlayerBridge::latencyProfile()const{return int(impl_->presentation.latencyProfile);}
+void QmlPlayerBridge::setLatencyProfile(int value){
+    if(value<0||value>2)return;
+    const auto profile=engine::savedLatencyProfile(value);
+    if(impl_->presentation.latencyProfile==profile)return;
+    impl_->presentation.latencyProfile=profile;
+    applyPresentation();
 }
 
 // --- design gap A1-A5: flow, cadence, presentation ----------------------------
@@ -544,10 +551,10 @@ void QmlPlayerBridge::applyPresentation() {
     if (!p.valid()) return;
     impl_->engine.requestPresentation(p);
     impl_->prefs[QStringLiteral("presentation")] = QVariantMap{
-        {"lowQueue", p.enabled}, {"nvidiaLowLatency",int(p.nvidiaLowLatency)}, {"display", int(p.display)}, {"outputRate", int(p.outputRate)}, {"customFps", p.customFps}, {"vrr", p.variableRefresh}};
+        {"lowQueue", p.enabled}, {"nvidiaLowLatency",int(p.nvidiaLowLatency)}, {"display", int(p.display)}, {"outputRate", int(p.outputRate)}, {"customFps", p.customFps}, {"vrr", p.variableRefresh}, {"latencyProfile", int(p.latencyProfile)}};
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "presentation settings not saved");
-    veyra::log::info("ui-presentation", std::format("lowQueue={} nvidiaLowLatency={} display={} outputRate={} customFps={:.3f} variableRefresh={}",
-        p.enabled, int(p.nvidiaLowLatency), int(p.display), int(p.outputRate), p.customFps, p.variableRefresh));
+    veyra::log::info("ui-presentation", std::format("lowQueue={} nvidiaLowLatency={} display={} outputRate={} customFps={:.3f} variableRefresh={} latencyProfile={}",
+        p.enabled, int(p.nvidiaLowLatency), int(p.display), int(p.outputRate), p.customFps, p.variableRefresh, int(p.latencyProfile)));
     emit presentationChanged();
     emit settingsChanged();
     emit perfChanged();

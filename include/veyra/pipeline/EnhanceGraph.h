@@ -81,6 +81,7 @@ class NvOfSession;
 }
 
 namespace veyra::pipeline {
+struct CaptureUploadFrame;
 class BorderGuard;
 class HudProtect;
 struct ColorDescription;
@@ -1365,6 +1366,8 @@ private:
     std::weak_ptr<FrameLease> realLeases_[2],generatedLeases_[kGeneratedPoolSlots];
     uint32_t nextListSlot_ = 0;
     uint64_t uploadFences_[2] = {};
+    CaptureUploadFrame* activeGpuDirectFrame_ = nullptr;
+    UINT rgbSrvSlot_ = 0;
     std::array<Microsoft::WRL::ComPtr<ID3D12Fence>,2> presentationFences_;
     std::array<uint64_t,2> presentationValues_{};
     // FFmpeg may recycle a hardware surface as soon as its AVFrame is freed.

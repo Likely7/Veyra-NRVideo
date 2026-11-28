@@ -114,7 +114,8 @@ bool VideoPresenter::open(gfx::D3D12DeviceContext& ctx,HWND window,pipeline::Enh
     if(!reuse&&!graph.xessEnabled()){
         D3D12_COMMAND_QUEUE_DESC desc{};desc.Type=D3D12_COMMAND_LIST_TYPE_DIRECT;
         wchar_t requestedPriority[16]{};
-        if(GetEnvironmentVariableW(L"VEYRA_TEST_PRESENT_QUEUE_PRIORITY",requestedPriority,16)&&std::wstring_view(requestedPriority)==L"high"){
+        const bool wantNormal=GetEnvironmentVariableW(L"VEYRA_TEST_PRESENT_QUEUE_PRIORITY",requestedPriority,16)&&std::wstring_view(requestedPriority)==L"normal";
+        if(!wantNormal){
             D3D12_FEATURE_DATA_COMMAND_QUEUE_PRIORITY support{desc.Type,D3D12_COMMAND_QUEUE_PRIORITY_HIGH,FALSE};
             const HRESULT queried=ctx.device()->CheckFeatureSupport(D3D12_FEATURE_COMMAND_QUEUE_PRIORITY,&support,sizeof(support));
             if(SUCCEEDED(queried)&&support.PriorityForTypeIsSupported)desc.Priority=D3D12_COMMAND_QUEUE_PRIORITY_HIGH;
@@ -952,7 +953,11 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
     // VRR presentation just started: ask the driver once more whether it runs.
     if(vrrSync_&&!wasVrrSync)vrrConfirmAt_=std::chrono::steady_clock::now()+std::chrono::seconds(3);
     if(vrrSync_){requested.display=DisplaySync::Vsync;effective.display=DisplaySync::Vsync;}
-    const bool vsync=presentationVsync(requested),tearing=presentationTearing(requested);
+    // On non-NVIDIA VRR (FreeSync / Intel) under UltraLow latency profile,
+    // DXGI flip-model Present(0, ALLOW_TEARING) avoids DWM VSync queuing.
+    const bool vrrTearingFallback=!vrrSync_&&requested.variableRefresh&&requested.display==DisplaySync::Automatic&&
+        requested.latencyProfile==LatencyProfile::UltraLow&&sink_.tearingSupported();
+    const bool vsync=presentationVsync(requested),tearing=presentationTearing(requested)||vrrTearingFallback;
     providerOwnedPresentation_=xessActive();
     // The interface translates this line piece by piece at " · " and "；"
     // (UiLanguage), so every piece is its own catalog entry without separators.
@@ -998,8 +1003,10 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
     // carries out-of-band markers, never another source-frame Sleep.
     std::wstring latency=L"低延迟队列：已开启";
     if(requested.nvidiaLowLatency!=NvidiaLowLatency::Off){
-        if(reflex_.enable(ctx.device(),fg,presentationQueue_.Get()))
-            latency=L"英伟达低延迟：开（已启用）";
+        const bool boost=requested.nvidiaLowLatency==NvidiaLowLatency::OnBoost||
+            (requested.latencyProfile==LatencyProfile::UltraLow&&requested.nvidiaLowLatency==NvidiaLowLatency::On);
+        if(reflex_.enable(ctx.device(),fg,presentationQueue_.Get(),boost))
+            latency=boost?L"英伟达低延迟：开 + 增强（已启用）":L"英伟达低延迟：开（已启用）";
         else{effective.nvidiaLowLatency=NvidiaLowLatency::Off;latency=L"英伟达低延迟不可用，当前使用低排队（详见日志）";}
     }
     status=join({latency,cap,queue,syncMode,syncDetail});

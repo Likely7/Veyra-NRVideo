@@ -2729,6 +2729,10 @@ bool EnhanceGraph::createComputePasses()
 
 bool EnhanceGraph::submitGraph(uint32_t slot) {
     if(!ring_->submitAndSignal(slot))return false;
+    if(activeGpuDirectFrame_){
+        activeGpuDirectFrame_->gpuRead(context_.fence(),ring_->lastSignaledValue());
+        activeGpuDirectFrame_=nullptr;
+    }
     for(auto& backend:amfSr_)if(backend&&!backend->retireSubmitted()){failedBackend_=engine::FailedBackend::Sr;return false;}
     for(auto& layer:nrInstances_)if(layer->amd && !layer->amd->retireSubmitted()) { failedBackend_=engine::FailedBackend::Nr; return false; }
     return true;
@@ -2978,6 +2982,21 @@ bool EnhanceGraph::createViews()
     // Immutable per-resource views.
     if(desc_.rgbInput||desc_.yuy2Input||desc_.packedInput){
         stagedSrv(rgbTex_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,rgbPass_,0);
+        if(desc_.rgbInput){
+            // Hardware TMU component swizzle for BGR0/BGRA/RGB0 capture frames:
+            // eliminates 4K CPU byte-swizzle into write-combined upload memory.
+            auto stageRgbMapping=[&](UINT slot,UINT mapping){
+                D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+                srv.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
+                srv.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
+                srv.Shader4ComponentMapping=mapping;
+                srv.Texture2D.MipLevels=1;
+                stager_.stageSrv(rgbTex_.Get(),&srv,rgbPass_.heap.Get(),slot);
+            };
+            stageRgbMapping(5,D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(2,1,0,D3D12_SHADER_COMPONENT_MAPPING_FORCE_VALUE_1)); // BGR0
+            stageRgbMapping(6,D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(2,1,0,3)); // BGRA
+            stageRgbMapping(7,D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(0,1,2,D3D12_SHADER_COMPONENT_MAPPING_FORCE_VALUE_1)); // RGB0
+        }
         makeUav(context_.device(),srcRgba_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpu(rgbPass_,1));
         if(preGradeRgba_)makeUav(context_.device(),preGradeRgba_.Get(),DXGI_FORMAT_R32G32B32A32_FLOAT,cpu(rgbPass_,2));
     }
@@ -3540,8 +3559,13 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     }
     hardwareInputFrames_[parity].reset();
     // Set when this frame's own upload buffer feeds the GPU copy (see
-    // CaptureUploadFrame.h); its read fence is recorded after submission.
+    // CaptureUploadFrame.h); its read fence is recorded on the FIRST submit
+    // after the copy so the capture buffer is released immediately instead of
+    // waiting behind multi-millisecond NR/FG work.
     CaptureUploadFrame* gpuDirectFrame=nullptr;
+    struct ClearDirectFrame { CaptureUploadFrame*& slot; ~ClearDirectFrame(){ slot=nullptr; } } clearDirectFrame{activeGpuDirectFrame_};
+    activeGpuDirectFrame_=nullptr;
+    rgbSrvSlot_=0;
     if(frame&&(frame->format==AV_PIX_FMT_D3D12||frame->format==AV_PIX_FMT_D3D11)){
         auto* retained=av_frame_clone(frame);
         if(!retained)return false;
@@ -3607,16 +3631,23 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         const unsigned ingressTexels=packed?packedIngressTexels(desc_.packedInput,srcW_):desc_.yuy2Input?srcW_/2:srcW_;
         // Live capture frame already in an upload buffer of this device
         // (CaptureUploadFrame.h): the GPU copies from the frame's own buffer.
-        if(auto* upload=(packed||desc_.yuy2Input)?captureUploadFrame(frame):nullptr;upload&&upload->direct&&upload->proxyValid&&upload->planes==1&&
+        const unsigned expectedPixelBytes=packed?(desc_.packedInput>=6?4u:desc_.packedInput==1?3u:2u):(desc_.yuy2Input?2u:4u);
+        if(auto* upload=captureUploadFrame(frame);upload&&upload->direct&&upload->proxyValid&&upload->planes==1&&
            upload->device.Get()==context_.device()&&frame->data[0]==upload->mapped&&upload->width==srcW_&&upload->height==srcH_&&
-           upload->pitch>=ingressTexels*4&&upload->pixelBytes==(packed&&desc_.packedInput>=6?4u:packed&&desc_.packedInput==1?3u:2u))gpuDirectFrame=upload;
-        if(!gpuDirectFrame)for(uint32_t y=0;y<srcH_;++y){
-            auto* dst=mappedRgb_[parity]+y*rgbPitch_;const auto* src=frame->data[0]+ptrdiff_t(y)*frame->linesize[0];
-            if(packed||desc_.yuy2Input||frame->format==AV_PIX_FMT_RGBA)std::memcpy(dst,src,size_t(ingressRowBytes));
-            else for(uint32_t x=0;x<srcW_;++x){
-                const bool bgr=frame->format==AV_PIX_FMT_BGRA||frame->format==AV_PIX_FMT_BGR0;
-                dst[x*4]=src[x*4+(bgr?2:0)];dst[x*4+1]=src[x*4+1];dst[x*4+2]=src[x*4+(bgr?0:2)];
-                dst[x*4+3]=(frame->format==AV_PIX_FMT_BGRA)?src[x*4+3]:255;
+           upload->pitch>=ingressTexels*4&&upload->pixelBytes==expectedPixelBytes)gpuDirectFrame=upload;
+        activeGpuDirectFrame_=gpuDirectFrame;
+        if(desc_.rgbInput){
+            if(frame->format==AV_PIX_FMT_BGR0)rgbSrvSlot_=5;
+            else if(frame->format==AV_PIX_FMT_BGRA)rgbSrvSlot_=6;
+            else if(frame->format==AV_PIX_FMT_RGB0)rgbSrvSlot_=7;
+            else rgbSrvSlot_=0;
+        }
+        if(!gpuDirectFrame){
+            if(frame->linesize[0]==int(rgbPitch_)&&ingressRowBytes==rgbPitch_)
+                std::memcpy(mappedRgb_[parity],frame->data[0],size_t(rgbPitch_)*srcH_);
+            else for(uint32_t y=0;y<srcH_;++y){
+                auto* dst=mappedRgb_[parity]+y*rgbPitch_;const auto* src=frame->data[0]+ptrdiff_t(y)*frame->linesize[0];
+                std::memcpy(dst,src,size_t(ingressRowBytes));
             }
         }
         if(!desc_.stillImage){
@@ -3735,6 +3766,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         // CPU copy at all, the GPU copies from the frame's own buffer.
         if(auto* upload=sameLayout?captureUploadFrame(frame):nullptr;upload&&upload->direct&&upload->proxyValid&&upload->device.Get()==context_.device()&&
            frame->data[0]==upload->mapped&&upload->width==srcW_&&upload->height==srcH_&&upload->planes==2&&upload->pixelBytes==sampleBytes)gpuDirectFrame=upload;
+        activeGpuDirectFrame_=gpuDirectFrame;
         if(gpuDirectFrame){
         }else if(sameLayout){
             // Native semiplanar capture already matches the upload textures.
@@ -3832,7 +3864,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         }
         if(grade)packColorGradeConstants(colorTables_,c+(desc_.packedInput?12:8));
         if(resolved.scRgb){c[4]=desc_.hdrWorking()?1.f:2.f;c[5]=toneMapPeakNits_;}
-        rgbPass_.bind(list,c,gpuHandleOf(rgbPass_,gpuRgb?3+parity:0).ptr,gpuHandleOf(rgbPass_,1+uavSlot).ptr,gpuHandleOf(rgbPass_,8).ptr);
+        rgbPass_.bind(list,c,gpuHandleOf(rgbPass_,gpuRgb?3+parity:rgbSrvSlot_).ptr,gpuHandleOf(rgbPass_,1+uavSlot).ptr,gpuHandleOf(rgbPass_,8).ptr);
         list->Dispatch((srcW_+15)/16,(srcH_+15)/16,1);
     }else{
         // 0 full range, 1 limited, 2 limited luma with full-range chroma (Elgato non-MK.2 P010).
@@ -5281,9 +5313,11 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     // transition videoFrame_[parity] back to COMMON. Recording it before FG
     // (sweep A2, tried 2026-09-22) raised cross-queue barrier errors.
     uploadFences_[parity]=ring_->lastSignaledValue();
-    // The capture callback must not rewrite this frame's buffer before the
-    // lists submitted above have read it.
-    if(gpuDirectFrame)gpuDirectFrame->gpuRead(context_.fence(),uploadFences_[parity]);
+    // Fallback if no earlier submitGraph() ran (single-submit frame).
+    if(activeGpuDirectFrame_){
+        activeGpuDirectFrame_->gpuRead(context_.fence(),uploadFences_[parity]);
+        activeGpuDirectFrame_=nullptr;
+    }
 
     prevPtsMs_ = ptsMs;
     prevValid_ = true;

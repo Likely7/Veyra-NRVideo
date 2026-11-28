@@ -216,9 +216,14 @@ struct XboxSessionSource::Impl {
     }
 };
 
-XboxSessionSource::XboxSessionSource() : p_(std::make_shared<Impl>()) {}
+XboxSessionSource::XboxSessionSource() : p_(std::make_shared<Impl>()) {
+    frameEvent_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+}
 
-XboxSessionSource::~XboxSessionSource() { close(); }
+XboxSessionSource::~XboxSessionSource() {
+    close();
+    if (frameEvent_) { CloseHandle(frameEvent_); frameEvent_ = nullptr; }
+}
 
 void XboxSessionSource::setState(XboxStats::State state, std::wstring message) {
     std::lock_guard lock(mutex_);
@@ -233,6 +238,7 @@ bool XboxSessionSource::connect(XboxConnectDesc desc) {
         std::lock_guard lock(mutex_);
         initialized_ = started_ = false;
         latest_.reset();
+        if (frameEvent_) ResetEvent(frameEvent_);
         view_.reset();
         sequence_ = skipped_ = 0;
         openFlagPending_ = true;
@@ -776,6 +782,7 @@ void XboxSessionSource::publish(std::shared_ptr<AVFrame> frame, const pipeline::
         item.packet.flags |= static_cast<pipeline::FrameFlags>(pipeline::FrameFlagBits::Drop);
     }
     latest_ = std::move(item);
+    if (frameEvent_) SetEvent(frameEvent_);
 }
 
 SourceReadStatus XboxSessionSource::read(pipeline::FramePacket& packet, const AVFrame** frame) {
@@ -787,6 +794,7 @@ SourceReadStatus XboxSessionSource::read(pipeline::FramePacket& packet, const AV
     info_ = latest_->info;
     view_ = std::move(latest_->frame);
     latest_.reset();
+    if (frameEvent_) ResetEvent(frameEvent_);
     if (frame) *frame = view_.get();
     return SourceReadStatus::Frame;
 }

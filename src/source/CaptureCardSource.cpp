@@ -501,8 +501,22 @@ static void commitCaptureSample(const CaptureMediaLayout& layout,const uint8_t* 
 // is interleaved into the frame's NV12 layout here instead of in the graph.
 // commit: the caller copies a new picture into `pictures` after publishing the
 // frame (commitCaptureSample); without it the copy happens here.
-static bool writeCaptureFrame(const CaptureMediaLayout& layout,const uint8_t* data,size_t bytes,AVFrame& frame,bool flipRows,pipeline::PictureReference* pictures,bool* commit=nullptr){
+static bool writeCaptureFrame(const CaptureMediaLayout& layout,const uint8_t* data,size_t bytes,AVFrame& frame,bool flipRows,pipeline::PictureReference* pictures,bool* commit=nullptr,bool* skipCopyIfRepeat=nullptr,uint64_t expectedRepeatId=0){
     pipeline::selectCaptureUploadTarget(frame);
+    // Compare on the CPU-cached driver sample BEFORE touching write-combined
+    // upload memory. When the caller only wants to retain an already-unread
+    // first copy of the same picture, skip the 12-25 MB upload copy completely.
+    if(pictures){
+        if(compareCaptureSample(layout,data,frame,*pictures)){
+            if(commit)*commit=true;else commitCaptureSample(layout,data,*pictures);
+        }else if(skipCopyIfRepeat){
+            const auto* info=pipeline::captureUploadFrame(&frame);
+            if(info&&info->pictureValid&&info->pictureRepeat&&info->pictureId==expectedRepeatId){
+                *skipCopyIfRepeat=true;
+                return true;
+            }
+        }
+    }
     const bool flip=layout.bottomUp!=flipRows;
     if(layout.planes==3&&frame.format==AV_PIX_FMT_NV12&&pipeline::captureUploadFrame(&frame)){
         if(!data||bytes<layout.sampleBytes)return false;
@@ -510,9 +524,6 @@ static bool writeCaptureFrame(const CaptureMediaLayout& layout,const uint8_t* da
     }else if(!copyCaptureSample(layout,data,bytes,frame,flipRows))return false;
     if(layout.packing==CapturePacking::V210)pipeline::sampleCaptureV210Proxy(frame,data,layout.stride,flip);
     else pipeline::sampleCaptureUploadProxy(frame,data,layout.stride,flip);
-    if(pictures&&compareCaptureSample(layout,data,frame,*pictures)){
-        if(commit)*commit=true;else commitCaptureSample(layout,data,*pictures);
-    }
     return true;
 }
 struct CaptureCardSource::Impl:ISampleGrabberCB {
@@ -759,7 +770,8 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
     }
     log::info("capture",std::format("mailbox frames uploadBacked={} of 3 layoutFormat={} frameFormat={} (single CPU copy when 3)",uploadBacked,int(p.layout.format),int(uploadFrames&&uploadBacked==3?uploadFormat:p.layout.format)));
     p.stagingBusy=false;
-    if(!p.frameEvent)p.frameEvent=CreateEventW(nullptr,FALSE,FALSE,nullptr);
+    if(!p.frameEvent)p.frameEvent=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+    else ResetEvent(p.frameEvent);
     return p.frameEvent!=nullptr;
     }
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** pp)override{if(!pp)return E_POINTER;*pp=nullptr;if(id==IID_IUnknown||id==__uuidof(ISampleGrabberCB)){*pp=static_cast<ISampleGrabberCB*>(this);AddRef();return S_OK;}return E_NOINTERFACE;}
@@ -890,19 +902,24 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
         const auto arrival=Clock::now();BYTE* data=nullptr;
         REFERENCE_TIME sampleStart=0,sampleEnd=0;
         const bool sampleTime=sample&&sample->GetTime(&sampleStart,&sampleEnd)==S_OK;
-        const auto driverAge=sampleTime&&!compressedPath?observeDriverAge(sampleStart,arrival):-1;
+        const auto driverAge=sampleTime&&(!compressedPath||codec==CaptureCodec::Mjpeg)?observeDriverAge(sampleStart,arrival):-1;
         const bool valid=sample&&std::isfinite(time)&&SUCCEEDED(sample->GetPointer(&data))&&data&&
             (compressedPath?sample->GetActualDataLength()>0:sample->GetActualDataLength()>=LONG(layout.sampleBytes));
-        bool enqueued=false;uint64_t timingSequence=0,repeatCount=0;int64_t copied100ns=0;double lockWaitMs=0,arrivalDeltaMs=0,ptsDeltaMs=0;
+        bool enqueued=false,publishedNewPending=false;uint64_t timingSequence=0,repeatCount=0;int64_t copied100ns=0;double lockWaitMs=0,arrivalDeltaMs=0,ptsDeltaMs=0;
         // Native path: claim the staging frame, copy outside the lock.
-        AVFrame* staged=nullptr;bool stagedOk=false,probeNow=false,commitPicture=false;CaptureSignalSample signalSample;
+        AVFrame* staged=nullptr;bool stagedOk=false,probeNow=false,commitPicture=false,skippedRepeatCopy=false;CaptureSignalSample signalSample;
+        bool canSkipRepeatCopy=false;uint64_t unreadPictureId=0;
         // A new picture's reference copy runs when this call returns (every path), after the publish below.
         struct CommitAfterPublish{Impl& p;const uint8_t* data;bool& owed;~CommitAfterPublish(){if(owed)commitCaptureSample(p.layout,data,p.pictureReference);}} commitLater{*this,data,commitPicture};
         if(valid&&!compressedPath){
             {std::lock_guard lock(mutex);if(stagingFrame&&!stagingBusy){stagingBusy=true;staged=stagingFrame;}
+                if(pending&&pendingSequence==received&&retainFirstUnread.load(std::memory_order_relaxed)&&pendingFrame){
+                    const auto* unread=pipeline::captureUploadFrame(pendingFrame);
+                    if(unread&&unread->pictureValid&&!unread->pictureRepeat){canSkipRepeatCopy=true;unreadPictureId=unread->pictureId;}
+                }
                 if(signalProbeEnabled&&arrival>=nextSignalProbe){nextSignalProbe=arrival+std::chrono::seconds(1);probeNow=true;}}
             if(probeNow)signalSample=sampleCaptureSignal(layout,data,size_t(sample->GetActualDataLength()));
-            if(staged)stagedOk=writeCaptureFrame(layout,data,size_t(sample->GetActualDataLength()),*staged,verticalFlip.load(),pictureCompare.load(std::memory_order_relaxed)?&pictureReference:nullptr,&commitPicture);
+            if(staged)stagedOk=writeCaptureFrame(layout,data,size_t(sample->GetActualDataLength()),*staged,verticalFlip.load(),pictureCompare.load(std::memory_order_relaxed)?&pictureReference:nullptr,&commitPicture,canSkipRepeatCopy?&skippedRepeatCopy:nullptr,unreadPictureId);
         }
         {
             std::lock_guard lock(mutex);
@@ -981,6 +998,11 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                             retain=incoming&&unread&&incoming->pictureValid&&unread->pictureValid&&incoming->pictureRepeat&&
                                 !unread->pictureRepeat&&incoming->pictureId==unread->pictureId;
                         }
+                        if(!retain&&skippedRepeatCopy){
+                            // Pending state changed while unlocked; finish the copy safely.
+                            stagedOk=writeCaptureFrame(layout,data,size_t(sample->GetActualDataLength()),*staged,verticalFlip.load(),nullptr);
+                            if(!stagedOk){callbackError=true;wake.notify_one();return S_OK;}
+                        }
                         if(!retain)std::swap(stagingFrame,pendingFrame);
                     }else{
                         // Staging frame unavailable (should not happen once
@@ -993,6 +1015,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                         // Preserve a driver/clock break when its sample is overwritten.
                         pendingDiscontinuity=captureDiscontinuity(pending,pendingDiscontinuity,
                             driverBreak,received>0,previous,time,info.averageFps);
+                        publishedNewPending=true;
                         pending=true;pendingTime=time;pendingArrival=arrival;
                         pendingSequence=received+1;pendingNativePts100ns=0;
                         pendingDuration=captureDuration(sampleStart,sampleEnd,sampleTime,nominalDuration100ns);
@@ -1017,7 +1040,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
             }
         }
         if(enqueued)decodeWake.notify_one();
-        if(frameEvent)SetEvent(frameEvent);
+        if(publishedNewPending&&frameEvent)SetEvent(frameEvent);
         if(repeatCount==1||(repeatCount&&repeatCount%50==0))
             log::info("capture-mailbox",std::format("retainedFirstCopies={} (same-picture repeat discarded, original timestamp retained)",repeatCount));
         if(timingSequence&&(timingSequence%120==0||lockWaitMs>5))log::info("capture-callback",std::format("source={} entryToLockMs={:.3f} entryToCopiedMs={:.3f} bytes={} compressed={} arrivalDeltaMs={:.3f} ptsDeltaMs={:.3f} sampleDurationMs={:.3f} (callback cost, not display latency)",timingSequence,lockWaitMs,(copied100ns-std::chrono::duration_cast<std::chrono::nanoseconds>(arrival.time_since_epoch()).count()/100)/10000.0,sample->GetActualDataLength(),compressedPath,arrivalDeltaMs,ptsDeltaMs,sampleTime?double(sampleEnd-sampleStart)/10000:-1));
@@ -1514,7 +1537,9 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
     AM_MEDIA_TYPE connected{};
     if(compressedPath){
         ComPtr<IPin> input,output;
-        hr=createCompressedCaptureSink(*native,timedCaptureDelivery([&p](double time,IMediaSample* sample){return p.SampleCB(time,sample);}),p.grabFilter,input);
+        const auto bufferPolicy=static_cast<CaptureBufferMode>(p.bufferMode);
+        const long compressedBuffers=bufferPolicy==CaptureBufferMode::DriverDefault?4:2;
+        hr=createCompressedCaptureSink(*native,timedCaptureDelivery([&p](double time,IMediaSample* sample){return p.SampleCB(time,sample);}),p.grabFilter,input,compressedBuffers);
         if(SUCCEEDED(hr))hr=p.graph->AddFilter(p.grabFilter.Get(),L"Compressed frame mailbox");
         if(SUCCEEDED(hr))output=formatPin;
         if(SUCCEEDED(hr))suggestCaptureVideoBuffering(output.Get(),4,512*1024);
@@ -1550,7 +1575,7 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         const auto bufferPolicy=static_cast<CaptureBufferMode>(p.bufferMode);
         const long suggestedBuffers=bmdCompat?0:captureDesiredVideoBuffers(bufferPolicy,long(nativeLayout.width),long(nativeLayout.height));
         ComPtr<IPin> input,output;
-        hr=createNativeCaptureSink(*native,timedCaptureDelivery([&p](double time,IMediaSample* sample){return p.SampleCB(time,sample);}),p.grabFilter,input,bmdCompat?CaptureAllocatorMode::Upstream:CaptureAllocatorMode::SinkDefault);
+        hr=createNativeCaptureSink(*native,timedCaptureDelivery([&p](double time,IMediaSample* sample){return p.SampleCB(time,sample);}),p.grabFilter,input,bmdCompat?CaptureAllocatorMode::Upstream:CaptureAllocatorMode::SinkDefault,suggestedBuffers);
         if(SUCCEEDED(hr))hr=p.graph->AddFilter(p.grabFilter.Get(),L"Native frame mailbox");
         if(SUCCEEDED(hr))output=formatPin;
         if(SUCCEEDED(hr)&&suggestedBuffers>0)suggestCaptureVideoBuffering(output.Get(),suggestedBuffers,LONG(nativeLayout.sampleBytes));
@@ -1748,6 +1773,9 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         // read-age effect was not monotonic (23.6 vs 25.2 ms across runs), so
         // the extra memory buys nothing reproducible.
         const unsigned cores=std::thread::hardware_concurrency();
+        // MJPEG is intra-only: keep a depth-1 newest-wins mailbox so a slow
+        // decoder never queues 1-3 stale frames of capture latency.
+        p.compressedQueueLimit=p.codec==CaptureCodec::Mjpeg?1u:3u;
         p.mjpegParallel=p.codec==CaptureCodec::Mjpeg&&cores>=4&&GetEnvironmentVariableW(L"VEYRA_TEST_MJPEG_SINGLE",nullptr,0)==0;
         p.compressedOrder=p.lastPublishedOrder=p.reorderDrops=0;
         if(p.mjpegParallel){
@@ -1778,9 +1806,13 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
             log::info("capture-decode",std::format("parallel MJPEG decode workers={} targets={} uploadBacked={} queue={}",1+p.extraDecoders.size(),p.compressedFree.size(),uploadTargets,p.compressedQueueLimit));
         }else{
         for(int i=0;i<2;++i){
-            AVFrame* frame=av_frame_alloc();if(!frame)return false;
-            frame->format=AV_PIX_FMT_NV12;frame->width=int(p.layout.width);frame->height=int(p.layout.height);
-            if(av_frame_get_buffer(frame,32)<0){av_frame_free(&frame);return false;}
+            AVFrame* frame=(p.codec==CaptureCodec::Mjpeg&&GetEnvironmentVariableW(L"VEYRA_TEST_CAPTURE_CPU_FRAMES",nullptr,0)==0)?
+                pipeline::allocCaptureUploadFrame(static_cast<ID3D12Device*>(desc.d3d12Device),AV_PIX_FMT_NV12,p.layout.width,p.layout.height):nullptr;
+            if(!frame){
+                frame=av_frame_alloc();if(!frame)return false;
+                frame->format=AV_PIX_FMT_NV12;frame->width=int(p.layout.width);frame->height=int(p.layout.height);
+                if(av_frame_get_buffer(frame,32)<0){av_frame_free(&frame);return false;}
+            }
             if(i==0)p.workerFrame=frame;else p.compressedFree.push_back(frame);
         }
         p.decodeStop=false;p.decodeThread=std::thread([&p]{p.decodeLoop();});
@@ -2265,7 +2297,9 @@ bool CaptureCardSource::start(){
     }
     auto refreshClock=[&]{
         const bool graphAudio=p.audioSink||(p.audioFilter&&p.audioFilter.Get()!=p.device.Get());
-        p.watchDriverCadence=!graphAudio&&!p.compressedPath;
+        // Issue #389: keep driver cadence watchdog active even when DirectShow
+        // graph audio or MJPEG is used, so 0.74 FPS (1.35 s/frame) stalls auto-recover.
+        p.watchDriverCadence=!p.compressedPath||p.codec==CaptureCodec::Mjpeg;
         ComPtr<IFilterGraph> graphFilter;
         ComPtr<IMediaFilter> mediaFilter;
         if(FAILED(p.graph.As(&graphFilter))||FAILED(p.graph.As(&mediaFilter)))return;
@@ -2601,7 +2635,9 @@ SourceReadStatus CaptureCardSource::readWithWait(pipeline::FramePacket& packet,c
             // must never be null here (SampleCB rejects that as an error).
             std::swap(p.frame,p.pendingFrame);delivered=p.frame;
         }
-        p.pending=false;time=p.pendingTime;nativeTime100ns=p.pendingNativePts100ns;p.readArrival=p.pendingArrival;
+        p.pending=false;
+        if(p.frameEvent)ResetEvent(p.frameEvent);
+        time=p.pendingTime;nativeTime100ns=p.pendingNativePts100ns;p.readArrival=p.pendingArrival;
         duration=p.pendingDuration;
         p.readAgeMs=std::chrono::duration<double,std::milli>(Impl::Clock::now()-p.readArrival).count();
         if(!p.sequence)flags|=static_cast<uint32_t>(pipeline::FrameFlagBits::Open);

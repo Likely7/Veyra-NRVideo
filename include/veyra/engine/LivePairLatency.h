@@ -32,13 +32,14 @@ public:
         return phase;
     }
     int64_t select(int64_t now,int64_t legacyDelay,int64_t interval,unsigned multiplier,int64_t samplingAllowance=0,
-                   bool slewCapturePhase=false,bool rememberPhase=true){
+                   bool slewCapturePhase=false,bool rememberPhase=true,bool fastSlew=false){
         if(interval<=0||multiplier<2){if(rememberPhase)selected_=0;return legacyDelay;}
         std::array<int64_t,kMaxSamples> current;
         size_t count=0;
         for(const auto& sample:samples_)if(sample.time>=now-10000000)current[count++]=sample.delay;
-        const auto step = slewCapturePhase ? std::max<int64_t>(2500, interval / multiplier / 32) :
-            std::min<int64_t>(5000, interval / multiplier / 8);
+        const auto step = fastSlew ? std::max<int64_t>(15000, interval / multiplier / 4) :
+            (slewCapturePhase ? std::max<int64_t>(2500, interval / multiplier / 32) :
+            std::min<int64_t>(5000, interval / multiplier / 8));
         // A static map can change the pair interval in one step. Allow an
         // existing phase to descend without advancing a deadline by a slot.
         const auto limit = slewCapturePhase ? std::max(legacyDelay + samplingAllowance, selected_ - step) :
@@ -46,13 +47,15 @@ public:
         // A gap in readiness observations is expected when pairs are skipped.
         // Retain the last phase until enough new samples arrive.
         auto phase=std::min(selected_?selected_:legacyDelay,limit);
-        if(count>=8){
+        const size_t minSamples = fastSlew ? 3 : 8;
+        if(count>=minSamples){
             const auto index=(count*95+99)/100-1;
             std::nth_element(current.begin(),current.begin()+index,current.begin()+count);
             // 0.5 ms covers wake-up jitter with MMCSS. The allowance lets
             // readiness move past the legacy delay for deduplicated capture
             // and when interpolation needs extra time.
-            const auto target=std::min(limit,current[index]+kMargin100ns);
+            const auto margin = fastSlew ? (kMargin100ns / 2) : kMargin100ns;
+            const auto target=std::min(limit,current[index]+margin);
             phase=std::clamp(selected_?selected_-step:legacyDelay,target,limit);
         }
         if(rememberPhase)selected_=phase;
@@ -118,12 +121,13 @@ class LiveFgRejectionHold {
     bool held_=false;
 public:
     static constexpr int64_t kHold100ns=10000000;
+    static constexpr int64_t kUltraLowHold100ns=4000000;
     static constexpr unsigned kResumePairs=8;
     void reset(){*this=LiveFgRejectionHold{};}
     bool held()const{return held_;}
     // One call per capture pair after its FG decision; true: show this pair's
     // real frame without the FG phase.
-    bool observe(int64_t now,bool admitted){
+    bool observe(int64_t now,bool admitted,bool ultraLow=false){
         if(admitted){
             rejectedSince_=0;
             if(held_&&++admittedRun_<kResumePairs)return true;
@@ -132,7 +136,8 @@ public:
         }
         admittedRun_=0;
         if(!rejectedSince_)rejectedSince_=now;
-        if(now-rejectedSince_>=kHold100ns)held_=true;
+        const int64_t limit=ultraLow?kUltraLowHold100ns:kHold100ns;
+        if(now-rejectedSince_>=limit)held_=true;
         return held_;
     }
 };

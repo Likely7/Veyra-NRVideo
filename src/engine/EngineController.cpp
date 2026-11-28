@@ -1973,23 +1973,29 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             bool processingGraph=false;
             auto waitLive=[&](bool waitingForSource = false){
                 const auto due=liveScheduler?liveScheduler->wakeAt():0;
+                HANDLE arrivalEvent=nullptr;
+                if(physicalCapture)arrivalEvent=captureSource.frameEvent();
+                else if(isScreen)arrivalEvent=screenSource.frameEvent();
 #ifdef VEYRA_ENABLE_REMOTEPLAY
-                // Subscribe only while read() is waiting and older work has drained.
-                if (waitingForSource && remote && due<=0 && pendingCompletions.empty() &&
-                    (!liveScheduler || liveScheduler->occupancy()==0)) {
-                    if(const auto sourceEvent=remote->frameEvent()){
-                        if(!stop_)deadlineWait.waitForIdleSource(sourceEvent);
-                        return;
-                    }
-                }
-#else
-                (void)waitingForSource;
+                else if(remote)arrivalEvent=remote->frameEvent();
 #endif
-                const auto arrivalEvent=physicalCapture?captureSource.frameEvent():nullptr;
-                const auto readyEvent=physicalCapture?gpuReadyEvent.handle:nullptr;
+#ifdef VEYRA_ENABLE_MOONLIGHT
+                else if(moon)arrivalEvent=moon->frameEvent();
+#endif
+#ifdef VEYRA_ENABLE_XBOX
+                else if(xb)arrivalEvent=xb->frameEvent();
+#endif
+                // Subscribe to idle-source wake when read() is waiting and older work has drained.
+                if (waitingForSource && arrivalEvent && due<=0 && pendingCompletions.empty() &&
+                    (!liveScheduler || liveScheduler->occupancy()==0)) {
+                    if(!stop_)deadlineWait.waitForIdleSource(arrivalEvent);
+                    return;
+                }
+                const auto readyEvent=isCapture?gpuReadyEvent.handle:nullptr;
+                const auto capacityEvent=(presenter&&!presenter->presentationReady())?presenter->latencyHandle():nullptr;
                 if(preciseDeadlines&&liveScheduler&&liveScheduler->preciseWake()){
-                    deadlineWait.until(due,arrivalEvent,readyEvent,[&]{return stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0;});
-                }else deadlineWait.slice(due>host100ns()?std::min(1.0,double(due-host100ns())/10000):1.0,arrivalEvent,readyEvent);
+                    deadlineWait.until(due,arrivalEvent,readyEvent,[&]{return stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0;},capacityEvent);
+                }else deadlineWait.slice(due>host100ns()?std::min(1.0,double(due-host100ns())/10000):1.0,arrivalEvent,readyEvent,capacityEvent);
             };
             // No full advanceLive here: it collects the graph's timing queries
             // and can apply presentation settings. Only older leased outputs
@@ -2952,11 +2958,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         nrReuseLogAt=now+100000000;
                     }
                 }
-                // Wait before selecting the latest sample, not after enhancement.
-                // A driver Sleep beyond this (once per accepted live source; the GPU
-                // already finished the last one here) is a stall, see ReflexSession.
+                // XeSS (XeLL) needs beginSourceInput before source read; native
+                // NVIDIA Reflex sleeps + stamps SIMULATION_START only AFTER a real
+                // live capture sample has arrived so idle wait time (up to 16 ms)
+                // never inflates Reflex's simulated CPU frame time.
                 const auto reflexStallUs=isCapture?uint64_t(std::max(6000.0,0.6e6/std::clamp(activeSource->info().averageFps,10.0,500.0))):0;
-                if(!presenter->beginSourceInput(reflexStallUs)){status(L"XeSS input timing failed",true);break;}
+                const bool deferReflexToArrival=isCapture&&!presenter->xessActive();
+                if(!deferReflexToArrival&&!presenter->beginSourceInput(reflexStallUs)){status(L"XeSS input timing failed",true);break;}
                 const auto decodeStart=Clock::now();
                 loopTrace.mark("controlAndSchedule");
                 if(injectSourceGap&&frames>=12){
@@ -3628,6 +3636,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // generated frames before this change), so their bound stays as it was;
                 // the FG allowance is for 60->30 and transport pairs.
                 const int64_t fgPhaseAllowance=marginPair&&!smoothContentAnchor?fgBudget.phaseAllowance(host100ns(),liveInterval):0;
+                const bool ultraLowLatency=presentationEffective.latencyProfile==LatencyProfile::UltraLow;
                 int64_t contentLag=0, reserve=0;
                 bool slewCapturePhase=false;
                 if(captureCadenceRepair&&smoothContentAnchor&&!rereadCached){
@@ -3637,7 +3646,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // A still or slow menu cannot expose the next clock beat.
                     // Learn from moving 30 Hz content and exclude lost inputs.
                     if(held)contentLagReserve.hold(liveInputReady);
-                    else contentLagReserve.observe(liveInputReady,!gapCandidate?dedupLateSampleLag:0,transportInterval);
+                    else contentLagReserve.observe(liveInputReady,!gapCandidate?dedupLateSampleLag:0,transportInterval,ultraLowLatency);
                     slewCapturePhase=held||halfCadence;
                     if(slewCapturePhase)reserve=contentLagReserve.peak();
                 }
@@ -3645,7 +3654,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // Keep the normal content phase through a one-slot correction.
                 auto pairDelay=marginPair?
                     pairLatency.select(host100ns(),legacyPairDelay,liveInterval,previewFgMultiplier,phaseAllowance,
-                        slewCapturePhase,!precedingHalfRatePair)+pairExtra:legacyPairDelay;
+                        slewCapturePhase,!precedingHalfRatePair,ultraLowLatency)+pairExtra:legacyPairDelay;
                 // Keep any phase above the new cap while it is slewing down.
                 const auto phaseLimit=slewCapturePhase?std::max(legacyPairDelay+phaseAllowance,pairDelay-pairExtra):
                     legacyPairDelay+phaseAllowance;
@@ -3834,6 +3843,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     wchar_t testWork[16]{};
                     return GetEnvironmentVariableW(L"VEYRA_TEST_VIDEO_WORK_MS",testWork,16)?std::clamp(_wtoi(testWork),0,150):0;
                 }();
+                if(deferReflexToArrival&&!paused_&&!isImage){
+                    if(!presenter->beginSourceInput(reflexStallUs)){status(L"XeSS input timing failed",true);break;}
+                }
                 const auto currentReflexFrame=(!paused_&&!isImage)?presenter->beginReflex():0;
                 if(!isImage&&testVideoWorkMs>0)std::this_thread::sleep_for(std::chrono::milliseconds(testVideoWorkMs));
                 loopTrace.mark("prepare");
@@ -4011,6 +4023,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // the real frame is presented. The job still uses the original
                 // media PTS and the existing two-batch scheduler.
                 const bool smoothCapture=cardTiming&&!options.fg&&!dedupActive&&!legacyLivePacing&&
+                    !ultraLowLatency&&
                     !captureClockCorrected&&!pkt.pts.isUnknown()&&pkt.arrivalHost100ns>0&&
                     (!physicalCapture||(!nativeCapture&&!captureSource.compressedVideo()));
                 if(!smoothCapture||historyReset||captureDropped)capturePacer.reset();
@@ -4038,7 +4051,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(marginPair&&capturePairDecision){
                             const bool wasHeld=fgRejectionHold.held();
                             const bool admittedPair=*capturePairDecision!=pipeline::EnhanceGraph::FgDecision::Skip;
-                            fgHeld=fgRejectionHold.observe(host100ns(),admittedPair);
+                            fgHeld=fgRejectionHold.observe(host100ns(),admittedPair,ultraLowLatency);
                             fgHeldPairs+=fgHeld;fgHeldProbes+=fgHeld&&admittedPair;
                             if(wasHeld!=fgRejectionHold.held())
                                 veyra::log::info("live-fg-hold",std::format("revision={} held={} source={} heldPairs={} heldProbes={} (FG rejected for {:.0f} s: real frames shown when ready instead of on the FG phase; pairs admitted while held expire their generated frames; {} admitted pairs in a row resume)",
@@ -4085,7 +4098,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     watch->phaseReserve=std::max<int64_t>(0,reserve-contentLag);
                     watch->reflexFrame=currentReflexFrame;
                     pendingCompletions.push_back(watch);
-                    if(physicalCapture&&gpuReadyEvent.handle)for(unsigned i=0;i<out.batch.count;++i){
+                    if(isCapture&&gpuReadyEvent.handle)for(unsigned i=0;i<out.batch.count;++i){
                         const auto& lease=out.batch.frames[i].lease;
                         if(lease&&lease->readyFenceObject&&lease->readyFence)lease->readyFenceObject->SetEventOnCompletion(lease->readyFence,gpuReadyEvent.handle);
                     }
@@ -4102,7 +4115,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     auto step=std::make_shared<LiveStepState>();
                     watch->jobStart=step->readyStart;
                     const bool submitThenPresent=(isCapture&&presenter->xessActive()&&!xessPresentAfterReady)||
-                        (physicalCapture&&!options.fg&&presenter->independentQueue()&&!capturePresentAfterReady);
+                        (isCapture&&!options.fg&&presenter->independentQueue()&&!capturePresentAfterReady);
                     for(unsigned i=0;i<out.batch.count;++i)if(out.batch.frames[i].kind!=pipeline::FrameKind::Generated||out.batch.frames[i].validity==pipeline::GenerationValidity::Valid)++step->remaining;
                     const double sourceIntervalMs=double(isCapture?liveInterval:liveSourceInterval100ns(pkt.duration,activeSource->info().averageFps))/10000;
                     const auto baselineReady=pkt.decodedHost100ns>0?pkt.decodedHost100ns:captureArrival;

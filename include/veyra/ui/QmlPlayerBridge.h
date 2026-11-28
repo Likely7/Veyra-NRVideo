@@ -98,6 +98,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool fgLowQueue READ fgLowQueue WRITE setFgLowQueue NOTIFY settingsChanged)
     Q_PROPERTY(int nvidiaLowLatency READ nvidiaLowLatency WRITE setNvidiaLowLatency NOTIFY presentationChanged)
     Q_PROPERTY(bool nvidiaLowLatencyAvailable READ nvidiaLowLatencyAvailable NOTIFY effectCapabilitiesChanged)
+    Q_PROPERTY(int latencyProfile READ latencyProfile WRITE setLatencyProfile NOTIFY presentationChanged)
 
     // --- colour settings ---------------------------------------------------
     Q_PROPERTY(double colorExposure READ colorExposure WRITE setColorExposure NOTIFY settingsChanged)
@@ -762,6 +763,8 @@ public:
     int nvidiaLowLatency() const;
     void setNvidiaLowLatency(int value);
     bool nvidiaLowLatencyAvailable() const;
+    int latencyProfile() const;
+    void setLatencyProfile(int value);
     void setFgLowQueue(bool value);
 
     double colorExposure() const;
