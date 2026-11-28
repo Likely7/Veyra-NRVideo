@@ -233,6 +233,16 @@ bool D3D12DeviceContext::initialize(const DeviceContextDesc& desc, Status& statu
             preferred, luid == preferred ? "yes" : "no (unavailable; default order)", narrow(chosenDesc.Description)));
     }
     fillAdapterInfo(chosenDesc, adapterInfo_);
+    if (adapterInfo_.driverVersion.empty()) {
+        // AMD/Intel: the user-mode driver version DXGI reports for any vendor
+        // (e.g. 32.0.21045.16010), so provider/driver issues can be diagnosed.
+        LARGE_INTEGER umd{};
+        if (SUCCEEDED(adapter_->CheckInterfaceSupport(__uuidof(IDXGIDevice), &umd))) {
+            adapterInfo_.driverVersion = std::format(L"{}.{}.{}.{}",
+                HIWORD(umd.HighPart), LOWORD(umd.HighPart), HIWORD(umd.LowPart), LOWORD(umd.LowPart));
+            adapterInfo_.driverVersionSource = L"dxgi-raw";
+        }
+    }
 
     // 4. Device at minimum feature level 12_0, reporting the highest level.
     result = D3D12CreateDevice(adapter_.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device_));
