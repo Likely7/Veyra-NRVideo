@@ -4586,6 +4586,12 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     tracker_.uavBarrier(list,layer->amdHdrProxy());
                     tracker_.transition(list,layer->amdHdrProxy(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                 }
+                // this frame's optical flow at the layer extent (current ->
+                // previous, texel units) for providers with temporal history.
+                if(frameFlowValid_&&layer->motion()){
+                    tracker_.transition(list,layer->motion(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                    layer->amd->setMotion(layer->motion(),layer->width(),layer->height());
+                }else layer->amd->setMotion(nullptr,0,0);
                 if(!layer->amd->recordInputs(list,hdr?layer->amdHdrProxy():layer->input(),realFrameIndex_+1,reset||!layer->historyValid||layer->inputRevision!=1,layer->model.intensity))return false;
                 // Same direct queue, producer -> HIP handoff -> consumer. No
                 // CPU wait on this frame; only the normal allocator reuse bound.

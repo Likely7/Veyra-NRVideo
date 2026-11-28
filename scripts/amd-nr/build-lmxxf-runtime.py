@@ -61,6 +61,10 @@ for directory in ('src','include','Development/HIP'):
 patch = Path(__file__).resolve().parents[2]/'third_party/lmxxf/veyra-model-isolation.patch'
 subprocess.run(['git','apply','--check',str(patch)],cwd=build_source,check=True)
 subprocess.run(['git','apply',str(patch)],cwd=build_source,check=True)
+# optional host motion for Fast History (LmxxfNrFrameInfo growth).
+motion_patch = patch.with_name('veyraforamd-motion-history.patch')
+subprocess.run(['git','apply','--check',str(motion_patch)],cwd=build_source,check=True)
+subprocess.run(['git','apply',str(motion_patch)],cwd=build_source,check=True)
 model_source=Path(__file__).with_name('veyra-runtime-model.cpp').resolve()
 output_name='LmxxfNrRuntime.dll' if a.model=='small' else 'LmxxfNrRuntime-Original.dll'
 script = a.tmp/'lmxxf-build.cmd'
@@ -73,7 +77,7 @@ env.update(LMXXF_TASK_SOURCE=str(build_source.resolve()),LMXXF_TASK_MODEL_SOURCE
 with a.log.open('xb') as log:
     code=subprocess.run(['cmd.exe','/d','/c',str(script.resolve())],cwd=source,env=env,
         stdout=log,stderr=subprocess.STDOUT,timeout=290).returncode
-receipt={'passed':code==0,'sourceCommit':PIN,'model':a.model,'command':['cmd.exe','/d','/c',str(script.resolve())],'sourceInputs':inputs,'patchSha256':hashlib.sha256(patch.read_bytes()).hexdigest(),'compatSha256':hashlib.sha256(Path(__file__).with_name('msvc-compat.h').read_bytes()).hexdigest(),'modelSourceSha256':hashlib.sha256(model_source.read_bytes()).hexdigest(),'log':str(a.log)}
+receipt={'passed':code==0,'sourceCommit':PIN,'model':a.model,'command':['cmd.exe','/d','/c',str(script.resolve())],'sourceInputs':inputs,'patchSha256':hashlib.sha256(patch.read_bytes()).hexdigest(),'motionPatchSha256':hashlib.sha256(motion_patch.read_bytes()).hexdigest(),'compatSha256':hashlib.sha256(Path(__file__).with_name('msvc-compat.h').read_bytes()).hexdigest(),'modelSourceSha256':hashlib.sha256(model_source.read_bytes()).hexdigest(),'log':str(a.log)}
 if code==0:
     dll=a.build/output_name;receipt.update(path=str(dll),bytes=dll.stat().st_size,sha256=hashlib.sha256(dll.read_bytes()).hexdigest())
 a.log.with_suffix('.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
