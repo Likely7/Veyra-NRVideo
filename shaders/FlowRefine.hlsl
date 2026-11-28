@@ -94,11 +94,9 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 g
     }
 
     // Evaluate own cell (k=4, no tieBias) first, then deduplicate neighbor candidates
-    // (bit-exact: duplicate vectors cannot strictly beat an earlier identical candidate,
+    // using purely static constant indices (zero dynamic-indexed array / zero lmem spill;
+    // bit-exact: duplicate vectors cannot strictly beat an earlier identical candidate,
     // and uniform 3x3 cells skip all 8 neighbor evaluations -> 90 -> ~11 loads/px).
-    int2 seen[9];
-    int seenCount = 1;
-    seen[0] = rawCand[4];
     float2 best = float2(rawCand[4]) * scale;
     float bestCost = 0;
     {
@@ -111,12 +109,11 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 g
     [unroll] for (int k = 0; k < 9; ++k) {
         if (k == 4) continue;
         const int2 rv = rawCand[k];
-        bool dup = false;
-        for (int s = 0; s < seenCount; ++s) {
-            if (all(seen[s] == rv)) { dup = true; break; }
+        bool dup = all(rv == rawCand[4]);
+        [unroll] for (int s = 0; s < k; ++s) {
+            if (s != 4) dup = dup || all(rv == rawCand[s]);
         }
         if (dup) continue;
-        seen[seenCount++] = rv;
         const float2 v = float2(rv) * scale;
         const int2 q = p + int2(round(v));
         float cost = 0;

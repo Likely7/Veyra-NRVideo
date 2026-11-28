@@ -144,15 +144,10 @@ float3 DoviP5ToPqBt2020(float luma,float2 chroma)
     return NitsToPq(mul(float3x3(dv3.xyz,dv4.xyz,dv5.xyz),PqToNits(pq)));
 }
 
-#ifndef VEYRA_P210
-groupshared float2 sChroma[10][10];
-#endif
-
-float2 ReconstructChroma(uint2 pixel, int2 chromaOrigin)
+float2 ReconstructChroma(uint2 pixel)
 {
     uint location=yuvDimensions.w;
 #ifdef VEYRA_P210
-    (void)chromaOrigin;
     // Horizontal 4:2:2 filtering, with a separate chroma row for every luma row.
     const uint pair = pixel.x / 2;
     const float2 chroma = chromaPlane[uint2(pair, pixel.y)];
@@ -162,10 +157,7 @@ float2 ReconstructChroma(uint2 pixel, int2 chromaOrigin)
     const int neighbor = clamp(int(pair) + (centered && !odd ? -1 : 1), 0, int(yuvDimensions.x / 2) - 1);
     return lerp(chroma, chromaPlane[uint2(neighbor, pixel.y)], centered ? 0.25 : 0.5);
 #else
-    if(location==0){
-        const int2 lc=int2(pixel/2)-chromaOrigin;
-        return sChroma[lc.y][lc.x];
-    }
+    if(location==0)return chromaPlane[pixel/2];
     // Chroma sample origin in luma pixel-center coordinates. Respect MPEG
     // left, JPEG center and vertical top/bottom placement; no luma filtering.
     float2 origin=float2(0.0,0.5);
@@ -176,11 +168,12 @@ float2 ReconstructChroma(uint2 pixel, int2 chromaOrigin)
     else if(location==6)origin=float2(0.5,1.0);
     float2 position=(float2(pixel)-origin)*0.5;
     int2 base=int2(floor(position));float2 fraction=frac(position);
-    const int2 lc=base-chromaOrigin;
-    float2 a=sChroma[lc.y][lc.x];
-    float2 b=sChroma[lc.y][lc.x+1];
-    float2 c=sChroma[lc.y+1][lc.x];
-    float2 d=sChroma[lc.y+1][lc.x+1];
+    // Clamp to the visible chroma extent, not decoder allocation padding.
+    int2 last=int2((yuvDimensions.xy+1)/2)-1;
+    float2 a=chromaPlane[clamp(base,int2(0,0),last)];
+    float2 b=chromaPlane[clamp(base+int2(1,0),int2(0,0),last)];
+    float2 c=chromaPlane[clamp(base+int2(0,1),int2(0,0),last)];
+    float2 d=chromaPlane[clamp(base+int2(1,1),int2(0,0),last)];
     return lerp(lerp(a,b,fraction.x),lerp(c,d,fraction.x),fraction.y);
 #endif
 }
@@ -363,23 +356,13 @@ float3 ReconstructP7(float3 sig, uint2 tid, out int3 residualOut)
 }
 
 [numthreads(16, 16, 1)]
-void main(uint3 dispatchThreadId : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint lane : SV_GroupIndex)
+void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 {
-    const int2 chromaOrigin = int2(gid.xy) * 8 - 1;
-#ifndef VEYRA_P210
-    if (lane < 100u) {
-        const int2 last = int2((yuvDimensions.xy + 1) / 2) - 1;
-        const uint cy = lane / 10u;
-        const uint cx = lane - cy * 10u;
-        sChroma[cy][cx] = chromaPlane[clamp(chromaOrigin + int2(int(cx), int(cy)), int2(0, 0), last)];
-    }
-    GroupMemoryBarrierWithGroupSync();
-#endif
     if (dispatchThreadId.x >= yuvDimensions.x || dispatchThreadId.y >= yuvDimensions.y) {
         return;
     }
     const float y = lumaPlane[uint2(dispatchThreadId.x, dispatchThreadId.y)];
-    const float2 uv = ReconstructChroma(dispatchThreadId.xy, chromaOrigin);
+    const float2 uv = ReconstructChroma(dispatchThreadId.xy);
 #ifdef VEYRA_P210
     float3 rgb = YuvToRgb(y, uv);
 #else
