@@ -86,12 +86,12 @@ public:
                     const Desc& desc,
                     Status& status);
 
-    // Computes flow with inputFrame = inputB (current) and referenceFrame =
-    // inputA (previous); the SDK's vectors point current -> previous. The
-    // caller must have scheduled a GPU signal of inFence at `inValue` after
-    // both inputs are written; when this call returns, GPU completion of the
-    // flow is observable as outFence == nextOutValue().
-    bool execute(uint64_t inValue, Status& status);
+    // Computes flow with inputFrame = current and referenceFrame = previous
+    // (default swapInputs=false: B=current, A=previous; swapInputs=true: A=current, B=previous);
+    // the SDK's vectors point current -> previous. The caller must have scheduled a GPU signal
+    // of inFence at `inValue` after both inputs are written; when this call returns, GPU
+    // completion of the flow is observable as outFence == nextOutValue().
+    bool execute(uint64_t inValue, Status& status, bool swapInputs = false);
 
     uint64_t nextOutValue() const { return nextOutValue_; }
     uint64_t executeCount() const { return executeCount_; }

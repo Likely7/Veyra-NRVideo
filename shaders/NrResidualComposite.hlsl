@@ -69,16 +69,22 @@ float shadowSafe(float base,float rawDelta,float requestedDelta){
     }
     float protection=NrProtection(float2(id.xy)+0.5,uint2(w,h),protectionEnabled,featherPixels,regions);
     if(total==0||protection>=1){outputTex[id.xy]=base;return;}
-    float2 pos=(float2(id.xy)+0.5)*float2(nw,nh)/float2(w,h)-0.5;
-    int2 origin=(int2)floor(pos);float2 f=frac(pos);float3 delta=0;float weights=0;
-    for(int y=0;y<2;++y)for(int x=0;x<2;++x){
-        int2 q=clamp(origin+int2(x,y),int2(0,0),int2(nw-1,nh-1));
-        float3 low=nrInput[q].rgb;
-        float weight=(x?f.x:1-f.x)*(y?f.y:1-f.y);
-        if(w!=nw||h!=nh)weight/=1+16*dot(abs(base.rgb-low),float3(0.2126,0.7152,0.0722));
-        delta+=(nrFinal[q].rgb-low)*weight;weights+=weight;
+    float3 delta;
+    if(w==nw&&h==nh){
+        // 1:1 native NR extent: exact direct tap (8 loads -> 2 loads/px, bit-exact).
+        delta=nrFinal[id.xy].rgb-nrInput[id.xy].rgb;
+    }else{
+        float2 pos=(float2(id.xy)+0.5)*float2(nw,nh)/float2(w,h)-0.5;
+        int2 origin=(int2)floor(pos);float2 f=frac(pos);delta=0;float weights=0;
+        [unroll] for(int y=0;y<2;++y)[unroll] for(int x=0;x<2;++x){
+            int2 q=clamp(origin+int2(x,y),int2(0,0),int2(nw-1,nh-1));
+            float3 low=nrInput[q].rgb;
+            float weight=(x?f.x:1-f.x)*(y?f.y:1-f.y);
+            weight/=1+16*dot(abs(base.rgb-low),float3(0.2126,0.7152,0.0722));
+            delta+=(nrFinal[q].rgb-low)*weight;weights+=weight;
+        }
+        delta/=max(weights,1e-6);
     }
-    delta/=max(weights,1e-6);
     float3 rawDelta=delta;
     if(darken!=1||brighten!=1)delta=min(delta,0)*darken+max(delta,0)*brighten;
     if(color!=1||luminance!=1){float dy=dot(delta,float3(0.2126,0.7152,0.0722));delta=dy*luminance+(delta-dy)*color;}
@@ -86,7 +92,7 @@ float shadowSafe(float base,float rawDelta,float requestedDelta){
     float3 result=float3(shadowSafe(base.r,rawDelta.r,delta.r),
                          shadowSafe(base.g,rawDelta.g,delta.g),
                          shadowSafe(base.b,rawDelta.b,delta.b));
-    if(correctionEnabled>0.5)
+    [branch] if(correctionEnabled>0.5)
         result=NrApplyCorrection(base.rgb,result,unused>0.5,hueProtection,chromaProtection,highlightProtection,localCompression,
             neutralProtection,colorRetention,luminanceRetention,shadowProtection);
     outputTex[id.xy]=float4(unused>0.5?result:max(0,result),base.a);

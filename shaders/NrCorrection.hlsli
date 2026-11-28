@@ -46,8 +46,8 @@ bool NrInGamut(float3 rgb,float ceiling,bool hdr){
     float tolerance=1e-6*max(1,ceiling);
     return all(c>=-tolerance)&&all(c<=ceiling+tolerance);
 }
-float3 NrMapLab(float3 lab,float ceiling,bool hdr){
-    lab.x=clamp(lab.x,0,pow(ceiling,1.0/3.0));
+float3 NrMapLab(float3 lab,float ceiling,bool hdr,float cbrtCeiling){
+    lab.x=clamp(lab.x,0,cbrtCeiling);
     float3 rgb=NrLabToLinear(lab);
     if(!NrInGamut(rgb,ceiling,hdr)){
         float lo=0,hi=1;
@@ -79,6 +79,7 @@ float3 NrApplyCorrection(float3 original,float3 candidate,bool hdr,
     if(hue+chroma+highlight+compression+neutral+colorKeep+lumaKeep+shadow==0||all(original==candidate))return candidate;
     if(!all(isfinite(candidate)))return original;
     float unit=NrUnit(hdr),ceiling=NrCeiling(original,hdr);
+    float cbrtCeiling=hdr?pow(ceiling,1.0/3.0):1.0;
     float3 o=NrLinearToLab(original/unit),d=NrLinearToLab(candidate/unit)-o;
     float c=length(o.yz);
     if(hue>0){
@@ -97,7 +98,7 @@ float3 NrApplyCorrection(float3 original,float3 candidate,bool hdr,
         float target=o.x+d.x;
         // Darkening can recover highlight detail: only outward lightness
         // gets the shoulder. Classification always uses the original base.
-        if(d.x>0)d.x=lerp(target,NrHighlightShoulder(target,o.x,pow(ceiling,1.0/3.0)),highlight)-o.x;
+        if(d.x>0)d.x=lerp(target,NrHighlightShoulder(target,o.x,cbrtCeiling),highlight)-o.x;
     }
     // Lightness is independent of chromaticity. A manual value of one keeps
     // original lightness; shadow protection only restores excessive darkening
@@ -122,13 +123,13 @@ float3 NrApplyCorrection(float3 original,float3 candidate,bool hdr,
     }
     float2 sourceChroma=o.yz*((o.x+d.x)/max(o.x,1e-6));
     d.yz=lerp(o.yz+d.yz,sourceChroma,keep)-o.yz;
-    return NrMapLab(o+d,ceiling,hdr)*unit;
+    return NrMapLab(o+d,ceiling,hdr,cbrtCeiling)*unit;
 }
 float3 NrTemporalSafety(float3 base,float3 candidate,bool hdr,bool spatial){
     if(!spatial||all(candidate==base))return candidate;
     if(!all(isfinite(candidate)))return base;
     float unit=NrUnit(hdr),ceiling=NrCeiling(base,hdr);
     if(NrInGamut(candidate/unit,ceiling,hdr))return candidate;
-    return NrMapLab(NrLinearToLab(candidate/unit),ceiling,hdr)*unit;
+    return NrMapLab(NrLinearToLab(candidate/unit),ceiling,hdr,hdr?pow(ceiling,1.0/3.0):1.0)*unit;
 }
 #endif

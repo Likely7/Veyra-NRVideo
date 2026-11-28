@@ -430,6 +430,38 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     auto* source=generated?graph.generatedFrameResource(slot):graph.videoFrameResource(slot);auto* bb=sink_.currentBackBuffer(&backBufferIndex);if(!bb)return false;
     auto* renderTarget=copyBeforePresent_?compositeTarget_.Get():bb;
     if(!source||!renderTarget)return false;
+    const auto [renderW,renderH]=view.renderedSize(float(rc.right),float(rc.bottom),float(graph.workWidth()),float(graph.workHeight()));
+    const float curveFlag=(hdrCurve.enabled&&graph.hdrOutput())?16.0f:0.0f;
+    const bool p7Frame=graph.doviP7Active();
+    const float ditherFlag=(graph.hdrOutput()&&p7Frame)?512.0f:0.0f;   // 256 is the alpha round trip in 2.1.6
+    const auto srcDesc=source->GetDesc();
+    const auto bbDesc=bb->GetDesc();
+    const bool fastCopy1to1=!copyBeforePresent_&&!sink_.xess()&&!comparison&&frameStatsCorner_<0&&
+        widthRatio==1.0f&&view.quarterTurns()==0&&view.mode==0&&view.zoom==1.0f&&view.centerX==0.5f&&view.centerY==0.5f&&
+        uint32_t(rc.right)==graph.workWidth()&&uint32_t(rc.bottom)==graph.workHeight()&&
+        sink_.bufferWidth()==graph.workWidth()&&sink_.bufferHeight()==graph.workHeight()&&
+        renderW==float(rc.right)&&renderH==float(rc.bottom)&&curveFlag==0.0f&&ditherFlag==0.0f&&
+        srcDesc.Width==bbDesc.Width&&srcDesc.Height==bbDesc.Height&&srcDesc.Format==bbDesc.Format;
+    const auto bufferWidth=sink_.bufferWidth(),bufferHeight=sink_.bufferHeight();
+    ID3D12DescriptorHeap* heaps[]={pass_.heap.Get()};
+    float mainFlags=0.0f;
+    float dims[16]{};
+    int overlayCorner=-1;
+    bool probeIssued=false;
+    if(fastCopy1to1){
+        D3D12_RESOURCE_BARRIER copyBarriers[2]{};
+        copyBarriers[0].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        copyBarriers[0].Transition={source,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_COPY_SOURCE};
+        copyBarriers[1].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        copyBarriers[1].Transition={bb,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_PRESENT,D3D12_RESOURCE_STATE_COPY_DEST};
+        list->ResourceBarrier(2,copyBarriers);
+        list->CopyResource(bb,source);
+        std::swap(copyBarriers[0].Transition.StateBefore,copyBarriers[0].Transition.StateAfter);
+        std::swap(copyBarriers[1].Transition.StateBefore,copyBarriers[1].Transition.StateAfter);
+        list->ResourceBarrier(2,copyBarriers);
+        if(probePending_&&pipeline::fenceComplete(fence,probeFenceValue_))publishLiveCoverage(hdrCurve,identity);
+        liveCoverage_={};
+    } else {
     D3D12_RESOURCE_BARRIER barriers[2]{};
     for(auto& b:barriers){b.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;b.Transition.StateBefore=D3D12_RESOURCE_STATE_COMMON;b.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;}
     barriers[0].Transition.pResource=source;barriers[0].Transition.StateAfter=D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
@@ -442,10 +474,9 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     // DXGI stretches the retained buffer while the native workspace unfolds.
     // Compute contain in CURRENT client coordinates, then map back to buffer
     // coordinates so that the onscreen image keeps its aspect throughout.
-    const auto [renderW,renderH]=view.renderedSize(float(rc.right),float(rc.bottom),float(graph.workWidth()),float(graph.workHeight()));
     D3D12_VIEWPORT viewport{0,0,float(sink_.bufferWidth()),float(sink_.bufferHeight()),0,1};
     D3D12_RECT rect{0,0,LONG(sink_.bufferWidth()),LONG(sink_.bufferHeight())};list->RSSetViewports(1,&viewport);list->RSSetScissorRects(1,&rect);
-    ID3D12DescriptorHeap* heaps[]={pass_.heap.Get()};list->SetDescriptorHeaps(1,heaps);list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
+    list->SetDescriptorHeaps(1,heaps);list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
     const float rotationFlags=float(view.quarterTurns()<<6);
     const float samplingFlags=((graph.highQualityPresentation()&&highQualityScaling_)?2.0f:0.0f)+rotationFlags;
     // PresentBlit uses a contain mapping. Cancel its fit so these dimensions
@@ -456,7 +487,6 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     // Main HDR10/FG surfaces already contain PQ BT.2020. Decode only when
     // tuning, then encode back; disabled tuning keeps the original exact blit.
     // Display tuning also applies after RTX Video HDR converted an SDR source.
-    const float curveFlag=(hdrCurve.enabled&&graph.hdrOutput())?16.0f:0.0f;
     // 抖动位：HDR 输出、且这一帧来自 P7 重建时开启。
     // 重建出的是 12 位，而交换链是 R10G10B10A2（10 位），硬件在 resolve 时截断，
     // 平滑渐变会因此出现色带。加一个亚于 1 个台阶的偏移把台阶变成人眼会平均掉的噪声。
@@ -464,10 +494,9 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     // The reconstruction produces 12 bits and the swapchain takes 10, and the hardware
     // truncates on resolve, which leaves banding in smooth gradients. A sub-LSB offset
     // turns that step into noise the eye averages away.
-    const bool p7Frame=graph.doviP7Active();
-    const float ditherFlag=(graph.hdrOutput()&&p7Frame)?512.0f:0.0f;   // 256 is the alpha round trip in 2.1.6
-    const float mainFlags=samplingFlags+curveFlag+(curveFlag&&graph.hdr10Output()?36.0f:0.0f)+ditherFlag;
-    float dims[16]={renderW,renderH,mainFlags,inverseFit,float(rc.right),float(rc.bottom),view.centerX,view.centerY};
+    mainFlags=samplingFlags+curveFlag+(curveFlag&&graph.hdr10Output()?36.0f:0.0f)+ditherFlag;
+    dims[0]=renderW;dims[1]=renderH;dims[2]=mainFlags;dims[3]=inverseFit;
+    dims[4]=float(rc.right);dims[5]=float(rc.bottom);dims[6]=view.centerX;dims[7]=view.centerY;
     // The blit sees the per-frame curve when Dolby Vision follow is on; every
     // other frame (and every non-DV source) passes the user's settings through.
     dims[8]=float(effective.shadowLiftEv100)/100.0f;
@@ -513,7 +542,6 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     list->SetGraphicsRoot32BitConstants(0,16,dims,0);
     list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(slot+(generated?2:0))*pass_.increment});
     list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);list->DrawInstanced(3,1,0,0);
-    bool probeIssued=false;
     const bool observe=probeObserved_&&curveFlag!=0.0f;
     const bool sameScope=probeCurve_==hdrCurve&&probeIdentity_.epoch==identity.epoch&&probeIdentity_.settingsRevision==identity.settingsRevision;
     if(!observe||!sameScope)liveCoverage_={};
@@ -550,7 +578,6 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
         std::swap(b.Transition.StateBefore,b.Transition.StateAfter);list->ResourceBarrier(1,&b);
         if(veyra::log::verboseFrameLogs())veyra::log::info("comparison",std::format("real-frame source={} epoch={} revision={} reference={} mode={} split={} (same leased frame)",identity.sourceFrameId,identity.epoch,identity.settingsRevision,baseReference?"base":"input",comparison,split));
     }
-    const auto bufferWidth=sink_.bufferWidth(),bufferHeight=sink_.bufferHeight();
     const bool overlayReady=frameStatsCorner_>=0&&frameStats_.prepare(ctx.device(),graph.outputFormat());
     if(overlayReady&&sink_.xess()&&!exclusionUiEnabled_&&!xessFrameStatsFailed_){
         xessFrameStatsFailed_=!ensureXessUiSurfaces(ctx.device(),bb->GetDesc());
@@ -564,7 +591,7 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
             clean.transition(list,bb,D3D12_RESOURCE_STATE_RENDER_TARGET);
         }
     }
-    const int overlayCorner=overlayReady&&!xessFrameStatsFailed_?frameStatsCorner_:-1;
+    overlayCorner=overlayReady&&!xessFrameStatsFailed_?frameStatsCorner_:-1;
     frameStats_.draw(list,rtv,bufferWidth,bufferHeight,overlayCorner);
     for(auto& b:barriers)std::swap(b.Transition.StateBefore,b.Transition.StateAfter);
     if(copyBeforePresent_)barriers[1].Transition.StateAfter=D3D12_RESOURCE_STATE_COPY_SOURCE;
@@ -577,6 +604,7 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
         copy.Transition.StateBefore=D3D12_RESOURCE_STATE_COPY_DEST;copy.Transition.StateAfter=D3D12_RESOURCE_STATE_PRESENT;
         barriers[1].Transition.StateBefore=D3D12_RESOURCE_STATE_COPY_SOURCE;barriers[1].Transition.StateAfter=D3D12_RESOURCE_STATE_COMMON;
         list->ResourceBarrier(1,&barriers[1]);list->ResourceBarrier(1,&copy);
+    }
     }
     // Live recording reads the frame here, in this list: the source is back in
     // COMMON, and the consumer fence signalled after this list covers the read.

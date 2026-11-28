@@ -156,13 +156,15 @@ void MinifyAxis8(float p,float scale,out float4 pos0,out float4 w0,out float4 po
 void MinifyRow8(float y,float wy,bool center,float4 px0,float4 px1,float4 wx0,float4 wx1,float2 size,
                 inout float4 sum,inout float4 lo,inout float4 hi,inout float peak)
 {
+    if(wy==0.0)return;
     [unroll]for(int i=0;i<8;++i){
         const float w=(i<4?wx0[i]:wx1[i-4])*wy;
-        const float4 c=sourceTex.SampleLevel(linearClamp,(float2(i<4?px0[i]:px1[i-4],y)+0.5)/size,0);
-        sum+=c*w;
-        const bool used=w!=0.0;
-        peak=used?max(peak,max(c.r,max(c.g,c.b))):peak;
-        if(center&&i>=2&&i<=5&&used){lo=min(lo,c);hi=max(hi,c);}
+        if(w!=0.0){
+            const float4 c=sourceTex.SampleLevel(linearClamp,(float2(i<4?px0[i]:px1[i-4],y)+0.5)/size,0);
+            sum+=c*w;
+            peak=max(peak,max(c.r,max(c.g,c.b)));
+            if(center&&i>=2&&i<=5){lo=min(lo,c);hi=max(hi,c);}
+        }
     }
 }
 

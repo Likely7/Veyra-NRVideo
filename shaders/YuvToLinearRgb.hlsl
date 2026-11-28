@@ -144,10 +144,15 @@ float3 DoviP5ToPqBt2020(float luma,float2 chroma)
     return NitsToPq(mul(float3x3(dv3.xyz,dv4.xyz,dv5.xyz),PqToNits(pq)));
 }
 
-float2 ReconstructChroma(uint2 pixel)
+#ifndef VEYRA_P210
+groupshared float2 sChroma[10][10];
+#endif
+
+float2 ReconstructChroma(uint2 pixel, int2 chromaOrigin)
 {
     uint location=yuvDimensions.w;
 #ifdef VEYRA_P210
+    (void)chromaOrigin;
     // Horizontal 4:2:2 filtering, with a separate chroma row for every luma row.
     const uint pair = pixel.x / 2;
     const float2 chroma = chromaPlane[uint2(pair, pixel.y)];
@@ -157,7 +162,10 @@ float2 ReconstructChroma(uint2 pixel)
     const int neighbor = clamp(int(pair) + (centered && !odd ? -1 : 1), 0, int(yuvDimensions.x / 2) - 1);
     return lerp(chroma, chromaPlane[uint2(neighbor, pixel.y)], centered ? 0.25 : 0.5);
 #else
-    if(location==0)return chromaPlane[pixel/2];
+    if(location==0){
+        const int2 lc=int2(pixel/2)-chromaOrigin;
+        return sChroma[lc.y][lc.x];
+    }
     // Chroma sample origin in luma pixel-center coordinates. Respect MPEG
     // left, JPEG center and vertical top/bottom placement; no luma filtering.
     float2 origin=float2(0.0,0.5);
@@ -168,12 +176,11 @@ float2 ReconstructChroma(uint2 pixel)
     else if(location==6)origin=float2(0.5,1.0);
     float2 position=(float2(pixel)-origin)*0.5;
     int2 base=int2(floor(position));float2 fraction=frac(position);
-    // Clamp to the visible chroma extent, not decoder allocation padding.
-    int2 last=int2((yuvDimensions.xy+1)/2)-1;
-    float2 a=chromaPlane[clamp(base,int2(0,0),last)];
-    float2 b=chromaPlane[clamp(base+int2(1,0),int2(0,0),last)];
-    float2 c=chromaPlane[clamp(base+int2(0,1),int2(0,0),last)];
-    float2 d=chromaPlane[clamp(base+int2(1,1),int2(0,0),last)];
+    const int2 lc=base-chromaOrigin;
+    float2 a=sChroma[lc.y][lc.x];
+    float2 b=sChroma[lc.y][lc.x+1];
+    float2 c=sChroma[lc.y+1][lc.x];
+    float2 d=sChroma[lc.y+1][lc.x+1];
     return lerp(lerp(a,b,fraction.x),lerp(c,d,fraction.x),fraction.y);
 #endif
 }
@@ -356,13 +363,23 @@ float3 ReconstructP7(float3 sig, uint2 tid, out int3 residualOut)
 }
 
 [numthreads(16, 16, 1)]
-void main(uint3 dispatchThreadId : SV_DispatchThreadID)
+void main(uint3 dispatchThreadId : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint lane : SV_GroupIndex)
 {
+    const int2 chromaOrigin = int2(gid.xy) * 8 - 1;
+#ifndef VEYRA_P210
+    if (lane < 100u) {
+        const int2 last = int2((yuvDimensions.xy + 1) / 2) - 1;
+        const uint cy = lane / 10u;
+        const uint cx = lane - cy * 10u;
+        sChroma[cy][cx] = chromaPlane[clamp(chromaOrigin + int2(int(cx), int(cy)), int2(0, 0), last)];
+    }
+    GroupMemoryBarrierWithGroupSync();
+#endif
     if (dispatchThreadId.x >= yuvDimensions.x || dispatchThreadId.y >= yuvDimensions.y) {
         return;
     }
     const float y = lumaPlane[uint2(dispatchThreadId.x, dispatchThreadId.y)];
-    const float2 uv = ReconstructChroma(dispatchThreadId.xy);
+    const float2 uv = ReconstructChroma(dispatchThreadId.xy, chromaOrigin);
 #ifdef VEYRA_P210
     float3 rgb = YuvToRgb(y, uv);
 #else
@@ -387,13 +404,15 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 #endif
     rgb = saturate(rgb);
     if(colorParams0.z>3.5){
-        // ST2084 EOTF to absolute cd/m2, then BT.2020 -> BT.709 linear.
-        float3 nits=PqToNits(rgb);
+        // ST2084 PQ or BT.2100 HLG EOTF to absolute cd/m2, then BT.2020 -> BT.709 linear.
+        float3 nits;
         if(colorParams0.z>4.5){
             // BT.2100 HLG reference display: 1000-nit peak, gamma 1.2,
             // ideal black. HLG scene light needs its OOTF before PQ/scRGB.
             float3 scene=select(rgb<=.5,rgb*rgb/3.0,(exp((rgb-.55991073)/.17883277)+.28466892)/12.0);
             nits=1000.0*scene*pow(max(dot(scene,float3(.2627,.6780,.0593)),0),.2);
+        }else{
+            nits=PqToNits(rgb);
         }
         float3 linear709=mul(float3x3(1.660491,-0.587641,-0.072850,-0.124550,1.132900,-0.008349,-0.018151,-0.100579,1.118730),nits);
         // Custom: per-scene HDR brightness management, HDR-output path only. The

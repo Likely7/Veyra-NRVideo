@@ -1384,6 +1384,7 @@ private:
     pipeline::ColorDescription lastSourceColor_{};
     double prevPtsMs_ = -1.0;
     bool prevValid_ = false;
+    bool nvofSwap_ = false;
     bool fgHistorySkipped_ = false;
     Metrics metrics_{};
     std::string mvecSource_ = "nvof";

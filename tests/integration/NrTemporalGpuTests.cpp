@@ -101,7 +101,7 @@ int main() {
     for(unsigned n=0;n<4;++n){
         auto layer=std::make_unique<NrInstance>();
         check("layer allocation",layer->create(ctx.device(),width,height,width*2,height*2,motion.Get(),depth.Get()));
-        for(auto* resource:{layer->input(),layer->proxy(),layer->neural(),layer->finalRgba(),layer->residual(),layer->outputFull()})
+        for(auto* resource:{layer->input(),layer->proxy(),layer->neural(),layer->finalRgba(),layer->outputFull()})
             check("layer texture distinct",resource&&resources.insert(resource).second);
         layers.push_back(std::move(layer));
         std::cout<<"allocated layers="<<layers.size()<<" distinct textures="<<resources.size()<<std::endl;

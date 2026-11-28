@@ -10,7 +10,7 @@ cbuffer Params : register(b0) {
     float hdrWorking;
 };
 
-static const uint Block = 8;
+static const uint Block = 16;
 static const int Radius = 2;
 static const uint Tile = Block + 2 * Radius;
 static const float3 Luma709 = float3(0.2126, 0.7152, 0.0722);
@@ -20,7 +20,7 @@ static const float Spatial[5] = {0.13533528, 0.60653066, 1.0, 0.60653066, 0.1353
 // across the group and preserve the centre's alpha and signed scRGB channels.
 groupshared float4 pixels[Tile][Tile];
 
-[numthreads(8, 8, 1)]
+[numthreads(16, 16, 1)]
 void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint thread : SV_GroupIndex)
 {
     const uint2 origin = group.xy * Block;

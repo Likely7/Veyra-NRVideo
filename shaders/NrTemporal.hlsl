@@ -65,9 +65,14 @@ float4 Bilinear(Texture2D<float4> tex,float2 p){
 bool PreviousPosition(int2 p,out float2 previous){
     previous=p;if(!Inside(p))return false;
     uint w,h;Motion.GetDimensions(w,h);
-    float2 at=(float2(p)+.5)*float2(w,h)/Size-.5;
-    int2 a=int2(floor(at));float2 f=frac(at);int2 hi=int2(w,h)-1;
-    float2 mv=lerp(lerp(Motion[clamp(a,0,hi)],Motion[clamp(a+int2(1,0),0,hi)],f.x),lerp(Motion[clamp(a+int2(0,1),0,hi)],Motion[clamp(a+1,0,hi)],f.x),f.y)*float2(Size)/float2(w,h);
+    float2 mv;
+    if(w==Size.x&&h==Size.y){
+        mv=Motion[p];
+    }else{
+        float2 at=(float2(p)+.5)*float2(w,h)/Size-.5;
+        int2 a=int2(floor(at));float2 f=frac(at);int2 hi=int2(w,h)-1;
+        mv=lerp(lerp(Motion[clamp(a,0,hi)],Motion[clamp(a+int2(1,0),0,hi)],f.x),lerp(Motion[clamp(a+int2(0,1),0,hi)],Motion[clamp(a+1,0,hi)],f.x),f.y)*float2(Size)/float2(w,h);
+    }
     if(!all(isfinite(mv)))return false;previous+=mv;
     return all(previous>=0)&&all(previous<=float2(Size)-1);
 }
@@ -123,30 +128,40 @@ bool GatherHistory(float2 previous,float3 color,out float4 result){
 groupshared float4 TileResidual[100];
 groupshared float4 TilePosition[100];
 groupshared float TileError[100];
+groupshared float4 TileLow[100];
 [numthreads(8,8,1)]void main(uint3 id:SV_DispatchThreadID,uint3 local:SV_GroupThreadID,uint lane:SV_GroupIndex){
     // The 8x8 output tile shares a one-pixel halo. Each observation is computed
     // once instead of nine times; thresholds and accumulation order stay intact.
     if(HistoryWeight>0){
         for(uint tap=lane;tap<100;tap+=64){
             int2 n=int2(id.xy)-int2(local.xy)+int2(tap%10,tap/10)-1;
-            float2 oldPosition;float4 residual=0,position=0;float error=0;
+            float2 oldPosition;float4 residual=0,position=0,lowVal=0;float error=0;
             if(PreviousPosition(n,oldPosition)){
                 float4 inputN=Base[n],old=Bilinear(PreviousGuide,oldPosition);
                 float3 residualN=Raw[n].rgb-inputN.rgb;
                 bool valid=all(isfinite(inputN))&&all(isfinite(old))&&old.a>=.999&&all(isfinite(residualN));
-                float3 delta=abs(Guide(inputN.rgb)-old.rgb);
+                float3 gN=Guide(inputN.rgb);
+                float3 delta=abs(gN-old.rgb);
                 error=max(delta.r,max(delta.g,delta.b));
                 residual=float4(residualN,valid?1:0);
                 position=float4(oldPosition,1,0);
+                if(Route==4&&valid){
+                    float3 lowN;
+                    if(Reconstruct(n,gN,lowN))lowVal=float4(lowN,1);
+                }
             }
             TileResidual[tap]=residual;TilePosition[tap]=position;TileError[tap]=error;
+            if(Route==4)TileLow[tap]=lowVal;
         }
     }
     GroupMemoryBarrierWithGroupSync();
     int2 p=id.xy;if(any(id.xy>=Size))return;
-    float4 base=Base[p],raw=Raw[p];bool finite=all(isfinite(base))&&all(isfinite(raw));
-    NextGuide[p]=all(isfinite(base))?float4(Guide(base.rgb),1):0;
-    if(!finite){NextHistory[p]=0;Output[p]=all(isfinite(base))?base:float4(0,0,0,1);return;}
+    float4 base=Base[p],raw=Raw[p];
+    const bool baseFinite=all(isfinite(base));
+    const float3 baseGuide=baseFinite?Guide(base.rgb):0;
+    const bool finite=baseFinite&&all(isfinite(raw));
+    NextGuide[p]=baseFinite?float4(baseGuide,1):0;
+    if(!finite){NextHistory[p]=0;Output[p]=baseFinite?base:float4(0,0,0,1);return;}
     // Optional control must not keep an old correction after the current NR
     // produces an exact identity. The original temporal path stays unchanged.
     if(CorrectionEnabled>0.5&&all(raw.rgb==base.rgb)){NextHistory[p]=0;Output[p]=raw;return;}
@@ -156,12 +171,8 @@ groupshared float TileError[100];
     float3 detail=0;
     if(Route==4){
         float3 low;
-        if(!Reconstruct(p,Guide(base.rgb),low)){NextHistory[p]=0;Output[p]=raw;return;}
+        if(!Reconstruct(p,baseGuide,low)){NextHistory[p]=0;Output[p]=raw;return;}
         detail=(raw.rgb-base.rgb)-low;
-        // `result` below now accumulates the low-frequency observation, so the
-        // residual used for the guide/box comparison must be the same signal.
-        // The tile cache above holds the full-band residual for route 2/3; for
-        // route 4 the per-pixel comparison is replaced below.
     }
     // Protected/feathered pixels are excluded from history entirely: the caller
     // composites the original image there, so nothing this pass emits should be
@@ -176,11 +187,13 @@ groupshared float TileError[100];
     float3 current=raw.rgb-base.rgb;
     if(Route==4)current=current-detail; // accumulate the low-frequency part only
     float3 result=current;float2 previous;
-    // Route 3 carries a support channel in history alpha: the residual is only
-    // applied in proportion to how strongly the source is currently observed.
-    float support=saturate(smoothstep(.005,.02,max(abs(Guide(raw.rgb)-Guide(base.rgb)).r,
-                                                 max(abs(Guide(raw.rgb)-Guide(base.rgb)).g,
-                                                     abs(Guide(raw.rgb)-Guide(base.rgb)).b))));
+    // Route 3 carries a support channel in history alpha: compute only on Route 3
+    // (saves 3x pow() per pixel on Routes 1, 2, 4).
+    float support=0;
+    if(Route==3){
+        float3 rawDelta=abs(Guide(raw.rgb)-baseGuide);
+        support=saturate(smoothstep(.005,.02,max(rawDelta.r,max(rawDelta.g,rawDelta.b))));
+    }
     uint center=(local.y+1)*10+local.x+1;
     if(observesCorrection&&HistoryWeight>0&&TilePosition[center].z>0){
         previous=TilePosition[center].xy;
@@ -192,11 +205,11 @@ groupshared float TileError[100];
             if(any(abs((previousN-n)-(previous-p))>2)){valid=false;continue;}
             float3 residualN=TileResidual[tap].rgb;
             if(TileResidual[tap].a==0){valid=false;continue;}
-            // Route 4 accumulates a half-resolution signal, so the full-band tile
-            // residual is not the quantity being filtered. Its spatial agreement
-            // still gates motion validity, but the box must come from the
-            // reconstructed low-frequency observation instead.
-            if(Route==4){float3 lowN;if(!Reconstruct(n,Guide(Base[n].rgb),lowN)){valid=false;continue;}residualN=lowN;}
+            if(Route==4){
+                float4 lowN=TileLow[tap];
+                if(lowN.a==0){valid=false;continue;}
+                residualN=lowN.rgb;
+            }
             float e=TileError[tap];error+=e/9;maximumError=max(maximumError,e);lo=min(lo,residualN);hi=max(hi,residualN);
         }
         float q=(1-smoothstep(.008,.04,error))*(1-smoothstep(.025,.10,maximumError));
@@ -206,7 +219,7 @@ groupshared float TileError[100];
         if(Route==1)q=maximumError<.008?1:0;
         if(valid&&q>0){
             float4 old=0;bool historyValid=true;
-            if(Route==4)historyValid=GatherHistory(previous,Guide(base.rgb),old);
+            if(Route==4)historyValid=GatherHistory(previous,baseGuide,old);
             else old=Bilinear(History,previous);
             if(historyValid&&all(isfinite(old))&&old.a>=.999){
                 float3 margin=.02+q*abs(old.rgb);

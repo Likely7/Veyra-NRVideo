@@ -82,22 +82,24 @@ void NrTemporalPass::run(ID3D12GraphicsCommandList* list,StateTracker& tracker,b
     if(route==4){
         // The reduce pass writes the *other* phase's half-resolution pair, which
         // the main pass then reads as its current observation.
-        tracker.transition(list,base_,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        tracker.transition(list,raw_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        for(auto* r:{lowResidual_.Get(),lowGuide_.Get()})tracker.transition(list,r,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        tracker.queueTransition(list,base_,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker.queueTransition(list,raw_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        for(auto* r:{lowResidual_.Get(),lowGuide_.Get()})tracker.queueTransition(list,r,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        tracker.flushBarriers(list);
         const float rc[8]={std::bit_cast<float>(width_),std::bit_cast<float>(height_),
                            std::bit_cast<float>(lowWidth_),std::bit_cast<float>(lowHeight_),
                            0.f,protection.enabled?1.f:0.f,0.f,0.f};
         reducePass_.bind(list,rc,gpuHandleOf(reducePass_,0).ptr,gpuHandleOf(reducePass_,3).ptr);
         list->Dispatch((lowWidth_+7)/8,(lowHeight_+7)/8,1);
-        for(auto* r:{lowResidual_.Get(),lowGuide_.Get()}){tracker.uavBarrier(list,r);tracker.transition(list,r,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);}
+        for(auto* r:{lowResidual_.Get(),lowGuide_.Get()})tracker.queueTransition(list,r,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     }
-    tracker.transition(list,raw_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list,base_,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list,motion_,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list,history_[1-i].Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list,guide_[1-i].Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    for(auto* r:{output_,history_[i].Get(),guide_[i].Get()})tracker.transition(list,r,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    tracker.queueTransition(list,raw_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.queueTransition(list,base_,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.queueTransition(list,motion_,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.queueTransition(list,history_[1-i].Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.queueTransition(list,guide_[1-i].Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    for(auto* r:{output_,history_[i].Get(),guide_[i].Get()})tracker.queueTransition(list,r,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    tracker.flushBarriers(list);
     float c[44]={std::bit_cast<float>(width_),std::bit_cast<float>(height_),weight,total,protection.enabled?1.f:0.f,protection.featherPixels,0,0};
     for(unsigned n=0;n<4;++n){const auto r=engine::protectionConstants(protection.regions[n]);c[8+n*4]=r[0];c[9+n*4]=r[1];c[10+n*4]=r[2];c[11+n*4]=r[3];}
     // Route and the low-frequency extent follow the region block. The shader
@@ -111,7 +113,8 @@ void NrTemporalPass::run(ID3D12GraphicsCommandList* list,StateTracker& tracker,b
     std::copy(controls.begin(),controls.end(),c+28);
     pass_.bind(list,c,gpuHandleOf(pass_,i*10).ptr,gpuHandleOf(pass_,i*10+7).ptr);
     list->Dispatch((width_+7)/8,(height_+7)/8,1);
-    for(auto* r:{output_,history_[i].Get(),guide_[i].Get()}){tracker.uavBarrier(list,r);tracker.transition(list,r,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);}
+    for(auto* r:{output_,history_[i].Get(),guide_[i].Get()})tracker.queueTransition(list,r,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.flushBarriers(list);
     valid_=true;index_=1-i;
 }
 void NrTemporalPass::close(){
