@@ -41,7 +41,12 @@ with zipfile.ZipFile(a.archive) as archive:
     for line in archive.read('DLSS5-AMD/default-config.txt').decode('utf-8-sig').splitlines():
         if line.startswith(('DLSS5_HIP_','DLSS5_SKIP_BLOCKS=','DLSS5_NETWORK_HEIGHT=',
             'DLSS5_NETWORK_1080_ROWS=','DLSS5_NETWORK_FREE_RES=','DLSS5_FIT_LARGE=',
-            'DLSS5_STYLE=','DLSS5_DIRECT_IO=')):selected.append(line)
+            'DLSS5_DIRECT_IO=')):selected.append(line)
+    # NVIDIA's reference Style 0 instead of the add-on templates' Style 1
+    # (the Stellar Blade capture look, which painted light rims around dark
+    # silhouettes and relit hair on capture sources). Matches the host's correction
+    # tables, which assume style 0.
+    selected.append('DLSS5_STYLE=0')
     # TEMPORAL_MODE=1 (Fast History) feeds the previous output back
     # into the network and uses its learned history gate; per-frame inference
     # flickers on capture sources. LmxxfNrBackend admits exactly mode 1.
