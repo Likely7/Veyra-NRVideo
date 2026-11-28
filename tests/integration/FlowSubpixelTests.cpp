@@ -152,6 +152,72 @@ int main() {
     check(exact.ok, "exact run");
     check(exact.texturedMedian < 0.05, "an exact integer vector is not degraded");
 
+    // NrMotionMedian.hlsl: a step edge (x < 64: static, x >= 64: (12,0)) with isolated
+    // outliers sprinkled into both halves. Outliers must go, the edge must stay put.
+    {
+        ComputePass median;
+        std::vector<uint8_t> mcs;
+        check(median.loadShader("NrMotionMedian.dxil", mcs) && median.create(ctx.device(), mcs, 2, 1, 1), "median pass loads");
+        auto in = makeTexture(ctx.device(), W, H, DXGI_FORMAT_R16G16_FLOAT, false);
+        auto out = makeTexture(ctx.device(), W, H, DXGI_FORMAT_R16G16_FLOAT, true);
+        auto up = makeUploadBuffer(ctx.device(), uint64_t(Pitch) * H);
+        D3D12_HEAP_PROPERTIES hp{}; hp.Type = D3D12_HEAP_TYPE_READBACK;
+        D3D12_RESOURCE_DESC bd{}; bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER; bd.Width = uint64_t(Pitch) * H;
+        bd.Height = 1; bd.DepthOrArraySize = 1; bd.MipLevels = 1; bd.SampleDesc.Count = 1; bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        ComPtr<ID3D12Resource> rb;
+        bool ok = in && out && up && SUCCEEDED(ctx.device()->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&rb)));
+        const auto truth = [](unsigned x) { return x < 64 ? 0.f : 12.f; };
+        const auto outlier = [](unsigned x, unsigned y) { return (x * 7 + y * 13) % 23 == 0; }; // ~4%, isolated
+        uint8_t* data = nullptr;
+        if (ok && SUCCEEDED(up->Map(0, nullptr, reinterpret_cast<void**>(&data)))) {
+            for (unsigned y = 0; y < H; ++y) for (unsigned x = 0; x < W; ++x) {
+                auto* f = reinterpret_cast<HALF*>(data + y * Pitch) + 2 * x;
+                f[0] = XMConvertFloatToHalf(outlier(x, y) ? -9.f : truth(x)); f[1] = XMConvertFloatToHalf(outlier(x, y) ? 7.f : 0.f);
+            }
+            up->Unmap(0, nullptr);
+        } else ok = false;
+        unsigned slot = 0; auto* list = ok ? ring.acquireNext(slot, status) : nullptr;
+        if (list) {
+            StateTracker states;
+            const auto cpu = [&](UINT i) { auto h = median.heap->GetCPUDescriptorHandleForHeapStart(); h.ptr += SIZE_T(i) * median.increment; return h; };
+            const auto gpu = [&](UINT i) { return median.heap->GetGPUDescriptorHandleForHeapStart().ptr + uint64_t(i) * median.increment; };
+            makeSrv(ctx.device(), in.Get(), DXGI_FORMAT_R16G16_FLOAT, cpu(0));
+            makeUav(ctx.device(), out.Get(), DXGI_FORMAT_R16G16_FLOAT, cpu(1));
+            states.transition(list, in.Get(), D3D12_RESOURCE_STATE_COPY_DEST);
+            D3D12_TEXTURE_COPY_LOCATION dst{}, src{};
+            dst.pResource = in.Get(); dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            src.pResource = up.Get(); src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+            src.PlacedFootprint.Footprint = {DXGI_FORMAT_R16G16_FLOAT, W, H, 1, Pitch};
+            list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+            states.transition(list, in.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            states.transition(list, out.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            const float c[8] = {uintBits(W), uintBits(H), 0, 0, 0, 0, 0, 0};
+            median.bind(list, c, gpu(0), gpu(1));
+            list->Dispatch((W + 15) / 16, (H + 15) / 16, 1);
+            states.transition(list, out.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
+            D3D12_TEXTURE_COPY_LOCATION rdst{}, rsrc{};
+            rsrc.pResource = out.Get(); rsrc.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            rdst.pResource = rb.Get(); rdst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+            rdst.PlacedFootprint.Footprint = {DXGI_FORMAT_R16G16_FLOAT, W, H, 1, Pitch};
+            list->CopyTextureRegion(&rdst, 0, 0, 0, &rsrc, nullptr);
+            ok = ring.submitAndSignal(slot) && ring.waitIdle();
+        } else ok = false;
+        unsigned wrong = 0, edgeShift = 0;
+        uint8_t* outData = nullptr;
+        if (ok && SUCCEEDED(rb->Map(0, nullptr, reinterpret_cast<void**>(&outData)))) {
+            for (unsigned y = 1; y + 1 < H; ++y) for (unsigned x = 1; x + 1 < W; ++x) {
+                const auto* f = reinterpret_cast<const HALF*>(outData + y * Pitch) + 2 * x;
+                const float vx = XMConvertHalfToFloat(f[0]), vy = XMConvertHalfToFloat(f[1]);
+                if (std::fabs(vx - truth(x)) > 1e-3f || std::fabs(vy) > 1e-3f) { ++wrong; if (x == 63 || x == 64) ++edgeShift; }
+            }
+            rb->Unmap(0, nullptr);
+        } else ok = false;
+        std::printf("NR_MOTION_MEDIAN isolated outliers ~4%%: wrongAfter=%u edgeShift=%u\n", wrong, edgeShift);
+        check(ok, "median run");
+        check(ok && wrong == 0, "isolated outliers removed, both halves exact");
+        check(ok && edgeShift == 0, "step edge stays at x=63/64");
+    }
+
     std::printf("%u checks %u failures\n", checks, failures);
     return failures ? 1 : 0;
 }

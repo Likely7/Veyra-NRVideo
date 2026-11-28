@@ -1113,6 +1113,9 @@ private:
     ComputePass downsamplePass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
     ComputePass flowRefinePass_,flowFillPass_,fgFlowAdaptPass_,flowClaimPass_;
     ComputePass flowSubpixelPass_; // VeyraForAMD
+    // 3x3 median of layer 0's motion for the AMD NR Fast History.
+    ComputePass amdMotionMedianPass_;
+    ComPtr<ID3D12Resource> amdNrMotion_;
     bool subpixelFlow_=false;
     // Stage-5 output stabiliser (anti-flicker). Constructed only when the
     // setting is non-zero; a default (0) session never allocates it and the

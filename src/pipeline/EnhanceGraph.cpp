@@ -1266,7 +1266,7 @@ bool EnhanceGraph::createResources()
         flowClaims_?"refined FidelityFX (FlowRefine+FlowClaim+FlowFill)":!flowRefine_?"validated flow":
         desc_.opticalFlowBackend==engine::OpticalFlowBackend::AmdFidelityFx?"refined FidelityFX (FlowRefine+FlowFill)":"refined NVOF (FlowRefine+FlowFill)"));
     if(nrEnabled_&&lmxxfNr_)
-        veyra::log::info("graph",std::format("AMD NR motion: {}{}",!nvofStandalone_?"none":refinedSharedFlow_?"refined FidelityFX (FlowRefine+FlowClaim+FlowFill)":"densified flow (block vectors)",
+        veyra::log::info("graph",std::format("AMD NR motion: {}{}",!nvofStandalone_||!desc_.nrUsesFlow()?"none":refinedSharedFlow_?"refined FidelityFX (FlowRefine+FlowClaim+FlowFill)":"densified flow (block vectors)",
             refinedSharedFlow_&&subpixelFlow_?" + sub-pixel LK":""));
     // Colour grade tables (v4): only allocated when the stage is enabled.
     colorActive_=desc_.color.enabled&&!desc_.nodeColor(0);
@@ -2611,6 +2611,16 @@ bool EnhanceGraph::createComputePasses()
     }
     // Sets: 0 source flow, 1 NR, 2 work, 3.. NR layers, then the double SR pass motions.
     if(!flowAdaptPass_.loadShader("FlowAdapt.dxil",cs)||!flowAdaptPass_.create(context_.device(),cs,dlaaFlowSet(UINT(dlaa_.size())),1,1))return false;
+    {
+        // NrMotionMedian.hlsl; VEYRA_NR_MOTION_MEDIAN=0 hands the raw flow on.
+        wchar_t median[4]{};
+        const bool medianOff=GetEnvironmentVariableW(L"VEYRA_NR_MOTION_MEDIAN",median,4)&&median[0]==L'0';
+        if(lmxxfNr_&&nvofStandalone_&&!nrInstances_.empty()&&nrInstances_.front()->motion()&&!medianOff){
+            if(!amdMotionMedianPass_.loadShader("NrMotionMedian.dxil",cs)||!amdMotionMedianPass_.create(context_.device(),cs,2,1,1))return false;
+            amdNrMotion_=makeTexture(context_.device(),nrInstances_.front()->width(),nrInstances_.front()->height(),DXGI_FORMAT_R16G16_FLOAT,true);
+            if(!amdNrMotion_)return false;
+        }
+    }
     if(flowRefine_){
         if(!fgFlowAdaptPass_.create(context_.device(),cs,2,1,1))return false;
         if(!flowRefinePass_.loadShader("FlowRefine.dxil",cs)||!flowRefinePass_.create(context_.device(),cs,6,5,1))return false;
@@ -2823,6 +2833,10 @@ bool EnhanceGraph::createViews()
     // NR/SR motion from the refined + filled flow when available.
     stagedSrv(refinedSharedFlow_&&fgFlowFilled_?(fgFlowSubpixel_?fgFlowSubpixel_.Get():fgFlowFilled_.Get()):flowTex_.Get(),DXGI_FORMAT_R16G16_FLOAT,flowAdaptPass_,0);
     makeUav(context_.device(),nrFlow_.Get(),DXGI_FORMAT_R16G16_FLOAT,cpu(flowAdaptPass_,1));
+    if(amdNrMotion_){
+        stagedSrv(nrInstances_.front()->motion(),DXGI_FORMAT_R16G16_FLOAT,amdMotionMedianPass_,0);
+        makeUav(context_.device(),amdNrMotion_.Get(),DXGI_FORMAT_R16G16_FLOAT,cpu(amdMotionMedianPass_,1));
+    }
     makeUav(context_.device(),baseFlow_.Get(),DXGI_FORMAT_R16G16_FLOAT,cpu(flowAdaptPass_,2));
     for(size_t i=0;i<nrInstances_.size();++i)
         makeUav(context_.device(),nrInstances_[i]->motion(),DXGI_FORMAT_R16G16_FLOAT,cpu(flowAdaptPass_,3+UINT(i)));
@@ -4630,9 +4644,23 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 }
                 // this frame's optical flow at the layer extent (current ->
                 // previous, texel units) for providers with temporal history.
-                if(frameFlowValid_&&layer->motion()){
+                // Only when the NR motion source is optical flow (the setting "NR motion: zero"
+                // keeps static history), matching the NGX path's haveFlow&&nrUsesFlow() gate.
+                if(frameFlowValid_&&layer->motion()&&desc_.nrUsesFlow()){
                     tracker_.transition(list,layer->motion(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-                    layer->amd->setMotion(layer->motion(),layer->width(),layer->height());
+                    ID3D12Resource* motion=layer->motion();
+                    if(layerIndex==0&&amdNrMotion_){
+                        // drop isolated outlier vectors before the runtime's
+                        // motion-discontinuity test sees them (NrMotionMedian.hlsl).
+                        tracker_.transition(list,amdNrMotion_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                        const float mc[8]={uintBits(layer->width()),uintBits(layer->height()),0,0,0,0,0,0};
+                        amdMotionMedianPass_.bind(list,mc,gpuHandleOf(amdMotionMedianPass_,0).ptr,gpuHandleOf(amdMotionMedianPass_,1).ptr);
+                        list->Dispatch((layer->width()+15)/16,(layer->height()+15)/16,1);
+                        tracker_.uavBarrier(list,amdNrMotion_.Get());
+                        tracker_.transition(list,amdNrMotion_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                        motion=amdNrMotion_.Get();
+                    }
+                    layer->amd->setMotion(motion,layer->width(),layer->height());
                 }else layer->amd->setMotion(nullptr,0,0);
                 if(!layer->amd->recordInputs(list,hdr?layer->amdHdrProxy():layer->input(),realFrameIndex_+1,reset||!layer->historyValid||layer->inputRevision!=1,layer->model.intensity))return false;
                 // Same direct queue, producer -> HIP handoff -> consumer. No
@@ -5395,6 +5423,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
     desc_.nrLayersProtection=std::move(nextNr.nrLayersProtection);
     for(size_t i=0;i<nrInstances_.size();++i){
         auto& layer=*nrInstances_[i];
+        const bool previousPerformance=layer.model.performance;
         if(s.nr){
             layer.model=i<desc_.nrLayersModel.size()?desc_.nrLayersModel[i]:s.model;
             layer.residualSettings=i<desc_.nrLayersResidual.size()?desc_.nrLayersResidual[i]:s.residual;
@@ -5410,7 +5439,12 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
         // Reset this feature and its downstream consumers after input/parameter
         // changes, not just the final temporal filter. Rejected settings above
         // leave both the parameters and the history untouched.
-        ++layer.inputRevision;
+        // lmxxf keeps its own Fast History of the network output; the
+        // live sliders (intensity is applied in the runtime's decode, residual and
+        // protection after it) do not change that output, so resetting it on every
+        // slider move only made the image pop while tuning. Reset on a model change.
+        if(!layer.amd||!dynamic_cast<LmxxfNrBackend*>(layer.amd.get())||previousPerformance!=layer.model.performance)
+            ++layer.inputRevision;
     }
     desc_.fgMultiplier=std::max(2u,s.multiplier);
     const bool temporalMotion=s.usesNrTemporal();
@@ -5698,6 +5732,7 @@ void EnhanceGraph::shutdown()
     residualRgba_.Reset();preSrProtectionRgba_.Reset();interNrProtectionRgba_.Reset();nrFlow_.Reset();baseFlow_.Reset();
     fgFlowRefined_.Reset();fgFlowFilled_.Reset();fgBaseFlow_.Reset();flowRefinePass_={};flowFillPass_={};fgFlowAdaptPass_={};flowRefine_=flowConsistency_=false;
     fgFlowSubpixel_.Reset();flowSubpixelPass_={};subpixelFlow_=refinedSharedFlow_=false;
+    amdNrMotion_.Reset();amdMotionMedianPass_={};
     fgFlowClaims_.Reset();fgFlowAgreement_.Reset();flowClaimPass_={};flowClaims_=false;
     for(unsigned i=0;i<kGeneratedPoolSlots;++i){if(fgDisableMapped_[i]&&fgDisableReadback_[i]){D3D12_RANGE written{0,0};fgDisableReadback_[i]->Unmap(0,&written);}fgDisableMapped_[i]=nullptr;fgDisable_[i].Reset();fgDisableReadback_[i].Reset();generatedLeases_[i].reset();genFrame_[i].Reset();}for(auto& lease:realLeases_)lease.reset();fgDisableInit_.Reset();
     encPass_ = ComputePass{};
