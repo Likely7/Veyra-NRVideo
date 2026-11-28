@@ -38691,6 +38691,32 @@
    "ru": "Во время записи несколько раз меняли настройки или перематывали; каждый раз всё перестраивается"
   },
   {
+   "zh": "记录期间没有在播放",
+   "src": "src/ui/PerfDiagnostics.cpp",
+   "zh-TW": "記錄期間沒有在播放",
+   "en": "Nothing was playing during the recording",
+   "ja": "記録中に再生していませんでした",
+   "ko": "기록하는 동안 재생 중이 아니었습니다",
+   "es": "No se estaba reproduciendo nada durante la grabación",
+   "fr": "Rien n’était en lecture pendant l’enregistrement",
+   "de": "Während der Aufzeichnung lief keine Wiedergabe",
+   "pt-BR": "Nada estava sendo reproduzido durante a gravação",
+   "ru": "Во время записи ничего не воспроизводилось"
+  },
+  {
+   "zh": "记录期间没有在播放，没有帧数据",
+   "src": "src/ui/PerfDiagnostics.cpp",
+   "zh-TW": "記錄期間沒有在播放，沒有幀資料",
+   "en": "Nothing was playing during the recording; no frame data",
+   "ja": "記録中に再生していなかったため、フレームデータはありません",
+   "ko": "기록하는 동안 재생 중이 아니어서 프레임 데이터가 없습니다",
+   "es": "No se estaba reproduciendo nada; no hay datos de fotogramas",
+   "fr": "Rien n’était en lecture ; aucune donnée d’image",
+   "de": "Keine Wiedergabe während der Aufzeichnung; keine Bilddaten",
+   "pt-BR": "Nada estava em reprodução; sem dados de quadros",
+   "ru": "Во время записи ничего не воспроизводилось; данных о кадрах нет"
+  },
+  {
    "zh": "记忆与自动化",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "記憶與自動化",
@@ -39846,6 +39872,19 @@
    "de": "Genehmigen Sie die Administratorinstallation in der Windows-Eingabeaufforderung.",
    "pt-BR": "Aprovar a instalação do administrador no prompt do Windows.",
    "ru": "Утвердить установку администратора в подсказке Windows."
+  },
+  {
+   "zh": "请在播放或采集画面时开始诊断；这次只记录到系统负载和日志。",
+   "src": "src/ui/PerfDiagnostics.cpp",
+   "zh-TW": "請在播放或擷取畫面時開始診斷；這次只記錄到系統負載和日誌。",
+   "en": "Start diagnostics while a video or capture is playing; this time only system load and the log were recorded.",
+   "ja": "動画やキャプチャーを再生中に診断を開始してください。今回はシステム負荷とログだけが記録されました。",
+   "ko": "영상이나 캡처를 재생하는 동안 진단을 시작하세요. 이번에는 시스템 부하와 로그만 기록되었습니다.",
+   "es": "Inicia el diagnóstico mientras se reproduce un vídeo o una captura; esta vez solo se registraron la carga del sistema y el registro.",
+   "fr": "Lancez le diagnostic pendant la lecture d’une vidéo ou d’une capture ; cette fois seuls la charge système et le journal ont été enregistrés.",
+   "de": "Diagnose während der Wiedergabe eines Videos oder einer Aufnahme starten; diesmal wurden nur Systemlast und Protokoll aufgezeichnet.",
+   "pt-BR": "Inicie o diagnóstico enquanto um vídeo ou captura estiver em reprodução; desta vez só a carga do sistema e o log foram gravados.",
+   "ru": "Запускайте диагностику во время воспроизведения видео или захвата; в этот раз записаны только нагрузка системы и журнал."
   },
   {
    "zh": "请在视频输入设备列表选择这张 BMD 卡对应的 HDMI/SDI 输入口，再选择自动检测或匹配信号的手动制式。Driver 条目保留驱动当前输入。",
