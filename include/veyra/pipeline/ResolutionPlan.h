@@ -149,7 +149,7 @@ struct ResolutionPlan {
             const double fit=manual&&manualHeightBudget==0?1.0:
                 std::min({1.0,(limit*16.0/9.0)/p.nr.width,limit/p.nr.height});
             const double scale=fit*(manual?double(nrSizePercent(policy))/100.0:1.0);
-            if(scale<1.0)p.nr={std::max(1u,uint32_t(p.nr.width*scale)&~1u),std::max(1u,uint32_t(p.nr.height*scale)&~1u)};
+            if(scale<1.0)p.nr={std::max(1u,uint32_t(p.nr.width*scale+1e-6)&~1u),std::max(1u,uint32_t(p.nr.height*scale+1e-6)&~1u)};
         }
         p.flow=source;
         // NVOF reads source-space color. In the explicitly labelled realtime

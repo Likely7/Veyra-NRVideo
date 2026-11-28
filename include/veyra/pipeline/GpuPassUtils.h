@@ -67,7 +67,7 @@ inline ComPtr<ID3D12Resource> makeUploadBuffer(ID3D12Device* device, uint64_t si
 }
 
 // Tracks the current D3D12 state of graph-owned resources and emits only the
-// transitions that are actually needed.
+// transitions that are actually needed. Supports zero-allocation barrier batching.
 class StateTracker {
 public:
     void set(ID3D12Resource* r, D3D12_RESOURCE_STATES s) { states_[r] = s; }
@@ -75,8 +75,35 @@ public:
         const auto it = states_.find(r);
         return it != states_.end() ? it->second : D3D12_RESOURCE_STATE_COMMON;
     }
+    void queueTransition(ID3D12GraphicsCommandList* list, ID3D12Resource* r,
+                         D3D12_RESOURCE_STATES to) {
+        const D3D12_RESOURCE_STATES from = get(r);
+        if (from == to) return;
+        if (pendingCount_ == kMaxBatch) flushBarriers(list);
+        auto& b = pending_[pendingCount_++];
+        b = {};
+        b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        b.Transition.pResource = r;
+        b.Transition.StateBefore = from;
+        b.Transition.StateAfter = to;
+        b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        set(r, to);
+    }
+    void queueUavBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r) {
+        if (pendingCount_ == kMaxBatch) flushBarriers(list);
+        auto& b = pending_[pendingCount_++];
+        b = {};
+        b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        b.UAV.pResource = r;
+    }
+    void flushBarriers(ID3D12GraphicsCommandList* list) {
+        if (pendingCount_ == 0) return;
+        list->ResourceBarrier(pendingCount_, pending_);
+        pendingCount_ = 0;
+    }
     void transition(ID3D12GraphicsCommandList* list, ID3D12Resource* r,
                     D3D12_RESOURCE_STATES to) {
+        if (pendingCount_ > 0) flushBarriers(list);
         const D3D12_RESOURCE_STATES from = get(r);
         if (from == to) return;
         D3D12_RESOURCE_BARRIER b{};
@@ -89,6 +116,7 @@ public:
         set(r, to);
     }
     void uavBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r) {
+        if (pendingCount_ > 0) flushBarriers(list);
         D3D12_RESOURCE_BARRIER b{};
         b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
         b.UAV.pResource = r;
@@ -96,6 +124,9 @@ public:
     }
 
 private:
+    static constexpr UINT kMaxBatch = 32;
+    D3D12_RESOURCE_BARRIER pending_[kMaxBatch]{};
+    UINT pendingCount_ = 0;
     std::unordered_map<ID3D12Resource*, D3D12_RESOURCE_STATES> states_;
 };
 
@@ -107,7 +138,7 @@ inline bool loadShaderBytes(const char* name, std::vector<uint8_t>& bytes)
     if (opened == INVALID_HANDLE_VALUE) {
         const DWORD error = GetLastError();
         bytes.clear();
-        veyra::log::error("gfx-util", std::format("cannot open shader {} (Win32 {})", name, error));
+        veyra::log::error("gfx-util", std::format("cannot open shader {} (Win32 {})", runtime::pathUtf8(path), error));
         return false;
     }
     const std::unique_ptr<void, decltype(&CloseHandle)> file(opened, CloseHandle);

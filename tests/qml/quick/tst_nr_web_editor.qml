@@ -90,7 +90,7 @@ Item {
             control(list,"nr-residual-view").picked("web");control(list,"nr-correction-view").picked("web");wait(20)
             verify(!control(list,"nr-model-group").enabled)
             verify(control(list,"nr-resolution").options.find(o=>o.id==="1").disabled)
-            verify(control(list,"nr-resolution").options.find(o=>o.id==="5").disabled)
+            verify(!control(list,"nr-resolution").options.find(o=>o.id==="5").disabled)
             compare(control(nodes,"nr-copy").visible,false)
         }
         function test_missing_runtime_keeps_residual_preset_editing(){

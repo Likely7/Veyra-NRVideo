@@ -287,6 +287,15 @@ struct ResidualSettings {
     bool operator==(const ResidualSettings&) const = default;
     bool extendedSchema() const {return total>2||correction!=NrCorrectionSettings{};}
 };
+struct NrStackControls {
+    float color=1,brighten=1,darken=1,limit=0,detail=0;
+    bool operator==(const NrStackControls&) const = default;
+    bool valid() const {
+        return std::isfinite(color)&&std::isfinite(brighten)&&std::isfinite(darken)&&std::isfinite(limit)&&std::isfinite(detail)&&
+            color>=0&&color<=2&&brighten>=0&&brighten<=2&&darken>=0&&darken<=2&&
+            limit>=0&&limit<=1&&detail>=0&&detail<=1;
+    }
+};
 // Fixed storage: settings also cross the export worker's shared-memory POD.
 // Runtime and NR/SR order are shared by active instances, not separate adapters.
 struct NrLayerSettings {
@@ -299,8 +308,11 @@ struct NrLayerSettings {
     // keeps meaning exactly what it meant (Flow).
     NrAntiFlicker antiFlicker=NrAntiFlicker::Flow;
     pipeline::NrSizePolicy sizePolicy=pipeline::NrSizePolicy::Realtime;
+    bool residualStack=false;
+    float stackStrength=1;
+    NrStackControls stackControls{};
     bool operator==(const NrLayerSettings&) const = default;
-    bool usesTemporal() const {return residual.correction.enabled?residual.correction.usesHistory():temporal;}
+    bool usesTemporal() const {return !residualStack&&(residual.correction.enabled?residual.correction.usesHistory():temporal);}
 };
 enum class ExclusionContent : uint8_t { All, FrameGeneration, Hud };
 enum class HudProtectMode : uint8_t { Off, Center, Regions };
@@ -392,7 +404,7 @@ struct EnhancementSettings {
         if(!nrLayerCount)return nrPolicy==pipeline::NrSizePolicy::Auto?1:0;
         uint32_t count=0;
         for(uint32_t i=0;i<nrLayerCount&&i<nrLayers.size();++i)
-            count+=nrLayers[i].enabled&&nrLayers[i].sizePolicy==pipeline::NrSizePolicy::Auto;
+            count+=nrLayers[i].enabled&&!nrLayers[i].residualStack&&nrLayers[i].sizePolicy==pipeline::NrSizePolicy::Auto;
         return count;
     }
     bool sameNrTopology(const EnhancementSettings& other) const {
@@ -401,6 +413,8 @@ struct EnhancementSettings {
         if(residual.correction.enabled!=other.residual.correction.enabled||usesNrTemporal()!=other.usesNrTemporal())return false;
         for(uint32_t i=0;i<nrLayerCount&&i<nrLayers.size();++i){
             const auto& a=nrLayers[i]; const auto& b=other.nrLayers[i];
+            if(a.residualStack!=b.residualStack)return false;
+            if(a.residualStack&&b.residualStack){if(a.enabled!=b.enabled)return false;continue;}
             if(a.enabled!=b.enabled||a.temporal!=b.temporal||a.usesTemporal()!=b.usesTemporal()||
                a.residual.correction.enabled!=b.residual.correction.enabled||a.runtime!=b.runtime||
                a.lowLatencyPairing!=b.lowLatencyPairing||a.sizePolicy!=b.sizePolicy||
@@ -549,6 +563,10 @@ struct EnhancementSettings {
     // source (2026-11-13; VFG estimates its own motion). A global control kept in shell
     // preferences.
     bool fgMotionRefine=true;
+    // UI "画面边缘修补": repairs fast-motion content entering/leaving the screen border
+    // on generated frames across all in-graph FG backends (VFG, DLSS, FSR, ANR, AMF FRC,
+    // RIFE). Present-sink XeSS FG is not supported. Global shell preference, default on.
+    bool fgBorderGuard=true;
     // UI "DLSS 性能模式": NVIDIA's DLSS-G performance mode (ngx/DlssgLite.h),
     // DLSS frame generation only. A global control kept in shell preferences.
     bool dlssgLite=false;
@@ -642,15 +660,20 @@ struct EnhancementSettings {
         // screen. A session saved while it existed must not resurrect it.
         active.hdrMetadata=defaults.hdrMetadata;
         // Flow is shared. Turning off one effect does not make it inactive
-        // while another consumer still needs it (VFG has its own flow).
+        // while another consumer still needs it (VFG has its own flow, except
+        // when screen-edge repair is enabled for in-graph FG).
+        const bool borderGuardUsed=multiplier>1&&!presentSinkFrameGeneration(frameGenerationBackend)&&fgBorderGuard;
         const bool flowUsed=usesDlaa()||(nr&&(motionUsesFlow(nrMotion)||usesNrTemporal()))||
             (sr&&temporalSr()&&motionUsesFlow(srMotion))||
-            (multiplier>1&&motionUsesFlow(fgMotion,frameGenerationBackend));
+            (multiplier>1&&motionUsesFlow(fgMotion,frameGenerationBackend))||
+            borderGuardUsed;
         if(!flowUsed){active.flow=defaults.flow;active.opticalFlowBackend=defaults.opticalFlowBackend;active.amdFlowHalfResolution=defaults.amdFlowHalfResolution;}
         // Every frame generation that takes its motion from optical flow reads the refined
         // vectors (DLSS, FSR, ANR; XeSS only with the optical-flow source; never VFG).
         if(!(multiplier>1&&motionUsesFlow(fgMotion,frameGenerationBackend)))
             active.fgMotionRefine=defaults.fgMotionRefine;
+        if(!(multiplier>1&&!presentSinkFrameGeneration(frameGenerationBackend)))
+            active.fgBorderGuard=defaults.fgBorderGuard;
         if(!(multiplier>1&&frameGenerationBackend==FrameGenerationBackend::Dlss))active.dlssgLite=defaults.dlssgLite;
         if(!(multiplier>1&&frameGenerationBackend==FrameGenerationBackend::Vfg))active.vfgAutoRegulate=defaults.vfgAutoRegulate;
         if(!(multiplier>2))active.fgAdaptive=defaults.fgAdaptive;
@@ -705,6 +728,7 @@ struct EnhancementSettings {
         video.videoHdr=target.videoHdr;
         video.videoHdr.enabled=videoHdr.enabled;
         video.hdrCurve=target.hdrCurve;
+        video.hdrCurve.enabled=hdrCurve.enabled;
         video.doviFollow=target.doviFollow;
         video.doviFollowAverage=target.doviFollowAverage;
         video.fsrSrSharpness=target.fsrSrSharpness;
@@ -717,6 +741,10 @@ struct EnhancementSettings {
             video.residual=target.residual;
         }
         for(uint32_t i=0;i<nrLayerCount&&i<nrLayers.size();++i){
+            if(video.nrLayers[i].residualStack&&target.nrLayers[i].residualStack){
+                video.nrLayers[i].stackStrength=target.nrLayers[i].stackStrength;
+                video.nrLayers[i].stackControls=target.nrLayers[i].stackControls;
+            }
             if(video.nrLayers[i].residual.correction.enabled==target.nrLayers[i].residual.correction.enabled&&
                video.nrLayers[i].residual.correction.usesHistory()==target.nrLayers[i].residual.correction.usesHistory()){
                 video.nrLayers[i].residual=target.nrLayers[i].residual;
@@ -771,6 +799,7 @@ struct EnhancementSettings {
         if(nrLayerCount>nrLayers.size())return "too many NR instances";
         for(uint32_t i=0;i<nrLayerCount;++i){
             const auto& n=nrLayers[i];
+            if(!range(n.stackStrength,1)||!n.stackControls.valid())return "NR stack parameters out of range";
             if(!pipeline::validNrSizePolicy(n.sizePolicy))return "invalid NR layer size policy";
             if(!range(n.model.intensity,1)||!range(n.model.tone,1)||!range(n.model.structure,1)||
                (n.model.skin!=-1&&!range(n.model.skin,2)))return "NR layer model parameter out of range";
@@ -781,7 +810,7 @@ struct EnhancementSettings {
                 if(!range(v,2))return "NR layer residual parameter out of range";
             if(!validNrRuntime(n.runtime))
                 return "invalid NR layer runtime";
-            if(n.enabled&&(n.runtime!=nrRuntime||n.lowLatencyPairing!=lowLatency))
+            if(n.enabled&&!n.residualStack&&(n.runtime!=nrRuntime||n.lowLatencyPairing!=lowLatency))
                 return "active NR layers must share runtime and NR/SR order";
         }
         if(nr&&nrLayerCount&&!activeNrLayerCount())return "enabled NR stack has no active layer";

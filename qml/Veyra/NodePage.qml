@@ -1532,7 +1532,8 @@ VPage {
                         objectName: "node-hold-tolerance"
                         implicitWidth: 110
                         valueFromModel: true
-                        from: 0; to: 1; inputScale: 100
+                        // Same range as the list page (ProPage list-hold-tolerance).
+                        from: 0.005; to: 0.10; inputScale: 100
                         value: veyra.nrStabilizerState.tolerance
                         onMoved: value=>veyra.setStabilizerParameter(card.node.index,"tolerance",value)
                     }
@@ -1721,6 +1722,13 @@ VPage {
                     visible: veyra.fgBackendName !== "xess"
                     hint: qsTr("锁 30 帧但送帧不均（17/50 ms 交替）的主机游戏，补帧前把真实帧排回均匀间隔；只处理能确认是不均匀送帧的情况，最多晚一个采集刷新 · 需自动去重 · 默认关闭")
                     VSwitch { objectName: "node-pacing-repair"; checked: veyra.pacingRepair; onToggled: checked => veyra.pacingRepair = checked }
+                }
+                VRow {
+                    label: qsTr("画面边缘修补")
+                    enabled: veyra.fgBackendName !== "xess"
+                    opacity: enabled ? 1 : 0.45
+                    hint: qsTr("高速移动时修补画面四周刚进出画面的内容（重影、错位块），边缘仍保持补帧运动。XeSS 补帧不支持。")
+                    VSwitch { objectName: "node-fg-border-guard"; checked: veyra.edgeRepair; onToggled: checked => veyra.edgeRepair = checked }
                 }
                 VRow {
                     label: qsTr("补帧运动来源")

@@ -15,21 +15,34 @@ inline void describeNrLayers(const EnhancementSettings& settings,pipeline::Enhan
     desc.nrHoldStrength=settings.nrHoldStrength;desc.nrHoldTolerance=settings.nrHoldTolerance;
     desc.nrReuse=settings.nr?settings.nrReuse:NrReuseMode::Off;
     desc.nrLayersModel.clear();desc.nrLayersResidual.clear();
+    desc.nrStackStrengths.clear();desc.nrStackControls.clear();
     desc.nrLayersTemporal.clear();desc.nrLayersAntiFlicker.clear();desc.nrLayersProtection.clear();
     desc.nrLayersSizePolicy={settings.nrPolicy};
     if(!settings.nrLayerCount||!settings.nr)return;
     const bool corrected=std::any_of(settings.nrLayers.begin(),settings.nrLayers.begin()+settings.nrLayerCount,
-        [](const auto& n){return n.enabled&&n.residual.correction.enabled;});
+        [](const auto& n){return n.enabled&&!n.residualStack&&n.residual.correction.enabled;});
     desc.nrLayersSizePolicy.clear();
     for(uint32_t i=0;i<settings.nrLayerCount&&i<kMaxNrInstances;++i){
         const auto& n=settings.nrLayers[i];
         if(!n.enabled)continue;
+        float stackStrength=n.residualStack?n.stackStrength:-1.f;
+        if(n.residualStack&&desc.fixedExecutionPlan){
+            const auto& plan=*desc.fixedExecutionPlan;
+            const auto end=plan.steps.begin()+plan.stepCount;
+            const auto step=std::find_if(plan.steps.begin(),end,[i](const auto& x){
+                return x.type==EffectType::NrEnhance&&x.parameterIndex==i;
+            });
+            if(step==end)continue;
+            if(step->nrStackBase==step->resourceIndex)stackStrength=0.f;
+        }
         desc.nrLayersModel.push_back(n.model);desc.nrLayersResidual.push_back(n.residual);
+        desc.nrStackStrengths.push_back(stackStrength);
+        desc.nrStackControls.push_back(n.stackControls);
         desc.nrLayersTemporal.push_back(n.usesTemporal());
         // Untouched stacks retain the previous global-tier contract exactly.
         // Controlled layers use Flow independently of the saved legacy tier.
         if(corrected)desc.nrLayersAntiFlicker.push_back(n.residual.correction.enabled?NrAntiFlicker::Flow:n.antiFlicker);
-        desc.nrLayersSizePolicy.push_back(n.sizePolicy);
+        desc.nrLayersSizePolicy.push_back(n.residualStack?pipeline::NrSizePolicy::Native:n.sizePolicy);
         desc.nrLayersProtection.push_back(ProtectionSettings{});
     }
     // Protection is a single list stage after the complete NR stack.
@@ -127,7 +140,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         uint32_t nr=chain.nodeCount,sr=chain.nodeCount;
         for(uint32_t i=0;i<chain.nodeCount;++i){
             if(!chain.nodes[i].enabled)continue;
-            if(chain.nodes[i].type==EffectType::NrEnhance&&nr==chain.nodeCount)nr=i;
+            if(chain.nodes[i].type==EffectType::NrEnhance&&!chain.nodes[i].nr.residualStack&&nr==chain.nodeCount)nr=i;
             if(chain.nodes[i].type==EffectType::SuperResolution)sr=i;
         }
         lowLatency=request.nr&&nr<sr&&sr<chain.nodeCount;
@@ -151,9 +164,9 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     // The NR budget controls NR. AMD optical flow keeps its source extent
     // and applies its own optional half-resolution setting in the graph.
     auto plan=pipeline::ResolutionPlan::make({request.width,request.height},srRequested,
-        boundedAmd?pipeline::NrSizePolicy::Realtime:policy,
+        boundedAmd?pipeline::NrSizePolicy::P1440:policy,
         (request.stillImage||request.exportJob)&&!boundedAmd,settings.revision,settings.srTarget,lowLatency,
-        request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1080u:0u,srPrescale,srOutput,
+        request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1440u:0u,srPrescale,srOutput,
         dualSrRuns(settings,request.nvidiaAdapter,request.stillImage,request.amdAdapter,request.liveSource),settings.dualSrTarget);
     if(request.exportJob&&!request.stillImage)
         plan.nr=exportNrProcessingExtent(plan.base,settings.nrRuntime,policy);
@@ -190,33 +203,9 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.videoSrQuality=currentVideoSrQuality(settings.videoSrQuality);
     desc.dlssSrModel=settings.dlssSrModel;
     desc.fsrSrSharpness=float(settings.fsrSrSharpness)*0.01f;
-    describeNrLayers(settings,desc);
     desc.frameGenerationBackend=settings.frameGenerationBackend;
     desc.vfgQuality=settings.vfgQuality;
     desc.fgMotion=settings.fgMotion;desc.srMotion=settings.srMotion;desc.nrMotion=settings.nrMotion;
-    // Size optical flow by who actually consumes it:
-    // - When NR is OFF: full source extent.
-    // - When NR is ON with non-NVIDIA optical flow (e.g. AMD FidelityFX):
-    //   use source extent ONLY if FG or SR needs full-resolution motion vectors
-    //   (preserving #232/#248). When only NR consumes flow, follow NR layer 0
-    //   extent so 4K NR-only does not pay +2-3 ms for 4K optical flow (2.2.2 vs 2.1.9).
-    // - When NR is ON with NVIDIA NVOF: follow NR extent (bounded by source).
-    {
-        const bool nrOnlyFlow=desc.enableNr&&
-            !(desc.enableFg&&desc.fgUsesFlow())&&
-            !(desc.enableSr&&desc.srUsesFlow());
-        const bool nonNvidiaFlow=!request.nvidiaAdapter||settings.opticalFlowBackend!=OpticalFlowBackend::Nvidia;
-        if(!desc.enableNr||(nonNvidiaFlow&&!nrOnlyFlow)){
-            plan.flow=plan.source;
-        }else if(!request.exportJob&&!desc.nrLayersExtent.empty()){
-            const auto firstNr=desc.nrLayersExtent[0];
-            if(firstNr.valid()&&(firstNr.width<plan.source.width||firstNr.height<plan.source.height))
-                plan.flow=firstNr;
-            else
-                plan.flow=plan.source;
-        }
-    }
-    desc.flowWidth=plan.flow.width;desc.flowHeight=plan.flow.height;
     desc.color=settings.color;
     desc.additionalColors=settings.additionalColors;
     desc.additionalColorCount=settings.additionalColorCount;
@@ -242,7 +231,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.flowQuality=settings.flow;
     desc.contentRate=settings.content;
     desc.opticalFlowBackend=settings.opticalFlowBackend;
-    desc.amdFlowHalfResolution=settings.amdFlowHalfResolution;desc.fgMotionRefine=settings.fgMotionRefine;desc.dlssgLite=settings.dlssgLite;desc.vfgAutoRegulate=settings.vfgAutoRegulate;desc.hudLock=settings.hudLock;desc.hudProtect=settings.hudProtect;
+    desc.amdFlowHalfResolution=settings.amdFlowHalfResolution;desc.fgMotionRefine=settings.fgMotionRefine;desc.fgBorderGuard=settings.fgBorderGuard;desc.borderGuardOwnHalfFlow=false;desc.dlssgLite=settings.dlssgLite;desc.vfgAutoRegulate=settings.vfgAutoRegulate;desc.hudLock=settings.hudLock;desc.hudProtect=settings.hudProtect;
     desc.subtitleHold=settings.subtitleHold;desc.dynamicHud=settings.dynamicHud;desc.hudAllEffects=settings.hudAllEffects;
     desc.nrLayersExtent.clear();
     for(uint32_t i=0;i<chain.nodeCount;++i){
@@ -261,6 +250,8 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         request.stillImage,request.exportJob,boundedAmd,desc.dualSr?srPrescale:pipeline::SrPrescale::Off,
         desc.dualSr?pipeline::SrOutput::Target:srOutput,desc.dualSr,settings.dualSrTarget,desc.smartSr},execution);
     if(!validation.accepted){desc.fixedExecutionPlanError=validation.message;return plan;}
+    if(desc.enableNr)desc.fixedExecutionPlan=execution;
+    describeNrLayers(settings,desc);
     if(request.nodeOrder){
         // Node order owns the first NR stage, even for an ordinary resize or
         // same-size SR bypass. Each NR resource keeps its own compiled input.
@@ -280,9 +271,40 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
             exportNrProcessingExtent(plan.base,settings.nrRuntime,size):
             pipeline::ResolutionPlan::make({request.width,request.height},srRequested,size,request.stillImage,
             settings.revision,settings.srTarget,lowLatency,
-                request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1080u:0u,srPrescale,srOutput,
+                request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1440u:0u,srPrescale,srOutput,
                 desc.dualSr,settings.dualSrTarget).nr);
     }
+    // Size optical flow after desc.nrLayersExtent is populated:
+    // - When BorderGuard is the SOLE optical-flow consumer (e.g. VFG/AMF FRC/RIFE
+    //   without NR/temporal SR/DLAA), use half source resolution to cut flow cost ~4x.
+    // - When only NR consumes flow (incl. AMD FidelityFX), follow NR layer 0 extent
+    //   so 4K NR-only does not pay +2-3 ms for 4K optical flow (2.2.2 vs 2.1.9).
+    // - When FG or SR needs full-resolution motion vectors, keep full source extent.
+    {
+        bool hasDlaaFlow=false;
+        if(!request.stillImage&&request.nvidiaAdapter)
+            for(const auto& a:desc.antiAlias)if(a.enabled&&a.method==AntiAliasMethod::Dlaa)hasDlaaFlow=true;
+        const bool hasFgFlow=desc.enableFg&&desc.fgUsesFlow();
+        const bool hasSrFlow=desc.enableSr&&desc.srUsesFlow();
+        const bool borderGuardFlow=desc.enableFg&&!engine::presentSinkFrameGeneration(desc.frameGenerationBackend)&&
+            desc.fgBorderGuard&&!request.stillImage;
+        const bool nrOnlyFlow=desc.enableNr&&!hasFgFlow&&!hasSrFlow&&!hasDlaaFlow;
+        const bool nonNvidiaFlow=!request.nvidiaAdapter||settings.opticalFlowBackend!=OpticalFlowBackend::Nvidia;
+        if(borderGuardFlow&&!desc.enableNvofStandalone&&!hasFgFlow&&!hasSrFlow&&!hasDlaaFlow&&!request.exportJob){
+            plan.flow={std::min(plan.source.width,std::max(64u,(plan.source.width/2u)&~1u)),
+                       std::min(plan.source.height,std::max(64u,(plan.source.height/2u)&~1u))};
+            desc.borderGuardOwnHalfFlow=true;
+        }else if(!desc.enableNr||(nonNvidiaFlow&&!nrOnlyFlow)){
+            plan.flow=plan.source;
+        }else if(!request.exportJob&&!desc.nrLayersExtent.empty()){
+            const auto firstNr=desc.nrLayersExtent[0];
+            if(firstNr.valid()&&(firstNr.width<plan.source.width||firstNr.height<plan.source.height))
+                plan.flow=firstNr;
+            else
+                plan.flow=plan.source;
+        }
+    }
+    desc.flowWidth=plan.flow.width;desc.flowHeight=plan.flow.height;
     desc.fixedExecutionPlan=execution;
     return plan;
 }

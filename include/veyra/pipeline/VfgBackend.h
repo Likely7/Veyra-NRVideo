@@ -44,11 +44,12 @@ public:
     // proof that the SDK accepted the generated frame.
     SubmissionState submissionState(unsigned slot) const;
     bool copyOutput(ID3D12GraphicsCommandList*,ID3D12Resource*,unsigned slot);
-    // Test diagnostics only: the shot-change result buffer (null when the SDK's
-    // automatic detection is used instead). Between captures it is in
-    // D3D12_RESOURCE_STATE_PREDICATION; uint32 layout: cut flag per parity at
-    // 0/2, last SAD/histogram/compare per parity at 4/8, cut count at 12.
-    ID3D12Resource* shotChangeResultsForTest() const;
+    // Shot-change result buffer (null when SDK automatic detection is used).
+    // After copyOutput() it is in D3D12_RESOURCE_STATE_PREDICATION; uint32 layout:
+    // cut flag per parity at 0/2 (8-byte offset `(slot % 2) * 8`), last SAD/histogram/
+    // compare per parity at 4/8, cut count at 12.
+    ID3D12Resource* shotChangeResults() const;
+    ID3D12Resource* shotChangeResultsForTest() const { return shotChangeResults(); }
     void shutdown();
 private:
     struct Impl;

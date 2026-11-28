@@ -226,6 +226,11 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         composed.doviP7Compose = true;
         commitHdrTuning(std::move(composed));
     }
+    if (impl_->prefBool("doviFollowAverage", false) && !settings().doviFollowAverage) {
+        auto averaged = settings();
+        averaged.doviFollowAverage = true;
+        commitHdrTuning(std::move(averaged));
+    }
     bool defaultFlowApplied = false;
     if (!restoreError.isEmpty()) {
         veyra::log::error("ui-session", restoreError.toStdString());
@@ -286,6 +291,10 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         if (p.contains(QStringLiteral("edgeAegis"))) {
             const bool on = p.value(QStringLiteral("edgeAegis")).toBool();
             if (s.fgMotionRefine != on) { s.fgMotionRefine = on; changed = true; }
+        }
+        if (p.contains(QStringLiteral("fgBorderGuard"))) {
+            const bool on = p.value(QStringLiteral("fgBorderGuard")).toBool();
+            if (s.fgBorderGuard != on) { s.fgBorderGuard = on; changed = true; }
         }
         if (p.contains(QStringLiteral("dlssgPerformance"))) {
             const bool on = p.value(QStringLiteral("dlssgPerformance")).toBool();

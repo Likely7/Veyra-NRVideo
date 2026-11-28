@@ -81,6 +81,7 @@ class NvOfSession;
 }
 
 namespace veyra::pipeline {
+class BorderGuard;
 class HudProtect;
 struct ColorDescription;
 // Decoded-surface view for the D3D11VA ingress (defined in FramePacket.h).
@@ -191,6 +192,10 @@ struct EnhanceGraphDesc {
     // XeSS motion refinement with the optical-flow source (UI "边缘神盾"): FlowRefine/
     // FlowFill plus NVOF forward-backward or FidelityFX FlowClaim. Off: validated flow.
     bool fgMotionRefine=true;
+    // Post-FG screen-edge repair (UI "画面边缘修补"): forward-splats single-frame edge
+    // content along the four border bands for in-graph FG backends (unsupported on XeSS).
+    bool fgBorderGuard=true;
+    bool borderGuardOwnHalfFlow=false;
     // DLSS-G performance mode (ngx/DlssgLite.h): DLSS frame generation only.
     bool dlssgLite=false;
     engine::ContentRate contentRate=engine::ContentRate::Transport;
@@ -203,6 +208,9 @@ struct EnhanceGraphDesc {
     std::vector<NrSizePolicy> nrLayersSizePolicy;
     std::vector<Extent> nrLayersExtent; // active instances; full output stays unchanged
     std::vector<engine::ResidualSettings> nrLayersResidual;
+    std::vector<float> nrStackStrengths; // negative means real NR inference
+    std::vector<engine::NrStackControls> nrStackControls;
+    float nrStackStrength(size_t layer) const { return layer < nrStackStrengths.size() ? nrStackStrengths[layer] : -1.0f; }
     std::vector<bool> nrLayersTemporal;
     // Per-layer anti-flicker tier, parallel to nrLayersTemporal. Empty means the
     // flat nrAntiFlicker applies to every layer.
@@ -1263,6 +1271,13 @@ private:
         if(desc_.splitNrAcrossSr()&&layer==desc_.nrBeforeSrLayerCount())return preNrColorOutput_?preNrColorOutput_:workRgba_.Get();
         return layer?nrInstances_[layer-1]->fullTarget():nrBaseInput();
     }
+    ID3D12Resource* nrStackBase(size_t layer) const {
+        if(const auto& plan=desc_.fixedExecutionPlan)for(uint32_t i=0;i<plan->stepCount;++i){
+            const auto& step=plan->steps[i];
+            if(step.type==engine::EffectType::NrEnhance&&step.resourceIndex==layer)return nrLayerBase(step.nrStackBase);
+        }
+        return nrBaseInput();
+    }
     void refreshColorTables();
     bool uploadColorTables(ID3D12GraphicsCommandList* list,uint32_t slot);
     DescriptorStager stager_;
@@ -1298,6 +1313,10 @@ private:
     std::unique_ptr<HudProtect> hudProtect_;
     bool initHudProtect();
     void composeHudProtect(ID3D12GraphicsCommandList*,unsigned slot,unsigned parity,unsigned subframe,unsigned multiplier);
+    std::unique_ptr<BorderGuard> borderGuard_;
+    bool initBorderGuard();
+    void composeBorderGuard(ID3D12GraphicsCommandList*,unsigned generatedSlot,unsigned parity,unsigned subframe,unsigned multiplier,
+                            ID3D12Resource* predicationBuffer=nullptr,UINT64 predicationOffset=0,ID3D12Resource* disableFlag=nullptr);
     void composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity,bool useNewerHud);
     std::unique_ptr<gfx::FsrSrBackend> fsrSrBackend_;
     // Double SR first passes on DLSS SR / FSR (the final pass keeps the members above).

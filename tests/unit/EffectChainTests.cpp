@@ -410,9 +410,9 @@ void testExistingChainContracts() {
                       d.validateFixedExecutionPlan().empty()&&e.nrPolicy==k.policy,"video export NR preset extent, output size and saved preset");
             }
             EnhancementSettings amd;amd.nr=true;amd.nrRuntime=NrRuntime::LmxxfAmd;amd.nrPolicy=NrSizePolicy::P720;
-            check(freezeExportSettings(amd).nrPolicy==NrSizePolicy::P720,"AMD export keeps presets within its 1080p budget");
+            check(freezeExportSettings(amd).nrPolicy==NrSizePolicy::P720,"AMD export keeps presets within its 1440p budget");
             amd.nrPolicy=NrSizePolicy::Auto;
-            check(freezeExportSettings(amd).nrPolicy==NrSizePolicy::Realtime,"AMD export bounds Auto at 1080p");
+            check(freezeExportSettings(amd).nrPolicy==NrSizePolicy::P1440,"AMD export bounds Auto at 1440p");
         }
         EffectChain c;c.nodeCount=4;
         for(unsigned i=0;i<4;++i){c.nodes[i].type=EffectType::NrEnhance;c.nodes[i].enabled=true;
@@ -1169,8 +1169,14 @@ __declspec(noinline) void testInactiveEffectEdits(){
     }
     for(auto backend:{FrameGenerationBackend::Dlss,FrameGenerationBackend::XeSS,FrameGenerationBackend::Fsr,FrameGenerationBackend::Anr,FrameGenerationBackend::Vfg}){
         auto active=off;active.multiplier=2;active.frameGenerationBackend=backend;active.fgMotion=MotionSource::OpticalFlow;
+        active.fgBorderGuard=false;
         auto next=active;next.flow=FlowQuality::Performance;
         check(active.sameVideoConfiguration(next)==(backend==FrameGenerationBackend::Vfg),"shared flow stays active for every external-flow FG consumer");
+        if(backend==FrameGenerationBackend::Vfg){
+            auto withBorder=active;withBorder.fgBorderGuard=true;
+            auto withBorderNext=withBorder;withBorderNext.flow=FlowQuality::Performance;
+            check(!withBorder.sameVideoConfiguration(withBorderNext),"border guard activates shared flow for VFG");
+        }
         next=active;next.nrPolicy=veyra::pipeline::NrSizePolicy::Native;next.nrRuntime=NrRuntime::LmxxfAmd;
         check(active.sameVideoConfiguration(next),"active FG does not activate stored NR parameters");
         // 边缘神盾 (fgMotionRefine) shapes every FG motion taken from optical flow (2026-11-13):
@@ -2100,8 +2106,8 @@ int main() {
             StageRequest r;r.nr=true;r.exportJob=true;r.nvidiaAdapter=false;r.amdNr=true;r.width=source.width;r.height=source.height;
             pipeline::EnhanceGraphDesc d;const auto plan=describeStages(r,frozen,d);
             check(d.enableNr&&plan.output==source&&d.workWidth==source.width&&d.workHeight==source.height,"high-resolution AMD export keeps native output and enabled NR");
-            check(d.nrLayersExtent.size()==2&&std::all_of(d.nrLayersExtent.begin(),d.nrLayersExtent.end(),[](auto e){return e.height<=1080&&uint64_t(e.width)*e.height<=1920ull*1080;}),"every offline AMD model input fits the actual budget");
-            check(d.validateFixedExecutionPlan().empty()&&d.nrLayersSizePolicy[0]==pipeline::NrSizePolicy::Realtime,"bounded AMD processing matches the fixed shared execution plan");
+            check(d.nrLayersExtent.size()==2&&std::all_of(d.nrLayersExtent.begin(),d.nrLayersExtent.end(),[](auto e){return e.height<=1440&&uint64_t(e.width)*e.height<=2560ull*1440;}),"every offline AMD model input fits the 1440p budget");
+            check(d.validateFixedExecutionPlan().empty()&&d.nrLayersSizePolicy[0]==pipeline::NrSizePolicy::P1440,"bounded AMD processing matches the fixed shared execution plan");
             s.nrRuntime=NrRuntime::NvidiaOriginal;for(auto& n:s.nrLayers)n.runtime=s.nrRuntime;
             r.nvidiaAdapter=true;r.amdNr=false;describeStages(r,s,d);
             check(d.nrLayersExtent[0]==source&&d.nrLayersExtent[1]==source,"NVIDIA export preserves native NR input dimensions");
@@ -2171,6 +2177,71 @@ int main() {
         // Every SR backend runs double SR since 2026-11-08 (FSR base, standard second pass here).
         s.videoSrQuality=kVideoSrFsr;describeStages(r,s,d);check(d.dualSr&&s.activeVideoSettings().dualSrEnabled&&d.videoSrQuality==kVideoSrFsr&&d.dualSrQuality==1,
             "an FSR base runs double SR with its own second pass");
+    }
+    {
+        EnhancementSettings s;
+        s.nr=true;s.nrLayerCount=3;s.nrHoldStrength=.8f;s.protection.enabled=true;
+        s.nrReuse=NrReuseMode::Auto;
+        for(unsigned i=0;i<s.nrLayerCount;++i){
+            s.nrLayers[i].enabled=true;s.nrLayers[i].residualStack=i>0;
+        }
+        s.nrLayers[2].stackStrength=.5f;
+        s.nrLayers[2].stackControls={.5f,.75f,1.5f,.25f,.75f};
+        auto list=toChain(s);
+        EnhancementSettings restored=s;fromChain(list,restored);
+        check(restored.nrLayers==s.nrLayers,"NR stack: settings and chain round-trip all layer options");
+        auto adjusted=s;adjusted.nrLayers[2].stackStrength=.25f;adjusted.nrLayers[2].stackControls.detail=.5f;
+        auto switched=s;switched.nrLayers[2].residualStack=false;
+        check(!requiresGraphRebuild(s,adjusted)&&requiresGraphRebuild(s,switched),"NR stack: tuning is live and the layer type rebuilds");
+        auto noBase=s;noBase.nrLayers[0].enabled=false;
+        check(!validateChain(toChain(noBase)).accepted,"NR stack: an enabled list stack must have an original layer above it");
+        StageRequest request;request.width=3840;request.height=2160;request.nr=true;request.nvidiaAdapter=true;
+        veyra::pipeline::EnhanceGraphDesc desc;
+        describeStages(request,s,desc);
+        check(desc.validateFixedExecutionPlan().empty()&&desc.nrStackStrengths==std::vector<float>{-1,1,.5f}&&
+            desc.nrStackControls[2]==s.nrLayers[2].stackControls&&
+            desc.nrLayersExtent==std::vector<veyra::pipeline::Extent>{{1920,1080},{3840,2160},{3840,2160}}&&
+            desc.protection.enabled&&desc.nrHoldStrength==.8f&&desc.nrReuse==s.nrReuse,
+            "NR stack: cumulative layers have full-size composites and retain global NR controls");
+        auto node=list;node.mode=ChainMode::Node;
+        const auto color=std::find_if(node.nodes.begin(),node.nodes.begin()+node.nodeCount,[](const auto& n){return n.type==EffectType::Color;});
+        const auto original=std::find_if(node.nodes.begin(),node.nodes.begin()+node.nodeCount,[](const auto& n){return n.type==EffectType::NrEnhance;});
+        auto separator=original+1;
+        std::rotate(color,color+1,separator); --separator;
+        separator->enabled=true;
+        const auto order=*runtimeOrder(node);
+        EnhancementSettings nodeSettings=s;fromChain(node,nodeSettings);
+        request.nodeOrder=&order;
+        describeStages(request,nodeSettings,desc);
+        check(desc.validateFixedExecutionPlan().empty()&&desc.nrStackStrengths==std::vector<float>{-1,0,0},
+            "NR stack: a color node bypasses both dependent layers and preserves protection placement");
+        const auto originalAfterColor=separator+1;
+        originalAfterColor->nr.residualStack=false;
+        fromChain(node,nodeSettings);
+        describeStages(request,nodeSettings,desc);
+        const auto& plan=*desc.fixedExecutionPlan;
+        const auto lastNr=std::find_if(plan.steps.begin(),plan.steps.begin()+plan.stepCount,[](const auto& step){
+            return step.type==EffectType::NrEnhance&&step.resourceIndex==2;
+        });
+        check(desc.validateFixedExecutionPlan().empty()&&desc.nrStackStrengths==std::vector<float>{-1,-1,.5f}&&
+            lastNr!=plan.steps.begin()+plan.stepCount&&lastNr->nrStackBase==1,
+            "NR stack: a new original NR after the separator starts a new reference");
+    }
+    {
+        // BorderGuard rebuild contract + sole-consumer own-half optical flow sizing
+        EnhancementSettings a;a.nr=false;a.sr=false;a.multiplier=2;a.frameGenerationBackend=FrameGenerationBackend::Vfg;
+        a.fgBorderGuard=true;
+        auto b=a;b.fgBorderGuard=false;
+        check(requiresGraphRebuild(a,b),"BorderGuard: toggling fgBorderGuard triggers graph rebuild");
+        StageRequest req;req.width=2560;req.height=1440;req.fg=true;req.fgMultiplier=2;req.nvidiaAdapter=true;
+        veyra::pipeline::EnhanceGraphDesc d;
+        const auto plan=describeStages(req,a,d);
+        check(d.fgBorderGuard&&d.borderGuardOwnHalfFlow&&plan.flow==veyra::pipeline::Extent{1280,720}&&d.flowWidth==1280&&d.flowHeight==720,
+            "BorderGuard: sole flow consumer (VFG without NR/SR) uses own-half flow extent");
+        req.nr=true;a.nr=true;a.nrPolicy=veyra::pipeline::NrSizePolicy::P1440;
+        const auto sharedPlan=describeStages(req,a,d);
+        check(d.fgBorderGuard&&!d.borderGuardOwnHalfFlow&&sharedPlan.flow==veyra::pipeline::Extent{2560,1440},
+            "BorderGuard: shares NR optical flow when NR is enabled");
     }
     std::printf(failures ? "effect chain: %d FAILURES\n" : "effect chain: all checks passed\n", failures);
     return failures ? 1 : 0;

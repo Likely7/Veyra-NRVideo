@@ -239,6 +239,16 @@ void QmlPlayerBridge::setEdgeAegis(bool value) {
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "edge aegis not saved");
     emit settingsChanged();
 }
+bool QmlPlayerBridge::edgeRepair() const { return settings().fgBorderGuard; }
+void QmlPlayerBridge::setEdgeRepair(bool value) {
+    auto s = settings();
+    if (s.fgBorderGuard == value) return;
+    s.fgBorderGuard = value;
+    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受画面边缘修补，原设置保留"), true); return; }
+    impl_->prefs[QStringLiteral("fgBorderGuard")] = value;
+    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "screen-edge repair not saved");
+    emit settingsChanged();
+}
 bool QmlPlayerBridge::dlssgLite() const { return settings().dlssgLite; }
 void QmlPlayerBridge::setDlssgLite(bool value) {
     auto s = settings();
@@ -469,8 +479,7 @@ QString QmlPlayerBridge::fgDowngradeLabel() const {
     } else if (s.frameGenerationBackend == engine::FrameGenerationBackend::Dlss && dlssgLiteAvailable() && !s.dlssgLite) {
         return tr("一键省载：开启 DLSS 性能模式");
     }
-    if (nrAnyEnabled() && s.nrReuse == engine::NrReuseMode::Off &&
-        engine::currentNrRuntime(s.nrRuntime) != engine::NrRuntime::LmxxfAmd) {
+    if (nrAnyEnabled() && s.nrReuse == engine::NrReuseMode::Off) {
         return tr("一键省载：开启 NR 隔帧复用");
     }
     return tr("一键保流畅：关闭补帧");
@@ -506,8 +515,7 @@ bool QmlPlayerBridge::applyFgDowngrade() {
         emit notice(tr("已开启 DLSS 性能模式以降低显卡负载"), false);
         return true;
     }
-    if (nrAnyEnabled() && s.nrReuse == engine::NrReuseMode::Off &&
-        engine::currentNrRuntime(s.nrRuntime) != engine::NrRuntime::LmxxfAmd) {
+    if (nrAnyEnabled() && s.nrReuse == engine::NrReuseMode::Off) {
         setNrReuseMode(1);
         emit notice(tr("已开启 NR 隔帧复用（自动）以降低显卡负载"), false);
         return true;

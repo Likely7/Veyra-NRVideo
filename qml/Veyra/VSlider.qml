@@ -83,8 +83,10 @@ Item {
     readonly property real keyStep: Math.max(stepSize, Number(typeof veyra !== "undefined" && veyra.preferences ? (veyra.preferences.sliderKeyStep || 0.1) : 0.1), (to - from) / 1000)
     function nudge(direction) {
         const next = Math.max(from, Math.min(to, value + direction * keyStep))
-        // Snap to the step grid so 0.1 steps do not drift into 0.30000000000000004.
-        commitValue(Math.round(next / keyStep) * keyStep)
+        // Snap to the step grid so 0.1 steps do not drift into 0.30000000000000004,
+        // and clamp back inside [from, to] when keyStep does not divide the range.
+        const snapped = Math.round(next / keyStep) * keyStep
+        commitValue(Math.max(Math.min(from, to), Math.min(Math.max(from, to), snapped)))
     }
     Keys.onShortcutOverride: event => {
         if (event.key === Qt.Key_Left || event.key === Qt.Key_Right || event.key === Qt.Key_Up
@@ -278,7 +280,9 @@ Item {
         }
         background: Rectangle { radius: 4; color: parent.hovered ? Qt.rgba(1,1,1,0.08) : "transparent" }
         onClicked: {
-            slider.commitValue(slider.defaultValue)
+            // Preserve exact defaultValue including out-of-range sentinels (e.g. skin = -1).
+            if (!slider.valueFromModel) slider.value = slider.defaultValue
+            slider.moved(slider.defaultValue)
         }
     }
 }

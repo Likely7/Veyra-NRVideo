@@ -490,6 +490,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool amdFlowHalf READ amdFlowHalf WRITE setAmdFlowHalf NOTIFY settingsChanged)
     // 边缘神盾: refined optical-flow motion for XeSS (EnhancementSettings::fgMotionRefine).
     Q_PROPERTY(bool edgeAegis READ edgeAegis WRITE setEdgeAegis NOTIFY settingsChanged)
+    // 画面边缘修补: post-FG border splat repair (EnhancementSettings::fgBorderGuard).
+    Q_PROPERTY(bool edgeRepair READ edgeRepair WRITE setEdgeRepair NOTIFY settingsChanged)
     // DLSS 性能模式: NVIDIA's DLSS-G performance mode (EnhancementSettings::dlssgLite);
     // available when the package carries its runtime (runtime/experimental/dlssg-lite).
     Q_PROPERTY(bool dlssgLite READ dlssgLite WRITE setDlssgLite NOTIFY settingsChanged)
@@ -1230,6 +1232,8 @@ public:
     void setAmdFlowHalf(bool value);
     bool edgeAegis() const;
     void setEdgeAegis(bool value);
+    bool edgeRepair() const;
+    void setEdgeRepair(bool value);
     bool dlssgLite() const;
     void setDlssgLite(bool value);
     bool vfgAutoRegulate() const;
@@ -1547,7 +1551,7 @@ public:
     // Chain editing. The validator decides whether an edit is allowed where it
     // was asked (frame generation is pinned last, RTX Video HDR immediately
     // before it) and reports why when it is not.
-    Q_INVOKABLE int addEffect(const QString& type);
+    Q_INVOKABLE int addEffect(const QString& type, bool residualStack = false);
     Q_INVOKABLE int duplicateNrLayer(int index);
     Q_INVOKABLE int nodeIndexForId(uint id) const;
     Q_INVOKABLE int duplicateNode(uint id);

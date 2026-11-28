@@ -97,7 +97,7 @@ bool FsrFgPresenter::initializeIndependent(ID3D12Device* device, uint32_t width,
     p.loader = loadResidentFidelityFxModule(loaderPath, "fsr-fg");
     const auto provider = loadResidentFidelityFxModule(providerPath, "fsr-fg");
     if (!p.loader || !provider) {
-        log::error("fsr-fg", std::format("independent runtime load failed root={}", root.string()));
+        log::error("fsr-fg", std::format("independent runtime load failed root={}", veyra::runtime::pathUtf8(root)));
         p.failed = true; return false;
     }
     ffxLoadFunctions(&p.functions, p.loader);
