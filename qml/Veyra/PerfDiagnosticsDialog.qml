@@ -10,8 +10,10 @@ Popup {
     parent: Overlay.overlay
     // A separate window: stays above the native video window, also in fullscreen.
     popupType: Popup.Window
-    width: Math.min(520, parent ? parent.width - 32 : 520)
-    height: body.implicitHeight + 36
+    // Implicit, not explicit, size: a window popup re-sizes itself from its
+    // implicit size when it is opened again, which would drop a width binding.
+    implicitWidth: Math.min(560, parent ? parent.width - 32 : 560)
+    implicitHeight: body.implicitHeight + 36
     x: parent ? (parent.width - width) / 2 : 0
     y: parent ? (parent.height - height) / 2 : 0
     padding: 18
@@ -41,6 +43,9 @@ Popup {
 
     contentItem: ColumnLayout {
         id: body
+        // Wrapped texts below use preferredWidth 0 so their single-line width
+        // never widens the dialog; the body takes the popup's width.
+        width: dialog.availableWidth
         spacing: 14
 
         Text {
@@ -55,6 +60,7 @@ Popup {
             spacing: 12
             Text {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0
                 wrapMode: Text.WordWrap
                 color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody
                 text: qsTr("记录一段时间的帧时间、系统负载和日志，结束后自动分析并生成报告。记录期间照常使用，觉得卡的时候按 Ctrl+Alt+M 打个标记。数据只保存在本机，由你决定发给谁。")
@@ -72,12 +78,14 @@ Popup {
             }
             Text {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0
                 wrapMode: Text.WrapAnywhere
                 color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall
                 text: qsTr("保存到：%1").arg(dialog.diag ? dialog.diag.outputRoot : "")
             }
             Text {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0
                 visible: dialog.diag && !dialog.diag.analyzerAvailable
                 wrapMode: Text.WordWrap
                 color: Theme.warn; font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall
@@ -106,6 +114,7 @@ Popup {
             }
             Text {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0
                 wrapMode: Text.WordWrap
                 color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody
                 text: qsTr("可以关闭这个窗口继续使用。觉得卡时按 Ctrl+Alt+M 标记（已标记 %1 次）。").arg(dialog.diag ? dialog.diag.marks : 0)
@@ -127,6 +136,7 @@ Popup {
             spacing: 10
             Text {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0
                 visible: dialog.diag && dialog.diag.headline.length > 0
                 wrapMode: Text.WordWrap
                 color: Theme.t1; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody
@@ -134,6 +144,7 @@ Popup {
             }
             Text {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0
                 visible: dialog.diag && dialog.diag.message.length > 0
                 wrapMode: Text.WordWrap
                 color: dialog.state === "failed" ? Theme.warn : Theme.t2
@@ -165,6 +176,7 @@ Popup {
             }
             Text {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0
                 visible: dialog.diag && dialog.diag.zipPath.length > 0
                 wrapMode: Text.WrapAnywhere
                 color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall
