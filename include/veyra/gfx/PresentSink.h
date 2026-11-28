@@ -64,6 +64,8 @@ public:
     // on the graph owner every 2 s under HDR (sweep 2026-09-22 A1). `peak`
     // receives the same output description's luminance.
     static std::optional<bool> queryHdrDisplayActive(HWND,HMONITOR* queriedMonitor=nullptr,DisplayPeakInfo* peak=nullptr);
+    static std::optional<bool> queryMonitorHdrEnabled(HMONITOR monitor);
+    static bool setMonitorHdrEnabled(HMONITOR monitor,bool enable);
     static double displayRefreshFps(HWND);
     PresentSink() = default;
     ~PresentSink();

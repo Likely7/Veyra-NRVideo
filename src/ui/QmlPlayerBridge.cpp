@@ -974,6 +974,9 @@ QmlPlayerBridge::~QmlPlayerBridge() {
 #endif
     // Before anything is torn down: this reads the playback position.
     // The overlay is a child window: it has to go before the video window does.
+    impl_->prefs[QStringLiteral("autoWindowsHdr")] = impl_->prefBool("autoWindowsHdr", false);
+    impl_->presentation.fullscreen = false;
+    syncAutoWindowsHdr(true);
     flushHdrMemory();
     if (qApp) qApp->removeEventFilter(this);
     if (qApp) qApp->removeNativeEventFilter(&impl_->displayEventFilter);

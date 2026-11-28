@@ -382,7 +382,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
                                    // 设置 → 外观 → 启动动画 / 启动音乐 / 剔除遮罩（2.1.9）
                                    "introAnimation", "introMusic", "exclusionOverlay", "fullscreenFrameStats",
                                    "sourcePresetMemory", "playlistPinned", "fgBorderGuard", "fgAntiFlicker", "amdFlowPyramid", "amdFlowObject",
-                                   "fsr4Win10Unlock"};
+                                   "fsr4Win10Unlock", "autoWindowsHdr"};
     QVariant stored;
     if (ranges.contains(key)) {
         bool ok = false; const int n = value.toInt(&ok);
@@ -572,6 +572,7 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     if(key==QLatin1String("obsCompat"))applyCoRunningCap();
     if(key==QLatin1String("processAtDisplaySize"))impl_->engine.setDisplayProcessing(impl_->prefBool("processAtDisplaySize",false));
     if(key==QLatin1String("fullscreenMemoryProtection")){impl_->engine.setFullscreenMemoryProtection(impl_->prefBool("fullscreenMemoryProtection",false));emit mediaStateChanged();emit snapshotChanged();}
+    if(key==QLatin1String("autoWindowsHdr"))syncAutoWindowsHdr(true);
     if(key==QLatin1String("fullscreenFrameStats")||key==QLatin1String("fullscreenFrameStatsCorner")){
         const auto corner=impl_->prefs.value(QStringLiteral("fullscreenFrameStatsCorner"),1).toInt();
         impl_->engine.setFullscreenFrameStats(impl_->prefBool("fullscreenFrameStats",false)?std::clamp(corner,0,3):-1);

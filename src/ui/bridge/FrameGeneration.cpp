@@ -497,6 +497,7 @@ void QmlPlayerBridge::setPresentationFullscreen(bool value) {
     impl_->engine.requestPresentation(impl_->presentation);
     applyAutomaticGpuPriority();
     emit presentationChanged();
+    syncAutoWindowsHdr();
 }
 double QmlPlayerBridge::previewAspect() const {
     const int mode=impl_->screenFillActive?2:impl_->aspectMode;

@@ -1800,6 +1800,7 @@ private:
     void startGpuSampler();
     void requestApplicationRestart(bool overlayCompatibility);
     void updateRunStatus();
+    void syncAutoWindowsHdr(bool immediate = false);
     // vrrHint's text for a VRR level (the 重新检测 result notice uses it too).
     QString vrrHintText(int level) const;
     QString vrrSummaryText(int level) const;

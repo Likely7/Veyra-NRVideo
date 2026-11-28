@@ -640,6 +640,10 @@ struct QmlPlayerBridge::Impl {
     bool displayChecking=false,displayRecheckPending=false,displayChanged=false;
     uint64_t displayRecheckGeneration=0;
     std::chrono::steady_clock::time_point displayRecheckSince{};
+    bool autoHdrManaged=false,autoHdrLastSignal=false;
+    HMONITOR autoHdrMonitor=nullptr;
+    std::optional<bool> autoHdrSavedState,autoHdrPendingWant;
+    std::chrono::steady_clock::time_point autoHdrPendingSince{},autoHdrCooldownUntil{};
     DisplayEventFilter displayEventFilter;
     std::atomic<double> gpuUtil{-1.0};
     // Hardware adapters in Windows' high-performance order (discrete first). The
