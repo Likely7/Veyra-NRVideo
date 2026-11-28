@@ -1065,6 +1065,7 @@ private:
     // desc.fgMotionRefine=false (or VEYRA_TEST_FLOW_REFINE=0) restores the previous input.
     bool flowRefine_=false;
     bool refinedSharedFlow_=false; // NR/SR adapt from the refined+filled flow
+    bool srDensifiedFlow_=false;   // A/B: SR keeps the block flow at full flow extent
     ComPtr<ID3D12Resource> fgFlowRefined_,fgFlowFilled_,fgBaseFlow_;
     ComPtr<ID3D12Resource> fgFlowSubpixel_; // sub-pixel refined flow (flow extent)
     // NVOF backward output (previous->current) for the refinement's forward-backward check
@@ -1112,7 +1113,7 @@ private:
     ComputePass firstSrRestorePass_;
     ComputePass downsamplePass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
     ComputePass flowRefinePass_,flowFillPass_,fgFlowAdaptPass_,flowClaimPass_;
-    ComputePass flowSubpixelPass_; // VeyraForAMD
+    ComputePass flowSubpixelPass_;
     // 3x3 median of layer 0's motion for the AMD NR Fast History.
     ComputePass amdMotionMedianPass_;
     ComPtr<ID3D12Resource> amdNrMotion_;

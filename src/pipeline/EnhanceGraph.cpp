@@ -931,6 +931,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     const bool amdNrMotion=nrEnabled_&&lmxxfNr_&&nvofStandalone_&&fidelityFlow&&desc_.fgMotionRefine&&!refineDisabled;
     if(amdNrMotion&&!densifiedOnly)flowRefine_=true;
     refinedSharedFlow_=flowRefine_&&fidelityFlow&&!densifiedOnly;
+    {wchar_t source[16]{};srDensifiedFlow_=GetEnvironmentVariableW(L"VEYRA_SR_FLOW_SOURCE",source,16)&&std::wstring_view(source)==L"densified";}
     // sub-pixel Lucas-Kanade on top of the integer FidelityFX vectors
     // (FlowSubpixel.hlsl). VEYRA_FLOW_SUBPIXEL=0 keeps the integer refined flow.
     wchar_t subpixel[4]{};
@@ -1268,6 +1269,8 @@ bool EnhanceGraph::createResources()
     if(nrEnabled_&&lmxxfNr_)
         veyra::log::info("graph",std::format("AMD NR motion: {}{}",!nvofStandalone_||!desc_.nrUsesFlow()?"none":refinedSharedFlow_?"refined FidelityFX (FlowRefine+FlowClaim+FlowFill)":"densified flow (block vectors)",
             refinedSharedFlow_&&subpixelFlow_?" + sub-pixel LK":""));
+    if(srEnabled_&&desc_.srUsesFlow()&&nvofStandalone_)
+        veyra::log::info("graph",std::format("SR motion: {}",refinedSharedFlow_&&!srDensifiedFlow_?(subpixelFlow_?"refined FidelityFX + sub-pixel LK":"refined FidelityFX"):"densified flow (block vectors)"));
     // Colour grade tables (v4): only allocated when the stage is enabled.
     colorActive_=desc_.color.enabled&&!desc_.nodeColor(0);
     if(colorActive_){
@@ -2616,7 +2619,10 @@ bool EnhanceGraph::createComputePasses()
         wchar_t median[4]{};
         const bool medianOff=GetEnvironmentVariableW(L"VEYRA_NR_MOTION_MEDIAN",median,4)&&median[0]==L'0';
         if(lmxxfNr_&&nvofStandalone_&&!nrInstances_.empty()&&nrInstances_.front()->motion()&&!medianOff){
-            if(!amdMotionMedianPass_.loadShader("NrMotionMedian.dxil",cs)||!amdMotionMedianPass_.create(context_.device(),cs,2,1,1))return false;
+            // Own byte vector: fgFlowAdaptPass_ below is created from `cs` still holding
+            // FlowAdapt; loading the median into it handed FG the median shader.
+            std::vector<uint8_t> medianCs;
+            if(!amdMotionMedianPass_.loadShader("NrMotionMedian.dxil",medianCs)||!amdMotionMedianPass_.create(context_.device(),medianCs,2,1,1))return false;
             amdNrMotion_=makeTexture(context_.device(),nrInstances_.front()->width(),nrInstances_.front()->height(),DXGI_FORMAT_R16G16_FLOAT,true);
             if(!amdNrMotion_)return false;
         }
@@ -4323,7 +4329,11 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     };
     ID3D12Resource* renderSrMotion=nullptr;
     if(srEnabled_&&desc_.srUsesFlow()&&haveFlow){
-        if(nvofW_==srcW_&&nvofH_==srcH_)renderSrMotion=flowTex_.Get();
+        // At full flow resolution SR read the densified 8x8 block vectors even when the
+        // refined (+sub-pixel) flow existed; the adapted path below already used it.
+        // VEYRA_SR_FLOW_SOURCE=densified restores the block flow for A/B.
+        if(nvofW_==srcW_&&nvofH_==srcH_)renderSrMotion=refinedSharedFlow_&&fgFlowFilled_&&!srDensifiedFlow_?
+            (fgFlowSubpixel_?fgFlowSubpixel_.Get():fgFlowFilled_.Get()):flowTex_.Get();
         else renderSrMotion=firstSrFlow_.Get();
     }
     auto runXessSr=[&](gfx::XessSrBackend& backend,ID3D12Resource* input,ID3D12Resource* motion,ID3D12Resource* output){
