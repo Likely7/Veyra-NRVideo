@@ -46,6 +46,9 @@ Item {
         return null
     }
     function save(name) {
+        // Long wrapped lines must not widen the dialog in any state.
+        testCase.verify(Math.abs(dialog.contentItem.width - dialog.availableWidth) < 0.5 && dialog.width >= 400,
+                        name + ": dialog " + dialog.width + ", content " + dialog.contentItem.width + " of " + dialog.availableWidth)
         const image = testCase.grabImage(dialog.contentItem)
         image.save("perf-diagnostics-" + name + ".png")
     }
