@@ -82,6 +82,13 @@ void writeSummary(const Analysis& a, const fs::path& path) {
     }
     if (!k) o << "（无）\n";
     const Value& out = r["output"];
+    if (s["logOnly"].boolean(false)) {
+        o << "\n## 日志里的每秒统计（没有逐帧数据）\n\n| 指标 | 中位 | P90 | 最大 | 秒数 |\n|---|---|---|---|---|\n";
+        o << "| 每秒送显次数 | " << n(out["presentCallsPerSecond"]["p50"], 1) << " | " << n(out["presentCallsPerSecond"]["p90"], 1) << " | "
+          << n(out["presentCallsPerSecond"]["max"], 1) << " | " << n(out["presentCallsPerSecond"]["n"], 0) << " |\n";
+        for (const auto& [key, d] : out["playerTimingP95Ms"].object().items)
+            o << "| " << key << " | " << n(d["p50"], 3) << " | " << n(d["p90"], 3) << " | " << n(d["max"], 3) << " | " << n(d["n"], 0) << " |\n";
+    }
     o << "\n## 关键指标（稳定段）\n\n| 指标 | 值 |\n|---|---|\n";
     o << "| 送显帧数（真实/生成） | " << n(out["presents"], 0) << "（" << n(out["realPresents"], 0) << "/" << n(out["generatedPresents"], 0) << "） |\n";
     o << "| 帧间隔 P50/P95/P99/最大 ms | " << n(out["intervalMs"]["p50"], 2) << " / " << n(out["intervalMs"]["p95"], 2) << " / "

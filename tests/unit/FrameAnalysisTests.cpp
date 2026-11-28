@@ -113,6 +113,11 @@ void writePackage(const fs::path& dir, bool smoothMotion) {
         std::snprintf(line, sizeof(line), "2026-11-27T10:00:%02d.100Z t=1 [INFO ] [display-stats] refreshHz=60.000 presentCalls=60 dxgiPresentCount=%d refreshes=60\n",
                       s, smoothMotion ? 120 : 60);
         log << line;
+        if (s % 10 == 0) {
+            std::snprintf(line, sizeof(line), "2026-11-27T10:00:%02d.200Z t=1 [INFO ] [player-timing] vramMiB=900 budgetMiB=11000 revision=1 "
+                          "graphSubmitP95Ms=1.200 gpuNrP95Ms=%.3f gpuFgBatchP95Ms=3.100 presentP95Ms=0.900\n", s, 4.0 + s / 10.0);
+            log << line;
+        }
     }
     std::ofstream snapshot(dir / "raw" / "snapshot.json", std::ios::binary);
     snapshot << "{\"schema\":\"veyra-diagnostic-snapshot/1\",\"system\":{\"modules\":{\"flagged\":["
@@ -168,6 +173,14 @@ int wmain(int argc, wchar_t** argv) {
     // Log-only analysis (versions without the recorder).
     fs::create_directories(root / "log");
     passed &= check(analysis::analyze(root / "a" / "raw" / "veyra-log.txt", root / "log", options, error) == 0, "log-only analysis");
+    try {
+        const auto logOnly = json::parse(read(root / "log" / "report.json"));
+        bool g3 = false;
+        for (const auto& f : logOnly["findings"].array()) g3 |= f["id"].string() == "G3";
+        const auto& nr = logOnly["output"]["playerTimingP95Ms"]["gpuNrP95Ms"];
+        passed &= check(logOnly["summary"]["logOnly"].boolean() && g3 && nr["n"].number() == 2 && nr["max"].number() > 5.9,
+                        "log-only report: G3 and per-stage P95 from player-timing");
+    } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
     // Comparison.
     passed &= check(analysis::analyze(root / "b", root / "b", options, error) == 0, "analyze second package");
     passed &= check(analysis::compare(root / "a", root / "b", root / "cmp", options, error) == 0, "compare");
