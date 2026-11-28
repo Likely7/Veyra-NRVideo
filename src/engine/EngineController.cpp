@@ -15,6 +15,7 @@
 #include "veyra/engine/LiveGpuScheduler.h"
 #include "veyra/engine/LivePresentationResetPolicy.h"
 #include "veyra/engine/TimingWindow.h"
+#include "veyra/gfx/GpuKeepWarm.h"
 #include "veyra/engine/FrameFlowWindow.h"
 #include "veyra/engine/ProviderSubmissionCounter.h"
 #include "veyra/engine/AutoNrController.h"
@@ -2664,6 +2665,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const bool preserveWorkingNr=previous.nr&&requested.nr&&previous.nrRuntime!=requested.nrRuntime;
                     if(accepted&&rebuild){
                         if(!presenter->prepareGraphChange()){finishReset(diagnostics::ResetOutcome::Failed);status(L"设置切换呈现排空失败，已停止",true);break;}
+                        // hold GPU clocks through the ~0.5 s rebuild (GpuKeepWarm.h).
+                        gfx::GpuKeepWarm keepWarm(ctx.device());
                         bool reused=false;
                         const bool mayRetain=recentCacheAllowed&&!isCapture&&!isImage&&
                             RecentGraphCache::eligible(gd)&&RecentGraphCache::effectsOff(nextDesc);
@@ -2684,6 +2687,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         markResetStage(diagnostics::ResetStage::Destroy);
                         accepted=reused?(graph->applySettings(requested)&&openPreparedPresenter(next)):
                             initializePreview(nextDesc,next,preserveWorkingFg,preserveWorkingNr);
+                        keepWarm.stop();
                         markResetStage(diagnostics::ResetStage::Create);
                         if(stop_){veyra::log::info("engine","settings rebuild cancelled; skipping rollback on exit");break;}
                         if(!accepted){

@@ -190,6 +190,7 @@ add_library(veyra_gfx STATIC
   src/gfx/D3D12DeviceContext.cpp
   src/gfx/CommandSlotRing.cpp
   src/gfx/PresentSink.cpp
+  src/gfx/GpuKeepWarm.cpp
   src/gfx/XessPresenter.cpp
   src/gfx/XessMfgUnlock.cpp
   src/gfx/XessPacing.cpp
