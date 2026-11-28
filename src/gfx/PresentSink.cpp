@@ -6,12 +6,14 @@
 #include <dxgi1_6.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <format>
 #include <chrono>
 #include <vector>
 #include <mutex>
 
 #include "veyra/Log.h"
+#include "veyra/RuntimePaths.h"
 #include "veyra/diagnostics/CpuStallTrace.h"
 
 namespace veyra::gfx {
@@ -415,10 +417,18 @@ bool PresentSink::present(Status& status)
         static_cast<unsigned long long>(attemptedPresentCount_),
         static_cast<unsigned long long>(failedPresentCount_),
         static_cast<unsigned>(removed)));
-    // Device-lost class failures: dump DRED evidence (breadcrumbs + page
-    // fault) before reporting the failure to the engine.
+    // Device-lost class failures: arm DRED for the next launch so we can capture
+    // GPU breadcrumbs on repeat crashes while keeping DRED off in normal runs.
     if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET ||
         removed != S_OK) {
+        {
+            std::error_code ec;
+            const auto dir = runtime::userDataDirectory();
+            std::filesystem::create_directories(dir, ec);
+            const auto flag = dir / L"dred-next-launch.flag";
+            HANDLE fh = CreateFileW(flag.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (fh != INVALID_HANDLE_VALUE) CloseHandle(fh);
+        }
         ComPtr<ID3D12DeviceRemovedExtendedData> dred;
         if (device_ != nullptr && SUCCEEDED(device_->QueryInterface(IID_PPV_ARGS(&dred)))) {
             D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT crumbs{};
@@ -481,6 +491,11 @@ PresentSink::FrameStatisticsDelta PresentSink::sampleFrameStatistics(){
 
 void PresentSink::sampleDisplayLatency(){
     static const double frequency=[]{LARGE_INTEGER f{};QueryPerformanceFrequency(&f);return double(f.QuadPart);}();
+    if(displayRefreshHz_>90.0){
+        LARGE_INTEGER nowQpc{};QueryPerformanceCounter(&nowQpc);
+        if(lastLatencySampleQpc_&&(nowQpc.QuadPart-lastLatencySampleQpc_)*1000.0<8.0*frequency)return;
+        lastLatencySampleQpc_=nowQpc.QuadPart;
+    }
     DXGI_FRAME_STATISTICS stats{};
     if(!swapChain_||FAILED(swapChain_->GetFrameStatistics(&stats))||!stats.SyncQPCTime.QuadPart)return;
     // Measured vblank period from successive statistics, else the monitor rate.
@@ -588,21 +603,22 @@ bool PresentSink::waitPresentationReady(unsigned ms){
 bool PresentSink::waitForQueueIdle()
 {
     if (queue_ == nullptr || device_ == nullptr) return true;
-    ComPtr<ID3D12Fence> idleFence;
-    if (FAILED(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&idleFence)))) return false;
-    HANDLE ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    if (ev == nullptr) return false;
-    bool completed=false;
-    const HRESULT signal = queue_->Signal(idleFence.Get(), 1);
-    const HRESULT wait = SUCCEEDED(signal) ? idleFence->SetEventOnCompletion(1, ev) : signal;
+    if (!idleFence_ && FAILED(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&idleFence_)))) return false;
+    if (!idleEvent_) {
+        idleEvent_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if (idleEvent_ == nullptr) return false;
+    }
+    bool completed = false;
+    const uint64_t target = ++idleFenceValue_;
+    const HRESULT signal = queue_->Signal(idleFence_.Get(), target);
+    const HRESULT wait = SUCCEEDED(signal) ? idleFence_->SetEventOnCompletion(target, idleEvent_) : signal;
     if (SUCCEEDED(wait)) {
-        const DWORD result = WaitForSingleObject(ev, 5000);
-        completed=result==WAIT_OBJECT_0;
+        const DWORD result = WaitForSingleObject(idleEvent_, 5000);
+        completed = result == WAIT_OBJECT_0;
         if (result != WAIT_OBJECT_0) log::warn("present", std::format("queue idle wait result={}", result));
     } else {
         log::warn("present", std::format("queue idle setup failed hr=0x{:X}", static_cast<unsigned>(wait)));
     }
-    CloseHandle(ev);
     return completed;
 }
 
@@ -671,6 +687,9 @@ void PresentSink::shutdown()
     // XeSS owns a proxy swapchain and may have copied tagged inputs on the
     // presenting queue. Its shutdown contract requires that work to finish.
     waitForQueueIdle();
+    idleFence_.Reset();
+    if (idleEvent_) { CloseHandle(idleEvent_); idleEvent_ = nullptr; }
+    idleFenceValue_ = 0;
     log::info("present", "sink-shutdown: sub-step backbuffers-release");
     for (auto& b : backBuffers_) b.Reset();
     log::info("present", "sink-shutdown: sub-step swapchain-release");

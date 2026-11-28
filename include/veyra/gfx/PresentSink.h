@@ -231,9 +231,13 @@ private:
     UINT lastDisplayedPresent_=0,lastSyncRefresh_=0,lastPresentRefresh_=0;
     uint64_t replacedPresents_=0;
     int64_t lastSyncQpc_=0;
+    int64_t lastLatencySampleQpc_=0;
     double refreshQpc_=0,latchMs_=2;
     bool displayLatencyEnabled_=true;
     std::vector<double> displayLatencyMs_;
+    ComPtr<ID3D12Fence> idleFence_;
+    HANDLE idleEvent_=nullptr;
+    uint64_t idleFenceValue_=0;
 };
 
 } // namespace veyra::gfx

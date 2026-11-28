@@ -58,6 +58,11 @@ bool XessSrBackend::initialize(ID3D12Device* device,uint32_t inputWidth,uint32_t
         log::warn("xess-sr",std::format("LoadLibrary {} failed win32={}",path.string(),error));
         return false;
     }
+    {
+        HMODULE pinned=nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
+            reinterpret_cast<LPCWSTR>(pending->dll),&pinned);
+    }
 
     const auto module=pending->dll;
     const auto create=reinterpret_cast<decltype(&xessD3D12CreateContext)>(GetProcAddress(module,"xessD3D12CreateContext"));

@@ -629,7 +629,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
     // once (mjpegLoop). One software decoder manages about 110 fps at 1440p;
     // at 144 fps the queue stayed full and every frame waited ~18 ms for its
     // turn. A frame that finishes after a newer one was published is dropped.
-    bool mjpegParallel=false;uint64_t compressedOrder=0,lastPublishedOrder=0,reorderDrops=0;
+    bool mjpegParallel=false;uint64_t compressedOrder=0,lastPublishedOrder=0,pendingOrder=0,reorderDrops=0;
     std::vector<std::unique_ptr<CaptureCompressedDecoder>> extraDecoders;std::vector<std::thread> extraDecodeThreads;
     // Recycled payload buffers: the callback used to allocate a fresh vector
     // per sample under the mailbox lock (MJPEG 4K = several MB); the worker
@@ -793,7 +793,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                 if(pendingFrame){compressedFree.push_back(pendingFrame);if(pending)++dropped;}
                 pendingFrame=target;pendingIsHardware=false;
                 pendingDiscontinuity=(pending&&pendingDiscontinuity)||sample.bad;
-                pending=true;pendingTime=sample.time;pendingArrival=sample.arrival;
+                pending=true;pendingTime=sample.time;pendingArrival=sample.arrival;pendingOrder=sample.order;
                 pendingDuration=captureDuration(sample.start,sample.end,sample.completeTime,nominalDuration100ns);
                 ++compressedDecoded;
                 if((compressedDecoded%600)==0)log::info("capture-decode",std::format("decoded={} errors={} queueDrops={} reorderDrops={} decodeMs={:.3f} convertMs={:.3f} workers={} backend={} (parallel MJPEG)",
@@ -823,7 +823,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
             if(sample.reset){compressedDecoder.recoverAtKeyframe();metadata.clear();recoveryBoundary=true;}
             CompressedSample stamp;
             stamp.time=sample.time;stamp.arrival=sample.arrival;stamp.start=sample.start;stamp.end=sample.end;
-            stamp.completeTime=sample.completeTime;stamp.bad=sample.bad;
+            stamp.completeTime=sample.completeTime;stamp.bad=sample.bad;stamp.order=sample.order;
             if(!draining){metadata.push_back(stamp);if(metadata.size()>64)metadata.pop_front();}
             const bool produced=compressedDecoder.decode(draining?nullptr:sample.payload.data(),draining?0:sample.payload.size(),
                 int64_t(sample.time*1e7),target,&decodedFrame,hardware);
@@ -871,7 +871,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                 pendingIsHardware=hardware;
                 pendingDiscontinuity=(pending&&pendingDiscontinuity)||stamp.bad||recoveryBoundary;
                 recoveryBoundary=false;
-                pending=true;pendingTime=stamp.time;pendingArrival=stamp.arrival;
+                pending=true;pendingTime=stamp.time;pendingArrival=stamp.arrival;pendingOrder=stamp.order;
                 pendingDuration=captureDuration(stamp.start,stamp.end,stamp.completeTime,nominalDuration100ns);
                 ++compressedDecoded;
                 if((compressedDecoded%600)==0)log::info("capture-decode",std::format("decoded={} errors={} queueDrops={} decodeMs={:.3f} convertMs={:.3f} backend={} (decode worker)",compressedDecoded,compressedErrors,compressedDropped,compressedDecoder.decodeMsAverage(),compressedDecoder.convertMsAverage(),compressedDecoder.backendName()));
@@ -2370,7 +2370,7 @@ void CaptureCardSource::recoverAudio(float gain,unsigned syncMode,int offsetMs,b
     if(p.vendorAudio){
         if(p.vendorDelivering)p.vendorDelivering->store(false);
         p.vendorAudio->stop();p.vendorAudio.reset();p.vendorDelivering.reset();
-        p.audioError=L"AVerMedia audio graph failed; trying the original DirectShow audio input";
+        p.audioError=L"圆刚独立音频链路异常，正在尝试切换回默认 DirectShow 音频输入";
         log::warn("capture-audio-vendor","vendor recovery exhausted; reconnecting the original DirectShow audio input");
     }
     CaptureSelection selection;
@@ -2608,7 +2608,7 @@ SourceReadStatus CaptureCardSource::readWithWait(pipeline::FramePacket& packet,c
         if(p.dropped!=p.lastDrop)flags|=static_cast<uint32_t>(pipeline::FrameFlagBits::Drop);
         if(p.pendingDiscontinuity)flags|=static_cast<uint32_t>(pipeline::FrameFlagBits::Discontinuity);
         if(p.forceDiscontinuity){flags|=static_cast<uint32_t>(pipeline::FrameFlagBits::Discontinuity);p.forceDiscontinuity=false;}
-        p.lastDrop=p.dropped;p.lastPts=time;++p.sequence;sequence=p.compressedPath?p.compressedDecoded:p.pendingSequence;
+        p.lastDrop=p.dropped;p.lastPts=time;++p.sequence;sequence=p.compressedPath?(p.pendingOrder?p.pendingOrder:p.compressedDecoded):p.pendingSequence;
     }
     if(feedDecode)p.decodeWake.notify_all();
     if(expiredHardware)av_frame_free(&expiredHardware);

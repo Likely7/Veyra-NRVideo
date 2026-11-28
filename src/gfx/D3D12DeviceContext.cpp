@@ -5,12 +5,14 @@
 #include <winevt.h>
 #pragma comment(lib, "wevtapi.lib")
 
+#include <filesystem>
 #include <format>
 #include <string>
 #include <vector>
 
 #include "veyra/Log.h"
 #include "veyra/NgxResult.h"
+#include "veyra/RuntimePaths.h"
 #include "veyra/gfx/CommandSlotRing.h"
 #include "veyra/gfx/PresentationHooks.h"
 
@@ -140,19 +142,29 @@ bool D3D12DeviceContext::initialize(const DeviceContextDesc& desc, Status& statu
     }
 
     // Microsoft DRED settings apply only to subsequently created devices.
-    // Enable before even the adapter's D3D12 capability probe below.
-    wchar_t disableDred[2]{};
-    const bool dredOff=GetEnvironmentVariableW(L"VEYRA_DISABLE_DRED",disableDred,2)==1&&disableDred[0]==L'1';
-    const auto enablement=dredOff?D3D12_DRED_ENABLEMENT_FORCED_OFF:D3D12_DRED_ENABLEMENT_FORCED_ON;
+    // DRED breadcrumbs + page-fault VA tracking add ~2-6% dispatch/allocation
+    // overhead across multi-pass graphs. Default OFF in production; enable when
+    // requested via VEYRA_ENABLE_DRED=1 or automatically for one launch after a
+    // DXGI_ERROR_DEVICE_REMOVED marker file.
+    wchar_t enableDredEnv[2]{};
+    const bool envOn=GetEnvironmentVariableW(L"VEYRA_ENABLE_DRED",enableDredEnv,2)==1&&enableDredEnv[0]==L'1';
+    wchar_t disableDredEnv[2]{};
+    const bool envOff=GetEnvironmentVariableW(L"VEYRA_DISABLE_DRED",disableDredEnv,2)==1&&disableDredEnv[0]==L'1';
+    const auto dredFlagPath=veyra::runtime::userDataDirectory()/L"dred-next-launch.flag";
+    std::error_code dredFlagEc;
+    const bool hadCrashFlag=std::filesystem::is_regular_file(dredFlagPath,dredFlagEc);
+    if(hadCrashFlag)std::filesystem::remove(dredFlagPath,dredFlagEc);
+    const bool wantDred=!envOff&&(envOn||hadCrashFlag);
+    const auto enablement=wantDred?D3D12_DRED_ENABLEMENT_FORCED_ON:D3D12_DRED_ENABLEMENT_FORCED_OFF;
     ComPtr<ID3D12DeviceRemovedExtendedDataSettings1> dredSettings;
     const auto dredHr=D3D12GetDebugInterface(IID_PPV_ARGS(&dredSettings));
     if(SUCCEEDED(dredHr)) {
         dredSettings->SetAutoBreadcrumbsEnablement(enablement);
         dredSettings->SetPageFaultEnablement(enablement);
     }
-    const bool dredEnabled=SUCCEEDED(dredHr)&&!dredOff;
-    veyra::log::info("dred",std::format("configured before device creation hr=0x{:X} breadcrumbs={} pageFault={} requestedOff={}",
-        unsigned(dredHr),dredEnabled,dredEnabled,dredOff));
+    const bool dredEnabled=SUCCEEDED(dredHr)&&wantDred;
+    veyra::log::info("dred",std::format("configured before device creation hr=0x{:X} breadcrumbs={} pageFault={} requestedOn={} crashFlag={}",
+        unsigned(dredHr),dredEnabled,dredEnabled,envOn,hadCrashFlag));
     // 1. Optional debug layer.
     if (desc.enableDebugLayer) {
         ComPtr<ID3D12Debug> debug;

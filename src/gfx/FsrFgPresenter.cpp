@@ -125,11 +125,11 @@ bool FsrFgPresenter::initializeIndependent(ID3D12Device* device, uint32_t width,
         p.failed = true; return false;
     }
     uint64_t selected = 0;
-    const char* family = requireMl ? "4.0." : "3.1.";
+    const char* family = requireMl ? "4." : "3.1.";
     for (size_t i = 0; i < size_t(count); ++i) {
         const std::string_view name = names[i] ? names[i] : "unknown";
         log::info("fsr-fg", std::format("inventory id=0x{:X} name={} request={}", ids[i], name, family));
-        if (!selected && name.find(family) != std::string_view::npos) selected = ids[i];
+        if (name.find(family) != std::string_view::npos && (!selected || ids[i] > selected)) selected = ids[i];
     }
     if (!selected) {
         log::error("fsr-fg", std::format("requested FSR {} provider unavailable on this adapter; no version fallback", family));

@@ -194,6 +194,11 @@ bool AntiAliasPass::dispatch(ID3D12GraphicsCommandList* list,StateTracker& track
     }
     tracker.transition(list,output_,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     ++frame_;
+    // Release one-time SMAA lookup upload buffers once safely retired past the command ring.
+    if (frame_ >= 8 && (areaUpload_ || searchUpload_)) {
+        areaUpload_.Reset();
+        searchUpload_.Reset();
+    }
     return true;
 }
 }

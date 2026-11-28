@@ -329,7 +329,8 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     // display metadata and the coverage probe, and nothing is applied at all
     // unless the switch is on: the delivered image is unchanged otherwise.
     // VEYRA_DOVI_FOLLOW stays as a test override while the switch is checked.
-    const bool followDovi=latestDovi_.valid&&(graph.doviFollow()||std::getenv("VEYRA_DOVI_FOLLOW")!=nullptr);
+    static const bool envFollowDovi=std::getenv("VEYRA_DOVI_FOLLOW")!=nullptr;
+    const bool followDovi=latestDovi_.valid&&(graph.doviFollow()||envFollowDovi);
     // Average brightness, smoothed over ~0.5 s so the knee does not breathe with
     // every frame. A large jump (scene change) resets the window instead of
     // dragging the old value along.
@@ -381,17 +382,19 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     // The trace is its own gate: a user who turns the switch on must not get a
     // line per frame pair for the length of a film. It also records the switch
     // itself, so "RPU present but the setting did not arrive" is diagnosable.
-    const bool traceDovi=latestDovi_.valid&&std::getenv("VEYRA_DOVI_TRACE")!=nullptr;
+    static const bool envTraceDovi=std::getenv("VEYRA_DOVI_TRACE")!=nullptr;
+    const bool traceDovi=latestDovi_.valid&&envTraceDovi;
     const RetainedFrame retained{graph.presentationReadyFenceObject(slot,generated),graph.presentationReadyFence(slot,generated),
         slot,unsigned(rc.right),unsigned(rc.bottom),generated,referencesValid,baseReference,IsWindowVisible(window_)!=FALSE,
         comparison,split,view,identity,MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST),graph.hdrOutput()?effective:HdrCurveSettings{},frameStatsCorner_};
     // Pausing keeps the last flip-model buffer visible. Re-submit only when
     // its producer fence, view, comparison, visibility, monitor or size changes.
     // Deferred resize must keep polling until the actual buffers match.
+    static const bool disablePausedReuse=GetEnvironmentVariableW(L"VEYRA_TEST_DISABLE_PAUSED_PRESENT_REUSE",nullptr,0)>0;
     if(retainUnchanged&&(!capture_||!capture_->needsFrame())&&retained.producer&&retained.fence&&retainedFrame_&&*retainedFrame_==retained&&
         !windowChanging&&targetWidth==sink_.width()&&targetHeight==sink_.height()&&
         SUCCEEDED(ctx.device()->GetDeviceRemovedReason())&&
-        !GetEnvironmentVariableW(L"VEYRA_TEST_DISABLE_PAUSED_PRESENT_REUSE",nullptr,0)){
+        !disablePausedReuse){
         applyHdrMetadata(graph,hdrMetadata,effective,identity);
         return true;
     }
@@ -431,7 +434,10 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     barriers[0].Transition.pResource=source;barriers[0].Transition.StateAfter=D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     barriers[1].Transition.pResource=renderTarget;barriers[1].Transition.StateAfter=D3D12_RESOURCE_STATE_RENDER_TARGET;list->ResourceBarrier(2,barriers);
     D3D12_CPU_DESCRIPTOR_HANDLE rtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(copyBeforePresent_?3:backBufferIndex)*inc_};
-    const float black[4]={0,0,0,1};list->ClearRenderTargetView(rtv,black,0,nullptr);list->OMSetRenderTargets(1,&rtv,FALSE,nullptr);
+    // PresentBlit fullscreen quad writes every pixel of the swapchain backbuffer
+    // (including letterbox black at PresentBlit.hlsl:259), so ClearRenderTargetView
+    // is completely redundant unless alpha-premultiplied overlay compositing is active.
+    list->OMSetRenderTargets(1,&rtv,FALSE,nullptr);
     // DXGI stretches the retained buffer while the native workspace unfolds.
     // Compute contain in CURRENT client coordinates, then map back to buffer
     // coordinates so that the onscreen image keeps its aspect throughout.
@@ -588,7 +594,8 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     const RECT fgRect=presentationRegion(graph.workWidth(),graph.workHeight(),rc.right,rc.bottom,sink_.bufferWidth(),sink_.bufferHeight(),view);
     const bool regionVisible=fgRect.right>fgRect.left&&fgRect.bottom>fgRect.top;
     if(auto* xess=sink_.xess()){
-        if(GetEnvironmentVariableW(L"VEYRA_TEST_XESS_PRESENT_FAILURE",nullptr,0)>0){
+        static const bool testXessFailure=GetEnvironmentVariableW(L"VEYRA_TEST_XESS_PRESENT_FAILURE",nullptr,0)>0;
+        if(testXessFailure){
             veyra::log::warn("backend-test","Injected XeSS tagging failure with recorded commands");xessFailed_=true;return false;
         }
         // A history break is not a user disable: the graph supplies initialized

@@ -615,7 +615,7 @@ void testLegacyPlanDimensions() {
             request.exportJob?exportNrSizePolicy(s.nrRuntime,s.nrPolicy):s.nrPolicy,
             request.stillImage,s.revision,s.srTarget,
             !request.exportJob&&s.lowLatency&&s.nr);
-        const bool nativeVideoSr=s.sr&&!request.stillImage&&s.videoSrQuality>=1&&s.videoSrQuality<=4;
+        const bool nativeVideoSr=false;
         const bool oldNrFirst=!request.stillImage&&!request.exportJob&&s.lowLatency&&s.nr&&(oldPlan.srApplied||nativeVideoSr);
         ok = ok && legacy.fixedExecutionPlan.has_value() && legacy.validateFixedExecutionPlan().empty() &&
              plan.output == oldPlan.base && plan.output == veyra::pipeline::Extent{legacy.workWidth, legacy.workHeight} &&
@@ -690,9 +690,24 @@ void testProductionFixedPlanDescription() {
         };
         check(fullFlow(),"AMD flow with NR disabled uses the source extent");
         capture.nr=true;flow.nr=true;
-        check(fullFlow()&&desc.nrWidth==1920&&desc.nrHeight==1080,"AMD flow and NR have independent extents");
+        {
+            const auto nrOnly=describeStages(capture,flow,desc);
+            check(nrOnly.flow==Extent{1920,1080}&&desc.flowWidth==1920&&desc.flowHeight==1080&&desc.nrWidth==1920&&desc.nrHeight==1080,
+                "AMD flow with NR-only follows NR layer 1 extent (2.1.9 perf parity)");
+        }
         flow.amdFlowHalfResolution=true;
-        check(fullFlow()&&desc.amdFlowHalfResolution,"half resolution is applied once in the AMD graph");
+        {
+            const auto nrOnlyHalf=describeStages(capture,flow,desc);
+            check(nrOnlyHalf.flow==Extent{1920,1080}&&desc.amdFlowHalfResolution,
+                "half resolution is applied once in the AMD graph for NR-only");
+        }
+        flow.amdFlowHalfResolution=false;
+        capture.fg=true;flow.multiplier=2;flow.frameGenerationBackend=FrameGenerationBackend::Fsr;flow.fgMotion=MotionSource::OpticalFlow;
+        check(fullFlow(),"AMD flow with NR + flow-consuming FG uses full source extent");
+        capture.fg=false;flow.multiplier=1;
+        capture.sr=true;flow.sr=true;flow.videoSrQuality=kVideoSrFsr;flow.srTarget=SrTarget::Uhd8K;flow.srMotion=MotionSource::OpticalFlow;
+        check(fullFlow(),"AMD flow with NR + flow-consuming FSR SR uses full source extent");
+        capture.sr=false;flow.sr=false;flow.srTarget=SrTarget::Uhd4K;
         capture.nvidiaAdapter=true;capture.amdNr=false;flow.opticalFlowBackend=OpticalFlowBackend::Nvidia;
         const auto withNr=describeStages(capture,flow,desc);
         check(withNr.flow==Extent{1920,1080},"NVOF with realtime NR keeps the existing guidance budget");
@@ -1196,7 +1211,7 @@ static void testNativeVideoSrPolicy(){
     StageRequest request;request.sr=true;request.width=3840;request.height=2160;
     veyra::pipeline::EnhanceGraphDesc d;
     describeStages(request,s,d);
-    check(d.enableSr,"native-size RTX Video SR still repairs a compressed 4K source");
+    check(!d.enableSr,"1:1 4K compressed source bypasses RTX Video SR by default (#357)");
     request.uncompressedSource=true;describeStages(request,s,d);
     check(!d.enableSr,"raw 4K capture at a 4K target skips SR as in 2.0.6");
     request.width=1920;request.height=1080;describeStages(request,s,d);
@@ -1972,7 +1987,7 @@ static void testSmartSr(){
         check(d.enableSr&&d.smartSr&&d.smartSrNativeCopy&&d.srInputWidth==3840&&d.workWidth==3840&&d.validateFixedExecutionPlan().empty(),
               "smart SR: raw 4K capture keeps the SR stage and copies until a render extent is found");
         r.uncompressedSource=false;describeStages(r,on,d);
-        check(d.enableSr&&d.smartSr&&!d.smartSrNativeCopy,"smart SR: compressed 4K keeps the same-size repair without a render extent");
+        check(d.enableSr&&d.smartSr&&d.smartSrNativeCopy,"smart SR: 4K compressed source copies pass-through until a lower render extent is detected");
         r.uncompressedSource=true;r.width=1920;r.height=1080;describeStages(r,on,d);
         check(d.enableSr&&d.smartSr&&!d.smartSrNativeCopy&&d.srInputWidth==1920&&d.workWidth==3840,"smart SR: raw 1080p capture keeps its upscale to 4K");
         r.width=3840;r.height=2160;

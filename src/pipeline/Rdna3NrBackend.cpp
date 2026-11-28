@@ -34,14 +34,14 @@ struct Rdna3NrBackend::Impl {
     ComputePass encode,decode;DescriptorStager views;
     ComPtr<ID3D12DescriptorHeap> clearHeap;
     ID3D12Resource* boundColor=nullptr;
-    HANDLE process=nullptr,job=nullptr,toWorker=nullptr,fromWorker=nullptr,stop=nullptr;
+    HANDLE process=nullptr,job=nullptr,toWorker=nullptr,fromWorker=nullptr,stop=nullptr,readEvent=nullptr;
     std::jthread monitor;
     std::atomic<bool> failed=false;
     std::atomic<bool> closing=false;
     std::atomic<uint64_t> queued=0,queuedAt=0;
     uint32_t w=0,h=0;uint64_t sequence=0,sourceFrame=0;
     rdna3::Evaluate pending;
-    bool opened=false,prepared=false,enqueued=false,outputs=false,bound=false;
+    bool opened=false,prepared=false,enqueued=false,outputs=false,bound=false,guidanceCleared=false;
     bool pendingInit=false,smallModel=false,contractTest=false;
     uint64_t initDeadline=0;
     std::string error;
@@ -54,14 +54,28 @@ struct Rdna3NrBackend::Impl {
     }
     bool reply(uint64_t seq,DWORD timeout){
         Reply r{};size_t got=0;const auto end=GetTickCount64()+timeout;
-        while(got<sizeof(r)&&GetTickCount64()<end){
-            DWORD available=0,n=0;
-            if(!PeekNamedPipe(fromWorker,nullptr,0,nullptr,&available,nullptr))return fail("RDNA3 worker status pipe failed");
-            if(!available){if(!healthy())return fail("RDNA3 inference worker exited or timed out; NR is unavailable");Sleep(2);continue;}
-            if(!ReadFile(fromWorker,reinterpret_cast<char*>(&r)+got,DWORD(std::min<size_t>(available,sizeof(r)-got)),&n,nullptr)||!n)return fail("RDNA3 worker reply truncated");
+        while(got<sizeof(r)){
+            const auto now=GetTickCount64();
+            if(now>=end)return fail("RDNA3 worker response exceeded its deadline");
+            OVERLAPPED ov{};ov.hEvent=readEvent;ResetEvent(readEvent);
+            DWORD n=0;
+            const BOOL ok=ReadFile(fromWorker,reinterpret_cast<char*>(&r)+got,DWORD(sizeof(r)-got),&n,&ov);
+            if(!ok){
+                const DWORD err=GetLastError();
+                if(err!=ERROR_IO_PENDING)return fail("RDNA3 worker status pipe failed");
+                HANDLE waits[2]={readEvent,process};
+                const DWORD wait=WaitForMultipleObjects(process?2u:1u,waits,FALSE,DWORD(end-now));
+                if(wait!=WAIT_OBJECT_0){
+                    CancelIoEx(fromWorker,&ov);
+                    DWORD ignored=0;GetOverlappedResult(fromWorker,&ov,&ignored,TRUE);
+                    return fail(wait==WAIT_OBJECT_0+1?"RDNA3 inference worker exited or timed out; NR is unavailable":"RDNA3 worker response exceeded its deadline");
+                }
+                if(!GetOverlappedResult(fromWorker,&ov,&n,FALSE)||!n)return fail("RDNA3 worker reply truncated");
+            }else if(!n){
+                return fail("RDNA3 worker reply truncated");
+            }
             got+=n;
         }
-        if(got!=sizeof(r))return fail("RDNA3 worker response exceeded its deadline");
         return validateReply(r,seq);
     }
     void watch(){
@@ -137,7 +151,15 @@ bool Rdna3NrBackend::start(const std::filesystem::path& directory,ID3D12Device* 
     if(hrFailed(__LINE__,device->CreateDescriptorHeap(&clearDesc,IID_PPV_ARGS(&s.clearHeap))))return s.fail("RDNA3 clear descriptor heap failed");
     if(hrFailed(__LINE__,device->CreateFence(0,D3D12_FENCE_FLAG_SHARED,IID_PPV_ARGS(&s.producer)))||hrFailed(__LINE__,device->CreateFence(0,D3D12_FENCE_FLAG_SHARED,IID_PPV_ARGS(&s.done))))return s.fail("RDNA3 shared fence creation failed");
     HANDLE readChild=nullptr,writeChild=nullptr;SECURITY_ATTRIBUTES sa{sizeof(sa),nullptr,TRUE};
-    if(!CreatePipe(&readChild,&s.toWorker,&sa,65536)||!CreatePipe(&s.fromWorker,&writeChild,&sa,65536)){drop(readChild);drop(writeChild);return s.fail("RDNA3 control pipe creation failed");}
+    static std::atomic<uint64_t> pipeCounter{0};
+    const auto pipeName=std::format(L"\\\\.\\pipe\\veyra-rdna3-{}-{}",GetCurrentProcessId(),++pipeCounter);
+    s.fromWorker=CreateNamedPipeW(pipeName.c_str(),PIPE_ACCESS_INBOUND|FILE_FLAG_OVERLAPPED|FILE_FLAG_FIRST_PIPE_INSTANCE,
+        PIPE_TYPE_BYTE|PIPE_READMODE_BYTE|PIPE_WAIT,1,65536,65536,0,nullptr);
+    if(s.fromWorker==INVALID_HANDLE_VALUE)s.fromWorker=nullptr;
+    if(s.fromWorker)writeChild=CreateFileW(pipeName.c_str(),GENERIC_WRITE,0,&sa,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(writeChild==INVALID_HANDLE_VALUE)writeChild=nullptr;
+    s.readEvent=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+    if(!CreatePipe(&readChild,&s.toWorker,&sa,65536)||!s.fromWorker||!writeChild||!s.readEvent){drop(readChild);drop(writeChild);return s.fail("RDNA3 control pipe creation failed");}
     SetHandleInformation(s.toWorker,HANDLE_FLAG_INHERIT,0);SetHandleInformation(s.fromWorker,HANDLE_FLAG_INHERIT,0);
     STARTUPINFOEXW startup{};startup.StartupInfo.cb=sizeof(startup);
     SIZE_T bytes=0;InitializeProcThreadAttributeList(nullptr,1,0,&bytes);std::vector<unsigned char> storage(bytes);
@@ -222,8 +244,9 @@ NrPreparation Rdna3NrBackend::pollPreparation(){
         if(GetTickCount64()>=s.initDeadline)return reject("RDNA3 worker initialization timed out; last phase is in the worker log");
         return NrPreparation::Pending;
     }
-    Reply reply{};DWORD received=0;
-    if(!ReadFile(s.fromWorker,&reply,sizeof(reply),&received,nullptr)||received!=sizeof(reply))
+    Reply reply{};DWORD received=0;OVERLAPPED ov{};ov.hEvent=s.readEvent;ResetEvent(s.readEvent);
+    const BOOL ok=ReadFile(s.fromWorker,&reply,sizeof(reply),&received,&ov);
+    if((!ok&&(GetLastError()!=ERROR_IO_PENDING||!GetOverlappedResult(s.fromWorker,&ov,&received,TRUE)))||received!=sizeof(reply))
         return reject("RDNA3 worker startup reply truncated");
     if(!s.validateReply(reply,0)||!finishPreparation())return reject(nullptr);
     s.pendingInit=false;
@@ -251,12 +274,15 @@ bool Rdna3NrBackend::recordInputs(ID3D12GraphicsCommandList* list,ID3D12Resource
     barrier(list,s.image[0].Get(),kCommon,kUav);
     float constants[8]={1,1,1,0};memcpy(constants+4,&s.w,4);memcpy(constants+5,&s.h,4);
     const auto gpu=s.encode.heap->GetGPUDescriptorHandleForHeapStart();s.encode.bind(list,constants,gpu.ptr,gpu.ptr+s.encode.increment);list->Dispatch((s.w+15)/16,(s.h+15)/16,1);
-    // Zero guidance deliberately starts the network over every frame. Estimated
-    // temporal guidance/composition remains Veyra's, like the existing AMD route.
+    // Zero guidance textures (image[2..3]) are read-only in the worker, so clearing
+    // them once on the first frame avoids two redundant full-frame UAV clears per frame.
     ID3D12DescriptorHeap* heaps[]={s.encode.heap.Get()};list->SetDescriptorHeaps(1,heaps);
-    const float zeros[4]={};
-    for(unsigned i=2;i<4;++i){barrier(list,s.image[i].Get(),kCommon,kUav);auto g=gpu;g.ptr+=i*s.encode.increment;auto c=s.clearHeap->GetCPUDescriptorHandleForHeapStart();c.ptr+=(i-2)*s.encode.increment;
-        list->ClearUnorderedAccessViewFloat(g,c,s.image[i].Get(),zeros,0,nullptr);barrier(list,s.image[i].Get(),kUav,kCommon);}
+    if(!s.guidanceCleared){
+        const float zeros[4]={};
+        for(unsigned i=2;i<4;++i){barrier(list,s.image[i].Get(),kCommon,kUav);auto g=gpu;g.ptr+=i*s.encode.increment;auto c=s.clearHeap->GetCPUDescriptorHandleForHeapStart();c.ptr+=(i-2)*s.encode.increment;
+            list->ClearUnorderedAccessViewFloat(g,c,s.image[i].Get(),zeros,0,nullptr);barrier(list,s.image[i].Get(),kUav,kCommon);}
+        s.guidanceCleared=true;
+    }
     barrier(list,s.valid.Get(),kCommon,kUav);auto flagGpu=gpu;flagGpu.ptr+=4*s.encode.increment;auto flagCpu=s.clearHeap->GetCPUDescriptorHandleForHeapStart();flagCpu.ptr+=2*s.encode.increment;const UINT clearFlag[4]={};list->ClearUnorderedAccessViewUint(flagGpu,flagCpu,s.valid.Get(),clearFlag,0,nullptr);barrier(list,s.valid.Get(),kUav,kCommon);
     barrier(list,s.image[0].Get(),kUav,D3D12_RESOURCE_STATE_COPY_SOURCE);barrier(list,s.image[1].Get(),kCommon,D3D12_RESOURCE_STATE_COPY_DEST);
     list->CopyResource(s.image[1].Get(),s.image[0].Get());
@@ -308,6 +334,6 @@ void Rdna3NrBackend::close()noexcept{
         if(WaitForSingleObject(s.process,3000)==WAIT_TIMEOUT){log::warn("amd-nr-rdna3","worker close timed out; terminating owned worker");TerminateProcess(s.process,125);WaitForSingleObject(s.process,1000);if(s.done)s.done->Signal(UINT64_MAX-1);}
     }
     if(s.stop)SetEvent(s.stop);if(s.monitor.joinable())s.monitor.join();
-    drop(s.toWorker);drop(s.fromWorker);drop(s.process);drop(s.job);drop(s.stop);s.opened=s.pendingInit=false;
+    drop(s.toWorker);drop(s.fromWorker);drop(s.readEvent);drop(s.process);drop(s.job);drop(s.stop);s.opened=s.pendingInit=s.guidanceCleared=false;
 }
 }

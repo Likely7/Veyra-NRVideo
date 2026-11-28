@@ -167,7 +167,10 @@ class FgCostSettling {
     bool probing_=false;
 public:
     static constexpr int64_t kIdle100ns=10000000,kRetry100ns=20000000;
-    static constexpr unsigned kEvaluations=2,kProbeGroups=4,kMaxDoublings=2;
+    // Exponential backoff up to 32 s (2 -> 4 -> 8 -> 16 -> 32 s) while keeping
+    // two warmup evaluations so downclocked GPUs (e.g. RTX 5060 Ti) reach boost
+    // clocks before deciding whether the steady FG cost fits the budget.
+    static constexpr unsigned kEvaluations=2,kProbeGroups=3,kMaxDoublings=4;
     void reset(){*this=FgCostSettling{};}
     // Call for each completed group in order; true marks a warmup sample.
     bool observe(bool skipped,bool evaluated,int64_t now){

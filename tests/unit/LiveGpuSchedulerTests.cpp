@@ -190,16 +190,16 @@ int main(){
         check(settling.observe(false,true,t)&&settling.observe(false,true,t+=pair)&&!settling.observe(false,true,t+=pair),"after a second without an evaluation the next two are warmup");
         check(!settling.holding(t),"a probe holds nothing until it fails");
         const auto failProbe=[&]{
-            for(int i=0;i<60&&settling.holding(t);++i)t+=pair;
+            for(int i=0;i<120&&settling.holding(t);++i)t+=pair;
             t+=FgCostSettling::kIdle100ns;
             settling.observe(false,true,t);settling.observe(false,true,t+=pair);settling.observe(false,true,t+=pair);
             settling.observe(true,false,t+=pair);
             return settling.holdUntil()-t;
         };
         check(settling.observe(true,false,t+=pair)==false&&settling.holdUntil()-t==20000000,"a probe rejected right after settling retries after 2 s");
-        check(failProbe()==40000000&&failProbe()==80000000&&failProbe()==80000000,"further failed probes retry after 4 s, then every 8 s");
-        check(settling.holding(t)&&!settling.holding(t+80000000),"the hold ends on time");
-        t+=80000000+FgCostSettling::kIdle100ns;
+        check(failProbe()==40000000&&failProbe()==80000000&&failProbe()==160000000&&failProbe()==320000000&&failProbe()==320000000,"further failed probes retry after 4, 8, 16, then every 32 s");
+        check(settling.holding(t)&&!settling.holding(t+320000000),"the hold ends on time");
+        t+=320000000+FgCostSettling::kIdle100ns;
         settling.observe(false,true,t);settling.observe(false,true,t+=pair);
         for(unsigned i=0;i<FgCostSettling::kProbeGroups;++i)check(!settling.observe(false,true,t+=pair),"evaluations after settling are steady samples");
         settling.observe(true,false,t+=pair);

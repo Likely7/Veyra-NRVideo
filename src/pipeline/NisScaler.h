@@ -4,6 +4,7 @@
 #include "veyra/pipeline/GpuPassUtils.h"
 #include "veyra/pipeline/ResolutionPlan.h"
 #include <array>
+#include <vector>
 
 namespace veyra::gfx { class CommandSlotRing; }
 
@@ -28,6 +29,12 @@ private:
     DescriptorStager descriptors_;
     std::array<ComPtr<ID3D12Resource>, 2> coefficients_;
     ComPtr<ID3D12Resource> upload_, prepared_;
+    struct SlotBindings {
+        ID3D12Resource* prepareInput = nullptr;
+        ID3D12Resource* scalerInput = nullptr;
+        ID3D12Resource* scalerOutput = nullptr;
+    };
+    std::vector<SlotBindings> slotBindings_;
 };
 
 } // namespace veyra::pipeline

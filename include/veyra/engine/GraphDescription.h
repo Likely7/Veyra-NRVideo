@@ -164,28 +164,21 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.dualSr=plan.dualSrApplied;desc.dualSrQuality=currentVideoSrQuality(settings.dualSrQuality);
     desc.firstSrWidth=plan.firstSrOutput.width;desc.firstSrHeight=plan.firstSrOutput.height;
     desc.nrWidth=plan.nr.width;desc.nrHeight=plan.nr.height;
-    // Standard RTX Video SR can restore compressed video at its original resolution
-    // (the Video Effects families only enlarge).
-    // ResolutionPlan::srApplied describes enlargement, not SDK execution. Raw capture has
-    // no compression artifacts: there a source already at the target skips SR as in 2.0.6
-    // (5090 field log 57: 4K->4K VSR cost ~8.7 ms a frame and pushed 60 fps over budget).
-    // Smart SR (live video, one standard RTX Video SR pass, no supersample shrink)
-    // re-renders a raw frame from its detected render extent, so it keeps the stage
-    // there; until it finds one, such a frame at the work size is copied as before.
+    // Standard RTX Video SR previously ran at 1:1 on compressed 4K sources
+    // (~8.7 ms/frame on RTX 5090; issue #357). Now 1:1 bypasses SR by default
+    // unless enlargement is needed (plan.srApplied) or Smart SR is probing for
+    // a lower internal console render resolution.
     desc.enableNr=request.nr&&(request.nvidiaAdapter||request.amdNr)&&(!settings.nrLayerCount||settings.activeNrLayerCount()>0);
     const bool smartSrAsked=settings.smartSr&&srRequested&&!request.stillImage&&!request.exportJob&&request.nvidiaAdapter&&
         ngxVideoSr(settings.videoSrQuality)&&!plan.dualSrApplied&&
         srOutput==pipeline::SrOutput::Target;
     desc.smartSrBlocked=smartSrAsked&&smartSrBlocked(chain,request.nodeOrder!=nullptr,desc.enableNr,lowLatency);
     const bool smartSr=smartSrAsked&&!desc.smartSrBlocked;
-    const bool nativeVideoRestore=srRequested&&!request.stillImage&&(!request.uncompressedSource||smartSr)&&request.nvidiaAdapter&&
+    const bool nativeVideoRestore=srRequested&&!request.stillImage&&smartSr&&request.nvidiaAdapter&&
         ngxVideoSr(settings.videoSrQuality);
     desc.enableSr=(plan.srApplied||nativeVideoRestore)&&videoSrRunsOn(settings.videoSrQuality,request.nvidiaAdapter,request.amdAdapter);
     desc.smartSr=smartSr&&desc.enableSr;
-    desc.smartSrNativeCopy=desc.smartSr&&request.uncompressedSource&&!plan.srApplied;
-    if(!desc.enableNr||!request.nvidiaAdapter||settings.opticalFlowBackend!=OpticalFlowBackend::Nvidia)
-        plan.flow=plan.source;
-    desc.flowWidth=plan.flow.width;desc.flowHeight=plan.flow.height;
+    desc.smartSrNativeCopy=desc.smartSr&&!plan.srApplied;
     desc.nrBeforeSr=!request.stillImage&&!request.exportJob&&lowLatency&&desc.enableNr&&desc.enableSr;
     desc.enableNvofStandalone=desc.enableNr;
     const bool temporalMotion=settings.usesNrTemporal();
@@ -200,6 +193,30 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     describeNrLayers(settings,desc);
     desc.frameGenerationBackend=settings.frameGenerationBackend;
     desc.vfgQuality=settings.vfgQuality;
+    desc.fgMotion=settings.fgMotion;desc.srMotion=settings.srMotion;desc.nrMotion=settings.nrMotion;
+    // Size optical flow by who actually consumes it:
+    // - When NR is OFF: full source extent.
+    // - When NR is ON with non-NVIDIA optical flow (e.g. AMD FidelityFX):
+    //   use source extent ONLY if FG or SR needs full-resolution motion vectors
+    //   (preserving #232/#248). When only NR consumes flow, follow NR layer 0
+    //   extent so 4K NR-only does not pay +2-3 ms for 4K optical flow (2.2.2 vs 2.1.9).
+    // - When NR is ON with NVIDIA NVOF: follow NR extent (bounded by source).
+    {
+        const bool nrOnlyFlow=desc.enableNr&&
+            !(desc.enableFg&&desc.fgUsesFlow())&&
+            !(desc.enableSr&&desc.srUsesFlow());
+        const bool nonNvidiaFlow=!request.nvidiaAdapter||settings.opticalFlowBackend!=OpticalFlowBackend::Nvidia;
+        if(!desc.enableNr||(nonNvidiaFlow&&!nrOnlyFlow)){
+            plan.flow=plan.source;
+        }else if(!request.exportJob&&!desc.nrLayersExtent.empty()){
+            const auto firstNr=desc.nrLayersExtent[0];
+            if(firstNr.valid()&&(firstNr.width<plan.source.width||firstNr.height<plan.source.height))
+                plan.flow=firstNr;
+            else
+                plan.flow=plan.source;
+        }
+    }
+    desc.flowWidth=plan.flow.width;desc.flowHeight=plan.flow.height;
     desc.color=settings.color;
     desc.additionalColors=settings.additionalColors;
     desc.additionalColorCount=settings.additionalColorCount;
@@ -221,7 +238,6 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.doviFollow=settings.doviFollow;
     desc.doviFollowAverage=settings.doviFollowAverage;
     desc.hdrOutputMode=settings.hdrOutputMode;
-    desc.fgMotion=settings.fgMotion;desc.srMotion=settings.srMotion;desc.nrMotion=settings.nrMotion;
     desc.settingsRevision=settings.revision;
     desc.flowQuality=settings.flow;
     desc.contentRate=settings.content;
