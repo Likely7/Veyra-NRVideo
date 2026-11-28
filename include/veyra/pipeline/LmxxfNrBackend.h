@@ -44,13 +44,21 @@ public:
         bool operator==(const ParkKey&) const = default;
     };
     ParkKey parkKey() const { return {device_.Get(), queue_, directory_, performance_}; }
-    // Takes ownership when idle; anything else is closed normally. Returns true if parked.
+    // Takes ownership when idle (a leftover job from a failed frame is abandoned first);
+    // anything else is closed normally. Returns true if parked.
     static bool park(std::unique_ptr<LmxxfNrBackend> backend);
     // The parked session for exactly this key, else null (a mismatching one is closed).
     static std::unique_ptr<LmxxfNrBackend> takeParked(const ParkKey& key);
     static void releaseParked(const char* reason);
 private:
     bool result(int32_t code, const char* operation);
+    // drops a job a failed frame left behind (prepared, inputs recorded,
+    // enqueued or outputs recorded but never retired). Drains the session queue first,
+    // because the producer list or the HIP work may already be on the GPU, then cancels
+    // it and forces a history reset on the next frame. Returns false when the runtime
+    // could not confirm either step; the session is then unusable.
+    bool abandonJob(const char* why) noexcept;
+    bool historyDirty_ = false;
     HMODULE module_ = nullptr;
     LmxxfNrApi api_{};
     LmxxfNrCapabilities caps_{};

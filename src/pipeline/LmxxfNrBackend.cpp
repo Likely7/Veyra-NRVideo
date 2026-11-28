@@ -159,10 +159,16 @@ void LmxxfNrBackend::setMotion(ID3D12Resource* motion, uint32_t width, uint32_t 
     motion_ = motion; motionScaleX_ = sign / float(width); motionScaleY_ = sign / float(height);
 }
 bool LmxxfNrBackend::recordInputs(ID3D12GraphicsCommandList* list, ID3D12Resource* color, uint64_t frame, bool reset, float intensity) {
-    if (!ready() || job_.handle || !list || !color) { error_ = "invalid/unretired lmxxf input job"; return false; }
+    if (!ready() || !list || !color) { error_ = "invalid lmxxf input job"; return false; }
+    // A frame that failed between PrepareFrame and Retire (here, in the graph's submit,
+    // in EnqueueHip or RecordOutputs) left its job behind; without this every later
+    // frame was refused until the graph was rebuilt.
+    if (job_.handle && !abandonJob("previous frame did not retire its job")) return false;
     const auto desc = color->GetDesc();
     if (!admits(uint32_t(desc.Width), desc.Height) || desc.Format != DXGI_FORMAT_R16G16B16A16_FLOAT) { error_ = "lmxxf NR needs linear RGBA16F, height <=1080 and <=1920x1080 pixels (width <=2560)"; log::error("amd-nr", error_); return false; }
+    reset = reset || historyDirty_;
     if (reset && !result(api_.ResetHistory(context_), "ResetHistory")) return false;
+    historyDirty_ = false;
     LmxxfNrFrameInfo info{}; info.struct_size = sizeof(info); info.session_id = session_;
     info.frame_id = frame; info.list_generation = frame; info.command_list = list;
     info.color = color; info.color_width = uint32_t(desc.Width); info.color_height = desc.Height;
@@ -199,24 +205,55 @@ bool LmxxfNrBackend::recordInputs(ID3D12GraphicsCommandList* list, ID3D12Resourc
             prepared = api_.PrepareFrame(context_, &info, &job_);
         }
     }
-    if(prepared==LMXXF_NR_INVALID_ARGUMENT){info.struct_size=LMXXF_NR_FRAME_INFO_V1_SIZE;prepared=api_.PrepareFrame(context_,&info,&job_);}
+    // Pre-exposure runtimes reject the V2 size; retry V1 only for that, so any other
+    // invalid argument (color, state) keeps its own error instead of a second one.
+    if (prepared == LMXXF_NR_INVALID_ARGUMENT && info.struct_size != LMXXF_NR_FRAME_INFO_V1_SIZE) {
+        char detail[512]{};
+        if (api_.GetLastError) api_.GetLastError(detail, sizeof(detail));
+        if (std::string_view(detail).find("struct_size") != std::string_view::npos) {
+            info.struct_size = LMXXF_NR_FRAME_INFO_V1_SIZE;
+            prepared = api_.PrepareFrame(context_, &info, &job_);
+        }
+    }
     const int motionState = withMotion && motionAbi_ ? 1 : 0;
     if (prepared == LMXXF_NR_OK && temporalMode_ == 1 && motionState != motionLogState_ && motionLogCount_ < 8) {
         motionLogState_ = motionState; ++motionLogCount_;
         log::info("amd-nr", std::format("session={} frame={} fast-history motion={} scale={:.6f},{:.6f}", session_, frame,
             motionState ? "host-flow" : "static", motionScaleX_, motionScaleY_));
     }
-    if (!result(prepared, "PrepareFrame") || !job_.handle || !job_.private_output) return false;
+    if (!result(prepared, "PrepareFrame")) return false;
+    if (!job_.handle || !job_.private_output) {
+        error_ = "PrepareFrame returned no job or output";
+        if (job_.handle) (void)abandonJob(error_.c_str());
+        return false;
+    }
     auto* output = static_cast<ID3D12Resource*>(job_.private_output);
     const auto out = output->GetDesc();
-    if (out.Format != desc.Format || out.Width != desc.Width || out.Height != desc.Height) { error_ = "lmxxf output format/extent differs from the linear input"; return false; }
+    if (out.Format != desc.Format || out.Width != desc.Width || out.Height != desc.Height) {
+        error_ = "lmxxf output format/extent differs from the linear input";
+        (void)abandonJob(error_.c_str()); return false;
+    }
     // The runtime now remembers these by pointer (see lastColor_ in the header).
     lastColor_ = color;
     if (frameMotion) lastMotion_ = frameMotion;
-    return result(api_.RecordInputs(context_, job_.handle, list), "RecordInputs");
+    if (!result(api_.RecordInputs(context_, job_.handle, list), "RecordInputs")) { (void)abandonJob("RecordInputs failed"); return false; }
+    return true;
+}
+bool LmxxfNrBackend::abandonJob(const char* why) noexcept {
+    if (!context_ || !job_.handle) { job_ = {}; enqueued_ = outputsRecorded_ = false; return true; }
+    log::warn("amd-nr", std::format("session={} abandoning unretired job (enqueued={} outputs={}): {}",
+        session_, enqueued_, outputsRecorded_, why ? why : ""));
+    // Producer list or HIP work may already be on the session queue: wait for it
+    // before the runtime forgets the job and reuses its resources.
+    const bool drained = result(api_.Drain(context_), "Drain");
+    const bool cancelled = result(api_.CancelUnsubmitted(context_, job_.handle), "CancelUnsubmitted");
+    job_ = {}; enqueued_ = outputsRecorded_ = false;
+    historyDirty_ = true; // the partial frame may have advanced Fast History
+    return drained && cancelled;
 }
 bool LmxxfNrBackend::enqueue() {
-    if (!job_.handle || enqueued_ || !result(api_.EnqueueHip(context_, job_.handle, queue_), "EnqueueHip")) return false;
+    if (!job_.handle || enqueued_) { error_ = "EnqueueHip without a recorded job"; return false; }
+    if (!result(api_.EnqueueHip(context_, job_.handle, queue_), "EnqueueHip")) { (void)abandonJob("EnqueueHip failed"); return false; }
     enqueued_ = true;
     if(!diagnosticsLogged_&&api_.GetStatus){
         char status[4096]{};
@@ -227,7 +264,8 @@ bool LmxxfNrBackend::enqueue() {
     return true;
 }
 bool LmxxfNrBackend::recordOutputs(ID3D12GraphicsCommandList* list, ID3D12Resource* destination) {
-    if (!job_.handle || !enqueued_ || !list || !destination || !result(api_.RecordOutputs(context_, job_.handle, list), "RecordOutputs")) return false;
+    if (!job_.handle || !enqueued_ || !list || !destination) { error_ = "RecordOutputs without an enqueued job"; return false; }
+    if (!result(api_.RecordOutputs(context_, job_.handle, list), "RecordOutputs")) { (void)abandonJob("RecordOutputs failed"); return false; }
     // The ABI leaves private_output shader-readable. Copy into Veyra's stable
     // linear layer output; the graph already transitioned destination to COPY_DEST.
     auto* source = static_cast<ID3D12Resource*>(job_.private_output);
@@ -239,16 +277,17 @@ bool LmxxfNrBackend::recordOutputs(ID3D12GraphicsCommandList* list, ID3D12Resour
 }
 bool LmxxfNrBackend::retireSubmitted() {
     if (!outputsRecorded_) return true;
-    if (!result(api_.Retire(context_, job_.handle), "Retire")) return false;
+    if (!result(api_.Retire(context_, job_.handle), "Retire")) { (void)abandonJob("Retire failed"); return false; }
     job_ = {}; enqueued_ = outputsRecorded_ = false; return true;
 }
 void LmxxfNrBackend::close() noexcept {
     if (context_) {
-        if (job_.handle && !enqueued_) (void)result(api_.CancelUnsubmitted(context_, job_.handle),"CancelUnsubmitted");
+        // An enqueued job used to be left to Destroy; drain and cancel every state.
+        if (job_.handle) (void)abandonJob("session closed");
         (void)result(api_.Drain(context_),"Drain"); (void)result(api_.Destroy(context_),"Destroy");
     }
     context_ = nullptr; queue_ = nullptr; job_ = {}; api_ = {}; caps_ = {};
-    enqueued_ = outputsRecorded_ = diagnosticsLogged_ = false;
+    enqueued_ = outputsRecorded_ = diagnosticsLogged_ = historyDirty_ = false;
     if (module_) FreeLibrary(module_); module_ = nullptr;
     lastColor_.Reset(); lastMotion_.Reset(); queueRef_.Reset(); device_.Reset();
 }
@@ -259,6 +298,11 @@ std::unique_ptr<LmxxfNrBackend>& parkSlot() { static std::unique_ptr<LmxxfNrBack
 }
 bool LmxxfNrBackend::park(std::unique_ptr<LmxxfNrBackend> backend) {
     if (!backend) return false;
+    // A graph torn down after a failed frame still holds that frame's job: drop it
+    // rather than paying a full reopen for the next graph.
+    if (backend->ready() && backend->job_.handle && !backend->abandonJob("graph rebuilt after a failed frame")) {
+        log::info("amd-nr", "session not parked: leftover job could not be cancelled"); backend.reset(); return false;
+    }
     if (!backend->idle()) { log::info("amd-nr", "session not parked: not idle"); backend.reset(); return false; }
     std::unique_ptr<LmxxfNrBackend> previous;
     {
