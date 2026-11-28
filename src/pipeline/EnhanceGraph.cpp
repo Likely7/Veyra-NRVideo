@@ -928,14 +928,20 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     // VEYRA_NR_FLOW_SOURCE=densified keeps the block-copied flow for comparison.
     wchar_t nrFlowSource[16]{};
     const bool densifiedOnly=GetEnvironmentVariableW(L"VEYRA_NR_FLOW_SOURCE",nrFlowSource,16)&&std::wstring_view(nrFlowSource)==L"densified";
-    const bool amdNrMotion=nrEnabled_&&lmxxfNr_&&nvofStandalone_&&fidelityFlow&&desc_.fgMotionRefine&&!refineDisabled;
+    // Scoped to RDNA4, the hardware these changes were measured on and the only one that
+    // runs the lmxxf runtime (RDNA3 routes to RedDuke, which takes no host motion).
+    // NVIDIA, Intel and RDNA3 keep upstream's flow: validated block flow for NR/SR/DLAA,
+    // integer refined flow for FG, no median or sub-pixel passes.
+    const auto& adapter=context_.adapter();
+    amdRdna4Flow_=fidelityFlow&&isAmdRdna4(adapter.vendorId,adapter.deviceId,adapter.description);
+    const bool amdNrMotion=amdRdna4Flow_&&nrEnabled_&&lmxxfNr_&&nvofStandalone_&&desc_.fgMotionRefine&&!refineDisabled;
     if(amdNrMotion&&!densifiedOnly)flowRefine_=true;
-    refinedSharedFlow_=flowRefine_&&fidelityFlow&&!densifiedOnly;
+    refinedSharedFlow_=amdRdna4Flow_&&flowRefine_&&!densifiedOnly;
     {wchar_t source[16]{};srDensifiedFlow_=GetEnvironmentVariableW(L"VEYRA_SR_FLOW_SOURCE",source,16)&&std::wstring_view(source)==L"densified";}
     // sub-pixel Lucas-Kanade on top of the integer FidelityFX vectors
     // (FlowSubpixel.hlsl). VEYRA_FLOW_SUBPIXEL=0 keeps the integer refined flow.
     wchar_t subpixel[4]{};
-    subpixelFlow_=flowRefine_&&fidelityFlow&&!(GetEnvironmentVariableW(L"VEYRA_FLOW_SUBPIXEL",subpixel,4)&&subpixel[0]==L'0');
+    subpixelFlow_=flowRefine_&&amdRdna4Flow_&&!(GetEnvironmentVariableW(L"VEYRA_FLOW_SUBPIXEL",subpixel,4)&&subpixel[0]==L'0');
     wchar_t consistency[4]{};
     const bool occlusionCheck=flowRefine_&&!(GetEnvironmentVariableW(L"VEYRA_TEST_FLOW_CONSISTENCY",consistency,4)&&consistency[0]==L'0');
     flowConsistency_=occlusionCheck&&nvidiaFlow;
@@ -2223,7 +2229,7 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
                 // restores its delta over the untouched HDR base before the
                 // same shared residual/protection/temporal composite.
                 if(desc_.hdrWorking()&&!instance->createAmdHdrProxy(context_.device()))return false;
-                if(amdNrProvider(context_.adapter().vendorId,context_.adapter().description)==AmdNrProvider::RedDukeRdna3){
+                if(amdNrProvider(context_.adapter().vendorId,context_.adapter().deviceId,context_.adapter().description)==AmdNrProvider::RedDukeRdna3){
                     auto backend=std::make_unique<Rdna3NrBackend>();
                     const auto directory=std::filesystem::path(desc_.runtimeAbsPath)/L".."/L"amd-nr-rdna3";
                     const auto runtime=directory.lexically_normal();
@@ -2618,7 +2624,7 @@ bool EnhanceGraph::createComputePasses()
         // NrMotionMedian.hlsl; VEYRA_NR_MOTION_MEDIAN=0 hands the raw flow on.
         wchar_t median[4]{};
         const bool medianOff=GetEnvironmentVariableW(L"VEYRA_NR_MOTION_MEDIAN",median,4)&&median[0]==L'0';
-        if(lmxxfNr_&&nvofStandalone_&&!nrInstances_.empty()&&nrInstances_.front()->motion()&&!medianOff){
+        if(amdRdna4Flow_&&lmxxfNr_&&nvofStandalone_&&!nrInstances_.empty()&&nrInstances_.front()->motion()&&!medianOff){
             // Own byte vector: fgFlowAdaptPass_ below is created from `cs` still holding
             // FlowAdapt; loading the median into it handed FG the median shader.
             std::vector<uint8_t> medianCs;
@@ -5323,6 +5329,9 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
     // The FG motion refinement (XeSS present sink, graph DLSS/FSR/ANR) owns textures,
     // passes and NVOF's direction.
     if((presentSinkFg()||desc_.enableFg)&&desc_.fgUsesFlow()&&s.fgMotionRefine!=desc_.fgMotionRefine)return false;
+    // the same switch drives the refined/median motion of AMD NR on RDNA4,
+    // which exists without FG too; accepting it live left the passes as initialised.
+    if(amdRdna4Flow_&&nrEnabled_&&nvofStandalone_&&s.fgMotionRefine!=desc_.fgMotionRefine)return false;
     // The DLSS-G performance mode selects the runtime and a create-time parameter.
     if(desc_.enableFg&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss&&s.dlssgLite!=desc_.dlssgLite)return false;
     // DLSS allocates multiplier-specific feature/output resources.

@@ -1061,11 +1061,13 @@ private:
     bool presentMotionValid_[2]={};
     // FG motion with the optical-flow source (XeSS present path, and graph DLSS/FSR/ANR since
     // 2026-11-13): per-pixel refined NVOF or FidelityFX vectors with disocclusion fill
-    // (FlowRefine/FlowFill), never zeroed. NR/SR keep the validated baseFlow_.
+    // (FlowRefine/FlowFill), never zeroed. NR/SR keep the validated baseFlow_, except on
+    // RDNA4 with FidelityFX flow (refinedSharedFlow_).
     // desc.fgMotionRefine=false (or VEYRA_TEST_FLOW_REFINE=0) restores the previous input.
     bool flowRefine_=false;
     bool refinedSharedFlow_=false; // NR/SR adapt from the refined+filled flow
-    bool srDensifiedFlow_=false;   // A/B: SR keeps the block flow at full flow extent
+    bool srDensifiedFlow_=false;   // A/B, SR keeps the block flow at full flow extent
+    bool amdRdna4Flow_=false;      // RDNA4 + FidelityFX flow: refined shared flow, sub-pixel and median apply
     ComPtr<ID3D12Resource> fgFlowRefined_,fgFlowFilled_,fgBaseFlow_;
     ComPtr<ID3D12Resource> fgFlowSubpixel_; // sub-pixel refined flow (flow extent)
     // NVOF backward output (previous->current) for the refinement's forward-backward check
