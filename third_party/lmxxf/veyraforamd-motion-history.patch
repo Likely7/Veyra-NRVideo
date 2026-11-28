@@ -23,7 +23,7 @@ index a07abbb..571610d 100644
  typedef struct LmxxfNrJob
  {
 diff --git a/src/LmxxfNrRuntime.cpp b/src/LmxxfNrRuntime.cpp
-index 744ae5d..f392c8f 100644
+index 744ae5d..2c1870a 100644
 --- a/src/LmxxfNrRuntime.cpp
 +++ b/src/LmxxfNrRuntime.cpp
 @@ -41,6 +41,12 @@ class RuntimeMode1History {
@@ -39,7 +39,7 @@ index 744ae5d..f392c8f 100644
      Microsoft::WRL::ComPtr<ID3D12Fence> fence;
      HANDLE event{};
      NativeFastHistory::History history;
-@@ -100,11 +106,28 @@ public:
+@@ -100,11 +106,32 @@ public:
          std::memcpy(p,&parameters,sizeof parameters);s.control->Unmap(0,nullptr);
          current=&s;invalidFrame=false;priorExposure=exposure;priorScale=scale;
      }
@@ -48,7 +48,7 @@ index 744ae5d..f392c8f 100644
 +    void SetMotion(ID3D12Device*d,ID3D12Resource*m,D3D12_RESOURCE_STATES state,float sx,float sy){
 +        if(current||pending)throw std::runtime_error("Runtime mode1 motion must be set before Prepare");
 +        motion=m;motionState=state;
-+        if(!m){parameters.reserved[0]=0;parameters.scaleX=parameters.scaleY=0;return;}
++        if(!m){parameters.reserved[0]=0;parameters.reserved[3]=0;parameters.scaleX=parameters.scaleY=0;return;}
 +        const auto desc=m->GetDesc();
 +        if(desc.Dimension!=D3D12_RESOURCE_DIMENSION_TEXTURE2D||!desc.Width||!desc.Height||desc.Width>UINT_MAX)
 +            throw std::runtime_error("Runtime mode1 motion must be a 2D texture");
@@ -57,6 +57,10 @@ index 744ae5d..f392c8f 100644
 +            bindings=NativeFastHistory::History::Binding(d,m,nullptr);boundMotion=m;
 +        }
 +        parameters.reserved[0]=1;parameters.scaleX=sx;parameters.scaleY=sy;
++        // motion-discontinuity history rejection threshold in pixels.
++        float edge=1.5f;
++        if(const char*e=std::getenv("VEYRA_NR_HISTORY_EDGE_PX")){const float v=float(std::atof(e));if(std::isfinite(v)&&v>=0.f&&v<1000.f)edge=v;}
++        std::memcpy(&parameters.reserved[3],&edge,4);
 +        parameters.motionWidth=UINT(desc.Width);parameters.motionHeight=desc.Height;
 +    }
 +    bool HasMotion()const{return parameters.reserved[0]!=0;}
@@ -69,7 +73,7 @@ index 744ae5d..f392c8f 100644
              D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,parameters,bindings.Get(),current->control->GetGPUVirtualAddress());
      }
      void Outputs(ID3D12GraphicsCommandList*c,ID3D12Resource*raw,ID3D12Resource*out){
-@@ -119,8 +142,8 @@ public:
+@@ -119,8 +146,8 @@ public:
          current->completion=++serial;
          if(serial<=2 || serial%100==0){
              if(FILE*f=_wfopen(NativeLabPath(L"logs\\temporal-mode.txt").c_str(),L"ab")){
@@ -80,7 +84,7 @@ index 744ae5d..f392c8f 100644
              }
          }
          current=nullptr;pending=false;prior=!invalidFrame;forceReset=invalidFrame;
-@@ -373,6 +396,10 @@ struct Job
+@@ -373,6 +400,10 @@ struct Job
      uint32_t debug_view = 0;
      float pre_exposure = 1.0f;
      float exposure_scale = 1.0f;
@@ -91,7 +95,7 @@ index 744ae5d..f392c8f 100644
      /* The game's exposure texture and its state at RecordInputs: the source of the per-frame
       * copy into Session::exposureCopy. Not bound to any codec. */
      ID3D12Resource *sourceExposure = nullptr;
-@@ -1045,8 +1072,9 @@ int32_t PrepareFrame(void *context, const LmxxfNrFrameInfo *info, LmxxfNrJob *jo
+@@ -1045,8 +1076,9 @@ int32_t PrepareFrame(void *context, const LmxxfNrFrameInfo *info, LmxxfNrJob *jo
          // model_scale. A host whose struct_size stops earlier simply has no later fields.
          const uint32_t legacySize = 64;
          const uint32_t v1Size = LMXXF_NR_FRAME_INFO_V1_SIZE;
@@ -103,7 +107,7 @@ index 744ae5d..f392c8f 100644
              job->struct_size != sizeof(LmxxfNrJob))
              return Fail(LMXXF_NR_INVALID_ARGUMENT, "PrepareFrame: struct_size mismatch");
          job->handle = nullptr;
-@@ -1071,7 +1099,7 @@ int32_t PrepareFrame(void *context, const LmxxfNrFrameInfo *info, LmxxfNrJob *jo
+@@ -1071,7 +1103,7 @@ int32_t PrepareFrame(void *context, const LmxxfNrFrameInfo *info, LmxxfNrJob *jo
              if (session->bridge->CurrentPhase() != hip_reference::D3D12Bridge::Phase::Ready)
                  return Fail(LMXXF_NR_UNAVAILABLE, "PrepareFrame: previous frame consumer not yet submitted (bridge not Ready)");
          }
@@ -112,7 +116,7 @@ index 744ae5d..f392c8f 100644
          if ((info->flags & ~allowedFlags) != 0)
              return Fail(LMXXF_NR_INVALID_ARGUMENT, "PrepareFrame: unknown flags");
          if (session->shaderDir.empty())
-@@ -1083,7 +1111,7 @@ int32_t PrepareFrame(void *context, const LmxxfNrFrameInfo *info, LmxxfNrJob *jo
+@@ -1083,7 +1115,7 @@ int32_t PrepareFrame(void *context, const LmxxfNrFrameInfo *info, LmxxfNrJob *jo
          float color_strength = 1.0f;
          uint32_t debug_view = 0;
          float model_scale = 1.0f;
@@ -121,7 +125,7 @@ index 744ae5d..f392c8f 100644
          {
              if (info->flags & LMXXF_NR_FRAME_FLAG_STRENGTH)
              {
-@@ -1192,7 +1220,7 @@ int32_t PrepareFrame(void *context, const LmxxfNrFrameInfo *info, LmxxfNrJob *jo
+@@ -1192,7 +1224,7 @@ int32_t PrepareFrame(void *context, const LmxxfNrFrameInfo *info, LmxxfNrJob *jo
          ID3D12Resource *frameExposure = nullptr;
          D3D12_RESOURCE_STATES frameExposureState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
          float framePreExposure = 1.0f, frameExposureScale = 1.0f;
@@ -130,7 +134,7 @@ index 744ae5d..f392c8f 100644
          {
              frameExposure = static_cast<ID3D12Resource *>(info->exposure);
              frameExposureState = static_cast<D3D12_RESOURCE_STATES>(info->exposure_state);
-@@ -1470,7 +1498,31 @@ int32_t PrepareFrame(void *context, const LmxxfNrFrameInfo *info, LmxxfNrJob *jo
+@@ -1470,7 +1502,31 @@ int32_t PrepareFrame(void *context, const LmxxfNrFrameInfo *info, LmxxfNrJob *jo
              session->lowFrequency->Create(session->device,g.valid_width,g.valid_height,g.processing_height,temporalMode==NativeTemporalMode::Enhance,temporalMode==NativeTemporalMode::Enhance?NativeTemporalEnhancementStrength():1.f);
              OutputDebugStringA(temporalMode==NativeTemporalMode::Enhance?"lmxxf: temporal_mode=3 active enhancement=1 domain=encoded motion=static capture_id=unverified\n":"lmxxf: temporal_mode=2 active domain=encoded motion=static capture_id=unverified\n");
          }
@@ -162,7 +166,7 @@ index 744ae5d..f392c8f 100644
          session->job.color = color;
          session->job.colorState = static_cast<D3D12_RESOURCE_STATES>(info->color_state);
          session->job.width = info->color_width;
-@@ -1574,6 +1626,7 @@ int32_t RecordInputs(void *context, void *job, void *command_list)
+@@ -1574,6 +1630,7 @@ int32_t RecordInputs(void *context, void *job, void *command_list)
          }
          session->rgbInput->Record(list, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
          if(session->fastHistory){
@@ -170,3 +174,37 @@ index 744ae5d..f392c8f 100644
              session->fastHistory->Prepare(session->device,j->pre_exposure,j->exposure_scale);
              session->fastHistory->Inputs(list,session->rgbInput->PostBase(),session->bridge->Output());
              j->seed=session->fastHistory->Seed();
+diff --git a/src/native_fast_history.h b/src/native_fast_history.h
+index b370212..a660c76 100644
+--- a/src/native_fast_history.h
++++ b/src/native_fast_history.h
+@@ -104,10 +104,29 @@ float4 ReprojectAt(float2 uv,float2 motion,float3 raw,float depth) {
+     if(!HistoryCompatible(q,raw,depth))return 0;
+     return History5(q);
+ }
++// with host motion and no depth, the raw-colour test alone keeps history
++// across object boundaries of similar colour (dark hair in front of a dark passing
++// car). Where neighbouring vectors differ by more than reserved.w pixels the pixel
++// sits on a motion discontinuity: use no history there (the network's current frame).
++bool MotionEdge(float2 uv) {
++    if(reserved.x==0||reserved.w==0)return false;
++    const float limit=asfloat(reserved.w);
++    const float2 px=float2(viewWidth,viewHeight);
++    const float2 centre=GetMotion(uv)*px;
++    const float2 texel=1.0/float2(motionWidth,motionHeight);
++    [unroll]for(int r=1;r<=3;r+=2)
++    [unroll]for(int dy=-1;dy<=1;++dy)[unroll]for(int dx=-1;dx<=1;++dx) {
++        if(dx==0&&dy==0)continue;
++        const float2 m=GetMotion(uv+float2(dx,dy)*texel*r)*px;
++        if(any(abs(m-centre)>limit))return true;
++    }
++    return false;
++}
+ void ReprojectPixel(uint i,out float4 preValue,out float4 postValue) {
+     float3 raw=Raw[i].rgb;preValue=float4(raw,0);postValue=float4(raw,0);
+     uint2 p=Mirror(i);if(!useHistory||!InView(p)||!all(isfinite(raw)))return;
+     float2 uv=ViewUV(p),muv=uv;
++    if(MotionEdge(uv))return;
+     if(hasDepth) {
+         float best=GetDepth(uv);float2 step=1.0/float2(renderWidth,renderHeight);
+         if(!isfinite(best))return;
