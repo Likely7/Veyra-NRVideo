@@ -181,6 +181,19 @@ int wmain(int argc, wchar_t** argv) {
         passed &= check(logOnly["summary"]["logOnly"].boolean() && g3 && nr["n"].number() == 2 && nr["max"].number() > 5.9,
                         "log-only report: G3 and per-stage P95 from player-timing");
     } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
+    // A recording with no playback names that instead of reporting zeros.
+    {
+        const fs::path empty = root / "empty";
+        fs::create_directories(empty / "raw");
+        std::ofstream(empty / "raw" / "trace.csv", std::ios::binary)
+            << "# schema=veyra-frame-trace/1\n# pid=1\n# host_ticks_per_second=10000000\n# started_host=" << H0 << "\n# ended_host=" << (H0 + 300000000)
+            << "\n# requested_ms=30000\n# termination=duration\n# recorded=0\n# dropped=0\n# capacity=200000000\n# started_utc_ms=" << U0
+            << "\n# writer=veyra-diagnostic-stream/2\n# finalized=1\nevent,host,session,revision,epoch,source,batch,pts,detail,count,ms\n# complete=1\n";
+        passed &= check(analysis::analyze(empty, empty, options, error) == 0, "empty recording analysed");
+        const auto report = json::parse(read(empty / "report.json"));
+        passed &= check(report["summary"]["noFrames"].boolean() && !report["findings"].array().empty() &&
+                        report["findings"].array()[0]["id"].string() == "G4", "empty recording: G4 first");
+    }
     // Comparison.
     passed &= check(analysis::analyze(root / "b", root / "b", options, error) == 0, "analyze second package");
     passed &= check(analysis::compare(root / "a", root / "b", root / "cmp", options, error) == 0, "compare");

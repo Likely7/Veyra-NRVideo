@@ -1219,6 +1219,9 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
     if (swingP99 > 0.2 && swingAvg < swingP99 * 0.5)
         add(c, Finding{"R17", "info", "“1% low”读数在台阶式跳动，帧时间分布本身稳定", "界面的 1% low 是最近 10 秒帧间隔的第 99 百分位；长间隔次数刚好跨过门槛时读数会成台阶跳，不代表变卡。",
                        "10 秒窗口的 P99 读数波动 " + fmt(swingP99 * 100, 0) + "%，最慢 1% 平均只波动 " + fmt(swingAvg * 100, 0) + "%", "Step artefact of the P99 readout (2026-11-26).", 10});
+    if (report["summary"]["noFrames"].boolean(false))
+        add(c, Finding{"G4", "info", "记录期间没有在播放", "请在播放或采集画面时开始诊断；这次只记录到系统负载和日志。",
+                       "整段记录没有一次送显", "No Present events in the trace.", 95});
     if (report["summary"]["logOnly"].boolean(false))
         add(c, Finding{"G3", "info", "只有日志，没有逐帧数据", "这个版本没有内置记录器；结论只来自每秒统计，卡顿归因需要新版的性能诊断。",
                        "日志 " + fmt(c.durationMs / 1000.0, 0) + " 秒，送显统计 " + fmt(out["presentCallsPerSecond"]["n"].number(), 0) + " 秒", "Log-only analysis.", 2});
@@ -1351,6 +1354,7 @@ Value environment(const Context& c) {
 
 std::string headline(const Object& summary) {
     const Value s = Value(summary);
+    if (s["noFrames"].boolean(false)) return "记录期间没有送显的画面（没有在播放）";
     if (s["logOnly"].boolean(false))
         return "仅日志：每秒送显平均 " + fmt(s["averageFps"].number(), 1) + " 次 · 最低一秒 " + fmt(s["minSecondFps"].number(), 0) + " 次（没有逐帧数据）";
     std::string text = "平均 " + fmt(s["averageFps"].number(), 1) + " fps · 最慢1%平均 " + fmt(s["low1FpsSlowestAverage"].number(), 1) +
@@ -1447,6 +1451,7 @@ int analyze(const fs::path& input, const fs::path& outDir, const Options& option
         buildFrames(c);
         attribute(c, events);
         c.report["output"] = outputMetrics(c, summary);
+        if (c.frames.empty()) summary["noFrames"] = true;
         c.report["byRevision"] = revisionMetrics(c);
         c.report["latency"] = latencyMetrics(c);
         c.report["source"] = sourceMetrics(c, summary);
