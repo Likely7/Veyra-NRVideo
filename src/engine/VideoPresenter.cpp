@@ -263,7 +263,12 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     RECT rc{};GetClientRect(window_,&rc);if(rc.right<1||rc.bottom<1)return true;
     const auto now=std::chrono::steady_clock::now();
     bool resized=false;
-    const auto deferUntil=uint64_t(uintptr_t(GetPropW(window_,L"Veyra.ResizeDeferUntil")));
+    // The UI's native-event filter marks the top-level window; the
+    // video surface is its child, so the root's props count as well.
+    const HWND root=GetAncestor(window_,GA_ROOT);
+    const HWND marked=root&&root!=window_?root:nullptr;
+    const auto deferUntil=std::max(uint64_t(uintptr_t(GetPropW(window_,L"Veyra.ResizeDeferUntil"))),
+        marked?uint64_t(uintptr_t(GetPropW(marked,L"Veyra.ResizeDeferUntil"))):0ull);
     if(viewWidth_!=unsigned(rc.right)||viewHeight_!=unsigned(rc.bottom)){
         if(temporarySurface_)SetWindowPos(temporarySurface_,nullptr,0,0,rc.right,rc.bottom,
                                          SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
@@ -287,7 +292,8 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     // The UI keeps pumping messages during the native move loop. Retain and
     // stretch current buffers there instead of repeatedly draining the GPU
     // and rebuilding provider resources at monitor/DPI boundaries.
-    const bool windowChanging=GetPropW(window_,L"Veyra.InteractiveMove")||GetPropW(window_,L"Veyra.DpiTransition");
+    const bool windowChanging=GetPropW(window_,L"Veyra.InteractiveMove")||GetPropW(window_,L"Veyra.DpiTransition")||
+        (marked&&GetPropW(marked,L"Veyra.InteractiveMove"));
     view=filmPixelAlignedView(window_,rc.right,rc.bottom,graph.workWidth(),graph.workHeight(),view);
     float widthRatio=view.adaptiveWidthRatio(float(rc.right),float(rc.bottom),float(graph.workWidth()),float(graph.workHeight()));
     if(widthRatio!=1.0f&&!ensureAdaptivePasses(ctx,graph)){view.mode=0;widthRatio=1.0f;}

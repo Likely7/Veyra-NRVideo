@@ -200,6 +200,18 @@ struct DisplayEventFilter final : QAbstractNativeEventFilter {
         if (type != "windows_generic_MSG") return false;
         const auto* msg = static_cast<const MSG*>(message);
         if (msg->message == WM_DISPLAYCHANGE && changed) *changed = true;
+        // VideoPresenter keeps (and lets DXGI stretch) its buffers while
+        // these root-window props are set, instead of draining the GPU and calling
+        // ResizeBuffers for every intermediate size of a drag (45-90 ms each). Nothing
+        // set them before, so that deferral never ran outside the geometry test.
+        if (msg->message == WM_ENTERSIZEMOVE) SetPropW(msg->hwnd, L"Veyra.InteractiveMove", reinterpret_cast<HANDLE>(1));
+        if (msg->message == WM_EXITSIZEMOVE) RemovePropW(msg->hwnd, L"Veyra.InteractiveMove");
+        if (msg->message == WM_DPICHANGED)
+            SetPropW(msg->hwnd, L"Veyra.ResizeDeferUntil", reinterpret_cast<HANDLE>(uintptr_t(GetTickCount64() + 150)));
+        if (msg->message == WM_DESTROY) {
+            RemovePropW(msg->hwnd, L"Veyra.InteractiveMove");
+            RemovePropW(msg->hwnd, L"Veyra.ResizeDeferUntil");
+        }
         // Windows created or shown after monitor capture starts must also be
         // excluded so the preview and controls never feed back into the source.
         if (msg->message == WM_SHOWWINDOW && msg->wParam)
