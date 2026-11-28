@@ -12,9 +12,13 @@ cbuffer Constants : register(b0) {
     uint bandH;
     uint maxDim;
     uint passMode;
-    uint pad0;
-    uint pad1;
+    uint flowW;
+    uint flowH;
 };
+
+uint mapCoord(uint coord, uint dstDim, uint srcDim) {
+    return min(uint((float(coord) + 0.5) * float(dstDim) / float(srcDim)), dstDim - 1u);
+}
 
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
@@ -35,33 +39,53 @@ void main(uint3 id : SV_DispatchThreadID) {
             // Left inner strip: [bandW, min(workW, bandW + 64))
             const uint x0 = min(bandW, workW);
             const uint x1 = min(workW, bandW + 64u);
-            for (uint x = x0; x < x1; ++x) {
-                const float4 v = inputTex.Load(int3(x, idx, 0));
-                if (v.z >= 0.5 && all(isfinite(v.xy))) { sum += v.xy; count += 1.0; }
+            const uint fy = mapCoord(idx, flowH, workH);
+            if (x0 < x1) {
+                const uint fx0 = mapCoord(x0, flowW, workW);
+                const uint fx1 = mapCoord(x1 - 1u, flowW, workW);
+                for (uint fx = fx0; fx <= fx1; ++fx) {
+                    const float4 v = inputTex.Load(int3(fx, fy, 0));
+                    if (v.z >= 0.5 && all(isfinite(v.xy))) { sum += v.xy; count += 1.0; }
+                }
             }
         } else if (edge == 1u) {
             // Right inner strip: [max(0, workW - bandW - 64), workW - bandW)
             const uint x1 = (workW > bandW) ? (workW - bandW) : 0u;
             const uint x0 = (x1 > 64u) ? (x1 - 64u) : 0u;
-            for (uint x = x0; x < x1; ++x) {
-                const float4 v = inputTex.Load(int3(x, idx, 0));
-                if (v.z >= 0.5 && all(isfinite(v.xy))) { sum += v.xy; count += 1.0; }
+            const uint fy = mapCoord(idx, flowH, workH);
+            if (x0 < x1) {
+                const uint fx0 = mapCoord(x0, flowW, workW);
+                const uint fx1 = mapCoord(x1 - 1u, flowW, workW);
+                for (uint fx = fx0; fx <= fx1; ++fx) {
+                    const float4 v = inputTex.Load(int3(fx, fy, 0));
+                    if (v.z >= 0.5 && all(isfinite(v.xy))) { sum += v.xy; count += 1.0; }
+                }
             }
         } else if (edge == 2u) {
             // Top inner strip: [bandH, min(workH, bandH + 64))
             const uint y0 = min(bandH, workH);
             const uint y1 = min(workH, bandH + 64u);
-            for (uint y = y0; y < y1; ++y) {
-                const float4 v = inputTex.Load(int3(idx, y, 0));
-                if (v.z >= 0.5 && all(isfinite(v.xy))) { sum += v.xy; count += 1.0; }
+            const uint fx = mapCoord(idx, flowW, workW);
+            if (y0 < y1) {
+                const uint fy0 = mapCoord(y0, flowH, workH);
+                const uint fy1 = mapCoord(y1 - 1u, flowH, workH);
+                for (uint fy = fy0; fy <= fy1; ++fy) {
+                    const float4 v = inputTex.Load(int3(fx, fy, 0));
+                    if (v.z >= 0.5 && all(isfinite(v.xy))) { sum += v.xy; count += 1.0; }
+                }
             }
         } else {
             // Bottom inner strip: [max(0, workH - bandH - 64), workH - bandH)
             const uint y1 = (workH > bandH) ? (workH - bandH) : 0u;
             const uint y0 = (y1 > 64u) ? (y1 - 64u) : 0u;
-            for (uint y = y0; y < y1; ++y) {
-                const float4 v = inputTex.Load(int3(idx, y, 0));
-                if (v.z >= 0.5 && all(isfinite(v.xy))) { sum += v.xy; count += 1.0; }
+            const uint fx = mapCoord(idx, flowW, workW);
+            if (y0 < y1) {
+                const uint fy0 = mapCoord(y0, flowH, workH);
+                const uint fy1 = mapCoord(y1 - 1u, flowH, workH);
+                for (uint fy = fy0; fy <= fy1; ++fy) {
+                    const float4 v = inputTex.Load(int3(fx, fy, 0));
+                    if (v.z >= 0.5 && all(isfinite(v.xy))) { sum += v.xy; count += 1.0; }
+                }
             }
         }
         outputTex[uint2(idx, edge)] = (count > 0.5) ? float4(sum / count, count, 0.0) : float4(0.0, 0.0, 0.0, 0.0);

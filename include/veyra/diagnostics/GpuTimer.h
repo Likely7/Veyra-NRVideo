@@ -47,8 +47,15 @@ public:
     void identity(pipeline::FrameIdentity id){if(active_>=0)pending_[active_].id=id;}
     void mark(ID3D12GraphicsCommandList* list,GpuStage stage,bool end=false){if(active_<0)return;unsigned i=unsigned(stage);list->EndQuery(heap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,active_*stride+i*2+unsigned(end));if(end)pending_[active_].mask|=1ull<<i;}
     void resolve(ID3D12GraphicsCommandList* list){if(active_<0)return;const auto mask=pending_[active_].mask;if(!mask)return;
-        unsigned first=stages,last=0;for(unsigned i=0;i<stages;++i)if(mask&(1ull<<i)){if(first==stages)first=i;last=i;}
-        if(first<stages){const unsigned startIndex=active_*stride+first*2,count=(last-first+1)*2;list->ResolveQueryData(heap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,startIndex,count,readback_.Get(),startIndex*8);}
+        unsigned i=0;
+        while(i<stages){
+            while(i<stages&&!(mask&(1ull<<i)))++i;
+            if(i>=stages)break;
+            const unsigned runStart=i;
+            while(i<stages&&(mask&(1ull<<i)))++i;
+            const unsigned startIndex=active_*stride+runStart*2,count=(i-runStart)*2;
+            list->ResolveQueryData(heap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,startIndex,count,readback_.Get(),startIndex*8);
+        }
     }
     void submitted(uint64_t fence){if(active_>=0)pending_[active_].fence=fence;active_=-1;}
     const FrameMetrics& last()const{return last_;}

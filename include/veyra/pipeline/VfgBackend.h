@@ -37,6 +37,12 @@ public:
     // synchronous/export callers retain the immediate SDK rejection verdict.
     // fast: this pair uses the second effect, see fastReady().
     bool generate(unsigned parity,unsigned subframe,unsigned multiplier,bool reset,bool fast=false);
+    // Split handoff: enqueueGenerate() signals producer + launches CUDA work without
+    // stalling the D3D12 direct queue, allowing independent D3D12 compute passes
+    // (BorderGuard densify, HudLock::update, Exclusion) to overlap with CUDA before
+    // waitCompletion(token) queues the direct-queue completion wait.
+    bool enqueueGenerate(unsigned parity,unsigned subframe,unsigned multiplier,bool reset,bool fast,uint64_t& token);
+    bool waitCompletion(uint64_t token);
     // A second effect is loaded: a mixed tier's second model, or with fastFallback
     // the next faster model, for pairs the chosen one would finish too late for.
     bool fastReady() const;

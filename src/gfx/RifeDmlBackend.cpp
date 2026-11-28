@@ -9,6 +9,7 @@
 #include <wrl/client.h>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <format>
@@ -237,7 +238,7 @@ bool RifeDmlBackend::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
     p.inputState = D3D12_RESOURCE_STATE_COMMON;
     std::vector<uint8_t> cs;
     if (!p.pack.loadShader("RifePack.dxil", cs) || !p.pack.create(device, cs, 4 + p.steps(), 1, 1) ||
-        !p.unpack.loadShader("RifeUnpack.dxil", cs) || !p.unpack.create(device, cs, 1 + 2 * 3 * 8, 1, 2) ||
+        !p.unpack.loadShader("RifeUnpack.dxil", cs) || !p.unpack.create(device, cs, 2 + 2 * 3 * 8, 2, 2) ||
         !p.shot.loadShader("RifeShotChange.dxil", cs) || !p.shot.create(device, cs, 7, 1, 3, 8))
         return false;
     {
@@ -274,8 +275,16 @@ bool RifeDmlBackend::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
     nullSrv.Format = format; nullSrv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     nullSrv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING; nullSrv.Texture2D.MipLevels = 1;
     stager.stageSrv(nullptr, &nullSrv, p.pack.heap.Get(), 3);
-    stager.stageSrv(nullptr, &nullSrv, p.unpack.heap.Get(), 0);
-    stager.stageSrv(nullptr, &nullSrv, p.shot.heap.Get(), 0);
+    stager.stageSrv(p.input.Get(), &inputSrv, p.unpack.heap.Get(), 0);
+    D3D12_SHADER_RESOURCE_VIEW_DESC cutSrv{};
+    cutSrv.Format = DXGI_FORMAT_R32_TYPELESS;
+    cutSrv.ViewDimension = D3D12_SRV_DIMENSION_BUFFER;
+    cutSrv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    cutSrv.Buffer.FirstElement = 0;
+    cutSrv.Buffer.NumElements = 64;
+    cutSrv.Buffer.Flags = D3D12_BUFFER_SRV_FLAG_RAW;
+    stager.stageSrv(p.cut.Get(), &cutSrv, p.unpack.heap.Get(), 1);
+    stager.stageSrv(p.input.Get(), &inputSrv, p.shot.heap.Get(), 0);
     for (unsigned i = 0; i < p.times.size(); ++i) p.rawUav(p.times[i].buffer.Get(), 1, p.cpu(p.pack, 4 + i));
     p.ok = true;
     log::info("rife", std::format("ready model={} {}x{} tensor {}x{} {}X session={:.0f} ms", p.model, width, height, p.pw, p.ph, multiplier, sessionMs));
@@ -309,10 +318,7 @@ bool RifeDmlBackend::capture(ID3D12GraphicsCommandList* list, ID3D12Resource* co
         }
         p.timesFilled = true;
     }
-    // Shot change between the previous and this frame, from the planes just written.
-    D3D12_RESOURCE_BARRIER planesWritten{};
-    planesWritten.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV; planesWritten.UAV.pResource = p.planes[next].buffer.Get();
-    list->ResourceBarrier(1, &planesWritten);
+    // Shot change between the previous and this frame, directly from packed inputTex (coalesced 2D box average).
     Impl::transition(list, p.cut.Get(), p.cutState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     // Median best-match error above 0.07: continuous 30 fps GTA pairs stay below
     // 0.043, cuts reach 0.12-0.13 (RifeShotChange.hlsl).
@@ -320,31 +326,62 @@ bool RifeDmlBackend::capture(ID3D12GraphicsCommandList* list, ID3D12Resource* co
     D3D12_RESOURCE_BARRIER workWritten{};
     workWritten.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV; workWritten.UAV.pResource = p.work.Get();
     for (uint32_t mode = 0; mode < 3; ++mode) {
+        if (mode == 1 && !p.haveFrame) continue;
         uint32_t sc[8] = {p.width, p.height, p.pw, p.ph, mode, next, p.haveFrame ? 1u : 0u, 0};
         std::memcpy(&sc[7], &threshold, 4);
         p.shot.bind(list, reinterpret_cast<const float*>(sc), p.gpu(p.shot, 0).ptr, p.gpu(p.shot, 1 + next * 3).ptr);
-        // mode 1 needs both luma pictures; on a first frame it still runs, compare=0 discards it.
-        list->Dispatch(mode == 0 ? (128 * 72 + 255) / 256 : mode == 1 ? 32 : 1, 1, 1);
-        list->ResourceBarrier(1, &workWritten);
+        if (mode == 0) list->Dispatch(128, 72, 1);
+        else list->Dispatch(mode == 1 ? 32 : 1, 1, 1);
+        if (mode < 2) list->ResourceBarrier(1, &workWritten);
     }
-    Impl::transition(list, p.cut.Get(), p.cutState, D3D12_RESOURCE_STATE_PREDICATION);
+    Impl::transition(list, p.cut.Get(), p.cutState, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     p.current = next;
     p.havePrevious = p.haveFrame;
     p.haveFrame = true;
     return true;
 }
 
+unsigned RifeDmlBackend::slotCount() const {
+    return p_->ok ? p_->steps() : 0u;
+}
+
+bool RifeDmlBackend::setTimestep(ID3D12GraphicsCommandList* list, unsigned slot, float t) {
+    auto& p = *p_;
+    if (!p.ok || !list || slot >= p.steps() || !std::isfinite(t) || t <= 0.0f || t >= 1.0f) return false;
+    uint32_t f[8] = {p.width, p.height, p.pw, p.ph, 1, 0, 1, 0};
+    std::memcpy(&f[5], &t, 4);
+    p.dispatch(list, p.pack, f, p.gpu(p.pack, 3), p.gpu(p.pack, 4 + slot), p.pw, p.ph);
+    D3D12_RESOURCE_BARRIER uav{};
+    uav.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+    uav.UAV.pResource = p.times[slot].buffer.Get();
+    list->ResourceBarrier(1, &uav);
+    p.timesFilled = false;
+    return true;
+}
+
+bool RifeDmlBackend::generateSlot(unsigned slot) {
+    auto& p = *p_;
+    if (!p.ok || !p.havePrevious || slot >= p.steps()) return false;
+    return p.check(p.rt->api->RunWithBinding(p.session, nullptr, p.bindings[p.current * p.steps() + slot]), "RunWithBinding");
+}
+
 bool RifeDmlBackend::generate(unsigned sub, unsigned of) {
     auto& p = *p_;
     const int s = p.step(sub, of);
-    if (!p.ok || !p.havePrevious || s < 0) return false;
-    return p.check(p.rt->api->RunWithBinding(p.session, nullptr, p.bindings[p.current * p.steps() + unsigned(s)]), "RunWithBinding");
+    if (s < 0) return false;
+    return generateSlot(unsigned(s));
 }
 
 bool RifeDmlBackend::copyOutput(ID3D12GraphicsCommandList* list, ID3D12Resource* output, unsigned sub, unsigned of) {
     auto& p = *p_;
     const int s = p.step(sub, of);
-    if (!p.ok || s < 0) return false;
+    if (s < 0) return false;
+    return copyOutputSlot(list, output, unsigned(s));
+}
+
+bool RifeDmlBackend::copyOutputSlot(ID3D12GraphicsCommandList* list, ID3D12Resource* output, unsigned s) {
+    auto& p = *p_;
+    if (!p.ok || !list || !output || s >= p.steps()) return false;
     const auto key = output;
     auto it = p.outputSlots.find(key);
     UINT slot = 0;
@@ -356,25 +393,15 @@ bool RifeDmlBackend::copyOutput(ID3D12GraphicsCommandList* list, ID3D12Resource*
         p.outputSlots.emplace(key, index);
         slot = index;
         for (unsigned k = 0; k < p.steps(); ++k) {
-            const UINT base = 1 + (slot * 3 + k) * 2;
+            const UINT base = 2 + (slot * 3 + k) * 2;
             p.rawUav(p.outputs[k].buffer.Get(), 3, p.cpu(p.unpack, base));
             pipeline::makeUav(p.device, output, p.format, p.cpu(p.unpack, base + 1));
         }
     } else slot = it->second;
-    const UINT base = 1 + (slot * 3 + unsigned(s)) * 2;
+    const UINT base = 2 + (slot * 3 + s) * 2;
     const uint32_t c[8] = {p.width, p.height, p.pw, p.ph, 0, 0, 0, 0};
-    // Across a shot change the network would morph two unrelated pictures: the
-    // conversion is skipped and the subframe shows the new frame instead.
-    list->SetPredication(p.cut.Get(), 0, D3D12_PREDICATION_OP_NOT_EQUAL_ZERO);   // skipped on a cut
+    // Shot-change fallback is inlined directly in RifeUnpack.hlsl (no predication, copy, or barriers).
     p.dispatch(list, p.unpack, c, p.gpu(p.unpack, 0), p.gpu(p.unpack, base), p.width, p.height);
-    D3D12_RESOURCE_STATES outputState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
-    Impl::transition(list, output, outputState, D3D12_RESOURCE_STATE_COPY_DEST);
-    Impl::transition(list, p.input.Get(), p.inputState, D3D12_RESOURCE_STATE_COPY_SOURCE);
-    list->SetPredication(p.cut.Get(), 0, D3D12_PREDICATION_OP_EQUAL_ZERO);       // skipped unless a cut
-    list->CopyResource(output, p.input.Get());
-    list->SetPredication(nullptr, 0, D3D12_PREDICATION_OP_EQUAL_ZERO);
-    Impl::transition(list, p.input.Get(), p.inputState, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    Impl::transition(list, output, outputState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     return true;
 }
 
@@ -411,6 +438,10 @@ bool RifeDmlBackend::initialize(ID3D12Device*, ID3D12CommandQueue*, uint32_t, ui
 bool RifeDmlBackend::capture(ID3D12GraphicsCommandList*, ID3D12Resource*) { return false; }
 bool RifeDmlBackend::generate(unsigned, unsigned) { return false; }
 bool RifeDmlBackend::copyOutput(ID3D12GraphicsCommandList*, ID3D12Resource*, unsigned, unsigned) { return false; }
+unsigned RifeDmlBackend::slotCount() const { return 0; }
+bool RifeDmlBackend::setTimestep(ID3D12GraphicsCommandList*, unsigned, float) { return false; }
+bool RifeDmlBackend::generateSlot(unsigned) { return false; }
+bool RifeDmlBackend::copyOutputSlot(ID3D12GraphicsCommandList*, ID3D12Resource*, unsigned) { return false; }
 void RifeDmlBackend::reset() {}
 bool RifeDmlBackend::hasPair() const { return false; }
 bool RifeDmlBackend::ready() const { return false; }

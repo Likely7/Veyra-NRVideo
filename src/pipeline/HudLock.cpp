@@ -12,9 +12,8 @@ constexpr DXGI_FORMAT kStateFormat = DXGI_FORMAT_R16G16_FLOAT;  // x: stillness 
 constexpr DXGI_FORMAT kMaskFormat = DXGI_FORMAT_R8_UNORM;
 // Descriptor layouts. update: per parity { t0 current, t1 previous, u0 state }.
 // dynamic: per parity { t0 current, t1 state, t2 previous, u0 mask }.
-// compose: per (slot, held parity) { t0 generated, t1 held real, t2 state, t3 mask,
-//                                   t4 other real, u0 scratch }.
-constexpr UINT kUpdateStride = 3, kDynamicStride = 4, kComposeStride = 6;
+// compose (in-place): per (slot, held parity) { t0 held real, t1 state, t2 mask, t3 other real, u0 generated }.
+constexpr UINT kUpdateStride = 3, kDynamicStride = 4, kComposeStride = 5;
 }
 
 std::string HudLock::describe() const {
@@ -51,18 +50,18 @@ bool HudLock::initialize(ID3D12Device* device, uint32_t width, uint32_t height, 
     if (!state_) return false;
     if (!update_.loadShader("HudLockUpdate.dxil", cs) || !update_.create(device, cs, 2 * kUpdateStride, 2, 1, kConstants)) return false;
     if (composeGenerated) {
-        scratch_ = makeTexture(device, width_, height_, format_, true);
-        if (!scratch_ || !compose_.loadShader("HudLockCompose.dxil", cs) ||
-            !compose_.create(device, cs, kMaxGenerated * 2 * kComposeStride, 5, 1, kConstants)) return false;
+        if (!supportsTypedUavLoad(device, format_) ||
+            !compose_.loadShader("HudLockCompose.dxil", cs) ||
+            !compose_.create(device, cs, kMaxGenerated * 2 * kComposeStride, 4, 1, kConstants)) return false;
     }
-    veyra::log::info("hud-lock", std::format("created {}", describe()));
+    veyra::log::info("hud-lock", std::format("created {} inPlace=1", describe()));
     return true;
 }
 
 void HudLock::createViews(ID3D12Device* device, DescriptorStager& stager, ID3D12Resource* const real[2],
                               ID3D12Resource* const* generated, unsigned generatedCount) {
     real_[0] = real[0]; real_[1] = real[1];
-    generatedCount_ = scratch_ ? std::min<unsigned>(generatedCount, kMaxGenerated) : 0u;
+    generatedCount_ = compose_.heap ? std::min<unsigned>(generatedCount, kMaxGenerated) : 0u;
     for (unsigned i = 0; i < generatedCount_; ++i) generated_[i] = generated[i];
     D3D12_SHADER_RESOURCE_VIEW_DESC maskSrv{};
     maskSrv.Format = kMaskFormat;
@@ -89,12 +88,11 @@ void HudLock::createViews(ID3D12Device* device, DescriptorStager& stager, ID3D12
     for (unsigned slot = 0; slot < generatedCount_; ++slot)
         for (unsigned held = 0; held < 2; ++held) {
             const UINT base = (slot * 2 + held) * kComposeStride;
-            stager.stageSrv(generated_[slot], nullptr, compose_.heap.Get(), base);
-            stager.stageSrv(real_[held], nullptr, compose_.heap.Get(), base + 1);
-            stager.stageSrv(state_.Get(), nullptr, compose_.heap.Get(), base + 2);
-            stager.stageSrv(protectionMask_.Get(), &maskSrv, compose_.heap.Get(), base + 3);
-            stager.stageSrv(real_[1 - held], nullptr, compose_.heap.Get(), base + 4);
-            makeUav(device, scratch_.Get(), format_, cpuHandleOf(compose_, base + 5));
+            stager.stageSrv(real_[held], nullptr, compose_.heap.Get(), base);
+            stager.stageSrv(state_.Get(), nullptr, compose_.heap.Get(), base + 1);
+            stager.stageSrv(protectionMask_.Get(), &maskSrv, compose_.heap.Get(), base + 2);
+            stager.stageSrv(real_[1 - held], nullptr, compose_.heap.Get(), base + 3);
+            makeUav(device, generated_[slot], format_, cpuHandleOf(compose_, base + 4));
         }
 }
 
@@ -103,35 +101,36 @@ bool HudLock::update(ID3D12GraphicsCommandList* list, StateTracker& tracker, uns
     float c[kConstants]{};
     c[0] = std::bit_cast<float>(width_); c[1] = std::bit_cast<float>(height_);
     c[2] = std::bit_cast<float>(uint32_t(reset ? 1 : 0)); c[3] = std::bit_cast<float>(uint32_t(outputMode_));
-    tracker.transition(list, real_[parity], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, real_[1 - parity], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, state_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    tracker.queueTransition(list, real_[parity], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.queueTransition(list, real_[1 - parity], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.queueUavAccess(list, state_.Get());
+    tracker.flushBarriers(list);
     const UINT base = parity * kUpdateStride;
     update_.bind(list, c, gpuHandleOf(update_, base).ptr, gpuHandleOf(update_, base + 2).ptr);
     list->Dispatch((width_ + 15) / 16, (height_ + 15) / 16, 1);
-    tracker.uavBarrier(list, state_.Get());
     if (dynamicActive()) {
         c[4] = std::bit_cast<float>(cellSize_);
         c[5] = std::bit_cast<float>(maskWidth_);
         c[6] = std::bit_cast<float>(maskHeight_);
-        tracker.transition(list, state_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        tracker.transition(list, dynamicMask_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        tracker.queueTransition(list, state_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker.queueUavAccess(list, dynamicMask_.Get());
+        tracker.flushBarriers(list);
         const UINT maskBase = parity * kDynamicStride;
         dynamic_.bind(list, c, gpuHandleOf(dynamic_, maskBase).ptr, gpuHandleOf(dynamic_, maskBase + 3).ptr);
         list->Dispatch((maskWidth_ + 7) / 8, (maskHeight_ + 7) / 8, 1);
-        tracker.uavBarrier(list, dynamicMask_.Get());
-        tracker.transition(list, dynamicMask_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        tracker.transition(list, protectionMask_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        tracker.queueTransition(list, dynamicMask_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker.queueUavAccess(list, protectionMask_.Get());
+        tracker.flushBarriers(list);
         const float fillConstants[] = {std::bit_cast<float>(maskWidth_), std::bit_cast<float>(maskHeight_), c[2], 0};
         fill_.bind(list, fillConstants, gpuHandleOf(fill_, 0).ptr, gpuHandleOf(fill_, 1).ptr);
         list->Dispatch((maskWidth_ + 7) / 8, (maskHeight_ + 7) / 8, 1);
-        tracker.uavBarrier(list, protectionMask_.Get());
-        tracker.transition(list, dynamicMask_.Get(), D3D12_RESOURCE_STATE_COMMON);
-        tracker.transition(list, protectionMask_.Get(), D3D12_RESOURCE_STATE_COMMON);
+        tracker.queueTransition(list, dynamicMask_.Get(), D3D12_RESOURCE_STATE_COMMON);
+        tracker.queueTransition(list, protectionMask_.Get(), D3D12_RESOURCE_STATE_COMMON);
     }
-    tracker.transition(list, state_.Get(), D3D12_RESOURCE_STATE_COMMON);
-    tracker.transition(list, real_[parity], D3D12_RESOURCE_STATE_COMMON);
-    tracker.transition(list, real_[1 - parity], D3D12_RESOURCE_STATE_COMMON);
+    tracker.queueTransition(list, state_.Get(), D3D12_RESOURCE_STATE_COMMON);
+    tracker.queueTransition(list, real_[parity], D3D12_RESOURCE_STATE_COMMON);
+    tracker.queueTransition(list, real_[1 - parity], D3D12_RESOURCE_STATE_COMMON);
+    tracker.flushBarriers(list);
     return true;
 }
 
@@ -146,25 +145,21 @@ bool HudLock::compose(ID3D12GraphicsCommandList* list, StateTracker& tracker, un
     c[4] = std::bit_cast<float>(dynamicActive() ? cellSize_ : 0u);
     const bool useNewer = dynamicActive() && useNewerHud;
     c[5] = std::bit_cast<float>(uint32_t(useNewer));
-    tracker.transition(list, generated, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, real_[heldParity], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, state_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    if (dynamicActive()) tracker.transition(list, protectionMask_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    if (useNewer) tracker.transition(list, real_[1 - heldParity], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, scratch_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    tracker.queueUavAccess(list, generated);
+    tracker.queueTransition(list, real_[heldParity], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.queueTransition(list, state_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    if (dynamicActive()) tracker.queueTransition(list, protectionMask_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    if (useNewer) tracker.queueTransition(list, real_[1 - heldParity], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.flushBarriers(list);
     const UINT base = (slot * 2 + heldParity) * kComposeStride;
-    compose_.bind(list, c, gpuHandleOf(compose_, base).ptr, gpuHandleOf(compose_, base + 5).ptr);
+    compose_.bind(list, c, gpuHandleOf(compose_, base).ptr, gpuHandleOf(compose_, base + 4).ptr);
     list->Dispatch((width_ + 15) / 16, (height_ + 15) / 16, 1);
-    tracker.uavBarrier(list, scratch_.Get());
-    tracker.transition(list, scratch_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
-    tracker.transition(list, generated, D3D12_RESOURCE_STATE_COPY_DEST);
-    list->CopyResource(generated, scratch_.Get());
-    tracker.transition(list, generated, D3D12_RESOURCE_STATE_COMMON);
-    tracker.transition(list, scratch_.Get(), D3D12_RESOURCE_STATE_COMMON);
-    tracker.transition(list, state_.Get(), D3D12_RESOURCE_STATE_COMMON);
-    tracker.transition(list, real_[heldParity], D3D12_RESOURCE_STATE_COMMON);
-    if (dynamicActive()) tracker.transition(list, protectionMask_.Get(), D3D12_RESOURCE_STATE_COMMON);
-    if (useNewer) tracker.transition(list, real_[1 - heldParity], D3D12_RESOURCE_STATE_COMMON);
+    // Keep generated in UAV for any chained post-FG pass; callers transition to COMMON once at the end.
+    tracker.queueTransition(list, state_.Get(), D3D12_RESOURCE_STATE_COMMON);
+    tracker.queueTransition(list, real_[heldParity], D3D12_RESOURCE_STATE_COMMON);
+    if (dynamicActive()) tracker.queueTransition(list, protectionMask_.Get(), D3D12_RESOURCE_STATE_COMMON);
+    if (useNewer) tracker.queueTransition(list, real_[1 - heldParity], D3D12_RESOURCE_STATE_COMMON);
+    tracker.flushBarriers(list);
     return true;
 }
 }

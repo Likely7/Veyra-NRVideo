@@ -329,11 +329,13 @@ bool DlssFgBackend::evaluate(ID3D12GraphicsCommandList* cmdList,
 {
     if(anr_){
         params=anr_->parameters();
-        if(desc.backbuffer)desc.backbuffer->SetName(L"ANR backbuffer");
-        if(desc.depth)desc.depth->SetName(L"ANR depth");
-        if(desc.mvecs)desc.mvecs->SetName(L"ANR motion");
-        if(desc.outputInterpolated)desc.outputInterpolated->SetName(L"ANR generated");
-        if(desc.outputDisableInterpolation)desc.outputDisableInterpolation->SetName(L"ANR disable interpolation");
+        if(evaluateCount_==0){
+            if(desc.backbuffer)desc.backbuffer->SetName(L"ANR backbuffer");
+            if(desc.depth)desc.depth->SetName(L"ANR depth");
+            if(desc.mvecs)desc.mvecs->SetName(L"ANR motion");
+            if(desc.outputInterpolated)desc.outputInterpolated->SetName(L"ANR generated");
+            if(desc.outputDisableInterpolation)desc.outputDisableInterpolation->SetName(L"ANR disable interpolation");
+        }
     }
     if (fatal_) {
         status = Status::DeviceFailure;

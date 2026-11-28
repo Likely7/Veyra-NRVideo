@@ -828,7 +828,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     bool audioStarted=false;bool failed=false;
     try {
         do {
-            Status st=Status::Ok;gfx::DeviceContextDesc dd;dd.commandSlotCount=6;
+            Status st=Status::Ok;gfx::DeviceContextDesc dd;dd.commandSlotCount=16;
             // Two bounded jobs, each up to three enhancement lists plus five
             // MFG lists. Allocators must not stall the presentation owner.
             wchar_t testSlots[16]{};unsigned commandSlots=16;
@@ -1154,7 +1154,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     desc.deferRdna3Init=!isImage;
                     desc.vfgAsyncSubmission=!isImage&&selected.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
                         GetEnvironmentVariableW(L"VEYRA_TEST_VFG_SYNC_SUBMIT",nullptr,0)==0;
-                    desc.vfgFastFallback=desc.vfgAsyncSubmission&&selected.settings.vfgAutoRegulate&&(physicalCapture||isScreen||testReplayAsCard)&&selected.settings.multiplier==2&&
+                    desc.vfgFastFallback=desc.vfgAsyncSubmission&&selected.settings.vfgAutoRegulate&&(physicalCapture||isScreen||testReplayAsCard)&&selected.settings.multiplier>=2&&
                         GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_LIVE_PACING",nullptr,0)==0;
                     // NR inference reuse belongs to the realtime preview only:
                     // export, the image path and the paused frame infer every frame.
@@ -3720,11 +3720,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 }
                             }
                         }
-                        if(smoothTransportAnchor&&options.settings.vfgAutoRegulate&&previewFgMultiplier==2&&!warmingHistory&&graph->vfgFastReady()){
+                        if(smoothTransportAnchor&&options.settings.vfgAutoRegulate&&previewFgMultiplier>=2&&!warmingHistory&&graph->vfgFastReady()){
                             const double base=fgBudget.baseCost(now).value_or(0),progress=std::clamp(elapsed,0.0,base),blit=std::max(0.0,presentP95);
                             if(!admitted){
                                 if(double(deadline-now)/10000+10>=std::max(0.0,base+vfgFastFgMs-progress)+blit)decision=pipeline::EnhanceGraph::FgDecision::FastForBudget;
-                            }else if(vfgChosenFgMs>0&&presentationEffective.display!=DisplaySync::Tearing&&!presenter->vrrSync()){
+                            }else if(previewFgMultiplier==2&&vfgChosenFgMs>0&&presentationEffective.display!=DisplaySync::Tearing&&!presenter->vrrSync()){
                                 const auto grid=presenter->refreshGrid();
                                 // A time too high would never be corrected without running the
                                 // model: after 4 s without it, try where 30% less would make it.

@@ -19,6 +19,11 @@ public:
     static constexpr unsigned kCounterCount = 9; // [0..3] changedPx, [4..7] maxDepth, [8] skippedCut
     using Counters = std::array<uint32_t, kCounterCount>;
 
+    BorderGuard() = default;
+    ~BorderGuard();
+    BorderGuard(const BorderGuard&) = delete;
+    BorderGuard& operator=(const BorderGuard&) = delete;
+
     bool initialize(ID3D12Device* device, DXGI_FORMAT format, uint32_t workW, uint32_t workH,
                     uint32_t confW, uint32_t confH, unsigned outputMode, unsigned generatedCount,
                     const char* backendName, bool ownHalfFlow, const char* cutMode);
@@ -48,7 +53,8 @@ public:
 
     static uint32_t computeBandWidth(uint32_t workW);
     static uint32_t computeBandHeight(uint32_t workH);
-    static uint64_t estimatedVramBytes(uint32_t workW, uint32_t workH, DXGI_FORMAT format);
+    static uint64_t estimatedVramBytes(uint32_t workW, uint32_t workH, DXGI_FORMAT format,
+                                       uint32_t flowW = 0, uint32_t flowH = 0);
 
 private:
     using Clock = std::chrono::steady_clock;
@@ -72,7 +78,7 @@ private:
 
     void maybeLogSummary();
 
-    uint32_t workW_ = 0, workH_ = 0, flowW_ = 0, flowH_ = 0, confW_ = 0, confH_ = 0;
+    uint32_t workW_ = 0, workH_ = 0, histW_ = 0, histH_ = 0, flowW_ = 0, flowH_ = 0, confW_ = 0, confH_ = 0;
     uint32_t bandW_ = 0, bandH_ = 0, maxDim_ = 0;
     unsigned outputMode_ = 0;
     unsigned generatedCount_ = 0;
@@ -86,10 +92,9 @@ private:
     ComPtr<ID3D12Resource> edgeVelRaw_;
     ComPtr<ID3D12Resource> edgeVel_;
     ComPtr<ID3D12Resource> splat_;
-    ComPtr<ID3D12Resource> scratchLR_;
-    ComPtr<ID3D12Resource> scratchTB_;
     ComPtr<ID3D12Resource> diagCounters_;
     ComPtr<ID3D12Resource> diagnostics_;
+    const uint8_t* diagnosticsMapped_ = nullptr;
     ComPtr<ID3D12Resource> zeroFlag_;
     ComPtr<ID3D12DescriptorHeap> cpuClearHeap_;
     UINT cpuClearStride_ = 0;

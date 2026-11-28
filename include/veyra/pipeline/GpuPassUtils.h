@@ -96,6 +96,12 @@ public:
         b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
         b.UAV.pResource = r;
     }
+    // Prepares a resource for a UAV dispatch: transitions to UAV if needed,
+    // or emits a UAV barrier if it is already in UAV from an earlier pass.
+    void queueUavAccess(ID3D12GraphicsCommandList* list, ID3D12Resource* r) {
+        if (get(r) == D3D12_RESOURCE_STATE_UNORDERED_ACCESS) queueUavBarrier(list, r);
+        else queueTransition(list, r, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    }
     void flushBarriers(ID3D12GraphicsCommandList* list) {
         if (pendingCount_ == 0) return;
         list->ResourceBarrier(pendingCount_, pending_);
@@ -269,7 +275,40 @@ struct ComputePass {
             list->SetComputeRootDescriptorTable(3, extra);
         }
     }
+
+    void bindPipelineAndTables(ID3D12GraphicsCommandList* list,
+                               uint64_t srvGpu, uint64_t uavGpu, uint64_t extraSrvGpu = 0) const
+    {
+        ID3D12DescriptorHeap* heaps[] = { heap.Get() };
+        list->SetDescriptorHeaps(1, heaps);
+        list->SetComputeRootSignature(rootSig.Get());
+        list->SetPipelineState(pso.Get());
+        list->SetComputeRootDescriptorTable(1, D3D12_GPU_DESCRIPTOR_HANDLE{ srvGpu });
+        list->SetComputeRootDescriptorTable(2, D3D12_GPU_DESCRIPTOR_HANDLE{ uavGpu });
+        if (hasExtraSrv) {
+            list->SetComputeRootDescriptorTable(3, D3D12_GPU_DESCRIPTOR_HANDLE{ extraSrvGpu });
+        }
+    }
+
+    void setConstants(ID3D12GraphicsCommandList* list, const float* constants) const
+    {
+        list->SetComputeRoot32BitConstants(0, constantCount, constants, 0);
+    }
 };
+
+inline bool supportsTypedUavLoad(ID3D12Device* device, DXGI_FORMAT format)
+{
+    if (!device || format == DXGI_FORMAT_UNKNOWN) return false;
+    D3D12_FEATURE_DATA_D3D12_OPTIONS opts{};
+    if (FAILED(device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &opts, sizeof(opts))) ||
+        !opts.TypedUAVLoadAdditionalFormats) {
+        return false;
+    }
+    D3D12_FEATURE_DATA_FORMAT_SUPPORT fmt{format};
+    return SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &fmt, sizeof(fmt))) &&
+        (fmt.Support2 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_LOAD) &&
+        (fmt.Support2 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_STORE);
+}
 
 inline void makeSrv(ID3D12Device* device, ID3D12Resource* resource, DXGI_FORMAT fmt,
                     const D3D12_CPU_DESCRIPTOR_HANDLE& handle)

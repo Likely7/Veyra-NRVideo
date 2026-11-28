@@ -14,7 +14,7 @@ namespace {
 constexpr unsigned kHistoryStride = 3; // 2 SRVs + 1 UAV
 constexpr unsigned kEdgeVelStride = 2; // 1 SRV + 1 UAV
 constexpr unsigned kSplatStride = 5;   // 4 SRVs + 1 UAV
-constexpr unsigned kResolveStride = 8; // 6 SRVs + 2 UAVs
+constexpr unsigned kResolveStride = 7; // 5 SRVs + 2 UAVs (in-place generatedTex + diagCounters)
 constexpr UINT64 kSampleStride = D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT;
 constexpr auto kReadState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 constexpr auto kWriteState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
@@ -28,16 +28,15 @@ D3D12_TEXTURE_COPY_LOCATION subresourceLoc(ID3D12Resource* r) {
     loc.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
     return loc;
 }
+} // namespace
 
-uint32_t bytesPerPixel(DXGI_FORMAT fmt) {
-    switch (fmt) {
-    case DXGI_FORMAT_R16G16B16A16_FLOAT: return 8u;
-    case DXGI_FORMAT_R10G10B10A2_UNORM:
-    case DXGI_FORMAT_R8G8B8A8_UNORM:
-    default: return 4u;
+BorderGuard::~BorderGuard() {
+    if (diagnostics_ && diagnosticsMapped_) {
+        const D3D12_RANGE noWrites{0, 0};
+        diagnostics_->Unmap(0, &noWrites);
+        diagnosticsMapped_ = nullptr;
     }
 }
-} // namespace
 
 uint32_t BorderGuard::computeBandWidth(uint32_t workW) {
     if (workW < 4u) return 0u;
@@ -51,22 +50,26 @@ uint32_t BorderGuard::computeBandHeight(uint32_t workH) {
     return std::min({b, 160u, workH / 2u});
 }
 
-uint64_t BorderGuard::estimatedVramBytes(uint32_t workW, uint32_t workH, DXGI_FORMAT format) {
-    const uint32_t bw = computeBandWidth(workW);
-    const uint32_t bh = computeBandHeight(workH);
-    const uint64_t px = uint64_t(workW) * workH;
-    const uint64_t flowBytes = px * 8u * 2u; // 2x RGBA16F borderFlow_
-    const uint64_t splatBytes = px * 4u;     // 1x R32_UINT splat_
+uint64_t BorderGuard::estimatedVramBytes(uint32_t workW, uint32_t workH, DXGI_FORMAT /*format*/,
+                                         uint32_t flowW, uint32_t flowH) {
+    const uint64_t fw = flowW ? uint64_t(flowW) : uint64_t(workW);
+    const uint64_t fh = flowH ? uint64_t(flowH) : uint64_t(workH);
+    const uint64_t flowBytes = fw * fh * 8u * 2u;               // 2x RGBA16F flow-extent borderFlow_
+    const uint64_t splatBytes = uint64_t(workW) * workH * 4u;   // 1x R32_UINT splat_
     const uint64_t edgeBytes = uint64_t(std::max(workW, workH)) * 4u * 8u * 2u;
-    const uint64_t scratchBytes = (uint64_t(bw) * 2u * workH + uint64_t(workW) * bh * 2u) * bytesPerPixel(format);
-    return flowBytes + splatBytes + edgeBytes + scratchBytes;
+    return flowBytes + splatBytes + edgeBytes;
 }
 
 bool BorderGuard::initialize(ID3D12Device* device, DXGI_FORMAT format, uint32_t workW, uint32_t workH,
                              uint32_t confW, uint32_t confH, unsigned outputMode, unsigned generatedCount,
                              const char* backendName, bool ownHalfFlow, const char* cutMode) {
+    if (!supportsTypedUavLoad(device, format)) {
+        log::warn("fg-border", std::format("typed UAV load unavailable for format={}", unsigned(format)));
+        return false;
+    }
     workW_ = workW; workH_ = workH;
     confW_ = std::max(1u, confW); confH_ = std::max(1u, confH);
+    histW_ = confW_; histH_ = confH_;
     outputMode_ = outputMode;
     generatedCount_ = generatedCount;
     bandW_ = computeBandWidth(workW);
@@ -75,16 +78,14 @@ bool BorderGuard::initialize(ID3D12Device* device, DXGI_FORMAT format, uint32_t 
     if (!bandW_ || !bandH_ || !generatedCount_) return false;
 
     for (unsigned i = 0; i < 2; ++i) {
-        borderFlow_[i] = makeTexture(device, workW_, workH_, DXGI_FORMAT_R16G16B16A16_FLOAT, true);
+        borderFlow_[i] = makeTexture(device, histW_, histH_, DXGI_FORMAT_R16G16B16A16_FLOAT, true);
         if (!borderFlow_[i]) return false;
     }
     edgeVelRaw_ = makeTexture(device, maxDim_, 4, DXGI_FORMAT_R16G16B16A16_FLOAT, true);
     edgeVel_ = makeTexture(device, maxDim_, 4, DXGI_FORMAT_R16G16B16A16_FLOAT, true);
     splat_ = makeTexture(device, workW_, workH_, DXGI_FORMAT_R32_UINT, true);
-    scratchLR_ = makeTexture(device, bandW_ * 2u, workH_, format, true);
-    scratchTB_ = makeTexture(device, workW_, bandH_ * 2u, format, true);
     diagCounters_ = makeTexture(device, kCounterCount, 1, DXGI_FORMAT_R32_UINT, true);
-    if (!edgeVelRaw_ || !edgeVel_ || !splat_ || !scratchLR_ || !scratchTB_ || !diagCounters_) return false;
+    if (!edgeVelRaw_ || !edgeVel_ || !splat_ || !diagCounters_) return false;
 
     // 4-byte zero-initialized upload buffer used as dummy disableFlag when backend has none.
     {
@@ -104,7 +105,7 @@ bool BorderGuard::initialize(ID3D12Device* device, DXGI_FORMAT format, uint32_t 
         }
     }
 
-    // Bounded async readback buffer for diagnostic counters (matches HudProtect pattern).
+    // Bounded async readback buffer for diagnostic counters, persistently mapped once.
     {
         D3D12_HEAP_PROPERTIES hp{};
         hp.Type = D3D12_HEAP_TYPE_READBACK;
@@ -115,7 +116,15 @@ bool BorderGuard::initialize(ID3D12Device* device, DXGI_FORMAT format, uint32_t 
         bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
         const HRESULT hr = device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd,
             D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&diagnostics_));
-        if (FAILED(hr)) log::warn("fg-border", std::format("counter readback unavailable hr=0x{:X}", unsigned(hr)));
+        if (FAILED(hr)) {
+            log::warn("fg-border", std::format("counter readback unavailable hr=0x{:X}", unsigned(hr)));
+        } else {
+            void* mapped = nullptr;
+            const D3D12_RANGE fullRange{0, size_t(bd.Width)};
+            if (SUCCEEDED(diagnostics_->Map(0, &fullRange, &mapped))) {
+                diagnosticsMapped_ = static_cast<const uint8_t*>(mapped);
+            }
+        }
     }
 
     // Non-shader-visible CPU descriptor heap for ClearUnorderedAccessViewUint (splat_ & diagCounters_).
@@ -134,15 +143,15 @@ bool BorderGuard::initialize(ID3D12Device* device, DXGI_FORMAT format, uint32_t 
     };
     if (!build(historyPass_, "BorderGuardHistory.dxil", 2, 2, 1, 8) ||
         !build(edgeVelPass_, "BorderGuardEdgeVel.dxil", 3, 1, 1, 8) ||
-        !build(splatPass_, "BorderGuardSplat.dxil", 2, 4, 1, 12) ||
-        !build(resolvePass_, "BorderGuardResolve.dxil", generatedCount_ * 2, 6, 2, 12)) {
+        !build(splatPass_, "BorderGuardSplat.dxil", 2, 4, 1, 16) ||
+        !build(resolvePass_, "BorderGuardResolve.dxil", generatedCount_, 5, 2, 16)) {
         return false;
     }
 
-    log::info("fg-border", std::format("enabled backend={} flow={} band={}x{} cut={}",
+    log::info("fg-border", std::format("enabled backend={} flow={} hist={}x{} band={}x{} cut={} inPlace=1",
         backendName ? backendName : "unknown",
         ownHalfFlow ? "own-half" : "shared",
-        bandW_, bandH_,
+        histW_, histH_, bandW_, bandH_,
         cutMode ? cutMode : "reset-only"));
     return true;
 }
@@ -158,8 +167,8 @@ void BorderGuard::createViews(ID3D12Device* device, DescriptorStager& stager,
         flowW_ = std::max(1u, uint32_t(fd.Width));
         flowH_ = std::max(1u, uint32_t(fd.Height));
     } else {
-        flowW_ = workW_;
-        flowH_ = workH_;
+        flowW_ = histW_;
+        flowH_ = histH_;
     }
     if (confTex_) {
         const auto cd = confTex_->GetDesc();
@@ -221,20 +230,17 @@ void BorderGuard::createViews(ID3D12Device* device, DescriptorStager& stager,
         uav(splatPass_, base + 4, splat_.Get());
     }
 
-    // Resolve pass (generatedCount * 2 tables: [slot * 2 + axis], axis 0=LR, 1=TB)
+    // Resolve pass (generatedCount tables, in-place UAV RMW directly on generated[slot])
     for (unsigned slot = 0; slot < generatedCount_; ++slot) {
         const unsigned p = slot % 2;
-        for (unsigned axis = 0; axis < 2; ++axis) {
-            const unsigned base = (slot * 2 + axis) * kResolveStride;
-            srv(resolvePass_, base + 0, generated[slot]);
-            srv(resolvePass_, base + 1, real[1 - p]);
-            srv(resolvePass_, base + 2, real[p]);
-            srv(resolvePass_, base + 3, borderFlow_[p].Get());
-            srv(resolvePass_, base + 4, splat_.Get());
-            rawBufSrv(resolvePass_, base + 5, disableFlags[p]);
-            uav(resolvePass_, base + 6, axis == 0 ? scratchLR_.Get() : scratchTB_.Get());
-            uav(resolvePass_, base + 7, diagCounters_.Get());
-        }
+        const unsigned base = slot * kResolveStride;
+        srv(resolvePass_, base + 0, real[1 - p]);
+        srv(resolvePass_, base + 1, real[p]);
+        srv(resolvePass_, base + 2, borderFlow_[p].Get());
+        srv(resolvePass_, base + 3, splat_.Get());
+        rawBufSrv(resolvePass_, base + 4, disableFlags[p]);
+        uav(resolvePass_, base + 5, generated[slot]);
+        uav(resolvePass_, base + 6, diagCounters_.Get());
     }
 }
 
@@ -256,38 +262,36 @@ void BorderGuard::recordFlow(ID3D12GraphicsCommandList* list, StateTracker& trac
     tracker.queueTransition(list, borderFlow_[parity].Get(), kWriteState);
     tracker.flushBarriers(list);
 
-    const float hc[8] = {bits(workW_), bits(workH_), bits(flowW_), bits(flowH_), bits(confW_), bits(confH_), 0.0f, 0.0f};
+    const float hc[8] = {
+        bits(histW_), bits(histH_), bits(flowW_), bits(flowH_),
+        bits(confW_), bits(confH_), bits(workW_), bits(workH_)
+    };
     const unsigned hBase = parity * kHistoryStride;
     historyPass_.bind(list, hc, gpuHandleOf(historyPass_, hBase).ptr, gpuHandleOf(historyPass_, hBase + 2).ptr);
-    list->Dispatch((workW_ + 15u) / 16u, (workH_ + 15u) / 16u, 1u);
+    list->Dispatch((histW_ + 15u) / 16u, (histH_ + 15u) / 16u, 1u);
 
-    tracker.queueUavBarrier(list, borderFlow_[parity].Get());
-    tracker.flushBarriers(list);
+    // Transition from UAV -> SRV already implies full UAV synchronization.
     tracker.queueTransition(list, borderFlow_[parity].Get(), kReadState);
     tracker.queueTransition(list, confTex_, prevConfState);
     tracker.queueTransition(list, edgeVelRaw_.Get(), kWriteState);
     tracker.flushBarriers(list);
 
-    // Extrapolated edge velocity: mode 0 (inner 64px strip average)
-    const float ec0[8] = {bits(workW_), bits(workH_), bits(bandW_), bits(bandH_), bits(maxDim_), bits(0u), 0, 0};
+    // Extrapolated edge velocity: mode 0 (inner 64px strip average over flow-extent borderFlow)
+    const float ec0[8] = {bits(workW_), bits(workH_), bits(bandW_), bits(bandH_), bits(maxDim_), bits(0u), bits(histW_), bits(histH_)};
     const unsigned eBase = parity * kEdgeVelStride;
     edgeVelPass_.bind(list, ec0, gpuHandleOf(edgeVelPass_, eBase).ptr, gpuHandleOf(edgeVelPass_, eBase + 1).ptr);
     list->Dispatch((maxDim_ + 63u) / 64u, 4u, 1u);
 
-    tracker.queueUavBarrier(list, edgeVelRaw_.Get());
-    tracker.flushBarriers(list);
     tracker.queueTransition(list, edgeVelRaw_.Get(), kReadState);
     tracker.queueTransition(list, edgeVel_.Get(), kWriteState);
     tracker.flushBarriers(list);
 
     // Mode 1 (propagate to empty rows/cols up to 32 neighbors)
-    const float ec1[8] = {bits(workW_), bits(workH_), bits(bandW_), bits(bandH_), bits(maxDim_), bits(1u), 0, 0};
+    const float ec1[8] = {bits(workW_), bits(workH_), bits(bandW_), bits(bandH_), bits(maxDim_), bits(1u), bits(histW_), bits(histH_)};
     edgeVelPass_.bind(list, ec1, gpuHandleOf(edgeVelPass_, 2 * kEdgeVelStride).ptr,
                       gpuHandleOf(edgeVelPass_, 2 * kEdgeVelStride + 1).ptr);
     list->Dispatch((maxDim_ + 63u) / 64u, 4u, 1u);
 
-    tracker.queueUavBarrier(list, edgeVel_.Get());
-    tracker.flushBarriers(list);
     tracker.queueTransition(list, edgeVel_.Get(), kReadState);
     tracker.flushBarriers(list);
 
@@ -316,8 +320,8 @@ void BorderGuard::compose(ID3D12GraphicsCommandList* list, StateTracker& tracker
     const auto prevDisableState = disableFlag ? tracker.get(disableFlag) : kCommonState;
 
     // 0. Clear splat_ (4 band rects only) and diagCounters_.
-    tracker.queueTransition(list, splat_.Get(), kWriteState);
-    tracker.queueTransition(list, diagCounters_.Get(), kWriteState);
+    tracker.queueUavAccess(list, splat_.Get());
+    tracker.queueUavAccess(list, diagCounters_.Get());
     if (disableFlag) tracker.queueTransition(list, disableFlag, kReadState);
     tracker.flushBarriers(list);
 
@@ -339,7 +343,7 @@ void BorderGuard::compose(ID3D12GraphicsCommandList* list, StateTracker& tracker
         list->SetDescriptorHeaps(1, heaps);
         auto cpuDiag = cpuClearHeap_->GetCPUDescriptorHandleForHeapStart();
         cpuDiag.ptr += cpuClearStride_;
-        list->ClearUnorderedAccessViewUint(gpuHandleOf(resolvePass_, 7),
+        list->ClearUnorderedAccessViewUint(gpuHandleOf(resolvePass_, 6),
             cpuDiag, diagCounters_.Get(), clearZero, 0, nullptr);
     }
 
@@ -351,8 +355,7 @@ void BorderGuard::compose(ID3D12GraphicsCommandList* list, StateTracker& tracker
         list->SetPredication(predicationBuffer, predicationOffset, D3D12_PREDICATION_OP_NOT_EQUAL_ZERO);
     }
 
-    // 1. Splat along the 4 border source strips (up to 2x band width / 255px so
-    // fast objects starting just inside bandW still land inside the resolved band).
+    // 1. Splat along the 4 border source strips (bind heap/PSO/tables once, update constants per band).
     const uint32_t sFlags = (prevValid ? 1u : 0u) | (disableFlag ? 2u : 0u);
     const unsigned sBase = parity * kSplatStride;
     const uint32_t splatW = std::min({workW_ / 2u, 255u, bandW_ * 2u});
@@ -364,79 +367,58 @@ void BorderGuard::compose(ID3D12GraphicsCommandList* list, StateTracker& tracker
         {0u, 0u, workW_, splatH, 2u},
         {0u, workH_ - splatH, workW_, splatH, 3u},
     };
+    splatPass_.bindPipelineAndTables(list, gpuHandleOf(splatPass_, sBase).ptr, gpuHandleOf(splatPass_, sBase + 4).ptr);
     for (const auto& b : splatBands) {
         if (!b.w || !b.h) continue;
-        const float sc[12] = {
+        const float sc[16] = {
             bits(workW_), bits(workH_), bits(b.ox), bits(b.oy),
             bits(b.w), bits(b.h), bits(b.id), bits(bandW_), bits(bandH_),
-            bits(sFlags), interpT, 0.0f
+            bits(sFlags), interpT, bits(histW_), bits(histH_), 0.0f, 0.0f, 0.0f
         };
-        splatPass_.bind(list, sc, gpuHandleOf(splatPass_, sBase).ptr, gpuHandleOf(splatPass_, sBase + 4).ptr);
+        splatPass_.setConstants(list, sc);
         list->Dispatch((b.w + 15u) / 16u, (b.h + 15u) / 16u, 1u);
     }
 
-    tracker.queueUavBarrier(list, splat_.Get());
-    tracker.flushBarriers(list);
-
-    // 2. Resolve into scratchLR_ (Left/Right) & scratchTB_ (Top/Bottom middle disjoint).
+    // 2. Resolve in-place directly onto `generated` (disjoint 4 bands; center pixels never touched!).
     const auto prevRealAState = tracker.get(real_[1u - parity]);
     const auto prevRealBState = tracker.get(real_[parity]);
     tracker.queueTransition(list, splat_.Get(), kReadState);
-    tracker.queueTransition(list, generated, kReadState);
+    tracker.queueUavAccess(list, generated);
     tracker.queueTransition(list, real_[1u - parity], kReadState);
     tracker.queueTransition(list, real_[parity], kReadState);
-    tracker.queueTransition(list, scratchLR_.Get(), kWriteState);
-    tracker.queueTransition(list, scratchTB_.Get(), kWriteState);
     tracker.flushBarriers(list);
 
     const uint32_t midW = (workW_ > 2u * bandW_) ? (workW_ - 2u * bandW_) : 0u;
-    struct ResolveBand { uint32_t ox, oy, w, h, id, sox, soy, axis; };
-    const ResolveBand resolveBands[4] = {
-        {0u, 0u, bandW_, workH_, 0u, 0u, 0u, 0u},
-        {workW_ - bandW_, 0u, bandW_, workH_, 1u, bandW_, 0u, 0u},
-        {bandW_, 0u, midW, bandH_, 2u, bandW_, 0u, 1u},
-        {bandW_, workH_ - bandH_, midW, bandH_, 3u, bandW_, bandH_, 1u},
+    const BandRect resolveBands[4] = {
+        {0u, 0u, bandW_, workH_, 0u},
+        {workW_ - bandW_, 0u, bandW_, workH_, 1u},
+        {bandW_, 0u, midW, bandH_, 2u},
+        {bandW_, workH_ - bandH_, midW, bandH_, 3u},
     };
     const uint32_t rFlags = disableFlag ? 2u : 0u;
+    const unsigned rBase = slot * kResolveStride;
+    resolvePass_.bindPipelineAndTables(list, gpuHandleOf(resolvePass_, rBase).ptr, gpuHandleOf(resolvePass_, rBase + 5).ptr);
     for (const auto& b : resolveBands) {
         if (!b.w || !b.h) continue;
-        const unsigned rBase = (slot * 2u + b.axis) * kResolveStride;
-        const float rc[12] = {
+        const float rc[16] = {
             bits(workW_), bits(workH_), bits(b.ox), bits(b.oy),
-            bits(b.w), bits(b.h), bits(b.id), bits(b.sox), bits(b.soy),
-            bits(outputMode_), bits(rFlags), 0.0f
+            bits(b.w), bits(b.h), bits(b.id), bits(bandW_), bits(bandH_),
+            bits(outputMode_), bits(rFlags), bits(histW_), bits(histH_), 0.0f, 0.0f, 0.0f
         };
-        resolvePass_.bind(list, rc, gpuHandleOf(resolvePass_, rBase).ptr, gpuHandleOf(resolvePass_, rBase + 6).ptr);
+        resolvePass_.setConstants(list, rc);
         list->Dispatch((b.w + 15u) / 16u, (b.h + 15u) / 16u, 1u);
-    }
-
-    tracker.queueUavBarrier(list, scratchLR_.Get());
-    tracker.queueUavBarrier(list, scratchTB_.Get());
-    tracker.queueUavBarrier(list, diagCounters_.Get());
-    tracker.flushBarriers(list);
-
-    // 3. Copy ONLY the 4 border band rects back to `generated` (center is untouched bit-for-bit).
-    tracker.queueTransition(list, scratchLR_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
-    tracker.queueTransition(list, scratchTB_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
-    tracker.queueTransition(list, generated, D3D12_RESOURCE_STATE_COPY_DEST);
-    tracker.flushBarriers(list);
-
-    const auto dstLoc = subresourceLoc(generated);
-    const auto lrLoc = subresourceLoc(scratchLR_.Get());
-    const auto tbLoc = subresourceLoc(scratchTB_.Get());
-    for (const auto& b : resolveBands) {
-        if (!b.w || !b.h) continue;
-        const D3D12_BOX srcBox{b.sox, b.soy, 0u, b.sox + b.w, b.soy + b.h, 1u};
-        list->CopyTextureRegion(&dstLoc, b.ox, b.oy, 0u, b.axis == 0u ? &lrLoc : &tbLoc, &srcBox);
     }
 
     if (predicationBuffer) {
         list->SetPredication(nullptr, 0, D3D12_PREDICATION_OP_EQUAL_ZERO);
     }
 
-    // 4. Async non-blocking diagnostic counter copy (bounded ring).
+    // 3. Async non-blocking diagnostic counter copy (bounded ring) + state restore.
     if (diagnostics_ && sampleCount_ < kDiagnosticSlots) {
         tracker.queueTransition(list, diagCounters_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
+        tracker.queueTransition(list, real_[1u - parity], prevRealAState);
+        tracker.queueTransition(list, real_[parity], prevRealBState);
+        if (disableFlag) tracker.queueTransition(list, disableFlag, prevDisableState);
         tracker.flushBarriers(list);
         D3D12_TEXTURE_COPY_LOCATION rbDst{};
         rbDst.pResource = diagnostics_.Get();
@@ -446,13 +428,12 @@ void BorderGuard::compose(ID3D12GraphicsCommandList* list, StateTracker& tracker
         const auto diagSrc = subresourceLoc(diagCounters_.Get());
         list->CopyTextureRegion(&rbDst, 0, 0, 0, &diagSrc, nullptr);
         sampleRecorded_ = true;
+    } else {
+        tracker.queueTransition(list, real_[1u - parity], prevRealAState);
+        tracker.queueTransition(list, real_[parity], prevRealBState);
+        if (disableFlag) tracker.queueTransition(list, disableFlag, prevDisableState);
+        tracker.flushBarriers(list);
     }
-
-    // Restore states cleanly.
-    tracker.queueTransition(list, real_[1u - parity], prevRealAState);
-    tracker.queueTransition(list, real_[parity], prevRealBState);
-    if (disableFlag) tracker.queueTransition(list, disableFlag, prevDisableState);
-    tracker.flushBarriers(list);
 }
 
 void BorderGuard::submitted(uint64_t fence) {
@@ -468,29 +449,23 @@ void BorderGuard::recordGpuMs(double ms) {
 }
 
 void BorderGuard::collect(ID3D12Fence* fence) {
-    if (!diagnostics_ || !fence) return;
+    if (!diagnosticsMapped_ || !fence) return;
     const uint64_t completed = fence->GetCompletedValue();
     while (sampleCount_ && samples_[sampleRead_].fence <= completed) {
         const size_t from = size_t(sampleRead_) * kSampleStride;
-        const D3D12_RANGE range{from, from + kSampleStride};
-        void* data = nullptr;
-        if (SUCCEEDED(diagnostics_->Map(0, &range, &data))) {
-            Counters c{};
-            std::memcpy(c.data(), static_cast<const uint8_t*>(data) + from, sizeof(c));
-            const D3D12_RANGE noWrites{0, 0};
-            diagnostics_->Unmap(0, &noWrites);
-            if (c[8] > 0) {
-                ++period_.skippedCut;
-            } else {
-                const uint64_t changed = uint64_t(c[0]) + c[1] + c[2] + c[3];
-                const double total = double(uint64_t(workW_) * workH_);
-                const double pct = total > 0.0 ? (100.0 * double(changed) / total) : 0.0;
-                period_.changedPcts.push_back(pct);
-                period_.leftMax = std::max(period_.leftMax, c[4]);
-                period_.rightMax = std::max(period_.rightMax, c[5]);
-                period_.topMax = std::max(period_.topMax, c[6]);
-                period_.bottomMax = std::max(period_.bottomMax, c[7]);
-            }
+        Counters c{};
+        std::memcpy(c.data(), diagnosticsMapped_ + from, sizeof(c));
+        if (c[8] > 0) {
+            ++period_.skippedCut;
+        } else {
+            const uint64_t changed = uint64_t(c[0]) + c[1] + c[2] + c[3];
+            const double total = double(uint64_t(workW_) * workH_);
+            const double pct = total > 0.0 ? (100.0 * double(changed) / total) : 0.0;
+            period_.changedPcts.push_back(pct);
+            period_.leftMax = std::max(period_.leftMax, c[4]);
+            period_.rightMax = std::max(period_.rightMax, c[5]);
+            period_.topMax = std::max(period_.topMax, c[6]);
+            period_.bottomMax = std::max(period_.bottomMax, c[7]);
         }
         sampleRead_ = (sampleRead_ + 1u) % kDiagnosticSlots;
         --sampleCount_;

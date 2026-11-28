@@ -27,7 +27,7 @@ cbuffer Constants : register(b0) {
     uint lockStatic, dynamicCell, reserved0, reserved1;
     uint4 subtitleBounds;
 };
-static const uint WriteUi=1, Generated=2, WriteReal=4, HasHud=8, HistoryValid=16, RawHud=32, NewerHud=64;
+static const uint WriteUi=1, Generated=2, WriteReal=4, HasHud=8, HistoryValid=16, RawHud=32, NewerHud=64, InPlace=128;
 float3 decodeSrgb(float3 value) {
     return select(value<=0.04045,value/12.92,pow((max(value,0)+0.055)/1.055,2.4));
 }
@@ -46,7 +46,7 @@ float3 encode(float3 value) {
 [numthreads(16,16,1)]
 void main(uint3 id : SV_DispatchThreadID) {
     if(id.x>=width||id.y>=height)return;
-    const bool generated=(flags&Generated)!=0, writeUi=(flags&WriteUi)!=0;
+    const bool generated=(flags&Generated)!=0, writeUi=(flags&WriteUi)!=0, inPlace=(flags&InPlace)!=0;
     const float2 pixel=float2(id.xy)+0.5;
     const uint2 size=uint2(width,height);
     float allWeight=0, fgWeight=0;
@@ -55,9 +55,6 @@ void main(uint3 id : SV_DispatchThreadID) {
         if(mode==0)allWeight=max(allWeight,ProtectionRegionWeight(pixel,size,feather,regions[i]));
         if(mode==1&&(generated||writeUi))fgWeight=max(fgWeight,ProtectionRegionWeight(pixel,size,feather,regions[i]));
     }
-    const float4 enhanced=enhancedTex.Load(int3(id.xy,0));
-    const float3 held=(fgWeight>0&&(flags&HistoryValid)!=0)?heldTex.Load(int3(id.xy,0)).rgb:enhanced.rgb;
-    const float3 original=allWeight>0?originalTex.SampleLevel(linearClamp,pixel/float2(size),0).rgb*sdrWhite:0;
 
     const bool useRaw=(flags&RawHud)!=0, newer=(flags&NewerHud)!=0;
     float hudWeight=0;
@@ -72,6 +69,14 @@ void main(uint3 id : SV_DispatchThreadID) {
     }
     if(lockStatic!=0)hudWeight=max(hudWeight,hudStaticWeight(stillState,id.xy,width,height,uint(outputMode)));
     if(dynamicCell!=0 && dynamicMask[id.xy/max(1u,dynamicCell)]>0.5)hudWeight=1;
+
+    // In-place generated frame early-out: untouched pixels never load/store outputTex!
+    if(inPlace&&!writeUi&&allWeight<=0&&fgWeight<=0&&(!useRaw||hudWeight<=0))return;
+
+    const float4 enhanced=inPlace?outputTex[id.xy]:enhancedTex.Load(int3(id.xy,0));
+    const float3 held=(fgWeight>0&&(flags&HistoryValid)!=0)?heldTex.Load(int3(id.xy,0)).rgb:enhanced.rgb;
+    const float3 original=allWeight>0?originalTex.SampleLevel(linearClamp,pixel/float2(size),0).rgb*sdrWhite:0;
+
     float3 hudRaw=0;
     if(useRaw&&hudWeight>0) {
         const float2 uv=pixel/float2(size);

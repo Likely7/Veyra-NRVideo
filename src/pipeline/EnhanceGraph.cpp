@@ -1028,7 +1028,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     const uint64_t rifeBytes=fgEnabled_&&rifeEnabled()?
         uint64_t((workW_+63u)/64u*64u)*((workH_+63u)/64u*64u)*4u*(6u+4u*rifeSteps)+uint64_t(workW_)*workH_*4u:0;
     const uint64_t borderGuardBytes=(fgEnabled_&&!presentSinkFg()&&desc_.fgBorderGuard&&!desc_.stillImage&&!desc_.noFeatures)?
-        BorderGuard::estimatedVramBytes(workW_,workH_,outputFormat()):0;
+        BorderGuard::estimatedVramBytes(workW_,workH_,outputFormat(),nvofW_,nvofH_):0;
     const uint64_t estimate=videoDenoiseBytes+rifeBytes+borderGuardBytes+((desc_.restoresHud()||(desc_.subtitleHold&&(fgEnabled_||presentSinkFg())))?uint64_t(workW_)*workH_*outputBytes*2:0)+hudBytes+spatialSrBytes+reuseBytes+temporalHdrBytes+dlaaBytes+vfxSrBytes+firstSrMotionBytes+dualBytes+supersampleBytes+uint64_t(workW_)*workH_*(76u+4u*generatedTextures)+vfgSharedBytes
         +nrTextureBytes+fullLayerBytes
         +uint64_t(srcW_)*srcH_*(32u+(desc_.protectionBeforeSr()?8u:0u))+temporalBytes+tailColorBytes+interProtectionBytes
@@ -1139,9 +1139,13 @@ bool EnhanceGraph::createResources()
     upLuma_[1] = makeUploadBuffer(context_.device(), lumaSize_);
     upChroma_[0] = makeUploadBuffer(context_.device(), chromaSize_);
     upChroma_[1] = makeUploadBuffer(context_.device(), chromaSize_);
-    upDepth_ = makeUploadBuffer(context_.device(), dPitch_ * workH_);
-    upZeroDepth_ = makeUploadBuffer(context_.device(), dPitch_ * workH_);
-    upZeroMotion_ = makeUploadBuffer(context_.device(), dPitch_ * workH_);
+    const bool needDepthTex=presentSinkFg()||(fgEnabled_&&(desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss||desc_.frameGenerationBackend==engine::FrameGenerationBackend::Anr||fsrEnabled()));
+    const bool needZeroDepthTex=nrEnabled_||(srEnabled_&&desc_.finalSrQuality()==0);
+    const bool needZeroMotionTex=nrEnabled_||srEnabled_||presentSinkFg()||(fgEnabled_&&(desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss||desc_.frameGenerationBackend==engine::FrameGenerationBackend::Anr||fsrEnabled()));
+    const auto guidanceUploadBytes=[&](bool full)->size_t{return full?(dPitch_*workH_):size_t(256);};
+    upDepth_ = makeUploadBuffer(context_.device(), guidanceUploadBytes(needDepthTex));
+    upZeroDepth_ = makeUploadBuffer(context_.device(), guidanceUploadBytes(needZeroDepthTex));
+    upZeroMotion_ = makeUploadBuffer(context_.device(), guidanceUploadBytes(needZeroMotionTex));
     lumaTex_ = makeTexture(context_.device(), srcW_, srcH_, desc_.wideYuvInput()?DXGI_FORMAT_R16_UNORM:DXGI_FORMAT_R8_UNORM, true);
     chromaTex_ = makeTexture(context_.device(), (srcW_+1) / 2, desc_.chromaHeight(srcH_), desc_.wideYuvInput()?DXGI_FORMAT_R16G16_UNORM:DXGI_FORMAT_R8G8_UNORM, true);
     if(desc_.rgbInput||desc_.yuy2Input||desc_.packedInput){
@@ -1225,8 +1229,9 @@ bool EnhanceGraph::createResources()
     const bool anyColor=desc_.color.enabled||std::any_of(desc_.additionalColors.begin(),desc_.additionalColors.begin()+desc_.additionalColorCount,[](const auto& s){return s.enabled;});
     for(unsigned i=0;i<2;++i){sourceReferences_[i]=makeTexture(context_.device(),srcW_,srcH_,DXGI_FORMAT_R16G16B16A16_FLOAT,false);baseReferences_[i]=(directBase&&!anyColor)?sourceReferences_[i]:makeTexture(context_.device(),workW_,workH_,DXGI_FORMAT_R16G16B16A16_FLOAT,false);if(!sourceReferences_[i]||!baseReferences_[i])return false;}
     // The residual composite runs once, after the last NR layer, at the working
-    // extent (or the source extent in the NR-first preview order).
-    residualRgba_=makeTexture(context_.device(),desc_.finalNrAfterSr()?workW_:srcW_,desc_.finalNrAfterSr()?workH_:srcH_,DXGI_FORMAT_R16G16B16A16_FLOAT,true);
+    // extent (or the source extent in the NR-first preview order). Use a 1x1
+    // placeholder when NR is off to save up to 64 MiB at 4K.
+    residualRgba_=makeTexture(context_.device(),nrEnabled_?(desc_.finalNrAfterSr()?workW_:srcW_):1u,nrEnabled_?(desc_.finalNrAfterSr()?workH_:srcH_):1u,DXGI_FORMAT_R16G16B16A16_FLOAT,true);
     if(desc_.protectionBeforeSr()){
         preSrProtectionRgba_=makeTexture(context_.device(),srcW_,srcH_,DXGI_FORMAT_R16G16B16A16_FLOAT,true);
         if(!preSrProtectionRgba_)return false;
@@ -1236,8 +1241,11 @@ bool EnhanceGraph::createResources()
         interNrProtectionRgba_=makeTexture(context_.device(),extent.width,extent.height,DXGI_FORMAT_R16G16B16A16_FLOAT,true);
         if(!interNrProtectionRgba_)return false;
     }
-    nrFlow_=makeTexture(context_.device(),nrW_,nrH_,DXGI_FORMAT_R16G16_FLOAT,true);
-    baseFlow_=makeTexture(context_.device(),workW_,workH_,DXGI_FORMAT_R16G16_FLOAT,true);
+    const bool needNrFlowTex=nrEnabled_&&(desc_.nrUsesFlow()||nrReusePass_!=nullptr);
+    const bool needBaseFlowTex=(!flowRefine_&&desc_.fgUsesFlow()&&(presentSinkFg()||fgEnabled_||hudProtect_!=nullptr))||
+        (srEnabled_&&desc_.srUsesFlow()&&desc_.finalSrQuality()==0)||(nrEnabled_&&desc_.nrUsesFlow());
+    nrFlow_=makeTexture(context_.device(),needNrFlowTex?nrW_:1u,needNrFlowTex?nrH_:1u,DXGI_FORMAT_R16G16_FLOAT,true);
+    baseFlow_=makeTexture(context_.device(),needBaseFlowTex?workW_:1u,needBaseFlowTex?workH_:1u,DXGI_FORMAT_R16G16_FLOAT,true);
     if(presentSinkFg())for(auto& motion:presentMotion_){motion=makeTexture(context_.device(),workW_,workH_,DXGI_FORMAT_R16G16_FLOAT,false);if(!motion)return false;}
     if(!residualRgba_||!nrFlow_||!baseFlow_)return false;
     // FG with optical-flow motion (XeSS present sink, graph DLSS/FSR/ANR): refined NVOF or
@@ -1316,7 +1324,9 @@ bool EnhanceGraph::createResources()
             texture=makeTexture(context_.device(),workW_,workH_,outputFormat(),true);
             if(!texture)return false;
         }
-        exclusionScratch_=makeTexture(context_.device(),workW_,workH_,outputFormat(),true);
+        // Generated frames write in-place to genFrame_[slot], so exclusionScratch_
+        // is only needed as a 1x1 dummy UAV when an unused output slot is bound.
+        exclusionScratch_=makeTexture(context_.device(),1,1,outputFormat(),true);
         if(!exclusionScratch_)return false;
     }
     if(presentSinkFg()&&(desc_.writesProtectedOutput()||hudProtect_||subtitleHold_)){
@@ -1330,7 +1340,7 @@ bool EnhanceGraph::createResources()
     }
     confTex_ = makeTexture(context_.device(), nvofW_, nvofH_, DXGI_FORMAT_R8_UNORM, true);
     flowTex_ = makeTexture(context_.device(), nvofW_, nvofH_, DXGI_FORMAT_R16G16_FLOAT, true);
-    depthTex_ = makeTexture(context_.device(), workW_, workH_, DXGI_FORMAT_R32_FLOAT, false);
+    depthTex_ = makeTexture(context_.device(), needDepthTex?workW_:1u, needDepthTex?workH_:1u, DXGI_FORMAT_R32_FLOAT, false);
     // Valid placeholder descriptors keep disabled FG inexpensive. Enabling it
     // is a graph rebuild, so no in-flight descriptor is resized in place.
     for(size_t i=0;i<kGeneratedPoolSlots;++i){
@@ -1342,8 +1352,8 @@ bool EnhanceGraph::createResources()
         genFrame_[i]=makeTexture(context_.device(),used?workW_:1,used?workH_:1,outputFormat(),true);
         if(!genFrame_[i])return false;
     }
-    nrZeroMotion_ = makeTexture(context_.device(), workW_, workH_, DXGI_FORMAT_R16G16_FLOAT, false);
-    nrZeroDepth_ = makeTexture(context_.device(), workW_, workH_, DXGI_FORMAT_R32_FLOAT, false);
+    nrZeroMotion_ = makeTexture(context_.device(), needZeroMotionTex?workW_:1u, needZeroMotionTex?workH_:1u, DXGI_FORMAT_R16G16_FLOAT, false);
+    nrZeroDepth_ = makeTexture(context_.device(), needZeroDepthTex?workW_:1u, needZeroDepthTex?workH_:1u, DXGI_FORMAT_R32_FLOAT, false);
     // Test-only grid override for flow-quality experiments (1/2/4 per the caps list).
     nvofGrid_=4;if(wchar_t grid[4]{};GetEnvironmentVariableW(L"VEYRA_TEST_NVOF_GRID",grid,4)){const unsigned g=unsigned(_wtoi(grid));if(g==1||g==2||g==4)nvofGrid_=g;}
     rawW_ = (nvofW_ + nvofGrid_ - 1) / nvofGrid_;
@@ -1394,22 +1404,27 @@ bool EnhanceGraph::createResources()
 bool EnhanceGraph::initZeroAndDepthTextures()
 {
     // Depth constants uploaded once (copies are safe before views exist).
+    const auto depthDesc = depthTex_->GetDesc();
+    const auto zeroDepthDesc = nrZeroDepth_->GetDesc();
+    const auto zeroMotionDesc = nrZeroMotion_->GetDesc();
+    const size_t depthPitch = (size_t(depthDesc.Width) * 4 + 255) & ~size_t(255);
+    const size_t zeroDepthPitch = (size_t(zeroDepthDesc.Width) * 4 + 255) & ~size_t(255);
+    const size_t zeroMotionPitch = (size_t(zeroMotionDesc.Width) * 4 + 255) & ~size_t(255);
     uint8_t* d = nullptr; uint8_t* zd = nullptr; uint8_t* zm = nullptr;
     uint8_t* fd = nullptr;
     upDepth_->Map(0, nullptr, reinterpret_cast<void**>(&d));
     upZeroDepth_->Map(0, nullptr, reinterpret_cast<void**>(&zd));
     upZeroMotion_->Map(0, nullptr, reinterpret_cast<void**>(&zm));
     if(upFsrSrDepth_!=nullptr)upFsrSrDepth_->Map(0,nullptr,reinterpret_cast<void**>(&fd));
-    for (uint32_t y = 0; y < workH_; ++y) {
-        float* dRow = reinterpret_cast<float*>(d + y * dPitch_);
-        float* zdRow = reinterpret_cast<float*>(zd + y * dPitch_);
-        uint16_t* zmRow = reinterpret_cast<uint16_t*>(zm + y * dPitch_);
-        for (uint32_t x = 0; x < workW_; ++x) {
-            dRow[x] = 0.9f;  // explicit constant far depth (video content)
-            zdRow[x] = 0.5f; // NR zero-depth explicit fallback
-            zmRow[x * 2] = 0; zmRow[x * 2 + 1] = 0;
-        }
+    for (uint32_t y = 0; y < depthDesc.Height; ++y) {
+        float* dRow = reinterpret_cast<float*>(d + y * depthPitch);
+        std::fill_n(dRow, size_t(depthDesc.Width), 0.9f); // explicit constant far depth (video content)
     }
+    for (uint32_t y = 0; y < zeroDepthDesc.Height; ++y) {
+        float* zdRow = reinterpret_cast<float*>(zd + y * zeroDepthPitch);
+        std::fill_n(zdRow, size_t(zeroDepthDesc.Width), 0.5f); // NR zero-depth explicit fallback
+    }
+    std::memset(zm, 0, zeroMotionPitch * zeroMotionDesc.Height);
     upDepth_->Unmap(0, nullptr);
     upZeroDepth_->Unmap(0, nullptr);
     upZeroMotion_->Unmap(0, nullptr);
@@ -1449,9 +1464,9 @@ bool EnhanceGraph::initZeroAndDepthTextures()
         back.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
         list->ResourceBarrier(1, &back);
     };
-    uploadTex(depthTex_.Get(), upDepth_, DXGI_FORMAT_R32_FLOAT);
-    uploadTex(nrZeroDepth_.Get(), upZeroDepth_, DXGI_FORMAT_R32_FLOAT);
-    uploadTex(nrZeroMotion_.Get(), upZeroMotion_, DXGI_FORMAT_R16G16_FLOAT);
+    uploadTex(depthTex_.Get(), upDepth_, DXGI_FORMAT_R32_FLOAT, uint32_t(depthDesc.Width), depthDesc.Height, depthPitch);
+    uploadTex(nrZeroDepth_.Get(), upZeroDepth_, DXGI_FORMAT_R32_FLOAT, uint32_t(zeroDepthDesc.Width), zeroDepthDesc.Height, zeroDepthPitch);
+    uploadTex(nrZeroMotion_.Get(), upZeroMotion_, DXGI_FORMAT_R16G16_FLOAT, uint32_t(zeroMotionDesc.Width), zeroMotionDesc.Height, zeroMotionPitch);
     // These are separate native-size resources, not aliases of NR guidance.
     // Keep uploads alive through the existing one-time initialization fence.
     std::vector<ComPtr<ID3D12Resource>> dlaaUploads;
@@ -2759,7 +2774,8 @@ bool EnhanceGraph::createViews()
         for(size_t i=0;i<kGeneratedPoolSlots;++i)generated[i]=genFrame_[i].Get();
         const bool hasDisable=!fsrFgBackend_&&!vfgBackend_&&!amfFrc_&&!rife_;
         ID3D12Resource* const disables[2]={hasDisable?fgDisable_[0].Get():nullptr,hasDisable?fgDisable_[1].Get():nullptr};
-        borderGuard_->createViews(context_.device(),stager_,baseFlow_.Get(),confTex_.Get(),real,generated.data(),disables);
+        // Feed flowTex_ directly at native flow extent (eliminates 4K FlowAdapt + 128 MiB work-res history).
+        borderGuard_->createViews(context_.device(),stager_,flowTex_.Get(),confTex_.Get(),real,generated.data(),disables);
     }
     // Descriptor initialization is DEFAULT ON since the RAW-upload-SRV removal
     // (2026-09-06): texture SRV/UAV views keep the device alive and NVOF
@@ -3142,12 +3158,14 @@ bool EnhanceGraph::createViews()
     if(exclusionPass_.heap){
         const unsigned outputs=desc_.writesProtectedOutput()&&fgEnabled_&&!presentSinkFg()?kOutputPoolSlots:2;
         for(unsigned output=0;output<outputs;++output){
-            auto* enhanced=output<2?videoFrame_[output].Get():genFrame_[output-2].Get();
-            auto* destination=output<2&&exclusionVideo_[output]?exclusionVideo_[output].Get():exclusionScratch_.Get();
+            const bool isGenerated=output>=2;
+            auto* enhanced=isGenerated?genFrame_[output-2].Get():videoFrame_[output].Get();
+            // Generated frames run in-place UAV RMW directly on genFrame_[output-2] (no scratch copy).
+            auto* destination=isGenerated?enhanced:(exclusionVideo_[output]?exclusionVideo_[output].Get():exclusionScratch_.Get());
             for(unsigned raw=0;raw<2;++raw){
                 const unsigned base=(output*2+raw)*12;
                 if(viewsTex){
-                    stagedSrv(enhanced,outputFormat(),exclusionPass_,base);
+                    stagedSrv(isGenerated?nullptr:enhanced,outputFormat(),exclusionPass_,base);
                     stagedSrv(sourceReferences_[raw].Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,exclusionPass_,base+1);
                     stagedSrv(videoFrame_[output<2?1-raw:raw].Get(),outputFormat(),exclusionPass_,base+2);
                     stagedSrv(hudProtect_?hudProtect_->mask(raw):nullptr,DXGI_FORMAT_R8G8B8A8_UNORM,exclusionPass_,base+3);
@@ -3357,27 +3375,30 @@ void EnhanceGraph::composeExclusion(ID3D12GraphicsCommandList* list,unsigned out
     if(!desc_.writesProtectedOutput()&&!ui)return;
     const bool generated=output>=2;
     auto* enhanced=generated?genFrame_[output-2].Get():videoFrame_[output].Get();
-    auto* destination=!generated&&exclusionVideo_[output]?exclusionVideo_[output].Get():exclusionScratch_.Get();
+    auto* destination=generated?enhanced:(exclusionVideo_[output]?exclusionVideo_[output].Get():exclusionScratch_.Get());
     auto* original=sourceReferences_[rawParity].Get();
     auto* held=videoFrame_[generated?rawParity:1-rawParity].Get();
     const bool rawHud=desc_.restoresHud();
     const bool overlayHud=hudProtect_&&(ui||rawHud);
     const unsigned hudParity=newerHud?1-rawParity:rawParity;
     const unsigned flags=(ui?1u:0u)|(generated?2u:0u)|(desc_.writesProtectedOutput()?4u:0u)|
-                         (overlayHud?8u:0u)|(historyValid?16u:0u)|(rawHud?32u:0u)|(newerHud?64u:0u);
+                         (overlayHud?8u:0u)|(historyValid?16u:0u)|(rawHud?32u:0u)|(newerHud?64u:0u)|(generated?128u:0u);
     constexpr auto read=D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     constexpr auto write=D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
     constexpr auto common=D3D12_RESOURCE_STATE_COMMON;
-    tracker_.transition(list,enhanced,read);
-    if(desc_.writesProtectedOutput())tracker_.transition(list,original,read);
-    if(historyValid)tracker_.transition(list,held,read);
-    if(desc_.writesProtectedOutput())tracker_.transition(list,destination,write);
-    if(ui)tracker_.transition(list,exclusionUi_[rawParity].Get(),write);
-    if(overlayHud)tracker_.transition(list,hudProtect_->mask(hudParity),read);
-    if(rawHud&&newerHud)tracker_.transition(list,sourceReferences_[hudParity].Get(),read);
+    if(generated)tracker_.queueUavAccess(list,enhanced);
+    else{
+        tracker_.queueTransition(list,enhanced,read);
+        if(desc_.writesProtectedOutput())tracker_.queueTransition(list,destination,write);
+    }
+    if(desc_.writesProtectedOutput())tracker_.queueTransition(list,original,read);
+    if(historyValid)tracker_.queueTransition(list,held,read);
+    if(ui)tracker_.queueTransition(list,exclusionUi_[rawParity].Get(),write);
+    if(overlayHud)tracker_.queueTransition(list,hudProtect_->mask(hudParity),read);
+    if(rawHud&&newerHud)tracker_.queueTransition(list,sourceReferences_[hudParity].Get(),read);
     if(rawHud&&hudLock_){
-        tracker_.transition(list,hudLock_->stillState(),read);
-        if(hudLock_->dynamicMask())tracker_.transition(list,hudLock_->dynamicMask(),read);
+        tracker_.queueTransition(list,hudLock_->stillState(),read);
+        if(hudLock_->dynamicMask())tracker_.queueTransition(list,hudLock_->dynamicMask(),read);
     }
     float constants[36]={uintBits(workW_),uintBits(workH_),desc_.exclusion.featherPixels,
         hdr10Output()?2.f:desc_.hdrOutput?1.f:0.f,desc_.hdrOutput&&!desc_.hdrInput?203.f/80.f:1.f,
@@ -3397,32 +3418,29 @@ void EnhanceGraph::composeExclusion(ID3D12GraphicsCommandList* list,unsigned out
         const auto zone=subtitleHold_->zone();
         constants[32]=uintBits(zone.x);constants[33]=uintBits(zone.y);
         constants[34]=uintBits(zone.x+zone.w);constants[35]=uintBits(zone.y+zone.h);
-        tracker_.transition(list,subtitleHold_->maskTexture(hudParity),read);
+        tracker_.queueTransition(list,subtitleHold_->maskTexture(hudParity),read);
     }
+    tracker_.flushBarriers(list);
     constants[28]=uintBits(rawHud&&hudLock_&&desc_.hudLock?1u:0u);
     constants[29]=uintBits(rawHud&&hudLock_?hudLock_->dynamicCell():0u);
     const auto base=(output*2+rawParity)*12;
     exclusionPass_.bind(list,constants,gpuHandleOf(exclusionPass_,base).ptr,gpuHandleOf(exclusionPass_,base+10).ptr);
     list->Dispatch((workW_+15)/16,(workH_+15)/16,1);
-    if(generated){
-        tracker_.transition(list,destination,D3D12_RESOURCE_STATE_COPY_SOURCE);
-        tracker_.transition(list,enhanced,D3D12_RESOURCE_STATE_COPY_DEST);
-        list->CopyResource(enhanced,destination);
-    }
-    tracker_.transition(list,enhanced,common);
+    tracker_.queueTransition(list,enhanced,common);
     if(desc_.writesProtectedOutput()){
-        tracker_.transition(list,destination,common);
-        tracker_.transition(list,original,common);
+        if(!generated)tracker_.queueTransition(list,destination,common);
+        tracker_.queueTransition(list,original,common);
     }
-    if(subtitleHold_&&(rawHud||ui))tracker_.transition(list,subtitleHold_->maskTexture(hudParity),common);
-    if(overlayHud)tracker_.transition(list,hudProtect_->mask(hudParity),common);
-    if(rawHud&&newerHud)tracker_.transition(list,sourceReferences_[hudParity].Get(),common);
+    if(subtitleHold_&&(rawHud||ui))tracker_.queueTransition(list,subtitleHold_->maskTexture(hudParity),common);
+    if(overlayHud)tracker_.queueTransition(list,hudProtect_->mask(hudParity),common);
+    if(rawHud&&newerHud)tracker_.queueTransition(list,sourceReferences_[hudParity].Get(),common);
     if(rawHud&&hudLock_){
-        tracker_.transition(list,hudLock_->stillState(),common);
-        if(hudLock_->dynamicMask())tracker_.transition(list,hudLock_->dynamicMask(),common);
+        tracker_.queueTransition(list,hudLock_->stillState(),common);
+        if(hudLock_->dynamicMask())tracker_.queueTransition(list,hudLock_->dynamicMask(),common);
     }
-    if(historyValid)tracker_.transition(list,held,common);
-    if(ui)tracker_.transition(list,exclusionUi_[rawParity].Get(),common);
+    if(historyValid)tracker_.queueTransition(list,held,common);
+    if(ui)tracker_.queueTransition(list,exclusionUi_[rawParity].Get(),common);
+    tracker_.flushBarriers(list);
 }
 
 bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, FrameOutputs& out, uint64_t sourceFrameId, const ColorDescription* color, const HardwareSurfaceInput* hardwareSurface, bool retainReferences, const FgAdmission& admitFg, unsigned previewMultiplier, bool pausedResidualRefresh, const std::function<void()>& previewCheckpoint, const AVFrame* doviEl, const DoviP7Constants* doviP7)
@@ -4197,23 +4215,55 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     };
     // Guidance from original source-space color before SR/NR. Queue waits are GPU-side.
     bool haveFlow = false;
+    bool pendingBorderGuardNvof = false;
+    uint64_t pendingBorderGuardNvofValue = 0;
     const bool borderGuardFlow = fgEnabled_ && !presentSinkFg() && desc_.fgBorderGuard && !desc_.stillImage;
+    const bool borderGuardFlowOnly = borderGuard_ != nullptr && borderGuardFlow && nvof_ && nvof_->initialized() &&
+        !gpuDis_ && !amdOf_ && !nvofStandalone_ && !desc_.fgUsesFlow() &&
+        !(nrEnabled_ && (desc_.nrUsesFlow() || nrReusePass_ != nullptr)) &&
+        !(srEnabled_ && desc_.srUsesFlow() && temporalSrPass(desc_)) && !dlaaRequested();
     const bool runMotion = nvofStandalone_ || (presentSinkFg()&&desc_.fgUsesFlow()) || (fgEnabled_&&desc_.fgUsesFlow()) || borderGuardFlow || (srEnabled_&&desc_.srUsesFlow()&&temporalSrPass(desc_)) || dlaaRequested();
+    auto finishBorderGuardNvof=[&](ID3D12GraphicsCommandList* targetList){
+        gpuTimer_.mark(targetList,GpuStage::Flow);
+        tracker_.queueTransition(targetList,nvofRawTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker_.queueTransition(targetList,nvofCostTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker_.queueTransition(targetList,flowTex_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        tracker_.queueTransition(targetList,confTex_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        tracker_.queueTransition(targetList,nvofInA_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker_.queueTransition(targetList,nvofInB_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker_.flushBarriers(targetList);
+        const float dc[8]={uintBits(rawW_),uintBits(rawH_),uintBits(nvofW_),uintBits(nvofH_),
+            uintBits(selectedGrid_),uintBits(0),uintBits(32),uintBits(desc_.validateMotion?3u:0u)};
+        densifyPass_.bind(targetList,dc,gpuHandleOf(densifyPass_,0).ptr,gpuHandleOf(densifyPass_,5).ptr);
+        targetList->Dispatch((nvofW_+15)/16,(nvofH_+15)/16,1);
+        tracker_.queueTransition(targetList,nvofInA_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        tracker_.queueTransition(targetList,nvofInB_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        tracker_.queueTransition(targetList,nvofRawTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        tracker_.queueTransition(targetList,nvofCostTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        tracker_.queueTransition(targetList,flowTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker_.queueTransition(targetList,confTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker_.flushBarriers(targetList);
+        borderGuard_->recordFlow(targetList,tracker_,parity,true,reset);
+        tracker_.transition(targetList,confTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        gpuTimer_.mark(targetList,GpuStage::Flow,true);
+    };
     if (runMotion && (gpuDis_ || amdOf_ || (nvof_ && nvof_->initialized()))) {
         const float dims[8] = {uintBits(nvofW_),uintBits(nvofH_),uintBits(nvofW_),uintBits(nvofH_),0,0,0,0};
         if (prevValid_ && (!amdOf_ || flowRefine_ || desc_.validateMotion)) {
-            tracker_.transition(list,nvofInB_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-            tracker_.transition(list,nvofInA_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            tracker_.queueTransition(list,nvofInB_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            tracker_.queueTransition(list,nvofInA_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            tracker_.flushBarriers(list);
             blitPass_.bind(list,dims,gpuHandleOf(blitPass_,5).ptr,gpuHandleOf(blitPass_,6).ptr);
             list->Dispatch((nvofW_+15)/16,(nvofH_+15)/16,1);
-            tracker_.uavBarrier(list,nvofInA_.Get());
-            tracker_.transition(list,nvofInA_.Get(),D3D12_RESOURCE_STATE_COMMON);
+            tracker_.queueTransition(list,nvofInA_.Get(),D3D12_RESOURCE_STATE_COMMON);
+            tracker_.queueTransition(list,nvofInB_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            tracker_.flushBarriers(list);
+        } else {
+            tracker_.transition(list,nvofInB_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         }
-        tracker_.transition(list,nvofInB_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         const float encodedDims[8] = {uintBits(srcW_),uintBits(srcH_),uintBits(nvofW_),uintBits(nvofH_),desc_.hdrWorking()?3.0f:1.0f,0,0,0};
         blitPass_.bind(list,encodedDims,gpuHandleOf(blitPass_,15).ptr,gpuHandleOf(blitPass_,9).ptr);
         list->Dispatch((nvofW_+15)/16,(nvofH_+15)/16,1);
-        tracker_.uavBarrier(list,nvofInB_.Get());
         tracker_.transition(list,nvofInB_.Get(),D3D12_RESOURCE_STATE_COMMON);
         if(amdOf_){
             gpuTimer_.mark(list,GpuStage::Flow);
@@ -4234,7 +4284,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         }
         if (prevValid_ && !gpuDis_) {
             if(!amdOf_){
-            gpuTimer_.mark(list,GpuStage::Flow);
+            if(!borderGuardFlowOnly)gpuTimer_.mark(list,GpuStage::Flow);
             if(!submitGraph(slot))return false;
             cpuTrace.mark("flowPrepare");
             haveFlow=nvof_->execute(ring_->lastSignaledValue(),st);
@@ -4242,18 +4292,21 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             if(!haveFlow) { ++metrics_.nvofFrameFailures; mvecSource_="zero-motion-fallback (NVOF execute failed)"; }
             else {
                 ++metrics_.nvofExecuteCount;
-                auto waitForFlow=[&](){
+                if(borderGuardFlowOnly){
+                    // Defer NVOF completion wait + Densify + BorderGuard::recordFlow so OFA runs
+                    // 100% asynchronously underneath SR/NR/Color/VFG capture and CUDA sub=1!
+                    pendingBorderGuardNvof=true;
+                    pendingBorderGuardNvofValue=nvof_->nextOutValue()-1;
+                }else{
                     const auto value=nvof_->nextOutValue()-1;
                     const HRESULT hr=ring_->queue()->Wait(nvofOutFence_.Get(),value);
-                    if(FAILED(hr))veyra::log::error("graph",std::format("NVOF output queue wait value={} hr=0x{:X}",value,unsigned(hr)));
-                    return SUCCEEDED(hr);
-                };
-                if(!waitForFlow())return false;
+                    if(FAILED(hr)){veyra::log::error("graph",std::format("NVOF output queue wait value={} hr=0x{:X}",value,unsigned(hr)));return false;}
+                }
             }
             list=ring_->acquireNext(slot,st);if(!list)return false;
-            if(!haveFlow)gpuTimer_.mark(list,GpuStage::Flow,true);
+            if(!haveFlow&&!borderGuardFlowOnly)gpuTimer_.mark(list,GpuStage::Flow,true);
             }
-            if(haveFlow) {
+            if(haveFlow && !pendingBorderGuardNvof) {
                 if(amdOf_)tracker_.queueTransition(list,amdOf_->sceneChanges(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                 tracker_.queueTransition(list,nvofRawTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                 tracker_.queueTransition(list,nvofCostTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -4321,16 +4374,16 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     // 3. SR into workRgba (or 1:1 blit bypass).
     cpuTrace.mark("flowFinish");
     if(previewCheckpoint&&!reset)previewCheckpoint();
-    if(haveFlow){
+    if(haveFlow && !pendingBorderGuardNvof){
         auto adapt=[&](ID3D12Resource* output,uint32_t w,uint32_t h,uint32_t descriptor){
             tracker_.transition(list,output,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             const float c[8]={uintBits(nvofW_),uintBits(nvofH_),uintBits(w),uintBits(h),0,0,0,0};
             flowAdaptPass_.bind(list,c,gpuHandleOf(flowAdaptPass_,0).ptr,gpuHandleOf(flowAdaptPass_,descriptor).ptr);
-            list->Dispatch((w+15)/16,(h+15)/16,1);tracker_.uavBarrier(list,output);tracker_.transition(list,output,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            list->Dispatch((w+15)/16,(h+15)/16,1);tracker_.transition(list,output,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         };
         const bool needNrFlow=nrEnabled_&&(desc_.nrUsesFlow()||nrReusePass_!=nullptr);
         const bool needBaseFlow=(!flowRefine_&&desc_.fgUsesFlow()&&(presentSinkFg()||fgEnabled_||hudProtect_!=nullptr))||
-            (srEnabled_&&desc_.srUsesFlow()&&desc_.finalSrQuality()==0)||borderGuard_!=nullptr;
+            (srEnabled_&&desc_.srUsesFlow()&&desc_.finalSrQuality()==0);
         if(needNrFlow)adapt(nrFlow_.Get(),nrW_,nrH_,1);
         if(needBaseFlow)adapt(baseFlow_.Get(),workW_,workH_,2);
         // First DLSS uses first-result pixels. Each FSR pass uses its input pixels.
@@ -4347,7 +4400,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             tracker_.transition(list,fgBaseFlow_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             const float c[8]={uintBits(nvofW_),uintBits(nvofH_),uintBits(workW_),uintBits(workH_),0,0,0,0};
             fgFlowAdaptPass_.bind(list,c,gpuHandleOf(fgFlowAdaptPass_,0).ptr,gpuHandleOf(fgFlowAdaptPass_,1).ptr);
-            list->Dispatch((workW_+15)/16,(workH_+15)/16,1);tracker_.uavBarrier(list,fgBaseFlow_.Get());
+            list->Dispatch((workW_+15)/16,(workH_+15)/16,1);
             tracker_.transition(list,fgBaseFlow_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         }
         if(needNrFlow){
@@ -4358,7 +4411,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         // Include densify/refinement/adaptation in optical-flow timing across all backends.
         gpuTimer_.mark(list,GpuStage::Flow,true);
     }
-    if(borderGuard_)borderGuard_->recordFlow(list,tracker_,parity,haveFlow,reset);
+    if(borderGuard_ && !pendingBorderGuardNvof)borderGuard_->recordFlow(list,tracker_,parity,haveFlow,reset);
     frameFlowValid_=haveFlow;
     // A source-size slot with DLAA runs here, with this frame's motion. Nothing
     // above reads its output: the optical flow encodes the converted input.
@@ -5003,14 +5056,21 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     }
     // Detect on the original picture. Neural rendering can change a stationary glyph from one frame to the next.
     if(hudDetectionSource_[parity]){
-        tracker_.transition(list,sourceReferences_[parity].Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        tracker_.transition(list,hudDetectionSource_[parity].Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        tracker_.queueTransition(list,sourceReferences_[parity].Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker_.queueTransition(list,hudDetectionSource_[parity].Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        tracker_.flushBarriers(list);
+        const bool roiOnly=!hudLock_&&!subtitleHold_&&hudProtect_!=nullptr;
+        const uint32_t ox=roiOnly?hudProtect_->bounds().left:0u;
+        const uint32_t oy=roiOnly?hudProtect_->bounds().top:0u;
+        const uint32_t rw=roiOnly?(hudProtect_->bounds().right-hudProtect_->bounds().left):workW_;
+        const uint32_t rh=roiOnly?(hudProtect_->bounds().bottom-hudProtect_->bounds().top):workH_;
         const float constants[8]={uintBits(srcW_),uintBits(srcH_),uintBits(workW_),uintBits(workH_),
-            hdr10Output()?2.f:desc_.hdrOutput?0.f:1.f,0,0,0};
+            hdr10Output()?2.f:desc_.hdrOutput?0.f:1.f,0,uintBits(ox),uintBits(oy)};
         blitPass_.bind(list,constants,gpuHandleOf(blitPass_,27+parity).ptr,gpuHandleOf(blitPass_,29+parity).ptr);
-        list->Dispatch((workW_+15)/16,(workH_+15)/16,1);
-        tracker_.transition(list,hudDetectionSource_[parity].Get(),D3D12_RESOURCE_STATE_COMMON);
-        tracker_.transition(list,sourceReferences_[parity].Get(),D3D12_RESOURCE_STATE_COMMON);
+        list->Dispatch((rw+15)/16,(rh+15)/16,1);
+        tracker_.queueTransition(list,hudDetectionSource_[parity].Get(),D3D12_RESOURCE_STATE_COMMON);
+        tracker_.queueTransition(list,sourceReferences_[parity].Get(),D3D12_RESOURCE_STATE_COMMON);
+        tracker_.flushBarriers(list);
     }
     auto* fgMotion=desc_.fgMotionProbe?desc_.fgMotionProbe:
         haveFlow&&desc_.fgUsesFlow()?(flowRefine_?fgBaseFlow_.Get():baseFlow_.Get()):nrZeroMotion_.Get();
@@ -5110,15 +5170,51 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.transition(list,fgFrame,D3D12_RESOURCE_STATE_COMMON);
         if(runFg&&!rife_->hasPair()){gpuTimer_.mark(list,GpuStage::Fg1,true);gpuTimer_.mark(list,GpuStage::FgBatch,true);fgClosesTiming=false;}
     }
-    // Live HUD Lock learns from this real frame against the previous one (enhanced colours).
-    if(hudLock_&&!hudLock_->update(list,tracker_,parity,!prevValid_))veyra::log::warn("hud-lock","update skipped");
-    composeExclusion(list,parity,parity,exclusionUi_[parity]!=nullptr,!reset&&prevValid_);
-    if(!fgClosesTiming)gpuTimer_.resolve(list);
-    if (!submitGraph(slot)) return false;
-    if(hudProtect_)hudProtect_->submitted(ring_->lastSignaledValue());
-    if(!fgClosesTiming)gpuTimer_.submitted(ring_->lastSignaledValue());
-    out.videoFenceValue = ring_->lastSignaledValue();
-    out.videoFenceObject = ring_->fence();
+    // VFG async CUDA overlap: launch CUDA sub=1 immediately after capture() so
+    // deferred BorderGuard Densify/recordFlow, HudLock::update and real-frame
+    // Exclusion run concurrently on the D3D12 direct queue underneath CUDA NvVFX_Run!
+    bool vfgSub1Enqueued=false;
+    const bool vfgOverlap=runFg&&vfgBackend_&&(pendingBorderGuardNvof||hudLock_||desc_.writesProtectedOutput()||exclusionUi_[parity]!=nullptr);
+    if(vfgOverlap){
+        if(!submitGraph(slot))return false;
+        if(hudProtect_)hudProtect_->submitted(ring_->lastSignaledValue());
+        uint64_t vfgSub1Token=0;
+        if(!vfgBackend_->enqueueGenerate(parity,1,resetFg?2u:outputMultiplier,resetFg,out.fgFast,vfgSub1Token)){
+            failedBackend_=engine::FailedBackend::Fg;return false;
+        }
+        if(pendingBorderGuardNvof){
+            const HRESULT hr=ring_->queue()->Wait(nvofOutFence_.Get(),pendingBorderGuardNvofValue);
+            if(FAILED(hr)){veyra::log::error("graph",std::format("deferred NVOF output queue wait value={} hr=0x{:X}",pendingBorderGuardNvofValue,unsigned(hr)));return false;}
+        }
+        list=ring_->acquireNext(slot,st);if(!list)return false;
+        if(pendingBorderGuardNvof){finishBorderGuardNvof(list);pendingBorderGuardNvof=false;}
+        if(hudLock_&&!hudLock_->update(list,tracker_,parity,!prevValid_))veyra::log::warn("hud-lock","update skipped");
+        composeExclusion(list,parity,parity,exclusionUi_[parity]!=nullptr,!reset&&prevValid_);
+        if(!submitGraph(slot))return false;
+        out.videoFenceValue=ring_->lastSignaledValue();
+        out.videoFenceObject=ring_->fence();
+        if(!vfgBackend_->waitCompletion(vfgSub1Token)){failedBackend_=engine::FailedBackend::Fg;return false;}
+        vfgSub1Enqueued=true;
+    }else{
+        if(pendingBorderGuardNvof){
+            // Non-VFG or skipped-FG pair: drain deferred NVOF so borderFlow history stays fresh.
+            if(!submitGraph(slot))return false;
+            const HRESULT hr=ring_->queue()->Wait(nvofOutFence_.Get(),pendingBorderGuardNvofValue);
+            if(FAILED(hr)){veyra::log::error("graph",std::format("deferred NVOF output queue wait value={} hr=0x{:X}",pendingBorderGuardNvofValue,unsigned(hr)));return false;}
+            list=ring_->acquireNext(slot,st);if(!list)return false;
+            finishBorderGuardNvof(list);
+            pendingBorderGuardNvof=false;
+        }
+        // Live HUD Lock learns from this real frame against the previous one (enhanced colours).
+        if(hudLock_&&!hudLock_->update(list,tracker_,parity,!prevValid_))veyra::log::warn("hud-lock","update skipped");
+        composeExclusion(list,parity,parity,exclusionUi_[parity]!=nullptr,!reset&&prevValid_);
+        if(!fgClosesTiming)gpuTimer_.resolve(list);
+        if (!submitGraph(slot)) return false;
+        if(hudProtect_)hudProtect_->submitted(ring_->lastSignaledValue());
+        if(!fgClosesTiming)gpuTimer_.submitted(ring_->lastSignaledValue());
+        out.videoFenceValue = ring_->lastSignaledValue();
+        out.videoFenceObject = ring_->fence();
+    }
 
     // FG reads enhanced SDR color, not the pre-NR guidance input.
     if (runFg && fgCreated()) {
@@ -5188,7 +5284,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(vfgBackend_){
             // GPU producer -> CUDA interpolation -> GPU consumer. No per-frame
             // CPU fence waits/readback; the bounded command ring owns reuse.
-            if(!vfgBackend_->generate(parity,sub,resetFg?2u:outputMultiplier,resetFg,out.fgFast)){failedBackend_=engine::FailedBackend::Fg;return false;}
+            if(!(sub==1&&vfgSub1Enqueued)&&!vfgBackend_->generate(parity,sub,resetFg?2u:outputMultiplier,resetFg,out.fgFast)){failedBackend_=engine::FailedBackend::Fg;return false;}
             auto* flist=ring_->acquireNext(slot,st);if(!flist)return false;
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COPY_DEST);
             if(!vfgBackend_->copyOutput(flist,genFrame_[generatedSlot].Get(),generatedSlot)){failedBackend_=engine::FailedBackend::Fg;return false;}
@@ -5222,18 +5318,20 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         auto* flist=ring_->acquireNext(slot,st); if(!flist)return false;
         // 边缘神盾: the refined vectors, same current->previous work-pixel units as baseFlow_.
         auto* motion=fgMotion;
-        tracker_.transition(flist,fgFrame,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        if(!desc_.fgMotionProbe)tracker_.transition(flist,motion,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        tracker_.transition(flist,depthTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         if(!fsrFgBackend_){
-        // One status resource for the whole input-frame pair, just like the
-        // unchanged input parameters. Later MFG calls may retain its value.
-        if(sub==1){
-            tracker_.transition(flist,fgDisable_[parity].Get(),D3D12_RESOURCE_STATE_COPY_DEST);
-            flist->CopyBufferRegion(fgDisable_[parity].Get(),0,fgDisableInit_.Get(),0,4);
-        }
-        tracker_.transition(flist,fgDisable_[parity].Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            tracker_.queueTransition(flist,fgFrame,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            if(!desc_.fgMotionProbe)tracker_.queueTransition(flist,motion,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            tracker_.queueTransition(flist,depthTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            tracker_.queueTransition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            // One status resource for the whole input-frame pair, just like the
+            // unchanged input parameters. Later MFG calls may retain its value.
+            if(sub==1){
+                tracker_.queueTransition(flist,fgDisable_[parity].Get(),D3D12_RESOURCE_STATE_COPY_DEST);
+                tracker_.flushBarriers(flist);
+                flist->CopyBufferRegion(fgDisable_[parity].Get(),0,fgDisableInit_.Get(),0,4);
+            }
+            tracker_.queueTransition(flist,fgDisable_[parity].Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            tracker_.flushBarriers(flist);
         }
         ngx::DlssFgBackend::EvalDesc fe{};
         fe.hdr=hdr10Output();fe.backbuffer=fgFrame; fe.depth=depthTex_.Get(); fe.mvecs=motion;
@@ -5252,10 +5350,11 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(previewCheckpoint&&!reset)previewCheckpoint();
         if(fsrFgBackend_){
             // The SDK restores all externally registered textures to COMMON.
-            tracker_.transition(flist,fgFrame,D3D12_RESOURCE_STATE_COMMON);
-            tracker_.transition(flist,motion,D3D12_RESOURCE_STATE_COMMON);
-            tracker_.transition(flist,depthTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
-            tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
+            tracker_.queueTransition(flist,fgFrame,D3D12_RESOURCE_STATE_COMMON);
+            tracker_.queueTransition(flist,motion,D3D12_RESOURCE_STATE_COMMON);
+            tracker_.queueTransition(flist,depthTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
+            tracker_.queueTransition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
+            tracker_.flushBarriers(flist);
             const float interval=prevValid_&&ptsMs>prevPtsMs_?float(ptsMs-prevPtsMs_):16.6667f;
             if(!fsrFgBackend_->generate(flist,fgFrame,motion,depthTex_.Get(),
                     genFrame_[generatedSlot].Get(),resetFg,interval)){
@@ -5275,20 +5374,22 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(previewCheckpoint&&!reset)previewCheckpoint();
         ++out.fgEvaluated;
         gpuTimer_.mark(flist,timingStage,true);
-        tracker_.uavBarrier(flist,genFrame_[generatedSlot].Get());
         if(!fsrFgBackend_){
-        tracker_.uavBarrier(flist,fgDisable_[parity].Get());
-        tracker_.transition(flist,fgDisable_[parity].Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
-        flist->CopyBufferRegion(fgDisableReadback_[generatedSlot].Get(),0,fgDisable_[parity].Get(),0,4);
+            tracker_.queueUavBarrier(flist,genFrame_[generatedSlot].Get());
+            tracker_.queueTransition(flist,fgDisable_[parity].Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
+            tracker_.flushBarriers(flist);
+            flist->CopyBufferRegion(fgDisableReadback_[generatedSlot].Get(),0,fgDisable_[parity].Get(),0,4);
         }
         if(!resetFg)composeBorderGuard(flist,generatedSlot,parity,sub,outputMultiplier,nullptr,0,!fsrFgBackend_?fgDisable_[parity].Get():nullptr);
         if(sub==fgCalls)gpuTimer_.mark(flist,GpuStage::FgBatch,true);
         composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,useNewerHud);
         if(!resetFg)composeHudProtect(flist,generatedSlot,parity,sub,outputMultiplier);
         composeExclusion(flist,generatedSlot+2,resetFg?parity:1-parity,false,true,useNewerHud);
-        tracker_.queueTransition(flist,fgFrame,D3D12_RESOURCE_STATE_COMMON);
         tracker_.queueTransition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
-        tracker_.queueTransition(flist,depthTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        if(sub==fgCalls){
+            tracker_.queueTransition(flist,fgFrame,D3D12_RESOURCE_STATE_COMMON);
+            tracker_.queueTransition(flist,depthTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        }
         tracker_.flushBarriers(flist);
         if(sub==fgCalls)gpuTimer_.resolve(flist);
         if(!submitGraph(slot))return false;

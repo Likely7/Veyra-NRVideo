@@ -233,9 +233,13 @@ struct VfgBackend::Impl {
         log::error("vfg-cuda",std::format("{} result={} name={} detail={}",name,unsigned(code),label?label:"?",detail?detail:"?"));return false;
     }
     struct Current {
-        Impl& owner;bool active=false;
-        explicit Current(Impl& p):owner(p){active=p.cu(p.cpuCall(0,[&]{return p.cuCtxPushCurrentFn(p.cudaContext);}),"cuCtxPushCurrent");}
-        ~Current(){if(active){CUcontext previous=nullptr;owner.cu(owner.cpuCall(12,[&]{return owner.cuCtxPopCurrentFn(&previous);}),"cuCtxPopCurrent");}}
+        Impl& owner;bool active=false;bool pushed=false;
+        explicit Current(Impl& p,bool alreadyCurrent=false):owner(p){
+            if(alreadyCurrent){active=true;return;}
+            active=p.cu(p.cpuCall(0,[&]{return p.cuCtxPushCurrentFn(p.cudaContext);}),"cuCtxPushCurrent");
+            pushed=active;
+        }
+        ~Current(){if(pushed){CUcontext previous=nullptr;owner.cu(owner.cpuCall(12,[&]{return owner.cuCtxPopCurrentFn(&previous);}),"cuCtxPopCurrent");}}
     };
     bool importFence(ID3D12Fence* fence,CUexternalSemaphore& semaphore){
         HANDLE handle=nullptr;
@@ -324,9 +328,9 @@ struct VfgBackend::Impl {
         if(buffer.memory){cu(cuDestroyExternalMemoryFn(buffer.memory),"cuDestroyExternalMemory");buffer.memory=nullptr;}
         buffer.resource.Reset();
     }
-    bool cudaJob(const Job& job){
+    bool cudaJob(const Job& job,bool ctxAlreadyCurrent=false){
         const auto [parity,sub,multiplier,reset,revision,value,fast]=job;
-        Current current(*this);if(!current.active)return false;
+        Current current(*this,ctxAlreadyCurrent);if(!current.active)return false;
         CUDA_EXTERNAL_SEMAPHORE_WAIT_PARAMS wait{};wait.params.fence.value=value;
         bool ok=!failed.load()&&cu(cpuCall(2,[&]{return cuWaitExternalSemaphoresAsyncFn(&inputSemaphore,&wait,1,stream);}),"cuWaitExternalSemaphoresAsync");
         bool profiling=false;const unsigned profileSlot=unsigned(profileHead%kProfileJobs);
@@ -344,7 +348,10 @@ struct VfgBackend::Impl {
         if(sub==1||revision!=lastRevision||parity!=lastParity||reset!=lastReset){
             ++pairSerial;lastRevision=revision;lastParity=parity;lastReset=reset;
         }
-        const bool second=(mixed&&sub!=engine::vfgPrimarySubframe(multiplier))||(fast&&effects[1].handle);
+        // On 2X fast=true uses the next faster model; on 3X+ fast=true runs mixed High+Med
+        // (primary subframe keeps High, secondary subframes use Medium for ~40% speedup).
+        const bool fastUsesSecond=fast&&effects[1].handle&&(multiplier<=2||sub!=engine::vfgPrimarySubframe(multiplier));
+        const bool second=(mixed&&sub!=engine::vfgPrimarySubframe(multiplier))||fastUsesSecond;
         auto& e=effects[second?1:0];
         if(ok&&e.boundPair!=pairSerial){
             ok=cv(cpuCall(3,[&]{return setImage(e.handle,"SrcImage0",inputs[reset?parity:1-parity].image);}),"SetImage previous")&&
@@ -390,12 +397,12 @@ struct VfgBackend::Impl {
         }
         return ok;
     }
-    void checkCudaCompletion(){
+    void checkCudaCompletion(bool ctxAlreadyCurrent=false){
         // An accepted async Run can fail on the GPU after it returned. A
         // subsequent D3D12 wait may prevent another submission from ever
         // observing that failure.
         std::lock_guard submit(cudaSubmissionMutex);
-        Current current(*this);
+        Current current(*this,ctxAlreadyCurrent);
         const auto result=current.active?cuStreamQueryFn(stream):CUDA_ERROR_INVALID_CONTEXT;
         if(result==CUDA_SUCCESS||result==CUDA_ERROR_NOT_READY)return;
         cu(result,"asynchronous VFG completion");
@@ -406,6 +413,9 @@ struct VfgBackend::Impl {
             hr(completion->Signal(queuedFence),"release VFG waits after CUDA fault");
     }
     void work(){
+        // Keep the CUDA context bound persistently on this dedicated worker thread
+        // (avoids per-subframe cuCtxPushCurrent/cuCtxPopCurrent overhead).
+        Current workerCtx(*this,false);
         for(;;){
             Job job{};
             {
@@ -422,19 +432,19 @@ struct VfgBackend::Impl {
                     if(stopping)return;
                     const bool pending=!failed.load()&&queuedFence&&completion->GetCompletedValue()<queuedFence;
                     lock.unlock();
-                    if(pending)checkCudaCompletion();
+                    if(pending)checkCudaCompletion(workerCtx.active);
                     continue;
                 }
                 job=jobs.front();jobs.pop_front();
             }
             bool ok=false;
-            try{ok=cudaJob(job);}catch(...){log::error("vfg","SDK worker exception; disabling VFG");}
+            try{ok=cudaJob(job,workerCtx.active);}catch(...){log::error("vfg","SDK worker exception; disabling VFG");}
             if(!ok){
                 failed.store(true);
                 // A context push failure/exception must also release its wait.
                 // cudaJob normally signals on the CUDA stream, so only force a
                 // CPU signal after draining it in the same primary context.
-                Current current(*this);
+                Current current(*this,workerCtx.active);
                 if(current.active&&stream)cu(cuStreamSynchronizeFn(stream),"rejected job drain");
                 hr(completion->Signal(job.value),"release failed VFG job");
             }
@@ -443,29 +453,20 @@ struct VfgBackend::Impl {
             {std::lock_guard lock(jobsMutex);--outstanding;}
         }
     }
-    bool handoff(unsigned parity,unsigned sub,unsigned multiplier,bool reset,bool fast){
+    bool enqueueOnly(unsigned parity,unsigned sub,unsigned multiplier,bool reset,bool fast,uint64_t& outToken){
         const unsigned slot=parity+2*(sub-1);
         if(!asynchronous){
             std::lock_guard submit(cudaSubmissionMutex);
             const uint64_t value=++signalValue;
             if(!hr(cpuCall(1,[&]{return context->directQueue()->Signal(producer.Get(),value);}),"signal VFG producer"))return false;
-            const bool ok=cudaJob({parity,sub,multiplier,reset,inputRevision,value,fast});
+            const bool ok=cudaJob({parity,sub,multiplier,reset,inputRevision,value,fast},false);
             if(!ok){
                 failed.store(true);Current current(*this);
                 if(current.active&&stream)cu(cuStreamSynchronizeFn(stream),"rejected synchronous job drain");
                 hr(completion->Signal(value),"release failed synchronous VFG job");
             }
             states[slot].store(ok?SubmissionState::Succeeded:SubmissionState::Failed);
-            {
-                std::lock_guard lock(jobsMutex);
-                if(!hr(cpuCall(11,[&]{return context->directQueue()->Wait(completion.Get(),value);}),"queue wait VFG completion"))return false;
-                queuedFence=value;
-                // A concurrently observed fault may have released the prior
-                // dependency before this submission reached the queue.
-                if(failed.load()&&completion->GetCompletedValue()<value)
-                    hr(completion->Signal(value),"release VFG wait after concurrent CUDA fault");
-            }
-            jobsChanged.notify_one();
+            outToken=value;
             logCpu();return ok;
         }
         std::lock_guard lock(jobsMutex);
@@ -474,14 +475,26 @@ struct VfgBackend::Impl {
         }
         const uint64_t value=++signalValue;
         if(!hr(cpuCall(1,[&]{return context->directQueue()->Signal(producer.Get(),value);}),"signal VFG producer"))return false;
-        // Allocate the queue entry before adding a GPU dependency. Even a host
-        // allocation exception cannot leave a wait with no job to signal it.
         jobs.push_back({parity,sub,multiplier,reset,inputRevision,value,fast});
-        if(!hr(cpuCall(11,[&]{return context->directQueue()->Wait(completion.Get(),value);}),"queue wait VFG completion")){
-            jobs.pop_back();return false;
-        }
-        queuedFence=value;
-        states[slot].store(SubmissionState::Pending);++outstanding;jobsChanged.notify_one();return true;
+        states[slot].store(SubmissionState::Pending);++outstanding;jobsChanged.notify_one();
+        outToken=value;
+        return true;
+    }
+    bool waitOnly(uint64_t value){
+        std::lock_guard lock(jobsMutex);
+        if(!hr(cpuCall(11,[&]{return context->directQueue()->Wait(completion.Get(),value);}),"queue wait VFG completion"))return false;
+        if(value>queuedFence)queuedFence=value;
+        if(failed.load()&&completion->GetCompletedValue()<value)
+            hr(completion->Signal(value),"release VFG wait after concurrent CUDA fault");
+        jobsChanged.notify_one();
+        return true;
+    }
+    bool handoff(unsigned parity,unsigned sub,unsigned multiplier,bool reset,bool fast){
+        uint64_t token=0;
+        const bool ok=enqueueOnly(parity,sub,multiplier,reset,fast,token);
+        if(!token)return false;
+        if(!waitOnly(token))return false;
+        return ok;
     }
     void stopWorker(){
         {std::lock_guard lock(jobsMutex);stopping=true;}
@@ -577,6 +590,7 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     const std::array<const wchar_t*,5> dependencies={L"cudart64_12.dll",L"NVCVImage.dll",L"nvngxruntime.dll",L"NVVideoEffects.dll",L"nvVFXVideoFrameGeneration.dll"};
     HMODULE core=nullptr,image=nullptr,vfg=nullptr;
     for(auto name:dependencies){auto dll=load(runtime/name);if(!dll)return false;p.libraries.push_back(dll);
+        if(!ampere){HMODULE pinned=nullptr;GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,reinterpret_cast<LPCWSTR>(dll),&pinned);}
         if(std::wstring_view(name)==L"NVVideoEffects.dll")core=dll;if(std::wstring_view(name)==L"NVCVImage.dll")image=dll;
         if(std::wstring_view(name)==L"nvVFXVideoFrameGeneration.dll")vfg=dll;}
     if(ampere){
@@ -701,6 +715,22 @@ bool VfgBackend::generate(unsigned parity,unsigned sub,unsigned multiplier,bool 
     return p.handoff(parity,sub,multiplier,reset,fast);
 #else
     (void)parity;(void)sub;(void)multiplier;(void)reset;(void)fast;return false;
+#endif
+}
+bool VfgBackend::enqueueGenerate(unsigned parity,unsigned sub,unsigned multiplier,bool reset,bool fast,uint64_t& token){
+#ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
+    auto& p=*impl_;if(!p.ready||p.failed.load()||parity>1||multiplier<2||multiplier>p.maxMultiplier||sub<1||sub>=multiplier)return false;
+    return p.enqueueOnly(parity,sub,multiplier,reset,fast,token);
+#else
+    (void)parity;(void)sub;(void)multiplier;(void)reset;(void)fast;token=0;return false;
+#endif
+}
+bool VfgBackend::waitCompletion(uint64_t token){
+#ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
+    auto& p=*impl_;if(!p.ready||!token)return false;
+    return p.waitOnly(token);
+#else
+    (void)token;return false;
 #endif
 }
 VfgBackend::SubmissionState VfgBackend::submissionState(unsigned slot)const{
