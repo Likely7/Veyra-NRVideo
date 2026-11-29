@@ -164,9 +164,9 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     // The NR budget controls NR. AMD optical flow keeps its source extent
     // and applies its own optional half-resolution setting in the graph.
     auto plan=pipeline::ResolutionPlan::make({request.width,request.height},srRequested,
-        boundedAmd?pipeline::NrSizePolicy::P1440:policy,
+        boundedAmd?pipeline::NrSizePolicy::Realtime:policy,
         (request.stillImage||request.exportJob)&&!boundedAmd,settings.revision,settings.srTarget,lowLatency,
-        request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1440u:0u,srPrescale,srOutput,
+        request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1080u:0u,srPrescale,srOutput,
         dualSrRuns(settings,request.nvidiaAdapter,request.stillImage,request.amdAdapter,request.liveSource),settings.dualSrTarget);
     if(request.exportJob&&!request.stillImage)
         plan.nr=exportNrProcessingExtent(plan.base,settings.nrRuntime,policy);
@@ -271,7 +271,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
             exportNrProcessingExtent(plan.base,settings.nrRuntime,size):
             pipeline::ResolutionPlan::make({request.width,request.height},srRequested,size,request.stillImage,
             settings.revision,settings.srTarget,lowLatency,
-                request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1440u:0u,srPrescale,srOutput,
+                request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1080u:0u,srPrescale,srOutput,
                 desc.dualSr,settings.dualSrTarget).nr);
     }
     // Size optical flow after desc.nrLayersExtent is populated:
