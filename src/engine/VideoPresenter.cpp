@@ -1033,10 +1033,9 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
     // carries out-of-band markers, never another source-frame Sleep.
     std::wstring latency=L"低延迟队列：已开启";
     if(requested.nvidiaLowLatency!=NvidiaLowLatency::Off){
-        const bool boost=requested.nvidiaLowLatency==NvidiaLowLatency::OnBoost||
-            (requested.latencyProfile==LatencyProfile::UltraLow&&requested.nvidiaLowLatency==NvidiaLowLatency::On);
-        if(reflex_.enable(ctx.device(),fg,presentationQueue_.Get(),boost))
-            latency=boost?L"英伟达低延迟：开 + 增强（已启用）":L"英伟达低延迟：开（已启用）";
+        // Never Boost, also not for the UltraLow capture profile (see PresentationSettings.h).
+        if(reflex_.enable(ctx.device(),fg,presentationQueue_.Get()))
+            latency=L"英伟达低延迟：开（已启用）";
         else{effective.nvidiaLowLatency=NvidiaLowLatency::Off;latency=L"英伟达低延迟不可用，当前使用低排队（详见日志）";}
     }
     status=join({latency,cap,queue,syncMode,syncDetail});

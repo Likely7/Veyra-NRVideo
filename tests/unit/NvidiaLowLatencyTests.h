@@ -20,9 +20,8 @@ inline int __cdecl notify(ID3D12CommandQueue*,uint32_t type){return type==3&&!fa
 template<class Check>void run(Check check){
     using namespace veyra::engine;
     PresentationSettings p;check(p.valid()&&p.nvidiaLowLatency==NvidiaLowLatency::Off,"NVIDIA low latency defaults off");
-    p.nvidiaLowLatency=NvidiaLowLatency::OnBoost;check(p.valid(),"NVIDIA low latency On + Boost is valid");
-    p.nvidiaLowLatency=NvidiaLowLatency(3);check(!p.valid(),"invalid NVIDIA low latency mode rejected");
-    check(savedNvidiaLowLatency(-1)==NvidiaLowLatency::Off&&savedNvidiaLowLatency(99)==NvidiaLowLatency::Off&&savedNvidiaLowLatency(0)==NvidiaLowLatency::Off&&savedNvidiaLowLatency(1)==NvidiaLowLatency::On&&savedNvidiaLowLatency(2)==NvidiaLowLatency::OnBoost,"saved Reflex modes map Off/On/OnBoost cleanly and unknown values stay off");
+    p.nvidiaLowLatency=NvidiaLowLatency(2);check(!p.valid(),"invalid NVIDIA low latency mode rejected");
+    check(savedNvidiaLowLatency(-1)==NvidiaLowLatency::Off&&savedNvidiaLowLatency(99)==NvidiaLowLatency::Off&&savedNvidiaLowLatency(0)==NvidiaLowLatency::Off&&savedNvidiaLowLatency(1)==NvidiaLowLatency::On&&savedNvidiaLowLatency(2)==NvidiaLowLatency::On,"legacy Boost migrates to On; unknown saved modes stay off");
     {
         PresentationSettings kept;kept.nvidiaLowLatency=NvidiaLowLatency::On;
         check(!syncNvidiaLowLatencyQueue(kept,false)&&!kept.enabled&&kept.nvidiaLowLatency==NvidiaLowLatency::On,"another adapter keeps its plain low-queue switch off and only retains the NVIDIA choice");
@@ -66,9 +65,7 @@ template<class Check>void run(Check check){
     }
     check(!r.enable(device,true,queue)&&!r.active(),"frame generation still requires the out-of-band queue");
     failNotify=false;
-    check(std::all_of(modes.begin(),modes.end(),[](const auto& p){return p.boost==0;}),"standard On enable, disable and recovery keep Boost off");
-    check(r.enable(device,false,queue,true)&&modes.back().low&&modes.back().boost==1,"explicit Boost enable sets the NVAPI Boost field");
-    check(r.disable()&&!modes.back().low&&!modes.back().boost,"disable clears both low latency and Boost");
+    check(std::all_of(modes.begin(),modes.end(),[](const auto& p){return p.boost==0;}),"every enable, disable and failure-recovery NVAPI call leaves Boost off");
     R old({set,sleep,marker,nullptr});check(!old.enable(device,true,queue)&&!old.active(),"FG does not masquerade as enabled on a driver without out-of-band queue notification");
     // A driver Sleep that holds every source past the stall limit (field log
     // 2026-11-12: 26 ms at 59.94 fps) ends low latency; short ones never do.

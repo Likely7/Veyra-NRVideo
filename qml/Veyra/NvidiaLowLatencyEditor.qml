@@ -16,10 +16,10 @@ ColumnLayout {
             objectName: root.namePrefix+"-nvidia-low-latency"
             enabled: root.available
             opacity: enabled ? 1 : 0.4
-            options: [{id:"0",label:qsTr("关")},{id:"1",label:qsTr("开")},{id:"2",label:qsTr("开+增强")}]
+            options: [{id:"0",label:qsTr("关")},{id:"1",label:qsTr("开")}]
             // Another adapter shows 关: the NVIDIA choice is kept for the next
             // NVIDIA session but does nothing there.
-            current: root.available ? String(Math.max(0, Math.min(2, Number(root.backend.nvidiaLowLatency || 0)))) : "0"
+            current: root.available ? (root.backend.nvidiaLowLatency > 0 ? "1" : "0") : "0"
             onPicked: id => root.backend.nvidiaLowLatency=Number(id)
         }
     }
@@ -28,7 +28,7 @@ ColumnLayout {
         label: qsTr("采集延迟策略")
         hintBelow: true
         hint: Number(root.backend.latencyProfile || 0) === 1
-            ? qsTr("极速竞技：跳过非补帧防抖缓冲、缩短补帧滞后储备、开启 Reflex 加速与低延迟送显")
+            ? qsTr("极速竞技：跳过非补帧防抖缓冲、缩短补帧滞后储备，送显更早")
             : (Number(root.backend.latencyProfile || 0) === 2
                 ? qsTr("丝滑防抖：完整防抖与储备，适合观影或抖动较大的 USB 采集卡")
                 : qsTr("均衡低延迟：默认推荐，兼顾超低延迟与画面稳定性"))
