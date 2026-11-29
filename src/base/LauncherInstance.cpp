@@ -118,10 +118,12 @@ std::wstring launchTarget(std::span<const std::wstring> arguments) {
     for (size_t i = 0; i < arguments.size(); ++i) {
         const auto& option = arguments[i];
         if (option == L"--managed-portable") continue;
-        if (option == L"--data-dir" || option == L"--import-1.4.4-data") {
+        if (option == L"--data-dir" || option == L"--import-1.4.4-data" ||
+            option == L"--ipc-name" || option == L"--start-position" || option == L"--subtitle") {
             ++i;
             continue;
         }
+        if (option.starts_with(L"--ipc-name=")) continue;
         // Other switches belong to a fresh launch or an isolated test run.
         if (option.starts_with(L'-')) return {};
         target = option;
