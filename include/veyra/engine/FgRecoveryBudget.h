@@ -126,14 +126,12 @@ public:
     // deadlines, and with them more admissions.
     int64_t phaseAllowance(int64_t now,int64_t interval)const{
         const auto base=baseCost(now);const auto fg=p95(fg_,now,20000000);
-        if(!base||!fg||interval<=0)return 0;
-        const double total=(*base+*fg)*10000.0;
-        const double budget=double(interval);
-        // Smooth linear taper over [1.00x, 1.10x] budget instead of a cliff drop from
-        // 18 ms -> 0 ms on a 0.5 ms GPU jitter spike; sustained overload (>=1.10x) still gets 0.
-        if(total>=budget*1.10)return 0;
-        const double scale=total<=budget?1.0:(budget*1.10-total)/(budget*0.10);
-        return int64_t(std::llround(*fg*scale*10000.0));
+        // A group whose base + FG cost no longer fits one source interval earns no
+        // later deadline at all. The 2.2.3 overhaul tapered this over 1.00-1.10x,
+        // which let a capture pair run up to 10% over budget indefinitely (capture has
+        // no file-style sustainability cooldown); restored to 2.2.2 (P0-5, A2).
+        if(!base||!fg||interval<=0||(*base+*fg)*10000>double(interval))return 0;
+        return int64_t(*fg*10000);
     }
     // The minimal signed deadline lead, in host-clock ticks, with the
     // same grace and CPU/queue accounting as the capture admission check.

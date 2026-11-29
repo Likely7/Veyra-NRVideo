@@ -383,9 +383,10 @@ int main(){
     }
     {// Wave 9A+9B: tapered phaseAllowance, Live Base-Cost Thermometer, sustainableForInterval, and 80-90% LiveDeadlineMargin.
         veyra::engine::FgRecoveryBudget taper;
-        taper.fgCost(16,80000000);taper.complete(35.0,true,false,80000000,16); // 35.0 / 33.33 = 1.05x -> ~50% taper
-        const auto midAllow=taper.phaseAllowance(80000000,333333);
-        check(midAllow>60000&&midAllow<100000,"phaseAllowance tapers smoothly at 1.05x instead of cliff-dropping to 0");
+        taper.fgCost(16,80000000);taper.complete(35.0,true,false,80000000,16); // 35.0 / 33.33 = 1.05x
+        // P0-5 (2.2.3 stabilisation, user-approved handoff): the 1.00-1.10x taper is gone;
+        // a pair 5% over budget gets no phase allowance, so capture cannot keep admitting it.
+        check(taper.phaseAllowance(80000000,333333)==0,"a pair 1.05x over budget earns no phase allowance");
         check(!taper.sustainableForInterval(80000000,333333,0.5,2.0),"over-budget pair with queued GPU work fails sustainability check");
         check(taper.sustainableForInterval(80000000,400000,0.5,0.0),"within-budget pair passes sustainability check");
         // Live Base-Cost Thermometer: base drop >= 1.5 ms sets baseCooled() and clears FgCostSettling hold.
