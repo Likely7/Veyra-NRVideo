@@ -1508,6 +1508,9 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     # Custom (Chrome bridge): local HTTP endpoint the browser extension posts to.
     src/ui/bridge/PlaybackServer.cpp
     include/veyra/ui/PlaybackServer.h
+    # Local NDJSON IPC server (QLocalServer) for CLI single-instance handoff and external control.
+    src/ui/bridge/LocalIpcServer.cpp
+    include/veyra/ui/LocalIpcServer.h
     # 性能诊断 (设置 → 关于): session, system snapshot and sampler.
     src/ui/bridge/Diagnostics.cpp
     src/ui/PerfDiagnostics.cpp

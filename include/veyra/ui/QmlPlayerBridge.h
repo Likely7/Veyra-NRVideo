@@ -24,6 +24,7 @@
 #include <QObject>
 #include <QString>
 #include <QRectF>
+#include <QJsonObject>
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
@@ -1449,6 +1450,8 @@ public:
     // the picture, even when Veyra was behind the browser.
     Q_INVOKABLE void bringToFront();
     Q_INVOKABLE void openPath(const QString& path);
+    Q_INVOKABLE void openMedia(const QString& path, double startPositionSec = -1.0,
+                               const QString& subtitlePath = QString());
     Q_INVOKABLE void openCaptureDialog();
     // Reopens the last capture session with the same device and format.
     Q_INVOKABLE void resumeCaptureSession();
@@ -1457,9 +1460,11 @@ public:
     Q_INVOKABLE void openAudioDialog();
     Q_INVOKABLE void openSubtitleDialog();
     Q_INVOKABLE void togglePlayPause();
+    Q_INVOKABLE void setPaused(bool pause);
     Q_INVOKABLE void stopPlayback();
     Q_INVOKABLE void seekTo(double seconds);
     Q_INVOKABLE void seekBy(double seconds);
+    QJsonObject playbackStatus() const;
     // V held down: the engine shows the unprocessed frame until release
     // (AppShell holdOriginal -> engine.comparison(1, false)).
     Q_INVOKABLE void holdOriginal(bool held);

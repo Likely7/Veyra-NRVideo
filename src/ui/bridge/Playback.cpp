@@ -273,6 +273,26 @@ void QmlPlayerBridge::bindOpeningSession(bool startupFullscreen) {
 
 void QmlPlayerBridge::openPath(const QString& path) { openPath(path, false); }
 
+void QmlPlayerBridge::openMedia(const QString& path, double startPositionSec,
+                                const QString& subtitlePath) {
+    const QString trimmed = path.trimmed();
+    if (trimmed.isEmpty()) return;
+    openPath(trimmed, false);
+    if (startPositionSec >= 0.0) {
+        if (startPositionSec >= 0.5 && impl_->openingSessionId) {
+            impl_->resumeSession = impl_->openingSessionId;
+            impl_->resumeAt = startPositionSec;
+        } else {
+            impl_->resumeSession = 0;
+            impl_->resumeAt = 0.0;
+        }
+    }
+    const QString sub = subtitlePath.trimmed();
+    if (!sub.isEmpty()) {
+        loadSubtitleFile(sub);
+    }
+}
+
 void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
     if (path.isEmpty() || !acceptSourceRequest(startupFullscreen)) return;
     const std::wstring wide = wideOf(path);
@@ -424,6 +444,54 @@ void QmlPlayerBridge::togglePlayPause() {
     const bool pause = s.transport == T::Playing;
     impl_->engine.pause(pause);
     veyra::log::info("ui-transport", pause ? "pause" : "resume");
+}
+void QmlPlayerBridge::setPaused(bool pause) {
+    const auto& s = impl_->snapshot;
+    using T = engine::TransportState;
+    if (s.image || s.transport == T::Opening || s.transport == T::Stopping) return;
+    if (pause) {
+        if (s.running && s.transport == T::Playing) {
+            impl_->engine.pause(true);
+            veyra::log::info("ui-transport", "pause");
+        }
+        return;
+    }
+    if (s.running && s.transport == T::Paused) {
+        impl_->engine.pause(false);
+        veyra::log::info("ui-transport", "resume");
+        return;
+    }
+    if (!s.running || s.transport == T::Ended) {
+        const QString file = QString::fromStdWString(impl_->sourceLabel);
+        if (!file.isEmpty() && (QFileInfo(file).isFile() || media::networkMediaInput(impl_->sourceLabel))) {
+            openPath(file);
+        }
+    }
+}
+QJsonObject QmlPlayerBridge::playbackStatus() const {
+    const auto& s = impl_->snapshot;
+    using T = engine::TransportState;
+    QString state = QStringLiteral("idle");
+    if (impl_->openingSource || s.transport == T::Opening) {
+        state = QStringLiteral("opening");
+    } else if (s.transport == T::Playing) {
+        state = QStringLiteral("playing");
+    } else if (s.transport == T::Paused) {
+        state = QStringLiteral("paused");
+    } else if (s.transport == T::Ended || s.transport == T::Stopping || s.transport == T::Failed ||
+               (!s.running && !impl_->sourceLabel.empty())) {
+        state = QStringLiteral("stopped");
+    }
+    const QString currentPath = utf8Of(impl_->sourceLabel);
+    const double pos = std::max(0.0, s.position);
+    const double dur = std::max(0.0, s.duration);
+    return QJsonObject{
+        {QStringLiteral("state"), state},
+        {QStringLiteral("path"), currentPath},
+        {QStringLiteral("positionSec"), pos},
+        {QStringLiteral("durationSec"), dur},
+        {QStringLiteral("paused"), s.transport == T::Paused},
+    };
 }
 void QmlPlayerBridge::stopPlayback() {
     impl_->startupFullscreen.cancel();
