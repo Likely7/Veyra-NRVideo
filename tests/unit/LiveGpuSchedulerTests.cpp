@@ -397,7 +397,7 @@ int main(){
         d+=210000000;
         for(int i=0;i<8;++i){dry.complete(6.0,false,false,d);d+=333333;}
         check(!dry.fgEstimateFresh(d)&&dry.canAdmit(d,d+200000,0,0.3),
-              "after 20 s without FG the estimate is stale and admission sees the base alone (measure, do not trust)");
+              "2 s without FG leave the estimate stale and admission sees the base alone (measure, do not trust)");
     }
     {// B5 (2.2.3 plan): the FG phase allowance switches off above 1.00x and back on after 2 s below 0.95x.
         veyra::engine::PhaseAllowanceHysteresis gate;int64_t now=200000000;const int64_t fg=160000;

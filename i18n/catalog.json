@@ -28420,17 +28420,17 @@
    "ru": "GPU был сброшен в кадре {}; первые {:.1f} сэкономлены, остальные экспортированы."
   },
   {
-   "zh": "显卡满载：GPU 优先级已从“实时”临时降为“高”，避免桌面、OBS 和游戏被拖慢；负载降下来 10 秒后自动恢复",
+   "zh": "显卡满载或上屏等待变长：GPU 优先级已从“实时”临时降为“高”，避免桌面、OBS 和游戏被拖慢；恢复正常 10 秒后自动恢复",
    "src": "src/ui/QmlPlayerBridge.cpp",
-   "zh-TW": "顯示卡滿載：GPU 優先級已從“即時”臨時降為“高”，避免桌面、OBS 和遊戲被拖慢；負載降下來 10 秒後自動恢復",
-   "en": "GPU fully loaded: GPU priority is lowered from Realtime to High for now, so the desktop, OBS and games keep running; it returns 10 seconds after the load drops",
-   "ja": "GPU が満負荷です。デスクトップや OBS、ゲームが遅くならないよう、GPU 優先度を一時的に「リアルタイム」から「高」に下げました。負荷が下がって 10 秒後に自動で戻ります",
-   "ko": "GPU가 최대 부하입니다. 데스크톱, OBS, 게임이 느려지지 않도록 GPU 우선순위를 잠시 실시간에서 높음으로 낮췄습니다. 부하가 내려가고 10초 뒤 자동으로 복원합니다",
-   "es": "GPU al máximo: la prioridad de GPU baja de Tiempo real a Alto por ahora para que el escritorio, OBS y los juegos sigan fluidos; vuelve 10 segundos después de que baje la carga",
-   "fr": "GPU saturé : la priorité GPU passe temporairement de Temps réel à Élevé pour que le bureau, OBS et les jeux restent fluides ; elle revient 10 secondes après la baisse de charge",
-   "de": "GPU voll ausgelastet: Die GPU-Priorität wird vorübergehend von Echtzeit auf Hoch gesenkt, damit Desktop, OBS und Spiele flüssig bleiben; sie kehrt 10 Sekunden nach Lastabfall zurück",
-   "pt-BR": "GPU no limite: a prioridade da GPU foi reduzida de Tempo real para Alto por enquanto, para a área de trabalho, o OBS e os jogos não travarem; ela volta 10 segundos depois que a carga cair",
-   "ru": "Видеокарта загружена полностью: приоритет GPU временно снижен с «Реального времени» до «Высокого», чтобы рабочий стол, OBS и игры не тормозили; он вернётся через 10 секунд после снижения нагрузки"
+   "zh-TW": "顯示卡滿載或上屏等待變長：GPU 優先順序已從「即時」暫時降為「高」，避免桌面、OBS 和遊戲被拖慢；恢復正常 10 秒後自動恢復",
+   "en": "GPU fully loaded or frames waiting longer to reach the screen: GPU priority temporarily lowered from Realtime to High so the desktop, OBS and games are not slowed; it returns after 10 s back to normal",
+   "ja": "GPU が満載、または画面表示までの待ちが長いため、GPU 優先度を「リアルタイム」から一時的に「高」に下げました。デスクトップ、OBS、ゲームが遅くならないようにするためです。正常に戻って 10 秒後に自動で戻ります",
+   "ko": "GPU 과부하 또는 화면 표시 대기가 길어져 GPU 우선순위를 '실시간'에서 '높음'으로 잠시 낮췄습니다. 데스크톱, OBS, 게임이 느려지지 않도록 하기 위함이며 정상으로 돌아오고 10초 뒤 자동으로 복원됩니다",
+   "es": "GPU al máximo o fotogramas que tardan más en llegar a la pantalla: la prioridad de GPU bajó temporalmente de tiempo real a alta para no ralentizar el escritorio, OBS ni los juegos; vuelve tras 10 s normales",
+   "fr": "GPU saturé ou images plus lentes à atteindre l’écran : la priorité GPU est passée temporairement de temps réel à haute pour ne pas ralentir le bureau, OBS et les jeux ; elle revient après 10 s de retour à la normale",
+   "de": "GPU voll ausgelastet oder Bilder warten länger auf die Anzeige: GPU-Priorität vorübergehend von Echtzeit auf Hoch gesenkt, damit Desktop, OBS und Spiele nicht ausgebremst werden; sie kehrt nach 10 s Normalbetrieb zurück",
+   "pt-BR": "GPU no limite ou quadros demorando mais para chegar à tela: a prioridade da GPU caiu temporariamente de tempo real para alta para não deixar a área de trabalho, o OBS e os jogos lentos; volta após 10 s normais",
+   "ru": "Видеокарта загружена полностью или кадры дольше ждут вывода на экран: приоритет GPU временно снижен с реального времени до высокого, чтобы не тормозили рабочий стол, OBS и игры; он вернётся через 10 с нормальной работы"
   },
   {
    "zh": "显卡绘制：动画更顺，带阴影与模糊；占用显存和 GPU，可能与小飞机等监控软件冲突",

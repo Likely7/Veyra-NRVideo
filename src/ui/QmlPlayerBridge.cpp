@@ -142,7 +142,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         // The engine's overload guard decides; the interface only tells the user (P0-1).
         if(priority.overloadCapped!=impl_->gpuOverloadNoticed){
             impl_->gpuOverloadNoticed=priority.overloadCapped;
-            if(priority.overloadCapped)emit notice(tr("显卡满载：GPU 优先级已从“实时”临时降为“高”，避免桌面、OBS 和游戏被拖慢；负载降下来 10 秒后自动恢复"),false);
+            if(priority.overloadCapped)emit notice(tr("显卡满载或上屏等待变长：GPU 优先级已从“实时”临时降为“高”，避免桌面、OBS 和游戏被拖慢；恢复正常 10 秒后自动恢复"),false);
         }
         const auto next=currentEffectCapabilities(true);
         // An action may have refreshed the cache before this tick. Compare with

@@ -185,9 +185,10 @@ public:
     bool canAdmit(int64_t now,int64_t deadline,double elapsed,double present,bool warmingHistory=false,double queuedMs=0)const{
         return deadline-now>=requiredDeadlineLead(now,elapsed,present,warmingHistory,queuedMs);
     }
-    // B3: whether the FG cost estimate still has samples. While LiveFgRejectionHold
-    // holds, pairs are not run, so the estimate ages out after 20 s; admission would
-    // then see the base cost alone. A held pair is only a dry run while this is true.
+    // B3: whether the full-group FG cost estimate still has samples (its window is
+    // 2 s). While LiveFgRejectionHold holds, pairs are not run, so it ages out and
+    // admission would see the base cost alone. A held pair is a dry run only while
+    // this is true.
     bool fgEstimateFresh(int64_t now)const{return p95(fg_,now,20000000).has_value();}
     bool admit(int64_t now,int64_t deadline,double elapsed,double present,bool warmingHistory=false,double queuedMs=0){
         return admitBy(deadline,now+requiredDeadlineLead(now,elapsed,present,warmingHistory,queuedMs));

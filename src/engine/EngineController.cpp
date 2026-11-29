@@ -1667,11 +1667,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // minute, and the FG phase allowance switches with hysteresis.
             RecentShortestInterval recentNominal;
             PhaseAllowanceHysteresis phaseHysteresis;
-            // Never below 3/4 of the current beat: a minute of 60 fps menu must not make a
-            // 30 fps game's 3X look twice as expensive (review P0).
+            // A beat faster than 3/4 of the current one (a minute of 60 fps menu in a 30 fps
+            // game) is not this content's rate: ignore it (review P0, round 2).
             const auto fullTierInterval=[&](int64_t nominal){
                 const auto fastest=recentNominal.shortest();
-                return fastest>0&&nominal>0?std::max(std::min(nominal,fastest),nominal*3/4):nominal;
+                return fastest>0&&nominal>0&&fastest*4>=nominal*3?std::min(nominal,fastest):nominal;
             };
             // File playback has no FgCostSettling: its first two full FG groups after a
             // reset are warm-up too (a cold 4K VFG High 3X group measured 74-80 ms against
@@ -1959,7 +1959,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 }
                             }
                         }
-                        if(!legacyLivePacing&&fullTierProbeActive&&batch.fgEvaluated>0&&!batch.fgFast&&!batch.fgReduced&&!batch.historyReset&&!batch.fgRecovery){
+                        if(!legacyLivePacing&&fullTierProbeActive&&!costSettling&&batch.fgEvaluated>0&&!batch.fgFast&&!batch.fgReduced&&!batch.historyReset&&!batch.fgRecovery){
                             const double nomMs=watch.nominalInterval>0?double(watch.nominalInterval)/10000.0:33.33;
                             const double probeCost=watch.gpuExecutionMs?*watch.gpuExecutionMs+livePresentGpu.p95():0.0;
                             if(watch.gpuExecutionMs&&probeCost>nomMs*0.99){
@@ -3540,7 +3540,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const int64_t hint=content==ContentRate::Fps30?333333:content==ContentRate::Fps50?200000:content==ContentRate::Fps60?166667:0;
                     const auto* capturedPicture=pipeline::captureUploadFrame(frame);
                     const auto pictureSequence=capturedPicture&&capturedPicture->pictureValid?pkt.sequence:0;
-                    const bool smallChange=!dedupKeepOverlays&&pictured&&!picture.repeat&&picture.over<pipeline::PictureReference::kDecidedOver&&
+                    const bool smallChange=!dedupKeepOverlays&&pictured&&!picture.repeat&&picture.over>0&&picture.over<pipeline::PictureReference::kDecidedOver&&
                         options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend);
                     const auto decision=contentDedup.observe(pictured?&picture.id:nullptr,pkt.pts.to100ns(),interval,boundary,
                         hint,pictureSequence,captureCadenceRepair,smallChange);
@@ -4043,9 +4043,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // pair is still judged by the regular rules below (full tier, reduced tier,
                         // faster model). If that would run FG and the FG cost estimate is fresh, the
                         // pair is a dry-run admission for the hold and is not run (its generated
-                        // frames would only expire). If the estimate went stale while held, the pair
-                        // runs for real as a measuring probe (frames expire, the cost model updates),
-                        // so a transient overload cannot pin the hold. VEYRA_TEST_LEGACY_REJECTION_HOLD=1:
+                        // frames would only expire). If the estimate went stale while held (no FG
+                        // sample for 2 s), a full-tier pair runs for real as a measuring probe (frames
+                        // expire, the cost model updates), so a transient overload cannot pin the hold;
+                        // a reduced or faster-model pair never updates that estimate, so it runs and
+                        // counts toward resuming, like a 2.2.2 held probe. VEYRA_TEST_LEGACY_REJECTION_HOLD=1:
                         // the 2.2.2 rule.
                         const bool dryRun=!legacyRejectionHold&&marginPair&&fgRejectionHold.held()&&!historyReset;
                         const bool admitted=!stretchedHold&&!held&&!fullTierCooling&&sustainable&&fgBudget.admitBy(deadline,earliest);
@@ -4153,7 +4155,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             fgSeeded+=seeded;
                             capturePairShort=reason==FgLateShort||stretchedHold;
                             capturePairSkipExcused=reason==FgLateShort||reason==FgDryRun||stretchedHold;
-                            capturePairHeldProbe=heldProbe;
+                            capturePairHeldProbe=heldProbe&&decision==pipeline::EnhanceGraph::FgDecision::Evaluate;
                         }
                         capturePairDecision=decision;
                         return decision;
@@ -4673,16 +4675,18 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                         const auto nextDeadline=(s.next+1<batch.batch.count)?
                                             timeline.deadline(batch.batch.frames[s.next+1].pts100ns):
                                             timeline.deadline(batch.batch.b100ns);
-                                        // B8 (2.2.3 plan): a late generated frame is still shown only while it
-                                        // keeps 40% of its slot (at least 2.5 ms) before the next frame, and,
-                                        // under fixed-refresh VSync, only if it reaches a refresh of its own:
-                                        // otherwise it lands in the next frame's refresh and is only replaced.
+                                        // B8 (2.2.3 plan): beyond its grace a late generated frame is shown only
+                                        // while it keeps 40% of its slot (at least 2.5 ms) before the next frame,
+                                        // and, under fixed-refresh VSync, only if it reaches a refresh of its own.
+                                        // Never stricter than the grace itself: admission lets a group finish up
+                                        // to that grace after its deadline, and a tighter expiry (round-2 review)
+                                        // expired on-time frames above ~240 fps output and every frame of
+                                        // admitted pairs near budget.
                                         const auto slot=std::max<int64_t>(0,nextDeadline-itemDeadline);
-                                        const auto overhaulExpiry=std::max(itemDeadline+generatedGrace,nextDeadline-25000);
-                                        const auto effectiveExpiry=legacyLateGenerated?overhaulExpiry:
-                                            std::min(overhaulExpiry,nextDeadline-std::max<int64_t>(25000,slot*2/5));
+                                        const auto effectiveExpiry=legacyLateGenerated?std::max(itemDeadline+generatedGrace,nextDeadline-25000):
+                                            std::max(itemDeadline+generatedGrace,nextDeadline-std::max<int64_t>(25000,slot*2/5));
                                         generationExpired=decisionTime>effectiveExpiry;
-                                        if(!generationExpired&&!legacyLateGenerated&&decisionTime>itemDeadline&&
+                                        if(!generationExpired&&!legacyLateGenerated&&decisionTime>itemDeadline+generatedGrace&&
                                            presentationEffective.display==DisplaySync::Vsync&&!presenter->vrrSync()){
                                             const auto grid=presenter->refreshGrid();
                                             if(grid.period100ns>0&&decisionTime-grid.lastVblank100ns<10000000)
