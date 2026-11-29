@@ -31,7 +31,7 @@
 | P0-3/A3+A4 | 54c60e00 | GPU 等待不再喂看门狗/中途送显；删除 GPU 软恢复；新增 `VEYRA_TEST_SLOT_FENCE_STALL_MS` 注入 |
 | build | 8da5f0dd | 修好被改造弄坏的 amd_nr_graph 与 remoteplay_profile 两个测试目标 |
 | P0-1 | 5e181e8e | “自动”=高；新增引擎侧 GpuOverloadGuard：手动“实时”在持续超载 1 s 后退回“高”，连续 10 s 正常才恢复 |
-| P0-2 | a59daeba、e8ce9edd、（见下） | 降档提示（状态栏、补帧面板）；满档成本保留；试探退避 8→16→32→64 s，超预算 2% 停止试探 |
+| P0-2 | a59daeba、e8ce9edd、57f90d89 | 降档提示（状态栏、补帧面板）；满档成本保留；试探退避 8→16→32→64 s，超预算 2% 停止试探 |
 | P0-6 | c6564d5e | 文件播放排进 GPU 的活最多一个源帧间隔 |
 | P1/B5 | b6d7f3c8 | 恢复每 2 秒刷新功能可用性 |
 | P1/B6 | 44f6f75c | 恢复影子显卡过滤；计数器名单由 GPU 采样线程带回，不占启动时间 |
@@ -55,7 +55,19 @@
 
 ## 验证
 
-（见下方各节，数字来自 `logs/claude-223-stabilize-20261129` 与 `tests/claude-223-stabilize-20261129/runs`。）
+完整报告与对照表：`reports/claude-223-stabilize-20261129/REPORT.md`，回执 `FINAL.json`，原始数据 `tests/claude-223-stabilize-20261129/runs/`。
+
+- 构建：完整构建（2 并发）通过，含原本编不过的两个测试目标。
+- 单元/契约：presentation_worker 278、repair_contract 390、effect_chain 593、effect_availability 83、nr_model_settings 46、live_timing 577、realtime_preview 57、preset_library 691、ui_contract、ui_i18n 等全部 0 失败；Qt Quick 309/0/1；词表 3889 条 0 缺失。
+- 实机（RTX 5070，监测窗口空闲 320 帧）：
+  - 4K 文件 VFG 高 3X 窗口（你卡死的场景）：2.2.2 监测窗口平均 17 帧、最长卡 1–1.9 s；修复版平均 295 帧、最长停顿 18.7 ms、桌面最长 11 ms，Veyra 自动改用 2X 并提示“VFG 高 3X 每对约 39.2 ms，超出 33.5 ms 预算，已自动改用 2X”。
+  - 全屏同场景：平均 297 帧、最长 18.7 ms；手动“实时”：第 5 秒自动退回“高”，最长 31.4 ms。
+  - 采集卡回放 4K 3X（手动实时）：第 2 秒退回“高”；试探一次（37.6 ms，超预算 2% 以上）后停止，60 秒每秒 59–60 帧；开播初始化时有一次 115.7 ms 停顿。
+  - 文件接近满载（VFG 高+中 3X）：GPU 就绪 P95 中位 26.8 ms（帧间隔 33.5 ms）。
+  - 长跑 4K NR + VFG 高 2X 120 s：0 错误，显存不涨，最长停顿 15.8 ms。
+  - 热切换：停住采样点 26/72，与 2.2.2 相同；最长连续停住 10–14 s，2.2.2 这次 8 s（未达“不超过 2.2.2”）。
+  - 看门狗注入：命令槽卡 9 s，第 8.06 s 写出转储，之后恢复。
+- 启动器端到端：修复版 6/6，06cac58c 在“记录新版/app 旧版”场景跑了旧版。
 
 ## 没做或没验证的
 
