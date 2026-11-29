@@ -732,7 +732,7 @@ VPage {
                             hint: qsTr("自动按画面尺寸和帧率选择；数字为 Mbps，越高越清晰、文件也越大")
                             VSeg {
                                 objectName: "set-recbitrate"
-                                options: [{ id: "0", label: qsTr("自动") }, { id: "8", label: "8" }, { id: "16", label: "16" }, { id: "20", label: "20" }, { id: "40", label: "40" }, { id: "80", label: "80" }]
+                                options: [{ id: "0", label: qsTr("自动") }, { id: "8", label: "8" }, { id: "16", label: "16" }, { id: "20", label: "20" }, { id: "40", label: "40" }, { id: "50", label: "50" }, { id: "60", label: "60" }, { id: "80", label: "80" }]
                                 current: String(veyra.recordingBitrateMbps)
                                 onPicked: id => veyra.setPreference("recordBitrateMbps", Number(id))
                             }
