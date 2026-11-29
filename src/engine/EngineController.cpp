@@ -1642,6 +1642,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             TimingWindow livePresent{std::chrono::seconds(1)};
             TimingWindow livePresentGpu{std::chrono::seconds(1)};
             FgRecoveryBudget fgBudget;uint64_t fgBudgetRevision=options.settings.revision;
+            // File playback has no FgCostSettling: its first two full FG groups after a
+            // reset are warm-up too (a cold 4K VFG High 3X group measured 74-80 ms against
+            // ~39 ms steady and, taken as steady, kept even the 2X step-down out for 24 s).
+            unsigned fileFgWarmGroups=0;
             const bool reducedGroups=GetEnvironmentVariableW(L"VEYRA_TEST_FG_NO_REDUCED",nullptr,0)==0;
             const bool vfgMeasuredReducedQueue=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_FULL_REDUCED_QUEUE_COST",nullptr,0)==0;
             int64_t nextVfgQueueLog=0;
@@ -1875,9 +1879,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         !presentSinkFrameGeneration(options.settings.frameGenerationBackend)&&
                         vfgCostSettling.observe(batch.fgCandidates>0&&batch.fgEvaluated==0,
                             batch.fgEvaluated>0&&!batch.fgFast&&!batch.historyReset&&!batch.fgRecovery,host100ns());
+                    bool fileWarmup=false;
+                    if(currentCost&&!isCapture&&options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)&&
+                       batch.fgEvaluated>0&&!batch.fgReduced&&!batch.fgFast&&!batch.historyReset&&!batch.fgRecovery&&fileFgWarmGroups<2){
+                        fileWarmup=true;++fileFgWarmGroups;
+                    }
                     // Each model's own time. The steady time is the low envelope: an
                     // evaluation after skips can cost 1.7x (see FgCostSettling).
-                    if(currentCost&&watch.fgExecutionMs&&batch.fgEvaluated>0&&!batch.fgReduced&&!batch.historyReset&&!batch.fgRecovery&&!costSettling){
+                    if(currentCost&&watch.fgExecutionMs&&batch.fgEvaluated>0&&!batch.fgReduced&&!batch.historyReset&&!batch.fgRecovery&&!costSettling&&!fileWarmup){
                         auto& cost=batch.fgFast?vfgFastFgMs:vfgChosenFgMs;const double ms=*watch.fgExecutionMs;
                         cost=cost>0&&ms>=cost?cost+.1*(ms-cost):ms;
                         if(!batch.fgFast){vfgChosenAt=host100ns();++vfgChosenPairs;}
@@ -1885,7 +1894,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(vfgCostSettling.holdUntil()!=vfgHeldUntil)veyra::log::info("fg-probe",std::format("backend={} revision={} retryInMs={} (FG probe stayed over budget; exponential backoff 2/4/8/16/32 s)",frameGenerationBackendName(options.settings.frameGenerationBackend),options.settings.revision,(vfgCostSettling.holdUntil()-host100ns())/10000));
                     if(currentCost){
                         const auto completedAt=host100ns();
-                        fgBudget.complete(watch.gpuExecutionMs,batch.fgEvaluated>0,batch.historyReset||batch.fgRecovery||costSettling,completedAt,watch.fgExecutionMs,!batch.fgReduced&&!batch.fgFast);
+                        fgBudget.complete(watch.gpuExecutionMs,batch.fgEvaluated>0,batch.historyReset||batch.fgRecovery||costSettling||fileWarmup,completedAt,watch.fgExecutionMs,!batch.fgReduced&&!batch.fgFast);
                         if(batch.fgCandidates>0&&batch.fgEvaluated==0)
                             fgBudget.noteStepDown(completedAt);
                         else if(batch.fgEvaluated>0&&!batch.fgFast&&!batch.fgReduced&&!batch.historyReset&&!batch.fgRecovery)
@@ -3663,7 +3672,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     nextFgAdmissionLog=now+10000000;if(!admitted)nextFgRejectionLog=now+10000000;
                     veyra::log::info("live-fg-admission",std::format("timeline={} revision={} source={} multiplier={} requestedMultiplier={} admitted={} admittedPairs={} rejectedPairs={} remainingDeadlineMs={:.3f} firstDeadlineMs={:.3f} queuedGpuMs={:.3f} predictedMs={:.3f} elapsedMs={:.3f} blitGpuP95Ms={:.3f} presentCpuP95Ms={:.3f} warmingHistory={} (CPU Present is backpressure, not added GPU cost; firstDeadlineMs=-1 when unused)",timeline,batch.identity.settingsRevision,batch.identity.sourceFrameId,previewFgMultiplier,options.fgMultiplier,admitted,fgAdmittedPairs,fgRejectedPairs,double(deadline-now)/10000,firstDeadline?double(firstDeadline-now)/10000:-1,queuedMs,fgBudget.predicted(now,warmingHistory).value_or(-1),elapsed,blit,livePresent.p95(),warmingHistory));
                 };
-                if(fgBudgetRevision!=options.settings.revision||hardFrameReset){fgBudget.reset();vfgOverload.reset();vfgCostSettling.reset();vfgChosenFgMs=vfgFastFgMs=0;liveArrival.reset();pairLatency.reset();contentLagReserve.reset();lastContentLagReserve100ns=0;vblankNudge100ns=0;fullTierCooldownUntil=0;fullTierBackoffShift=0;fullTierProbeCleanSince=0;fullTierProbeActive=false;fullTierProbeDisabled=false;deadlineMargin.reset();fgRejectionHold.reset();fgBudgetRevision=options.settings.revision;displayFgGate.reset();}
+                if(fgBudgetRevision!=options.settings.revision||hardFrameReset){fgBudget.reset();vfgOverload.reset();vfgCostSettling.reset();vfgChosenFgMs=vfgFastFgMs=0;liveArrival.reset();pairLatency.reset();contentLagReserve.reset();lastContentLagReserve100ns=0;vblankNudge100ns=0;fullTierCooldownUntil=0;fullTierBackoffShift=0;fullTierProbeCleanSince=0;fullTierProbeActive=false;fullTierProbeDisabled=false;deadlineMargin.reset();fgRejectionHold.reset();fgBudgetRevision=options.settings.revision;fileFgWarmGroups=0;displayFgGate.reset();}
                 previewFgMultiplier=options.fgMultiplier;
                 // An output cap used to only drop candidates at present time, so
                 // the GPU still generated frames that were thrown away: at 6X on
@@ -4305,7 +4314,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(skipped||out.fgFastForBudget||out.fgReduced){
                         if(!fgStepSince100ns)fgStepSince100ns=stepNow;
                         fgLastStep100ns=stepNow;
-                        fgStepEffective=skipped?1u:out.fgReduced?2u:std::max(2u,previewFgMultiplier);
+                        // A reduced 3X/4X group also counts its dropped subframes as skipped.
+                        fgStepEffective=out.fgReduced?2u:skipped?1u:std::max(2u,previewFgMultiplier);
                         fgStepFaster=out.fgFastForBudget||(out.fgReduced&&out.fgFast);
                     }else if(out.fgEvaluated>0){fgLastFull100ns=stepNow;fgStepSince100ns=0;}
                 }

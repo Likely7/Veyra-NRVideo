@@ -487,9 +487,11 @@ void QmlPlayerBridge::updateRunStatus() {
         const QString what = s.fgStepDownEffective <= 1 ? tr("补帧已暂时跳过")
             : s.fgStepDownEffective < requested ? tr("已自动改用 %1X").arg(s.fgStepDownEffective)
             : tr("已自动改用更快的模型");
+        // Two decimals when one would print the same number for cost and budget.
+        const int digits = QString::number(s.fgStepDownFullMs, 'f', 1) == QString::number(s.fgStepDownBudgetMs, 'f', 1) ? 2 : 1;
         fgStepText = s.fgStepDownFullMs > 0 && s.fgStepDownBudgetMs > 0
             ? tr("%1 %2X 每对约 %3 ms，超出 %4 ms 预算，%5").arg(tier).arg(requested)
-                  .arg(s.fgStepDownFullMs, 0, 'f', 1).arg(s.fgStepDownBudgetMs, 0, 'f', 1).arg(what)
+                  .arg(s.fgStepDownFullMs, 0, 'f', digits).arg(s.fgStepDownBudgetMs, 0, 'f', digits).arg(what)
             : tr("%1 %2X 超出显卡预算，%3").arg(tier).arg(requested).arg(what);
         fgStepAdvice = s.applied.fgBorderGuard
             ? tr("想稳定跑满可改用中档或 2X，或降低 NR/超分；画面边缘修补在 4K 下每张生成帧约多 0.5 ms，也可以关掉。")
