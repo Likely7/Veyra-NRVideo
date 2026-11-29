@@ -2057,6 +2057,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 std::lock_guard lock(mutex_);snapshot_.metrics.flow=flow;
             };
             const bool checkpointPresentation=GetEnvironmentVariableW(L"VEYRA_TEST_NO_PROCESS_PRESENT",nullptr,0)==0;
+            // P0-6 A/B switch: VEYRA_TEST_FILE_GPU_QUEUE_UNBOUNDED=1 restores the 2.2.2 two-group file queue.
+            const bool fileGpuQueueBound=GetEnvironmentVariableW(L"VEYRA_TEST_FILE_GPU_QUEUE_UNBOUNDED",nullptr,0)==0;
             const bool capturePresentAfterReady=GetEnvironmentVariableW(L"VEYRA_TEST_CAPTURE_PRESENT_AFTER_READY",nullptr,0)>0;
             bool processingGraph=false;
             auto waitLive=[&](bool waitingForSource = false){
@@ -2984,6 +2986,32 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 pendingCompletions[0]->output.videoFenceObject&&
                                 pipeline::fenceComplete(pendingCompletions[0]->output.videoFenceObject.Get(),pendingCompletions[0]->output.videoFenceValue);
                             return !earlyIngestAllowed;
+                        }
+                        // File playback (2.2.3 stabilisation P0-6): never queue more than one
+                        // source interval of GPU work. 2.2.2 stacked a second group behind the
+                        // executing one (4K VFG High 3X: ready P95 56-58 ms, ~1.7 intervals),
+                        // the case in which every other program starved worst; the audio
+                        // clock does not need that depth - the next frame is read and enhanced
+                        // a little later within its interval, as capture already does.
+                        if(fileGpuQueueBound&&!isCapture&&!isImage&&!fileAwaitingVideo&&!pendingCompletions.empty()){
+                            const double fps=activeSource->info().averageFps*playbackRate;
+                            if(std::isfinite(fps)&&fps>1.0){
+                                const double intervalMs=1000.0/fps;
+                                const auto now=host100ns();
+                                int64_t finish=0;bool busy=false;
+                                for(const auto& previous:pendingCompletions){
+                                    if(previous->output.gpuComplete())continue;
+                                    busy=true;
+                                    const auto began=std::chrono::duration_cast<std::chrono::nanoseconds>(previous->processStart.time_since_epoch()).count()/100;
+                                    const auto cost=previous->output.fgEvaluated?fgBudget.predicted(now,previous->output.historyReset||previous->output.fgRecovery):fgBudget.baseCost(now);
+                                    finish=std::max({finish,began,previous->predictedGpuStart100ns})+int64_t(cost.value_or(0)*10000);
+                                }
+                                if(busy){
+                                    const double outstanding=double(std::max<int64_t>(0,finish-now))/10000;
+                                    const double next=(options.fg?fgBudget.predicted(now,false):fgBudget.baseCost(now)).value_or(0);
+                                    if(outstanding+next>intervalMs)return true;
+                                }
+                            }
                         }
                         return false;
                     };
