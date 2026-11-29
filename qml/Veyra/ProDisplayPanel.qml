@@ -173,6 +173,34 @@ ColumnLayout {
                 onToggled: checked => veyra.setPreference("autoWindowsHdr", checked)
             }
         }
+        // HLG 自动识别（默认关闭）：issue #350。
+        // HLG auto-detect (off by default, issue #350).
+        VRow {
+            objectName: "display-iptv-hlg"
+            label: qsTr("HLG 自动识别（无声明时）")
+            hint: qsTr("有些 IPTV 的 4K 频道是 HLG，但码流里没写。打开后，这类「BT.2020 广色域 + 10 位以上」且未声明传输函数的内容按 HLG 处理。同样的组合也可能是真正的 BT.2020-10 SDR，那种片源打开后会变暗，遇到就关掉。改动后需重新打开才生效")
+            hintBelow: true
+            VSwitch {
+                objectName: "iptv-hlg-compatibility"
+                checked: veyra.iptvHlgCompatibility
+                onToggled: checked => veyra.iptvHlgCompatibility = checked
+            }
+        }
+        // Read-only: what the running source resolved to.
+        VRow {
+            objectName: "display-color-source"
+            visible: veyra.fileColorSource !== "unknown" && veyra.fileColorSource !== ""
+            label: qsTr("当前颜色判定来源")
+            hint: {
+                var src = veyra.fileColorSource
+                return src === "vui" ? qsTr("流内声明（VUI）——这是最可靠的依据，无需改动开关")
+                     : src === "iptv-hlg" ? qsTr("无声明，已按本页开关推断为 HLG")
+                     : src === "manual" ? qsTr("手动指定")
+                     : src === "sei" ? qsTr("SEI 声明")
+                     : qsTr("无声明，按默认推断为 SDR——如果是 IPTV 的 HLG 频道，请打开上面的开关")
+            }
+            hintBelow: true
+        }
 
                 // HDR 亮度曲线: a static curve. Unlike a plain exposure the
                 // highlights are protected by construction.

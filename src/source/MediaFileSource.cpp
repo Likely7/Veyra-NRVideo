@@ -950,6 +950,24 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
     startTimeUs_ = demuxer_.startTimeUs();
     veyra::log::info("source-file", std::format("container start_us={} (PTS are absolute; frame timestamps subtract this)", startTimeUs_));
     info_.color = parseColor(params);
+    // Some IPTV 4K feeds carry HLG while declaring no transfer anywhere (the SPS
+    // VUI omits the colour fields and SEI 147 writes 0). With the switch on such a
+    // stream is read as HLG; with it off the SDR reading stands and the finding is
+    // recorded so the player can hint the viewer.
+    iptvHlg_ = desc.iptvHlgCompatibility;
+    if (source::applyIptvHlgInference(info_.color, desc.iptvHlgCompatibility)) {
+        veyra::log::info("source-file", std::format(
+            "HLG auto-detect: BT2020 NCL + {} with no declared transfer -> HLG "
+            "(inferred, source=iptv-hlg; turn the switch off if the picture darkens)",
+            info_.videoPixelFormatName));
+    } else if (!desc.iptvHlgCompatibility && source::looksLikeUndeclaredIptvHlg(info_.color)) {
+        // Switch off: keep SDR, only record the finding for the hint.
+        info_.looksLikeUndeclaredHlg = true;
+        veyra::log::info("source-file", std::format(
+            "looks like an undeclared IPTV HLG feed: BT2020 NCL + {} and no declared "
+            "transfer; keeping SDR and suggesting the HLG auto-detect switch",
+            info_.videoPixelFormatName));
+    }
     // Dolby Vision identification has two entry points: FFmpeg's DOVI
     // configuration record (from the base-layer SPS) and - when that record is
     // absent - a separate HEVC enhancement-layer stream, which only profile 7
@@ -1578,6 +1596,11 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
         }
     }
     info_.color = out.colorInfo;
+    // Re-apply the auto-detect inference on every write-back. parseColor() only
+    // reads the stream, so without this the SDR reading would overwrite the
+    // decision on the very first frame and the switch would look applied at open
+    // and then silently do nothing.
+    (void)source::applyIptvHlgInference(info_.color, iptvHlg_);
     // Custom (HDR Vivid): the HEVC parser attaches the CUVA 005.1 dynamic metadata
     // to the frame it belongs to. Report the stream as carrying it; the colour
     // chain deliberately stays on the static curve (no Vivid tone mapping yet),

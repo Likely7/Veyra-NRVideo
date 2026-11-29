@@ -978,4 +978,30 @@ bool QmlPlayerBridge::applyCaptureAutoAdapt(const QString& key, int colorSpace, 
 }
 
 
+// What the running source's transfer actually resolved to. The colour panel shows it
+// so "the stream declared SDR" can be told apart from "we fell back to SDR", which is
+// what decides whether the switch below is needed.
+QString QmlPlayerBridge::fileColorSource() const {
+    return QString::fromLatin1(pipeline::colorSourceName(impl_->snapshot.sourceColorSource));
+}
+
+// "HLG auto-detect". A global switch (not per address): it describes what the viewer's
+// IPTV feeds look like, not one channel.
+bool QmlPlayerBridge::iptvHlgCompatibility() const {
+    return impl_->prefBool("iptvHlgCompatibility", false);
+}
+
+void QmlPlayerBridge::setIptvHlgCompatibility(bool on) {
+    if (impl_->prefBool("iptvHlgCompatibility", false) == on) return;
+    impl_->prefs[QStringLiteral("iptvHlgCompatibility")] = on;
+    if (!impl_->savePrefs()) {
+        emit notice(tr("HLG 自动识别设置保存失败，请检查配置目录是否可写"), true);
+        return;
+    }
+    veyra::log::info("ui-color", std::format(
+        "HLG auto-detect={} (broad-gamut 10-bit streams with no declared transfer: {}; "
+        "effective at the next open)", on, on ? "read as HLG" : "left on the SDR fallback"));
+    emit captureChanged();
+}
+
 } // namespace veyra::ui

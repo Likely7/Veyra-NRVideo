@@ -161,6 +161,11 @@ private:
     std::chrono::steady_clock::time_point lastReadCall_{},noOutputSince_{},lastCorruptLog_{},lastForcedReconnect_{},errorWindowStart_{},waitKeyframeSince_{};
     unsigned errorsInWindow_=0;
     SourceInfo info_{};
+    // The "HLG auto-detect" switch for this source, kept here so the per-frame
+    // colour write-back can re-apply it. parseColor() only reads the stream, so the
+    // write-back would otherwise restore the SDR reading every frame and the switch
+    // would look applied at open then silently do nothing.
+    bool iptvHlg_ = false;
     uint64_t sequence_ = 0;
     uint64_t epoch_ = 1;
     uint64_t framesRead_ = 0;

@@ -255,6 +255,9 @@ struct QmlPlayerBridge::Impl {
     ui::StartupFullscreenRequest startupFullscreen;
     uint64_t vramNoticeSession = 0;   // the session the video-memory warning was shown for
     uint64_t tearingNoticeSession = 0;
+    // Once-per-session hint that the source looks like an undeclared HLG feed.
+    // Same pattern as tearingNoticeSession above.
+    uint64_t iptvHlgHintSession = 0;
 
     // The chain the UI edits, kept in step with the facade's pending settings.
     engine::EffectChain chain;
