@@ -3751,9 +3751,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                    options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg)
                     precedingHalfRatePair=liveTimeline;
                 const int64_t pairExtra=marginPair?deadlineMargin.extra():0;
-                // Allow FG phase allowance on BOTH transport/60->30 AND Auto-Dedup pairs
-                // (using nominalPhaseInterval so 30fps dips never lose FG interpolation room).
-                const int64_t fgPhaseAllowance=marginPair?fgBudget.phaseAllowance(host100ns(),nominalPhaseInterval):0;
+                // Room for the generated frames' own interpolation past interval + base cost.
+                // Deduplicated pairs keep only their content-clock allowance: it already
+                // covered the FG cost (auto + VFG high/high+low, 2026-11-13: no GPU-late
+                // generated frames before this change), so their bound stays as it was;
+                // the FG allowance is for 60->30 and transport pairs. (2.2.3 overhaul had
+                // extended it to dedup pairs, adding up to one FG cost of capture-to-display
+                // latency without a measurement; restored in the stabilisation, U3.)
+                const int64_t fgPhaseAllowance=marginPair&&!smoothContentAnchor?fgBudget.phaseAllowance(host100ns(),nominalPhaseInterval):0;
                 const bool ultraLowLatency=presentationEffective.latencyProfile==LatencyProfile::UltraLow;
                 int64_t contentLag=0, reserve=0;
                 bool slewCapturePhase=cardTiming&&halfRate&&smoothTransportAnchor&&!rereadCached;
