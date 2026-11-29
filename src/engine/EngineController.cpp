@@ -2068,8 +2068,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // left out of the learning, the generated frames lost their margin and the
             // result swung between runs (DLSS 2X 1% low 113-118). The single owner thread
             // cannot do both; a frame due here goes out at the next checkpoint.
+            // HDR output never presents mid-process (as in 2.2.2): its metadata, curve and
+            // recording state are only consistent at the regular presentation points. The
+            // 2.2.3 overhaul had narrowed this to Dolby Vision P7 without a test (P0-4, A5).
             auto presentDuringProcess=[&]{
-                if(!checkpointPresentation||!isCapture||!options.fg||graph->doviP7Active()||!presenter->independentQueue()||
+                if(!checkpointPresentation||!isCapture||!options.fg||graph->hdrOutput()||graph->doviP7Active()||!presenter->independentQueue()||
                    !liveScheduler||stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0)return;
                 const auto due=liveScheduler->wakeAt(),now=host100ns();
                 if(due>0&&due<=now)liveScheduler->advance(now);
