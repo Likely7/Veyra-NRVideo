@@ -35,6 +35,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
@@ -67,6 +68,7 @@
 #include "veyra/ui/QmlDataDirectory.h"
 #include "veyra/ui/QmlDiskCache.h"
 #include "veyra/ui/LocalIpcServer.h"
+#include "veyra/ui/PlaylistModel.h"
 #include "veyra/ui/PlaybackServer.h"   // Custom: local HTTP endpoint for the browser extension
 #include "veyra/ui/QmlPlayerBridge.h"
 #include "veyra/ui/PerfDiagnostics.h"
@@ -1635,6 +1637,53 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
                 {QStringLiteral("ok"), true},
                 {QStringLiteral("cmd"), QStringLiteral("seek")},
                 {QStringLiteral("positionSec"), pos},
+            };
+        }
+        if (cmd == QLatin1String("playlist_clear")) {
+            if (auto* pl = qobject_cast<ui::PlaylistModel*>(bridge.playlist())) {
+                pl->clear();
+                return QJsonObject{{QStringLiteral("ok"), true}, {QStringLiteral("cmd"), QStringLiteral("playlist_clear")}};
+            }
+            return QJsonObject{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("playlist unavailable")}};
+        }
+        if (cmd == QLatin1String("playlist_set") || cmd == QLatin1String("playlist_append")) {
+            auto* pl = qobject_cast<ui::PlaylistModel*>(bridge.playlist());
+            if (!pl) {
+                return QJsonObject{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("playlist unavailable")}};
+            }
+            if (cmd == QLatin1String("playlist_set") && req.value(QStringLiteral("clear")).toBool(true)) {
+                pl->clear();
+            }
+            if (req.contains(QStringLiteral("autoAdvance"))) {
+                pl->setAutoAdvance(req.value(QStringLiteral("autoAdvance")).toBool(true));
+            }
+            QStringList paths;
+            const QJsonArray arr = req.value(QStringLiteral("paths")).toArray();
+            for (const auto& v : arr) {
+                const QString p = v.toString().trimmed();
+                if (!p.isEmpty()) paths << p;
+            }
+            if (!paths.isEmpty()) {
+                pl->addPaths(paths);
+            }
+            return QJsonObject{
+                {QStringLiteral("ok"), true},
+                {QStringLiteral("cmd"), cmd},
+                {QStringLiteral("queuedPaths"), paths.size()},
+                {QStringLiteral("autoAdvance"), pl->autoAdvance()},
+            };
+        }
+        if (cmd == QLatin1String("playlist_next") || cmd == QLatin1String("playlist_prev")) {
+            auto* pl = qobject_cast<ui::PlaylistModel*>(bridge.playlist());
+            if (!pl) {
+                return QJsonObject{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("playlist unavailable")}};
+            }
+            const bool moved = (cmd == QLatin1String("playlist_next")) ? pl->next() : pl->previous();
+            return QJsonObject{
+                {QStringLiteral("ok"), moved},
+                {QStringLiteral("cmd"), cmd},
+                {QStringLiteral("playlistIndex"), pl->currentIndex()},
+                {QStringLiteral("playlistCount"), pl->count()},
             };
         }
         return QJsonObject{

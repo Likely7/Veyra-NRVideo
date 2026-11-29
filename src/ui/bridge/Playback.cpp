@@ -631,12 +631,20 @@ QJsonObject QmlPlayerBridge::playbackStatus() const {
     const QString currentPath = utf8Of(impl_->sourceLabel);
     const double pos = std::max(0.0, s.position);
     const double dur = std::max(0.0, s.duration);
+    const bool ended = (s.transport == T::Ended && !s.failed);
+    const int playlistIndex = impl_->playlist ? impl_->playlist->currentIndex() : -1;
+    const int playlistCount = impl_->playlist ? impl_->playlist->count() : 0;
+    const bool autoAdvance = impl_->playlist ? impl_->playlist->autoAdvance() : true;
     return QJsonObject{
         {QStringLiteral("state"), state},
         {QStringLiteral("path"), currentPath},
         {QStringLiteral("positionSec"), pos},
         {QStringLiteral("durationSec"), dur},
         {QStringLiteral("paused"), s.transport == T::Paused},
+        {QStringLiteral("ended"), ended},
+        {QStringLiteral("playlistIndex"), playlistIndex},
+        {QStringLiteral("playlistCount"), playlistCount},
+        {QStringLiteral("autoAdvance"), autoAdvance},
     };
 }
 void QmlPlayerBridge::stopPlayback() {
