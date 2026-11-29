@@ -100,6 +100,45 @@ ColumnLayout {
             label: qsTr("HDR 输出格式")
             hint: qsTr("补帧路径固定 HDR10；需要 Windows HDR 开启")
             VSeg { objectName: "display-hdr-output"; options: [{id:"0",label:"HDR10"},{id:"1",label:qsTr("scRGB 浮点")}]; current: String(veyra.hdrOutputMode); onPicked: id => veyra.hdrOutputMode = Number(id) }
+
+        // HLG 自动识别（默认关闭）：issue #350。
+        // 国内 IPTV 的 4K 频道常把 HLG 做成「BT.2020 + 10 位」却完全不声明传输函数
+        // （SPS 的 colour_description_present=0，SEI 147 写 0），实测 CCTV-4K 组播就是
+        // 这样。这种流只能靠「广色域 + 高位深」推断，而同样的组合也可能是真正的
+        // BT.2020-10 SDR，猜错画面会变暗，所以做成显式开关。
+        // HLG auto-detect (off by default, issue #350). Chinese IPTV 4K channels often
+        // carry HLG as BT.2020 + 10-bit while declaring no transfer at all
+        // (colour_description_present=0, SEI 147 = 0) - measured on a real CCTV-4K
+        // multicast. Only the combination is left to go on, and the same combination can
+        // be genuine BT.2020-10 SDR, so this is an explicit switch.
+        VRow {
+            objectName: "display-iptv-hlg"
+            label: qsTr("HLG 自动识别（无声明时）")
+            hint: qsTr("有些 IPTV 的 4K 频道是 HLG，但码流里没写。打开后，这类「BT.2020 广色域 + 10 位以上」且未声明传输函数的内容按 HLG 处理。同样的组合也可能是真正的 BT.2020-10 SDR，那种片源打开后会变暗，遇到就关掉。改动后需重新打开才生效")
+            hintBelow: true
+            VSwitch {
+                objectName: "iptv-hlg-compatibility"
+                checked: veyra.iptvHlgCompatibility
+                onToggled: checked => veyra.iptvHlgCompatibility = checked
+            }
+        }
+        // 当前判定来源：只读展示，帮助判断上面的开关该不该开。
+        // Read-only: what the running source resolved to, so the switch above can be
+        // judged against real evidence instead of guesswork.
+        VRow {
+            objectName: "display-color-source"
+            visible: veyra.fileColorSource !== "unknown" && veyra.fileColorSource !== ""
+            label: qsTr("当前颜色判定来源")
+            hint: {
+                var src = veyra.fileColorSource
+                return src === "vui" ? qsTr("流内声明（VUI）——这是最可靠的依据，无需改动开关")
+                     : src === "iptv-hlg" ? qsTr("无声明，已按本页开关推断为 HLG")
+                     : src === "manual" ? qsTr("手动指定")
+                     : src === "sei" ? qsTr("SEI 声明")
+                     : qsTr("无声明，按默认推断为 SDR——如果是 IPTV 的 HLG 频道，请打开上面的开关")
+            }
+            hintBelow: true
+        }
         }
 
                 // HDR 亮度曲线: a static curve. Unlike a plain exposure the

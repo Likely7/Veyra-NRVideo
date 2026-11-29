@@ -495,6 +495,14 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 ? tr("检测到可能导致画面撕裂的送显时序。如果看到了撕裂，请在 NVIDIA 控制面板的程序设置中，将 veyra_qml_ui.exe 的垂直同步设为“使用 3D 应用程序设置”。")
                 : tr("检测到可能导致画面撕裂的送显时序。如果看到了撕裂，请检查显卡驱动中的垂直同步设置。"));
         }
+        // The source looks like an undeclared IPTV HLG feed and the switch is off.
+        // Nothing is inferred - the picture stays SDR - this only says where the
+        // switch is. Same once-per-session pattern as the hint above.
+        if (displayed.running && !displayed.image && displayed.sourceLooksLikeUndeclaredHlg
+            && displayed.sourceLooksLikeUndeclaredHlgSession != impl_->iptvHlgHintSession) {
+            impl_->iptvHlgHintSession = displayed.sourceLooksLikeUndeclaredHlgSession;
+            emit warningNotice(tr("当前视频可能是 HLG（码流未声明），画面按 SDR 显示。可在「专业 → 显示」开启「HLG 自动识别」修正。"));
+        }
         updateMaskOverlay();
         tickSubtitles();
         tickImageBatch();

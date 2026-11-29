@@ -171,6 +171,11 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool captureVirtualAudioBusy READ captureVirtualAudioBusy NOTIFY captureChanged)
     Q_PROPERTY(int captureColorSpace READ captureColorSpace WRITE setCaptureColorSpace NOTIFY captureChanged)
     Q_PROPERTY(int captureColorRange READ captureColorRange WRITE setCaptureColorRange NOTIFY captureChanged)
+    // What the running source's transfer resolved to (vui / fallback / iptv-hlg /
+    // manual), shown in the colour panel.
+    Q_PROPERTY(QString fileColorSource READ fileColorSource NOTIFY snapshotChanged)
+    // "HLG auto-detect". Off by default; read at open.
+    Q_PROPERTY(bool iptvHlgCompatibility READ iptvHlgCompatibility WRITE setIptvHlgCompatibility NOTIFY captureChanged)
     Q_PROPERTY(double captureRequestedFps READ captureRequestedFps WRITE setCaptureRequestedFps NOTIFY captureChanged)
     Q_PROPERTY(int captureAudioIngress READ captureAudioIngress WRITE setCaptureAudioIngress NOTIFY settingsChanged)
     Q_PROPERTY(int captureBufferMode READ captureBufferMode WRITE setCaptureBufferMode NOTIFY settingsChanged)
@@ -813,6 +818,10 @@ public:
     int captureColorSpace() const;
     void setCaptureColorSpace(int value);
     int captureColorRange() const;
+    // Resolved colour source of the running source, and the "HLG auto-detect" switch.
+    QString fileColorSource() const;
+    bool iptvHlgCompatibility() const;
+    void setIptvHlgCompatibility(bool on);
     void setCaptureColorRange(int value);
     double captureRequestedFps() const;
     void setCaptureRequestedFps(double value);

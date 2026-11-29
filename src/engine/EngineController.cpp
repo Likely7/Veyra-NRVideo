@@ -867,6 +867,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 od.networkHeaders=options.network.requestHeaders;
                 // DASH audio arrives as its own address, not inside the video container.
                 od.audioPath=options.audioPath;
+                // "HLG auto-detect", playback only. Capture sources keep their own
+                // colour override and export goes through VideoExportJob, so an
+                // exported file is never re-interpreted.
+                if(!isCapture&&!isImage)od.iptvHlgCompatibility=options.iptvHlgCompatibility;
                 od.nonBlocking=!isCapture;
                 od.tolerateCorruption=!isCapture;
                 // Files use the same shared D3D12 device as the graph-> Capture
@@ -1050,6 +1054,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     const unsigned sourceCll=hdrMetadataNits(sourceColor.hdrMaxCllNits);
     const unsigned sourceFall=hdrMetadataNits(sourceColor.hdrMaxFallNits);
     std::lock_guard lock(mutex_);snapshot_.sourceHdr=gd.hdrInput;
+    snapshot_.sourceColorSource=sourceColor.colorSource;
+    snapshot_.sourceLooksLikeUndeclaredHlg=activeSource->info().looksLikeUndeclaredHlg;
+    snapshot_.sourceLooksLikeUndeclaredHlgSession=snapshot_.sessionId;
     snapshot_.sourceMasteringPeakNits=sourceMastering;snapshot_.sourceMaxCllNits=sourceCll;
     snapshot_.sourceMaxFallNits=sourceFall;
       const auto& dvinfo=activeSource->info().dolbyVision;
