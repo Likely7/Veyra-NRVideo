@@ -129,10 +129,13 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             ceiling=nextCeiling;text=nextText;emit fgChoicesChanged();
         });
     connect(this,&QmlPlayerBridge::settingsChanged,this,&QmlPlayerBridge::fgChoicesChanged);
-    // Retry Pending GPU priority until a D3D12 session exists, without scanning
-    // ~30 runtime files on the GUI thread every 2 seconds.
+    // Every 2 s: retry a Pending GPU priority until a D3D12 session exists, and refresh
+    // effect availability. Runtime components, asynchronous probes, the HIP self-test and
+    // downloads change it without a dedicated notification; the 2.2.3 overhaul dropped
+    // this refresh (to save ~30 file checks per tick) so such options could stay greyed
+    // out until a restart. Restored in the stabilisation (P1, B5).
     auto* capabilityTimer=new QTimer(this);
-    connect(capabilityTimer,&QTimer::timeout,this,[this,priorityRevision=uint64_t(-1)]() mutable {
+    connect(capabilityTimer,&QTimer::timeout,this,[this,reported=currentEffectCapabilities(),priorityRevision=uint64_t(-1)]() mutable {
         if(gfx::gpuPriorityStatus().state==gfx::GpuPriorityState::Pending)gfx::applyRequestedGpuPriority();
         const auto priority=gfx::gpuPriorityStatus();
         if(priority.revision!=priorityRevision){priorityRevision=priority.revision;emit preferencesChanged();}
@@ -141,6 +144,11 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             impl_->gpuOverloadNoticed=priority.overloadCapped;
             if(priority.overloadCapped)emit notice(tr("显卡满载：GPU 优先级已从“实时”临时降为“高”，避免桌面、OBS 和游戏被拖慢；负载降下来 10 秒后自动恢复"),false);
         }
+        const auto next=currentEffectCapabilities(true);
+        // An action may have refreshed the cache before this tick. Compare with
+        // the last reported map so that QML still learns about that change.
+        if(next==reported)return;
+        reported=next;emit effectCapabilitiesChanged();emit fgChoicesChanged();
     });
     capabilityTimer->start(2000);
     applyPreference(QStringLiteral("gpuPriority"));
