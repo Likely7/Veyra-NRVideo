@@ -43,7 +43,27 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
   if(NOT VEYRA_INCLUDE_RESULT EQUAL 0 OR NOT VEYRA_INCLUDE_OUTPUT MATCHES "(^|[\r\n])([^\r\n]*: )[ ]*[A-Za-z]:[^\r\n]*veyra-include-probe.h")
     message(FATAL_ERROR "Unable to verify MSVC/Ninja header dependency prefix")
   endif()
-  set(CMAKE_CL_SHOWINCLUDES_PREFIX "${CMAKE_MATCH_2}")
+  # Report only - never assign CMAKE_CL_SHOWINCLUDES_PREFIX here.
+  #
+  # CMake reads that variable while project() enables each language, so assigning it
+  # after project() cannot affect this configure. It used to anyway, and on CMake
+  # 3.31.6 with the Ninja generator that assignment also stopped the generator from
+  # writing CMakeFiles/rules.ninja: a configure from an empty build directory then
+  # produced a build.ninja with zero rule definitions and every build failed with
+  # "loading 'CMakeFiles\rules.ninja': The system cannot find the file specified."
+  # (#162 / #167).
+  #
+  # The probe still runs, because Ninja matches the localized prefix against the
+  # compiler's raw output bytes (ENCODING NONE above, #305). It records what it saw
+  # and points at the command-line override when the two differ.
+  set(VEYRA_INCLUDE_PREFIX "${CMAKE_MATCH_2}")
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/cl-showincludes-prefix.txt" "${VEYRA_INCLUDE_PREFIX}\n")
+  if(NOT CMAKE_CL_SHOWINCLUDES_PREFIX STREQUAL VEYRA_INCLUDE_PREFIX)
+    message(STATUS "MSVC /showIncludes prefix is [${VEYRA_INCLUDE_PREFIX}]; CMake uses "
+                   "[${CMAKE_CL_SHOWINCLUDES_PREFIX}]. Both are usually fine; if incremental "
+                   "header dependencies misbehave, pass -DCMAKE_CL_SHOWINCLUDES_PREFIX=<prefix> "
+                   "at configure time.")
+  endif()
 endif()
 
 # ---------------------------------------------------------------------------
