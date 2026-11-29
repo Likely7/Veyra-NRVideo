@@ -582,20 +582,11 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     }
     log::info("vfg",p.privateContext?"VFG uses a private CUDA context":"VFG uses the selected device's primary CUDA context");
     Impl::Current current(p);if(!current.active)return false;
-    bool streamCreated=false;
-    if(p.cuCtxGetStreamPriorityRangeFn&&p.cuStreamCreateWithPriorityFn){
-        int leastPriority=0,greatestPriority=0;
-        if(p.cuCtxGetStreamPriorityRangeFn(&leastPriority,&greatestPriority)==CUDA_SUCCESS){
-            // Run VFG CUDA inference at normal/lower priority so D3D12 HIGH presentation
-            // blits are never preempted under 80-90% GPU load.
-            const int chosenPriority=std::max(0,leastPriority);
-            if(p.cuStreamCreateWithPriorityFn(&p.stream,CU_STREAM_NON_BLOCKING,chosenPriority)==CUDA_SUCCESS){
-                streamCreated=true;
-                log::info("vfg",std::format("CUDA stream priority={} (range least={} greatest={})",chosenPriority,leastPriority,greatestPriority));
-            }
-        }
-    }
-    if(!streamCreated&&!p.cu(p.cuStreamCreateFn(&p.stream,CU_STREAM_NON_BLOCKING),"cuStreamCreate"))return false;
+    // Default-priority stream, as in 2.2.2. (The 2.2.3 overhaul created it "at the
+    // least priority so D3D12 presentation is never preempted"; the least CUDA stream
+    // priority is 0, the default, and CUDA stream priority does not order work against
+    // D3D12 queues anyway - removed in the stabilisation, D1.)
+    if(!p.cu(p.cuStreamCreateFn(&p.stream,CU_STREAM_NON_BLOCKING),"cuStreamCreate"))return false;
     if(p.profileGpu)for(auto& event:p.events)if(!p.cu(p.cuEventCreateFn(&event,CU_EVENT_DEFAULT),"cuEventCreate profile"))return false;
     const fs::path runtime=runtimeDirectory(root);
     // VFG consumes our encoded shared CUDA buffers directly. Create/Init wrap
