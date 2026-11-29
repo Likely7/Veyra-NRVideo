@@ -4005,8 +4005,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         const bool held=vfgCostSettling.holding(now);
                         // The first refresh of a still (A1) pairs the last new picture with its own
                         // hold 2.5-3 beats later: no motion to generate, and its midpoint is long
-                        // past, so it would only push the learned phase up (review P2).
-                        const bool stretchedHold=dedupHoldInterval100ns>0&&batch.b100ns-batch.a100ns>nominalPhaseInterval*5/4;
+                        // past, so it would only push the learned phase up (review P2). Only that
+                        // pair: later refreshes span one hold interval and keep their FG (a still
+                        // is never "zero compute"; comparing with the nominal beat instead skipped
+                        // every refresh of a still that had no learned beat).
+                        const bool stretchedHold=dedupHoldInterval100ns>0&&batch.b100ns-batch.a100ns>dedupHoldInterval100ns*5/4;
                         const bool adjustPhase=marginPair&&pairAnchoredLive&&!warmingHistory&&!historyReset&&!held&&!stretchedHold;
                         const auto neededPhase=earliest-liveInputReady+batch.b100ns-lastGenerated-pairExtra;
                         if(adjustPhase){
