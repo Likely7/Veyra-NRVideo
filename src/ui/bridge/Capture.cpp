@@ -1,7 +1,13 @@
 // QML bridge: Capture responsibilities.
 #include "../QmlPlayerBridge_p.h"
 #include "veyra/source/WasapiAudioInput.h"
+#include "veyra/source/CaptureAutoAdapt.h"
 #include "VirtualCaptureAudioSetup.h"
+#include <QGuiApplication>
+#include <QWindow>
+#include <algorithm>
+#include <cmath>
+#include <format>
 #include <dxgi1_6.h>
 #include <limits>
 #include <utility>
@@ -31,7 +37,11 @@ QVariantList QmlPlayerBridge::captureDevices() const {
         const bool enabled=impl_->prefBool("blackmagicNativeCapture",false);
         if(native&&!enabled)continue;
         if(!native&&enabled&&source::isBlackmagicCaptureDevice(d.name,d.path))continue;
-        out << QVariantMap{{"id", utf8Of(d.path)}, {"label", captureDeviceUiLabel(d)}, {"embeddedAudio", d.hasEmbeddedAudio}};
+        // Hardware has a kernel DevicePath (\\?\usb#..., \\?\pci#...); virtual cameras (OBS, Veyra's own,
+        // live-streaming tools) only have a software moniker. 一键适配 picks among real cards.
+        const bool virtualCamera = !native && !(d.path.size() > 4 && d.path.compare(0, 4, L"\\\\?\\") == 0);
+        out << QVariantMap{{"id", utf8Of(d.path)}, {"label", captureDeviceUiLabel(d)}, {"embeddedAudio", d.hasEmbeddedAudio},
+                           {"virtual", virtualCamera}};
     }
     return out;
 }
@@ -789,6 +799,155 @@ void QmlPlayerBridge::refreshCaptureTargets() {
     for (const auto& t : impl_->screenList) stillThere = stillThere || QString::number(t.handle) == impl_->screenTarget;
     if (!stillThere) impl_->screenTarget = impl_->screenList.empty() ? QString() : QString::number(impl_->screenList.front().handle);
     emit captureChanged();
+}
+
+// --- 一键适配 ----------------------------------------------------------------
+namespace {
+// Physical size, refresh rate and Windows HDR state of the monitor the window is on. Read on
+// demand (a button press and the panel's refreshes), cached for 2 s per monitor.
+source::CaptureAdaptDisplay captureAdaptDisplayOf(HWND window) {
+    static HMONITOR cachedMonitor = nullptr;
+    static source::CaptureAdaptDisplay cached;
+    static ULONGLONG cachedAt = 0;
+    HMONITOR monitor = window ? MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) : MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    const ULONGLONG now = GetTickCount64();
+    if (monitor && monitor == cachedMonitor && now - cachedAt < 2000) return cached;
+    source::CaptureAdaptDisplay d;
+    MONITORINFOEXW info{};
+    info.cbSize = sizeof(info);
+    if (monitor && GetMonitorInfoW(monitor, &info)) {
+        DEVMODEW mode{};
+        mode.dmSize = sizeof(mode);
+        if (EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &mode)) {
+            d.width = mode.dmPelsWidth; d.height = mode.dmPelsHeight;
+            d.refreshHz = mode.dmDisplayFrequency > 1 ? double(mode.dmDisplayFrequency) : 0.0;
+        }
+    }
+    Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
+    if (monitor && SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
+        Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+        for (UINT a = 0; !d.hdrKnown && factory->EnumAdapters1(a, &adapter) != DXGI_ERROR_NOT_FOUND; ++a) {
+            Microsoft::WRL::ComPtr<IDXGIOutput> output;
+            for (UINT o = 0; adapter->EnumOutputs(o, &output) != DXGI_ERROR_NOT_FOUND; ++o) {
+                DXGI_OUTPUT_DESC desc{};
+                if (FAILED(output->GetDesc(&desc)) || desc.Monitor != monitor) continue;
+                Microsoft::WRL::ComPtr<IDXGIOutput6> output6;
+                DXGI_OUTPUT_DESC1 desc1{};
+                if (SUCCEEDED(output.As(&output6)) && SUCCEEDED(output6->GetDesc1(&desc1))) {
+                    d.hdr = desc1.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+                    d.hdrKnown = true;
+                    if (!d.width) {
+                        d.width = UINT(desc1.DesktopCoordinates.right - desc1.DesktopCoordinates.left);
+                        d.height = UINT(desc1.DesktopCoordinates.bottom - desc1.DesktopCoordinates.top);
+                    }
+                }
+                break;
+            }
+        }
+    }
+    cachedMonitor = monitor; cached = d; cachedAt = now;
+    return d;
+}
+}
+
+QVariantMap QmlPlayerBridge::captureAutoAdapt(int game) const {
+    HWND window = impl_->videoWindow;
+    if (!IsWindow(window)) {
+        window = nullptr;
+        if (auto* focused = QGuiApplication::focusWindow()) window = reinterpret_cast<HWND>(focused->winId());
+        else for (auto* w : QGuiApplication::topLevelWindows()) if (w->isVisible()) { window = reinterpret_cast<HWND>(w->winId()); break; }
+    }
+    const auto display = captureAdaptDisplayOf(window);
+    const auto gameType = static_cast<source::CaptureAdaptGame>(std::clamp(game, 0, 3));
+    const auto result = source::planCaptureAdapt(impl_->captureFormatList, display);
+    QVariantMap out;
+    out["busy"] = captureQueryBusy();
+    out["deviceCount"] = int(captureDevices().size());
+    out["ready"] = !captureQueryBusy() && !impl_->captureFormatList.empty();
+    QString tierLabel;
+    switch (result.tier) {
+    case source::CaptureAdaptTier::Entry1080p60: tierLabel = tr("入门级：最高 1080p60 / 2K30（如 MS2131）"); break;
+    case source::CaptureAdaptTier::Usb5G: tierLabel = tr("5G 级：4K30 / 2K60"); break;
+    case source::CaptureAdaptTier::Usb10G: tierLabel = tr("10G 级：4K60"); break;
+    case source::CaptureAdaptTier::Flagship: tierLabel = tr("旗舰级：4K60 各种格式（PCIe / 20G）"); break;
+    case source::CaptureAdaptTier::Unknown: tierLabel = tr("按这张卡实际支持的格式推荐"); break;
+    }
+    out["tierLabel"] = tierLabel;
+    QString displayLabel = display.width ? QStringLiteral("%1 × %2").arg(display.width).arg(display.height) : tr("未知分辨率");
+    if (display.refreshHz > 1) displayLabel += QStringLiteral(" · %1 Hz").arg(qRound(display.refreshHz));
+    displayLabel += QStringLiteral(" · ") + (!display.hdrKnown ? tr("HDR 状态未知") : display.hdr ? tr("Windows HDR 已开启") : tr("Windows HDR 未开启"));
+    out["display"] = QVariantMap{{"width", int(display.width)}, {"height", int(display.height)}, {"refreshHz", display.refreshHz},
+                                 {"hdr", display.hdr}, {"hdrKnown", display.hdrKnown}, {"label", displayLabel}};
+    auto contentLabel = [this](int rate) {
+        switch (rate) {
+        case 0: return tr("去重：关闭（每帧都保留）");
+        case 5: return tr("去重：60→30（智能兼容）");
+        case 6: return tr("去重：固定 60→30");
+        default: return tr("去重：自动识别帧率");
+        }
+    };
+    QVariantList plans;
+    for (const auto& p : result.plans) {
+        const auto& f = *p.format;
+        QString title, note;
+        QStringList tags;
+        tags << (p.latency == 0 ? tr("低延迟") : p.latency == 1 ? tr("中延迟") : tr("高延迟"));
+        if (p.id == "low-latency") {
+            title = tr("低延迟");
+            note = f.fps > 47 && f.fps < 62 && (gameType == source::CaptureAdaptGame::Stable30 || gameType == source::CaptureAdaptGame::Unstable30)
+                ? tr("60 帧采集，30 帧游戏由去重压回 30 帧：比用 30 帧采集延迟更低")
+                : tr("非压缩格式，采集到显示的延迟最低");
+        } else if (p.id == "hdr") {
+            title = tr("HDR 画面");
+            tags << tr("自动 HDR · PQ");
+            note = p.available ? tr("10-bit HDR。很多采集卡不发送 HDR 信息，所以颜色直接设为 HDR · PQ，避免画面发灰")
+                               : tr("Windows 没有为这台显示器开启 HDR：先在“设置 → 系统 → 屏幕 → 使用 HDR”中打开，再选这个方案");
+        } else if (p.id == "native") {
+            title = tr("原生分辨率");
+            note = tr("保留屏幕的原生清晰度，但只能 30 帧采集，延迟比 60 帧方案高一些");
+        } else if (p.id == "rgb") {
+            title = tr("SDR 高规格");
+            tags << QStringLiteral("RGB 4:4:4");
+            note = tr("RGB 没有色度压缩，文字和细线更锐利；占用的带宽和显卡更多");
+        } else if (p.id == "high-refresh") {
+            title = tr("高刷新率");
+            note = tr("适合主机的 120 帧模式：游戏、主机和屏幕都要是 120 Hz");
+        } else if (p.id == "light") {
+            title = tr("低负载");
+            note = tr("2K 采集：后面的画质增强和补帧，显卡负担约为 4K 的一半");
+        } else if (p.id == "mjpeg") {
+            title = tr("仅压缩格式");
+            note = tr("这张卡只有压缩格式（MJPEG）能用：需要解码，延迟和画质都不如非压缩格式");
+        }
+        if (p.recommended) tags.prepend(tr("推荐"));
+        const int contentRate = source::captureAdaptContentRate(gameType, f.fps);
+        plans << QVariantMap{{"id", QString::fromStdString(p.id)}, {"key", utf8Of(f.key)}, {"title", title}, {"note", note},
+                             {"tags", tags}, {"format", QStringLiteral("%1 × %2 · %3 fps · %4").arg(f.width).arg(f.height)
+                                                           .arg(QString::number(f.fps, 'f', std::abs(f.fps - std::round(f.fps)) < 0.01 ? 0 : 2)).arg(utf8Of(f.pixel))},
+                             {"colorSpace", p.colorSpace}, {"contentRate", contentRate}, {"contentLabel", contentLabel(contentRate)},
+                             {"latency", p.latency}, {"recommended", p.recommended}, {"available", p.available},
+                             {"selected", f.key == impl_->captureFormatKey && int(source::captureColorSpace(impl_->captureColor)) == p.colorSpace}};
+    }
+    out["plans"] = plans;
+    return out;
+}
+
+bool QmlPlayerBridge::applyCaptureAutoAdapt(const QString& key, int colorSpace, int contentRate) {
+    if (captureQueryBusy()) { emit notice(tr("采集卡还在查询中，请稍候"), true); return false; }
+    const auto* format = source::selectCaptureFormat(impl_->captureFormatList, -1, wideOf(key));
+    if (!format) { emit notice(tr("此采集卡无此格式，请重新选择分辨率、帧率和像素格式。"), true); return false; }
+    setCaptureFormatKey(key);
+    if (impl_->captureFormatKey != format->key) return false;
+    // Colour and range together: a per-device override from an earlier session (HDR · PQ
+    // on an SDR plan, or a forced range) is what leaves the picture grey or neon.
+    impl_->captureColor = source::captureColorOverride(unsigned(std::clamp(colorSpace, 0, 3)), 0u);
+    if (!impl_->persistCaptureSelection()) emit notice(tr("采集设置保存失败，请检查配置目录是否可写"), true);
+    setContentRate(contentRate);
+    veyra::log::info("capture-auto-adapt", std::format("applied key={} colorSpace={} contentRate={}",
+        std::string(key.toUtf8().constData()), colorSpace, contentRate));
+    emit captureChanged();
+    emit notice(tr("已应用一键适配方案，点击“连接并开始”即可"), false);
+    return true;
 }
 
 

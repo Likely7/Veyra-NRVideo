@@ -643,6 +643,14 @@ VPage {
                 onClicked: root.requestGuide()
             }
             VButton {
+                objectName: "pro-autotune"
+                iconName: "sparkles"
+                text: head.compactActions ? "" : qsTr("自动配置")
+                icon: head.compactActions
+                tip: qsTr("自动配置：实际跑几套补帧方案，按结果推荐")
+                onClicked: root.requestDialog("autotune")
+            }
+            VButton {
                 id: presetBtn
                 iconName: "layers"
                 trailingIcon: "down"

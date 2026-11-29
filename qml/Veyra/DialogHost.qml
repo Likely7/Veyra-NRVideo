@@ -243,6 +243,13 @@ Item {
     }
 
     Loader {
+        active: host.dialog === "autotune"
+        sourceComponent: AutoTuneDialog {
+            dialogHost: host
+        }
+    }
+
+    Loader {
         active: host.dialog === "audio"
         sourceComponent: AudioSettingsDialog {
             dialogHost: host

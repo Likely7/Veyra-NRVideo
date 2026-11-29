@@ -84,6 +84,8 @@ DialogNote 1.0 DialogNote.qml
 DialogTextField 1.0 DialogTextField.qml
 NetworkSourceDialog 1.0 NetworkSourceDialog.qml
 CaptureSourceDialog 1.0 CaptureSourceDialog.qml
+CaptureAutoAdaptPanel 1.0 CaptureAutoAdaptPanel.qml
+AutoTuneDialog 1.0 AutoTuneDialog.qml
 CaptureGuideDialog 1.0 CaptureGuideDialog.qml
 OnboardingGuide 1.0 OnboardingGuide.qml
 DynamicHudRow 1.0 DynamicHudRow.qml

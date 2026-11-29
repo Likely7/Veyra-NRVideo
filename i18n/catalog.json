@@ -1340,6 +1340,19 @@
    "ru": "10 мин"
   },
   {
+   "zh": "10-bit HDR。很多采集卡不发送 HDR 信息，所以颜色直接设为 HDR · PQ，避免画面发灰",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "10-bit HDR。很多擷取卡不發送 HDR 資訊，所以顏色直接設為 HDR · PQ，避免畫面發灰",
+   "en": "10-bit HDR. Many capture cards send no HDR information, so colour is set to HDR · PQ directly to keep the picture from looking washed out",
+   "ja": "10-bit HDR。HDR 情報を送らないキャプチャーカードが多いため、色を直接 HDR · PQ に設定して画面が白っぽくなるのを防ぎます",
+   "ko": "10비트 HDR. HDR 정보를 보내지 않는 캡처 카드가 많아 색상을 바로 HDR · PQ로 지정해 화면이 뿌옇게 보이지 않게 합니다",
+   "es": "HDR de 10 bits. Muchas capturadoras no envían información HDR, así que el color se fija directamente en HDR · PQ para que la imagen no se vea lavada",
+   "fr": "HDR 10 bits. Beaucoup de cartes d’acquisition n’envoient aucune information HDR : la couleur est donc réglée directement sur HDR · PQ pour éviter une image délavée",
+   "de": "10-Bit-HDR. Viele Capture-Karten senden keine HDR-Informationen, daher wird die Farbe direkt auf HDR · PQ gesetzt, damit das Bild nicht ausgewaschen wirkt",
+   "pt-BR": "HDR de 10 bits. Muitas placas de captura não enviam informação HDR, então a cor é definida direto como HDR · PQ para a imagem não ficar lavada",
+   "ru": "10-битный HDR. Многие карты захвата не передают данные HDR, поэтому цвет сразу ставится в HDR · PQ, чтобы картинка не выглядела блёклой"
+  },
+  {
    "zh": "1080p · 默认",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "1080p · 預設",
@@ -1364,6 +1377,19 @@
    "de": "In 1080p-Pixeln, skaliert mit der Bildgröße; größer ist weicher",
    "pt-BR": "Em 1080p pixels, escalado com o tamanho da imagem; maior é mais suave",
    "ru": "В 1080p пикселей, масштабируется с размером изображения; больше мягче"
+  },
+  {
+   "zh": "10G 级：4K60",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "10G 級：4K60",
+   "en": "10G class: 4K60",
+   "ja": "10G クラス：4K60",
+   "ko": "10G급: 4K60",
+   "es": "Clase 10G: 4K60",
+   "fr": "Classe 10G : 4K60",
+   "de": "10G-Klasse: 4K60",
+   "pt-BR": "Classe 10G: 4K60",
+   "ru": "Класс 10G: 4K60"
   },
   {
    "zh": "15 秒",
@@ -1470,6 +1496,19 @@
    "ru": "Лёгкое 2K SR + производительный NR + лёгкий FG 2X + быстрое масштабирование"
   },
   {
+   "zh": "2K 采集：后面的画质增强和补帧，显卡负担约为 4K 的一半",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "2K 擷取：後面的畫質增強和補幀，顯示卡負擔約為 4K 的一半",
+   "en": "2K capture: the enhancement and frame generation after it cost the GPU about half of what 4K does",
+   "ja": "2K キャプチャー：後段の画質処理とフレーム補間の GPU 負荷は 4K の約半分です",
+   "ko": "2K 캡처: 이후의 화질 처리와 프레임 생성에 드는 GPU 부담이 4K의 약 절반입니다",
+   "es": "Captura 2K: la mejora de imagen y la generación de fotogramas posteriores cuestan a la GPU más o menos la mitad que en 4K",
+   "fr": "Acquisition 2K : l’amélioration d’image et la génération d’images qui suivent coûtent environ deux fois moins au GPU qu’en 4K",
+   "de": "2K-Aufnahme: Die nachfolgende Bildverbesserung und Frame Generation kosten die GPU etwa halb so viel wie bei 4K",
+   "pt-BR": "Captura 2K: o realce de imagem e a geração de quadros depois dela custam à GPU cerca de metade do que em 4K",
+   "ru": "Захват 2K: последующее улучшение картинки и генерация кадров нагружают видеокарту примерно вдвое меньше, чем 4K"
+  },
+  {
    "zh": "3 分钟",
    "src": "qml/PerfDiagnosticsDialog.qml",
    "zh-TW": "3 分鐘",
@@ -1494,6 +1533,19 @@
    "de": "Beispiel mit einem 30-FPS-Spiel",
    "pt-BR": "Exemplo de jogo a 30 FPS",
    "ru": "Пример игры с частотой 30 кадров/с"
+  },
+  {
+   "zh": "30 帧但会掉帧",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "30 幀但會掉幀",
+   "en": "30 fps with drops",
+   "ja": "30 fps（落ち込みあり）",
+   "ko": "30fps (프레임 저하 있음)",
+   "es": "30 fps con caídas",
+   "fr": "30 fps avec chutes",
+   "de": "30 fps mit Einbrüchen",
+   "pt-BR": "30 fps com quedas",
+   "ru": "30 к/с с просадками"
   },
   {
    "zh": "30 帧游戏可改用“60→30”；或把采集格式改为 NV12/P010 再试自动去重。",
@@ -1587,6 +1639,19 @@
    "ru": "5 элементов"
   },
   {
+   "zh": "5G 级：4K30 / 2K60",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "5G 級：4K30 / 2K60",
+   "en": "5G class: 4K30 / 2K60",
+   "ja": "5G クラス：4K30 / 2K60",
+   "ko": "5G급: 4K30 / 2K60",
+   "es": "Clase 5G: 4K30 / 2K60",
+   "fr": "Classe 5G : 4K30 / 2K60",
+   "de": "5G-Klasse: 4K30 / 2K60",
+   "pt-BR": "Classe 5G: 4K30 / 2K60",
+   "ru": "Класс 5G: 4K30 / 2K60"
+  },
+  {
    "zh": "6 项",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "6 項",
@@ -1611,6 +1676,32 @@
    "de": "Aufnahme mit 60 FPS",
    "pt-BR": "Captura a 60 FPS",
    "ru": "Захват с частотой 60 кадров/с"
+  },
+  {
+   "zh": "60 帧",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "60 幀",
+   "en": "60 fps",
+   "ja": "60 fps",
+   "ko": "60fps",
+   "es": "60 fps",
+   "fr": "60 fps",
+   "de": "60 fps",
+   "pt-BR": "60 fps",
+   "ru": "60 к/с"
+  },
+  {
+   "zh": "60 帧采集，30 帧游戏由去重压回 30 帧：比用 30 帧采集延迟更低",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "60 幀擷取，30 幀遊戲由去重壓回 30 幀：比用 30 幀擷取延遲更低",
+   "en": "Captured at 60 fps; a 30 fps game is de-duplicated back to 30, which has lower latency than capturing at 30",
+   "ja": "60 fps でキャプチャーし、30 fps のゲームは重複除去で 30 に戻します。30 fps でキャプチャーするより低遅延です",
+   "ko": "60fps로 캡처하고 30fps 게임은 중복 제거로 30으로 되돌립니다. 30fps로 캡처하는 것보다 지연이 낮습니다",
+   "es": "Captura a 60 fps; un juego de 30 fps se reduce a 30 quitando duplicados, con menos latencia que capturar a 30",
+   "fr": "Acquisition à 60 i/s ; un jeu à 30 i/s est ramené à 30 par dédoublonnage, avec moins de latence qu’une acquisition à 30",
+   "de": "Aufnahme mit 60 fps; ein 30-fps-Spiel wird per Duplikatentfernung auf 30 gebracht – mit weniger Latenz als eine 30-fps-Aufnahme",
+   "pt-BR": "Captura a 60 fps; um jogo de 30 fps volta a 30 removendo duplicados, com menos latência do que capturar a 30",
+   "ru": "Захват 60 к/с; игра на 30 к/с сводится к 30 удалением повторов — задержка ниже, чем при захвате 30 к/с"
   },
   {
    "zh": "60→30（兼容自动去重）",
@@ -1770,7 +1861,7 @@
   },
   {
    "zh": "AI 超分辨率",
-   "src": "qml/ProPage.qml",
+   "src": "qml/AutoTuneDialog.qml",
    "zh-TW": "AI 超解析度",
    "en": "AI Super Resolution",
    "ja": "AI 超解像",
@@ -2588,6 +2679,19 @@
    "ru": "DLSS Frame Generation"
   },
   {
+   "zh": "DLSS 帧生成 · 2X",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "DLSS 幀生成 · 2X",
+   "en": "DLSS Frame Generation · 2X",
+   "ja": "DLSS フレーム生成 · 2X",
+   "ko": "DLSS 프레임 생성 · 2X",
+   "es": "Generación de fotogramas DLSS · 2X",
+   "fr": "Génération d’images DLSS · 2X",
+   "de": "DLSS Frame Generation · 2X",
+   "pt-BR": "Geração de quadros DLSS · 2X",
+   "ru": "Генерация кадров DLSS · 2X"
+  },
+  {
    "zh": "DLSS 性能模式",
    "src": "qml/NodePage.qml",
    "zh-TW": "DLSS 效能模式",
@@ -3158,6 +3262,32 @@
    "de": "HDR Quellen werden auch als SDR angezeigt; die gleiche Einstellung wie die Capture-Karte \"Show as SDR\"",
    "pt-BR": "HDR fontes são mostradas como SDR também; a mesma configuração que a carta de captura \"Mostrar como SDR \"",
    "ru": "HDR источники показаны как SDR тоже; тот же параметр, что и карта захвата «Показать как SDR»"
+  },
+  {
+   "zh": "HDR 状态未知",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "HDR 狀態未知",
+   "en": "HDR state unknown",
+   "ja": "HDR の状態は不明",
+   "ko": "HDR 상태 알 수 없음",
+   "es": "Estado HDR desconocido",
+   "fr": "État HDR inconnu",
+   "de": "HDR-Status unbekannt",
+   "pt-BR": "Estado do HDR desconhecido",
+   "ru": "Состояние HDR неизвестно"
+  },
+  {
+   "zh": "HDR 画面",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "HDR 畫面",
+   "en": "HDR picture",
+   "ja": "HDR 映像",
+   "ko": "HDR 화면",
+   "es": "Imagen HDR",
+   "fr": "Image HDR",
+   "de": "HDR-Bild",
+   "pt-BR": "Imagem HDR",
+   "ru": "HDR-картинка"
   },
   {
    "zh": "HDR 画面固定使用 HEVC 10bit；宽或高超过 4096 时自动使用 HEVC",
@@ -3811,7 +3941,7 @@
   },
   {
    "zh": "NR 画面增强",
-   "src": "src/engine/EffectChain.cpp",
+   "src": "qml/AutoTuneDialog.qml",
    "zh-TW": "NR 畫面增強",
    "en": "NR enhancement",
    "ja": "NR 画質補正",
@@ -4302,6 +4432,19 @@
    "de": "Ideal für PS5 / Switch / Xbox: Festes 60→30-Dedup + 2X-FG + Fadenkreuzschutz",
    "pt-BR": "Ideal para PS5 / Switch / Xbox: dedup fixo 60→30 + FG 2X + proteção de mira",
    "ru": "Для PS5 / Switch / Xbox: фикс. 60→30 + FG 2X + защита прицела"
+  },
+  {
+   "zh": "PS5 / Xbox 主机游戏不建议开：主机自带抗锯齿，叠加会发糊，还多占显卡",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "PS5 / Xbox 主機遊戲不建議開：主機內建抗鋸齒，疊加會發糊，還多占顯示卡",
+   "en": "Not recommended for PS5 / Xbox games: consoles already apply anti-aliasing, adding more blurs the picture and costs GPU time",
+   "ja": "PS5 / Xbox のゲームでは非推奨：本体側でアンチエイリアスがかかっているため、重ねるとぼやけて GPU も余計に使います",
+   "ko": "PS5 / Xbox 게임에는 권장하지 않습니다: 콘솔이 이미 안티에일리어싱을 적용하므로 더하면 흐려지고 GPU도 더 씁니다",
+   "es": "No recomendado en juegos de PS5 / Xbox: la consola ya aplica antialiasing; añadir más emborrona la imagen y gasta GPU",
+   "fr": "Déconseillé pour les jeux PS5 / Xbox : la console applique déjà un anticrénelage, en ajouter floute l’image et coûte du GPU",
+   "de": "Für PS5-/Xbox-Spiele nicht empfohlen: Konsolen glätten bereits selbst, zusätzliches Anti-Aliasing macht das Bild unscharf und kostet GPU-Zeit",
+   "pt-BR": "Não recomendado para jogos de PS5 / Xbox: o console já aplica anti-aliasing; somar mais borra a imagem e gasta GPU",
+   "ru": "Не рекомендуется для игр PS5 / Xbox: консоль уже сглаживает картинку, дополнительное сглаживание размывает её и нагружает видеокарту"
   },
   {
    "zh": "PS5 串流",
@@ -4811,6 +4954,19 @@
    "ru": "Qwen2.5 1.5B Q4 и среда ГП/ЦП · Загрузка %1 ГБ"
   },
   {
+   "zh": "RGB 没有色度压缩，文字和细线更锐利；占用的带宽和显卡更多",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "RGB 沒有色度壓縮，文字和細線更銳利；占用的帶寬和顯示卡更多",
+   "en": "RGB has no chroma subsampling, so text and thin lines are sharper; it uses more bandwidth and GPU time",
+   "ja": "RGB は色差の間引きがないため文字や細い線がよりシャープですが、帯域と GPU をより多く使います",
+   "ko": "RGB는 색차 압축이 없어 글자와 가는 선이 더 선명하지만 대역폭과 GPU를 더 씁니다",
+   "es": "RGB no submuestrea el color, así que el texto y las líneas finas se ven más nítidos; usa más ancho de banda y GPU",
+   "fr": "Le RGB n’a pas de sous-échantillonnage de la chrominance : texte et traits fins sont plus nets, mais il consomme plus de bande passante et de GPU",
+   "de": "RGB hat keine Farbunterabtastung, daher sind Text und feine Linien schärfer; es braucht mehr Bandbreite und GPU-Zeit",
+   "pt-BR": "RGB não tem subamostragem de cor, então texto e linhas finas ficam mais nítidos; usa mais banda e GPU",
+   "ru": "В RGB нет субдискретизации цвета, поэтому текст и тонкие линии чётче; занимает больше пропускной способности и видеокарты"
+  },
+  {
    "zh": "RIFE 未能启用（需要 runtime/rife 运行组件和 SDR 输出），已关闭补帧；原因见日志",
    "src": "src/engine/EngineController.cpp",
    "zh-TW": "RIFE 無法啟用（需要 runtime/rife 執行元件與 SDR 輸出），已關閉補幀。原因請見日誌。",
@@ -4900,6 +5056,19 @@
    "de": "RTX Video HDR ist ausgeschaltet",
    "pt-BR": "RTX Vídeo HDR está desligado",
    "ru": "RTX Видео HDR Выключено"
+  },
+  {
+   "zh": "RTX 视频 HDR",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "RTX 影片 HDR",
+   "en": "RTX Video HDR",
+   "ja": "RTX Video HDR",
+   "ko": "RTX Video HDR",
+   "es": "RTX Video HDR",
+   "fr": "RTX Video HDR",
+   "de": "RTX Video HDR",
+   "pt-BR": "RTX Video HDR",
+   "ru": "RTX Video HDR"
   },
   {
    "zh": "RTX 视频超分",
@@ -5084,6 +5253,19 @@
    "ru": "Преобразуйте SDR в HDR"
   },
   {
+   "zh": "SDR 高规格",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "SDR 高規格",
+   "en": "High-spec SDR",
+   "ja": "高品位 SDR",
+   "ko": "고사양 SDR",
+   "es": "SDR de alta calidad",
+   "fr": "SDR haute qualité",
+   "de": "SDR in hoher Qualität",
+   "pt-BR": "SDR de alta qualidade",
+   "ru": "SDR высокого качества"
+  },
+  {
    "zh": "SDR显示未转换",
    "src": "qml/NodePage.qml",
    "zh-TW": "SDR顯示未轉換",
@@ -5162,6 +5344,32 @@
    "ru": "Сайт VB-Audio"
   },
   {
+   "zh": "VFG 中 · 2X",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "VFG 中 · 2X",
+   "en": "VFG Medium · 2X",
+   "ja": "VFG 中 · 2X",
+   "ko": "VFG 중간 · 2X",
+   "es": "VFG medio · 2X",
+   "fr": "VFG moyen · 2X",
+   "de": "VFG Mittel · 2X",
+   "pt-BR": "VFG médio · 2X",
+   "ru": "VFG средний · 2X"
+  },
+  {
+   "zh": "VFG 中 · 4X",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "VFG 中 · 4X",
+   "en": "VFG Medium · 4X",
+   "ja": "VFG 中 · 4X",
+   "ko": "VFG 중간 · 4X",
+   "es": "VFG medio · 4X",
+   "fr": "VFG moyen · 4X",
+   "de": "VFG Mittel · 4X",
+   "pt-BR": "VFG médio · 4X",
+   "ru": "VFG средний · 4X"
+  },
+  {
    "zh": "VFG 中间帧约 %1 ms、其余每张约 %2 ms，当前负载约可稳定 %3X",
    "src": "src/ui/bridge/Status.cpp",
    "zh-TW": "VFG 中間影格約 %1 ms、其餘每張約 %2 ms，目前負載約可穩定 %3X",
@@ -5186,6 +5394,32 @@
    "de": "VFG nimmt ungefähr %1 ms pro Frame; ungefähr %2 X hält bei der aktuellen Last",
    "pt-BR": "VFG toma cerca de %1 ms por quadro; cerca de %2 X detém na carga atual",
    "ru": "VFG занимает около %1 ms на кадр; около %2 Х удерживает при текущей нагрузке"
+  },
+  {
+   "zh": "VFG 混合（高+中）· 3X",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "VFG 混合（高+中）· 3X",
+   "en": "VFG Mixed (High+Medium) · 3X",
+   "ja": "VFG 混合（高+中）· 3X",
+   "ko": "VFG 혼합(높음+중간) · 3X",
+   "es": "VFG mixto (alto+medio) · 3X",
+   "fr": "VFG mixte (élevé+moyen) · 3X",
+   "de": "VFG Gemischt (Hoch+Mittel) · 3X",
+   "pt-BR": "VFG misto (alto+médio) · 3X",
+   "ru": "VFG смешанный (высокий+средний) · 3X"
+  },
+  {
+   "zh": "VFG 混合（高+中）· 4X",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "VFG 混合（高+中）· 4X",
+   "en": "VFG Mixed (High+Medium) · 4X",
+   "ja": "VFG 混合（高+中）· 4X",
+   "ko": "VFG 혼합(높음+중간) · 4X",
+   "es": "VFG mixto (alto+medio) · 4X",
+   "fr": "VFG mixte (élevé+moyen) · 4X",
+   "de": "VFG Gemischt (Hoch+Mittel) · 4X",
+   "pt-BR": "VFG misto (alto+médio) · 4X",
+   "ru": "VFG смешанный (высокий+средний) · 4X"
   },
   {
    "zh": "VFG 自动调控",
@@ -5264,6 +5498,19 @@
    "de": "VFG erfordert NVIDIA RTX 30 / 40 / 50 (RTX 30 Kompatibilität ist experimentell)",
    "pt-BR": "VFG exige NVIDIA RTX 30 / 40 / 50 (RTX 30 compatibilidade é experimental)",
    "ru": "VFG требует NVIDIA RTX 30/40/50 (RTX 30 совместимость является экспериментальной)"
+  },
+  {
+   "zh": "VFG 高 · 2X",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "VFG 高 · 2X",
+   "en": "VFG High · 2X",
+   "ja": "VFG 高 · 2X",
+   "ko": "VFG 높음 · 2X",
+   "es": "VFG alto · 2X",
+   "fr": "VFG élevé · 2X",
+   "de": "VFG Hoch · 2X",
+   "pt-BR": "VFG alto · 2X",
+   "ru": "VFG высокий · 2X"
   },
   {
    "zh": "VFG 高档在显卡跑得动时真挺丝滑，但开销很大。我用 RTX 5070 在 4K 实测，高档单次补帧约 **20 ms**，中档开销约是高档的 **1/3–1/4**。多转几次镜头，看看耗时和帧节奏，再决定哪一档适合你的显卡。",
@@ -5669,6 +5916,32 @@
    "ru": "Загрузка движка GPU Windows ("
   },
   {
+   "zh": "Windows HDR 已开启",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "Windows HDR 已開啟",
+   "en": "Windows HDR on",
+   "ja": "Windows HDR オン",
+   "ko": "Windows HDR 켜짐",
+   "es": "HDR de Windows activado",
+   "fr": "HDR Windows activé",
+   "de": "Windows-HDR an",
+   "pt-BR": "HDR do Windows ligado",
+   "ru": "HDR Windows включён"
+  },
+  {
+   "zh": "Windows HDR 未开启",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "Windows HDR 未開啟",
+   "en": "Windows HDR off",
+   "ja": "Windows HDR オフ",
+   "ko": "Windows HDR 꺼짐",
+   "es": "HDR de Windows desactivado",
+   "fr": "HDR Windows désactivé",
+   "de": "Windows-HDR aus",
+   "pt-BR": "HDR do Windows desligado",
+   "ru": "HDR Windows выключен"
+  },
+  {
    "zh": "Windows 不允许 Veyra 使用麦克风，请在 设置 → 隐私和安全性 → 麦克风 中允许桌面应用访问",
    "src": "src/engine/MicrophoneCapture.cpp",
    "zh-TW": "Windows 不允許 Veyra 使用麥克風，請在 設定 → 隱私權與安全性 → 麥克風 中允許桌面應用程式存取",
@@ -5810,6 +6083,32 @@
    "de": "Windows hat keine Texterkennung (OCR) für „{}“. Füge die Sprache unter Einstellungen → Zeit und Sprache → Sprache und Region hinzu",
    "pt-BR": "O Windows não tem reconhecimento de texto (OCR) para “{}”. Adicione esse idioma em Configurações → Hora e idioma → Idioma e região",
    "ru": "В Windows нет распознавания текста (OCR) для «{}». Добавьте этот язык в разделе Параметры → Время и язык → Язык и регион"
+  },
+  {
+   "zh": "Windows 没有为这台显示器开启 HDR，无法使用 RTX 视频 HDR",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "Windows 沒有為這台顯示器開啟 HDR，無法使用 RTX 影片 HDR",
+   "en": "Windows HDR is off for this monitor, so RTX Video HDR cannot be used",
+   "ja": "このモニターでは Windows の HDR がオフのため、RTX Video HDR は使えません",
+   "ko": "이 모니터에서 Windows HDR이 꺼져 있어 RTX Video HDR을 쓸 수 없습니다",
+   "es": "El HDR de Windows está desactivado para este monitor, así que no se puede usar RTX Video HDR",
+   "fr": "Le HDR Windows est désactivé pour cet écran : RTX Video HDR n’est pas utilisable",
+   "de": "Windows-HDR ist für diesen Monitor aus, daher kann RTX Video HDR nicht genutzt werden",
+   "pt-BR": "O HDR do Windows está desligado para este monitor, então não dá para usar o RTX Video HDR",
+   "ru": "Для этого монитора HDR в Windows выключен, RTX Video HDR недоступен"
+  },
+  {
+   "zh": "Windows 没有为这台显示器开启 HDR：先在“设置 → 系统 → 屏幕 → 使用 HDR”中打开，再选这个方案",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "Windows 沒有為這台顯示器開啟 HDR：先在“設定 → 系統 → 螢幕 → 使用 HDR”中開啟，再選這個方案",
+   "en": "Windows HDR is off for this monitor: turn on Settings → System → Display → Use HDR first, then pick this plan",
+   "ja": "このモニターでは Windows の HDR がオフです。先に「設定 → システム → ディスプレイ → HDR を使用する」をオンにしてから選んでください",
+   "ko": "이 모니터에서 Windows HDR이 꺼져 있습니다: 먼저 \"설정 → 시스템 → 디스플레이 → HDR 사용\"을 켠 뒤 이 방안을 고르세요",
+   "es": "El HDR de Windows está desactivado para este monitor: activa primero Configuración → Sistema → Pantalla → Usar HDR y luego elige este plan",
+   "fr": "Le HDR Windows est désactivé pour cet écran : activez d’abord Paramètres → Système → Écran → Utiliser HDR, puis choisissez ce plan",
+   "de": "Windows-HDR ist für diesen Monitor aus: Erst unter Einstellungen → System → Bildschirm → HDR verwenden einschalten, dann diesen Plan wählen",
+   "pt-BR": "O HDR do Windows está desligado para este monitor: ative antes Configurações → Sistema → Vídeo → Usar HDR e depois escolha este plano",
+   "ru": "Для этого монитора HDR в Windows выключен: сначала включите «Параметры → Система → Дисплей → Использовать HDR», затем выберите этот вариант"
   },
   {
    "zh": "Windows 等待主程序退出时失败。",
@@ -6267,6 +6566,19 @@
    "ru": "XeSS не удалось включить; предыдущие настройки восстановлены"
   },
   {
+   "zh": "XeSS 补帧 · 2X",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "XeSS 補幀 · 2X",
+   "en": "XeSS frame generation · 2X",
+   "ja": "XeSS フレーム生成 · 2X",
+   "ko": "XeSS 프레임 생성 · 2X",
+   "es": "Generación de fotogramas XeSS · 2X",
+   "fr": "Génération d’images XeSS · 2X",
+   "de": "XeSS Frame Generation · 2X",
+   "pt-BR": "Geração de quadros XeSS · 2X",
+   "ru": "Генерация кадров XeSS · 2X"
+  },
+  {
    "zh": "XeSS 默认零运动；FSR 仍有自身的光流计算",
    "src": "qml/NodePage.qml",
    "zh-TW": "XeSS 預設零運動；FSR 仍有自身的光流計算",
@@ -6616,6 +6928,19 @@
    "de": "Alles zurücksetzen",
    "pt-BR": "Redefinir tudo",
    "ru": "Сбросить всё"
+  },
+  {
+   "zh": "一键适配",
+   "src": "qml/CaptureAutoAdaptPanel.qml",
+   "zh-TW": "一鍵適配",
+   "en": "One-click setup",
+   "ja": "ワンクリック設定",
+   "ko": "원클릭 맞춤",
+   "es": "Ajuste con un clic",
+   "fr": "Réglage en un clic",
+   "de": "Ein-Klick-Einrichtung",
+   "pt-BR": "Ajuste com um clique",
+   "ru": "Настройка в один клик"
   },
   {
    "zh": "一键选档",
@@ -7229,6 +7554,19 @@
    "ru": "Не действительный файл.vpcolor"
   },
   {
+   "zh": "不确定",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "不確定",
+   "en": "Not sure",
+   "ja": "わからない",
+   "ko": "모름",
+   "es": "No estoy seguro",
+   "fr": "Je ne sais pas",
+   "de": "Unsicher",
+   "pt-BR": "Não sei",
+   "ru": "Не уверен"
+  },
+  {
    "zh": "不确定就选「自动」。HDR10 选「HDR · PQ」，可使用采集卡驱动提供的 P010、Y210 或 P210。「HDR · HLG」用于广播信号。「SDR · 709」用于普通画面。修改后需重新连接。",
    "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "不確定就選「自動」。HDR10 選「HDR · PQ」，可使用擷取卡驅動程式提供的 P010、Y210 或 P210。「HDR · HLG」用於廣播訊號。「SDR · 709」用於一般畫面。變更後須重新連線。",
@@ -7591,6 +7929,19 @@
    "de": "Mittelklasse-GPU / Laptop-Sparmodus",
    "pt-BR": "GPU intermediária / Notebook",
    "ru": "Средний ПК / Ноутбук (экономия)"
+  },
+  {
+   "zh": "中负载",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "中負載",
+   "en": "Medium load",
+   "ja": "中負荷",
+   "ko": "중간 부하",
+   "es": "Carga media",
+   "fr": "Charge moyenne",
+   "de": "Mittlere Last",
+   "pt-BR": "Carga média",
+   "ru": "Средняя нагрузка"
   },
   {
    "zh": "中键",
@@ -8789,6 +9140,19 @@
    "ru": "Только лица"
   },
   {
+   "zh": "仅压缩格式",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "僅壓縮格式",
+   "en": "Compressed only",
+   "ja": "圧縮形式のみ",
+   "ko": "압축 형식만",
+   "es": "Solo comprimido",
+   "fr": "Compressé uniquement",
+   "de": "Nur komprimiert",
+   "pt-BR": "Somente comprimido",
+   "ru": "Только сжатый формат"
+  },
+  {
    "zh": "仅开镜",
    "src": "qml/ControllerFeelPage.qml",
    "zh-TW": "僅開鏡",
@@ -9244,6 +9608,19 @@
    "ru": "FPS с малой мёртвой зоной"
   },
   {
+   "zh": "低负载",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "低負載",
+   "en": "Low load",
+   "ja": "低負荷",
+   "ko": "낮은 부하",
+   "es": "Carga baja",
+   "fr": "Charge faible",
+   "de": "Geringe Last",
+   "pt-BR": "Carga baixa",
+   "ru": "Низкая нагрузка"
+  },
+  {
    "zh": "余量 ",
    "src": "qml/NodePage.qml",
    "zh-TW": "餘量 ",
@@ -9479,7 +9856,7 @@
   },
   {
    "zh": "保存失败：名称可能已存在",
-   "src": "qml/SavePresetDialog.qml",
+   "src": "qml/AutoTuneDialog.qml",
    "zh-TW": "儲存失敗：名稱可能已存在",
    "en": "Save failed: the name may already exist",
    "ja": "保存に失敗しました：同じ名前が既にある可能性があります",
@@ -9712,6 +10089,19 @@
    "ru": "Сохраняет исходный оттенок и насыщенность; 1.00 — полностью исходные цвета"
   },
   {
+   "zh": "保留屏幕的原生清晰度，但只能 30 帧采集，延迟比 60 帧方案高一些",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "保留螢幕的原生清晰度，但只能 30 幀擷取，延遲比 60 幀方案高一些",
+   "en": "Keeps the monitor’s native sharpness, but captures at 30 fps only, with somewhat higher latency than the 60 fps plans",
+   "ja": "画面のネイティブ解像度を保ちますが、キャプチャーは 30 fps のみで、60 fps の案より遅延がやや大きくなります",
+   "ko": "모니터의 원래 선명도를 유지하지만 30fps로만 캡처하므로 60fps 방안보다 지연이 조금 큽니다",
+   "es": "Conserva la nitidez nativa del monitor, pero solo captura a 30 fps, con algo más de latencia que los planes de 60 fps",
+   "fr": "Garde la netteté native de l’écran, mais n’acquiert qu’à 30 i/s, avec un peu plus de latence que les plans à 60 i/s",
+   "de": "Behält die native Schärfe des Monitors, nimmt aber nur mit 30 fps auf – mit etwas mehr Latenz als die 60-fps-Pläne",
+   "pt-BR": "Mantém a nitidez nativa do monitor, mas captura só a 30 fps, com latência um pouco maior que os planos de 60 fps",
+   "ru": "Сохраняет родную чёткость монитора, но захват только 30 к/с — задержка немного выше, чем у вариантов на 60 к/с"
+  },
+  {
    "zh": "保留按下触摸板的操作，忽略轻触和滑动。",
    "src": "qml/Ps5SourceDialog.qml",
    "zh-TW": "保留按下觸控板的操作，忽略輕觸和滑動。",
@@ -9931,6 +10321,19 @@
    "de": "Musik für diesen Start stoppen",
    "pt-BR": "Parar a música nesta execução",
    "ru": "Остановить музыку в этот запуск"
+  },
+  {
+   "zh": "停止测试",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "停止測試",
+   "en": "Stop test",
+   "ja": "テストを中止",
+   "ko": "테스트 중지",
+   "es": "Detener prueba",
+   "fr": "Arrêter le test",
+   "de": "Test beenden",
+   "pt-BR": "Parar teste",
+   "ru": "Остановить тест"
   },
   {
    "zh": "像素格式",
@@ -10178,6 +10581,19 @@
    "de": "In I",
    "pt-BR": "Entrada I",
    "ru": "Вход I"
+  },
+  {
+   "zh": "入门级：最高 1080p60 / 2K30（如 MS2131）",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "入門級：最高 1080p60 / 2K30（如 MS2131）",
+   "en": "Entry class: up to 1080p60 / 2K30 (e.g. MS2131)",
+   "ja": "エントリークラス：最大 1080p60 / 2K30（MS2131 など）",
+   "ko": "입문급: 최대 1080p60 / 2K30 (예: MS2131)",
+   "es": "Gama de entrada: hasta 1080p60 / 2K30 (p. ej. MS2131)",
+   "fr": "Entrée de gamme : jusqu’à 1080p60 / 2K30 (ex. MS2131)",
+   "de": "Einstiegsklasse: bis 1080p60 / 2K30 (z. B. MS2131)",
+   "pt-BR": "Classe de entrada: até 1080p60 / 2K30 (ex.: MS2131)",
+   "ru": "Начальный класс: до 1080p60 / 2K30 (например, MS2131)"
   },
   {
    "zh": "全局",
@@ -11117,6 +11533,19 @@
    "ru": "Написать дополнительный трек"
   },
   {
+   "zh": "决定去除重复帧的方式：稳定 30 帧用固定 60→30，会掉帧用智能兼容，60 帧关闭，不确定用自动识别",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "決定去除重複幀的方式：穩定 30 幀用固定 60→30，會掉幀用智能相容，60 幀關閉，不確定用自動識別",
+   "en": "This sets duplicate-frame removal: steady 30 fps uses fixed 60→30, 30 with drops uses smart compatible, 60 fps turns it off, not sure uses automatic detection",
+   "ja": "重複フレーム除去の方式を決めます：安定 30 fps は固定 60→30、落ち込みありはスマート互換、60 fps はオフ、わからない場合は自動判別",
+   "ko": "중복 프레임 제거 방식을 정합니다: 안정적인 30fps는 고정 60→30, 저하가 있으면 스마트 호환, 60fps는 끔, 모르면 자동 인식",
+   "es": "Define cómo quitar fotogramas duplicados: 30 fps estables usa 60→30 fijo, 30 con caídas usa compatible inteligente, 60 fps lo desactiva y \"no estoy seguro\" usa detección automática",
+   "fr": "Définit la suppression des images en double : 30 i/s stables → 60→30 fixe, 30 avec chutes → compatible intelligent, 60 i/s → désactivée, « je ne sais pas » → détection automatique",
+   "de": "Legt die Duplikatentfernung fest: stabile 30 fps → festes 60→30, 30 mit Einbrüchen → smart kompatibel, 60 fps → aus, unsicher → automatische Erkennung",
+   "pt-BR": "Define como remover quadros duplicados: 30 fps estáveis usa 60→30 fixo, 30 com quedas usa compatível inteligente, 60 fps desliga e \"não sei\" usa detecção automática",
+   "ru": "Определяет удаление повторов: стабильные 30 к/с — фиксированный 60→30, 30 с просадками — умный совместимый, 60 к/с — выключено, «не уверен» — автоопределение"
+  },
+  {
    "zh": "准心/HUD 保护",
    "src": "qml/HudProtectControl.qml",
    "zh-TW": "準心/HUD 保護",
@@ -11518,6 +11947,19 @@
    "de": "Umschalten",
    "pt-BR": "Alternar",
    "ru": "Переключатель"
+  },
+  {
+   "zh": "切换中，等画面稳定…",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "切換中，等畫面穩定…",
+   "en": "Switching, waiting for the picture to settle…",
+   "ja": "切り替え中。映像が安定するのを待っています…",
+   "ko": "전환 중, 화면이 안정되기를 기다리는 중…",
+   "es": "Cambiando; esperando a que la imagen se estabilice…",
+   "fr": "Changement en cours, attente de la stabilisation de l’image…",
+   "de": "Wechsel läuft, warte auf ein stabiles Bild…",
+   "pt-BR": "Trocando; aguardando a imagem estabilizar…",
+   "ru": "Переключение, ждём стабилизации картинки…"
   },
   {
    "zh": "切换会重建处理链，画面可能停顿几百毫秒。",
@@ -12924,6 +13366,19 @@
    "ru": "Native NR (более высокая стоимость исполнения)"
   },
   {
+   "zh": "原生分辨率",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "原生解析度",
+   "en": "Native resolution",
+   "ja": "ネイティブ解像度",
+   "ko": "원본 해상도",
+   "es": "Resolución nativa",
+   "fr": "Résolution native",
+   "de": "Native Auflösung",
+   "pt-BR": "Resolução nativa",
+   "ru": "Родное разрешение"
+  },
+  {
    "zh": "原生采集先确认有效信号；请在设备列表选择对应的 HDMI/SDI 输入，支持自动检测的卡建议选择自动。Driver 保留驱动当前输入。",
    "src": "src/ui/bridge/Capture.cpp",
    "zh-TW": "原生擷取會先確認有效訊號；請在裝置清單選擇對應的 HDMI/SDI 輸入，支援自動偵測的卡建議選擇自動。Driver 保留驅動程式目前輸入。",
@@ -13078,6 +13533,58 @@
    "de": "Die Duplikaterkennung ist instabil",
    "pt-BR": "A detecção de duplicados está instável",
    "ru": "Определение дублей нестабильно"
+  },
+  {
+   "zh": "去重：60→30（智能兼容）",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "去重：60→30（智能相容）",
+   "en": "Duplicates: 60→30 (smart compatible)",
+   "ja": "重複除去：60→30（スマート互換）",
+   "ko": "중복 제거: 60→30 (스마트 호환)",
+   "es": "Duplicados: 60→30 (compatible inteligente)",
+   "fr": "Doublons : 60→30 (compatible intelligent)",
+   "de": "Duplikate: 60→30 (smart kompatibel)",
+   "pt-BR": "Duplicados: 60→30 (compatível inteligente)",
+   "ru": "Повторы: 60→30 (умный совместимый)"
+  },
+  {
+   "zh": "去重：关闭（每帧都保留）",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "去重：關閉（每幀都保留）",
+   "en": "Duplicates: off (every frame kept)",
+   "ja": "重複除去：オフ（すべてのフレームを保持）",
+   "ko": "중복 제거: 끔 (모든 프레임 유지)",
+   "es": "Duplicados: desactivado (se conservan todos los fotogramas)",
+   "fr": "Doublons : désactivé (toutes les images conservées)",
+   "de": "Duplikate: aus (jeder Frame bleibt)",
+   "pt-BR": "Duplicados: desligado (todos os quadros mantidos)",
+   "ru": "Повторы: выкл. (сохраняется каждый кадр)"
+  },
+  {
+   "zh": "去重：固定 60→30",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "去重：固定 60→30",
+   "en": "Duplicates: fixed 60→30",
+   "ja": "重複除去：固定 60→30",
+   "ko": "중복 제거: 고정 60→30",
+   "es": "Duplicados: 60→30 fijo",
+   "fr": "Doublons : 60→30 fixe",
+   "de": "Duplikate: festes 60→30",
+   "pt-BR": "Duplicados: 60→30 fixo",
+   "ru": "Повторы: фиксированный 60→30"
+  },
+  {
+   "zh": "去重：自动识别帧率",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "去重：自動識別幀率",
+   "en": "Duplicates: detect frame rate automatically",
+   "ja": "重複除去：フレームレートを自動判別",
+   "ko": "중복 제거: 프레임 레이트 자동 인식",
+   "es": "Duplicados: detectar la frecuencia automáticamente",
+   "fr": "Doublons : détection automatique de la fréquence",
+   "de": "Duplikate: Bildrate automatisch erkennen",
+   "pt-BR": "Duplicados: detectar a taxa automaticamente",
+   "ru": "Повторы: автоопределение частоты кадров"
   },
   {
    "zh": "去除重复帧",
@@ -16915,6 +17422,19 @@
    "ru": "Субтитры: вкл."
   },
   {
+   "zh": "存为预设",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "存為預設",
+   "en": "Save as preset",
+   "ja": "プリセットとして保存",
+   "ko": "프리셋으로 저장",
+   "es": "Guardar como ajuste",
+   "fr": "Enregistrer comme préréglage",
+   "de": "Als Voreinstellung speichern",
+   "pt-BR": "Salvar como predefinição",
+   "ru": "Сохранить как пресет"
+  },
+  {
    "zh": "安全",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "安全",
@@ -17279,6 +17799,19 @@
    "ru": "Превью в реальном времени; настройки применяются к каждому файлу"
   },
   {
+   "zh": "实时：%1 fps · 1% low %2 · 显卡 %3%",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "即時：%1 fps · 1% low %2 · 顯示卡 %3%",
+   "en": "Live: %1 fps · 1% low %2 · GPU %3%",
+   "ja": "リアルタイム：%1 fps · 1% low %2 · GPU %3%",
+   "ko": "실시간: %1fps · 1% low %2 · GPU %3%",
+   "es": "En vivo: %1 fps · 1% low %2 · GPU %3%",
+   "fr": "En direct : %1 i/s · 1% low %2 · GPU %3%",
+   "de": "Live: %1 fps · 1% low %2 · GPU %3%",
+   "pt-BR": "Ao vivo: %1 fps · 1% low %2 · GPU %3%",
+   "ru": "Сейчас: %1 к/с · 1% low %2 · видеокарта %3%"
+  },
+  {
    "zh": "实线：当前值 · 虚线：默认值；向外增加该项，并非越大越好。",
    "src": "qml/NrWebPad.qml",
    "zh-TW": "實線：目前值 · 虛線：預設值；向外增加該項，並非越大越好。",
@@ -17303,6 +17836,19 @@
    "de": "Verwendete Threads: %1",
    "pt-BR": "Threads em uso: %1",
    "ru": "Используется потоков: %1"
+  },
+  {
+   "zh": "实际跑几套补帧方案，按帧率、1% low、过期帧和显卡占用给出结果",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "實際跑幾套補幀方案，按幀率、1% low、過期幀和顯示卡占用給出結果",
+   "en": "Runs a few frame-generation setups for real and reports frame rate, 1% low, expired frames and GPU load",
+   "ja": "いくつかのフレーム補間設定を実際に動かし、フレームレート、1% low、期限切れフレーム、GPU 使用率で結果を出します",
+   "ko": "몇 가지 프레임 생성 설정을 실제로 돌려 프레임 레이트, 1% low, 만료 프레임, GPU 사용률로 결과를 보여 줍니다",
+   "es": "Ejecuta de verdad varias configuraciones de generación de fotogramas y muestra fps, 1% low, fotogramas caducados y carga de GPU",
+   "fr": "Exécute réellement quelques réglages de génération d’images et indique les i/s, le 1% low, les images expirées et la charge GPU",
+   "de": "Lässt einige Frame-Generation-Varianten wirklich laufen und zeigt Bildrate, 1% low, verfallene Frames und GPU-Last",
+   "pt-BR": "Roda de verdade algumas configurações de geração de quadros e mostra fps, 1% low, quadros expirados e carga da GPU",
+   "ru": "Реально прогоняет несколько вариантов генерации кадров и показывает частоту, 1% low, просроченные кадры и загрузку видеокарты"
   },
   {
    "zh": "实际运行：FSR %1 · 2X",
@@ -18176,6 +18722,19 @@
    "ru": "Положите контроллер в плоское положение и держите его неподвижным: 120 устойчивых образцов завершают калибровку; если он не устойчив в течение 10 секунд, старая калибровка сохраняется."
   },
   {
+   "zh": "将测试 %1 套方案，约 %2 分钟。测试时请保持游戏在动（不要停在菜单），结束后自动恢复你原来的设置。",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "將測試 %1 套方案，約 %2 分鐘。測試時請保持遊戲在動（不要停在選單），結束後自動恢復你原來的設定。",
+   "en": "Will test %1 setups, about %2 min. Keep the game moving during the test (not on a menu); your own settings come back automatically at the end.",
+   "ja": "%1 件の設定を約 %2 分テストします。テスト中はゲームを動かしたままにしてください（メニューで止めない）。終了後、元の設定に自動で戻ります。",
+   "ko": "%1개 방안을 약 %2분 동안 테스트합니다. 테스트 중에는 게임 화면이 움직이게 해 주세요(메뉴에 멈추지 마세요). 끝나면 원래 설정으로 자동 복원됩니다.",
+   "es": "Se probarán %1 configuraciones, unos %2 min. Mantén el juego en movimiento (no en un menú); al terminar se recupera tu configuración automáticamente.",
+   "fr": "%1 réglages seront testés, environ %2 min. Gardez le jeu en mouvement (pas sur un menu) ; vos réglages reviennent automatiquement à la fin.",
+   "de": "Es werden %1 Varianten getestet, etwa %2 Min. Halte das Spiel in Bewegung (nicht im Menü); deine Einstellungen kommen am Ende automatisch zurück.",
+   "pt-BR": "Serão testadas %1 configurações, cerca de %2 min. Mantenha o jogo em movimento (não num menu); suas configurações voltam automaticamente no fim.",
+   "ru": "Будет проверено вариантов: %1, около %2 мин. Во время теста держите игру в движении (не в меню); в конце ваши настройки вернутся автоматически."
+  },
+  {
    "zh": "将自动重新连接采集卡一次",
    "src": "src/ui/QmlPlayerBridge.cpp",
    "zh-TW": "將自動重新連接擷取卡一次",
@@ -18772,6 +19331,19 @@
    "de": "Gespeicherte & integrierte Vorgaben",
    "pt-BR": "Predefinições salvas e integradas",
    "ru": "Сохранённые и встроенные пресеты"
+  },
+  {
+   "zh": "已保存为预设：%1",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "已儲存為預設：%1",
+   "en": "Saved as preset: %1",
+   "ja": "プリセットとして保存しました：%1",
+   "ko": "프리셋으로 저장함: %1",
+   "es": "Guardado como ajuste: %1",
+   "fr": "Enregistré comme préréglage : %1",
+   "de": "Als Voreinstellung gespeichert: %1",
+   "pt-BR": "Salvo como predefinição: %1",
+   "ru": "Сохранено как пресет: %1"
   },
   {
    "zh": "已保存主机",
@@ -19412,7 +19984,7 @@
   },
   {
    "zh": "已完成",
-   "src": "qml/ExportPage.qml",
+   "src": "qml/AutoTuneDialog.qml",
    "zh-TW": "已完成",
    "en": "Finished",
    "ja": "完了",
@@ -19541,6 +20113,32 @@
    "ru": "Множитель FG снижен до %1X для плавности"
   },
   {
+   "zh": "已应用",
+   "src": "qml/CaptureAutoAdaptPanel.qml",
+   "zh-TW": "已應用",
+   "en": "Applied",
+   "ja": "適用済み",
+   "ko": "적용됨",
+   "es": "Aplicado",
+   "fr": "Appliqué",
+   "de": "Angewendet",
+   "pt-BR": "Aplicado",
+   "ru": "Применено"
+  },
+  {
+   "zh": "已应用一键适配方案，点击“连接并开始”即可",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "已應用一鍵適配方案，點擊“連接並開始”即可",
+   "en": "Plan applied — press “Connect and start”",
+   "ja": "プランを適用しました。「接続して開始」を押してください",
+   "ko": "방안을 적용했습니다. \"연결 후 시작\"을 누르세요",
+   "es": "Plan aplicado: pulsa «Conectar e iniciar»",
+   "fr": "Plan appliqué : appuyez sur « Connecter et démarrer »",
+   "de": "Plan angewendet – jetzt „Verbinden und starten“ drücken",
+   "pt-BR": "Plano aplicado: toque em “Conectar e iniciar”",
+   "ru": "Вариант применён — нажмите «Подключить и начать»"
+  },
+  {
    "zh": "已应用方案「%1」",
    "src": "src/ui/bridge/Chain.cpp",
    "zh-TW": "已套用方案「%1」",
@@ -19552,6 +20150,19 @@
    "de": "Szenario „%1“ angewendet",
    "pt-BR": "Perfil '%1' aplicado",
    "ru": "Применён профиль «%1»"
+  },
+  {
+   "zh": "已应用：%1",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "已應用：%1",
+   "en": "Applied: %1",
+   "ja": "適用しました：%1",
+   "ko": "적용함: %1",
+   "es": "Aplicado: %1",
+   "fr": "Appliqué : %1",
+   "de": "Angewendet: %1",
+   "pt-BR": "Aplicado: %1",
+   "ru": "Применено: %1"
   },
   {
    "zh": "已开启",
@@ -20152,6 +20763,19 @@
    "ru": "Запрошенный, ожидающий подтверждения драйвера"
   },
   {
+   "zh": "已跳过",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "已跳過",
+   "en": "Skipped",
+   "ja": "スキップしました",
+   "ko": "건너뜀",
+   "es": "Omitido",
+   "fr": "Ignoré",
+   "de": "Übersprungen",
+   "pt-BR": "Ignorado",
+   "ru": "Пропущено"
+  },
+  {
    "zh": "已达到导入上限（最多10000项），其余文件未添加",
    "src": "src/ui/PlaylistModel.cpp",
    "zh-TW": "已達到匯入上限（最多10000項），其餘檔案未新增",
@@ -20516,6 +21140,19 @@
    "ru": "В среднем %1 fps · медленнейший 1% в среднем %2 fps · рывков: %3"
   },
   {
+   "zh": "平均 %1 fps（目标 %2）· 1% low %3 · 显卡 %4%",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "平均 %1 fps（目標 %2）· 1% low %3 · 顯示卡 %4%",
+   "en": "Average %1 fps (target %2) · 1% low %3 · GPU %4%",
+   "ja": "平均 %1 fps（目標 %2）· 1% low %3 · GPU %4%",
+   "ko": "평균 %1fps (목표 %2) · 1% low %3 · GPU %4%",
+   "es": "Media %1 fps (objetivo %2) · 1% low %3 · GPU %4%",
+   "fr": "Moyenne %1 i/s (cible %2) · 1% low %3 · GPU %4%",
+   "de": "Durchschnitt %1 fps (Ziel %2) · 1% low %3 · GPU %4%",
+   "pt-BR": "Média %1 fps (alvo %2) · 1% low %3 · GPU %4%",
+   "ru": "В среднем %1 к/с (цель %2) · 1% low %3 · видеокарта %4%"
+  },
+  {
    "zh": "平时隐藏；鼠标碰到窗口顶部时弹下来",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "平時隱藏；滑鼠碰到視窗頂部時彈下來",
@@ -20569,7 +21206,7 @@
   },
   {
    "zh": "应用",
-   "src": "qml/PlaybackRateDialog.qml",
+   "src": "qml/AutoTuneDialog.qml",
    "zh-TW": "套用",
    "en": "Apply",
    "ja": "適用",
@@ -20917,6 +21554,19 @@
    "de": "Sekunden zu sammeln, bevor die Wiedergabe beginnt; \"Follow buffer level\" verwendet den oben gewählten Level. Wird beim nächsten Öffnen eines Netzwerkvideos wirksam",
    "pt-BR": "Segundos para coletar antes da reprodução começar; “Siga o nível de buffer” usa o nível escolhido acima. Faz efeito na próxima vez que um vídeo de rede é aberto",
    "ru": "Секунды для сбора перед началом воспроизведения; «Следующий уровень буфера» использует уровень, выбранный выше. Вступает в силу в следующий раз, когда открывается сетевое видео"
+  },
+  {
+   "zh": "开始测试",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "開始測試",
+   "en": "Start test",
+   "ja": "テスト開始",
+   "ko": "테스트 시작",
+   "es": "Iniciar prueba",
+   "fr": "Lancer le test",
+   "de": "Test starten",
+   "pt-BR": "Iniciar teste",
+   "ru": "Начать тест"
   },
   {
    "zh": "开始诊断",
@@ -21466,7 +22116,7 @@
   },
   {
    "zh": "当前不可用",
-   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "src": "qml/AutoTuneDialog.qml",
    "zh-TW": "目前不可用",
    "en": "Unavailable now",
    "ja": "現在は使用不可",
@@ -21580,6 +22230,19 @@
    "de": "Dieses Display unterstützt keine Variable Refresh",
    "pt-BR": "Esta visualização não suporta atualização de variáveis",
    "ru": "Этот дисплей не поддерживает переменное обновление"
+  },
+  {
+   "zh": "当前屏幕：",
+   "src": "qml/CaptureAutoAdaptPanel.qml",
+   "zh-TW": "當前螢幕：",
+   "en": "Monitor: ",
+   "ja": "現在の画面：",
+   "ko": "현재 화면: ",
+   "es": "Monitor: ",
+   "fr": "Écran : ",
+   "de": "Monitor: ",
+   "pt-BR": "Monitor: ",
+   "ru": "Монитор: "
   },
   {
    "zh": "当前已是最新版本",
@@ -22544,6 +23207,19 @@
    "ru": "Компенсация быстрого поворота"
   },
   {
+   "zh": "快速（每套 8 秒）",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "快速（每套 8 秒）",
+   "en": "Quick (8 s each)",
+   "ja": "クイック（各 8 秒）",
+   "ko": "빠르게 (방안당 8초)",
+   "es": "Rápida (8 s cada una)",
+   "fr": "Rapide (8 s chacun)",
+   "de": "Schnell (je 8 s)",
+   "pt-BR": "Rápido (8 s cada)",
+   "ru": "Быстро (по 8 с)"
+  },
+  {
    "zh": "性能",
    "src": "qml/BeautyEditor.qml",
    "zh-TW": "性能",
@@ -22779,7 +23455,7 @@
   },
   {
    "zh": "恢复原设置",
-   "src": "qml/NvidiaVrrProfileRow.qml",
+   "src": "qml/AutoTuneDialog.qml",
    "zh-TW": "還原原設定",
    "en": "Restore original",
    "ja": "元の設定に戻す",
@@ -22893,6 +23569,19 @@
    "de": "Für 4K60 HDR kämen zum Beispiel diese Karten infrage",
    "pt-BR": "Para 4K60 HDR, veja estes modelos",
    "ru": "Для 4K60 HDR можно посмотреть на эти карты"
+  },
+  {
+   "zh": "想要的画质效果",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "想要的畫質效果",
+   "en": "Picture effects you want",
+   "ja": "使いたい画質効果",
+   "ko": "원하는 화질 효과",
+   "es": "Efectos de imagen que quieres",
+   "fr": "Effets d’image souhaités",
+   "de": "Gewünschte Bildeffekte",
+   "pt-BR": "Efeitos de imagem desejados",
+   "ru": "Нужные эффекты картинки"
   },
   {
    "zh": "慢走",
@@ -24013,6 +24702,19 @@
    "ru": "Переносит NR до апскейла (ниже задержка и заметно легче для GPU). Рекомендуется для игр и 4K; для макс. деталей в кино можно выключить."
   },
   {
+   "zh": "把 SDR 画面转成 HDR",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "把 SDR 畫面轉成 HDR",
+   "en": "Turns an SDR picture into HDR",
+   "ja": "SDR 映像を HDR に変換します",
+   "ko": "SDR 화면을 HDR로 바꿉니다",
+   "es": "Convierte una imagen SDR en HDR",
+   "fr": "Convertit une image SDR en HDR",
+   "de": "Macht aus einem SDR-Bild HDR",
+   "pt-BR": "Converte uma imagem SDR em HDR",
+   "ru": "Превращает SDR-картинку в HDR"
+  },
+  {
    "zh": "把一个窗口或整块显示器作为片源",
    "src": "qml/ScreenSourceDialog.qml",
    "zh-TW": "把一個視窗或整塊顯示器作為片源",
@@ -24118,7 +24820,7 @@
   },
   {
    "zh": "抗锯齿",
-   "src": "qml/ProPage.qml",
+   "src": "qml/AutoTuneDialog.qml",
    "zh-TW": "抗鋸齒",
    "en": "Anti-aliasing",
    "ja": "アンチエイリアス",
@@ -24258,6 +24960,19 @@
    "de": "Ziehe die Ränder oder verschiebe den Zuschneiderahmen · %1 × %2",
    "pt-BR": "Arraste as bordas ou mova o quadro de recorte · %1 × %2",
    "ru": "Перетащите края или переместите рамку обрезки · %1 × %2"
+  },
+  {
+   "zh": "持续降档：这台电脑跑不满这一套，已提前结束",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "持續降檔：這台電腦跑不滿這一套，已提前結束",
+   "en": "Kept stepping down: this PC cannot run this setup in full; ended early",
+   "ja": "降格が続きました：この PC ではこの設定を完全には動かせないため、早めに終了しました",
+   "ko": "계속 단계가 낮아졌습니다: 이 PC로는 이 방안을 온전히 돌릴 수 없어 일찍 끝냈습니다",
+   "es": "Bajó de nivel continuamente: este PC no puede con esta configuración completa; terminó antes",
+   "fr": "Rétrogradations continues : ce PC ne peut pas faire tourner ce réglage en entier ; arrêt anticipé",
+   "de": "Ständig herabgestuft: Dieser PC schafft die Variante nicht vollständig; vorzeitig beendet",
+   "pt-BR": "Rebaixou continuamente: este PC não roda esta configuração por completo; encerrado antes",
+   "ru": "Постоянное понижение: этот ПК не тянет вариант полностью, тест завершён раньше"
   },
   {
    "zh": "按 Esc 退出试用。",
@@ -24442,6 +25157,32 @@
    "ru": "Выбрать из источника"
   },
   {
+   "zh": "按这张卡实际支持的格式推荐",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "按這張卡實際支援的格式推薦",
+   "en": "Recommended from the formats this card actually supports",
+   "ja": "このカードが実際に対応する形式から推奨します",
+   "ko": "이 카드가 실제로 지원하는 형식으로 추천합니다",
+   "es": "Recomendado según los formatos que admite esta capturadora",
+   "fr": "Recommandé d’après les formats réellement pris en charge par cette carte",
+   "de": "Empfohlen nach den Formaten, die diese Karte wirklich kann",
+   "pt-BR": "Recomendado pelos formatos que esta placa realmente suporta",
+   "ru": "Рекомендации по форматам, которые карта действительно поддерживает"
+  },
+  {
+   "zh": "按这张采集卡支持的格式和你的屏幕给出几套采集方案。不选 MJPEG，优先 60 帧采集；选好后点「连接并开始」。",
+   "src": "qml/CaptureAutoAdaptPanel.qml",
+   "zh-TW": "按這張擷取卡支援的格式和你的螢幕給出幾套擷取方案。不選 MJPEG，優先 60 幀擷取；選好後點「連接並開始」。",
+   "en": "Suggests capture plans from this card’s formats and your monitor. MJPEG is avoided and 60 fps capture preferred; then press “Connect and start”.",
+   "ja": "このカードの対応形式と画面に合わせてキャプチャー案を出します。MJPEG は避け、60 fps キャプチャーを優先します。選んだら「接続して開始」を押してください。",
+   "ko": "이 캡처 카드의 지원 형식과 모니터에 맞춰 캡처 방안을 제시합니다. MJPEG는 피하고 60fps 캡처를 우선합니다. 고른 뒤 \"연결 후 시작\"을 누르세요.",
+   "es": "Propone planes de captura según los formatos de esta capturadora y tu monitor. Evita MJPEG y prefiere capturar a 60 fps; después pulsa «Conectar e iniciar».",
+   "fr": "Propose des plans d’acquisition selon les formats de cette carte et votre écran. MJPEG est évité et l’acquisition à 60 i/s privilégiée ; puis appuyez sur « Connecter et démarrer ».",
+   "de": "Schlägt Aufnahmepläne nach den Formaten dieser Karte und deinem Monitor vor. MJPEG wird vermieden, 60-fps-Aufnahme bevorzugt; danach „Verbinden und starten“ drücken.",
+   "pt-BR": "Sugere planos de captura pelos formatos desta placa e pelo seu monitor. Evita MJPEG e prefere capturar a 60 fps; depois toque em “Conectar e iniciar”.",
+   "ru": "Предлагает варианты захвата по форматам этой карты и вашему монитору. MJPEG не используется, предпочтение — захват 60 к/с; затем нажмите «Подключить и начать»."
+  },
+  {
    "zh": "按键",
    "src": "qml/ControllerBindingsPage.qml",
    "zh-TW": "按鍵",
@@ -24544,6 +25285,19 @@
    "de": "Anderen USB-Anschluss (USB 3 direkt am PC) oder anderes Kabel nutzen und selektives USB-Energiesparen ausschalten; mit einer anderen Capture-Karte vergleichen.",
    "pt-BR": "Troque a porta USB (USB 3 do próprio PC) ou o cabo e desative a suspensão seletiva de USB; compare com outra placa de captura.",
    "ru": "Используйте другой USB-порт (USB 3 на самом ПК) или кабель и отключите выборочную приостановку USB; сравните с другой картой захвата."
+  },
+  {
+   "zh": "换一张",
+   "src": "qml/CaptureAutoAdaptPanel.qml",
+   "zh-TW": "換一張",
+   "en": "Another card",
+   "ja": "別のカード",
+   "ko": "다른 카드",
+   "es": "Otra capturadora",
+   "fr": "Une autre carte",
+   "de": "Andere Karte",
+   "pt-BR": "Outra placa",
+   "ru": "Другая карта"
   },
   {
    "zh": "排序",
@@ -24661,6 +25415,19 @@
    "de": "Holt bis zu 150 ms Drehung nach Vollausschlag nach. Die Kamera kann sich nach dem Anhalten der Maus weiterdrehen.",
    "pt-BR": "Reaproveita até 150 ms de giro após deflexão total. A câmera pode continuar girando após o mouse parar.",
    "ru": "Переносит до 150 мс поворота при полном отклонении. Камера может продолжить поворот после остановки мыши."
+  },
+  {
+   "zh": "推荐",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "推薦",
+   "en": "Recommended",
+   "ja": "おすすめ",
+   "ko": "추천",
+   "es": "Recomendado",
+   "fr": "Recommandé",
+   "de": "Empfohlen",
+   "pt-BR": "Recomendado",
+   "ru": "Рекомендуется"
   },
   {
    "zh": "推荐 NV12（最省带宽 · 通用）或 YUY2（文字更锐利）；HDR 请选 P010",
@@ -25431,7 +26198,7 @@
   },
   {
    "zh": "收起",
-   "src": "qml/ControllerPanelWindow.qml",
+   "src": "qml/CaptureAutoAdaptPanel.qml",
    "zh-TW": "收起",
    "en": "Collapse",
    "ja": "閉じる",
@@ -26197,6 +26964,19 @@
    "ru": "Для вращающегося дисплея используйте метод захвата Windows"
   },
   {
+   "zh": "旗舰级：4K60 各种格式（PCIe / 20G）",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "旗艦級：4K60 各種格式（PCIe / 20G）",
+   "en": "Flagship: 4K60 in every format (PCIe / 20G)",
+   "ja": "フラッグシップ：4K60 の各形式（PCIe / 20G）",
+   "ko": "플래그십: 4K60 모든 형식 (PCIe / 20G)",
+   "es": "Gama alta: 4K60 en todos los formatos (PCIe / 20G)",
+   "fr": "Haut de gamme : 4K60 dans tous les formats (PCIe / 20G)",
+   "de": "Spitzenklasse: 4K60 in allen Formaten (PCIe / 20G)",
+   "pt-BR": "Topo de linha: 4K60 em todos os formatos (PCIe / 20G)",
+   "ru": "Флагман: 4K60 во всех форматах (PCIe / 20G)"
+  },
+  {
    "zh": "无",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "無",
@@ -26325,6 +27105,19 @@
    "de": "Die Tastatur- und Mausbelegung konnte nicht gespeichert werden.",
    "pt-BR": "Não foi possível salvar o mapeamento de teclado e mouse.",
    "ru": "Не удалось сохранить раскладку клавиатуры и мыши."
+  },
+  {
+   "zh": "无法先保存当前设置，测试没有开始",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "無法先儲存當前設定，測試沒有開始",
+   "en": "Could not save your current settings first, so the test did not start",
+   "ja": "現在の設定を先に保存できなかったため、テストは開始しませんでした",
+   "ko": "현재 설정을 먼저 저장할 수 없어 테스트를 시작하지 않았습니다",
+   "es": "No se pudo guardar antes tu configuración actual; la prueba no empezó",
+   "fr": "Impossible d’enregistrer d’abord vos réglages actuels : le test n’a pas démarré",
+   "de": "Die aktuellen Einstellungen ließen sich nicht vorher sichern, der Test wurde nicht gestartet",
+   "pt-BR": "Não foi possível salvar antes suas configurações atuais; o teste não começou",
+   "ru": "Не удалось сначала сохранить текущие настройки, тест не начат"
   },
   {
    "zh": "无法写入内容亮度元数据（MaxCLL/MaxFALL）",
@@ -28693,6 +29486,19 @@
    "ru": "Минимальный (1-кадровый буфер)"
   },
   {
+   "zh": "最省显卡",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "最省顯示卡",
+   "en": "Lightest on GPU",
+   "ja": "GPU 負荷が最小",
+   "ko": "GPU 부담 최소",
+   "es": "Menor carga de GPU",
+   "fr": "Le plus léger pour le GPU",
+   "de": "Geringste GPU-Last",
+   "pt-BR": "Menor carga de GPU",
+   "ru": "Меньше всего нагружает видеокарту"
+  },
+  {
    "zh": "最近",
    "src": "qml/HomePage.qml",
    "zh-TW": "最近",
@@ -28730,6 +29536,19 @@
    "de": "Die Bildrate des langsamsten 1% der Sendeintervalle in den letzten 10 s, berechnet auf die gleiche Weise wie Overlays wie RTSS",
    "pt-BR": "A taxa de quadros do 1% mais lento dos intervalos de submissão nos últimos 10 s, calculada da mesma forma que sobreposições como RTSS",
    "ru": "Частота кадров самого медленного 1% интервалов представления за последние 10 с, вычисляется так же, как и наложения, такие как RTSS"
+  },
+  {
+   "zh": "最高帧率",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "最高幀率",
+   "en": "Highest frame rate",
+   "ja": "最高フレームレート",
+   "ko": "최고 프레임 레이트",
+   "es": "Mayor frecuencia",
+   "fr": "Fréquence maximale",
+   "de": "Höchste Bildrate",
+   "pt-BR": "Maior taxa de quadros",
+   "ru": "Максимальная частота"
   },
   {
    "zh": "有效目标 %1 fps",
@@ -29097,7 +29916,7 @@
   },
   {
    "zh": "未检测到采集设备",
-   "src": "qml/CaptureSourceDialog.qml",
+   "src": "qml/CaptureAutoAdaptPanel.qml",
    "zh-TW": "未檢測到擷取裝置",
    "en": "No capture device detected",
    "ja": "キャプチャーデバイスが検出されません",
@@ -29224,6 +30043,19 @@
    "de": "Unbekannt",
    "pt-BR": "Desconhecido",
    "ru": "Неизвестно"
+  },
+  {
+   "zh": "未知分辨率",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "未知解析度",
+   "en": "Unknown resolution",
+   "ja": "解像度不明",
+   "ko": "해상도 알 수 없음",
+   "es": "Resolución desconocida",
+   "fr": "Résolution inconnue",
+   "de": "Unbekannte Auflösung",
+   "pt-BR": "Resolução desconhecida",
+   "ru": "Разрешение неизвестно"
   },
   {
    "zh": "未知效果类型",
@@ -29928,6 +30760,19 @@
    "ru": "Стандарт"
   },
   {
+   "zh": "标准（每套 15 秒）",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "標準（每套 15 秒）",
+   "en": "Standard (15 s each)",
+   "ja": "標準（各 15 秒）",
+   "ko": "표준 (방안당 15초)",
+   "es": "Estándar (15 s cada una)",
+   "fr": "Standard (15 s chacun)",
+   "de": "Standard (je 15 s)",
+   "pt-BR": "Padrão (15 s cada)",
+   "ru": "Стандарт (по 15 с)"
+  },
+  {
    "zh": "标记",
    "src": "qml/PerfDiagnosticsDialog.qml",
    "zh-TW": "標記",
@@ -30290,6 +31135,19 @@
    "de": "%1 Fläche(n) nachgewiesen",
    "pt-BR": "%1 face(s) detectada(s)",
    "ru": "%1 Лицо (лица) обнаружено"
+  },
+  {
+   "zh": "检测到 %1 张采集卡，先选择要适配的一张：",
+   "src": "qml/CaptureAutoAdaptPanel.qml",
+   "zh-TW": "檢測到 %1 張擷取卡，先選擇要適配的一張：",
+   "en": "%1 capture cards found — pick the one to set up first:",
+   "ja": "キャプチャーカードが %1 枚見つかりました。設定するカードを選んでください：",
+   "ko": "캡처 카드 %1개를 찾았습니다. 먼저 맞출 카드를 고르세요:",
+   "es": "Se encontraron %1 capturadoras; elige primero la que quieres ajustar:",
+   "fr": "%1 cartes d’acquisition détectées : choisissez d’abord celle à régler :",
+   "de": "%1 Capture-Karten gefunden – wähle zuerst die einzurichtende:",
+   "pt-BR": "Encontradas %1 placas de captura; escolha antes a que vai ajustar:",
+   "ru": "Найдено карт захвата: %1. Сначала выберите, какую настроить:"
   },
   {
    "zh": "检测到 Dolby Vision RPU，但缺少基础层兼容声明，无法确认颜色，已停止",
@@ -31462,6 +32320,19 @@
    "ru": "Определение разрешения рендеринга…"
   },
   {
+   "zh": "正在测试第 %1 / %2 套：%3",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "正在測試第 %1 / %2 套：%3",
+   "en": "Testing %1 of %2: %3",
+   "ja": "%2 件中 %1 件目をテスト中：%3",
+   "ko": "%2개 중 %1번째 테스트 중: %3",
+   "es": "Probando %1 de %2: %3",
+   "fr": "Test %1 sur %2 : %3",
+   "de": "Teste %1 von %2: %3",
+   "pt-BR": "Testando %1 de %2: %3",
+   "ru": "Проверка %1 из %2: %3"
+  },
+  {
    "zh": "正在测量画面响应 %1% · Esc 取消",
    "src": "src/ui/StreamInputCapture.cpp",
    "zh-TW": "正在測量畫面反應 %1% · Esc 取消",
@@ -31707,6 +32578,19 @@
    "de": "Spuren werden gelesen…",
    "pt-BR": "Lendo faixas…",
    "ru": "Чтение дорожек…"
+  },
+  {
+   "zh": "正在读取采集卡支持的格式…",
+   "src": "qml/CaptureAutoAdaptPanel.qml",
+   "zh-TW": "正在讀取擷取卡支援的格式…",
+   "en": "Reading the formats this card supports…",
+   "ja": "カードの対応形式を読み込んでいます…",
+   "ko": "카드가 지원하는 형식을 읽는 중…",
+   "es": "Leyendo los formatos que admite la capturadora…",
+   "fr": "Lecture des formats pris en charge par la carte…",
+   "de": "Lese die unterstützten Formate der Karte…",
+   "pt-BR": "Lendo os formatos suportados pela placa…",
+   "ru": "Читаем форматы, которые поддерживает карта…"
   },
   {
    "zh": "正在转发：%1",
@@ -32450,6 +33334,19 @@
    "ru": "Субтитров на экране нет"
   },
   {
+   "zh": "没有测到数据",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "沒有測到資料",
+   "en": "No data measured",
+   "ja": "データを取得できませんでした",
+   "ko": "측정된 데이터 없음",
+   "es": "No se midieron datos",
+   "fr": "Aucune donnée mesurée",
+   "de": "Keine Daten gemessen",
+   "pt-BR": "Nenhum dado medido",
+   "ru": "Данные не получены"
+  },
+  {
    "zh": "没有读到字幕数据（请检查封装或压缩支持）",
    "src": "src/engine/Subtitles.cpp",
    "zh-TW": "未讀到字幕資料（請檢查封裝或壓縮支援）",
@@ -32645,6 +33542,45 @@
    "ru": "Измерить мёртвую зону игры"
   },
   {
+   "zh": "测试已停止，已恢复原设置",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "測試已停止，已恢復原設定",
+   "en": "Test stopped; your settings were restored",
+   "ja": "テストを中止し、元の設定に戻しました",
+   "ko": "테스트를 중지하고 원래 설정으로 복원했습니다",
+   "es": "Prueba detenida; se recuperó tu configuración",
+   "fr": "Test arrêté ; vos réglages ont été restaurés",
+   "de": "Test beendet; deine Einstellungen wurden wiederhergestellt",
+   "pt-BR": "Teste parado; suas configurações foram restauradas",
+   "ru": "Тест остановлен, ваши настройки восстановлены"
+  },
+  {
+   "zh": "测试时长",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "測試時長",
+   "en": "Test length",
+   "ja": "テスト時間",
+   "ko": "테스트 시간",
+   "es": "Duración de la prueba",
+   "fr": "Durée du test",
+   "de": "Testdauer",
+   "pt-BR": "Duração do teste",
+   "ru": "Длительность теста"
+  },
+  {
+   "zh": "测试结果（已恢复原设置，点“应用”使用某一套）",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "測試結果（已恢復原設定，點“應用”使用某一套）",
+   "en": "Results (your settings are back; press “Apply” to use one)",
+   "ja": "テスト結果（元の設定に戻しました。使う案は「適用」を押してください）",
+   "ko": "테스트 결과 (원래 설정으로 복원됨, 사용할 방안의 \"적용\"을 누르세요)",
+   "es": "Resultados (se recuperó tu configuración; pulsa «Aplicar» para usar una)",
+   "fr": "Résultats (vos réglages sont rétablis ; appuyez sur « Appliquer » pour en utiliser un)",
+   "de": "Ergebnisse (deine Einstellungen sind zurück; „Anwenden“ übernimmt eine Variante)",
+   "pt-BR": "Resultados (suas configurações voltaram; toque em “Aplicar” para usar uma)",
+   "ru": "Результаты (ваши настройки восстановлены; нажмите «Применить», чтобы выбрать вариант)"
+  },
+  {
    "zh": "测输入延迟",
    "src": "qml/ControllerFeelPage.qml",
    "zh-TW": "測輸入延遲",
@@ -32656,6 +33592,19 @@
    "de": "Eingabelatenz messen",
    "pt-BR": "Medir latência de entrada",
    "ru": "Измерить задержку ввода"
+  },
+  {
+   "zh": "深度（每套 30 秒）",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "深度（每套 30 秒）",
+   "en": "Thorough (30 s each)",
+   "ja": "詳細（各 30 秒）",
+   "ko": "정밀 (방안당 30초)",
+   "es": "A fondo (30 s cada una)",
+   "fr": "Approfondi (30 s chacun)",
+   "de": "Gründlich (je 30 s)",
+   "pt-BR": "Completo (30 s cada)",
+   "ru": "Подробно (по 30 с)"
   },
   {
    "zh": "深黑底上的极轻渐变与抖动（防色带）",
@@ -32996,6 +33945,19 @@
    "ru": "Частота кадров игры"
   },
   {
+   "zh": "游戏帧率（决定去除重复帧的方式）",
+   "src": "qml/CaptureAutoAdaptPanel.qml",
+   "zh-TW": "遊戲幀率（決定去除重複幀的方式）",
+   "en": "Game frame rate (sets duplicate-frame removal)",
+   "ja": "ゲームのフレームレート（重複フレーム除去の方式を決めます）",
+   "ko": "게임 프레임 레이트 (중복 프레임 제거 방식을 정함)",
+   "es": "Frecuencia del juego (define la eliminación de duplicados)",
+   "fr": "Fréquence du jeu (règle la suppression des doublons)",
+   "de": "Bildrate des Spiels (legt die Duplikatentfernung fest)",
+   "pt-BR": "Taxa do jogo (define a remoção de duplicados)",
+   "ru": "Частота кадров игры (определяет удаление повторов)"
+  },
+  {
    "zh": "游戏曲线补偿（推荐）",
    "src": "qml/ControllerFeelPage.qml",
    "zh-TW": "遊戲曲線補償（建議）",
@@ -33007,6 +33969,19 @@
    "de": "Spielkurvenausgleich (empfohlen)",
    "pt-BR": "Compensação da curva do jogo (recomendada)",
    "ru": "Компенсация кривой игры (рекомендуется)"
+  },
+  {
+   "zh": "游戏本身的帧率",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "遊戲本身的幀率",
+   "en": "The game’s own frame rate",
+   "ja": "ゲーム自体のフレームレート",
+   "ko": "게임 자체의 프레임 레이트",
+   "es": "Frecuencia propia del juego",
+   "fr": "Fréquence propre du jeu",
+   "de": "Eigene Bildrate des Spiels",
+   "pt-BR": "Taxa de quadros do próprio jogo",
+   "ru": "Собственная частота кадров игры"
   },
   {
    "zh": "游戏机常把 1080p、1440p 的画面放大成 4K 输出。开启后自动检测实际渲染分辨率，精确还原后再超分；原生画面照常处理。用于实时视频，支持 SDR 与 HDR10。列表模式的抗锯齿会移到超分之后执行。",
@@ -33750,6 +34725,32 @@
    "ru": "Читает субтитры на изображении с помощью распознавания текста (OCR) Windows: карта захвата, PS5 Remote Play, стриминг Xbox/ПК или видео."
   },
   {
+   "zh": "用你现在的 NR 层设置一起测",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "用你現在的 NR 層設定一起測",
+   "en": "Tested with your current NR layers",
+   "ja": "現在の NR レイヤー設定のままテストします",
+   "ko": "현재 NR 레이어 설정으로 함께 테스트합니다",
+   "es": "Se prueba con tus capas NR actuales",
+   "fr": "Testé avec vos couches NR actuelles",
+   "de": "Wird mit deinen aktuellen NR-Ebenen getestet",
+   "pt-BR": "Testado com suas camadas NR atuais",
+   "ru": "Проверяется с вашими текущими слоями NR"
+  },
+  {
+   "zh": "用你现在的超分设置一起测",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "用你現在的超解析設定一起測",
+   "en": "Tested with your current super resolution settings",
+   "ja": "現在の超解像設定のままテストします",
+   "ko": "현재 초해상도 설정으로 함께 테스트합니다",
+   "es": "Se prueba con tu superresolución actual",
+   "fr": "Testé avec vos réglages de super-résolution actuels",
+   "de": "Wird mit deinen aktuellen Super-Resolution-Einstellungen getestet",
+   "pt-BR": "Testado com sua super-resolução atual",
+   "ru": "Проверяется с вашими текущими настройками суперразрешения"
+  },
+  {
    "zh": "用你的 Xbox（微软）账号在微软的页面登录，软件看不到密码",
    "src": "qml/XboxSourceDialog.qml",
    "zh-TW": "用你的 Xbox（微軟）帳號在微軟的頁面登入，軟體看不到密碼",
@@ -34073,6 +35074,19 @@
    "de": "Fügt Kontrast zu flachen oder verblassten Transfers hinzu.",
    "pt-BR": "Adiciona contraste a transferências planas ou desbotadas.",
    "ru": "Добавляет контраст плоским или выцветшим трансферам."
+  },
+  {
+   "zh": "画面停止了，测试已中止并恢复原设置",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "畫面停止了，測試已中止並恢復原設定",
+   "en": "The picture stopped; the test was cancelled and your settings restored",
+   "ja": "映像が止まったため、テストを中止して元の設定に戻しました",
+   "ko": "화면이 멈춰 테스트를 중단하고 원래 설정으로 복원했습니다",
+   "es": "La imagen se detuvo; la prueba se canceló y se recuperó tu configuración",
+   "fr": "L’image s’est arrêtée : test annulé et réglages restaurés",
+   "de": "Das Bild ist stehen geblieben; Test abgebrochen und Einstellungen wiederhergestellt",
+   "pt-BR": "A imagem parou; o teste foi cancelado e suas configurações restauradas",
+   "ru": "Картинка остановилась: тест прерван, настройки восстановлены"
   },
   {
    "zh": "画面变化不大时借用上一帧 AI 增强结果并按运动对齐叠加，大幅降低显卡压力。60fps 以上或 4K 掉帧时推荐开启；高速甩镜头若觉有残影可关闭。导出和暂停单帧始终逐帧完整处理。",
@@ -35464,6 +36478,19 @@
    "de": "Später",
    "pt-BR": "Depois",
    "ru": "Позже"
+  },
+  {
+   "zh": "稳定 30 帧",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "穩定 30 幀",
+   "en": "Steady 30 fps",
+   "ja": "安定 30 fps",
+   "ko": "안정적인 30fps",
+   "es": "30 fps estables",
+   "fr": "30 i/s stables",
+   "de": "Stabile 30 fps",
+   "pt-BR": "30 fps estáveis",
+   "ru": "Стабильные 30 к/с"
   },
   {
    "zh": "稳定器参数超出范围",
@@ -37390,6 +38417,19 @@
    "ru": "Auto = Следуйте шкале отображения Windows"
   },
   {
+   "zh": "自动 HDR · PQ",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "自動 HDR · PQ",
+   "en": "HDR · PQ set automatically",
+   "ja": "HDR · PQ を自動設定",
+   "ko": "HDR · PQ 자동 지정",
+   "es": "HDR · PQ automático",
+   "fr": "HDR · PQ automatique",
+   "de": "HDR · PQ automatisch",
+   "pt-BR": "HDR · PQ automático",
+   "ru": "HDR · PQ автоматически"
+  },
+  {
    "zh": "自动 NR 仅支持一至两层列表的第一层",
    "src": "src/ui/bridge/Chain.cpp",
    "zh-TW": "自動 NR 僅支援一至兩層列表的第一層",
@@ -37830,6 +38870,58 @@
    "de": "Auto-Maske (Experimentell)",
    "pt-BR": "Máscara automática (exp.)",
    "ru": "Автомаска (эксп.)"
+  },
+  {
+   "zh": "自动配置",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "自動設定",
+   "en": "Auto setup",
+   "ja": "自動設定",
+   "ko": "자동 구성",
+   "es": "Configuración automática",
+   "fr": "Configuration automatique",
+   "de": "Automatische Einrichtung",
+   "pt-BR": "Configuração automática",
+   "ru": "Автонастройка"
+  },
+  {
+   "zh": "自动配置 · %1",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "自動設定 · %1",
+   "en": "Auto setup · %1",
+   "ja": "自動設定 · %1",
+   "ko": "자동 구성 · %1",
+   "es": "Configuración automática · %1",
+   "fr": "Configuration automatique · %1",
+   "de": "Automatische Einrichtung · %1",
+   "pt-BR": "Configuração automática · %1",
+   "ru": "Автонастройка · %1"
+  },
+  {
+   "zh": "自动配置前的设置",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "自動設定前的設定",
+   "en": "Settings before auto setup",
+   "ja": "自動設定前の設定",
+   "ko": "자동 구성 전 설정",
+   "es": "Configuración antes del ajuste automático",
+   "fr": "Réglages avant la configuration automatique",
+   "de": "Einstellungen vor der automatischen Einrichtung",
+   "pt-BR": "Configurações antes da configuração automática",
+   "ru": "Настройки до автонастройки"
+  },
+  {
+   "zh": "自动配置：实际跑几套补帧方案，按结果推荐",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "自動設定：實際跑幾套補幀方案，按結果推薦",
+   "en": "Auto setup: runs a few frame-generation setups for real and recommends from the results",
+   "ja": "自動設定：いくつかのフレーム補間設定を実際に動かし、結果から推奨します",
+   "ko": "자동 구성: 몇 가지 프레임 생성 방안을 실제로 돌려 결과로 추천합니다",
+   "es": "Configuración automática: prueba de verdad varias configuraciones de generación de fotogramas y recomienda según los resultados",
+   "fr": "Configuration automatique : exécute réellement quelques réglages de génération d’images et recommande selon les résultats",
+   "de": "Automatische Einrichtung: Lässt einige Frame-Generation-Varianten wirklich laufen und empfiehlt nach den Ergebnissen",
+   "pt-BR": "Configuração automática: roda de verdade algumas configurações de geração de quadros e recomenda pelos resultados",
+   "ru": "Автонастройка: реально прогоняет несколько вариантов генерации кадров и рекомендует по результатам"
   },
   {
    "zh": "自动重连已停止。请检查采集设备和输入信号，然后手动重试。",
@@ -39795,6 +40887,19 @@
    "ru": "Видеофайлы (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts); Все файлы (*)"
   },
   {
+   "zh": "视频文件按片源帧率补帧，不需要去除重复帧",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "影片檔案按片源幀率補幀，不需要去除重複幀",
+   "en": "Video files are interpolated at their own frame rate; no duplicate removal needed",
+   "ja": "動画ファイルは元のフレームレートで補間するため、重複フレーム除去は不要です",
+   "ko": "동영상 파일은 원본 프레임 레이트로 보간하므로 중복 프레임 제거가 필요 없습니다",
+   "es": "Los archivos de vídeo se interpolan a su propia frecuencia; no hace falta quitar duplicados",
+   "fr": "Les fichiers vidéo sont interpolés à leur propre fréquence ; pas besoin de supprimer les doublons",
+   "de": "Videodateien werden mit ihrer eigenen Bildrate interpoliert; keine Duplikatentfernung nötig",
+   "pt-BR": "Arquivos de vídeo são interpolados na própria taxa; não é preciso remover duplicados",
+   "ru": "Видеофайлы интерполируются со своей частотой кадров; удалять повторы не нужно"
+  },
+  {
    "zh": "视频编码",
    "src": "qml/ExportPage.qml",
    "zh-TW": "影片編碼",
@@ -40601,6 +41706,19 @@
    "ru": "Определение консольных 30 к/с (дедупликация)"
   },
   {
+   "zh": "识别为：",
+   "src": "qml/CaptureAutoAdaptPanel.qml",
+   "zh-TW": "識別為：",
+   "en": "Recognised as: ",
+   "ja": "判定：",
+   "ko": "인식 결과: ",
+   "es": "Reconocida como: ",
+   "fr": "Reconnue comme : ",
+   "de": "Erkannt als: ",
+   "pt-BR": "Reconhecida como: ",
+   "ru": "Определено как: "
+  },
+  {
    "zh": "识别到的 HUD 显示原画，保留文字和准星的清晰度。只开画质增强时也可使用。",
    "src": "qml/HudProtectControl.qml",
    "zh-TW": "辨識到的 HUD 會顯示原始畫面，保留文字和準星的清晰度。單獨使用畫質增強時也有效。",
@@ -41134,6 +42252,19 @@
    "ru": "Используйте прямой URL медиа. В адресах MPEG-TS по RTP и UDP укажите порт."
   },
   {
+   "zh": "请保持游戏画面在动。“跳过这一套”只跳过当前方案；“停止测试”会恢复原设置。",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "請保持遊戲畫面在動。“跳過這一套”只跳過當前方案；“停止測試”會恢復原設定。",
+   "en": "Keep the game moving. “Skip this one” skips only the current setup; “Stop test” restores your settings.",
+   "ja": "ゲーム画面を動かしたままにしてください。「この案をスキップ」は現在の案だけを飛ばし、「テストを中止」は元の設定に戻します。",
+   "ko": "게임 화면이 계속 움직이게 해 주세요. \"이 방안 건너뛰기\"는 현재 방안만 건너뛰고, \"테스트 중지\"는 원래 설정으로 되돌립니다.",
+   "es": "Mantén el juego en movimiento. «Omitir esta» solo salta la configuración actual; «Detener prueba» recupera tu configuración.",
+   "fr": "Gardez le jeu en mouvement. « Ignorer celui-ci » saute seulement le réglage en cours ; « Arrêter le test » restaure vos réglages.",
+   "de": "Halte das Spiel in Bewegung. „Diese überspringen“ überspringt nur die aktuelle Variante; „Test beenden“ stellt deine Einstellungen wieder her.",
+   "pt-BR": "Mantenha o jogo em movimento. “Pular esta” pula só a configuração atual; “Parar teste” restaura suas configurações.",
+   "ru": "Держите игру в движении. «Пропустить этот» пропускает только текущий вариант; «Остановить тест» возвращает ваши настройки."
+  },
+  {
    "zh": "请先下载本地翻译模型",
    "src": "src/ui/LiveTranslation.cpp",
    "zh-TW": "請先下載本機翻譯模型",
@@ -41379,6 +42510,19 @@
    "de": "Verbinden Sie den Stream und einen PC Controller zuerst mit einem Gyro. Der View-only-Modus verwendet nicht den PC Controller.",
    "pt-BR": "Conecte o fluxo e um controlador PC com um giroscópio primeiro. O modo só de visualização não utiliza o controlador PC.",
    "ru": "Сначала соедините поток и контроллер PC с гироскопом. Режим просмотра не использует контроллер PC."
+  },
+  {
+   "zh": "请先连接采集卡或打开游戏画面/视频，再开始自动配置",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "請先連接擷取卡或開啟遊戲畫面/影片，再開始自動設定",
+   "en": "Connect a capture card or open a game / video first, then start auto setup",
+   "ja": "先にキャプチャーカードを接続するかゲーム映像／動画を開いてから、自動設定を始めてください",
+   "ko": "먼저 캡처 카드를 연결하거나 게임 화면/동영상을 연 뒤 자동 구성을 시작하세요",
+   "es": "Conecta antes una capturadora o abre un juego / vídeo y luego inicia la configuración automática",
+   "fr": "Connectez d’abord une carte d’acquisition ou ouvrez un jeu / une vidéo, puis lancez la configuration automatique",
+   "de": "Erst eine Capture-Karte verbinden oder ein Spiel / Video öffnen, dann die automatische Einrichtung starten",
+   "pt-BR": "Conecte antes uma placa de captura ou abra um jogo / vídeo e depois inicie a configuração automática",
+   "ru": "Сначала подключите карту захвата или откройте игру / видео, затем запустите автонастройку"
   },
   {
    "zh": "请先选择分辨率",
@@ -42486,6 +43630,19 @@
    "ru": "Масштаб сверхширокого режима"
   },
   {
+   "zh": "超载（不推荐）",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "超載（不推薦）",
+   "en": "Overloaded (not recommended)",
+   "ja": "過負荷（非推奨）",
+   "ko": "과부하 (권장 안 함)",
+   "es": "Sobrecarga (no recomendado)",
+   "fr": "Surchargé (déconseillé)",
+   "de": "Überlastet (nicht empfohlen)",
+   "pt-BR": "Sobrecarga (não recomendado)",
+   "ru": "Перегрузка (не рекомендуется)"
+  },
+  {
    "zh": "超过上限的亮度需要压缩；是否触及硬上限以抽样读数为准",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "超過上限的亮度需要壓縮；是否觸及硬上限以抽樣讀數為準",
@@ -42809,6 +43966,19 @@
    "de": "Übersprungene Quellframes",
    "pt-BR": "Quadros de origem pulados",
    "ru": "Пропущенные кадры источника"
+  },
+  {
+   "zh": "跳过这一套",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "跳過這一套",
+   "en": "Skip this one",
+   "ja": "この案をスキップ",
+   "ko": "이 방안 건너뛰기",
+   "es": "Omitir esta",
+   "fr": "Ignorer celui-ci",
+   "de": "Diese überspringen",
+   "pt-BR": "Pular esta",
+   "ru": "Пропустить этот"
   },
   {
    "zh": "轨道 {} 所需字幕编解码器不可用",
@@ -43734,6 +44904,19 @@
    "ru": "Разделяет запись на следующем ключевом кадре после достижения любого из лимитов. Значение 0 отключает лимит. Настройки действуют со следующей записи."
   },
   {
+   "zh": "过期帧 %1（%2%）· 降档/跳过 %3 · 丢弃源帧 %4%",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "過期幀 %1（%2%）· 降檔/跳過 %3 · 丟棄源幀 %4%",
+   "en": "Expired frames %1 (%2%) · stepped down / skipped %3 · dropped source frames %4%",
+   "ja": "期限切れフレーム %1（%2%）· 降格／スキップ %3 · 破棄したソースフレーム %4%",
+   "ko": "만료 프레임 %1 (%2%) · 단계 낮춤/건너뜀 %3 · 버린 원본 프레임 %4%",
+   "es": "Fotogramas caducados %1 (%2%) · bajadas / omitidos %3 · fotogramas de origen descartados %4%",
+   "fr": "Images expirées %1 (%2 %) · rétrogradations / sauts %3 · images source abandonnées %4 %",
+   "de": "Verfallene Frames %1 (%2 %) · herabgestuft / übersprungen %3 · verworfene Quellframes %4 %",
+   "pt-BR": "Quadros expirados %1 (%2%) · rebaixados / pulados %3 · quadros de origem descartados %4%",
+   "ru": "Просроченные кадры %1 (%2%) · понижено / пропущено %3 · отброшено исходных кадров %4%"
+  },
+  {
    "zh": "运动估算质量",
    "src": "qml/NodePage.qml",
    "zh-TW": "運動估算品質",
@@ -43994,6 +45177,19 @@
    "ru": "Пока нечего продолжать"
   },
   {
+   "zh": "还没有读到这张卡的格式：点上方“刷新设备”后再试",
+   "src": "qml/CaptureAutoAdaptPanel.qml",
+   "zh-TW": "還沒有讀到這張卡的格式：點上方“刷新裝置”後再試",
+   "en": "This card’s formats have not been read yet: press “Refresh devices” above and try again",
+   "ja": "このカードの形式をまだ読み込めていません。上の「デバイスを更新」を押してからやり直してください",
+   "ko": "아직 이 카드의 형식을 읽지 못했습니다: 위의 \"장치 새로 고침\"을 누른 뒤 다시 시도하세요",
+   "es": "Aún no se han leído los formatos de esta capturadora: pulsa «Actualizar dispositivos» arriba y vuelve a intentarlo",
+   "fr": "Les formats de cette carte n’ont pas encore été lus : appuyez sur « Actualiser les périphériques » ci-dessus et réessayez",
+   "de": "Die Formate dieser Karte wurden noch nicht gelesen: Oben „Geräte aktualisieren“ drücken und erneut versuchen",
+   "pt-BR": "Os formatos desta placa ainda não foram lidos: toque em “Atualizar dispositivos” acima e tente de novo",
+   "ru": "Форматы этой карты ещё не прочитаны: нажмите «Обновить устройства» выше и повторите"
+  },
+  {
    "zh": "还没有配对的 PS5",
    "src": "qml/ControllerConnectionPage.qml",
    "zh-TW": "尚未配對 PS5",
@@ -44228,6 +45424,19 @@
    "ru": "Это PC и хозяин все еще в паре; нет необходимости в паре снова."
   },
   {
+   "zh": "这台电脑没有可用的补帧方式",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "這台電腦沒有可用的補幀方式",
+   "en": "No frame generation method is available on this PC",
+   "ja": "この PC で使えるフレーム補間方式がありません",
+   "ko": "이 PC에서 쓸 수 있는 프레임 생성 방식이 없습니다",
+   "es": "No hay ningún método de generación de fotogramas disponible en este PC",
+   "fr": "Aucune méthode de génération d’images n’est disponible sur ce PC",
+   "de": "Auf diesem PC ist keine Frame-Generation-Methode verfügbar",
+   "pt-BR": "Nenhum método de geração de quadros disponível neste PC",
+   "ru": "На этом ПК нет доступного способа генерации кадров"
+  },
+  {
    "zh": "这套参数需要重建管线，已回到上一套数值",
    "src": "src/engine/EngineController.cpp",
    "zh-TW": "這套參數需要重建管線，已回到上一套數值",
@@ -44265,6 +45474,32 @@
    "de": "Diese BMD-Karte stellt derzeit den ausgewählten Stecker nicht frei. Aktualisieren und wählen Sie eine verfügbare Eingabe.",
    "pt-BR": "Este cartão BMD não expõe atualmente o conector selecionado. Atualizar e selecionar uma entrada disponível.",
    "ru": "Эта карта BMD в настоящее время не раскрывает выбранный разъем. Обновите и выберите доступный вход."
+  },
+  {
+   "zh": "这张卡只有压缩格式（MJPEG）能用：需要解码，延迟和画质都不如非压缩格式",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "這張卡只有壓縮格式（MJPEG）能用：需要解碼，延遲和畫質都不如非壓縮格式",
+   "en": "This card only offers a compressed format (MJPEG) here: it has to be decoded, with worse latency and quality than uncompressed formats",
+   "ja": "このカードで使えるのは圧縮形式（MJPEG）だけです。デコードが必要で、遅延も画質も非圧縮形式に劣ります",
+   "ko": "이 카드는 압축 형식(MJPEG)만 쓸 수 있습니다: 디코딩이 필요해 지연과 화질 모두 비압축 형식보다 못합니다",
+   "es": "Esta capturadora solo ofrece un formato comprimido (MJPEG): hay que decodificarlo y tiene peor latencia y calidad que los formatos sin comprimir",
+   "fr": "Cette carte ne propose qu’un format compressé (MJPEG) : il faut le décoder, avec une latence et une qualité moins bonnes que les formats non compressés",
+   "de": "Diese Karte bietet hier nur ein komprimiertes Format (MJPEG): Es muss dekodiert werden, mit schlechterer Latenz und Qualität als unkomprimierte Formate",
+   "pt-BR": "Esta placa só oferece formato comprimido (MJPEG): precisa decodificar, com latência e qualidade piores que os formatos sem compressão",
+   "ru": "Здесь карта даёт только сжатый формат (MJPEG): его нужно декодировать, задержка и качество хуже, чем у несжатых форматов"
+  },
+  {
+   "zh": "这张卡没有可用的采集格式，请检查驱动或换一个接口",
+   "src": "qml/CaptureAutoAdaptPanel.qml",
+   "zh-TW": "這張卡沒有可用的擷取格式，請檢查驅動或換一個接口",
+   "en": "This card reports no usable capture format; check the driver or try another port",
+   "ja": "このカードには使えるキャプチャー形式がありません。ドライバーを確認するか、別のポートを試してください",
+   "ko": "이 카드에는 쓸 수 있는 캡처 형식이 없습니다. 드라이버를 확인하거나 다른 포트를 써 보세요",
+   "es": "Esta capturadora no ofrece ningún formato utilizable; revisa el controlador o prueba otro puerto",
+   "fr": "Cette carte ne propose aucun format d’acquisition utilisable ; vérifiez le pilote ou essayez un autre port",
+   "de": "Diese Karte meldet kein nutzbares Aufnahmeformat; Treiber prüfen oder anderen Anschluss versuchen",
+   "pt-BR": "Esta placa não oferece formato de captura utilizável; verifique o driver ou tente outra porta",
+   "ru": "У карты нет подходящих форматов захвата; проверьте драйвер или попробуйте другой порт"
   },
   {
    "zh": "这是儿童账号，需要家长在家庭组里允许后才能使用。",
@@ -44759,6 +45994,19 @@
    "de": "Ideal für 24/30-fps-Filme & Anime: 4K-SR + 1 NR-Ebene + sanftes Anti-Flimmern",
    "pt-BR": "Ideal para filmes/animes 24/30 fps: SR 4K + 1 camada NR + anticintilação suave",
    "ru": "Для кино и аниме 24/30 к/с: 4K SR + 1 слой NR + мягкое подавление мерцания"
+  },
+  {
+   "zh": "适合主机的 120 帧模式：游戏、主机和屏幕都要是 120 Hz",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "適合主機的 120 幀模式：遊戲、主機和螢幕都要是 120 Hz",
+   "en": "For console 120 fps modes: game, console and monitor all need 120 Hz",
+   "ja": "本体の 120 fps モード向け：ゲーム・本体・画面のすべてが 120 Hz である必要があります",
+   "ko": "콘솔 120fps 모드용: 게임·콘솔·모니터 모두 120Hz여야 합니다",
+   "es": "Para los modos de 120 fps de consola: juego, consola y monitor deben ir a 120 Hz",
+   "fr": "Pour les modes console à 120 i/s : jeu, console et écran doivent tous être en 120 Hz",
+   "de": "Für 120-fps-Modi von Konsolen: Spiel, Konsole und Monitor brauchen alle 120 Hz",
+   "pt-BR": "Para modos de 120 fps de console: jogo, console e monitor precisam estar em 120 Hz",
+   "ru": "Для режимов консоли 120 к/с: игра, консоль и монитор — все на 120 Гц"
   },
   {
    "zh": "适应",
@@ -45671,6 +46919,19 @@
    "ru": "Карта захвата возвращала недействительные размеры сжатой рамы. Выберите другой формат захвата."
   },
   {
+   "zh": "采集卡还在查询中，请稍候",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "擷取卡還在查詢中，請稍候",
+   "en": "The capture card is still being queried; please wait",
+   "ja": "キャプチャーカードを問い合わせ中です。しばらくお待ちください",
+   "ko": "캡처 카드를 아직 조회하는 중입니다. 잠시 기다려 주세요",
+   "es": "Aún se está consultando la capturadora; espera un momento",
+   "fr": "La carte d’acquisition est encore interrogée ; patientez",
+   "de": "Die Capture-Karte wird noch abgefragt; bitte warten",
+   "pt-BR": "A placa de captura ainda está sendo consultada; aguarde",
+   "ru": "Карта захвата ещё опрашивается, подождите"
+  },
+  {
    "zh": "采集卡连续两次重连未出画面，正在释放设备后重试",
    "src": "src/engine/EngineController.cpp",
    "zh-TW": "擷取卡連續兩次重新連線未出畫面，正在釋放裝置後再試",
@@ -45747,6 +47008,19 @@
    "de": "Der Treiber der Aufnahmekarte reagiert langsam (%1 s). Du kannst die Aufnahme stoppen oder Veyra schließen.",
    "pt-BR": "O driver da placa de captura demora a responder (%1 s). Você pode parar a captura ou fechar o Veyra.",
    "ru": "Драйвер карты захвата долго не отвечает (%1 с). Можно остановить захват или закрыть Veyra."
+  },
+  {
+   "zh": "采集卡：",
+   "src": "qml/CaptureAutoAdaptPanel.qml",
+   "zh-TW": "擷取卡：",
+   "en": "Capture card: ",
+   "ja": "キャプチャーカード：",
+   "ko": "캡처 카드: ",
+   "es": "Capturadora: ",
+   "fr": "Carte d’acquisition : ",
+   "de": "Capture-Karte: ",
+   "pt-BR": "Placa de captura: ",
+   "ru": "Карта захвата: "
   },
   {
    "zh": "采集失败（{}，0x{:08X}）。{}",
@@ -47463,6 +48737,19 @@
    "de": "Stumm",
    "pt-BR": "Mudo",
    "ru": "Без звука"
+  },
+  {
+   "zh": "非压缩格式，采集到显示的延迟最低",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "非壓縮格式，擷取到顯示的延遲最低",
+   "en": "Uncompressed: the lowest capture-to-display latency",
+   "ja": "非圧縮形式で、キャプチャーから表示までの遅延が最も小さくなります",
+   "ko": "비압축 형식으로 캡처에서 표시까지의 지연이 가장 낮습니다",
+   "es": "Sin comprimir: la menor latencia de captura a pantalla",
+   "fr": "Non compressé : la plus faible latence entre acquisition et affichage",
+   "de": "Unkomprimiert: die geringste Latenz von Aufnahme bis Anzeige",
+   "pt-BR": "Sem compressão: a menor latência da captura até a tela",
+   "ru": "Без сжатия: минимальная задержка от захвата до экрана"
   },
   {
    "zh": "非官方：使用与 Greenlight 等开源客户端相同的方式连接微软的串流服务，不隶属于微软，微软随时可能改动导致失效。仅限你自己的账号和主机。",
@@ -49597,6 +50884,32 @@
    "ru": "Подсказки по светам"
   },
   {
+   "zh": "高刷新率",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "高更新率",
+   "en": "High refresh rate",
+   "ja": "高リフレッシュレート",
+   "ko": "고주사율",
+   "es": "Alta frecuencia de refresco",
+   "fr": "Haute fréquence",
+   "de": "Hohe Bildwiederholrate",
+   "pt-BR": "Alta taxa de atualização",
+   "ru": "Высокая частота обновления"
+  },
+  {
+   "zh": "高延迟",
+   "src": "qml/CaptureAutoAdaptPanel.qml",
+   "zh-TW": "高延遲",
+   "en": "High latency",
+   "ja": "高遅延",
+   "ko": "높은 지연",
+   "es": "Latencia alta",
+   "fr": "Latence élevée",
+   "de": "Hohe Latenz",
+   "pt-BR": "Latência alta",
+   "ru": "Высокая задержка"
+  },
+  {
    "zh": "高延迟·需 CPU 拆包",
    "src": "include/veyra/source/CaptureFormatRank.h",
    "zh-TW": "高延遲·需 CPU 拆包",
@@ -49673,6 +50986,19 @@
    "de": "Erweitert: genaue Parameter",
    "pt-BR": "Avançado: parâmetros precisos",
    "ru": "Расширенные: точные параметры"
+  },
+  {
+   "zh": "高负载",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "高負載",
+   "en": "High load",
+   "ja": "高負荷",
+   "ko": "높은 부하",
+   "es": "Carga alta",
+   "fr": "Charge élevée",
+   "de": "Hohe Last",
+   "pt-BR": "Carga alta",
+   "ru": "Высокая нагрузка"
   },
   {
    "zh": "高质量更耗时；混合档：每对原帧的中间帧用前一档，其余用后一档",

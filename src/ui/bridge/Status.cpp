@@ -371,6 +371,23 @@ bool QmlPlayerBridge::chainTotalMsKnown() const {
 
 
 // --- performance orbs and status light (#13) --------------------------------
+QVariantMap QmlPlayerBridge::autoTuneSample() const {
+    const auto& s = impl_->snapshot;
+    const auto& f = s.metrics.flow;
+    const auto& c = f.counters;
+    auto n = [](uint64_t v) { return QVariant::fromValue<qulonglong>(v); };
+    return {{"running", s.running && !s.failed}, {"capture", s.capture}, {"image", s.image},
+            {"submitFps", f.presentSubmitFps}, {"low1", f.presentLow1Fps.value_or(-1.0)},
+            {"realPresented", n(c.realPresented)}, {"generatedPresented", n(c.generatedPresented)},
+            {"expired", n(c.generatedExpiredAfterEval)}, {"skipped", n(c.fgSkippedBeforeEval)},
+            {"reduced", n(c.fgReduced)}, {"evaluated", n(c.fgEvaluated)}, {"candidates", n(c.fgCandidate)},
+            {"sourceAccepted", n(c.sourceAccepted)}, {"mailboxOverwritten", n(c.mailboxOverwritten)},
+            {"xessPresented", n(c.xessSdkPresented)},
+            {"processingP95", f.enhancementProcessing.p95.value_or(-1.0)},
+            {"stepDown", s.fgStepDownActive}, {"budgetLimited", s.fgBudgetLimited},
+            {"effectiveMultiplier", int(s.previewFgMultiplier)}, {"contentFps", s.contentFps},
+            {"gpu", gpuUtilizationKnown() ? gpuUtilization() : -1.0}};
+}
 double QmlPlayerBridge::gpuUtilization() const { return std::max(0.0, impl_->gpuUtil.load()); }
 bool QmlPlayerBridge::gpuUtilizationKnown() const { return impl_->gpuUtil.load() >= 0.0; }
 QString QmlPlayerBridge::runStatus() const { return impl_->runStatus; }

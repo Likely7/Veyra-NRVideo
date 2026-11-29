@@ -65,12 +65,31 @@ DialogLayer {
         }
     }
 
-    VButton {
-        objectName: "capture-guide-open"
+    RowLayout {
         Layout.alignment: Qt.AlignLeft
         Layout.bottomMargin: 4
-        text: qsTr("如何选择采集格式？")
-        onClicked: captureDialog.guideRequested()
+        spacing: 8
+        VButton {
+            objectName: "capture-auto-adapt-open"
+            primary: !autoAdapt.open
+            iconName: "sparkles"
+            text: qsTr("一键适配")
+            enabled: !captureDialog.onboardingActive
+            onClicked: autoAdapt.open = !autoAdapt.open
+        }
+        VButton {
+            objectName: "capture-guide-open"
+            text: qsTr("如何选择采集格式？")
+            onClicked: captureDialog.guideRequested()
+        }
+    }
+    CaptureAutoAdaptPanel {
+        id: autoAdapt
+        Layout.bottomMargin: 4
+    }
+    Connections {
+        target: dialogHost
+        function onDialogChanged() { if (dialogHost.dialog !== "capture") autoAdapt.open = false }
     }
 
     // dialogs.js .cap-prev: the picture and a signal line under it. The

@@ -849,6 +849,12 @@ public:
     Q_INVOKABLE void openCaptureVirtualAudioVendor();
     Q_INVOKABLE bool openCaptureDriverSettings(bool inputSelector = false);
     Q_INVOKABLE bool startCaptureSession();
+    // 一键适配 (veyra/source/CaptureAutoAdapt.h): capture plans for the selected card and the
+    // monitor Veyra is on. game: 0 unknown, 1 stable 60 fps, 2 stable 30, 3 30 with drops.
+    // Returns {ready, busy, deviceCount, tier, tierLabel, display{width,height,refreshHz,hdr,hdrKnown,label}, plans[...]}.
+    Q_INVOKABLE QVariantMap captureAutoAdapt(int game) const;
+    // Writes the plan's format, colour (range back to automatic) and content rate in one go.
+    Q_INVOKABLE bool applyCaptureAutoAdapt(const QString& key, int colorSpace, int contentRate);
     Q_INVOKABLE bool setScreenOption(const QString& key, const QVariant& value);
     Q_INVOKABLE bool startScreenCapture(bool cropPreview = false);
     Q_INVOKABLE bool applyScreenCrop(int left, int top, int right, int bottom);
@@ -1559,6 +1565,9 @@ public:
     // was asked (frame generation is pinned last, RTX Video HDR immediately
     // before it) and reports why when it is not.
     Q_INVOKABLE int addEffect(const QString& type, bool residualStack = false);
+    // 自动配置 (AutoTuneDialog.qml): one sample of the running session - cumulative frame-flow
+    // counters (callers difference two samples), present rate, 1% low, FG step-down and GPU load.
+    Q_INVOKABLE QVariantMap autoTuneSample() const;
     Q_INVOKABLE int duplicateNrLayer(int index);
     Q_INVOKABLE int nodeIndexForId(uint id) const;
     Q_INVOKABLE int duplicateNode(uint id);
