@@ -201,7 +201,7 @@ QString QmlPlayerBridge::gpuPriorityStatus() const {
     if(status.state==gfx::GpuPriorityState::Rejected)return tr("系统未接受设置，当前：%1").arg(status.actual<0?tr("未知"):name(status.actual));
     if(status.overloadCapped&&status.actual>=0&&status.actual<5)return tr("已生效：%1（显卡满载或上屏等待变长，已从“实时”临时退回，恢复正常 10 秒后再用实时）").arg(name(status.actual));
     if(status.capped)return tr("已生效：%1（抖音直播伴侣运行中，暂不使用实时）").arg(name(status.actual));
-    if(automatic&&impl_->presentation.fullscreen&&status.autoHeld)return tr("自动 · 当前全屏（%1，画面经系统合成显示，暂不用实时）").arg(name(status.actual));
+    if(automatic&&impl_->presentation.fullscreen&&status.autoHeld)return tr("自动 · 当前全屏（%1，确认画面不经系统合成后再用实时）").arg(name(status.actual));
     if(automatic&&impl_->presentation.fullscreen)return tr("自动 · 当前全屏（%1）").arg(name(status.actual));
     if(automatic)return tr("自动 · 已生效：%1").arg(name(status.actual));
     return tr("已生效：%1").arg(name(status.actual));

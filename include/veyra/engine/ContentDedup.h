@@ -93,7 +93,12 @@ public:
         const bool overlay=changed&&smallChange&&offBeatOverlay(pts,transport);
         const bool repeated=*picture==kept_||overlay;
         if(transport>=150000&&transport<=185200)learnHalfRate(pts,transport,captureSequence,repeated);
-        if(overlay){++stats_.repeats;++stats_.overlays;d.keep=false;d.reason="overlay";return d;}
+        if(overlay){
+            // The folded picture is no content change: its number must not count in the
+            // next kept frame's rate step (contentFps read 60 for a 30 fps game, review P1).
+            rateLastPicture_=*picture;rateLastSequence_=captureSequence;
+            ++stats_.repeats;++stats_.overlays;d.keep=false;d.reason="overlay";return d;
+        }
         if(repeated){
             // Wait at least one 24 Hz content period before holding at high
             // transport rates, where an ordinary picture spans more samples.
@@ -170,6 +175,8 @@ public:
         return nominalPeriod_ >= transport * 16 / 10 && nominalPeriod_ <= transport * 26 / 10;
     }
     const Stats& stats() const { return stats_; }
+    // A content beat has been fitted (nominalPeriod() no longer falls back to the transport).
+    bool cadenceLearned() const { return nominalPeriod_ > 0; }
     // true: the 2.2.0-2.2.3 still rule (hold every sample after the third slot).
     void setLegacyHold(bool legacy) { legacyHold_ = legacy; }
     // Refresh interval of a still picture: the content period in whole samples

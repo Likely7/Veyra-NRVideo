@@ -1649,7 +1649,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // Realtime class is held at High while the GPU is overloaded. Engine side only:
             // fed per completed job (readiness) and per processed frame (FG decisions).
             GpuOverloadGuard overloadGuard;
+            // D1: a confirmation from an earlier session must not carry over (review P1).
             AutoRealtimeGate autoRealtimeGate;
+            gfx::setGpuPriorityAutoRealtime(false);
+            OnExit autoRealtimeReset{[]{gfx::setGpuPriorityAutoRealtime(false);}};
             int64_t fgLastFull100ns=0,fgLastStep100ns=0,overloadGuardSteadyFrom=0,fgStepSince100ns=0;
             unsigned fgStepEffective=0;bool fgStepFaster=false,fgStepLogged=false;
             uint64_t overloadGuardRevision=UINT64_MAX;double overloadGuardIntervalMs=0;
@@ -1658,12 +1661,18 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             TimingWindow livePresent{std::chrono::seconds(1)};
             TimingWindow livePresentGpu{std::chrono::seconds(1)};
             FgRecoveryBudget fgBudget;uint64_t fgBudgetRevision=options.settings.revision;
-            Clock::time_point settingsChangeAt{}; // G1: when the last settings change started applying
+            Clock::time_point settingsChangeAt{},coalesceChangeAt{},coalesceSince{}; // G1
+            uint64_t coalesceRevision=0;bool coalesceLogged=false;
             // B4/B5 (2.2.3 plan): the full tier is judged on the fastest beat of the last
             // minute, and the FG phase allowance switches with hysteresis.
             RecentShortestInterval recentNominal;
             PhaseAllowanceHysteresis phaseHysteresis;
-            const auto fullTierInterval=[&](int64_t nominal){const auto fastest=recentNominal.shortest();return fastest>0&&nominal>0?std::min(nominal,fastest):nominal;};
+            // Never below 3/4 of the current beat: a minute of 60 fps menu must not make a
+            // 30 fps game's 3X look twice as expensive (review P0).
+            const auto fullTierInterval=[&](int64_t nominal){
+                const auto fastest=recentNominal.shortest();
+                return fastest>0&&nominal>0?std::max(std::min(nominal,fastest),nominal*3/4):nominal;
+            };
             // File playback has no FgCostSettling: its first two full FG groups after a
             // reset are warm-up too (a cold 4K VFG High 3X group measured 74-80 ms against
             // ~39 ms steady and, taken as steady, kept even the 2X step-down out for 24 s).
@@ -1941,7 +1950,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                     frameGenerationBackendName(options.settings.frameGenerationBackend),options.settings.revision));
                             }
                             if(fullTierCooldownUntil>completedAt||fullTierProbeDisabled){
-                                const double nomMs=watch.nominalInterval>0?double(fullTierInterval(watch.nominalInterval))/10000.0:33.33;
+                                const double nomMs=watch.nominalInterval>0?double(watch.nominalInterval)/10000.0:33.33;
                                 const double cooledBase=fgBudget.baseCost(completedAt).value_or(0.0);
                                 if(vfgChosenFgMs<=0.0||(cooledBase+vfgChosenFgMs+livePresentGpu.p95())<=nomMs*0.98){
                                     fullTierCooldownUntil=0;fullTierBackoffShift=0;fullTierProbeActive=false;fullTierProbeCleanSince=0;fullTierProbeDisabled=false;
@@ -1951,7 +1960,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             }
                         }
                         if(!legacyLivePacing&&fullTierProbeActive&&batch.fgEvaluated>0&&!batch.fgFast&&!batch.fgReduced&&!batch.historyReset&&!batch.fgRecovery){
-                            const double nomMs=watch.nominalInterval>0?double(fullTierInterval(watch.nominalInterval))/10000.0:33.33;
+                            const double nomMs=watch.nominalInterval>0?double(watch.nominalInterval)/10000.0:33.33;
                             const double probeCost=watch.gpuExecutionMs?*watch.gpuExecutionMs+livePresentGpu.p95():0.0;
                             if(watch.gpuExecutionMs&&probeCost>nomMs*0.99){
                                 const auto retry=int64_t(80000000)<<fullTierBackoffShift;
@@ -2769,7 +2778,26 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     veyra::log::info("settings",std::format("Audio applied videoRevision={} mode={} offsetMs={} (video history retained)",requested.revision,unsigned(requested.audioSync),requested.audioOffsetMs));
                 }
                 const auto previous=options.snapshot();const auto previousDesc=gd;const auto previousOrder=options.nodeOrder;bool transaction=false;
+                // G1 (2.2.3 plan, revised after review): a change that rebuilds the graph and
+                // arrives within 400 ms of the last applied one (a slider drag, quick toggles)
+                // waits until the requests pause for 80 ms, at most 300 ms, so one rebuild
+                // serves the burst instead of a chain of rebuilds that each stall the picture.
+                // Frames keep coming with the old settings meanwhile (nothing is drained or
+                // held); a lone change, an in-place change or a paused player applies at once.
+                // VEYRA_TEST_SETTINGS_NO_COALESCE=1 disables it.
+                static const bool noCoalesce=GetEnvironmentVariableW(L"VEYRA_TEST_SETTINGS_NO_COALESCE",nullptr,0)>0;
+                if(requested.revision!=previous.revision&&!noCoalesce&&!paused_&&!isImage){
+                    const auto nowC=Clock::now();
+                    if(requested.revision!=coalesceRevision){coalesceRevision=requested.revision;coalesceChangeAt=nowC;if(coalesceSince==Clock::time_point{})coalesceSince=nowC;}
+                    const bool rebuildLike=engine::requiresGraphRebuild(previous,requested)||requestedOrder!=previousOrder;
+                    const bool burst=settingsChangeAt!=Clock::time_point{}&&nowC-settingsChangeAt<std::chrono::milliseconds(400);
+                    if(rebuildLike&&burst&&nowC-coalesceChangeAt<std::chrono::milliseconds(80)&&nowC-coalesceSince<std::chrono::milliseconds(300)){
+                        requested=previous;requestedOrder=previousOrder;
+                        if(!coalesceLogged){coalesceLogged=true;veyra::log::info("settings","coalescing a burst of graph changes (within 400 ms of the last one); old settings keep running until it pauses for 80 ms, at most 300 ms");}
+                    }
+                }
                 if(requested.revision!=previous.revision){
+                    settingsChangeAt=Clock::now();coalesceSince={};coalesceLogged=false;
                     holdFileAudio();
                     finishReset(diagnostics::ResetOutcome::Cancelled);
                     resetStart=resetStageStart=Clock::now();
@@ -2793,25 +2821,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(xb)xb->videoReset(false);
 #endif
 
-                    // G1 (2.2.3 plan): inside a burst (this change follows the last one by
-                    // under 400 ms: a slider drag, quick toggles) wait until the requests
-                    // pause for 80 ms, at most 300 ms, so one rebuild serves the burst instead
-                    // of a queue of rebuilds each stalling the picture. A lone change starts
-                    // at once. VEYRA_TEST_SETTINGS_NO_COALESCE=1 disables it.
-                    static const bool noCoalesce=GetEnvironmentVariableW(L"VEYRA_TEST_SETTINGS_NO_COALESCE",nullptr,0)>0;
-                    if(!noCoalesce&&settingsChangeAt!=Clock::time_point{}&&Clock::now()-settingsChangeAt<std::chrono::milliseconds(400)){
-                        const auto burstStart=Clock::now();uint64_t seen=0;
-                        {std::lock_guard lock(mutex_);seen=desired_.revision;}
-                        auto quietSince=Clock::now();
-                        while(!stop_&&Clock::now()-burstStart<std::chrono::milliseconds(300)&&Clock::now()-quietSince<std::chrono::milliseconds(80)){
-                            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-                            uint64_t now=0;{std::lock_guard lock(mutex_);now=desired_.revision;}
-                            if(now!=seen){seen=now;quietSince=Clock::now();}
-                        }
-                        veyra::log::info("settings",std::format("coalesced burst waitMs={:.0f} (requests arriving within 400 ms of the last one)",
-                            std::chrono::duration<double,std::milli>(Clock::now()-burstStart).count()));
-                    }
-                    settingsChangeAt=Clock::now();
                     // A drain may outlive several slider notifications. Build
                     // only the latest pending configuration at this boundary.
                     {std::lock_guard lock(mutex_);requested=desired_;requestedOrder=desiredNodeOrder_;}
@@ -3737,7 +3746,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // This capture pair's FG decision, for LiveFgRejectionHold.
                 std::optional<pipeline::EnhanceGraph::FgDecision> capturePairDecision;
                 // B3: while held, an admissible pair is only a dry run (no FG); B1/B3: why it was skipped.
-                bool capturePairDryFeasible=false,capturePairShort=false,capturePairSkipExcused=false;
+                bool capturePairDryFeasible=false,capturePairShort=false,capturePairSkipExcused=false,capturePairHeldProbe=false;
                 const auto logAdmission=[&](const pipeline::FrameBatch& batch,int64_t now,int64_t deadline,double elapsed,double blit,bool admitted,bool warmingHistory,const char* timeline,int64_t firstDeadline=0,double queuedMs=0){
                     if(admitted)++fgAdmittedPairs;else ++fgRejectedPairs;
                     // Keep the first rejection even if the periodic sample just
@@ -3857,7 +3866,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     liveInterval;
                 const bool stretchedPair=cardTiming&&(halfRate||dedupActive)&&liveInterval>nominalPhaseInterval*5/4;
                 lastNominalPhaseInterval100ns=nominalPhaseInterval;
-                if(isCapture&&options.fg&&!rereadCached)recentNominal.observe(host100ns(),nominalPhaseInterval);
+                // Only a learned beat: before ContentDedup fits one, nominalPeriod() is the
+                // capture period (review P0).
+                if(isCapture&&options.fg&&!rereadCached&&(!(cardTiming&&dedupActive)||contentDedup.cadenceLearned()))
+                    recentNominal.observe(host100ns(),nominalPhaseInterval);
                 const auto processingAllowance=isCapture&&options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)?
                     fgBudget.processingAllowance(host100ns(),liveInterval):0;
                 // Present-sink providers own subframe pacing after receiving B.
@@ -3991,7 +4003,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         const double elapsed=elapsedMs(processStart);
                         const auto earliest=now+fgBudget.requiredDeadlineLead(now,elapsed,presentP95,warmingHistory,captureQueuedGpuMs);
                         const bool held=vfgCostSettling.holding(now);
-                        const bool adjustPhase=marginPair&&pairAnchoredLive&&!warmingHistory&&!historyReset&&!held;
+                        // The first refresh of a still (A1) pairs the last new picture with its own
+                        // hold 2.5-3 beats later: no motion to generate, and its midpoint is long
+                        // past, so it would only push the learned phase up (review P2).
+                        const bool stretchedHold=dedupHoldInterval100ns>0&&batch.b100ns-batch.a100ns>nominalPhaseInterval*5/4;
+                        const bool adjustPhase=marginPair&&pairAnchoredLive&&!warmingHistory&&!historyReset&&!held&&!stretchedHold;
                         const auto neededPhase=earliest-liveInputReady+batch.b100ns-lastGenerated-pairExtra;
                         if(adjustPhase){
                             const auto transient=precedingHalfRatePair?std::optional{pairDelay-pairExtra}:std::nullopt;
@@ -4020,14 +4036,16 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         const bool lowerTier=previewFgMultiplier>=3;
                         const bool fullTierCooling=lowerTier&&!warmingHistory&&!historyReset&&(now<fullTierCooldownUntil||fullTierProbeDisabled);
                         const bool sustainable=!lowerTier||warmingHistory||fgBudget.sustainableForInterval(now,fullTierInterval(nominalPhaseInterval),presentP95,captureQueuedGpuMs);
-                        // B3 (2.2.3 plan): while LiveFgRejectionHold holds, FG does not run. A pair
-                        // the budget would admit, judged against the last whole full-tier group, is
-                        // a dry-run admission for the hold, so its model is not run only for its
-                        // generated frames to expire. VEYRA_TEST_LEGACY_REJECTION_HOLD=1: 2.2.2 rule.
-                        const bool dryRun=!legacyRejectionHold&&marginPair&&fgRejectionHold.held()&&!warmingHistory&&!historyReset;
-                        if(dryRun)capturePairDryFeasible=!held&&!fullTierCooling&&sustainable&&
-                            fgBudget.canAdmitFull(now,deadline,elapsed,presentP95,captureQueuedGpuMs);
-                        const bool admitted=!dryRun&&!held&&!fullTierCooling&&sustainable&&fgBudget.admitBy(deadline,earliest);
+                        // B3 (2.2.3 plan, revised after review): while LiveFgRejectionHold holds, the
+                        // pair is still judged by the regular rules below (full tier, reduced tier,
+                        // faster model). If that would run FG and the FG cost estimate is fresh, the
+                        // pair is a dry-run admission for the hold and is not run (its generated
+                        // frames would only expire). If the estimate went stale while held, the pair
+                        // runs for real as a measuring probe (frames expire, the cost model updates),
+                        // so a transient overload cannot pin the hold. VEYRA_TEST_LEGACY_REJECTION_HOLD=1:
+                        // the 2.2.2 rule.
+                        const bool dryRun=!legacyRejectionHold&&marginPair&&fgRejectionHold.held()&&!historyReset;
+                        const bool admitted=!stretchedHold&&!held&&!fullTierCooling&&sustainable&&fgBudget.admitBy(deadline,earliest);
                         if(adjustPhase&&!admitted&&!dryRun&&!fullTierCooling&&!precedingHalfRatePair)pairLatency.observe(now,neededPhase);
                         if(admitted&&!warmingHistory&&!historyReset&&fullTierBackoffShift>0)fullTierProbeActive=true;
                         logAdmission(batch,now,deadline,elapsed,presentP95,admitted,warmingHistory,pairAnchoredLive?(isStream?"decoded-pair":"capture-pair"):"continuous",0,captureQueuedGpuMs);
@@ -4035,7 +4053,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // Step A: Prefer VFG Auto-Regulate (FastForBudget = all-Medium 2X/3X/4X)
                         // BEFORE stepping down to Reduced 2X, so 3X/4X stays at full output FPS when Medium fits!
                         if(smoothAnchor&&options.settings.vfgAutoRegulate&&previewFgMultiplier>=2&&!warmingHistory&&graph->vfgFastReady()){
-                            if(!admitted&&!held&&!historyReset){
+                            if(!admitted&&!held&&!historyReset&&!stretchedHold){
                                 const double chosenEst=std::max(0.0,fgBudget.predicted(now,false).value_or(base)-base);
                                 const double fastModelEst=vfgFastFgMs>0?vfgFastFgMs:chosenEst*0.40;
                                 const bool fastFitsDeadline=double(deadline-now)/10000+10>=std::max(0.0,captureQueuedGpuMs+base+fastModelEst-progress)+blit;
@@ -4056,7 +4074,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         }
                         // Step B: Over-budget 3X/4X fallback to Reduced 2X (or ReducedFast 2X Medium for VFG)
                         // when FastForBudget is unavailable or also exceeds the nominal interval budget.
-                        if(decision==pipeline::EnhanceGraph::FgDecision::Skip&&!admitted&&!held&&!warmingHistory&&!historyReset&&reducedGroups&&previewFgMultiplier>=3&&
+                        if(decision==pipeline::EnhanceGraph::FgDecision::Skip&&!admitted&&!held&&!warmingHistory&&!historyReset&&!stretchedHold&&reducedGroups&&previewFgMultiplier>=3&&
                            (options.settings.frameGenerationBackend==FrameGenerationBackend::Rife||
                             options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg||
                             options.settings.frameGenerationBackend==FrameGenerationBackend::Dlss)){
@@ -4108,8 +4126,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // two groups. As on the file path, a rejected pair that can afford a warmup
                         // evaluation seeds the history instead (VFG keeps history across skips; RIFE
                         // has none). Not while held by the probe backoff or the rejection hold.
+                        bool heldProbe=false;
+                        if(dryRun&&decision!=pipeline::EnhanceGraph::FgDecision::Skip){
+                            if(fgBudget.fgEstimateFresh(now)){capturePairDryFeasible=true;decision=pipeline::EnhanceGraph::FgDecision::Skip;}
+                            else heldProbe=true;
+                        }
                         bool seeded=false;
-                        if(decision==pipeline::EnhanceGraph::FgDecision::Skip&&!admitted&&!dryRun&&!held&&!warmingHistory&&!historyReset&&
+                        if(decision==pipeline::EnhanceGraph::FgDecision::Skip&&!admitted&&!dryRun&&!stretchedHold&&!held&&!warmingHistory&&!historyReset&&
                            options.settings.frameGenerationBackend!=FrameGenerationBackend::Vfg&&options.settings.frameGenerationBackend!=FrameGenerationBackend::Rife&&
                            !legacyRejectionHold&&fgBudget.canAdmit(now,deadline,elapsed,presentP95,true,captureQueuedGpuMs)){
                             decision=pipeline::EnhanceGraph::FgDecision::Seed;seeded=true;
@@ -4122,11 +4145,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             const FgReason reason=decision==D::Evaluate?(warmingHistory?FgWarmup:FgAdmitted):
                                 (decision==D::Fast||decision==D::FastForBudget)?FgFaster:
                                 (decision==D::Reduced||decision==D::ReducedFast)?FgReduced:
-                                dryRun?FgDryRun:held?FgSettling:fullTierCooling?FgCooling:!sustainable?FgUnsustainable:shortPair?FgLateShort:FgLate;
+                                capturePairDryFeasible?FgDryRun:stretchedHold?FgLateShort:held?FgSettling:fullTierCooling?FgCooling:!sustainable?FgUnsustainable:shortPair?FgLateShort:FgLate;
                             ++fgReasons[reason];
                             fgSeeded+=seeded;
-                            capturePairShort=reason==FgLateShort;
-                            capturePairSkipExcused=reason==FgLateShort||reason==FgDryRun;
+                            capturePairShort=reason==FgLateShort||stretchedHold;
+                            capturePairSkipExcused=reason==FgLateShort||reason==FgDryRun||stretchedHold;
+                            capturePairHeldProbe=heldProbe;
                         }
                         capturePairDecision=decision;
                         return decision;
@@ -4497,8 +4521,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         bool fgHeld=false;
                         if(marginPair&&capturePairDecision){
                             const bool wasHeld=fgRejectionHold.held();
+                            // A measuring probe while held is no admission (its dry run did not fit).
                             const bool admittedPair=(*capturePairDecision!=pipeline::EnhanceGraph::FgDecision::Skip&&
-                                *capturePairDecision!=pipeline::EnhanceGraph::FgDecision::Seed)||capturePairDryFeasible;
+                                *capturePairDecision!=pipeline::EnhanceGraph::FgDecision::Seed&&!capturePairHeldProbe)||capturePairDryFeasible;
                             fgHeld=fgRejectionHold.observe(host100ns(),admittedPair,ultraLowLatency,capturePairShort);
                             fgHeldPairs+=fgHeld;fgHeldProbes+=fgHeld&&admittedPair;
                             if(wasHeld!=fgRejectionHold.held())
@@ -4650,10 +4675,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                         // under fixed-refresh VSync, only if it reaches a refresh of its own:
                                         // otherwise it lands in the next frame's refresh and is only replaced.
                                         const auto slot=std::max<int64_t>(0,nextDeadline-itemDeadline);
-                                        const auto effectiveExpiry=legacyLateGenerated?std::max(itemDeadline+generatedGrace,nextDeadline-25000):
-                                            std::max(itemDeadline+generatedGrace,nextDeadline-std::max<int64_t>(25000,slot*2/5));
+                                        const auto overhaulExpiry=std::max(itemDeadline+generatedGrace,nextDeadline-25000);
+                                        const auto effectiveExpiry=legacyLateGenerated?overhaulExpiry:
+                                            std::min(overhaulExpiry,nextDeadline-std::max<int64_t>(25000,slot*2/5));
                                         generationExpired=decisionTime>effectiveExpiry;
-                                        if(!generationExpired&&!legacyLateGenerated&&decisionTime>itemDeadline+generatedGrace&&
+                                        if(!generationExpired&&!legacyLateGenerated&&decisionTime>itemDeadline&&
                                            presentationEffective.display==DisplaySync::Vsync&&!presenter->vrrSync()){
                                             const auto grid=presenter->refreshGrid();
                                             if(grid.period100ns>0&&decisionTime-grid.lastVblank100ns<10000000)

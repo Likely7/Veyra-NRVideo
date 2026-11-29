@@ -1511,7 +1511,11 @@ int main(int argc, char** argv) {
             state.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
             state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
             state.StateMask = 0;
-            SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &state, sizeof(state));
+            // Windows 10 before 21H2 rejects the timer bit and with it the whole call.
+            if (!SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &state, sizeof(state))) {
+                state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+                SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &state, sizeof(state));
+            }
         }
     }
     QString program;

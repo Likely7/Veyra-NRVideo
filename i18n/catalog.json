@@ -51898,17 +51898,17 @@
    "ru": "; см. журнал для деталей"
   },
   {
-   "zh": "自动 · 当前全屏（%1，画面经系统合成显示，暂不用实时）",
+   "zh": "自动 · 当前全屏（%1，确认画面不经系统合成后再用实时）",
    "src": "src/ui/bridge/Preferences.cpp",
-   "zh-TW": "自動 · 目前全螢幕（%1，畫面經系統合成顯示，暫不用即時）",
-   "en": "Auto · fullscreen now (%1; the picture is composed by Windows, so Realtime is not used for now)",
-   "ja": "自動 · 現在全画面（%1。画面が Windows の合成で表示されているため、今はリアルタイムを使用しません）",
-   "ko": "자동 · 현재 전체 화면(%1, 화면이 Windows 합성으로 표시되어 지금은 실시간을 사용하지 않음)",
-   "es": "Automático · pantalla completa ahora (%1; Windows compone la imagen, así que por ahora no se usa tiempo real)",
-   "fr": "Auto · plein écran actuellement (%1 ; l’image est composée par Windows, le temps réel n’est donc pas utilisé pour l’instant)",
-   "de": "Automatisch · derzeit Vollbild (%1; das Bild wird von Windows zusammengesetzt, daher vorerst keine Echtzeit)",
-   "pt-BR": "Automático · tela cheia agora (%1; o Windows compõe a imagem, então o tempo real não é usado por enquanto)",
-   "ru": "Авто · сейчас во весь экран (%1; изображение собирает Windows, поэтому реальное время пока не используется)"
+   "zh-TW": "自動 · 目前全螢幕（%1，確認畫面不經系統合成後再用即時）",
+   "en": "Auto · fullscreen now (%1; Realtime once the picture is confirmed to bypass Windows composition)",
+   "ja": "自動 · 現在全画面（%1。画面が Windows の合成を経由しないと確認できてからリアルタイムを使用）",
+   "ko": "자동 · 현재 전체 화면(%1, 화면이 Windows 합성을 거치지 않는 것이 확인되면 실시간 사용)",
+   "es": "Automático · pantalla completa ahora (%1; tiempo real cuando se confirme que la imagen no pasa por la composición de Windows)",
+   "fr": "Auto · plein écran actuellement (%1 ; temps réel une fois confirmé que l’image ne passe pas par la composition de Windows)",
+   "de": "Automatisch · derzeit Vollbild (%1; Echtzeit, sobald bestätigt ist, dass das Bild nicht von Windows zusammengesetzt wird)",
+   "pt-BR": "Automático · tela cheia agora (%1; tempo real quando for confirmado que a imagem não passa pela composição do Windows)",
+   "ru": "Авто · сейчас во весь экран (%1; реальное время — после подтверждения, что изображение не проходит через композицию Windows)"
   },
   {
    "zh": "显卡吃紧",

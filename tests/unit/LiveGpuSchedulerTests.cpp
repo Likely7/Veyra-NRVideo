@@ -389,22 +389,25 @@ int main(){
         for(int i=0;i<40;++i){shortHold.observe(now,false,false,i%3!=0);now+=pair;}
         check(shortHold.held(),"a second of mostly short-pair rejections holds too");
         check(!shortHold.observe(now,true)&&!shortHold.held(),"a short-pair hold resumes at the first feasible full pair");
-        // FgRecoveryBudget::canAdmitFull judges a dry run by the last whole full-tier group.
+        // B3 (revised): a held pair is a dry run only while the FG estimate has samples;
+        // once they aged out (nothing runs while held) the pair is run to measure again.
         veyra::engine::FgRecoveryBudget dry;int64_t d=95000000;
         for(int i=0;i<8;++i){dry.complete(36.0,true,false,d,30.0);d+=333333;}
-        d+=210000000; // FG samples aged out (20 s), only base samples arrive while held
+        check(dry.fgEstimateFresh(d),"a recent FG measurement is fresh");
+        d+=210000000;
         for(int i=0;i<8;++i){dry.complete(6.0,false,false,d);d+=333333;}
-        check(dry.canAdmit(d,d+200000,0,0.3)&&!dry.canAdmitFull(d,d+200000,0,0.3),
-              "a dry run keeps the last measured 36 ms group after the FG estimate aged out");
+        check(!dry.fgEstimateFresh(d)&&dry.canAdmit(d,d+200000,0,0.3),
+              "after 20 s without FG the estimate is stale and admission sees the base alone (measure, do not trust)");
     }
     {// B5 (2.2.3 plan): the FG phase allowance switches off above 1.00x and back on after 2 s below 0.95x.
         veyra::engine::PhaseAllowanceHysteresis gate;int64_t now=200000000;const int64_t fg=160000;
         check(gate.apply(now,0.98,fg)==fg,"a group within its interval keeps the FG phase allowance");
         check(gate.apply(now+=333333,1.01,fg)==0,"over one interval the allowance is off");
-        check(gate.apply(now+=333333,0.98,fg)==0,"between 0.95x and 1.00x it stays off");
+        check(gate.apply(now+=333333,0.98,fg)==0,"just back under 1.00x it stays off");
         bool back=false;int pairs=0;
-        while(!back&&pairs<200){back=gate.apply(now+=333333,0.90,fg)==fg;++pairs;}
-        check(back&&pairs>=60&&pairs<=62,"2 s in a row below 0.95x restore the allowance");
+        while(!back&&pairs<200){back=gate.apply(now+=333333,0.99,fg)==fg;++pairs;}
+        check(back&&pairs>=58&&pairs<=62,"2 s in a row at or under 1.00x restore the allowance");
+        check(gate.apply(now+=333333,1.01,fg)==0&&gate.apply(now+=333333,0.99,fg)==0,"one pair over 1.00x switches it off again");
         check(gate.apply(now+=333333,std::nullopt,fg)==0,"no cost measured, no allowance");
         // B4: the fastest beat of the last minute.
         veyra::engine::RecentShortestInterval recent;int64_t r=300000000;
@@ -414,6 +417,10 @@ int main(){
         for(int i=0;i<1600;++i){recent.observe(r,384615);r+=384615;}
         check(recent.shortest()==384615,"after a minute at 26 fps the slower beat is the reference");
         recent.reset();check(recent.shortest()==0,"reset forgets the beat");
+        // Review P0: a moment of faster content within a second does not count.
+        int64_t q=500000000;
+        for(int i=0;i<600;++i){recent.observe(q,i%30<10?166667:333333);q+=333333;}
+        check(recent.shortest()==333333,"a third of a second at 60 fps each second keeps the 30 fps beat");
     }
     {// Wave 9A+9B: tapered phaseAllowance, Live Base-Cost Thermometer, sustainableForInterval, and 80-90% LiveDeadlineMargin.
         veyra::engine::FgRecoveryBudget taper;
@@ -428,9 +435,11 @@ int main(){
         int64_t t=90000000;
         for(int i=0;i<12;++i){thermo.complete(22.0,false,false,t);t+=333333;}
         thermo.noteStepDown(t);
+        // B2 (revised): the snapshot is the mean of the 8 groups after the step-down.
+        for(int i=0;i<8;++i){thermo.complete(22.0,false,false,t);t+=333333;}
         check(!thermo.baseCooled(),"steady base cost does not report cooled");
         for(int i=0;i<12;++i){thermo.complete(17.0,false,false,t);t+=333333;}
-        check(thermo.baseCooled(),"a sustained >=1.5 ms base cost drop reports cooled");
+        check(thermo.baseCooled(),"a sustained base cost drop below the post-step-down level reports cooled");
         thermo.noteFullEval(t);
         check(!thermo.baseCooled(),"noteFullEval clears cooled snapshot");
         // B2 (2.2.3 plan): relative threshold. With no NR the base is 1-2 ms and never
@@ -438,10 +447,18 @@ int main(){
         veyra::engine::FgRecoveryBudget light;
         for(int i=0;i<12;++i){light.complete(2.0,false,false,t);t+=333333;}
         light.noteStepDown(t);
+        for(int i=0;i<8;++i){light.complete(2.0,false,false,t);t+=333333;}
         for(int i=0;i<3;++i){light.complete(1.9,false,false,t);t+=333333;}
         check(!light.baseCooled(),"a 0.1 ms dip of a 2 ms base is no cool-down");
         for(int i=0;i<12;++i){light.complete(1.4,false,false,t);t+=333333;}
         check(light.baseCooled(),"a light base that fell by 0.6 ms reports cooled");
+        // Review P1: stopping FG lowers the measured base by itself (field log: 3.4 ms with
+        // FG, 1.45 ms without). That drop right after the step-down is no cool-down.
+        veyra::engine::FgRecoveryBudget fgOff;
+        for(int i=0;i<12;++i){fgOff.complete(3.4,false,false,t);t+=333333;}
+        fgOff.noteStepDown(t);
+        bool woke=false;for(int i=0;i<60;++i){fgOff.complete(1.45,false,false,t);t+=333333;woke|=fgOff.baseCooled();}
+        check(!woke,"the base drop of FG stopping does not read as a cool-down");
         veyra::engine::FgCostSettling settling;
         settling.observe(false,true,t);settling.observe(false,true,t+20000000);
         settling.observe(true,false,t+21000000);

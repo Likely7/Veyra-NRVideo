@@ -1021,7 +1021,15 @@ int main(){
          // The clock runs from the first sample: the beat comes from the large changes alone.
          ContentDedup fromStart;int keptStart=0;
          for(int i=0;i<600;++i){const uint64_t shown=i%2?uint64_t(100000+i):uint64_t(i/2);keptStart+=fromStart.observe(&shown,i*166667+1000,166667,i==0,0,0,true,i%2==1).keep;}
-         check(keptStart<=305,"an overlay clock running from the start is folded once the large-change beat is known");
+         check(keptStart>=295&&keptStart<=305,"an overlay clock running from the start is folded once the large-change beat is known");
+         // Review P1: picture numbers count every new picture; folded ones must not inflate the content rate.
+         ContentDedup counted;uint64_t number=1ull<<56;
+         for(int i=0;i<600;++i){
+             const bool overlayed=i>=240&&i%2;
+             if(i%2==0||overlayed)++number;
+             counted.observe(&number,i*166667+1000,166667,i==0,0,uint64_t(i+1),true,overlayed);
+         }
+         check(std::abs(counted.contentFps()-30.0)<1.0,"folded overlay pictures do not count as content (30 fps, not 60)");
          ContentDedup sixty;int keptSixty=0;
          for(int i=0;i<240;++i){const uint64_t shown=uint64_t(i);keptSixty+=sixty.observe(&shown,i*166667+1000,166667,i==0,0,0,true,i>=120).keep;}
          check(keptSixty==240,"small changes of 60 fps content are all kept");

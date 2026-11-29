@@ -18,6 +18,14 @@ class FgRecoveryBudget {
     unsigned recoveryPairs_=0;
     double baseEwma_=0.0, overloadBaseSnapshot_=0.0;
     bool hasBaseEwma_=false;
+    // B2 (revised after review): the base cost with the overload's FG stepped down, the
+    // mean of the first kSnapshotGroups groups after the step-down. Snapshotting at the
+    // step-down itself took a base that still carried FG overhead (field log: 3.4 ms with
+    // FG, 1.45 ms without), so stopping FG alone read as "cooled" and woke the probe loop.
+    static constexpr unsigned kSnapshotGroups=8;
+    bool snapshotPending_=false;
+    unsigned pendingGroups_=0;
+    double pendingSum_=0.0;
     int64_t lastFullEvalAt_=0;
     // Last measured whole full-tier group (base + FG GPU time) and when (P0-2): kept
     // after a step-down so cooldown decisions and logs never fall back to the base
@@ -44,7 +52,7 @@ class FgRecoveryBudget {
         return current[index];
     }
 public:
-    void reset(){base_.clear();fg_.clear();warmup_.clear();first_.reset();midpoint_.reset();limited_=false;recoveryPairs_=0;baseEwma_=0.0;overloadBaseSnapshot_=0.0;hasBaseEwma_=false;lastFullEvalAt_=0;lastFullMs_=0;lastFullAt_=0;}
+    void reset(){base_.clear();fg_.clear();warmup_.clear();first_.reset();midpoint_.reset();limited_=false;recoveryPairs_=0;baseEwma_=0.0;overloadBaseSnapshot_=0.0;hasBaseEwma_=false;lastFullEvalAt_=0;lastFullMs_=0;lastFullAt_=0;snapshotPending_=false;pendingGroups_=0;pendingSum_=0.0;}
     void fgCost(double ms,int64_t now){add(fg_,now,ms);}
     void observeSingleInterpolation(double ms,int64_t now,bool midpoint){
         auto& samples=midpoint?midpoint_:first_;
@@ -82,17 +90,21 @@ public:
         add(base_,now,baseSample);
         if(!hasBaseEwma_){baseEwma_=baseSample;hasBaseEwma_=true;}
         else baseEwma_+=(baseSample>baseEwma_?0.24:0.20)*(baseSample-baseEwma_);
+        if(snapshotPending_){
+            pendingSum_+=baseSample;
+            if(++pendingGroups_>=kSnapshotGroups){overloadBaseSnapshot_=pendingSum_/double(pendingGroups_);snapshotPending_=false;}
+        }
     }
     // Live Base-Cost Thermometer: base work (NR/SR/Color/Flow) runs on EVERY frame
     // even when FG is stepped down or skipped. A >=1.5 ms drop in base EWMA proves
     // a transient scene/thermal spike ended so FG can resume within ~160 ms instead
     // of waiting through a 2..32 s backoff.
     void noteStepDown(int64_t now){
-        if(overloadBaseSnapshot_<=0.0&&hasBaseEwma_)overloadBaseSnapshot_=baseEwma_;
+        if(overloadBaseSnapshot_<=0.0&&!snapshotPending_){snapshotPending_=true;pendingGroups_=0;pendingSum_=0.0;}
         if(!lastFullEvalAt_)lastFullEvalAt_=now;
     }
     void noteFullEval(int64_t now){
-        overloadBaseSnapshot_=0.0;
+        overloadBaseSnapshot_=0.0;snapshotPending_=false;pendingGroups_=0;pendingSum_=0.0;
         lastFullEvalAt_=now;
     }
     // B2 (2.2.3 plan): relative to the snapshot. A fixed 1.5 ms drop never came
@@ -173,18 +185,10 @@ public:
     bool canAdmit(int64_t now,int64_t deadline,double elapsed,double present,bool warmingHistory=false,double queuedMs=0)const{
         return deadline-now>=requiredDeadlineLead(now,elapsed,present,warmingHistory,queuedMs);
     }
-    // B3 dry run while LiveFgRejectionHold holds: the same check as canAdmit, but
-    // against the whole full-tier group cost that predictedFull() keeps after the
-    // FG samples aged out (held pairs run no FG, so canAdmit would soon see the
-    // base cost alone and let a group that cannot fit resume).
-    bool canAdmitFull(int64_t now,int64_t deadline,double elapsed,double present,double queuedMs=0)const{
-        const auto whole=predictedFull(now);
-        if(!whole)return canAdmit(now,deadline,elapsed,present,false,queuedMs);
-        const double queued=std::isfinite(queuedMs)?std::max(0.0,queuedMs):0.0;
-        const double progress=std::clamp(std::isfinite(elapsed)?elapsed:0.0,0.0,queued+baseCost(now).value_or(0));
-        const double need=std::max(0.0,queued+*whole-progress)+std::max(0.0,present);
-        return deadline-now>=int64_t(std::ceil((need-10.0)*10000));
-    }
+    // B3: whether the FG cost estimate still has samples. While LiveFgRejectionHold
+    // holds, pairs are not run, so the estimate ages out after 20 s; admission would
+    // then see the base cost alone. A held pair is only a dry run while this is true.
+    bool fgEstimateFresh(int64_t now)const{return p95(fg_,now,20000000).has_value();}
     bool admit(int64_t now,int64_t deadline,double elapsed,double present,bool warmingHistory=false,double queuedMs=0){
         return admitBy(deadline,now+requiredDeadlineLead(now,elapsed,present,warmingHistory,queuedMs));
     }
@@ -227,13 +231,13 @@ public:
 // B5 (2.2.3 plan): phaseAllowance() drops from the whole FG cost to 0 the moment
 // base + FG passes one source interval. A configuration whose cost hovers at the
 // edge (4K NR + VFG High 2X on a slower card) then moved its phase limit by the FG
-// cost back and forth from pair to pair. Off above 1.00x; back on only after 2 s in
-// a row below 0.95x.
+// cost back and forth from pair to pair. Off above 1.00x; back on after 2 s in a row
+// at or below 1.00x (a level band locked steady 0.95-1.00x configurations off, review).
 class PhaseAllowanceHysteresis {
     bool off_=false;
     int64_t belowSince_=0;
 public:
-    static constexpr double kOff=1.0,kOn=0.95;
+    static constexpr double kOff=1.0,kOn=1.0;
     static constexpr int64_t kOnHold100ns=20000000;
     void reset(){off_=false;belowSince_=0;}
     bool off()const{return off_;}
@@ -242,7 +246,7 @@ public:
         if(!ratio){belowSince_=0;return 0;}
         if(!off_){
             if(*ratio>kOff){off_=true;belowSince_=0;}
-        }else if(*ratio<kOn){
+        }else if(*ratio<=kOn){
             if(!belowSince_)belowSince_=now;
             if(now-belowSince_>=kOnHold100ns){off_=false;belowSince_=0;}
         }else belowSince_=0;
@@ -254,6 +258,9 @@ public:
 // High 3X at ~33 ms per pair failed at 30 fps, fit again at 26 fps (a full-tier probe)
 // and failed when the game came back, so the multiplier switched with the game's
 // frame rate. Judged on the fastest recent beat, it stays at the reduced tier.
+// Each second keeps its slowest beat, so a moment of faster content (a few 60 fps
+// menu frames, a sliding notification) does not count; the caller also bounds it to
+// 3/4 of the current beat (review P0).
 class RecentShortestInterval {
     static constexpr size_t kBuckets=60;
     static constexpr int64_t kSecond100ns=10000000;
@@ -270,7 +277,7 @@ public:
             if(now-bucketStart_>=kSecond100ns*int64_t(kBuckets)){minima_.fill(0);bucketStart_=now;break;}
         }
         auto& m=minima_[head_];
-        m=m?std::min(m,interval):interval;
+        m=std::max(m,interval);
     }
     // 0 when nothing was observed.
     int64_t shortest()const{
