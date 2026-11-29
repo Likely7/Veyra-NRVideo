@@ -1562,14 +1562,6 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     target_include_directories(veyra_moonlight_model_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests/moonlight)
     target_link_libraries(veyra_moonlight_model_tests PRIVATE veyra_moonlight_model)
   endif()
-  if(VEYRA_ENABLE_XBOX OR VEYRA_ENABLE_REMOTEPLAY)
-    find_package(SDL3 3.4.14 EXACT CONFIG REQUIRED)
-    target_sources(veyra_qml_bridge PRIVATE src/remoteplay/ControllerInput.cpp)
-    # Keep SDL's system libraries off the Qt response file. The bridge header
-    # supplies them as MSVC linker directives for paths outside the ANSI code page.
-    target_link_libraries(veyra_qml_bridge PUBLIC $<TARGET_LINKER_FILE:SDL3::SDL3-static>)
-    target_link_libraries(veyra_qml_bridge PRIVATE SDL3::Headers)
-  endif()
   target_compile_features(veyra_qml_bridge PRIVATE cxx_std_20)
   target_include_directories(veyra_qml_bridge PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src ${FFMPEG_INCLUDE_DIRS}
     ${CMAKE_CURRENT_SOURCE_DIR}/apps/veyra/ui)
