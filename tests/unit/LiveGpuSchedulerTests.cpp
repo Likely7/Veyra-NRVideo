@@ -1,6 +1,7 @@
 #include "veyra/engine/LiveGpuScheduler.h"
 #include "veyra/engine/TimingWindow.h"
 #include "veyra/engine/FgRecoveryBudget.h"
+#include "veyra/engine/GpuOverloadGuard.h"
 #include "veyra/engine/LivePairLatency.h"
 #include "veyra/engine/PreviewFrameReadiness.h"
 #include "veyra/engine/PresentationGeometry.h"
@@ -417,6 +418,39 @@ int main(){
         check(heavy.extra()>18000&&heavy.extra()<=veyra::engine::LiveDeadlineMargin::kHeavyMax100ns,
               "88% GPU load expands LiveDeadlineMargin past 1.0 ms up to 3.0 ms");
         check(heavyUltra.extra()<=12000,"UltraLow keeps heavy-load margin capped at 1.2 ms");
+    }
+    {// GpuOverloadGuard (2.2.3 stabilisation P0-1): manual Realtime falls back to High under overload.
+        using G=veyra::engine::GpuOverloadGuard;
+        const int64_t S=G::kSecond100ns,frame=333333;const double interval=33.333;
+        auto feed=[&](G& g,int64_t from,int64_t to,double readyMs,bool stepped,double util,bool steady,int& events){
+            for(int64_t t=from;t<to;t+=frame){g.observeReady(t,readyMs);G::Input in;in.now=t;in.intervalMs=interval;in.fgSteppedDown=stepped;in.gpuUtil=util;in.steady=steady;events+=g.update(in)!=0;}
+        };
+        int events=0;G light;feed(light,0,30*S,20.0,false,70.0,true,events);
+        check(!light.engaged()&&events==0,"a load that fits (ready 20 ms of 33 ms, 70% GPU) never leaves Realtime");
+        G ready;events=0;feed(ready,0,S/2,57.0,false,-1,true,events);
+        check(!ready.engaged(),"half a second of queued GPU work does not switch yet");
+        feed(ready,S/2,3*S/2,57.0,false,-1,true,events);
+        check(ready.engaged()&&ready.reason()==G::Reason::Ready&&events==1,"ready P95 57 ms on a 33 ms interval for 1 s drops to High once");
+        events=0;feed(ready,3*S/2,6*S,20.0,false,60.0,true,events);
+        check(ready.engaged()&&events==0,"under 10 clean seconds it stays at High");
+        feed(ready,6*S,13*S,20.0,false,60.0,true,events);
+        check(!ready.engaged()&&events==1,"10 clean seconds restore Realtime");
+        G stepped;events=0;feed(stepped,0,2*S,25.0,true,55.0,true,events);
+        check(stepped.engaged()&&stepped.reason()==G::Reason::FgStepDown,"frame generation stepping down for over a second drops to High");
+        events=0;feed(stepped,2*S,20*S,25.0,true,55.0,true,events);
+        check(stepped.engaged()&&events==0,"it stays at High while FG keeps stepping down");
+        G util;events=0;feed(util,0,2*S,25.0,false,96.0,true,events);
+        check(util.engaged()&&util.reason()==G::Reason::GpuUtil,"96% GPU utilisation for over a second drops to High");
+        events=0;feed(util,2*S,20*S,25.0,false,88.0,true,events);
+        check(util.engaged()&&events==0,"88% utilisation is not clean enough to go back (hysteresis)");
+        G transient;events=0;feed(transient,0,5*S,80.0,true,99.0,false,events);
+        check(!transient.engaged()&&events==0,"opening / applying settings (not steady) never switches");
+        G flicker;events=0;
+        for(int64_t t=0;t<20*S;t+=frame){const bool hot=t%(2*S)<S*15/100;flicker.observeReady(t,hot?57.0:15.0);G::Input in;in.now=t;in.intervalMs=interval;in.steady=true;events+=flicker.update(in)!=0;}
+        check(!flicker.engaged()&&events==0,"0.15 s hiccups every 2 s never hold for the 1 s needed to switch");
+        G heldState;events=0;feed(heldState,0,2*S,57.0,false,-1,true,events);
+        feed(heldState,2*S,20*S,10.0,false,30.0,false,events);
+        check(heldState.engaged()&&events==1,"transient states hold the current state instead of counting as clean");
     }
     return failures?1:0;
 }

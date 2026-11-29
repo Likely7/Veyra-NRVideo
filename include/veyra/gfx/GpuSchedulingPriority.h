@@ -11,6 +11,7 @@ struct GpuPriorityStatus {
     uint32_t status=0;
     uint64_t revision=0;
     bool capped=false;   // the effective class is below `requested` (setGpuPriorityCap)
+    bool overloadCapped=false; // the engine's overload guard holds a manual Realtime at High
 };
 // Own process only. Does not create a device, adjust CPU priority, elevate or
 // change another process. Pending requests are retried once a GPU session exists.
@@ -23,4 +24,7 @@ void setGpuPriorityCap(GpuPriority cap);
 // Highest class an in-process compute runtime survives here (AMD HIP self-test,
 // AmdHipPreflight.h). Independent of the cap above; the lowest of the three applies.
 void setGpuPriorityComputeCap(GpuPriority cap);
+// Highest class while the GPU is overloaded (engine GpuOverloadGuard, 2.2.3
+// stabilisation P0-1): Realtime = no cap. Independent of the two caps above.
+void setGpuPriorityOverloadCap(GpuPriority cap);
 }

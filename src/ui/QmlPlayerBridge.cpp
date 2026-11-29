@@ -133,16 +133,16 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     // ~30 runtime files on the GUI thread every 2 seconds.
     auto* capabilityTimer=new QTimer(this);
     connect(capabilityTimer,&QTimer::timeout,this,[this,priorityRevision=uint64_t(-1)]() mutable {
-        syncAdaptiveGpuPriority();
         if(gfx::gpuPriorityStatus().state==gfx::GpuPriorityState::Pending)gfx::applyRequestedGpuPriority();
         const auto priority=gfx::gpuPriorityStatus();
         if(priority.revision!=priorityRevision){priorityRevision=priority.revision;emit preferencesChanged();}
+        // The engine's overload guard decides; the interface only tells the user (P0-1).
+        if(priority.overloadCapped!=impl_->gpuOverloadNoticed){
+            impl_->gpuOverloadNoticed=priority.overloadCapped;
+            if(priority.overloadCapped)emit notice(tr("显卡满载：GPU 优先级已从“实时”临时降为“高”，避免桌面、OBS 和游戏被拖慢；负载降下来 10 秒后自动恢复"),false);
+        }
     });
     capabilityTimer->start(2000);
-    connect(this,&QmlPlayerBridge::settingsChanged,this,[this]{syncAdaptiveGpuPriority();});
-    connect(this,&QmlPlayerBridge::chainChanged,this,[this]{syncAdaptiveGpuPriority();});
-    connect(this,&QmlPlayerBridge::mediaStateChanged,this,[this]{syncAdaptiveGpuPriority();});
-    connect(this,&QmlPlayerBridge::mediaOpenRequested,this,[this]{syncAdaptiveGpuPriority(true);});
     applyPreference(QStringLiteral("gpuPriority"));
     updateLiveCompanionCompat();
     applyPreference(QStringLiteral("prewarmEnhancement"));

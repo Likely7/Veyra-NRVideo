@@ -21,6 +21,8 @@
 #include "veyra/engine/AutoNrReuseController.h"
 #include "veyra/engine/LiveFgAdmission.h"
 #include "veyra/engine/FgRecoveryBudget.h"
+#include "veyra/engine/GpuOverloadGuard.h"
+#include "veyra/gfx/GpuSchedulingPriority.h"
 #include "veyra/engine/VfgQueueBudget.h"
 #include "veyra/engine/VfgOverloadEstimate.h"
 #include "veyra/engine/LivePairLatency.h"
@@ -1628,6 +1630,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             struct LiveStats {uint64_t submitted=0,expired=0;double waitMs=0,presentMs=0,readyMs=0,ageMs=0,fps=0,ageP95=0,waitP95=0,presentP95=0,readyP95=0;diagnostics::GpuSample blit;};
             LiveStats liveStats;std::deque<int64_t> liveSubmissions;
             TimingWindow liveAges,liveWaits,liveReady;
+            // GPU overload guard (2.2.3 stabilisation P0-1, GpuOverloadGuard.h): a manual
+            // Realtime class is held at High while the GPU is overloaded. Engine side only:
+            // fed per completed job (readiness) and per processed frame (FG decisions).
+            GpuOverloadGuard overloadGuard;
+            int64_t fgLastFull100ns=0,fgLastStep100ns=0,overloadGuardSteadyFrom=0;
+            uint64_t overloadGuardRevision=UINT64_MAX;double overloadGuardIntervalMs=0;
+            gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::Realtime);
+            OnExit releaseOverloadCap{[]{gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::Realtime);}};
             TimingWindow livePresent{std::chrono::seconds(1)};
             TimingWindow livePresentGpu{std::chrono::seconds(1)};
             FgRecoveryBudget fgBudget;uint64_t fgBudgetRevision=options.settings.revision;
@@ -1944,7 +1954,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(watch.presentedBeforeReady&&watch.flow==frameFlow&&liveScheduler){
                         const double readyMs=std::max(0.0,std::chrono::duration<double,std::milli>(watch.readyObserved-watch.jobStart).count());
                         watch.flow->cpu(diagnostics::CpuStage::ReadyWait,readyMs,host100ns());
-                        liveReady.add(readyMs);liveStats.readyMs=readyMs;liveStats.readyP95=liveReady.p95();
+                        liveReady.add(readyMs);liveStats.readyMs=readyMs;liveStats.readyP95=liveReady.p95();overloadGuard.observeReady(host100ns(),readyMs);
                     }
                     watch.ready=true;it=pendingCompletions.erase(it);
                 }
@@ -4241,6 +4251,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 frameFlow->cpu(diagnostics::CpuStage::Submit,processMs,host100ns());
                 frameFlow->cpu(diagnostics::CpuStage::SlotWait,processSlotWaitMs,host100ns());
                 frameFlow->update([&](auto& m){m.latest.frame=out.batch.identity;m.latest.batchId=out.batch.batchId;m.latest.readyFence=std::max(out.videoFenceValue,out.genFenceValue);m.counters.sourceAccepted+=!rereadCached;++m.counters.realSubmitted;m.counters.previewSkippedBeforeGraph+=previewSkippedSinceSubmit;m.counters.fgCandidate+=out.fgCandidates;m.counters.fgEvaluated+=out.fgEvaluated;m.counters.fgSkippedForReset+=out.fgSkippedForReset;m.counters.fgSkippedBeforeEval+=out.fgSkippedBeforeEval;m.counters.fgReduced+=uint64_t(out.fgReduced);if(out.fgSkippedBeforeEval||out.fgBudgetSeed||out.fgFastForBudget)m.lastFgRejected100ns=host100ns();if(!out.hasGenerated)m.counters.fgWarmup+=out.fgEvaluated;});
+                if(options.fg&&out.fgCandidates>0){
+                    // Overload guard input: did the latest FG decision step down or skip for budget?
+                    if(out.fgSkippedBeforeEval>0||out.fgBudgetSeed||out.fgFastForBudget||out.fgReduced)fgLastStep100ns=host100ns();
+                    else if(out.fgEvaluated>0)fgLastFull100ns=host100ns();
+                }
                 previewSkippedSinceSubmit=0;
                 if(transaction||frames==0){
                     std::lock_guard lock(mutex_);snapshot_.captureHalfRate=halfRate;
@@ -4367,6 +4382,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         (isCapture&&!options.fg&&presenter->independentQueue()&&!capturePresentAfterReady);
                     for(unsigned i=0;i<out.batch.count;++i)if(out.batch.frames[i].kind!=pipeline::FrameKind::Generated||out.batch.frames[i].validity==pipeline::GenerationValidity::Valid)++step->remaining;
                     const double sourceIntervalMs=double(isCapture?nominalPhaseInterval:liveSourceInterval100ns(pkt.duration,activeSource->info().averageFps))/10000;
+                    overloadGuardIntervalMs=isCapture?sourceIntervalMs:sourceIntervalMs/std::max(0.01,double(playbackRate));
                     const double loadRatioNow=(isCapture&&nominalPhaseInterval>0)?
                         fgBudget.predicted(host100ns(),false).value_or(0.0)/(double(nominalPhaseInterval)/10000.0):0.0;
                     const auto baselineReady=pkt.decodedHost100ns>0?pkt.decodedHost100ns:captureArrival;
@@ -4693,7 +4709,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(s.count){liveStats.waitMs=s.waitMs;liveStats.presentMs=s.presentMs;liveStats.ageMs=s.ageMs;liveStats.blit=s.blit;
                             liveAges.add(s.ageMs);liveWaits.add(s.waitMs);liveStats.ageP95=liveAges.p95();liveStats.waitP95=liveWaits.p95();liveStats.presentP95=livePresent.p95();
                             // An early (B1) present learns its GPU-ready time in the completion poll.
-                            if(!watch->presentedBeforeReady){liveStats.readyMs=s.readyMs;liveReady.add(s.readyMs);liveStats.readyP95=liveReady.p95();}}
+                            if(!watch->presentedBeforeReady){liveStats.readyMs=s.readyMs;liveReady.add(s.readyMs);liveStats.readyP95=liveReady.p95();overloadGuard.observeReady(host100ns(),s.readyMs);}}
                         liveStats.fps=liveSubmissions.size()>1?double(liveSubmissions.size()-1)*1e7/(liveSubmissions.back()-liveSubmissions.front()):0;
                     })){status(L"视频呈现队列失败",true);break;}
                     frameFlow->update([&](auto& m){m.pendingOutputFrames+=step->remaining;});
@@ -4797,6 +4813,36 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 loopTrace.mark("flowSnapshot");
                 measured.sourceFrames=measured.flow.counters.sourceAccepted;measured.validGenerated=measured.flow.counters.fgReadyValid;measured.submitted=measured.flow.counters.realPresented+measured.flow.counters.generatedPresented;measured.expired=measured.flow.counters.generatedExpiredAfterEval;
                 const double ageP95=liveScheduler?completed.ageP95:captureAges.p95(),waitP95=liveScheduler?completed.waitP95:scheduleWaits.p95(),presentP95=liveScheduler?completed.presentP95:presentTimes.p95();
+                {// GPU overload guard (P0-1): only acts while the user's own choice is Realtime.
+                    const auto now=host100ns();
+                    if(options.settings.revision!=overloadGuardRevision){
+                        overloadGuardRevision=options.settings.revision;
+                        overloadGuardSteadyFrom=now+2*GpuOverloadGuard::kSecond100ns;
+                    }
+                    if(gfx::gpuPriorityStatus().requested!=gfx::GpuPriority::Realtime){
+                        if(overloadGuard.engaged()){
+                            gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::Realtime);
+                            veyra::log::info("gpu-priority","overload guard released: Realtime is no longer the selected class");
+                        }
+                        overloadGuard.reset();
+                    }else{
+                        GpuOverloadGuard::Input in;
+                        in.now=now;in.intervalMs=overloadGuardIntervalMs;
+                        in.fgSteppedDown=options.fg&&fgLastStep100ns>fgLastFull100ns&&now-fgLastStep100ns<5000000;
+                        in.gpuUtil=gpuUtilization_.load(std::memory_order_relaxed);
+                        in.steady=!isImage&&!paused_&&seekSeconds_<0&&now>=overloadGuardSteadyFrom;
+                        const int change=overloadGuard.update(in);
+                        if(change>0){
+                            gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::High);
+                            veyra::log::warn("gpu-priority",std::format("overload guard engaged reason={} readyP95Ms={:.2f} intervalMs={:.2f} fgSteppedDown={} gpuUtil={:.1f} fullscreen={}: the selected Realtime class is held at High (4) until 10 s without overload, so other programs and the desktop keep running",
+                                GpuOverloadGuard::reasonName(overloadGuard.reason()),overloadGuard.lastReadyP95Ms(),in.intervalMs,in.fgSteppedDown,in.gpuUtil,presentationEffective.fullscreen));
+                        }else if(change<0){
+                            gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::Realtime);
+                            veyra::log::info("gpu-priority",std::format("overload guard released after 10 s without overload readyP95Ms={:.2f} intervalMs={:.2f} gpuUtil={:.1f}: Realtime (5) restored",
+                                overloadGuard.lastReadyP95Ms(),in.intervalMs,in.gpuUtil));
+                        }
+                    }
+                }
                 // Refresh and VRR state (DisplayStateService, queried on events
                 // only) are polled outside the snapshot lock; this never waits.
                 presenter->displayRefreshHz();

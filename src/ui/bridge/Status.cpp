@@ -419,6 +419,8 @@ void QmlPlayerBridge::startGpuSampler() {
             double busiest = 0;
             for (const auto& [type, value] : byType) busiest = std::max(busiest, value);
             impl->gpuUtil = std::clamp(busiest, 0.0, 100.0);
+            // Same sample for the engine's GPU overload guard (P0-1); no UI thread involved.
+            impl->engine.reportGpuUtilization(impl->gpuUtil.load());
         }
         PdhCloseQuery(query);
     });
@@ -637,29 +639,6 @@ void QmlPlayerBridge::updateRunStatus() {
     } else if (!s.running && !i.frameTimes.empty()) i.frameTimes.clear();
     const QString text = detail.join(QStringLiteral(" · "));
     const double gpu = i.gpuUtil.load();
-    // Windowed GPU overload safety valve (hysteresis): drop Realtime(5) -> High(4)
-    // whenever windowed GPU load saturates (>=90% util, FG budget-limited, or GPU
-    // ready time >=95% of source interval), holding for 5 s until GPU cools below 80%.
-    {
-        const auto nowSteady = std::chrono::steady_clock::now();
-        const double srcBudgetMs = rate.contentFps > 1.0 ? (1000.0 / rate.contentFps)
-            : (s.nominalSourceFps > 1.0 ? (1000.0 / s.nominalSourceFps) : 0.0);
-        const bool readyHot = srcBudgetMs > 0.0 && (
-            (f.enhancementProcessing.p95 && *f.enhancementProcessing.p95 >= srcBudgetMs * 0.95) ||
-            (f.gpuReadyWaitMs && *f.gpuReadyWaitMs >= srcBudgetMs * 0.95));
-        const bool hotNow = active && !i.presentation.fullscreen &&
-            (s.fgBudgetLimited || gpu >= 90.0 || readyHot);
-        const bool prevOverload = i.windowedGpuOverload;
-        if (!active || i.presentation.fullscreen) {
-            i.windowedGpuOverload = false;
-        } else if (hotNow) {
-            i.windowedGpuOverload = true;
-            i.windowedOverloadUntil = nowSteady + std::chrono::seconds(5);
-        } else if (i.windowedGpuOverload && nowSteady >= i.windowedOverloadUntil && (gpu < 0.0 || gpu < 80.0)) {
-            i.windowedGpuOverload = false;
-        }
-        if (i.windowedGpuOverload != prevOverload) syncAdaptiveGpuPriority();
-    }
     const double target=active&&f.rateWindowReady&&rate.targetFps>0?rate.targetFps:-1;
     const bool changed = ratioChanged || active || status != i.runStatus || level != i.runLevel || text != i.runDetail ||
                          action != i.runAction || hint != i.runHint ||

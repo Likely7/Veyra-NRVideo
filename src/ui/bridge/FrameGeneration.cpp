@@ -402,10 +402,6 @@ void QmlPlayerBridge::setPresentationFullscreen(bool value) {
     if(impl_->presentation.fullscreen==value)return;
     impl_->presentation.fullscreen=value;
     impl_->engine.requestPresentation(impl_->presentation);
-    // Adaptive GPU scheduling priority: light windowed -> High, Fullscreen or heavy effects -> Realtime.
-    const auto mode = impl_->prefString("gpuPriority");
-    syncAdaptiveGpuPriority();
-    if (mode.isEmpty() || mode == QLatin1String("auto")) emit preferencesChanged();
     emit presentationChanged();
 }
 double QmlPlayerBridge::previewAspect() const {

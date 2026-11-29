@@ -682,8 +682,7 @@ struct QmlPlayerBridge::Impl {
             chosen ? chosen->name.toStdString() : "all adapters"));
     }
     double gpuPublished = -2.0;
-    bool windowedGpuOverload = false;
-    std::chrono::steady_clock::time_point windowedOverloadUntil{};
+    bool gpuOverloadNoticed = false;         // last seen GpuPriorityStatus::overloadCapped
     double rateRatio = -1.0;
     std::deque<double> frameTimes;           // frame interval ms, newest last
     // --- design gap: presentation, compare, aspect ---

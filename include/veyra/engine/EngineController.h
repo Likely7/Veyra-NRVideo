@@ -329,6 +329,9 @@ public:
     void setCaptureAudioMonitoring(bool enabled);
     bool selectAudioTrack(uint64_t sessionId,int streamIndex);
     void seek(double seconds){if(!std::isfinite(seconds)||seconds<0)return;std::lock_guard lock(mutex_);snapshot_.seekTarget=seconds;++snapshot_.seekRequested;seekSeconds_.store(seconds);}
+    // Busiest GPU engine utilisation in percent (< 0 unknown), from the UI's own sampler
+    // thread (never the UI thread). Read by the engine's GPU overload guard.
+    void reportGpuUtilization(double percent){gpuUtilization_.store(percent,std::memory_order_relaxed);}
     void saveFrame(const std::wstring& path);
     void startExport(const std::wstring& input,const std::wstring& output,PlayerOptions,bool hevc);
     PlayerSnapshot snapshot()const;
@@ -431,6 +434,7 @@ private:
     std::atomic<float> volume_{1};uint64_t sessionId_=0;
     std::atomic<double> seekSeconds_{-1};
     std::atomic<double> requestedPlaybackRate_{1};
+    std::atomic<double> gpuUtilization_{-1.0};
     std::atomic<bool> fullscreenMemoryProtection_{false};
     std::atomic<int> fullscreenFrameStatsCorner_{-1};
 #ifdef VEYRA_ENABLE_REMOTEPLAY

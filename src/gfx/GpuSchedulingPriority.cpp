@@ -19,16 +19,18 @@ std::mutex mutex;
 GpuPriorityStatus current;
 GpuPriority cap=GpuPriority::Realtime;
 GpuPriority computeCap=GpuPriority::Realtime;
+GpuPriority overloadCap=GpuPriority::Realtime;
+GpuPriority lower(GpuPriority a,GpuPriority b){return int(a)<=int(b)?a:b;}
 GpuPriority effective(){
-    const GpuPriority limit=int(cap)<=int(computeCap)?cap:computeCap;
-    return int(current.requested)<=int(limit)?current.requested:limit;
+    return lower(current.requested,lower(lower(cap,computeCap),overloadCap));
 }
 void publish(GpuPriorityState state,int actual,uint32_t status){
     const bool capped=effective()!=current.requested;
-    if(current.state==state&&current.actual==actual&&current.status==status&&current.capped==capped)return;
-    current.state=state;current.actual=actual;current.status=status;current.capped=capped;++current.revision;
-    log::info("gpu-priority",std::format("requested={} actual={} state={} ntstatus=0x{:08X} cap={}",
-        int(current.requested),actual,int(state),status,int(cap)));
+    const bool overloaded=int(overloadCap)<int(current.requested);
+    if(current.state==state&&current.actual==actual&&current.status==status&&current.capped==capped&&current.overloadCapped==overloaded)return;
+    current.state=state;current.actual=actual;current.status=status;current.capped=capped;current.overloadCapped=overloaded;++current.revision;
+    log::info("gpu-priority",std::format("requested={} actual={} state={} ntstatus=0x{:08X} cap={} computeCap={} overloadCap={}",
+        int(current.requested),actual,int(state),status,int(cap),int(computeCap),int(overloadCap)));
 }
 void applyLocked(){
     static Api api;
@@ -79,6 +81,13 @@ void setGpuPriorityComputeCap(GpuPriority value){
     std::lock_guard lock(mutex);
     if(computeCap==value)return;
     computeCap=value;++current.revision;
+    applyLocked();
+}
+void setGpuPriorityOverloadCap(GpuPriority value){
+    if(value!=GpuPriority::Normal&&value!=GpuPriority::High&&value!=GpuPriority::Realtime)return;
+    std::lock_guard lock(mutex);
+    if(overloadCap==value)return;
+    overloadCap=value;++current.revision;
     applyLocked();
 }
 GpuPriorityStatus gpuPriorityStatus(){std::lock_guard lock(mutex);return current;}
