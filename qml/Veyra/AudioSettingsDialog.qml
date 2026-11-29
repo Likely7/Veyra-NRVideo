@@ -164,8 +164,5 @@ DialogLayer {
         }
     }
     // The list is read when the dialog opens: devices come and go.
-    Connections {
-        target: dialogHost
-        function onDialogChanged() { if (dialogHost.dialog === "audio") veyra.refreshAudioDevices() }
-    }
+    onOpened: veyra.refreshAudioDevices()
 }

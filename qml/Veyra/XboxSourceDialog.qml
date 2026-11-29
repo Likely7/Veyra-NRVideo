@@ -42,10 +42,7 @@ DialogLayer {
         veyra.xboxControlSet("host", st.selected)
         dialogHost.open("capture")
     }
-    Connections {
-        target: xbDialog
-        function onShownChanged() { if (xbDialog.shown && xbDialog.xb) xbDialog.xb.load() }
-    }
+    onOpened: if (xbDialog.xb) xbDialog.xb.load()
     Connections {
         target: xbDialog.xb
         function onStarted() { dialogHost.close(); dialogHost.startXbox() }
