@@ -831,7 +831,9 @@ SourceReadStatus XboxSessionSource::read(pipeline::FramePacket& packet, const AV
     if (frame) *frame = nullptr;
     std::lock_guard lock(mutex_);
     if (stats_.state == XboxStats::State::Failed || stats_.state == XboxStats::State::Ended) return SourceReadStatus::Error;
-    if (!latest_) return started_ ? SourceReadStatus::Waiting : SourceReadStatus::Error;
+    if (stats_.state != XboxStats::State::Streaming || !latest_) {
+        return stats_.state == XboxStats::State::Idle ? SourceReadStatus::Error : SourceReadStatus::Waiting;
+    }
     packet = latest_->packet;
     info_ = latest_->info;
     view_ = std::move(latest_->frame);
