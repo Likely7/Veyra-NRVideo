@@ -393,6 +393,7 @@ Window {
             sourceComponent: SettingsPage {
                 pageId: "set"
                 home: pages
+                dockPinned: dock.pinned
                 fullscreenBackground: ultrawideBackground
                 fullscreenDisplays: root.fullscreenDisplays
                 onSectionChanged: root.settingsSection = section
@@ -478,7 +479,7 @@ Window {
         // The node page is the professional mode's node view.
         currentPage: root.page === "node" ? "pro" : root.page
         maximized: root.maximized || root.fullscreen
-        pinned: root.test.dockPinned === true || veyra.preferences.dockPinned !== false
+        pinned: root.test.dockPinned === true || veyra.preferences.dockPinned === true
         locked: root.fullLocked
         forcedTip: root.test.tip !== undefined ? root.test.tip : ""
         opened: pinned

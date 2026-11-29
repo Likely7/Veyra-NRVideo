@@ -5294,23 +5294,21 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.transition(list,fgFrame,D3D12_RESOURCE_STATE_COMMON);
         if(runFg&&!rife_->hasPair()){gpuTimer_.mark(list,GpuStage::Fg1,true);gpuTimer_.mark(list,GpuStage::FgBatch,true);fgClosesTiming=false;}
     }
-    // VFG async CUDA overlap + 3X/4X up-front multi-subframe enqueue (Wave 9D-F3):
-    // Enqueue ALL fgCalls CUDA runs right after capture() submits so:
-    //  1) deferred BorderGuard Densify/recordFlow, HudLock::update, and real-frame
-    //     Exclusion run concurrently on D3D12 underneath CUDA sub=1;
-    //  2) on 3X/4X, CUDA sub=2..fgCalls execute back-to-back with ZERO handoffIdle
-    //     while D3D12 concurrently runs copyOutput + BorderGuard/HUD on sub=1..fgCalls-1!
+    // VFG async CUDA overlap + 1-ahead pipelined subframe enqueue:
+    //  1) Enqueue sub=1 right after capture() submits so deferred BorderGuard /
+    //     HudLock / real-frame Exclusion overlap CUDA sub=1 on D3D12;
+    //  2) Inside the subframe loop, enqueue sub+1 right after sub finishes and BEFORE
+    //     copyOutput + overlays of sub, keeping zero handoffIdle without piling 2..3
+    //     consecutive 4K CUDA kernels onto the GPU queue (preventing DWM starvation).
     std::array<uint64_t, FrameBatch::Capacity> vfgSubTokens{};
     bool vfgPreEnqueued=false;
     const bool vfgPostOverlap=pendingBorderGuardNvof||hudLock_||desc_.writesProtectedOutput()||exclusionUi_[parity]!=nullptr;
-    const bool vfgOverlap=runFg&&vfgBackend_&&(vfgPostOverlap||fgCalls>=2);
+    const bool vfgOverlap=runFg&&vfgBackend_&&fgCalls>=1&&(vfgPostOverlap||fgCalls>=2);
     if(vfgOverlap){
         if(!submitGraph(slot))return false;
         if(hudProtect_)hudProtect_->submitted(ring_->lastSignaledValue());
-        for(uint32_t sub=1;sub<=fgCalls;++sub){
-            if(!vfgBackend_->enqueueGenerate(parity,sub,resetFg?2u:outputMultiplier,resetFg,out.fgFast,vfgSubTokens[sub-1])){
-                failedBackend_=engine::FailedBackend::Fg;return false;
-            }
+        if(!vfgBackend_->enqueueGenerate(parity,1u,resetFg?2u:outputMultiplier,resetFg,out.fgFast,vfgSubTokens[0])){
+            failedBackend_=engine::FailedBackend::Fg;return false;
         }
         if(vfgPostOverlap){
             if(pendingBorderGuardNvof){
@@ -5417,6 +5415,11 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             // CPU fence waits/readback; the bounded command ring owns reuse.
             if(vfgPreEnqueued){
                 if(!vfgBackend_->waitCompletion(vfgSubTokens[sub-1])){failedBackend_=engine::FailedBackend::Fg;return false;}
+                if(sub<fgCalls){
+                    if(!vfgBackend_->enqueueGenerate(parity,sub+1u,resetFg?2u:outputMultiplier,resetFg,out.fgFast,vfgSubTokens[sub])){
+                        failedBackend_=engine::FailedBackend::Fg;return false;
+                    }
+                }
             }else if(!vfgBackend_->generate(parity,sub,resetFg?2u:outputMultiplier,resetFg,out.fgFast)){
                 failedBackend_=engine::FailedBackend::Fg;return false;
             }

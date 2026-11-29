@@ -57,28 +57,51 @@ float shadowSafe(float base,float rawDelta,float requestedDelta){
     if(residualStack>0){
         if(stackStrength==0){WriteFinalOutput(id.xy,base);return;}
         float3 original=nrInput[id.xy].rgb;
-        float3 delta=base.rgb-original;
-        if(darken!=1||brighten!=1||color!=1){
-            float dy=dot(delta,kResidualLuma);
-            delta=(delta-dy)*color+dy*(dy<0?darken:brighten);
+        if(!all(isfinite(base.rgb))||!all(isfinite(original))||all(base.rgb==original)){
+            WriteFinalOutput(id.xy,base);return;
         }
-        delta*=stackStrength;
+        // Perceptual Oklab residual stacking: reuses upstream NR's change without
+        // raw linear RGB clipping (which turns dark shadows cyan/magenta and clips
+        // highlights to white/yellow). Tangent-matched shadow/highlight curves +
+        // hue-locked chroma rebasing + constant-hue gamut mapping keep SDR/HDR natural.
+        bool hdr=unused>0.5;
+        float unit=NrUnit(hdr);
+        float ceiling=NrCeiling(max(base.rgb,original),hdr);
+        float cbrtCeiling=hdr?pow(ceiling,1.0/3.0):1.0;
+        float3 o=NrLinearToLab(original/unit);
+        float3 b=NrLinearToLab(base.rgb/unit);
+        float3 dLab=b-o;
+        float dL=dLab.x*(dLab.x<0?darken:brighten)*stackStrength*0.65;
+        float2 dC=dLab.yz*color*stackStrength*0.45;
         // 以本段入口画面的局部亮度对比度选择细节，默认不读取邻域。
         [branch] if(stackDetail>0){
-            delta*=lerp(1,stackDetailWeight(int2(id.xy),int2(nw,nh)-1,dot(original,kResidualLuma)),stackDetail);
+            float detailW=lerp(1.0,stackDetailWeight(int2(id.xy),int2(nw,nh)-1,dot(original,kResidualLuma)),stackDetail);
+            dL*=detailW;
+            dC*=detailW;
         }
-        if(stackLimit>0){
-            // 只软压这次新增的差分，三个通道共用倍率以保留差分方向。
-            float3 magnitude=abs(delta);
-            float peak=max(magnitude.r,max(magnitude.g,magnitude.b));
-            float3 reference=abs(base.rgb);
-            float knee=0.125*max(1,max(reference.r,max(reference.g,reference.b)))/stackLimit;
-            if(peak>knee){
-                float excess=peak-knee;
-                delta*=(knee+excess/(1+excess/knee))/peak;
-            }
+        // Soft-limit excessive residual excursions; stackLimit [0..1] tightens the knee.
+        float lumaKnee=lerp(0.18,0.06,saturate(stackLimit));
+        dL*=NrSoftScale(abs(dL),lumaKnee,lumaKnee);
+        float baseChroma=length(b.yz);
+        float chromaKnee=lerp(0.014+0.18*baseChroma,0.005+0.08*baseChroma,saturate(stackLimit));
+        dC*=NrSoftScale(length(dC),chromaKnee,chromaKnee*1.5);
+        float newL=b.x;
+        if(dL<0.0&&b.x>0.0){
+            newL=b.x/(1.0+(-dL)/max(b.x,1e-4));
+        }else if(dL>0.0&&b.x<cbrtCeiling){
+            float room=cbrtCeiling-b.x;
+            newL=cbrtCeiling-room/(1.0+dL/max(room,1e-4));
         }
-        WriteFinalOutput(id.xy,float4(base.rgb+delta,base.a));
+        // Rebase upstream chroma to new lightness so darkening/brightening preserves hue.
+        float2 rebasedC=b.yz*(newL/max(b.x,1e-4));
+        float2 newC=rebasedC+dC;
+        if(baseChroma>1e-4){
+            float2 n=b.yz/baseChroma;
+            float hueLock=smoothstep(0.0,0.025,baseChroma)*0.75;
+            newC=lerp(newC,n*max(dot(newC,n),0.0),hueLock);
+        }
+        float3 result=NrMapLab(float3(newL,newC),ceiling,hdr,cbrtCeiling)*unit;
+        WriteFinalOutput(id.xy,float4(hdr?result:max(0.0,result),base.a));
         return;
     }
     float protection=NrProtection(float2(id.xy)+0.5,uint2(w,h),protectionEnabled,featherPixels,regions);

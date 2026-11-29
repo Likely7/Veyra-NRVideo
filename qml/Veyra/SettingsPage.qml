@@ -16,6 +16,7 @@ VPage {
     signal requestPage(string page)
     property Item fullscreenBackground
     property var fullscreenDisplays: []
+    property bool dockPinned: false
 
     property string section: "look"
     property bool hdrAdvancedExpanded: false
@@ -68,7 +69,7 @@ VPage {
         anchors.left: parent.left
         anchors.leftMargin: 14
         anchors.top: parent.top
-        anchors.topMargin: 14
+        anchors.topMargin: root.dockPinned ? 60 : 14
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 14
         width: 220
@@ -149,7 +150,7 @@ VPage {
         anchors.right: parent.right
         anchors.rightMargin: 14
         anchors.top: parent.top
-        anchors.topMargin: 14
+        anchors.topMargin: root.dockPinned ? 60 : 14
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 14
         radius: Theme.rCard
@@ -236,11 +237,11 @@ VPage {
                         }
                         VRow {
                             label: qsTr("页面切换栏")
-                            hint: qsTr("默认始终显示；想要更极简可切「自动隐藏」（鼠标移到窗口顶部时弹下）")
+                            hint: qsTr("平时隐藏；鼠标碰到窗口顶部时弹下来")
                             VSeg {
                                 objectName: "set-dock"
                                 options: [{ id: "auto", label: qsTr("自动隐藏") }, { id: "always", label: qsTr("始终显示") }]
-                                current: veyra.preferences.dockPinned !== false ? "always" : "auto"
+                                current: veyra.preferences.dockPinned === true ? "always" : "auto"
                                 onPicked: id => veyra.setPreference("dockPinned", id === "always")
                             }
                         }

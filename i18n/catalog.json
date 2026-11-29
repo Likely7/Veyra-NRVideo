@@ -50479,6 +50479,32 @@
       "de": "; siehe Protokoll für Details",
       "pt-BR": "; ver o log para mais detalhes",
       "ru": "; см. журнал для деталей"
+    },
+    {
+      "zh": "复用上方 NR 层的画面变化量进行轻量二次强化（不额外跑 AI 推理，约 0.2 ms），带暗部、高光与色相保护；可替代第二层 AI NR 节省显卡占用。",
+      "src": "qml/Veyra/NrLayerEditor.qml",
+      "zh-TW": "複用上方 NR 層的畫面變化量進行輕量二次強化（不額外跑 AI 推理，約 0.2 ms），帶暗部、高光與色相保護；可替代第二層 AI NR 節省顯卡佔用。",
+      "en": "Reuses the upstream NR layer's change for a lightweight second pass (~0.2 ms, no extra AI inference) with shadow, highlight, and hue protection; can replace a second AI NR layer to save GPU load.",
+      "ja": "上位 NR レイヤーの変化量を再利用して軽量な2段目強化を行います（追加の AI 推論なし・約 0.2 ms、暗部・ハイライト・色相保護付き）。2層目 AI NR の代わりに GPU 負荷を節約できます。",
+      "ko": "상위 NR 레이어의 변화량을 재사용해 가볍게 2차 강화합니다(추가 AI 추론 없음, 약 0.2 ms, 암부·하이라이트·색조 보호 포함). 2층 AI NR 대신 GPU 부하를 줄일 수 있습니다.",
+      "es": "Reutiliza el cambio de la capa NR superior para un segundo pase ligero (~0.2 ms, sin inferencia IA extra) con protección de sombras, altas luces y tono; puede reemplazar una segunda capa NR IA para ahorrar GPU.",
+      "fr": "Réutilise la variation de la couche NR précédente pour un second passage léger (~0,2 ms, sans inférence IA supplémentaire) avec protection des ombres, hautes lumières et teinte ; peut remplacer une 2e couche NR IA.",
+      "de": "Nutzt die Änderung der oberen NR-Ebene für eine leichte zweite Verstärkung (~0,2 ms, ohne zusätzliche KI-Inferenz) mit Schatten-, Lichter- und Farbtonschutz; spart GPU-Last gegenüber einer zweiten KI-NR-Ebene.",
+      "pt-BR": "Reaproveita a alteração da camada NR anterior para um segundo passe leve (~0,2 ms, sem inferência de IA extra) com proteção de sombras, realces e matiz; pode substituir uma segunda camada NR IA para poupar GPU.",
+      "ru": "Повторно использует изменение верхнего слоя NR для лёгкого второго прохода (~0,2 мс, без дополнительного ИИ-инференса) с защитой теней, светов и оттенка; позволяет сэкономить нагрузку на GPU вместо второго ИИ-слоя NR."
+    },
+    {
+      "zh": "自动 · 窗口高负载保护（%1）",
+      "src": "src/ui/bridge/Preferences.cpp",
+      "zh-TW": "自動 · 視窗高負載保護（%1）",
+      "en": "Auto · Windowed high-load guard (%1)",
+      "ja": "自動・ウィンドウ高負荷保護（%1）",
+      "ko": "자동 · 창 모드 고부하 보호(%1)",
+      "es": "Auto · Protección de alta carga en ventana (%1)",
+      "fr": "Auto · Protection charge élevée en fenêtre (%1)",
+      "de": "Auto · Fenstermodus-Lastschutz (%1)",
+      "pt-BR": "Auto · Proteção de alta carga em janela (%1)",
+      "ru": "Авто · Защита от перегрузки в окне (%1)"
     }
   ]
 }

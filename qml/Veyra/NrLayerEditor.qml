@@ -91,6 +91,19 @@ ColumnLayout {
         }
     }
 
+    Text {
+        visible: editor.residualStack
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Layout.bottomMargin: 2
+        wrapMode: Text.WordWrap
+        text: qsTr("复用上方 NR 层的画面变化量进行轻量二次强化（不额外跑 AI 推理，约 0.2 ms），带暗部、高光与色相保护；可替代第二层 AI NR 节省显卡占用。")
+        color: Theme.t2
+        font.family: Theme.fontUi
+        font.pixelSize: Theme.fsSmall
+        lineHeight: 1.3
+    }
+
     Repeater {
         model: editor.residualStack ? [
             {key:"stackStrength",label:qsTr("叠加强度"),min:0,max:1,defaultValue:1},

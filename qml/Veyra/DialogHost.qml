@@ -101,7 +101,6 @@ Item {
     // --- shared chrome (lazy-loaded on first open to cut startup RAM & boot time) ---
 
     Loader {
-        anchors.fill: parent
         active: host.dialog === "update"
         sourceComponent: UpdateDialog {
             dialogHost: host
@@ -115,7 +114,6 @@ Item {
     }
 
     Loader {
-        anchors.fill: parent
         active: host.dialog === "network"
         sourceComponent: NetworkSourceDialog {
             id: networkDialog
@@ -125,7 +123,6 @@ Item {
 
     Loader {
         id: captureDialogLoader
-        anchors.fill: parent
         property bool keepLoaded: false
         active: keepLoaded || host.dialog === "capture" || host.onboardingActive
         sourceComponent: CaptureSourceDialog {
@@ -138,7 +135,6 @@ Item {
     }
 
     Loader {
-        anchors.fill: parent
         active: host.dialog === "ps5"
         sourceComponent: Ps5SourceDialog {
             id: ps5Dialog
@@ -147,7 +143,6 @@ Item {
     }
 
     Loader {
-        anchors.fill: parent
         active: host.dialog === "ps5-pin" || !!(veyra.ps5LoginPrompt && veyra.ps5LoginPrompt.requestId && veyra.ps5LoginPrompt.requestId.length > 0)
         sourceComponent: Ps5LoginPinDialog {
             dialogHost: host
@@ -158,7 +153,6 @@ Item {
     }
 
     Loader {
-        anchors.fill: parent
         active: host.dialog === "moonlight"
         sourceComponent: PcSourceDialog {
             id: mlDialog
@@ -167,7 +161,6 @@ Item {
     }
 
     Loader {
-        anchors.fill: parent
         active: host.dialog === "xbox"
         sourceComponent: XboxSourceDialog {
             id: xbDialog
@@ -178,7 +171,6 @@ Item {
 
     // --- 屏幕捕获 ---------------------------------------------------------
     Loader {
-        anchors.fill: parent
         active: host.dialog === "screen"
         sourceComponent: DialogLayer {
             id: screenNotice
@@ -229,7 +221,6 @@ Item {
         }
     }
     Loader {
-        anchors.fill: parent
         active: host.dialog === "screen-viewing"
         sourceComponent: ScreenSourceDialog {
             id: screenDialog
@@ -238,7 +229,6 @@ Item {
     }
 
     Loader {
-        anchors.fill: parent
         active: host.dialog === "subtitle"
         sourceComponent: SubtitleSettingsDialog {
             id: subtitleDialog
@@ -246,7 +236,6 @@ Item {
         }
     }
     Loader {
-        anchors.fill: parent
         active: host.dialog === "translation"
         sourceComponent: LiveTranslationDialog {
             dialogHost: host
@@ -254,7 +243,6 @@ Item {
     }
 
     Loader {
-        anchors.fill: parent
         active: host.dialog === "audio"
         sourceComponent: AudioSettingsDialog {
             dialogHost: host
@@ -263,8 +251,8 @@ Item {
 
     Loader {
         id: saveDialogLoader
-        anchors.fill: parent
         active: host.dialog === "save"
+        onLoaded: if (host.dialog === "save") item.resetForOpen()
         sourceComponent: SavePresetDialog {
             id: saveDialog
             dialogHost: host
@@ -273,8 +261,11 @@ Item {
 
     Loader {
         id: manageDialogLoader
-        anchors.fill: parent
         active: host.dialog === "manage"
+        onLoaded: if (host.dialog === "manage") {
+            item.mode = veyra.nodeMode === 1 ? "node" : "list"
+            item.feedback = ""
+        }
         sourceComponent: ManagePresetsDialog {
             id: manageDialog
             dialogHost: host

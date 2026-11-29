@@ -34,6 +34,19 @@ Rectangle {
     // scrim's .2s fade; closing runs the same back while the scrim fades out.
     property real motionS: 0.9
     property real motionDy: 14
+    Component.onCompleted: {
+        if (shown) {
+            if (instantTransition) {
+                motionS = 1
+                motionDy = 0
+                dialogHost.motionScale = 1
+            } else {
+                motionS = 0.9
+                motionDy = 14
+                enterAnim.restart()
+            }
+        }
+    }
     onShownChanged: {
         if (instantTransition) {
             enterAnim.stop()

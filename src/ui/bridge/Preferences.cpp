@@ -193,11 +193,21 @@ bool QmlPlayerBridge::adaptiveGpuHeavyLoad(bool openingOverride) const {
 void QmlPlayerBridge::syncAdaptiveGpuPriority(bool openingOverride) {
     const auto mode = impl_->prefString("gpuPriority");
     if (!mode.isEmpty() && mode != QLatin1String("auto")) return;
+    // Safety valve: in windowed mode, D3DKMT Realtime (5) preempts dwm.exe (Windows Desktop).
+    // If the GPU is overloaded or FG is budget-limited, drop immediately to High (4) so an
+    // over-budget workload (e.g. 4K VFG 3X) can NEVER freeze the desktop or UI.
+    const bool windowedOverload = !impl_->presentation.fullscreen &&
+        (impl_->snapshot.fgBudgetLimited || impl_->windowedGpuOverload);
     const gfx::GpuPriority target =
-        (impl_->presentation.fullscreen || adaptiveGpuHeavyLoad(openingOverride))
+        (impl_->presentation.fullscreen || (adaptiveGpuHeavyLoad(openingOverride) && !windowedOverload))
             ? gfx::GpuPriority::Realtime
             : gfx::GpuPriority::High;
-    if (gfx::gpuPriorityStatus().requested == target) return;
+    const auto prev = gfx::gpuPriorityStatus().requested;
+    if (prev == target) return;
+    if (windowedOverload && prev == gfx::GpuPriority::Realtime && target == gfx::GpuPriority::High) {
+        veyra::log::info("gpu-priority", std::format("windowed overload safety valve: dropping Realtime(5) -> High(4) fgBudgetLimited={} gpuUtil={:.1f}",
+            impl_->snapshot.fgBudgetLimited, impl_->gpuUtil.load()));
+    }
     gfx::requestGpuPriority(target);
     emit preferencesChanged();
 }
@@ -213,6 +223,7 @@ QString QmlPlayerBridge::gpuPriorityStatus() const {
     if(status.capped)return tr("已生效：%1（抖音直播伴侣运行中，暂不使用实时）").arg(name(status.actual));
     if(adaptive){
         if(impl_->presentation.fullscreen)return tr("自动 · 当前全屏（%1）").arg(name(status.actual));
+        if(impl_->snapshot.fgBudgetLimited||impl_->windowedGpuOverload)return tr("自动 · 窗口高负载保护（%1）").arg(name(status.actual));
         if(adaptiveGpuHeavyLoad())return tr("自动 · 重效果加速（%1）").arg(name(status.actual));
         return tr("自动 · 窗口轻载（%1）").arg(name(status.actual));
     }

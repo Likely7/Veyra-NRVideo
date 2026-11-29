@@ -92,13 +92,14 @@ public:
     bool baseCooled()const{
         return overloadBaseSnapshot_>0.0&&hasBaseEwma_&&baseEwma_<=overloadBaseSnapshot_-1.5;
     }
-    // Proactive sustainability check: prevents an over-budget full tier (e.g. 36.5 ms
-    // on a 33.3 ms budget) from queueing up and causing expired VFG frames or mailbox drops.
+    // Proactive sustainability check: prevents an over-budget full tier (e.g. 34.4 ms
+    // on a 33.3 ms budget) from queueing up, saturating the GPU at 100%, and causing
+    // expired VFG frames or desktop freezes.
     bool sustainableForInterval(int64_t now,int64_t nominalInterval,double presentMs,double queuedMs)const{
         const auto pred=predicted(now,false);
         if(!pred||nominalInterval<=0)return true;
         const double budgetMs=double(nominalInterval)/10000.0;
-        const double limit=queuedMs>1.0?budgetMs*0.97:budgetMs*1.04;
+        const double limit=queuedMs>1.0?budgetMs*0.94:budgetMs*0.985;
         return (*pred+std::max(0.0,presentMs))<=limit;
     }
     std::optional<double> predicted(int64_t now,bool warmingHistory=false)const{
