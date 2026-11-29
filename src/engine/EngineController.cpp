@@ -1676,6 +1676,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             LiveContentLagReserve contentLagReserve;
             int64_t lastContentLagReserve100ns=0;
             int64_t vblankNudge100ns=0;
+            // Last capture pair's phase interval, for the early-ingest gate below.
+            int64_t lastNominalPhaseInterval100ns=0;
             int64_t fullTierCooldownUntil=0;
             // Full-tier probe backoff (P0-2): 8 -> 16 -> 32 -> 64 s. Only a probe that stays
             // within budget for 10 s resets it (2.2.3 reset it after 4 clean pairs, so a 4K VFG
@@ -1957,13 +1959,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // so the evaluated group is recognised by its generated frames.
                     const bool phaseSample=phaseValidOnly?valid==batch.fgCandidates&&batch.hasGenerated:
                         batch.fgCandidates>0&&valid+invalid==batch.fgCandidates&&!failed;
-                    // Issue #401: never feed a stretched hitch/drop pair's inflated
-                    // (b - sub1) span into steady-state LivePairLatency learning.
-                    const bool stretchedActual=watch.stretchedPair||
-                        (watch.nominalInterval>0&&batch.batch.b100ns>batch.batch.a100ns&&
-                         batch.batch.b100ns-batch.batch.a100ns>watch.nominalInterval*5/4);
+                    // A stretched pair (a game frame held for 3 slots: 50 ms instead of 33)
+                    // is learned like any other, as in 2.2.2: its generated frame sits 25 ms
+                    // before B and needs the extra phase to be ready there. The 2.2.3 overhaul
+                    // excluded it (#401) and every stretched pair then showed 33 + 17 ms
+                    // instead of 25 + 25 (60->30 replay, 2026-11-29). The phase cap
+                    // (schedulerSafeCap) still bounds the #401 drift.
                     const bool allowFastPhaseLearn=host100ns()<fullTierCooldownUntil;
-                    if(adaptiveCapturePhase&&watch.phaseAnchor>0&&phaseSample&&!stretchedActual&&
+                    if(adaptiveCapturePhase&&watch.phaseAnchor>0&&phaseSample&&
                        !batch.historyReset&&!batch.fgRecovery&&!costSettling&&(!batch.fgFast||allowFastPhaseLearn)&&
                        batch.batch.identity.settingsRevision==fgBudgetRevision&&watch.presentationGeneration==presentationGeneration.load()){
                         int64_t requiredDelay=0;
@@ -2990,8 +2993,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // CPU read/upload/record overlap to eliminate the 1.8-2.5 ms
                         // inter-frame bubble at 80-90% GPU load.
                         if(isCapture&&!(fgRunning&&presentSinkFrameGeneration(options.settings.frameGenerationBackend)&&(xessStackedReads||xessPresentAfterReady))&&!pendingCompletions.empty()){
+                            // Only while the whole group fits its interval (2.2.3 stabilisation):
+                            // at or over the budget, reading the next frame early stacked its base
+                            // work behind the running FG, every following pair started later, and
+                            // all generated frames expired (VFG High 2X 1080p60 replay: P95 17-19 ms
+                            // on 16.7 ms, 2.2.2 110 fps with 15 expired; with early ingest 60 fps,
+                            // ~60 expired per second at 88% GPU). 2.2.2 always waited here.
                             const bool earlyIngestAllowed=fgRunning&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)&&
                                 pendingCompletions.size()==1&&liveScheduler->occupancy()<2&&!fgBudget.limited()&&
+                                lastNominalPhaseInterval100ns>0&&fgBudget.sustainableForInterval(host100ns(),lastNominalPhaseInterval100ns,0.0,0.0)&&
                                 pendingCompletions[0]->output.videoFenceObject&&
                                 pipeline::fenceComplete(pendingCompletions[0]->output.videoFenceObject.Get(),pendingCompletions[0]->output.videoFenceValue);
                             return !earlyIngestAllowed;
@@ -3769,11 +3779,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     (cardTiming&&dedupActive)?contentDedup.nominalPeriod(capturePeriod):
                     liveInterval;
                 const bool stretchedPair=cardTiming&&(halfRate||dedupActive)&&liveInterval>nominalPhaseInterval*5/4;
+                lastNominalPhaseInterval100ns=nominalPhaseInterval;
                 const auto processingAllowance=isCapture&&options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)?
-                    fgBudget.processingAllowance(host100ns(),nominalPhaseInterval):0;
+                    fgBudget.processingAllowance(host100ns(),liveInterval):0;
                 // Present-sink providers own subframe pacing after receiving B.
                 // Graph FG needs the A/B presentation phase; provider FG does not.
-                const auto legacyPairDelay=presentSinkFrameGeneration(options.settings.frameGenerationBackend)?0:nominalPhaseInterval+processingAllowance;
+                // The pair's real span, as in 2.2.2: a stretched pair's generated frame is
+                // shown span/2 before B and must be ready there. schedulerSafeCap (nominal)
+                // still bounds the phase (#401).
+                const auto legacyPairDelay=presentSinkFrameGeneration(options.settings.frameGenerationBackend)?0:liveInterval+processingAllowance;
                 // Dedup corrects the content PTS, but the kept callbacks can still arrive
                 // 17/33 ms apart for a 40 fps game. Map both times through the capture clock.
                 const bool smoothAnchor=pairAnchoredLive&&options.fg&&!isStream&&!legacyLivePacing&&
@@ -3831,7 +3845,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // Keep the normal content phase through a one-slot correction or hitch dip.
                 auto pairDelay=marginPair?
                     std::min(pairLatency.select(host100ns(),legacyPairDelay,nominalPhaseInterval,previewFgMultiplier,cappedAllowance,
-                        slewCapturePhase,!precedingHalfRatePair&&!stretchedPair,ultraLowLatency),schedulerSafeCap)+pairExtra:legacyPairDelay;
+                        slewCapturePhase,!precedingHalfRatePair,ultraLowLatency),schedulerSafeCap)+pairExtra:legacyPairDelay;
                 // Keep any phase above the new cap while it is slewing down.
                 const auto phaseLimit=std::min(slewCapturePhase?std::max(legacyPairDelay+cappedAllowance,pairDelay-pairExtra):
                     legacyPairDelay+cappedAllowance,schedulerSafeCap);
@@ -3896,7 +3910,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         const bool adjustPhase=marginPair&&pairAnchoredLive&&!warmingHistory&&!historyReset&&!held;
                         const auto neededPhase=earliest-liveInputReady+batch.b100ns-lastGenerated-pairExtra;
                         if(adjustPhase){
-                            const auto transient=(precedingHalfRatePair||stretchedPair)?std::optional{pairDelay-pairExtra}:std::nullopt;
+                            const auto transient=precedingHalfRatePair?std::optional{pairDelay-pairExtra}:std::nullopt;
                             pairDelay=pairLatency.enforceAdmissionFloor(neededPhase,phaseLimit,transient)+pairExtra;
                             liveTimeline.resetPair(batch.identity.epoch,batch.b100ns,liveInputReady,pairDelay);
                         }
@@ -3912,10 +3926,17 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             fullTierCooldownUntil=now+(int64_t(80000000)<<fullTierBackoffShift);
                             fullTierBackoffShift=std::min(fullTierBackoffShift+1u,3u);
                         }
-                        const bool fullTierCooling=!warmingHistory&&!historyReset&&(now<fullTierCooldownUntil||fullTierProbeDisabled);
-                        const bool sustainable=warmingHistory||fgBudget.sustainableForInterval(now,nominalPhaseInterval,presentP95,captureQueuedGpuMs);
+                        // 2X has no lower FG tier: "stepping it down" turns frame generation off for
+                        // the whole session. Keep 2.2.2's per-pair admission there; the whole-tier
+                        // sustainability gate and the full-tier cooldown only choose between 3X/4X
+                        // and a reduced 2X. (Measured 2026-11-29: VFG High 2X at 1080p60 replay,
+                        // P95 17-19 ms on a 16.7 ms interval - 2.2.2 ran it at 110 fps, the gate
+                        // turned FG off for the whole run.)
+                        const bool lowerTier=previewFgMultiplier>=3;
+                        const bool fullTierCooling=lowerTier&&!warmingHistory&&!historyReset&&(now<fullTierCooldownUntil||fullTierProbeDisabled);
+                        const bool sustainable=!lowerTier||warmingHistory||fgBudget.sustainableForInterval(now,nominalPhaseInterval,presentP95,captureQueuedGpuMs);
                         const bool admitted=!held&&!fullTierCooling&&sustainable&&fgBudget.admitBy(deadline,earliest);
-                        if(adjustPhase&&!admitted&&!fullTierCooling&&!precedingHalfRatePair&&!stretchedPair)pairLatency.observe(now,neededPhase);
+                        if(adjustPhase&&!admitted&&!fullTierCooling&&!precedingHalfRatePair)pairLatency.observe(now,neededPhase);
                         if(admitted&&!warmingHistory&&!historyReset&&fullTierBackoffShift>0)fullTierProbeActive=true;
                         logAdmission(batch,now,deadline,elapsed,presentP95,admitted,warmingHistory,pairAnchoredLive?(isStream?"decoded-pair":"capture-pair"):"continuous",0,captureQueuedGpuMs);
                         auto decision=admitted?pipeline::EnhanceGraph::FgDecision::Evaluate:pipeline::EnhanceGraph::FgDecision::Skip;
@@ -4059,8 +4080,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             fullTierCooldownUntil=now+(int64_t(80000000)<<fullTierBackoffShift);
                             fullTierBackoffShift=std::min(fullTierBackoffShift+1u,3u);
                         }
-                        const bool fullTierCooling=!warmingHistory&&!historyReset&&(now<fullTierCooldownUntil||fullTierProbeDisabled);
-                        const bool fileSustainable=warmingHistory||fgBudget.sustainableForInterval(now,nominalInterval,blit,queuedGpuMs);
+                        // As on the capture path: only 3X/4X have a lower tier to step down to.
+                        const bool lowerTier=previewFgMultiplier>=3;
+                        const bool fullTierCooling=lowerTier&&!warmingHistory&&!historyReset&&(now<fullTierCooldownUntil||fullTierProbeDisabled);
+                        const bool fileSustainable=!lowerTier||warmingHistory||fgBudget.sustainableForInterval(now,nominalInterval,blit,queuedGpuMs);
                         const auto originalAdmission=fgBudget.admitFile(now,firstDeadline,deadline,outputInterval,elapsed,blit,first,warmingHistory,queuedGpuMs,options.settings.fgStrictAdmission);
                         const bool overloadProbe=originalAdmission&&!retainedFits&&!fullTierCooling&&fileSustainable&&vfgOverload.allowProbe(now);
                         if(overloadProbe)veyra::log::info("vfg-overload-probe",std::format("source={} requested={} probeIntervalMs=30000 (one full group using original admission; no deadline extension)",batch.identity.sourceFrameId,options.fgMultiplier));
@@ -4417,7 +4440,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     watch->captureArrival=captureArrival;watch->presentationGeneration=jobGeneration;
                     // Learn enough phase for early content-clock deadlines on late capture slots.
                     // Never feed stretched hitch pairs into steady-state pairLatency (#401).
-                    watch->phaseAnchor=(precedingHalfRatePair||stretchedPair)?0:smoothContentAnchor?presentAnchorFor(out.batch.b100ns):captureArrival;
+                    watch->phaseAnchor=precedingHalfRatePair?0:smoothContentAnchor?presentAnchorFor(out.batch.b100ns):captureArrival;
                     watch->nominalInterval=nominalPhaseInterval;
                     watch->stretchedPair=stretchedPair;
                     // Readiness is already late by contentLag on the beat itself.
@@ -4467,7 +4490,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
 #ifdef VEYRA_ENABLE_XBOX
                         &xb,
 #endif
-                        &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,sourceIntervalMs,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,captureClockCorrected,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair&&!stretchedPair,pairExtra](int64_t now)->LiveGpuScheduler::Step{
+                        &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,sourceIntervalMs,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,captureClockCorrected,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra](int64_t now)->LiveGpuScheduler::Step{
 
                         using State=LiveGpuScheduler::State;auto& batch=watch->output;auto& s=*step;
                         auto updatePending=[&](LiveStepState*){
