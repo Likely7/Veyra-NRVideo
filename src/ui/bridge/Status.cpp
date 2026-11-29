@@ -515,14 +515,16 @@ void QmlPlayerBridge::updateRunStatus() {
             hint = tr("显卡跟不上当前补帧设置，部分帧已改用更低档位或跳过。可降低补帧倍率或档位，或关闭部分增强。");
         }
     }
-    if (!fgStepText.isEmpty() && active && !s.applying) {
+    else if (s.applying && s.running) { status = tr("调整中"); level = QStringLiteral("warn"); }
+    else if (active) status = tr("采样中");
+    else if (s.transport == engine::TransportState::Paused) status = tr("已暂停");
+    // P0-2: a step-down the user did not choose is named with its numbers. Applied after
+    // the regular judgement, never over an error, recovery or settings change.
+    if (!fgStepText.isEmpty() && active && !s.applying && !s.failed && !s.remoteRecovering) {
         status = uiText(L"补帧调度降档"); level = QStringLiteral("warn");
         action = tr("性能不足"); hint = fgStepText + tr("。") + fgStepAdvice;
         secondaryFgWarning = false;
     }
-    else if (s.applying && s.running) { status = tr("调整中"); level = QStringLiteral("warn"); }
-    else if (active) status = tr("采样中");
-    else if (s.transport == engine::TransportState::Paused) status = tr("已暂停");
     QStringList options;
     const auto chosen=settings();
     const auto content=engine::currentContentRate(chosen.content);
