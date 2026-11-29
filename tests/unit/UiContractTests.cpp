@@ -8,6 +8,7 @@
 #include "veyra/engine/EngineController.h"
 #include "veyra/engine/EffectChain.h"
 #include "../../apps/veyra/ui/LiveStatusHistory.h"
+#include "../../apps/veyra/ui/GpuAdapterFilter.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/engine/PreviewView.h"
 #include "veyra/source/CaptureAudioClock.h"
@@ -244,8 +245,28 @@ static void interfaceRendererContracts(){
     }
     std::cout<<"PASS interface renderer: software default, GPU choice, OBS / overlay compatibility and VEYRA_UI_RHI precedence\n";
 }
+void gpuAdapterFilterContracts(){
+    // A virtual display driver (GameViewer / UU remote on the test machine) lists the
+    // RTX 5070 a second time with the same ids and memory; only the real one has engine
+    // counters (563e18a3; 2.2.3 stabilisation P1, B6).
+    using namespace veyra::ui::gpu_adapters;
+    const uint64_t vram=11943ull<<20;
+    const std::vector<Candidate> all{{0x10DE,0x2f04,0x205d1b4c,0x1311D,vram},{0x1002,0x13c0,0x88771043,0x1715E,485ull<<20},{0x10DE,0x2f04,0x205d1b4c,0x25461,vram}};
+    const auto provisional=filter(all,{});
+    require(provisional.size()==3&&provisional[0].id=="10de:2f04:205d1b4c"&&provisional[2].id=="10de:2f04:205d1b4c#1","before counters arrive the list is provisional and keeps ordinal ids");
+    const auto real=filter(all,{0x1311D,0x1715E});
+    require(real.size()==2&&real[0].id=="10de:2f04:205d1b4c"&&real[0].index==0&&real[1].index==1,"the shadow adapter with the same vendor, device and memory is dropped once engine counters are known");
+    const std::vector<Candidate> shadowFirst{all[2],all[1],all[0]};
+    const auto reordered=filter(shadowFirst,{0x1311D,0x1715E});
+    require(reordered.size()==2&&reordered[1].id=="10de:2f04:205d1b4c"&&shadowFirst[reordered[1].index].luid==0x1311D,"the real card keeps its plain id when the shadow enumerates first");
+    const std::vector<Candidate> twins{{0x10DE,0x2f04,1,10,vram},{0x10DE,0x2f04,1,11,vram}};
+    const auto both=filter(twins,{10,11});
+    require(both.size()==2&&both[0].id=="10de:2f04:00000001"&&both[1].id=="10de:2f04:00000001#1","two identical real cards are both listed");
+    require(filter({{0x1234,1,1,7,0}},{}).empty(),"a zero-memory adapter of another vendor is not listed before counters arrive");
+}
 int wmain(int argc,wchar_t** argv){try{
     using namespace veyra;
+    gpuAdapterFilterContracts();
     outputRateContracts();
     startupFullscreenContracts();
     if (argc > 1) loginStartupContracts(argv[1]);

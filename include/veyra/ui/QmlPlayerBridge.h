@@ -289,7 +289,7 @@ class QmlPlayerBridge : public QObject {
     // The GPU the "GPU 占用" orb measures (设置 → 通用与外观): [{id, label}], the first
     // entry ("", 自动) picks the high-performance (discrete) GPU. Field report
     // 2026-10-02: the orb used to add the integrated and the discrete GPU together.
-    Q_PROPERTY(QVariantList gpuMonitorChoices READ gpuMonitorChoices CONSTANT)
+    Q_PROPERTY(QVariantList gpuMonitorChoices READ gpuMonitorChoices NOTIFY preferencesChanged)
     Q_PROPERTY(QString gpuMonitorName READ gpuMonitorName NOTIFY preferencesChanged)
     // 设置 -> "同时用这块显卡运算" (preference computeOnMonitorGpu): the GPU picked
     // for monitoring also runs enhancement, frame generation and export.

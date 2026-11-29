@@ -115,6 +115,7 @@ namespace Gdiplus { using std::min; using std::max; }
 #pragma comment(lib, "gdiplus.lib")
 // 1.4.4's live status rules (正常 / 补帧调度降档 / 输出未达标 / 输入帧率不足).
 #include "LiveStatusHistory.h"
+#include "GpuAdapterFilter.h"
 // GPU utilization for the performance orb: the Windows "GPU Engine" counters,
 // the same source Task Manager reads.
 #include <pdh.h>
@@ -634,28 +635,49 @@ struct QmlPlayerBridge::Impl {
         }
         return found;
     }
-    void enumerateGpuAdapters() {
-        // Avoid synchronous PdhEnumObjectItemsW("GPU Engine") on the GUI thread at startup
-        // (150-600 ms stall). Hardware adapters are enumerated directly via DXGI; software
-        // and virtual display adapters with 0 dedicated VRAM (non-IGP) are filtered out.
+    // LUIDs with "GPU Engine" counter instances, from the GPU sampler thread's first
+    // counter read (Status.cpp). Empty until then: the startup list is provisional.
+    std::set<uint64_t> gpuEngineLuidSet;
+    // Returns true when the listed adapters changed.
+    bool enumerateGpuAdapters() {
+        // No synchronous PdhEnumObjectItemsW("GPU Engine") on the GUI thread at startup
+        // (150-600 ms). The shadow adapter of a virtual display driver repeats the real
+        // GPU's name, ids and memory, so only the engine-counter LUIDs can tell them apart
+        // (563e18a3); they arrive from the sampler thread and the list is rebuilt then
+        // (2.2.3 stabilisation P1, B6). See GpuAdapterFilter.h.
         Microsoft::WRL::ComPtr<IDXGIFactory6> factory;
-        if (FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)))) return;
+        if (FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)))) return false;
+        std::vector<ui::gpu_adapters::Candidate> all;
+        std::vector<QString> names;
         Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
         for (UINT i = 0; SUCCEEDED(factory->EnumAdapterByGpuPreference(i, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(adapter.ReleaseAndGetAddressOf()))); ++i) {
             DXGI_ADAPTER_DESC1 d{};
             if (FAILED(adapter->GetDesc1(&d)) || (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) || d.VendorId == 0x1414) continue;
-            // Skip duplicate virtual display adapters sharing the same vendor/device/subsys and zero VRAM.
-            if (d.DedicatedVideoMemory == 0 && d.VendorId != 0x8086 && d.VendorId != 0x1002 && d.VendorId != 0x10DE) continue;
-            // LUIDs change at every boot, so the saved choice is vendor:device:subsystem,
-            // with an ordinal for two identical cards.
-            QString id = QStringLiteral("%1:%2:%3").arg(d.VendorId, 4, 16, QLatin1Char('0')).arg(d.DeviceId, 4, 16, QLatin1Char('0')).arg(d.SubSysId, 8, 16, QLatin1Char('0'));
-            int same = 0;
-            for (const auto& a : gpuAdapters) if (a.id.section('#', 0, 0) == id) ++same;
-            if (same) id += QStringLiteral("#%1").arg(same);
-            gpuAdapters.push_back({id, QString::fromWCharArray(d.Description).trimmed(), uint32_t(d.AdapterLuid.HighPart), d.AdapterLuid.LowPart});
-            veyra::log::info("perf", std::format("gpu adapter {} id={} luid={:08X}:{:08X} dedicatedMiB={}", gpuAdapters.size() - 1,
-                id.toStdString(), uint32_t(d.AdapterLuid.HighPart), d.AdapterLuid.LowPart, d.DedicatedVideoMemory >> 20));
+            all.push_back({d.VendorId, d.DeviceId, d.SubSysId, uint64_t(uint32_t(d.AdapterLuid.HighPart)) << 32 | d.AdapterLuid.LowPart, uint64_t(d.DedicatedVideoMemory)});
+            names.push_back(QString::fromWCharArray(d.Description).trimmed());
         }
+        const auto listed = ui::gpu_adapters::filter(all, gpuEngineLuidSet);
+        std::vector<GpuAdapter> next;
+        for (const auto& l : listed) {
+            const auto& c = all[l.index];
+            next.push_back({QString::fromStdString(l.id), names[l.index], uint32_t(c.luid >> 32), uint32_t(c.luid)});
+        }
+        for (size_t i = 0; i < all.size(); ++i)
+            if (std::none_of(listed.begin(), listed.end(), [i](const auto& l) { return l.index == i; }))
+                veyra::log::info("perf", std::format("gpu adapter skipped ({}) luid={:08X}:{:08X} {}",
+                    gpuEngineLuidSet.empty() ? "software or virtual, no memory" : "no engine counters",
+                    uint32_t(all[i].luid >> 32), uint32_t(all[i].luid), names[i].toStdString()));
+        const bool changed = next.size() != gpuAdapters.size() ||
+            !std::equal(next.begin(), next.end(), gpuAdapters.begin(), [](const GpuAdapter& x, const GpuAdapter& y) {
+                return x.id == y.id && x.luidHigh == y.luidHigh && x.luidLow == y.luidLow;
+            });
+        gpuAdapters = std::move(next);
+        if (changed)
+            for (size_t i = 0; i < gpuAdapters.size(); ++i)
+                veyra::log::info("perf", std::format("gpu adapter {} id={} luid={:08X}:{:08X} dedicatedMiB={} engineCounters={}", i,
+                    gpuAdapters[i].id.toStdString(), gpuAdapters[i].luidHigh, gpuAdapters[i].luidLow,
+                    all[listed[i].index].dedicatedBytes >> 20, gpuEngineLuidSet.empty() ? "pending" : "yes"));
+        return changed;
     }
     // The monitored GPU also computes when 设置 -> "同时用这块显卡运算" is on
     // and a specific GPU (not 自动) is chosen; otherwise the default order.

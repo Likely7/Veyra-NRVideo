@@ -387,7 +387,8 @@ void QmlPlayerBridge::startGpuSampler() {
     // engine type across processes, busiest type wins. Sampled once a second on
     // its own thread; -1 means the counters are unavailable.
     auto* impl = impl_.get();
-    impl->gpuSampler = std::jthread([impl](std::stop_token stop) {
+    impl->gpuSampler = std::jthread([this, impl](std::stop_token stop) {
+        bool luidsReported = false;
         PDH_HQUERY query = nullptr; PDH_HCOUNTER counter = nullptr;
         if (PdhOpenQueryW(nullptr, 0, &query) != ERROR_SUCCESS) return;
         if (PdhAddEnglishCounterW(query, L"\\GPU Engine(*)\\Utilization Percentage", 0, &counter) != ERROR_SUCCESS) {
@@ -404,6 +405,26 @@ void QmlPlayerBridge::startGpuSampler() {
             buffer.resize(bytes);
             auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buffer.data());
             if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &bytes, &count, items) != ERROR_SUCCESS) continue;
+            if (!luidsReported) {
+                // Which adapters have engines (the real GPUs, not a virtual display driver's
+                // shadow adapter): hand the set to the GUI thread once, which rebuilds the
+                // adapter list (P1, B6). The sampler is joined before the bridge goes away.
+                luidsReported = true;
+                std::set<uint64_t> luids;
+                for (DWORD i = 0; i < count; ++i) {
+                    unsigned high = 0, low = 0;
+                    if (const wchar_t* at = items[i].szName ? wcsstr(items[i].szName, L"luid_") : nullptr;
+                        at && swscanf_s(at, L"luid_0x%x_0x%x", &high, &low) == 2) luids.insert(uint64_t(high) << 32 | low);
+                }
+                if (!luids.empty())
+                    QMetaObject::invokeMethod(this, [this, luids] {
+                        impl_->gpuEngineLuidSet = luids;
+                        if (!impl_->enumerateGpuAdapters()) return;
+                        impl_->resolveGpuMonitor();
+                        impl_->applyComputeGpu();
+                        emit preferencesChanged();
+                    }, Qt::QueuedConnection);
+            }
             std::map<std::wstring, double> byType;
             // Instance names carry the adapter: pid_<n>_luid_0x<high>_0x<low>_phys_..._engtype_<type>.
             const uint64_t luid = impl->gpuMonitorLuid.load();
