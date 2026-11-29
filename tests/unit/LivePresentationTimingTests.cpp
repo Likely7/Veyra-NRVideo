@@ -387,6 +387,25 @@ int main(){
     check(flag(true,true,false),"missing sample timestamps preserve driver reset");
     stable=true;for(int i=0;i<20;++i)stable&=flag(true,false);
     check(stable,"compressed reference chains never suppress driver discontinuity");
+    {
+        // MJPEG is intra-only: an isolated driver flag with continuous clocks
+        // must not reset history, while every real timing break still does.
+        auto mjpeg=[](bool flagged=true,bool timed=true,bool previous=true,double pts=1.0/60,double arrival=1.0/60){
+            return veyra::source::captureMjpegDriverBreak(flagged,timed,previous,pts,arrival,60);
+        };
+        check(!mjpeg(),"isolated MJPEG flag with continuous clocks keeps frame-generation history");
+        bool mjpegStable=true;
+        for(int i=0;i<600;++i)mjpegStable&=!mjpeg(i%18==0,true,true,.0166+.0004*(i%3),.0167);
+        check(mjpegStable,"~3.3 flags per second on a 60 Hz MJPEG stream never reset history");
+        check(!mjpeg(false,true,true,-.01),"unflagged MJPEG sample is not a driver break");
+        check(mjpeg(true,true,false),"first MJPEG sample keeps its discontinuity");
+        check(mjpeg(true,false),"MJPEG flag without complete sample time still resets");
+        check(mjpeg(true,true,true,-.01),"MJPEG flag with backward sample clock still resets");
+        check(mjpeg(true,true,true,.1,.1),"MJPEG flag across missing source frames still resets");
+        check(mjpeg(true,true,true,1.0/60,.2),"MJPEG flag with an arrival stall still resets");
+        check(mjpeg(true,true,true,.002,.002),"MJPEG flag with a sub-half-frame sample delta still resets");
+        check(veyra::source::captureMjpegDriverBreak(true,true,true,1.0/60,1.0/60,0),"MJPEG flag without a nominal rate still resets");
+    }
     check(!flag(false)&&flag(),"isolated flag after unflagged sample always resets");
     driverFlag.reset();check(flag(),"reconnect clears persistent flag evidence");
     driverFlag.reset();
