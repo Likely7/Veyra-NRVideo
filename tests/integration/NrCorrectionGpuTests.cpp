@@ -58,7 +58,7 @@ struct Fixture{
         bd.Height=1;bd.DepthOrArraySize=1;bd.MipLevels=1;bd.SampleDesc.Count=1;bd.Layout=D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
         if(FAILED(ctx.device()->CreateCommittedResource(&hp,D3D12_HEAP_FLAG_NONE,&bd,D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(&readback))))return false;
         std::vector<uint8_t> shader;
-        if(!pass.loadShader("NrResidualComposite.dxil",shader)||!pass.create(ctx.device(),shader,4,3,1,40))return false;
+        if(!pass.loadShader("NrResidualComposite.dxil",shader)||!pass.create(ctx.device(),shader,4,3,1,42))return false;
         std::ifstream f(archived,std::ios::binary);std::vector<uint8_t> old((std::istreambuf_iterator<char>(f)),{});
         if(!f||old.empty()||!legacy.create(ctx.device(),old,4,3,1,40))return false;
         for(auto* p:{&pass,&legacy}){
@@ -88,7 +88,8 @@ struct Fixture{
         unsigned slot;auto* list=ring.acquireNext(slot,status);if(!list)return {};
         for(auto* tex:{base.Get(),neural.Get()})states.transition(list,tex,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         states.transition(list,output.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        auto& p=old?legacy:pass;p.bind(list,c.data(),gpuHandleOf(p,0).ptr,gpuHandleOf(p,3).ptr);
+        std::array<float,42> c42{};std::copy(c.begin(),c.end(),c42.begin());
+        auto& p=old?legacy:pass;p.bind(list,old?c.data():c42.data(),gpuHandleOf(p,0).ptr,gpuHandleOf(p,3).ptr);
         list->Dispatch((Width+15)/16,(Height+15)/16,1);
         states.uavBarrier(list,output.Get());states.transition(list,output.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
         D3D12_TEXTURE_COPY_LOCATION dst{},src{};src.pResource=output.Get();src.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;

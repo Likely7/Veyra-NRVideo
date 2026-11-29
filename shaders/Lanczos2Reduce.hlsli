@@ -118,6 +118,10 @@ float4 Filter2x(float4 a, float4 b, float4 c, float4 d, float4 e, float4 f, floa
     return float4(clamp(value.rgb, centerLo, centerHi), value.a);
 }
 
+#ifndef VEYRA_WRITE_REDUCED
+#define VEYRA_WRITE_REDUCED(p, v) outputTex[p] = (v)
+#endif
+
 void Reduce2x(uint2 origin, uint lane, uint2 thread, bool write, int2 sourceLast)
 {
     const int2 first = int2(origin)*2 - 3;
@@ -139,11 +143,11 @@ void Reduce2x(uint2 origin, uint lane, uint2 thread, bool write, int2 sourceLast
 
     if (write) {
         const uint y = thread.y*2;
-        outputTex[origin+thread] = Filter2x(
+        VEYRA_WRITE_REDUCED(origin+thread, Filter2x(
             UnpackHalf4(horizontalTile[y][thread.x]), UnpackHalf4(horizontalTile[y+1][thread.x]),
             UnpackHalf4(horizontalTile[y+2][thread.x]), UnpackHalf4(horizontalTile[y+3][thread.x]),
             UnpackHalf4(horizontalTile[y+4][thread.x]), UnpackHalf4(horizontalTile[y+5][thread.x]),
-            UnpackHalf4(horizontalTile[y+6][thread.x]), UnpackHalf4(horizontalTile[y+7][thread.x]));
+            UnpackHalf4(horizontalTile[y+6][thread.x]), UnpackHalf4(horizontalTile[y+7][thread.x])));
     }
 }
 
@@ -161,7 +165,7 @@ void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex, uint3 thread : SV
 #else
     const float2 factor = float2(sourceW,sourceH)/float2(extent);
     if (all(factor == 1.0)) {
-        if (write) outputTex[pixel] = ReadLinear(pixel);
+        if (write) VEYRA_WRITE_REDUCED(pixel, ReadLinear(pixel));
         return;
     }
     if (all(uint2(sourceW,sourceH) == 2*extent)) {
@@ -175,7 +179,7 @@ void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex, uint3 thread : SV
     const FilterSpan sx = Span(pixel.x,factor.x);
     const FilterSpan sy = Span(pixel.y,factor.y);
     if (any(size > TileCapacity)) {
-        if (write) outputTex[pixel] = ReduceLarge(sx,sy,sourceLast);
+        if (write) VEYRA_WRITE_REDUCED(pixel, ReduceLarge(sx,sy,sourceLast));
         return;
     }
 
@@ -207,7 +211,7 @@ void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex, uint3 thread : SV
             const uint i = uint(y-first.y);
             column.add(UnpackHalf4(horizontalTile[i][thread.x]), verticalWeights[thread.y][i]);
         }
-        outputTex[pixel] = column.finish();
+        VEYRA_WRITE_REDUCED(pixel, column.finish());
     }
 #endif
 }

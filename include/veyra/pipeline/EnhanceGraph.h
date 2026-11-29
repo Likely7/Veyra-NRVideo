@@ -685,7 +685,7 @@ public:
     // number of outputs changes, and it is reported as previewFgMultiplier.
     // Fast: the faster VFG model for this pair, its frame would miss the refresh.
     // FastForBudget: the same because the budget rejected the chosen model.
-    enum class FgDecision { Skip, Evaluate, Seed, Reduced, Fast, FastForBudget };
+    enum class FgDecision { Skip, Evaluate, Seed, Reduced, ReducedFast, Fast, FastForBudget };
     using FgAdmission=std::function<FgDecision(const FrameBatch&,bool warmingHistory)>;
     // `hardwareSurface` carries the decoded texture for paths whose surface
     // does not travel inside the AVFrame (D3D11VA). It must be provided exactly
@@ -1119,7 +1119,7 @@ private:
     ComputePass smartSrPass_;                   // SmartSrReduce: descale rows / columns
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;
     ComputePass firstSrRestorePass_;
-    ComputePass downsamplePass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
+    ComputePass downsamplePass_,downsampleEncodePass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
     ComputePass flowRefinePass_,flowFillPass_,fgFlowAdaptPass_,flowClaimPass_;
     // Stage-5 output stabiliser (anti-flicker). Constructed only when the
     // setting is non-zero; a default (0) session never allocates it and the

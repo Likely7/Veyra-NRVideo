@@ -1009,6 +1009,28 @@ int main(){
         {// No CPU picture: everything is kept.
          ContentDedup dedup;int kept=0;for(int i=0;i<60;++i)kept+=dedup.observe(nullptr,i*166667+1000,166667,i==0).keep;
          check(kept==60,"dedup without a picture keeps every sample");}
+        {// Wave 9A: nominalPeriod and smoothHalfCadence survive brief 30->24 fps dips without cliff collapse.
+            ContentDedup dip;
+            constexpr int64_t dt=166667;
+            uint64_t pic=0;
+            // Steady 30 fps for 2 seconds (120 transport slots).
+            for(int i=0;i<120;++i){
+                if(i%2==0)++pic;
+                dip.observe(&pic,i*dt,dt,i==0,0,uint64_t(i+1),true);
+            }
+            const auto steadyNom=dip.nominalPeriod(dt);
+            check(std::abs(steadyNom-dt*2)<20000,"nominalPeriod locks near 33.3 ms on steady 30-in-60");
+            check(dip.smoothHalfCadence(dt),"smoothHalfCadence active at 30 fps");
+            // Brief 2-pair dip to 20 fps (3-slot holds = 50 ms each): nominalPeriod must not jump to 50 ms
+            // and smoothHalfCadence must stay latched through the dip.
+            int slot=120;
+            for(int d=0;d<2;++d){
+                ++pic;
+                for(int r=0;r<3;++r,++slot)dip.observe(&pic,slot*dt,dt,false,0,uint64_t(slot+1),true);
+            }
+            check(dip.nominalPeriod(dt)<420000,"brief 50 ms dips do not pull nominalPeriod up to 50 ms");
+            check(dip.smoothHalfCadence(dt),"smoothHalfCadence stays latched across brief dips below 28 fps");
+        }
     }
     {// 1% low of the presents (FramePaceWindow), as RTSS/PresentMon compute it.
         using veyra::engine::FramePaceWindow;

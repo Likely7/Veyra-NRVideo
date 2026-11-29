@@ -381,5 +381,41 @@ int main(){
         for(int i=0;i<40;++i){hold.observe(now,false);now+=pair;}
         hold.reset();check(!hold.held()&&!hold.observe(now,false),"reset clears the hold and the rejection streak");
     }
+    {// Wave 9A+9B: tapered phaseAllowance, Live Base-Cost Thermometer, sustainableForInterval, and 80-90% LiveDeadlineMargin.
+        veyra::engine::FgRecoveryBudget taper;
+        taper.fgCost(16,80000000);taper.complete(35.0,true,false,80000000,16); // 35.0 / 33.33 = 1.05x -> ~50% taper
+        const auto midAllow=taper.phaseAllowance(80000000,333333);
+        check(midAllow>60000&&midAllow<100000,"phaseAllowance tapers smoothly at 1.05x instead of cliff-dropping to 0");
+        check(!taper.sustainableForInterval(80000000,333333,0.5,2.0),"over-budget pair with queued GPU work fails sustainability check");
+        check(taper.sustainableForInterval(80000000,400000,0.5,0.0),"within-budget pair passes sustainability check");
+        // Live Base-Cost Thermometer: base drop >= 1.5 ms sets baseCooled() and clears FgCostSettling hold.
+        veyra::engine::FgRecoveryBudget thermo;
+        int64_t t=90000000;
+        for(int i=0;i<12;++i){thermo.complete(22.0,false,false,t);t+=333333;}
+        thermo.noteStepDown(t);
+        check(!thermo.baseCooled(),"steady base cost does not report cooled");
+        for(int i=0;i<12;++i){thermo.complete(17.0,false,false,t);t+=333333;}
+        check(thermo.baseCooled(),"a sustained >=1.5 ms base cost drop reports cooled");
+        thermo.noteFullEval(t);
+        check(!thermo.baseCooled(),"noteFullEval clears cooled snapshot");
+        veyra::engine::FgCostSettling settling;
+        settling.observe(false,true,t);settling.observe(false,true,t+20000000);
+        settling.observe(true,false,t+21000000);
+        check(settling.holding(t+21000001),"settling holds after failed probe");
+        settling.clearHoldOnCooling();
+        check(!settling.holding(t+21000001),"clearHoldOnCooling wakes FG immediately");
+        // Load-aware LiveDeadlineMargin: expands past 1.0 ms at 88% load, stays capped at 1.2 ms in UltraLow.
+        veyra::engine::LiveDeadlineMargin heavy,heavyUltra;
+        int64_t hn=100000000,un=100000000;
+        for(int i=0;i<400;++i){
+            hn+=166667;const auto ex=heavy.extra(),dl=hn+ex;
+            heavy.observe(hn,dl,dl-ex+22000,ex,0.88,false);
+            un+=166667;const auto uex=heavyUltra.extra(),udl=un+uex;
+            heavyUltra.observe(un,udl,udl-uex+22000,uex,0.88,true);
+        }
+        check(heavy.extra()>18000&&heavy.extra()<=veyra::engine::LiveDeadlineMargin::kHeavyMax100ns,
+              "88% GPU load expands LiveDeadlineMargin past 1.0 ms up to 3.0 ms");
+        check(heavyUltra.extra()<=12000,"UltraLow keeps heavy-load margin capped at 1.2 ms");
+    }
     return failures?1:0;
 }

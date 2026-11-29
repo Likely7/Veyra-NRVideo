@@ -2681,16 +2681,19 @@ bool EnhanceGraph::createComputePasses()
         const UINT downsampleRate=2*downsampleLayers;   // one (source, target) pair per layer
         if(!downsamplePass_.loadShader("NrDownsample.dxil",cs)||
            !downsamplePass_.create(context_.device(),cs,2*downsampleRate,downsampleRate,downsampleRate))return false;
+        if(!downsampleEncodePass_.loadShader("NrDownsampleEncode.dxil",cs)||
+           !downsampleEncodePass_.create(context_.device(),cs,3*downsampleLayers,1,2))return false;
     }
     // The residual composite runs once per layer: layer 0 uses the fixed slots
     // (base, NR input, decoded output), later layers get a three-slot group each.
+    // Two trailing UAV slots bind videoFrame_[0..1] for fused final-layer direct output.
     {
         const UINT residualLayers=UINT(std::max<size_t>(1,nrInstances_.size()));
         if(!residualPass_.loadShader("NrResidualComposite.dxil",cs)||
-           !residualPass_.create(context_.device(),cs,4*residualLayers,3*residualLayers,residualLayers,40))return false;
+           !residualPass_.create(context_.device(),cs,4*residualLayers+2,3*residualLayers,1,42))return false;
         // The existing residual shader can mask the complete stack against its
         // original base. No extra texture: the final layer owns outputFull().
-        if(nrInstances_.size()>1&&!stackProtectionPass_.create(context_.device(),cs,4,3,1,40))return false;
+        if(nrInstances_.size()>1&&!stackProtectionPass_.create(context_.device(),cs,4,3,1,42))return false;
     }
     // Sets: 0 source flow, 1 NR, 2 work, 3.. NR layers, then the double SR pass motions.
     if(!flowAdaptPass_.loadShader("FlowAdapt.dxil",cs)||!flowAdaptPass_.create(context_.device(),cs,dlaaFlowSet(UINT(dlaa_.size())),1,1))return false;
@@ -2849,8 +2852,13 @@ bool EnhanceGraph::createViews()
             const UINT k = UINT(layerIndex);
             ID3D12Resource* source = nrLayerBase(layerIndex);
             stagedSrv(source, DXGI_FORMAT_R16G16B16A16_FLOAT, downsamplePass_, 2 * k);
+            stagedSrv(source, DXGI_FORMAT_R16G16B16A16_FLOAT, downsampleEncodePass_, k);
             if (!layer->inputIsBorrowed()) {
                 makeUav(context_.device(), layer->input(), DXGI_FORMAT_R16G16B16A16_FLOAT, cpu(downsamplePass_, 2 * layers + 2 * k));
+                makeUav(context_.device(), layer->input(), DXGI_FORMAT_R16G16B16A16_FLOAT, cpu(downsampleEncodePass_, layers + 2 * k));
+                if (!lmxxfNr_ && layer->proxy()) {
+                    makeUav(context_.device(), layer->proxy(), DXGI_FORMAT_R8G8B8A8_UNORM, cpu(downsampleEncodePass_, layers + 2 * k + 1));
+                }
             }
         }
     }
@@ -2904,6 +2912,10 @@ bool EnhanceGraph::createViews()
             makeUav(context_.device(),
                     layer->stabilised ? layer->temporal().raw() : target,
                     DXGI_FORMAT_R16G16B16A16_FLOAT, cpu(residualPass_, 3 * residualLayers + UINT(layerIndex)));
+        }
+        // Direct-output UAV slots for fused final NR residual -> videoFrame_[0..1] (Wave 9D-F2).
+        for (UINT p = 0; p < 2; ++p) {
+            makeUav(context_.device(), videoFrame_[p].Get(), outputFormat(), cpu(residualPass_, 4 * residualLayers + p));
         }
     }
     if(nrInstances_.size()>1 && (interNrProtectionRgba_ || preSrProtectionRgba_ || desc_.protection.enabled)){
@@ -4757,23 +4769,28 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     // A downstream NR layer consumes the CURRENT upstream residual/temporal
     // result. Record that result before submitting the next layer's encode,
     // not in a second loop after all layers have already evaluated.
-    auto compositeNrLayer = [&](size_t layerIndex) {
+    auto compositeNrLayer = [&](size_t layerIndex, bool directVideoOut = false) {
         auto* layer=nrInstances_[layerIndex].get();
         const float stackStrength=desc_.nrStackStrength(layerIndex);
         // AMD owns a ready lmxxf context rather than an NGX feature handle.
         // Skipping this pass leaves the downstream fullTarget unwritten.
         if((stackStrength<0&&layer->handle()==nullptr&&(!layer->amd||!layer->amd->ready()))||!layer->enabled)return;
-        const bool temporallyStabilised=layer->stabilised;
-        ID3D12Resource* destination=temporallyStabilised?layer->temporal().raw():layer->fullTarget();
+        const bool temporallyStabilised=!directVideoOut&&layer->stabilised;
+        ID3D12Resource* destination=directVideoOut?videoFrame_[parity].Get():
+            (temporallyStabilised?layer->temporal().raw():layer->fullTarget());
         const auto& r=layer->residualSettings;
         // One exclusion stage protects against ALL NR layers, not only the
         // last layer's delta. Keep unmasked per-layer histories in a stack.
         const auto protection=nrInstances_.size()>1?engine::ProtectionSettings{}:layer->protection;
         tracker_.transition(list,destination,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        float c[40]={r.total,r.darken,r.brighten,r.color,r.luminance,protection.enabled?1.0f:0.0f,protection.featherPixels,desc_.hdrWorking()?1.0f:0.0f};
+        float c[42]={r.total,r.darken,r.brighten,r.color,r.luminance,protection.enabled?1.0f:0.0f,protection.featherPixels,desc_.hdrWorking()?1.0f:0.0f};
         for(size_t i=0;i<4;++i){const auto q=engine::protectionConstants(protection.regions[i]);c[8+i*4]=q[0];c[9+i*4]=q[1];c[10+i*4]=q[2];c[11+i*4]=q[3];}
         const auto controls=r.correction.constants(desc_.hdrWorking(),layer->model.style);
         std::copy(controls.begin(),controls.end(),c+24);
+        if(directVideoOut){
+            c[40]=hdr10Output()?2.0f:(desc_.hdrOutput?0.0f:1.0f);
+            c[41]=outputDitherStep();
+        }
         if(stackStrength>=0){
             tracker_.queueTransition(list,nrLayerBase(layerIndex),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             tracker_.queueTransition(list,nrStackBase(layerIndex),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -4785,10 +4802,11 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             gpuTimer_.mark(list,diagnostics::nrLayerStage(unsigned(layerIndex)));
         }
         const UINT residualLayers=UINT(std::max<size_t>(1,nrInstances_.size()));
+        const UINT uavSlot=directVideoOut?(4u*residualLayers+parity):(3u*residualLayers+UINT(layerIndex));
         residualPass_.bind(list,c,gpuHandleOf(residualPass_,3u*UINT(layerIndex)).ptr,
-                           gpuHandleOf(residualPass_,3u*residualLayers+UINT(layerIndex)).ptr);
+                           gpuHandleOf(residualPass_,uavSlot).ptr);
         list->Dispatch((layer->fullWidth()+15)/16,(layer->fullHeight()+15)/16,1);
-        tracker_.transition(list,destination,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker_.transition(list,destination,directVideoOut?D3D12_RESOURCE_STATE_COMMON:D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         if(stackStrength>=0)gpuTimer_.mark(list,diagnostics::nrLayerStage(unsigned(layerIndex)),true);
         // After a reused frame the stabiliser's history is two source frames old.
         const double sinceHistoryMs=nrAfterReuse?ptsMs-nrReuseInferredPts_:ptsMs-prevPtsMs_;
@@ -4824,7 +4842,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     tracker_.transition(list,output,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
                     // The original and upstream stack share this boundary's
                     // extent. Later NR layers consume the masked result.
-                    float c[40]={1,1,1,1,1,1,desc_.protection.featherPixels,1.f};
+                    float c[42]={1,1,1,1,1,1,desc_.protection.featherPixels,1.f};
                     for(size_t i=0;i<4;++i){const auto q=engine::protectionConstants(desc_.protection.regions[i]);c[8+i*4]=q[0];c[9+i*4]=q[1];c[10+i*4]=q[2];c[11+i*4]=q[3];}
                     stackProtectionPass_.bind(list,c,gpuHandleOf(stackProtectionPass_,0).ptr,gpuHandleOf(stackProtectionPass_,3).ptr);
                     list->Dispatch((extent.width+15)/16,(extent.height+15)/16,1);
@@ -4851,32 +4869,46 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             ID3D12Resource* stageInput = nrLayerBase(layerIndex);
 
             // 4a. Downsample (unless the layer borrows the graph's input) and
-            // the parity encode, on one list.
+            // the parity encode, on one list. Fused into a single compute dispatch
+            // when downsampling for NVIDIA NR (Wave 9D-F1).
             {
-                if (layer->inputIsBorrowed()) {
-                    tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-                } else {
-                    tracker_.transition(list, layer->input(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-                    const UINT layers = UINT(std::max<size_t>(1, nrInstances_.size()));
-                    const UINT layerSlot = 2u * UINT(layerIndex);
-                    recordLanczos2Reduce(list,downsamplePass_,sourceW,sourceH,nrW,nrH,
-                                         desc_.hdrWorking(),layerSlot,2u*layers+layerSlot);
-                    tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-                }
-                if(!lmxxfNr_){
+                if (!layer->inputIsBorrowed() && !lmxxfNr_ && layer->proxy()) {
+                    tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
                     tracker_.queueTransition(list, layer->proxy(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
                     tracker_.flushBarriers(list);
-                    const float constants[8] = {1.0f, 1.0f, 1.0f, desc_.hdrWorking() ? 1.0f : 0.0f,
-                        uintBits(nrW), uintBits(nrH), 0.0f, 0.0f};
-                    {
-                        const UINT layers = UINT(std::max<size_t>(1, nrInstances_.size()));
-                        encPass_.bind(list, constants, gpuHandleOf(encPass_, UINT(layerIndex)).ptr,
-                                      gpuHandleOf(encPass_, layers + UINT(layerIndex)).ptr);
-                    }
-                    list->Dispatch((nrW + 15) / 16, (nrH + 15) / 16, 1);
-                    tracker_.transition(list, layer->proxy(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-                } else {
+                    const UINT layers = UINT(std::max<size_t>(1, nrInstances_.size()));
+                    const UINT k = UINT(layerIndex);
+                    recordLanczos2Reduce(list, downsampleEncodePass_, sourceW, sourceH, nrW, nrH,
+                                         desc_.hdrWorking(), k, layers + 2u * k);
+                    tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                    tracker_.queueTransition(list, layer->proxy(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                     tracker_.flushBarriers(list);
+                } else {
+                    if (layer->inputIsBorrowed()) {
+                        tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                    } else {
+                        tracker_.transition(list, layer->input(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                        const UINT layers = UINT(std::max<size_t>(1, nrInstances_.size()));
+                        const UINT layerSlot = 2u * UINT(layerIndex);
+                        recordLanczos2Reduce(list,downsamplePass_,sourceW,sourceH,nrW,nrH,
+                                             desc_.hdrWorking(),layerSlot,2u*layers+layerSlot);
+                        tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                    }
+                    if(!lmxxfNr_){
+                        tracker_.queueTransition(list, layer->proxy(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                        tracker_.flushBarriers(list);
+                        const float constants[8] = {1.0f, 1.0f, 1.0f, desc_.hdrWorking() ? 1.0f : 0.0f,
+                            uintBits(nrW), uintBits(nrH), 0.0f, 0.0f};
+                        {
+                            const UINT layers = UINT(std::max<size_t>(1, nrInstances_.size()));
+                            encPass_.bind(list, constants, gpuHandleOf(encPass_, UINT(layerIndex)).ptr,
+                                          gpuHandleOf(encPass_, layers + UINT(layerIndex)).ptr);
+                        }
+                        list->Dispatch((nrW + 15) / 16, (nrH + 15) / 16, 1);
+                        tracker_.transition(list, layer->proxy(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                    } else {
+                        tracker_.flushBarriers(list);
+                    }
                 }
                 (void)stageInput;
                 if (layerIndex == 0 && desc_.stageMark) desc_.stageMark("encode");
@@ -5022,7 +5054,19 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     if(previewCheckpoint&&!reset)previewCheckpoint();
 
     // 5. Final residual composite. Intermediate layers were composed before
-    // their consumers above. Keep the single-layer command order unchanged.
+    // their consumers above. When no post-NR linear consumers exist, fuse the
+    // final residual composite directly with sRGB/PQ encode + dither into
+    // videoFrame_[parity] (Wave 9D-F2, saves ~132 MB/frame 4K FP16 traffic + 1 dispatch).
+    const bool fuseFinalNrOutput =
+        nrEnabled_ && nrCreated() && !nrReuseFrame && !nrInstances_.empty() &&
+        nrInstances_.back()->enabled &&
+        (desc_.nrStackStrength(nrInstances_.size() - 1) >= 0 ||
+         nrInstances_.back()->handle() != nullptr ||
+         (nrInstances_.back()->amd && nrInstances_.back()->amd->ready())) &&
+        desc_.finalNrAfterSr() && !nrInstances_.back()->stabilised &&
+        tailPasses_.empty() && !videoHdrBackend_ && !nrHoldPass_ && !nrReusePass_ &&
+        !(nrInstances_.size() > 1 && desc_.protection.enabled && !preSrProtectionRgba_ && !interNrProtectionRgba_) &&
+        nrInstances_.back()->fullWidth() == workW_ && nrInstances_.back()->fullHeight() == workH_;
     if(nrEnabled_&&nrCreated()){
         gpuTimer_.mark(list,GpuStage::Residual);
         // A reused frame writes the chain output itself: its own source plus
@@ -5038,8 +5082,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             gpuTimer_.mark(list,GpuStage::Nr);gpuTimer_.mark(list,GpuStage::Nr,true);
             nrReusePass_->reuse(list,tracker_,desc_.protection);++metrics_.nrReuseFrames;
         }
-        if(!nrReuseFrame&&!nrInstances_.empty())compositeNrLayer(nrInstances_.size()-1);
-        if(!nrReuseFrame&&nrInstances_.size()>1){
+        if(!nrReuseFrame&&!nrInstances_.empty())compositeNrLayer(nrInstances_.size()-1,fuseFinalNrOutput);
+        if(!nrReuseFrame&&!fuseFinalNrOutput&&nrInstances_.size()>1){
             auto* final=nrInstances_.back()->fullTarget();
             if(desc_.protection.enabled&&!preSrProtectionRgba_&&!interNrProtectionRgba_){
                 auto* original=nrBaseInput();
@@ -5049,7 +5093,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 // Each layer already applies its own SDR/HDR residual policy.
                 // This final exclusion mask must preserve the stack's signed
                 // temporal output, including pixels outside protected regions.
-                float c[40]={1,1,1,1,1,1,desc_.protection.featherPixels,1.f};
+                float c[42]={1,1,1,1,1,1,desc_.protection.featherPixels,1.f};
                 for(size_t i=0;i<4;++i){const auto q=engine::protectionConstants(desc_.protection.regions[i]);c[8+i*4]=q[0];c[9+i*4]=q[1];c[10+i*4]=q[2];c[11+i*4]=q[3];}
                 stackProtectionPass_.bind(list,c,gpuHandleOf(stackProtectionPass_,0).ptr,gpuHandleOf(stackProtectionPass_,3).ptr);
                 list->Dispatch(((desc_.nrBeforeSr?srcW_:workW_)+15)/16,((desc_.nrBeforeSr?srcH_:workH_)+15)/16,1);
@@ -5118,8 +5162,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.transition(list,videoHdrOutput_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         gpuTimer_.mark(list,GpuStage::VideoHdr,true);
     }
-    // 5. Working frame -> SDR RGBA8 videoFrame[parity] + NVOF chain.
-    {
+    // 5. Working frame -> SDR RGBA8 / HDR10 videoFrame[parity] (skipped when fused into final NR composite).
+    if(!fuseFinalNrOutput){
         const UINT srcSlot = videoHdrBackend_?20:2;
         const UINT uavSlot = 3 + parity;
         tracker_.queueTransition(list, tailColorOutput_?tailColorOutput_:(nrEnabled_ && nrCreated() && desc_.finalNrAfterSr()) ? residualRgba_.Get() : (preNrColorOutput_?preNrColorOutput_:workRgba_.Get()),
@@ -5196,10 +5240,10 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     if(reseedRejected)resetFg=true;
     // Reduced groups only make sense with valid history; on a reset the
     // seed path already runs a single evaluation.
-    const bool reduced=decision==FgDecision::Reduced&&!resetFg;
+    const bool reduced=(decision==FgDecision::Reduced||decision==FgDecision::ReducedFast)&&!resetFg;
     out.fgReduced=reduced;
-    out.fgFast=vfgBackend_&&!resetFg&&(decision==FgDecision::Fast||decision==FgDecision::FastForBudget);
-    out.fgFastForBudget=out.fgFast&&decision==FgDecision::FastForBudget;
+    out.fgFast=vfgBackend_&&!resetFg&&(decision==FgDecision::Fast||decision==FgDecision::FastForBudget||decision==FgDecision::ReducedFast);
+    out.fgFastForBudget=out.fgFast&&(decision==FgDecision::FastForBudget||decision==FgDecision::ReducedFast);
     // A reset has no usable A/B pair. Seed one complete 2X evaluation group;
     // all later subframes would repeat reset work and cannot be presented.
     const uint32_t fgCalls=(resetFg||reduced)?1:fgMultiplier-1;
@@ -5250,31 +5294,38 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.transition(list,fgFrame,D3D12_RESOURCE_STATE_COMMON);
         if(runFg&&!rife_->hasPair()){gpuTimer_.mark(list,GpuStage::Fg1,true);gpuTimer_.mark(list,GpuStage::FgBatch,true);fgClosesTiming=false;}
     }
-    // VFG async CUDA overlap: launch CUDA sub=1 immediately after capture() so
-    // deferred BorderGuard Densify/recordFlow, HudLock::update and real-frame
-    // Exclusion run concurrently on the D3D12 direct queue underneath CUDA NvVFX_Run!
-    bool vfgSub1Enqueued=false;
-    const bool vfgOverlap=runFg&&vfgBackend_&&(pendingBorderGuardNvof||hudLock_||desc_.writesProtectedOutput()||exclusionUi_[parity]!=nullptr);
+    // VFG async CUDA overlap + 3X/4X up-front multi-subframe enqueue (Wave 9D-F3):
+    // Enqueue ALL fgCalls CUDA runs right after capture() submits so:
+    //  1) deferred BorderGuard Densify/recordFlow, HudLock::update, and real-frame
+    //     Exclusion run concurrently on D3D12 underneath CUDA sub=1;
+    //  2) on 3X/4X, CUDA sub=2..fgCalls execute back-to-back with ZERO handoffIdle
+    //     while D3D12 concurrently runs copyOutput + BorderGuard/HUD on sub=1..fgCalls-1!
+    std::array<uint64_t, FrameBatch::Capacity> vfgSubTokens{};
+    bool vfgPreEnqueued=false;
+    const bool vfgPostOverlap=pendingBorderGuardNvof||hudLock_||desc_.writesProtectedOutput()||exclusionUi_[parity]!=nullptr;
+    const bool vfgOverlap=runFg&&vfgBackend_&&(vfgPostOverlap||fgCalls>=2);
     if(vfgOverlap){
         if(!submitGraph(slot))return false;
         if(hudProtect_)hudProtect_->submitted(ring_->lastSignaledValue());
-        uint64_t vfgSub1Token=0;
-        if(!vfgBackend_->enqueueGenerate(parity,1,resetFg?2u:outputMultiplier,resetFg,out.fgFast,vfgSub1Token)){
-            failedBackend_=engine::FailedBackend::Fg;return false;
+        for(uint32_t sub=1;sub<=fgCalls;++sub){
+            if(!vfgBackend_->enqueueGenerate(parity,sub,resetFg?2u:outputMultiplier,resetFg,out.fgFast,vfgSubTokens[sub-1])){
+                failedBackend_=engine::FailedBackend::Fg;return false;
+            }
         }
-        if(pendingBorderGuardNvof){
-            const HRESULT hr=ring_->queue()->Wait(nvofOutFence_.Get(),pendingBorderGuardNvofValue);
-            if(FAILED(hr)){veyra::log::error("graph",std::format("deferred NVOF output queue wait value={} hr=0x{:X}",pendingBorderGuardNvofValue,unsigned(hr)));return false;}
+        if(vfgPostOverlap){
+            if(pendingBorderGuardNvof){
+                const HRESULT hr=ring_->queue()->Wait(nvofOutFence_.Get(),pendingBorderGuardNvofValue);
+                if(FAILED(hr)){veyra::log::error("graph",std::format("deferred NVOF output queue wait value={} hr=0x{:X}",pendingBorderGuardNvofValue,unsigned(hr)));return false;}
+            }
+            list=ring_->acquireNext(slot,st);if(!list)return false;
+            if(pendingBorderGuardNvof){finishBorderGuardNvof(list);pendingBorderGuardNvof=false;}
+            if(hudLock_&&!hudLock_->update(list,tracker_,parity,!prevValid_))veyra::log::warn("hud-lock","update skipped");
+            composeExclusion(list,parity,parity,exclusionUi_[parity]!=nullptr,!reset&&prevValid_);
+            if(!submitGraph(slot))return false;
         }
-        list=ring_->acquireNext(slot,st);if(!list)return false;
-        if(pendingBorderGuardNvof){finishBorderGuardNvof(list);pendingBorderGuardNvof=false;}
-        if(hudLock_&&!hudLock_->update(list,tracker_,parity,!prevValid_))veyra::log::warn("hud-lock","update skipped");
-        composeExclusion(list,parity,parity,exclusionUi_[parity]!=nullptr,!reset&&prevValid_);
-        if(!submitGraph(slot))return false;
         out.videoFenceValue=ring_->lastSignaledValue();
         out.videoFenceObject=ring_->fence();
-        if(!vfgBackend_->waitCompletion(vfgSub1Token)){failedBackend_=engine::FailedBackend::Fg;return false;}
-        vfgSub1Enqueued=true;
+        vfgPreEnqueued=true;
     }else{
         if(pendingBorderGuardNvof){
             // Non-VFG or skipped-FG pair: drain deferred NVOF so borderFlow history stays fresh.
@@ -5364,7 +5415,11 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(vfgBackend_){
             // GPU producer -> CUDA interpolation -> GPU consumer. No per-frame
             // CPU fence waits/readback; the bounded command ring owns reuse.
-            if(!(sub==1&&vfgSub1Enqueued)&&!vfgBackend_->generate(parity,sub,resetFg?2u:outputMultiplier,resetFg,out.fgFast)){failedBackend_=engine::FailedBackend::Fg;return false;}
+            if(vfgPreEnqueued){
+                if(!vfgBackend_->waitCompletion(vfgSubTokens[sub-1])){failedBackend_=engine::FailedBackend::Fg;return false;}
+            }else if(!vfgBackend_->generate(parity,sub,resetFg?2u:outputMultiplier,resetFg,out.fgFast)){
+                failedBackend_=engine::FailedBackend::Fg;return false;
+            }
             auto* flist=ring_->acquireNext(slot,st);if(!flist)return false;
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COPY_DEST);
             if(!vfgBackend_->copyOutput(flist,genFrame_[generatedSlot].Get(),generatedSlot)){failedBackend_=engine::FailedBackend::Fg;return false;}
@@ -6067,7 +6122,7 @@ void EnhanceGraph::shutdown()
     amdHdrEncodePass_ = {};amdHdrRestorePass_ = {};
     rgbPass_={};rgbTex_.Reset();
     for(unsigned i=0;i<2;++i){if(upRgb_[i]&&mappedRgb_[i])upRgb_[i]->Unmap(0,nullptr);mappedRgb_[i]=nullptr;upRgb_[i].Reset();}
-    downsamplePass_={};residualPass_={};stackProtectionPass_={};flowAdaptPass_={};
+    downsamplePass_={};downsampleEncodePass_={};residualPass_={};stackProtectionPass_={};flowAdaptPass_={};
     for(auto& layer:nrInstances_)layer->close();
     nrPreparing_=false;
     nrInstances_.clear();

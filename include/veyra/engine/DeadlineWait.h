@@ -20,9 +20,9 @@ public:
     // Long waits still sleep; this is not used for fence/capacity polling.
     template<class Cancel>
     bool until(int64_t deadline,HANDLE wakeEvent,HANDLE secondEvent,Cancel&& cancelled,HANDLE thirdEvent=nullptr){
-        // Win10/11 high-res waitable timer wakes within ~0.25 ms; keeping the
-        // busy-spin tail at 0.3 ms cuts 240 Hz spin CPU by ~70% without late wakes.
-        constexpr int64_t tail100ns=3000;
+        // Win10/11 high-res waitable timer wakes within ~0.18 ms; keeping the
+        // busy-spin tail at 0.20 ms cuts high-refresh spin CPU & laptop heat without late wakes.
+        constexpr int64_t tail100ns=2000;
         auto remaining=deadline-now100ns();
         if(remaining<=0||cancelled())return false;
         if(remaining>tail100ns){

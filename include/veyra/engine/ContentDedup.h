@@ -117,6 +117,17 @@ public:
     bool nearHalfCadence(int64_t transport) const {
         return transport > 0 && std::llabs(measuredPeriod() - transport * 2) <= transport / 8;
     }
+    // Smooth nominal period for pair-phase scheduling: survives transient 2-frame
+    // console drops (30 -> 24-28 fps) without slamming contentLagReserve to zero.
+    int64_t nominalPeriod(int64_t transport) const {
+        if (nominalPeriod_ > 0) return std::max(transport, nominalPeriod_);
+        return intervalHint(transport);
+    }
+    bool smoothHalfCadence(int64_t transport) const {
+        if (transport <= 0) return false;
+        if (nearHalfCadence(transport)) return true;
+        return nominalPeriod_ >= transport * 16 / 10 && nominalPeriod_ <= transport * 26 / 10;
+    }
     const Stats& stats() const { return stats_; }
     bool suggestHalfRate()const{
         const auto [lo,hi]=std::minmax(halfRateRepeats_[0],halfRateRepeats_[1]);
@@ -196,6 +207,10 @@ private:
                 }
                 period_ = std::max<int64_t>(int64_t(std::llround(sxt / sxx)), transport - transport / 8);
                 if (hint > 0 && std::llabs(period_ - hint) * 100 < hint * 3) period_ = hint;
+                // Track resilient nominal period smoothly (never wiped by a brief 2-frame drop).
+                nominalPeriod_ = nominalPeriod_ > 0
+                    ? int64_t(std::llround(double(nominalPeriod_) * 0.85 + double(period_) * 0.15))
+                    : period_;
             }
             // The picture changed after the previous sample and by this one.
             const int64_t lo = std::max(lastKeptSample_, previous), hi = pts;
@@ -291,6 +306,7 @@ private:
     uint64_t halfRateSeen_=0;
     int64_t halfRateOrigin_=0;
     int64_t observedPeriod_ = 0;
+    int64_t nominalPeriod_ = 0;
     int64_t contentShift_ = 0, phaseReference_ = 0;
     unsigned phaseSamples_ = 0;
     bool carryingShift_ = false, easingPhase_ = false;

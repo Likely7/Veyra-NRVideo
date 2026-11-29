@@ -1,3 +1,4 @@
+#include "HdrColor.hlsli"
 #include "NrProtection.hlsli"
 #include "NrCorrection.hlsli"
 Texture2D<float4> baseTex:register(t0);
@@ -10,6 +11,19 @@ cbuffer Params:register(b0){
     float localCompression;float temporalStability;float correctionAutomatic;float correctionPad;
     float neutralProtection;float colorRetention;float luminanceRetention;float shadowProtection;
     float stackLimit;float stackDetail;float stackStrength;float residualStack;
+    float outputEncodeMode;float outputDitherStep;
+}
+void WriteFinalOutput(uint2 pos,float4 value){
+    if(outputEncodeMode>1.5){
+        outputTex[pos]=float4(HdrEncodePq(value.rgb)+OutputDither(pos,outputDitherStep),value.a);
+        return;
+    }
+    if(outputEncodeMode>0.5){
+        const float3 c=max(value.rgb,0.0);
+        outputTex[pos]=float4(select(c<=0.0031308,c*12.92,1.055*pow(c,1.0/2.4)-0.055)+OutputDither(pos,outputDitherStep),value.a);
+        return;
+    }
+    outputTex[pos]=value;
 }
 static const float3 kResidualLuma=float3(0.2126,0.7152,0.0722);
 
@@ -41,7 +55,7 @@ float shadowSafe(float base,float rawDelta,float requestedDelta){
     if(id.x>=w||id.y>=h)return;
     float4 base=baseTex[id.xy];
     if(residualStack>0){
-        if(stackStrength==0){outputTex[id.xy]=base;return;}
+        if(stackStrength==0){WriteFinalOutput(id.xy,base);return;}
         float3 original=nrInput[id.xy].rgb;
         float3 delta=base.rgb-original;
         if(darken!=1||brighten!=1||color!=1){
@@ -64,11 +78,11 @@ float shadowSafe(float base,float rawDelta,float requestedDelta){
                 delta*=(knee+excess/(1+excess/knee))/peak;
             }
         }
-        outputTex[id.xy]=float4(base.rgb+delta,base.a);
+        WriteFinalOutput(id.xy,float4(base.rgb+delta,base.a));
         return;
     }
     float protection=NrProtection(float2(id.xy)+0.5,uint2(w,h),protectionEnabled,featherPixels,regions);
-    if(total==0||protection>=1){outputTex[id.xy]=base;return;}
+    if(total==0||protection>=1){WriteFinalOutput(id.xy,base);return;}
     float3 delta;
     if(w==nw&&h==nh){
         // 1:1 native NR extent: exact direct tap (8 loads -> 2 loads/px, bit-exact).
@@ -95,5 +109,5 @@ float shadowSafe(float base,float rawDelta,float requestedDelta){
     [branch] if(correctionEnabled>0.5)
         result=NrApplyCorrection(base.rgb,result,unused>0.5,hueProtection,chromaProtection,highlightProtection,localCompression,
             neutralProtection,colorRetention,luminanceRetention,shadowProtection);
-    outputTex[id.xy]=float4(unused>0.5?result:max(0,result),base.a);
+    WriteFinalOutput(id.xy,float4(unused>0.5?result:max(0,result),base.a));
 }

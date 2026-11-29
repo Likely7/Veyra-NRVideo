@@ -1473,9 +1473,26 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             const bool testLeakReleases=GetEnvironmentVariableW(L"VEYRA_TEST_VRAM_LEAK_RELEASE",nullptr,0)>0;
             const bool testLeakFullscreenOnly=GetEnvironmentVariableW(L"VEYRA_TEST_VRAM_LEAK_FULLSCREEN_ONLY",nullptr,0)>0;
             std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> testLeak;
+            int vramCriticalStreak=0;
+            Clock::time_point vramCriticalWarnAt{};
             auto watchVram=[&](uint64_t usage,uint64_t budget){
                 (void)recentGraphCache.checkBudget();
                 if(captureStarting||retiredCapturePreview||capturePreparation.pending())return;
+                // Proactive >94% VRAM pressure guard: evict idle cached graphs before
+                // WDDM starts paging active VFG/NR surfaces to system RAM (destroys 1% Low).
+                if(budget>0&&usage*100>=budget*94){
+                    if(++vramCriticalStreak>=5){
+                        recentGraphCache.evict("vram-pressure-94pct");
+                        const auto nowTp=Clock::now();
+                        if(nowTp>=vramCriticalWarnAt){
+                            vramCriticalWarnAt=nowTp+std::chrono::seconds(30);
+                            veyra::log::warn("vram-watch",std::format("sustained high VRAM pressure usage={} MiB / budget={} MiB ({:.1f}%); evicted idle graph cache",
+                                usage>>20,budget>>20,100.0*double(usage)/double(budget)));
+                        }
+                    }
+                }else if(budget>0&&usage*100<budget*90){
+                    vramCriticalStreak=0;
+                }
                 bool fullscreen=false;
                 {std::lock_guard lock(mutex_);fullscreen=presentation_.fullscreen;}
                 if(testLeakMiB&&(!testLeakLimitMiB||uint64_t(testLeak.size()+1)*testLeakMiB<=testLeakLimitMiB)&&(!testLeakFullscreenOnly||fullscreen)){
@@ -1642,6 +1659,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             uint64_t generatedDropDeadline=0,generatedDropCapacity=0,generatedDropCap=0;
             LivePairLatency pairLatency;
             LiveContentLagReserve contentLagReserve;
+            int64_t lastContentLagReserve100ns=0;
+            int64_t vblankNudge100ns=0;
+            int64_t fullTierCooldownUntil=0;
+            unsigned fullTierBackoffShift=0,fullTierProbeCleanPairs=0;
+            bool fullTierProbeActive=false;
+            int softGpuRecoveries=0;
+            Clock::time_point softGpuRecoveryWindow{};
             const bool legacyAutoCaptureTiming=GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_AUTO_CAPTURE_TIMING",nullptr,0)>0;
             // Capture-card FG pairs: automatic deadline margin (0-1 ms) on top of the phase.
             LiveDeadlineMargin deadlineMargin;
@@ -1662,7 +1686,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             struct CompletionWatch {
                 uint64_t reflexFrame=0;
                 int64_t captureArrival=0;
-                int64_t phaseAnchor=0, phaseReserve=0;
+                int64_t phaseAnchor=0, phaseReserve=0, nominalInterval=0;
+                bool stretchedPair=false;
                 uint64_t presentationGeneration=0;
                 pipeline::EnhanceGraph::FrameOutputs output;
                 std::shared_ptr<FrameFlowWindow> flow;
@@ -1833,7 +1858,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const auto vfgHeldUntil=vfgCostSettling.holdUntil();
                     const bool costSettling=currentCost&&isCapture&&!legacyLivePacing&&options.fg&&
                         !presentSinkFrameGeneration(options.settings.frameGenerationBackend)&&
-                        vfgCostSettling.observe((batch.fgCandidates>0&&batch.fgEvaluated==0)||batch.fgFastForBudget,
+                        vfgCostSettling.observe(batch.fgCandidates>0&&batch.fgEvaluated==0,
                             batch.fgEvaluated>0&&!batch.fgFast&&!batch.historyReset&&!batch.fgRecovery,host100ns());
                     // Each model's own time. The steady time is the low envelope: an
                     // evaluation after skips can cost 1.7x (see FgCostSettling).
@@ -1846,6 +1871,37 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(currentCost){
                         const auto completedAt=host100ns();
                         fgBudget.complete(watch.gpuExecutionMs,batch.fgEvaluated>0,batch.historyReset||batch.fgRecovery||costSettling,completedAt,watch.fgExecutionMs,!batch.fgReduced&&!batch.fgFast);
+                        if(batch.fgCandidates>0&&batch.fgEvaluated==0)
+                            fgBudget.noteStepDown(completedAt);
+                        else if(batch.fgEvaluated>0&&!batch.fgFast&&!batch.fgReduced&&!batch.historyReset&&!batch.fgRecovery)
+                            fgBudget.noteFullEval(completedAt);
+                        if(isCapture&&!legacyLivePacing&&fgBudget.baseCooled()){
+                            if(vfgCostSettling.holding(completedAt)){
+                                vfgCostSettling.clearHoldOnCooling();
+                                veyra::log::info("fg-probe",std::format("backend={} revision={} cooledWakeup=1 (GPU base cost returned to headroom; resuming FG probe early)",
+                                    frameGenerationBackendName(options.settings.frameGenerationBackend),options.settings.revision));
+                            }
+                            if(fullTierCooldownUntil>completedAt){
+                                const double nomMs=watch.nominalInterval>0?double(watch.nominalInterval)/10000.0:33.33;
+                                const double cooledBase=fgBudget.baseCost(completedAt).value_or(0.0);
+                                if(vfgChosenFgMs<=0.0||(cooledBase+vfgChosenFgMs+livePresentGpu.p95())<=nomMs*0.99){
+                                    fullTierCooldownUntil=0;fullTierBackoffShift=0;fullTierProbeActive=false;fullTierProbeCleanPairs=0;
+                                    veyra::log::info("fg-probe",std::format("backend={} revision={} fullTierCooledWakeup=1 baseMs={:.2f} chosenFgMs={:.2f} nomMs={:.2f}",
+                                        frameGenerationBackendName(options.settings.frameGenerationBackend),options.settings.revision,cooledBase,vfgChosenFgMs,nomMs));
+                                }
+                            }
+                        }
+                        if(isCapture&&!legacyLivePacing&&fullTierProbeActive&&batch.fgEvaluated>0&&!batch.fgFast&&!batch.fgReduced&&!batch.historyReset&&!batch.fgRecovery){
+                            const double nomMs=watch.nominalInterval>0?double(watch.nominalInterval)/10000.0:33.33;
+                            if(watch.gpuExecutionMs&&(*watch.gpuExecutionMs+livePresentGpu.p95())>nomMs*1.01){
+                                fullTierCooldownUntil=completedAt+(int64_t(80000000)<<fullTierBackoffShift);
+                                fullTierBackoffShift=std::min(fullTierBackoffShift+1u,3u);
+                                fullTierProbeActive=false;fullTierProbeCleanPairs=0;
+                                fgBudget.noteStepDown(completedAt);
+                            }else if(++fullTierProbeCleanPairs>=4){
+                                fullTierProbeActive=false;fullTierBackoffShift=0;fullTierCooldownUntil=0;fullTierProbeCleanPairs=0;
+                            }
+                        }
                         if(isCapture&&options.settings.frameGenerationBackend==FrameGenerationBackend::Rife&&options.fgMultiplier==3&&
                             !batch.historyReset&&!batch.fgRecovery&&batch.fgEvaluated&&watch.firstFgExecutionMs)
                             fgBudget.observeSingleInterpolation(*watch.firstFgExecutionMs,completedAt,batch.fgEvaluated==1);
@@ -1866,8 +1922,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // so the evaluated group is recognised by its generated frames.
                     const bool phaseSample=phaseValidOnly?valid==batch.fgCandidates&&batch.hasGenerated:
                         batch.fgCandidates>0&&valid+invalid==batch.fgCandidates&&!failed;
-                    if(adaptiveCapturePhase&&watch.phaseAnchor>0&&phaseSample&&
-                       !batch.historyReset&&!batch.fgRecovery&&!costSettling&&!batch.fgFast&&
+                    // Issue #401: never feed a stretched hitch/drop pair's inflated
+                    // (b - sub1) span into steady-state LivePairLatency learning.
+                    const bool stretchedActual=watch.stretchedPair||
+                        (watch.nominalInterval>0&&batch.batch.b100ns>batch.batch.a100ns&&
+                         batch.batch.b100ns-batch.batch.a100ns>watch.nominalInterval*5/4);
+                    const bool allowFastPhaseLearn=host100ns()<fullTierCooldownUntil;
+                    if(adaptiveCapturePhase&&watch.phaseAnchor>0&&phaseSample&&!stretchedActual&&
+                       !batch.historyReset&&!batch.fgRecovery&&!costSettling&&(!batch.fgFast||allowFastPhaseLearn)&&
                        batch.batch.identity.settingsRevision==fgBudgetRevision&&watch.presentationGeneration==presentationGeneration.load()){
                         int64_t requiredDelay=0;
                         const auto observed=host100ns();
@@ -1946,7 +2008,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 {std::lock_guard lock(mutex_);snapshot_.presentationEffective=presentationEffective;snapshot_.presentationRevision=revision;snapshot_.presentationStatus=message;snapshot_.presentationProviderOwned=presenter->providerOwnedPresentation();}
                 veyra::log::info("pacing",std::format("revision={} requested={}/{}/{} effective={}/{}/{} displayQueuePaced={} variableRefresh={} vrrLevel={} vrrSync={}",revision,requested.enabled,unsigned(requested.mode),unsigned(requested.display),presentationEffective.enabled,unsigned(presentationEffective.mode),unsigned(presentationEffective.display),presentationPaced,requested.variableRefresh,gfx::vrrLevel(presenter->displayVrr()),presenter->vrrSync()));
             };
-            auto drainLivePresentation=[&]{cadence.reset();if(liveScheduler){++presentationDrains;liveScheduler->cancel();pollCompletions();pendingCompletions.clear();}pairLatency.reset();contentLagReserve.reset();deadlineMargin.reset();fgRejectionHold.reset();};
+            auto drainLivePresentation=[&]{cadence.reset();if(liveScheduler){++presentationDrains;liveScheduler->cancel();pollCompletions();pendingCompletions.clear();}pairLatency.reset();contentLagReserve.reset();lastContentLagReserve100ns=0;vblankNudge100ns=0;fullTierCooldownUntil=0;fullTierBackoffShift=0;fullTierProbeCleanPairs=0;fullTierProbeActive=false;deadlineMargin.reset();fgRejectionHold.reset();};
             const bool preciseDeadlines=GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_DEADLINE_WAIT",nullptr,0)==0;
             // A ready frame whose deadline has come goes out before the completion
             // poll: the poll collects GPU timings and FG budget samples, and a frame
@@ -2007,7 +2069,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // result swung between runs (DLSS 2X 1% low 113-118). The single owner thread
             // cannot do both; a frame due here goes out at the next checkpoint.
             auto presentDuringProcess=[&]{
-                if(!checkpointPresentation||!isCapture||!options.fg||graph->hdrOutput()||!presenter->independentQueue()||
+                if(!checkpointPresentation||!isCapture||!options.fg||graph->doviP7Active()||!presenter->independentQueue()||
                    !liveScheduler||stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0)return;
                 const auto due=liveScheduler->wakeAt(),now=host100ns();
                 if(due>0&&due<=now)liveScheduler->advance(now);
@@ -2379,7 +2441,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // after a successful rebuild. Keep its status acknowledgement
             // until the first successfully processed frame, across loop turns.
             bool pendingSettingsAck=false;
-            OnExit stopPresentation{[&]{liveScheduler.reset();finishReset(stop_?diagnostics::ResetOutcome::Cancelled:diagnostics::ResetOutcome::Failed);std::lock_guard lock(mutex_);if(snapshot_.sessionId==runSessionId){if(frameFlow)snapshot_.metrics.flow=frameFlow->snapshot(host100ns());activeFlow_.reset();snapshot_.captureEnhancementLoading=false;}}};
+            // Wire non-starving 25 ms wait tick on the shared command ring so a heavy GPU
+            // frame never starves independent-queue presentation deadlines or the watchdog.
+            ring.setWaitTick([&]{watchdog_->beat();if(processingGraph)presentDuringProcess();});
+            OnExit stopPresentation{[&]{ring.setWaitTick({});liveScheduler.reset();finishReset(stop_?diagnostics::ResetOutcome::Cancelled:diagnostics::ResetOutcome::Failed);std::lock_guard lock(mutex_);if(snapshot_.sessionId==runSessionId){if(frameFlow)snapshot_.metrics.flow=frameFlow->snapshot(host100ns());activeFlow_.reset();snapshot_.captureEnhancementLoading=false;}}};
             while(!stop_){
                 watchdog_->beat();
                 if(testHangMs&&testHangsLeft&&frames>=testHangAt){
@@ -2493,7 +2558,37 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 if((liveScheduler&&liveScheduler->failed())||testGpuFailure){
                     if(!testGpuFailure&&recoverXessPresentation())continue;
+                    const bool simulatedFailure=testGpuFailure;
                     testGpuFailure=false;
+                    uint32_t removedReason=0;
+                    bool aliveNow=ctx.checkDeviceAlive(removedReason);
+                    // Non-fatal transient GPU stall recovery: if the device was NOT removed
+                    // (e.g., transient shader/driver stall > 3 s), attempt a bounded soft drain
+                    // and graph rebuild (up to 2 times per 5 minutes) instead of killing playback.
+                    if(!simulatedFailure&&aliveNow){
+                        const auto nowTp=Clock::now();
+                        if(nowTp-softGpuRecoveryWindow>std::chrono::minutes(5)){
+                            softGpuRecoveries=0;softGpuRecoveryWindow=nowTp;
+                        }
+                        if(softGpuRecoveries<2){
+                            ++softGpuRecoveries;
+                            veyra::log::warn("gpu-soft-recovery",std::format("transient live presentation failure with alive GPU; attempting soft graph rebuild ({}/2)",softGpuRecoveries));
+                            drainLivePresentation();
+                            if(ring.drainQueue()&&ring.discardRecording()&&presenter->prepareGraphChange()){
+                                out={};hasOutput=false;
+                                graph->shutdown();recentGraphCache.evict("gpu-soft-recovery");
+                                graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,&coreCache);graphBytes=0;
+                                if(initializePreview(gd,options)){
+                                    liveScheduler=std::make_unique<LiveGpuScheduler>();
+                                    reset=true;pendingResetCause=pipeline::ResetReason::Settings;
+                                    status(L"检测到短暂 GPU 阻塞，已自动重建渲染管线恢复播放",false);
+                                    veyra::log::info("gpu-soft-recovery","soft graph rebuild succeeded; resuming playback");
+                                    continue;
+                                }
+                            }
+                            veyra::log::error("gpu-soft-recovery","soft graph rebuild failed; falling through to fatal GPU failure");
+                        }
+                    }
                     bool alive=ctx.reportDeviceFailure("live-presentation-failed");
                     // A GPU hang is noticed here about two seconds before Windows resets the
                     // GPU, and DRED only says which command list stopped once the device is
@@ -2872,8 +2967,19 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // interval, a second queued frame doubled capture-to-present
                         // latency (3 NR layers at 1440p60: 49 ms for 20 ms of GPU
                         // work); waiting and then taking the newest mailbox sample
-                        // keeps it at one GPU pass. No effect while the GPU keeps up.
-                        return isCapture&&!(fgRunning&&presentSinkFrameGeneration(options.settings.frameGenerationBackend)&&(xessStackedReads||xessPresentAfterReady))&&!pendingCompletions.empty();
+                        // keeps it at one GPU pass. However, once a sole FG batch's
+                        // real-frame videoFence has finished (only CUDA/FG subframes
+                        // remain) and GPU load is within budget, allow bounded early
+                        // CPU read/upload/record overlap to eliminate the 1.8-2.5 ms
+                        // inter-frame bubble at 80-90% GPU load.
+                        if(isCapture&&!(fgRunning&&presentSinkFrameGeneration(options.settings.frameGenerationBackend)&&(xessStackedReads||xessPresentAfterReady))&&!pendingCompletions.empty()){
+                            const bool earlyIngestAllowed=fgRunning&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)&&
+                                pendingCompletions.size()==1&&liveScheduler->occupancy()<2&&!fgBudget.limited()&&
+                                pendingCompletions[0]->output.videoFenceObject&&
+                                pipeline::fenceComplete(pendingCompletions[0]->output.videoFenceObject.Get(),pendingCompletions[0]->output.videoFenceValue);
+                            return !earlyIngestAllowed;
+                        }
+                        return false;
                     };
                     const auto leaseWaitStart=Clock::now();
                     while((liveScheduler->occupancy()>=2||!graph->nextFrameSlotAvailable()||enhancementPending())&&!stop_&&(!paused_||seekPreviewPending)&&!liveScheduler->failed()){
@@ -2899,8 +3005,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                     if(reset)autoNrControl.discardObservations(now);
                     const auto timing=frameFlow->snapshot(now,false).enhancementProcessing;
-                    const double transportFps=activeSource->info().averageFps*playbackRate;
-                    const double budget=std::isfinite(transportFps)&&transportFps>0?800.0/transportFps:0;
+                    const bool nrBudgetHalf=isCapture&&isCaptureHalfRate(options.settings.content)&&CaptureHalfRate::supported(activeSource->info().averageFps);
+                    const bool nrBudgetDedup=isCapture&&!isImage&&!legacyCadence&&dedupContent(options.settings.content);
+                    const double effectiveNrFps=nrBudgetDedup&&contentDedup.contentFps()>0.01?contentDedup.contentFps():
+                        activeSource->info().averageFps*(nrBudgetHalf?0.5:1.0)*playbackRate;
+                    const double budget=std::isfinite(effectiveNrFps)&&effectiveNrFps>0?800.0/effectiveNrFps:0;
                     const auto next=autoNrControl.observe(now,timing.p95,timing.samples,budget);
                     if(now>=autoNrLogAt){
                         veyra::log::info("nr-auto",std::format("level={} budgetMs={:.3f} p95Ms={:.3f} samples={} reason=observe",
@@ -2945,8 +3054,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // source frame; the P95 is the cost of one inference.
                         if(a.samples&&a.p95&&std::isfinite(*a.p95))nrMs=nrMs.value_or(0)+*a.p95;
                     }
-                    const double transportFps=activeSource->info().averageFps*playbackRate;
-                    const double budget=std::isfinite(transportFps)&&transportFps>0?800.0/transportFps:0;
+                    const bool reuseBudgetHalf=isCapture&&isCaptureHalfRate(options.settings.content)&&CaptureHalfRate::supported(activeSource->info().averageFps);
+                    const bool reuseBudgetDedup=isCapture&&!isImage&&!legacyCadence&&dedupContent(options.settings.content);
+                    const double effectiveReuseFps=reuseBudgetDedup&&contentDedup.contentFps()>0.01?contentDedup.contentFps():
+                        activeSource->info().averageFps*(reuseBudgetHalf?0.5:1.0)*playbackRate;
+                    const double budget=std::isfinite(effectiveReuseFps)&&effectiveReuseFps>0?800.0/effectiveReuseFps:0;
                     const auto& timing=flow.enhancementProcessing;
                     if(const auto next=nrReuseControl.observe(now,timing.mean,timing.samples,nrMs,budget)){
                         graph->setNrReuseLevel(*next);
@@ -3199,7 +3311,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         desc.deferRdna3Init=false;  // this preparation is already off the presentation thread
                         desc.vfgAsyncSubmission=settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
                             GetEnvironmentVariableW(L"VEYRA_TEST_VFG_SYNC_SUBMIT",nullptr,0)==0;
-                        desc.vfgFastFallback=desc.vfgAsyncSubmission&&settings.vfgAutoRegulate&&settings.multiplier==2&&
+                        desc.vfgFastFallback=desc.vfgAsyncSubmission&&settings.vfgAutoRegulate&&settings.multiplier>=2&&
                             GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_LIVE_PACING",nullptr,0)==0;
                         startupRequest=StartupRequest{target,order,std::move(next),desc};
                         if(!capturePreparation.start(ctx,ring,coreCache,std::move(desc),stop_,
@@ -3517,7 +3629,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     nextFgAdmissionLog=now+10000000;if(!admitted)nextFgRejectionLog=now+10000000;
                     veyra::log::info("live-fg-admission",std::format("timeline={} revision={} source={} multiplier={} requestedMultiplier={} admitted={} admittedPairs={} rejectedPairs={} remainingDeadlineMs={:.3f} firstDeadlineMs={:.3f} queuedGpuMs={:.3f} predictedMs={:.3f} elapsedMs={:.3f} blitGpuP95Ms={:.3f} presentCpuP95Ms={:.3f} warmingHistory={} (CPU Present is backpressure, not added GPU cost; firstDeadlineMs=-1 when unused)",timeline,batch.identity.settingsRevision,batch.identity.sourceFrameId,previewFgMultiplier,options.fgMultiplier,admitted,fgAdmittedPairs,fgRejectedPairs,double(deadline-now)/10000,firstDeadline?double(firstDeadline-now)/10000:-1,queuedMs,fgBudget.predicted(now,warmingHistory).value_or(-1),elapsed,blit,livePresent.p95(),warmingHistory));
                 };
-                if(fgBudgetRevision!=options.settings.revision||hardFrameReset){fgBudget.reset();vfgOverload.reset();vfgCostSettling.reset();vfgChosenFgMs=vfgFastFgMs=0;liveArrival.reset();pairLatency.reset();contentLagReserve.reset();deadlineMargin.reset();fgRejectionHold.reset();fgBudgetRevision=options.settings.revision;displayFgGate.reset();}
+                if(fgBudgetRevision!=options.settings.revision||hardFrameReset){fgBudget.reset();vfgOverload.reset();vfgCostSettling.reset();vfgChosenFgMs=vfgFastFgMs=0;liveArrival.reset();pairLatency.reset();contentLagReserve.reset();lastContentLagReserve100ns=0;vblankNudge100ns=0;fullTierCooldownUntil=0;fullTierBackoffShift=0;fullTierProbeCleanPairs=0;fullTierProbeActive=false;deadlineMargin.reset();fgRejectionHold.reset();fgBudgetRevision=options.settings.revision;displayFgGate.reset();}
                 previewFgMultiplier=options.fgMultiplier;
                 // An output cap used to only drop candidates at present time, so
                 // the GPU still generated frames that were thrown away: at 6X on
@@ -3605,11 +3717,20 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // at ~10 pairs/s (field log 2026-10-04, 60 -> 22 fps until refocus).
                     capturePairInterval100ns(phaseDuration,activeSource->info().averageFps,lastProcessedPtsMs,pts,historyReset||gapCandidate||dedupHoldInterval100ns>0):
                     livePhaseInterval100ns(pkt.duration,activeSource->info().averageFps/(isScreen&&halfRate?2:1),isScreen);
+                // Issue #401 & unstable 30fps dip immunity: anchor scheduling phase on the
+                // steady nominal cadence (capturePeriod*2 for 60->30, smooth nominalPeriod
+                // for Auto-Dedup) rather than a transient 3-slot/4-slot hitch span (50/66.7ms).
+                // Actual A/B PTS timestamps stay untouched so motion interpolation stays exact.
+                const auto nominalPhaseInterval=
+                    (cardTiming&&halfRate)?capturePeriod*2:
+                    (cardTiming&&dedupActive)?contentDedup.nominalPeriod(capturePeriod):
+                    liveInterval;
+                const bool stretchedPair=cardTiming&&(halfRate||dedupActive)&&liveInterval>nominalPhaseInterval*5/4;
                 const auto processingAllowance=isCapture&&options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)?
-                    fgBudget.processingAllowance(host100ns(),liveInterval):0;
+                    fgBudget.processingAllowance(host100ns(),nominalPhaseInterval):0;
                 // Present-sink providers own subframe pacing after receiving B.
                 // Graph FG needs the A/B presentation phase; provider FG does not.
-                const auto legacyPairDelay=presentSinkFrameGeneration(options.settings.frameGenerationBackend)?0:liveInterval+processingAllowance;
+                const auto legacyPairDelay=presentSinkFrameGeneration(options.settings.frameGenerationBackend)?0:nominalPhaseInterval+processingAllowance;
                 // Dedup corrects the content PTS, but the kept callbacks can still arrive
                 // 17/33 ms apart for a 40 fps game. Map both times through the capture clock.
                 const bool smoothAnchor=pairAnchoredLive&&options.fg&&!isStream&&!legacyLivePacing&&
@@ -3630,49 +3751,83 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                    options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg)
                     precedingHalfRatePair=liveTimeline;
                 const int64_t pairExtra=marginPair?deadlineMargin.extra():0;
-                // Room for the generated frames' own interpolation past interval + base cost.
-                // Deduplicated pairs keep only their content-clock allowance: it already
-                // covered the FG cost (auto + VFG high/high+low, 2026-11-13: no GPU-late
-                // generated frames before this change), so their bound stays as it was;
-                // the FG allowance is for 60->30 and transport pairs.
-                const int64_t fgPhaseAllowance=marginPair&&!smoothContentAnchor?fgBudget.phaseAllowance(host100ns(),liveInterval):0;
+                // Allow FG phase allowance on BOTH transport/60->30 AND Auto-Dedup pairs
+                // (using nominalPhaseInterval so 30fps dips never lose FG interpolation room).
+                const int64_t fgPhaseAllowance=marginPair?fgBudget.phaseAllowance(host100ns(),nominalPhaseInterval):0;
                 const bool ultraLowLatency=presentationEffective.latencyProfile==LatencyProfile::UltraLow;
                 int64_t contentLag=0, reserve=0;
-                bool slewCapturePhase=false;
+                bool slewCapturePhase=cardTiming&&halfRate&&smoothTransportAnchor&&!rereadCached;
                 if(captureCadenceRepair&&smoothContentAnchor&&!rereadCached){
                     contentLag=std::max<int64_t>(0,samplePts100ns-pkt.pts.to100ns());
                     const bool held=dedupHoldInterval100ns>0||(pairContentFps>0.0&&pairContentFps<24.0);
-                    const bool halfCadence=contentDedup.nearHalfCadence(transportInterval);
+                    const bool halfCadence=contentDedup.smoothHalfCadence(transportInterval);
                     // A still or slow menu cannot expose the next clock beat.
                     // Learn from moving 30 Hz content and exclude lost inputs.
                     if(held)contentLagReserve.hold(liveInputReady);
                     else contentLagReserve.observe(liveInputReady,!gapCandidate?dedupLateSampleLag:0,transportInterval,ultraLowLatency);
-                    slewCapturePhase=held||halfCadence;
-                    if(slewCapturePhase)reserve=contentLagReserve.peak();
+                    const int64_t targetReserve=(held||halfCadence)?contentLagReserve.peak():0;
+                    const int64_t decayStep=std::max<int64_t>(5000,transportInterval/16);
+                    lastContentLagReserve100ns=targetReserve>=lastContentLagReserve100ns?
+                        targetReserve:std::max(targetReserve,lastContentLagReserve100ns-decayStep);
+                    reserve=lastContentLagReserve100ns;
+                    slewCapturePhase=true;
                 }
                 const auto phaseAllowance=std::max({transportInterval/2,fgPhaseAllowance,reserve});
-                // Keep the normal content phase through a one-slot correction.
+                // Little's Law anti-starvation ceiling for LiveGpuScheduler (capacity=2):
+                // prevents phase from ever drifting past ~1.67x nominalInterval (fixes #401
+                // where phase drifted 42 -> 57 -> 79 ms and starved read() permanently).
+                const int64_t schedulerSafeCap=(cardTiming&&(halfRate||dedupActive))?
+                    std::max(legacyPairDelay+60000,nominalPhaseInterval*2-std::clamp(nominalPhaseInterval/3,int64_t(60000),int64_t(120000))):
+                    INT64_MAX;
+                const int64_t cappedAllowance=std::min(phaseAllowance,std::max<int64_t>(0,schedulerSafeCap-legacyPairDelay));
+                // Keep the normal content phase through a one-slot correction or hitch dip.
                 auto pairDelay=marginPair?
-                    pairLatency.select(host100ns(),legacyPairDelay,liveInterval,previewFgMultiplier,phaseAllowance,
-                        slewCapturePhase,!precedingHalfRatePair,ultraLowLatency)+pairExtra:legacyPairDelay;
+                    std::min(pairLatency.select(host100ns(),legacyPairDelay,nominalPhaseInterval,previewFgMultiplier,cappedAllowance,
+                        slewCapturePhase,!precedingHalfRatePair&&!stretchedPair,ultraLowLatency),schedulerSafeCap)+pairExtra:legacyPairDelay;
                 // Keep any phase above the new cap while it is slewing down.
-                const auto phaseLimit=slewCapturePhase?std::max(legacyPairDelay+phaseAllowance,pairDelay-pairExtra):
-                    legacyPairDelay+phaseAllowance;
+                const auto phaseLimit=std::min(slewCapturePhase?std::max(legacyPairDelay+cappedAllowance,pairDelay-pairExtra):
+                    legacyPairDelay+cappedAllowance,schedulerSafeCap);
                 std::optional<int64_t> pairPresentAnchor;
                 const auto presentAnchorFor=[&](int64_t source){
                     if(!pairPresentAnchor){
                         if(smoothContentAnchor)
                             pairPresentAnchor=liveArrival.contentAnchor(source,samplePts100ns,liveInputReady,transportInterval);
                         else
-                            pairPresentAnchor=smoothTransportAnchor?liveArrival.anchor(source,liveInputReady,liveInterval):liveInputReady;
+                            pairPresentAnchor=smoothTransportAnchor?liveArrival.anchor(source,liveInputReady,nominalPhaseInterval):liveInputReady;
                     }
                     return *pairPresentAnchor;
                 };
                 // DLSS can reseed after a skipped pair. XeSS
                 // owns generation inside its presenter and has no graph admission.
+                double captureQueuedGpuMs=0;
                 if(isCapture&&!rereadCached&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)){
+                    if(!pendingCompletions.empty()){
+                        const auto start=std::chrono::duration_cast<std::chrono::nanoseconds>(processStart.time_since_epoch()).count()/100;
+                        int64_t finish=0;
+                        for(const auto& previous:pendingCompletions){
+                            if(previous->output.gpuComplete())continue;
+                            const auto began=std::chrono::duration_cast<std::chrono::nanoseconds>(previous->processStart.time_since_epoch()).count()/100;
+                            std::optional<double> cost;
+                            if(previous->output.fgEvaluated){
+                                const double b=fgBudget.baseCost(start).value_or(0.0);
+                                if(previous->output.fgFast&&!previous->output.fgReduced&&vfgFastFgMs>0.0){
+                                    cost=b+vfgFastFgMs;
+                                }else if(previous->output.fgReduced){
+                                    const double single=previous->output.fgFast?(vfgFastFgMs>0.0?vfgFastFgMs/double(std::max(1u,previewFgMultiplier-1)):4.5):
+                                        (frameFlow?frameFlow->snapshot(start,false).gpuTiming[size_t(diagnostics::GpuStage::Fg1)].p95.value_or(0.0):0.0);
+                                    cost=single>0.0?std::optional<double>{b+single}:fgBudget.predicted(start,previous->output.historyReset||previous->output.fgRecovery);
+                                }else{
+                                    cost=fgBudget.predicted(start,previous->output.historyReset||previous->output.fgRecovery);
+                                }
+                            }else{
+                                cost=fgBudget.baseCost(start);
+                            }
+                            finish=std::max({finish,began,previous->predictedGpuStart100ns})+int64_t(cost.value_or(0)*10000);
+                        }
+                        captureQueuedGpuMs=double(std::max<int64_t>(0,finish-start))/10000.0;
+                    }
                     const auto presentP95=livePresentGpu.p95();
-                    admitFg=[&,presentP95](const pipeline::FrameBatch& batch,bool warmingHistory){
+                    admitFg=[&,presentP95,captureQueuedGpuMs](const pipeline::FrameBatch& batch,bool warmingHistory){
                         // Physical capture and PS5 delivery clocks are not
                         // guaranteed to match the host clock. Anchor each new
                         // input pair before enhancement, so a 59.94-vs-60Hz
@@ -3683,54 +3838,52 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // only the presentation anchor set below.
                         if(pairAnchoredLive)liveTimeline.resetPair(batch.identity.epoch,batch.b100ns,liveInputReady,pairDelay);
                         else if(!liveTimeline.anchored(batch.identity.epoch))liveTimeline.reset(batch.identity.epoch,batch.b100ns,liveInputReady,liveSourceInterval100ns(pkt.duration,activeSource->info().averageFps));
-                        const auto interval=liveInterval;
+                        const auto interval=nominalPhaseInterval;
                         const auto a=(historyReset||batch.b100ns<=batch.a100ns||batch.b100ns-batch.a100ns>10000000)?batch.b100ns-interval:batch.a100ns;
                         const auto lastGenerated=pipeline::FrameBatch::interpolate(a,batch.b100ns,previewFgMultiplier-1,previewFgMultiplier);
                         const auto now=host100ns();
                         const double elapsed=elapsedMs(processStart);
-                        const auto earliest=now+fgBudget.requiredDeadlineLead(now,elapsed,presentP95,warmingHistory);
+                        const auto earliest=now+fgBudget.requiredDeadlineLead(now,elapsed,presentP95,warmingHistory,captureQueuedGpuMs);
                         const bool held=vfgCostSettling.holding(now);
                         const bool adjustPhase=marginPair&&pairAnchoredLive&&!warmingHistory&&!historyReset&&!held;
                         const auto neededPhase=earliest-liveInputReady+batch.b100ns-lastGenerated-pairExtra;
                         if(adjustPhase){
-                            const auto transient=precedingHalfRatePair?std::optional{pairDelay-pairExtra}:std::nullopt;
+                            const auto transient=(precedingHalfRatePair||stretchedPair)?std::optional{pairDelay-pairExtra}:std::nullopt;
                             pairDelay=pairLatency.enforceAdmissionFloor(neededPhase,phaseLimit,transient)+pairExtra;
                             liveTimeline.resetPair(batch.identity.epoch,batch.b100ns,liveInputReady,pairDelay);
                         }
                         const auto deadline=liveTimeline.deadline(lastGenerated);
-                        const bool admitted=!held&&fgBudget.admitBy(deadline,earliest);
-                        if(adjustPhase&&!admitted&&!precedingHalfRatePair)pairLatency.observe(now,neededPhase);
-                        logAdmission(batch,now,deadline,elapsed,presentP95,admitted,warmingHistory,pairAnchoredLive?(isStream?"decoded-pair":"capture-pair"):"continuous");
-                        auto decision=admitted?pipeline::EnhanceGraph::FgDecision::Evaluate:pipeline::EnhanceGraph::FgDecision::Skip;
-                        // A slower RIFE 3X pair may still meet the original
-                        // midpoint deadline with the same model. Its first
-                        // GPU span includes the fixed capture/preparation cost.
-                        if(!admitted&&!held&&!warmingHistory&&!historyReset&&reducedGroups&&previewFgMultiplier==3&&
-                            options.settings.frameGenerationBackend==FrameGenerationBackend::Rife){
-                            const auto first=fgBudget.singleInterpolationCost(now);
-                            const auto midpoint=liveTimeline.deadline(pipeline::FrameBatch::interpolate(a,batch.b100ns,1,2));
-                            if(fgBudget.canAdmitReduced(now,midpoint,interval/3,elapsed,presentP95,first,0)&&
-                                std::all_of(pendingCompletions.begin(),pendingCompletions.end(),[](const auto& group){return group->output.gpuComplete();})){
-                                decision=pipeline::EnhanceGraph::FgDecision::Reduced;
-                                ++fgReducedPairs;
-                                if(now>=nextFgReducedLog){
-                                    nextFgReducedLog=now+10000000;
-                                    veyra::log::info("live-fg-admission",std::format("timeline={} revision={} source={} backend=RIFE reduced=2X requestedMultiplier=3 reducedPairs={} remainingMidpointMs={:.3f} singleGpuP95Ms={:.3f} predictedFullMs={:.3f}",
-                                        pairAnchoredLive?(isStream?"decoded-pair":"capture-pair"):"continuous",batch.identity.settingsRevision,batch.identity.sourceFrameId,fgReducedPairs,double(midpoint-now)/10000,*first,fgBudget.predicted(now,false).value_or(-1)));
-                                }
-                            }
+                        const double nomMs=double(std::max<int64_t>(1,nominalPhaseInterval))/10000.0;
+                        const double base=fgBudget.baseCost(now).value_or(0),progress=std::clamp(elapsed,0.0,captureQueuedGpuMs+base),blit=std::max(0.0,presentP95);
+                        // Smart probe suppression: if full-tier already stepped down and measured
+                        // base + chosenFgMs still clearly exceeds the nominal frame budget, silently
+                        // extend the cooldown instead of launching a doomed High probe that expires
+                        // a frame and creates a periodic hitch. Re-checks after 45 s or on baseCooled().
+                        if(!warmingHistory&&!historyReset&&fullTierBackoffShift>0&&now>=fullTierCooldownUntil&&
+                           vfgChosenFgMs>0.0&&(base+vfgChosenFgMs+blit)>nomMs*0.99&&(now-vfgChosenAt)<450000000LL){
+                            fullTierCooldownUntil=now+(int64_t(80000000)<<fullTierBackoffShift);
+                            fullTierBackoffShift=std::min(fullTierBackoffShift+1u,3u);
                         }
-                        if(smoothTransportAnchor&&options.settings.vfgAutoRegulate&&previewFgMultiplier>=2&&!warmingHistory&&graph->vfgFastReady()){
-                            const double base=fgBudget.baseCost(now).value_or(0),progress=std::clamp(elapsed,0.0,base),blit=std::max(0.0,presentP95);
-                            if(!admitted){
-                                if(double(deadline-now)/10000+10>=std::max(0.0,base+vfgFastFgMs-progress)+blit)decision=pipeline::EnhanceGraph::FgDecision::FastForBudget;
-                            }else if(previewFgMultiplier==2&&vfgChosenFgMs>0&&presentationEffective.display!=DisplaySync::Tearing&&!presenter->vrrSync()){
+                        const bool fullTierCooling=!warmingHistory&&!historyReset&&now<fullTierCooldownUntil;
+                        const bool sustainable=warmingHistory||fgBudget.sustainableForInterval(now,nominalPhaseInterval,presentP95,captureQueuedGpuMs);
+                        const bool admitted=!held&&!fullTierCooling&&sustainable&&fgBudget.admitBy(deadline,earliest);
+                        if(adjustPhase&&!admitted&&!fullTierCooling&&!precedingHalfRatePair&&!stretchedPair)pairLatency.observe(now,neededPhase);
+                        if(admitted&&!warmingHistory&&!historyReset&&fullTierBackoffShift>0)fullTierProbeActive=true;
+                        logAdmission(batch,now,deadline,elapsed,presentP95,admitted,warmingHistory,pairAnchoredLive?(isStream?"decoded-pair":"capture-pair"):"continuous",0,captureQueuedGpuMs);
+                        auto decision=admitted?pipeline::EnhanceGraph::FgDecision::Evaluate:pipeline::EnhanceGraph::FgDecision::Skip;
+                        // Step A: Prefer VFG Auto-Regulate (FastForBudget = all-Medium 2X/3X/4X)
+                        // BEFORE stepping down to Reduced 2X, so 3X/4X stays at full output FPS when Medium fits!
+                        if(smoothAnchor&&options.settings.vfgAutoRegulate&&previewFgMultiplier>=2&&!warmingHistory&&graph->vfgFastReady()){
+                            if(!admitted&&!held&&!historyReset){
+                                const double chosenEst=std::max(0.0,fgBudget.predicted(now,false).value_or(base)-base);
+                                const double fastModelEst=vfgFastFgMs>0?vfgFastFgMs:chosenEst*0.40;
+                                const bool fastFitsDeadline=double(deadline-now)/10000+10>=std::max(0.0,captureQueuedGpuMs+base+fastModelEst-progress)+blit;
+                                const bool fastSustainable=(base+fastModelEst+blit)<=nomMs*1.04;
+                                if(fastFitsDeadline&&fastSustainable)decision=pipeline::EnhanceGraph::FgDecision::FastForBudget;
+                            }else if(admitted&&previewFgMultiplier==2&&vfgChosenFgMs>0&&presentationEffective.display!=DisplaySync::Tearing&&!presenter->vrrSync()){
                                 const auto grid=presenter->refreshGrid();
-                                // A time too high would never be corrected without running the
-                                // model: after 4 s without it, try where 30% less would make it.
-                                // 1 ms keeps clear of the refresh edge: the faster model costs nothing there.
                                 const double chosen=now-vfgChosenAt>=40000000?vfgChosenFgMs*.7:vfgChosenFgMs;
-                                const auto ready=now+int64_t((std::max(0.0,base+chosen-progress)+blit+1)*10000);
+                                const auto ready=now+int64_t((std::max(0.0,captureQueuedGpuMs+base+chosen-progress)+blit+1)*10000);
                                 if(now-grid.lastVblank100ns<10000000&&liveFramesShareRefresh(ready,presentAnchorFor(batch.b100ns)+pairDelay,grid.lastVblank100ns,grid.period100ns,grid.latch100ns))decision=pipeline::EnhanceGraph::FgDecision::Fast;
                             }
                             if(decision==pipeline::EnhanceGraph::FgDecision::Fast)++vfgFastPairs;
@@ -3739,6 +3892,55 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 nextVfgFastLog=now+10000000;
                                 veyra::log::info("vfg-fast",std::format("revision={} refreshPairs={} budgetPairs={} chosenPairs={} chosenFgMs={:.2f} fastFgMs={:.2f} latchMs={:.2f} (session totals: pairs run with the next faster model because the chosen one would miss the refresh or the budget, and pairs run with the chosen one)",options.settings.revision,vfgFastPairs,vfgFastBudgetPairs,vfgChosenPairs,vfgChosenFgMs,vfgFastFgMs,presenter->refreshGrid().latch100ns/10000));
                             }
+                        }
+                        // Step B: Over-budget 3X/4X fallback to Reduced 2X (or ReducedFast 2X Medium for VFG)
+                        // when FastForBudget is unavailable or also exceeds the nominal interval budget.
+                        if(decision==pipeline::EnhanceGraph::FgDecision::Skip&&!admitted&&!held&&!warmingHistory&&!historyReset&&reducedGroups&&previewFgMultiplier>=3&&
+                           (options.settings.frameGenerationBackend==FrameGenerationBackend::Rife||
+                            options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg||
+                            options.settings.frameGenerationBackend==FrameGenerationBackend::Dlss)){
+                            std::optional<double> first=options.settings.frameGenerationBackend==FrameGenerationBackend::Rife?
+                                fgBudget.singleInterpolationCost(now):
+                                (frameFlow?frameFlow->snapshot(now,false).gpuTiming[size_t(diagnostics::GpuStage::Fg1)].p95:std::optional<double>{});
+                            if(!first&&options.settings.frameGenerationBackend!=FrameGenerationBackend::Rife){
+                                const double chosenEst=std::max(0.0,fgBudget.predicted(now,false).value_or(base)-base);
+                                if(chosenEst>0)first=chosenEst/double(previewFgMultiplier-1);
+                            }
+                            const auto midpoint=liveTimeline.deadline(pipeline::FrameBatch::interpolate(a,batch.b100ns,1,2));
+                            const bool rifeQueueOk=options.settings.frameGenerationBackend!=FrameGenerationBackend::Rife||
+                                std::all_of(pendingCompletions.begin(),pendingCompletions.end(),[](const auto& group){return group->output.gpuComplete();});
+                            const bool reducedSustainable=first&&(base+*first+blit)<=nomMs*1.04;
+                            if(first&&reducedSustainable&&rifeQueueOk&&
+                               fgBudget.canAdmitReduced(now,midpoint,interval/previewFgMultiplier,elapsed,presentP95,first,captureQueuedGpuMs)){
+                                decision=pipeline::EnhanceGraph::FgDecision::Reduced;
+                                ++fgReducedPairs;
+                            }else if(options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&options.settings.vfgAutoRegulate&&graph->vfgFastReady()){
+                                const double fastSingle=vfgFastFgMs>0.0?vfgFastFgMs/double(previewFgMultiplier-1):(first?*first*0.40:0.0);
+                                if(fastSingle>0.0&&(base+fastSingle+blit)<=nomMs*1.04&&
+                                   fgBudget.canAdmitReduced(now,midpoint,interval/previewFgMultiplier,elapsed,presentP95,fastSingle,captureQueuedGpuMs)){
+                                    decision=pipeline::EnhanceGraph::FgDecision::ReducedFast;
+                                    ++fgReducedPairs;
+                                    ++vfgFastBudgetPairs;
+                                }
+                            }
+                            if((decision==pipeline::EnhanceGraph::FgDecision::Reduced||decision==pipeline::EnhanceGraph::FgDecision::ReducedFast)&&now>=nextFgReducedLog){
+                                nextFgReducedLog=now+10000000;
+                                veyra::log::info("live-fg-admission",std::format("timeline={} revision={} source={} backend={} reduced={} requestedMultiplier={} reducedPairs={} remainingMidpointMs={:.3f} singleGpuP95Ms={:.3f} predictedFullMs={:.3f}",
+                                    pairAnchoredLive?(isStream?"decoded-pair":"capture-pair"):"continuous",batch.identity.settingsRevision,batch.identity.sourceFrameId,frameGenerationBackendName(options.settings.frameGenerationBackend),decision==pipeline::EnhanceGraph::FgDecision::ReducedFast?"2X-fast":"2X",previewFgMultiplier,fgReducedPairs,double(midpoint-now)/10000,first.value_or(-1),fgBudget.predicted(now,false).value_or(-1)));
+                            }
+                        }
+                        // Engage exponential full-tier cooldown (8 -> 16 -> 32 -> 64 s) whenever
+                        // full-tier failed budget and we cleanly stepped down to FastForBudget or
+                        // Reduced/ReducedFast 2X. Eliminates periodic doomed-probe expiry hitches while
+                        // still waking immediately when Live Base-Cost Thermometer cools into budget.
+                        if(!admitted&&!fullTierCooling&&!held&&!warmingHistory&&!historyReset&&
+                           (decision==pipeline::EnhanceGraph::FgDecision::FastForBudget||
+                            decision==pipeline::EnhanceGraph::FgDecision::Reduced||
+                            decision==pipeline::EnhanceGraph::FgDecision::ReducedFast)){
+                            fullTierCooldownUntil=now+(int64_t(80000000)<<fullTierBackoffShift);
+                            fullTierBackoffShift=std::min(fullTierBackoffShift+1u,3u);
+                            fullTierProbeActive=false;fullTierProbeCleanPairs=0;
+                            fgBudget.noteStepDown(now);
                         }
                         capturePairDecision=decision;
                         return decision;
@@ -4039,6 +4241,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // needs its continuous PTS anchor.
                 const bool paceSourcePts=livePacesSourcePts(options.fg,cardTiming,isScreen);
                 bool paceRephasedReal=false;
+                bool pairFgHeld=false;
                 if(captureDue){
                     liveTimeline.resetPair(out.batch.identity.epoch,out.batch.b100ns,captureDue,0);
                 }else if(isCapture&&!rereadCached&&(isStream||pairPacing||!liveTimeline.anchored(out.batch.identity.epoch,paceSourcePts))){
@@ -4057,9 +4260,26 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 veyra::log::info("live-fg-hold",std::format("revision={} held={} source={} heldPairs={} heldProbes={} (FG rejected for {:.0f} s: real frames shown when ready instead of on the FG phase; pairs admitted while held expire their generated frames; {} admitted pairs in a row resume)",
                                     options.settings.revision,fgRejectionHold.held(),out.batch.identity.sourceFrameId,fgHeldPairs,fgHeldProbes,double(LiveFgRejectionHold::kHold100ns)/1e7,LiveFgRejectionHold::kResumePairs));
                         }
+                        pairFgHeld=fgHeld;
                         // Keep the smoother learning while held.
                         const auto smoothedAnchor=presentAnchorFor(out.batch.b100ns);
-                        const auto presentAnchor=fgHeld?liveInputReady:smoothedAnchor;
+                        // Smooth VBlank safe-window phase nudge under fixed-refresh VSync:
+                        // slews +/-0.2 ms/frame (max +2.2 ms) when B's deadline sits inside
+                        // the 1.8 ms latch danger zone before VBlank, preventing periodic drops.
+                        if(!fgHeld&&options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)&&
+                           presentationEffective.display==DisplaySync::Vsync&&!presenter->vrrSync()&&!ultraLowLatency){
+                            const auto grid=presenter->refreshGrid();
+                            const auto nowVb=host100ns();
+                            if(grid.period100ns>40000&&grid.lastVblank100ns>0&&nowVb-grid.lastVblank100ns<10000000){
+                                const double bDue=double(smoothedAnchor+pairDelay);
+                                const double period=grid.period100ns;
+                                const double phaseInRefresh=std::fmod(std::fmod(bDue-double(grid.lastVblank100ns),period)+period,period);
+                                const double distToLatch=period-phaseInRefresh-grid.latch100ns;
+                                if(distToLatch>=0.0&&distToLatch<18000.0)vblankNudge100ns=std::min<int64_t>(22000,vblankNudge100ns+2000);
+                                else if(distToLatch>35000.0||distToLatch<-10000.0)vblankNudge100ns=std::max<int64_t>(0,vblankNudge100ns-2000);
+                            }else vblankNudge100ns=std::max<int64_t>(0,vblankNudge100ns-2000);
+                        }else vblankNudge100ns=0;
+                        const auto presentAnchor=fgHeld?liveInputReady:(smoothedAnchor+vblankNudge100ns);
                         liveGeneratedGrace=liveGeneratedGrace100ns(liveInputReady,presentAnchor);
                         liveTimeline.resetPair(out.batch.identity.epoch,out.batch.b100ns,presentAnchor,options.fg&&!fgHeld?pairDelay:0,paceSourcePts);
                         paceRephasedReal=!fgHeld&&precedingHalfRatePair&&precedingHalfRatePair->anchored(out.batch.identity.epoch)&&
@@ -4067,7 +4287,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         const bool smoothedCapacity=smoothTransportAnchor||smoothContentAnchor;
                         if(smoothedCapacity&&host100ns()>=nextLiveAnchorLog){
                             nextLiveAnchorLog=host100ns()+10000000;
-                            veyra::log::info("live-anchor",std::format("revision={} contentClock={} callbackJitterMs={:.3f} clockDriftPpm={:.0f} snaps={} callbackMinusAnchorMs={:.3f} phaseMs={:.3f} deadlineExtraMs={:.3f} fgPhaseAllowanceMs={:.3f} contentLagReserveMs={:.3f} fgHeld={} capacityWaitMs={:.2f} (presentation anchor: source or deduplicated content PTS on the tracked capture clock; fgHeld: real frame shown when ready, phase unused; capacity wait applies under explicit VSync)",options.settings.revision,smoothContentAnchor,liveArrival.jitterMs(),liveArrival.driftPpm(smoothContentAnchor?transportInterval:liveInterval),liveArrival.snaps(),double(liveInputReady-presentAnchor)/10000,double(pairDelay)/10000,double(pairExtra)/10000,double(fgPhaseAllowance)/10000,double(reserve)/10000,fgHeld,liveSmoothedCapacityWaitMs(double(liveInterval)/10000/std::max(1u,previewFgMultiplier),fixedCapacityWait?0:liveArrival.jitterMs())));
+                            veyra::log::info("live-anchor",std::format("revision={} contentClock={} callbackJitterMs={:.3f} clockDriftPpm={:.0f} snaps={} callbackMinusAnchorMs={:.3f} phaseMs={:.3f} deadlineExtraMs={:.3f} fgPhaseAllowanceMs={:.3f} contentLagReserveMs={:.3f} fgHeld={} capacityWaitMs={:.2f} (presentation anchor: source or deduplicated content PTS on the tracked capture clock; fgHeld: real frame shown when ready, phase unused; capacity wait applies under explicit VSync)",options.settings.revision,smoothContentAnchor,liveArrival.jitterMs(),liveArrival.driftPpm(smoothContentAnchor?transportInterval:nominalPhaseInterval),liveArrival.snaps(),double(liveInputReady-presentAnchor)/10000,double(pairDelay)/10000,double(pairExtra)/10000,double(fgPhaseAllowance)/10000,double(reserve)/10000,fgHeld,liveSmoothedCapacityWaitMs(double(nominalPhaseInterval)/10000/std::max(1u,previewFgMultiplier),fixedCapacityWait?0:liveArrival.jitterMs())));
                         }
                     }
                     else if(!liveTimeline.anchored(out.batch.identity.epoch,paceSourcePts))liveTimeline.reset(out.batch.identity.epoch,out.batch.b100ns,liveInputReady,options.fg?duration100ns:0,paceSourcePts);
@@ -4092,7 +4312,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     watch->predictedGpuStart100ns=std::chrono::duration_cast<std::chrono::nanoseconds>(processStart.time_since_epoch()).count()/100+int64_t(queuedGpuMs*10000);
                     watch->captureArrival=captureArrival;watch->presentationGeneration=jobGeneration;
                     // Learn enough phase for early content-clock deadlines on late capture slots.
-                    watch->phaseAnchor=precedingHalfRatePair?0:smoothContentAnchor?presentAnchorFor(out.batch.b100ns):captureArrival;
+                    // Never feed stretched hitch pairs into steady-state pairLatency (#401).
+                    watch->phaseAnchor=(precedingHalfRatePair||stretchedPair)?0:smoothContentAnchor?presentAnchorFor(out.batch.b100ns):captureArrival;
+                    watch->nominalInterval=nominalPhaseInterval;
+                    watch->stretchedPair=stretchedPair;
                     // Readiness is already late by contentLag on the beat itself.
                     // Train for that late pair even when the current B arrived on time.
                     watch->phaseReserve=std::max<int64_t>(0,reserve-contentLag);
@@ -4103,7 +4326,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(lease&&lease->readyFenceObject&&lease->readyFence)lease->readyFenceObject->SetEventOnCompletion(lease->readyFence,gpuReadyEvent.handle);
                     }
                     struct LiveStepState {
-                        unsigned next=0,handled=0,remaining=0;bool readyReported=false;
+                        unsigned next=0,handled=0,remaining=0;bool readyReported=false,readyWarned=false;
                         // A frame this step found still in the GPU: its readiness is then seen
                         // when the fence completes (the loop waits on it), not when we look.
                         std::array<bool,pipeline::FrameBatch::Capacity> seenUnfinished{};
@@ -4117,7 +4340,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const bool submitThenPresent=(isCapture&&presenter->xessActive()&&!xessPresentAfterReady)||
                         (isCapture&&!options.fg&&presenter->independentQueue()&&!capturePresentAfterReady);
                     for(unsigned i=0;i<out.batch.count;++i)if(out.batch.frames[i].kind!=pipeline::FrameKind::Generated||out.batch.frames[i].validity==pipeline::GenerationValidity::Valid)++step->remaining;
-                    const double sourceIntervalMs=double(isCapture?liveInterval:liveSourceInterval100ns(pkt.duration,activeSource->info().averageFps))/10000;
+                    const double sourceIntervalMs=double(isCapture?nominalPhaseInterval:liveSourceInterval100ns(pkt.duration,activeSource->info().averageFps))/10000;
+                    const double loadRatioNow=(isCapture&&nominalPhaseInterval>0)?
+                        fgBudget.predicted(host100ns(),false).value_or(0.0)/(double(nominalPhaseInterval)/10000.0):0.0;
                     const auto baselineReady=pkt.decodedHost100ns>0?pkt.decodedHost100ns:captureArrival;
                     const bool delayEnhanced=options.nr||options.sr||options.fg;
                     // Captures are explicit on purpose (sweep 2026-09-22 B1): this step runs
@@ -4137,7 +4362,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
 #ifdef VEYRA_ENABLE_XBOX
                         &xb,
 #endif
-                        &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,sourceIntervalMs,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,captureClockCorrected,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra](int64_t now)->LiveGpuScheduler::Step{
+                        &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,sourceIntervalMs,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,captureClockCorrected,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair&&!stretchedPair,pairExtra](int64_t now)->LiveGpuScheduler::Step{
 
                         using State=LiveGpuScheduler::State;auto& batch=watch->output;auto& s=*step;
                         auto updatePending=[&](LiveStepState*){
@@ -4161,7 +4386,27 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             if(stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0)return {State::Complete};
                             const double itemPtsMs=double(item.pts100ns)/10000;
                             const auto decisionTime=host100ns();
-                            const bool generationExpired=generated&&(isCapture?timeline.expired(item.pts100ns,decisionTime,generatedGrace):!fileAwaitingVideo&&previewGeneratedExpired(nowMs(),itemPtsMs));
+                            // Smart VFG expiry guard: under 80-90% load or hitch pairs, do NOT
+                            // discard a generated frame just because it passed itemDeadline + 10ms
+                            // if the NEXT frame in the same batch is still > 2.5 ms away (unless
+                            // fgHeld is intentionally expiring held probe frames).
+                            bool generationExpired=false;
+                            if(generated){
+                                if(isCapture){
+                                    if(timeline.paced()&&!pairFgHeld){
+                                        const auto itemDeadline=timeline.deadline(item.pts100ns);
+                                        const auto nextDeadline=(s.next+1<batch.batch.count)?
+                                            timeline.deadline(batch.batch.frames[s.next+1].pts100ns):
+                                            timeline.deadline(batch.batch.b100ns);
+                                        const auto effectiveExpiry=std::max(itemDeadline+generatedGrace,nextDeadline-25000);
+                                        generationExpired=decisionTime>effectiveExpiry;
+                                    }else{
+                                        generationExpired=timeline.expired(item.pts100ns,decisionTime,generatedGrace);
+                                    }
+                                }else{
+                                    generationExpired=!fileAwaitingVideo&&previewGeneratedExpired(nowMs(),itemPtsMs);
+                                }
+                            }
                             // XeSS shares the producer queue; native no-FG capture has an explicit GPU-side fence wait.
                             const bool early=submitThenPresent&&!generated&&!watch->ready;
                             observeFrameReady(*watch,s.next);
@@ -4174,7 +4419,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                     isCapture?double(decisionTime-timeline.deadline(item.pts100ns))/10000:nowMs()-itemPtsMs,reason,true);
                             }
                             if(readiness==PreviewFrameReadiness::Pending){
-                                if(elapsedMs(s.readyStart)>2000){
+                                const double pendingMs=elapsedMs(s.readyStart);
+                                if(pendingMs>1200&&!s.readyWarned){
+                                    s.readyWarned=true;
+                                    veyra::log::warn("capture-present",std::format("GPU frame ready slow wait={:.0f}ms source={} subframe={} (continuing until 3000ms threshold)",pendingMs,item.identity.sourceFrameId,item.subframe));
+                                }
+                                if(pendingMs>3000){
                                     ctx.reportDeviceFailure("GPU-frame-ready-timeout",item.lease?item.lease->readyFence:0);
                                     veyra::log::error("capture-present",std::format("GPU frame ready timeout nr={} nrRuntime={} source={} epoch={} revision={} subframe={} dimensions={}x{} nrDimensions={}x{} flowBackend={}",graph->nrEnabled(),nrRuntimeName(options.settings.nrRuntime),item.identity.sourceFrameId,item.identity.epoch,item.identity.settingsRevision,item.subframe,graph->workWidth(),graph->workHeight(),graph->nrWidth(),graph->nrHeight(),opticalFlowBackendName(options.settings.opticalFlowBackend)));
                                     return {State::Failed};
@@ -4246,11 +4496,17 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                         const double interval=sourceIntervalMs/std::max(1u,batch.batch.count);
                                         const double base=smoothedCapacity?liveSmoothedCapacityWaitMs(interval,fixedCapacityWait?0:liveArrival.jitterMs()):2.0;
                                         s.capacityWaitMs=std::min(base,interval/2);
-                                        if(halfRate&&batch.batch.count==2&&presentationEffective.display==DisplaySync::Vsync&&
+                                        if((halfRate||dedupActive)&&batch.batch.count==2&&presentationEffective.display==DisplaySync::Vsync&&
                                            !presenter->vrrSync()&&!capInterval&&!fixedCapacityWait){
                                             const auto grid=presenter->refreshGrid();
-                                            const double untilReal=double(timeline.deadline(batch.batch.b100ns)-optionalNow)/10000;
-                                            s.capacityWaitMs=liveHalfRateCapacityWaitMs(base,interval,grid.period100ns/10000,untilReal);
+                                            const double refreshMs=grid.period100ns/10000.0;
+                                            const double untilReal=double(timeline.deadline(batch.batch.b100ns)-optionalNow)/10000.0;
+                                            s.capacityWaitMs=liveHalfRateCapacityWaitMs(base,interval,refreshMs,untilReal);
+                                            // Also allow bounded slack on 60 Hz fixed-refresh VSync when
+                                            // plenty of time remains before B's real deadline (prevents
+                                            // premature DisplayCapacity drops under 80-90% load).
+                                            if(refreshMs>=14.0&&untilReal>8.5)
+                                                s.capacityWaitMs=std::max(s.capacityWaitMs,std::min({untilReal-6.0,5.0,interval*0.48}));
                                         }
                                     }
                                     const auto capacityWait=elapsedMs(*s.capacityStart);
@@ -4393,7 +4649,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             // nothing about the GPU. Warmup and recovery pairs are not steady.
                             if(didPresent&&generated&&learnDeadlineMargin&&flow==frameFlow&&timeline.paced()&&!batch.historyReset&&!batch.fgRecovery){
                                 const auto deadline=timeline.deadline(item.pts100ns),ready=watch->frameReadyObserved[s.next];
-                                if(ready>0&&(ready<=deadline||s.seenUnfinished[s.next]))deadlineMargin.observe(host100ns(),deadline,ready,pairExtra);
+                                if(ready>0&&(ready<=deadline||s.seenUnfinished[s.next]))deadlineMargin.observe(host100ns(),deadline,ready,pairExtra,loadRatioNow,ultraLowLatency);
                             }
                             if(didPresent){++s.handled;++s.count;flow->presented(generated,item.lease->consumerFence,host100ns(),presenter->lastPresentCallHost100ns());if(!generated)++presentationCompletedReal;s.ageMs=double(host100ns()-captureArrival)/10000;
                                 if(flow==frameFlow){const auto time=host100ns();liveSubmissions.push_back(time);while(liveSubmissions.size()>1&&time-liveSubmissions.front()>10000000)liveSubmissions.pop_front();}}

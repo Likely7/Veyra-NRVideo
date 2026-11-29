@@ -16,6 +16,9 @@ class FgRecoveryBudget {
     std::optional<std::deque<Sample>> first_,midpoint_;
     bool limited_=false;
     unsigned recoveryPairs_=0;
+    double baseEwma_=0.0, overloadBaseSnapshot_=0.0;
+    bool hasBaseEwma_=false;
+    int64_t lastFullEvalAt_=0;
     bool recordAdmission(bool fits){
         if(!fits){limited_=true;recoveryPairs_=0;return false;}
         if(limited_&&++recoveryPairs_>=2){limited_=false;recoveryPairs_=0;}
@@ -36,7 +39,7 @@ class FgRecoveryBudget {
         return current[index];
     }
 public:
-    void reset(){base_.clear();fg_.clear();warmup_.clear();first_.reset();midpoint_.reset();limited_=false;recoveryPairs_=0;}
+    void reset(){base_.clear();fg_.clear();warmup_.clear();first_.reset();midpoint_.reset();limited_=false;recoveryPairs_=0;baseEwma_=0.0;overloadBaseSnapshot_=0.0;hasBaseEwma_=false;lastFullEvalAt_=0;}
     void fgCost(double ms,int64_t now){add(fg_,now,ms);}
     void observeSingleInterpolation(double ms,int64_t now,bool midpoint){
         auto& samples=midpoint?midpoint_:first_;
@@ -69,7 +72,34 @@ public:
         const auto extra=evaluated?(measuredFg?measuredFg:p95(fg_,now,20000000)):std::optional<double>(0);
         // If a generated batch lacks a GPU timing, retain its whole measured
         // completion as conservative base cost; never assume free FG.
-        add(base_,now,std::max(0.0,ms-extra.value_or(0)));
+        const double baseSample=std::max(0.0,ms-extra.value_or(0));
+        add(base_,now,baseSample);
+        if(!hasBaseEwma_){baseEwma_=baseSample;hasBaseEwma_=true;}
+        else baseEwma_+=(baseSample>baseEwma_?0.24:0.20)*(baseSample-baseEwma_);
+    }
+    // Live Base-Cost Thermometer: base work (NR/SR/Color/Flow) runs on EVERY frame
+    // even when FG is stepped down or skipped. A >=1.5 ms drop in base EWMA proves
+    // a transient scene/thermal spike ended so FG can resume within ~160 ms instead
+    // of waiting through a 2..32 s backoff.
+    void noteStepDown(int64_t now){
+        if(overloadBaseSnapshot_<=0.0&&hasBaseEwma_)overloadBaseSnapshot_=baseEwma_;
+        if(!lastFullEvalAt_)lastFullEvalAt_=now;
+    }
+    void noteFullEval(int64_t now){
+        overloadBaseSnapshot_=0.0;
+        lastFullEvalAt_=now;
+    }
+    bool baseCooled()const{
+        return overloadBaseSnapshot_>0.0&&hasBaseEwma_&&baseEwma_<=overloadBaseSnapshot_-1.5;
+    }
+    // Proactive sustainability check: prevents an over-budget full tier (e.g. 36.5 ms
+    // on a 33.3 ms budget) from queueing up and causing expired VFG frames or mailbox drops.
+    bool sustainableForInterval(int64_t now,int64_t nominalInterval,double presentMs,double queuedMs)const{
+        const auto pred=predicted(now,false);
+        if(!pred||nominalInterval<=0)return true;
+        const double budgetMs=double(nominalInterval)/10000.0;
+        const double limit=queuedMs>1.0?budgetMs*0.97:budgetMs*1.04;
+        return (*pred+std::max(0.0,presentMs))<=limit;
     }
     std::optional<double> predicted(int64_t now,bool warmingHistory=false)const{
         // Use a measured whole warmup, never divide MFG cost by its multiplier.
@@ -95,8 +125,14 @@ public:
     // deadlines, and with them more admissions.
     int64_t phaseAllowance(int64_t now,int64_t interval)const{
         const auto base=baseCost(now);const auto fg=p95(fg_,now,20000000);
-        if(!base||!fg||interval<=0||(*base+*fg)*10000>double(interval))return 0;
-        return int64_t(*fg*10000);
+        if(!base||!fg||interval<=0)return 0;
+        const double total=(*base+*fg)*10000.0;
+        const double budget=double(interval);
+        // Smooth linear taper over [1.00x, 1.10x] budget instead of a cliff drop from
+        // 18 ms -> 0 ms on a 0.5 ms GPU jitter spike; sustained overload (>=1.10x) still gets 0.
+        if(total>=budget*1.10)return 0;
+        const double scale=total<=budget?1.0:(budget*1.10-total)/(budget*0.10);
+        return int64_t(std::llround(*fg*scale*10000.0));
     }
     // The minimal signed deadline lead, in host-clock ticks, with the
     // same grace and CPU/queue accounting as the capture admission check.
@@ -148,6 +184,7 @@ public:
         const double grace=double(std::max<int64_t>(0,outputInterval))/10000;
         return double(midpointDeadline-now)/10000+grace>=std::max(0.0,queued+*base+*firstFgMs-progress)+std::max(0.0,present);
     }
+    bool limited()const{return limited_;}
     bool recovering()const{return limited_&&recoveryPairs_>0;}
 };
 // Live VFG keeps its A/B history across skipped pairs, so the evaluation that
@@ -191,5 +228,8 @@ public:
     }
     bool holding(int64_t now)const{return now<holdUntil_;}
     int64_t holdUntil()const{return holdUntil_;}
+    // Clear backoff immediately when the Live Base-Cost Thermometer proves a transient
+    // GPU spike/thermal dip ended, avoiding multi-second 30 fps blackouts.
+    void clearHoldOnCooling(){holdUntil_=0;failures_=0;}
 };
 }

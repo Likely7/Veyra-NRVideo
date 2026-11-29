@@ -158,11 +158,31 @@ ID3D12GraphicsCommandList* CommandSlotRing::acquire(uint32_t slot, Status& statu
             }
             ++cpuWaitCount_;
             const auto waitStart=std::chrono::steady_clock::now();
-            const DWORD wait = WaitForSingleObject(fenceEvent_, 10000);
+            // Wave 9E: 25 ms sliced wait instead of a monolithic 10 s sleep so a busy
+            // GPU slot still beats watchdogs, detects device removal immediately, and
+            // lets the owner pump independent-queue presentation deadlines.
+            DWORD wait = WAIT_TIMEOUT;
+            constexpr uint32_t kSliceMs = 25;
+            constexpr uint32_t kMaxWaitMs = 10000;
+            for (uint32_t waitedMs = 0; waitedMs < kMaxWaitMs; waitedMs += kSliceMs) {
+                wait = WaitForSingleObject(fenceEvent_, kSliceMs);
+                if (wait == WAIT_OBJECT_0) break;
+                if (wait != WAIT_TIMEOUT) break;
+                const uint64_t nowCompleted = fence_->GetCompletedValue();
+                if (nowCompleted == UINT64_MAX || FAILED(device_->GetDeviceRemovedReason())) {
+                    wait = WAIT_FAILED;
+                    break;
+                }
+                if (nowCompleted >= target.fenceValue) {
+                    wait = WAIT_OBJECT_0;
+                    break;
+                }
+                if (waitTick_) waitTick_();
+            }
             cpuWaitMilliseconds_+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-waitStart).count();
             if (wait != WAIT_OBJECT_0) {
                 status = Status::DeviceFailure;
-                veyra::log::error("gfx", std::format("slot-ring: fence wait slot={} waitResult={} fenceValue={}", slot, wait, target.fenceValue));
+                veyra::log::error("gfx", std::format("slot-ring: fence wait slot={} waitResult={} fenceValue={} removedReason=0x{:X}", slot, wait, target.fenceValue, unsigned(device_->GetDeviceRemovedReason())));
                 return nullptr;
             }
         }

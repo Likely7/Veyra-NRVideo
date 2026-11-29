@@ -79,28 +79,42 @@ class LiveDeadlineMargin {
     std::deque<Sample> samples_;
     int64_t extra_=kStart100ns,nextUpdate_=0,start_=0;
 public:
-    static constexpr int64_t kStart100ns=2500,kMax100ns=10000,kGuard100ns=500,kRise100ns=1000,kFall100ns=400;
-    static constexpr int64_t kUpdate100ns=2500000,kFloor100ns=-20000,kAge100ns=40000000,kWarmup100ns=20000000;
-    static constexpr size_t kSamples=240,kMinSamples=100;
+    static constexpr int64_t kStart100ns=2500,kMax100ns=10000,kHeavyMax100ns=30000,kGuard100ns=500,kRise100ns=1000,kHeavyRise100ns=1500,kFall100ns=400;
+    static constexpr int64_t kUpdate100ns=2500000,kFloor100ns=-20000,kAge100ns=40000000,kWarmup100ns=20000000,kHeavyWarmup100ns=8000000;
+    static constexpr size_t kSamples=240,kMinSamples=100,kHeavyMinSamples=30;
     void reset(){samples_.clear();extra_=kStart100ns;nextUpdate_=0;start_=0;}
     int64_t extra()const{return extra_;}
     // deadline already includes `extra`, the margin this pair was given.
-    void observe(int64_t now,int64_t deadline,int64_t ready,int64_t extra){
+    // loadRatio (gpuP95 / interval): <= 0.72 keeps the 1.0 ms low-latency cap;
+    // 0.72..0.92 smoothly expands up to 3.0 ms (1.2 ms in UltraLow) to absorb
+    // 80-90% TDP/DWM jitter so VFG frames never expire or miss VBlank.
+    void observe(int64_t now,int64_t deadline,int64_t ready,int64_t extra,double loadRatio=0.0,bool ultraLow=false){
         if(ready<=0||deadline<=0)return;
         if(!start_)start_=now;
-        if(now<start_+kWarmup100ns)return;
-        // One stall cannot outweigh the rest: no frame counts as more than 2 ms late.
-        const auto slack=std::max(kFloor100ns,deadline-extra-ready);
+        const bool heavy=std::isfinite(loadRatio)&&loadRatio>0.72;
+        const int64_t warmup=heavy?kHeavyWarmup100ns:kWarmup100ns;
+        if(now<start_+warmup)return;
+        // One stall cannot outweigh the rest: cap individual lateness at 2 ms (4 ms under heavy load).
+        const int64_t floor=heavy?-40000:kFloor100ns;
+        const auto slack=std::max(floor,deadline-extra-ready);
         while(!samples_.empty()&&(samples_.size()>=kSamples||samples_.front().time<now-kAge100ns))samples_.pop_front();
         samples_.push_back({now,slack});
-        if(samples_.size()<kMinSamples||now<nextUpdate_)return;
+        const size_t minSamples=heavy?kHeavyMinSamples:kMinSamples;
+        if(samples_.size()<minSamples||now<nextUpdate_)return;
         nextUpdate_=now+kUpdate100ns;
         std::vector<int64_t> values;values.reserve(samples_.size());
         for(const auto& sample:samples_)values.push_back(sample.slack);
         const auto index=values.size()/100;
         std::nth_element(values.begin(),values.begin()+std::ptrdiff_t(index),values.end());
-        const auto target=std::clamp(kGuard100ns-values[index],int64_t(0),kMax100ns);
-        extra_=target>extra_?std::min(target,extra_+kRise100ns):std::max(target,extra_-kFall100ns);
+        int64_t effectiveMax=kMax100ns;
+        if(heavy){
+            const double t=std::clamp((loadRatio-0.72)/0.18,0.0,1.0);
+            const int64_t hi=ultraLow?12000:kHeavyMax100ns;
+            effectiveMax=kMax100ns+int64_t(std::llround(t*double(hi-kMax100ns)));
+        }
+        const int64_t rise=heavy?kHeavyRise100ns:kRise100ns;
+        const auto target=std::clamp(kGuard100ns-values[index],int64_t(0),effectiveMax);
+        extra_=target>extra_?std::min(target,extra_+rise):std::max(target,extra_-kFall100ns);
     }
 };
 // A capture pair whose FG the budget rejects still shows its real frame at the

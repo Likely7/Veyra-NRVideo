@@ -97,7 +97,7 @@ struct VfgBackend::Impl {
 #define CU_FN(name) decltype(&name) name##Fn=nullptr
     CU_FN(cuInit);CU_FN(cuDeviceGetCount);CU_FN(cuDeviceGet);CU_FN(cuDeviceGetLuid);CU_FN(cuDeviceGetAttribute);
     CU_FN(cuDevicePrimaryCtxRetain);CU_FN(cuDevicePrimaryCtxRelease);CU_FN(cuCtxPushCurrent);CU_FN(cuCtxPopCurrent);
-    CU_FN(cuStreamCreate);CU_FN(cuStreamDestroy);CU_FN(cuStreamSynchronize);CU_FN(cuStreamQuery);CU_FN(cuCtxDestroy);
+    CU_FN(cuStreamCreate);CU_FN(cuStreamCreateWithPriority);CU_FN(cuCtxGetStreamPriorityRange);CU_FN(cuStreamDestroy);CU_FN(cuStreamSynchronize);CU_FN(cuStreamQuery);CU_FN(cuCtxDestroy);
     CU_FN(cuImportExternalMemory);CU_FN(cuExternalMemoryGetMappedBuffer);CU_FN(cuDestroyExternalMemory);CU_FN(cuMemFree);
     CU_FN(cuImportExternalSemaphore);CU_FN(cuDestroyExternalSemaphore);CU_FN(cuWaitExternalSemaphoresAsync);CU_FN(cuSignalExternalSemaphoresAsync);
     CU_FN(cuGetErrorName);CU_FN(cuGetErrorString);
@@ -348,9 +348,9 @@ struct VfgBackend::Impl {
         if(sub==1||revision!=lastRevision||parity!=lastParity||reset!=lastReset){
             ++pairSerial;lastRevision=revision;lastParity=parity;lastReset=reset;
         }
-        // On 2X fast=true uses the next faster model; on 3X+ fast=true runs mixed High+Med
-        // (primary subframe keeps High, secondary subframes use Medium for ~40% speedup).
-        const bool fastUsesSecond=fast&&effects[1].handle&&(multiplier<=2||sub!=engine::vfgPrimarySubframe(multiplier));
+        // Fast fallback runs all subframes on the faster model (effects[1]), so 2X/3X/4X
+        // under heavy load sustains full target output FPS without dropping to 0X/30fps.
+        const bool fastUsesSecond=fast&&effects[1].handle;
         const bool second=(mixed&&sub!=engine::vfgPrimarySubframe(multiplier))||fastUsesSecond;
         auto& e=effects[second?1:0];
         if(ok&&e.boundPair!=pairSerial){
@@ -529,6 +529,8 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     BIND_CU(cuDevicePrimaryCtxRetain,"cuDevicePrimaryCtxRetain");BIND_CU(cuDevicePrimaryCtxRelease,"cuDevicePrimaryCtxRelease_v2");
     BIND_CU(cuCtxPushCurrent,"cuCtxPushCurrent_v2");BIND_CU(cuCtxPopCurrent,"cuCtxPopCurrent_v2");
     BIND_CU(cuStreamCreate,"cuStreamCreate");BIND_CU(cuStreamDestroy,"cuStreamDestroy_v2");BIND_CU(cuStreamSynchronize,"cuStreamSynchronize");
+    p.cuStreamCreateWithPriorityFn=reinterpret_cast<decltype(p.cuStreamCreateWithPriorityFn)>(GetProcAddress(driver,"cuStreamCreateWithPriority"));
+    p.cuCtxGetStreamPriorityRangeFn=reinterpret_cast<decltype(p.cuCtxGetStreamPriorityRangeFn)>(GetProcAddress(driver,"cuCtxGetStreamPriorityRange"));
     BIND_CU(cuStreamQuery,"cuStreamQuery");BIND_CU(cuCtxDestroy,"cuCtxDestroy_v2");
     BIND_CU(cuImportExternalMemory,"cuImportExternalMemory");BIND_CU(cuExternalMemoryGetMappedBuffer,"cuExternalMemoryGetMappedBuffer");
     BIND_CU(cuDestroyExternalMemory,"cuDestroyExternalMemory");BIND_CU(cuMemFree,"cuMemFree_v2");
@@ -580,7 +582,20 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     }
     log::info("vfg",p.privateContext?"VFG uses a private CUDA context":"VFG uses the selected device's primary CUDA context");
     Impl::Current current(p);if(!current.active)return false;
-    if(!p.cu(p.cuStreamCreateFn(&p.stream,CU_STREAM_NON_BLOCKING),"cuStreamCreate"))return false;
+    bool streamCreated=false;
+    if(p.cuCtxGetStreamPriorityRangeFn&&p.cuStreamCreateWithPriorityFn){
+        int leastPriority=0,greatestPriority=0;
+        if(p.cuCtxGetStreamPriorityRangeFn(&leastPriority,&greatestPriority)==CUDA_SUCCESS){
+            // Run VFG CUDA inference at normal/lower priority so D3D12 HIGH presentation
+            // blits are never preempted under 80-90% GPU load.
+            const int chosenPriority=std::max(0,leastPriority);
+            if(p.cuStreamCreateWithPriorityFn(&p.stream,CU_STREAM_NON_BLOCKING,chosenPriority)==CUDA_SUCCESS){
+                streamCreated=true;
+                log::info("vfg",std::format("CUDA stream priority={} (range least={} greatest={})",chosenPriority,leastPriority,greatestPriority));
+            }
+        }
+    }
+    if(!streamCreated&&!p.cu(p.cuStreamCreateFn(&p.stream,CU_STREAM_NON_BLOCKING),"cuStreamCreate"))return false;
     if(p.profileGpu)for(auto& event:p.events)if(!p.cu(p.cuEventCreateFn(&event,CU_EVENT_DEFAULT),"cuEventCreate profile"))return false;
     const fs::path runtime=runtimeDirectory(root);
     // VFG consumes our encoded shared CUDA buffers directly. Create/Init wrap
