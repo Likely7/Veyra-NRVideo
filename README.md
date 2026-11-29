@@ -18,7 +18,7 @@ An Xbox-focused fork of Veyra for Windows 11 and NVIDIA GPUs. It adds a 1440p Re
 | **Responsive automatic reconnect** | Retries after recoverable network or service interruptions without blocking the playback loop. |
 | **Sessions longer than four hours** | Renews the Xbox streaming token before it expires, so the console keeps receiving the session keepalive. |
 | **Stream health in the log** | Records the delivered frame rate, bitrate, drops and decode time once a minute. |
-| **Example presets** | Three presets for a 30 fps game in a 60 fps stream: 90 fps, 120 fps and a native low-latency path. |
+| **Example presets** | Seven presets: a 60/90/120/240 fps ladder, a 240 fps HDR-input variant, a native low-latency path, and a 120 fps denoised variant. |
 | **VRAM protection** | Optional fullscreen protection follows the current Windows GPU budget and keeps the stream active when returning to a window. |
 
 The patch also updates the NVIDIA DLSS Super Resolution runtime. At native 1440p on a 1440p display, you can leave Super Resolution off. Enable frame generation for smoother motion, or leave it off when you want the shortest processing path. The console determines the stream codec and bitrate. One live Series X test delivered H.264 at 2560×1440 and about 59.5 decoded fps. Individual games can render at a lower frame rate.
