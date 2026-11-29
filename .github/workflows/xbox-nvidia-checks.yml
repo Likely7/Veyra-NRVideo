@@ -27,7 +27,7 @@ jobs:
         run: |
           # One list preset per file. The frame generation stage keeps a multiplier of 2..8 even when it is off;
           # a value outside that range stops Veyra from saving its session.
-          $presets = @(Get-ChildItem scripts/xbox-portable/presets -Filter *.vpreset)
+          $presets = @(Get-ChildItem presets -Filter *.vpreset)
           if ($presets.Count -lt 3) { throw 'Expected the three example presets.' }
           foreach ($preset in $presets) {
             $bytes = [IO.File]::ReadAllBytes($preset.FullName)
