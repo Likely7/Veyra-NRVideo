@@ -6,14 +6,12 @@
 #include <dxgi1_6.h>
 
 #include <algorithm>
-#include <filesystem>
 #include <format>
 #include <chrono>
 #include <vector>
 #include <mutex>
 
 #include "veyra/Log.h"
-#include "veyra/RuntimePaths.h"
 #include "veyra/diagnostics/CpuStallTrace.h"
 
 namespace veyra::gfx {
@@ -430,18 +428,10 @@ bool PresentSink::present(Status& status)
         static_cast<unsigned long long>(attemptedPresentCount_),
         static_cast<unsigned long long>(failedPresentCount_),
         static_cast<unsigned>(removed)));
-    // Device-lost class failures: arm DRED for the next launch so we can capture
-    // GPU breadcrumbs on repeat crashes while keeping DRED off in normal runs.
+    // Device-lost class failures: dump DRED evidence (breadcrumbs + page
+    // fault) before reporting the failure to the engine.
     if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET ||
         removed != S_OK) {
-        {
-            std::error_code ec;
-            const auto dir = runtime::userDataDirectory();
-            std::filesystem::create_directories(dir, ec);
-            const auto flag = dir / L"dred-next-launch.flag";
-            HANDLE fh = CreateFileW(flag.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-            if (fh != INVALID_HANDLE_VALUE) CloseHandle(fh);
-        }
         ComPtr<ID3D12DeviceRemovedExtendedData> dred;
         if (device_ != nullptr && SUCCEEDED(device_->QueryInterface(IID_PPV_ARGS(&dred)))) {
             D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT crumbs{};
