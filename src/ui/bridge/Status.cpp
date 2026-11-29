@@ -442,6 +442,38 @@ void QmlPlayerBridge::updateRunStatus() {
     QString status = tr("待机"), level = QStringLiteral("idle");
     QString action, hint;
     bool secondaryFgWarning = false;
+    // P0-2 (2.2.3 stabilisation): when the requested FG multiplier/tier has not run for a
+    // second, say so with the measured numbers instead of silently showing 2X as normal.
+    QString fgStepText, fgStepAdvice;
+    if (s.running && !s.image && s.fgStepDownActive && s.applied.multiplier > 1 && i.compareMode == 0) {
+        QString tier;
+        switch (s.applied.frameGenerationBackend) {
+        case engine::FrameGenerationBackend::Vfg: {
+            static const char* const names[] = {"低", "中", "高", "高+中", "高+低", "中+低"};
+            const auto q = s.applied.vfgQuality < engine::kVfgQualityCount ? s.applied.vfgQuality : 2u;
+            tier = QStringLiteral("VFG ") + tr(names[q]);
+            break;
+        }
+        case engine::FrameGenerationBackend::Dlss: tier = tr("DLSS"); break;
+        case engine::FrameGenerationBackend::XeSS: tier = tr("XeSS"); break;
+        case engine::FrameGenerationBackend::Fsr: tier = tr("FSR 3.1"); break;
+        case engine::FrameGenerationBackend::Fsr4: tier = tr("FSR 4 ML"); break;
+        case engine::FrameGenerationBackend::Anr: tier = QStringLiteral("ANR FG"); break;
+        case engine::FrameGenerationBackend::AmdFrc: tier = QStringLiteral("AMD FRC"); break;
+        case engine::FrameGenerationBackend::Rife: tier = QStringLiteral("RIFE"); break;
+        }
+        const unsigned requested = s.fgStepDownRequested ? s.fgStepDownRequested : s.applied.multiplier;
+        const QString what = s.fgStepDownEffective <= 1 ? tr("补帧已暂时跳过")
+            : s.fgStepDownEffective < requested ? tr("已自动改用 %1X").arg(s.fgStepDownEffective)
+            : tr("已自动改用更快的模型");
+        fgStepText = s.fgStepDownFullMs > 0 && s.fgStepDownBudgetMs > 0
+            ? tr("%1 %2X 每对约 %3 ms，超出 %4 ms 预算，%5").arg(tier).arg(requested)
+                  .arg(s.fgStepDownFullMs, 0, 'f', 1).arg(s.fgStepDownBudgetMs, 0, 'f', 1).arg(what)
+            : tr("%1 %2X 超出显卡预算，%3").arg(tier).arg(requested).arg(what);
+        fgStepAdvice = s.applied.fgBorderGuard
+            ? tr("想稳定跑满可改用中档或 2X，或降低 NR/超分；画面边缘修补在 4K 下每张生成帧约多 0.5 ms，也可以关掉。")
+            : tr("想稳定跑满可改用中档或 2X，或降低 NR/超分。");
+    }
     if (s.failed) { status = tr("错误"); level = QStringLiteral("err"); }
     else if (s.remoteRecovering) { status = tr("恢复中"); level = QStringLiteral("warn"); }
     // Paused to buffer a network source (#48): no pictures are due, so the output rate is not judged.
@@ -461,6 +493,11 @@ void QmlPlayerBridge::updateRunStatus() {
             action = tr("性能不足");
             hint = tr("显卡跟不上当前补帧设置，部分帧已改用更低档位或跳过。可降低补帧倍率或档位，或关闭部分增强。");
         }
+    }
+    if (!fgStepText.isEmpty() && active && !s.applying) {
+        status = uiText(L"补帧调度降档"); level = QStringLiteral("warn");
+        action = tr("性能不足"); hint = fgStepText + tr("。") + fgStepAdvice;
+        secondaryFgWarning = false;
     }
     else if (s.applying && s.running) { status = tr("调整中"); level = QStringLiteral("warn"); }
     else if (active) status = tr("采样中");
@@ -571,6 +608,7 @@ void QmlPlayerBridge::updateRunStatus() {
             : tr("当前帧率 %1 fps 超出屏幕刷新率 %2 Hz，建议降至 %3X 来获得更好的延迟体验")
                   .arg(output, 0, 'f', 0).arg(s.displayFgRefreshHz, 0, 'f', 0).arg(s.displayFgSuggestion);
     }
+    if (!fgStepText.isEmpty()) fgHint = fgStepText;
     if (s.running && !s.image) {
         if (s.applied.multiplier > 1) {
             QString backend;
@@ -595,6 +633,7 @@ void QmlPlayerBridge::updateRunStatus() {
         // Live output hint (DisplayFgBudget.h): a suggestion only, the
         // multiplier stays the user's choice.
         else if (!fgHint.isEmpty()) detail << fgHint;
+        if (!fgStepText.isEmpty() && fgHint != fgStepText) detail << fgStepText;
         // Why VFG cannot hold the requested multiplier. One VFG interpolation
         // costs about the same at any resolution, so what fits follows from its
         // measured cost, the rest of the chain and the source interval; the

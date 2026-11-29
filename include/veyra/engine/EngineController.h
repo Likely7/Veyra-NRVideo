@@ -194,6 +194,13 @@ struct PlayerSnapshot {
     double playbackRate=1; // requested file-preview transport rate; separate from measurement
     bool fgBudgetLimited=false,xessGenerationSuppressed=false;
     unsigned previewFgMultiplier=0;
+    // The requested FG multiplier/tier has not run for >= 1 s (2.2.3 stabilisation P0-2):
+    // effective 2 = stepped down to 2X, 1 = generation skipped, == requested = same
+    // multiplier on a faster model. fullMs is the last measured full group (base + FG GPU
+    // time), budgetMs the source interval it has to fit; -1 when unknown.
+    bool fgStepDownActive=false,fgStepDownFasterModel=false;
+    unsigned fgStepDownRequested=0,fgStepDownEffective=0;
+    double fgStepDownFullMs=-1,fgStepDownBudgetMs=-1;
     // Frame pacing repair (FramePacingRepair.h): kept frames seen and re-timed.
     uint64_t pacingFrames=0,pacingRepaired=0;
     // Live HUD Lock (EnhanceGraph::hudLockState): 0 off, 1 running, 2 unavailable, 3 not with this frame generation.

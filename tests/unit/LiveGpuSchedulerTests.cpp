@@ -5,6 +5,7 @@
 #include "veyra/engine/LivePairLatency.h"
 #include "veyra/engine/PreviewFrameReadiness.h"
 #include "veyra/engine/PresentationGeometry.h"
+#include <cmath>
 #include <iostream>
 #include <memory>
 #include <atomic>
@@ -418,6 +419,16 @@ int main(){
         check(heavy.extra()>18000&&heavy.extra()<=veyra::engine::LiveDeadlineMargin::kHeavyMax100ns,
               "88% GPU load expands LiveDeadlineMargin past 1.0 ms up to 3.0 ms");
         check(heavyUltra.extra()<=12000,"UltraLow keeps heavy-load margin capped at 1.2 ms");
+    }
+    {// FgRecoveryBudget keeps the last measured full group after a step-down (P0-2).
+        veyra::engine::FgRecoveryBudget kept;int64_t t=120000000;
+        kept.fgCost(32.85,t);kept.complete(33.06,true,false,t,32.85);
+        check(kept.predictedFull(t)&&std::abs(*kept.predictedFull(t)-33.06)<0.01,"a full 4K VFG 3X group reports its whole cost");
+        for(int i=0;i<90;++i){t+=333333;kept.complete(16.4,true,false,t,16.2,false);}  // 3 s of reduced 2X groups
+        check(kept.predicted(t).value_or(0)<1.0,"the admission estimate still lets the old FG cost expire (2.2.2 design)");
+        check(kept.predictedFull(t)&&std::abs(*kept.predictedFull(t)-33.06)<0.01&&kept.lastFullCostAt()==120000000,
+              "logs, the interface and probe decisions keep the measured 33.06 ms instead of the 0.2 ms base");
+        kept.reset();check(!kept.predictedFull(t),"a new settings revision forgets it");
     }
     {// GpuOverloadGuard (2.2.3 stabilisation P0-1): manual Realtime falls back to High under overload.
         using G=veyra::engine::GpuOverloadGuard;

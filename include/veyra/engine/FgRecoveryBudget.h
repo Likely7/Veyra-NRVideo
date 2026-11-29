@@ -19,6 +19,11 @@ class FgRecoveryBudget {
     double baseEwma_=0.0, overloadBaseSnapshot_=0.0;
     bool hasBaseEwma_=false;
     int64_t lastFullEvalAt_=0;
+    // Last measured whole full-tier group (base + FG GPU time) and when (P0-2): kept
+    // after a step-down so cooldown decisions and logs never fall back to the base
+    // cost alone (2.2.3 logged predictedFullMs=0.21 for a 33 ms 4K VFG High 3X pair).
+    double lastFullMs_=0;
+    int64_t lastFullAt_=0;
     bool recordAdmission(bool fits){
         if(!fits){limited_=true;recoveryPairs_=0;return false;}
         if(limited_&&++recoveryPairs_>=2){limited_=false;recoveryPairs_=0;}
@@ -39,7 +44,7 @@ class FgRecoveryBudget {
         return current[index];
     }
 public:
-    void reset(){base_.clear();fg_.clear();warmup_.clear();first_.reset();midpoint_.reset();limited_=false;recoveryPairs_=0;baseEwma_=0.0;overloadBaseSnapshot_=0.0;hasBaseEwma_=false;lastFullEvalAt_=0;}
+    void reset(){base_.clear();fg_.clear();warmup_.clear();first_.reset();midpoint_.reset();limited_=false;recoveryPairs_=0;baseEwma_=0.0;overloadBaseSnapshot_=0.0;hasBaseEwma_=false;lastFullEvalAt_=0;lastFullMs_=0;lastFullAt_=0;}
     void fgCost(double ms,int64_t now){add(fg_,now,ms);}
     void observeSingleInterpolation(double ms,int64_t now,bool midpoint){
         auto& samples=midpoint?midpoint_:first_;
@@ -68,6 +73,7 @@ public:
         if(warmup){if(evaluated&&measuredMs)add(warmup_,now,*measuredMs);return;}
         if(evaluated&&measuredFg&&fgCostComparable)fgCost(*measuredFg,now);
         if(!measuredMs)return;
+        if(evaluated&&fgCostComparable&&std::isfinite(*measuredMs)&&*measuredMs>0){lastFullMs_=*measuredMs;lastFullAt_=now;}
         const double ms=*measuredMs;
         const auto extra=evaluated?(measuredFg?measuredFg:p95(fg_,now,20000000)):std::optional<double>(0);
         // If a generated batch lacks a GPU timing, retain its whole measured
@@ -111,6 +117,15 @@ public:
         return *base+p95(fg_,now,20000000).value_or(0);
     }
     std::optional<double> baseCost(int64_t now)const{return p95(base_,now,10000000);}
+    // Whole full-tier group cost for logs, the interface and probe decisions: the live
+    // estimate while full groups keep running, else the last measured full group.
+    std::optional<double> lastFullCost()const{return lastFullAt_?std::optional<double>(lastFullMs_):std::nullopt;}
+    int64_t lastFullCostAt()const{return lastFullAt_;}
+    std::optional<double> predictedFull(int64_t now)const{
+        const auto fg=p95(fg_,now,20000000);const auto base=baseCost(now);
+        if(fg&&base)return *base+*fg;
+        return lastFullCost();
+    }
     // A/B interpolation needs B first; enhancement of B is additional work.
     // Schedule its measured base cost before the subframe cadence, bounded to
     // one source interval. Sample before submitting this pair, never at ready.
