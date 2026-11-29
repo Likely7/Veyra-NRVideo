@@ -1742,6 +1742,8 @@ private:
     // Pushes a stored preference to whatever consumes it (subtitle overlay,
     // audio endpoint). Called after load and after every accepted change.
     void applyPreference(const QString& key);
+    // "自动" GPU priority: High in a window, Realtime in fullscreen (no-op for an explicit choice).
+    void applyAutomaticGpuPriority();
     void scheduleEnhancementPrewarm();
     // Hold-to-compare key (press/release), handled for the whole application.
     bool eventFilter(QObject* watched, QEvent* event) override;

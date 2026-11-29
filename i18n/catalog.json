@@ -6800,17 +6800,17 @@
    "ru": "Аппаратное декодирование, возможно, не смогло выделить память, особенно для 4K. Перезагрузите проигрыватель; если он повторяется, выберите Программное декодирование в настройках → Воспроизведение"
   },
   {
-   "zh": "。推荐「自动」（固定用「高」），不抢 OBS、浏览器、游戏等同时运行的程序。「实时」最跟手，但显卡满载时会拖慢同时运行的程序，这时会自动退回「高」。",
+   "zh": "。推荐「自动」：窗口用「高」，不抢 OBS、浏览器、游戏等同时运行的程序；全屏用「实时」，最跟手。显卡满载时「实时」会自动退回「高」。",
    "src": "qml/SettingsPage.qml",
-   "zh-TW": "。推薦「自動」（固定用「高」），不搶 OBS、瀏覽器、遊戲等同時執行的程式。「即時」最跟手，但顯示卡滿載時會拖慢同時執行的程式，這時會自動退回「高」。",
-   "en": ". \"Auto\" (always High) is recommended: it does not take the GPU from OBS, browsers, games or other programs running at the same time. \"Realtime\" is the most responsive but slows those programs when the GPU is fully loaded, so it then falls back to High automatically.",
-   "ja": "。「自動」（常に「高」）がおすすめです。OBS、ブラウザー、ゲームなど同時に動くプログラムから GPU を奪いません。「リアルタイム」は最も応答が速いものの、GPU が満負荷になると同時に動くプログラムを遅くするため、その間は自動で「高」に戻ります。",
-   "ko": ". \"자동\"(항상 \"높음\")을 권장합니다. OBS, 브라우저, 게임 등 동시에 실행 중인 프로그램의 GPU를 빼앗지 않습니다. \"실시간\"은 반응이 가장 빠르지만 GPU가 최대 부하일 때 동시에 실행 중인 프로그램을 느리게 하므로 그때는 자동으로 \"높음\"으로 돌아갑니다.",
-   "es": ". Se recomienda «Auto» (siempre Alto): no le quita la GPU a OBS, navegadores, juegos ni otros programas abiertos a la vez. «Tiempo real» responde mejor, pero con la GPU al máximo ralentiza esos programas, así que entonces vuelve a Alto automáticamente.",
-   "fr": ". « Auto » (toujours Élevé) est recommandé : il ne prend pas le GPU à OBS, aux navigateurs, aux jeux ni aux autres programmes ouverts en même temps. « Temps réel » est le plus réactif mais ralentit ces programmes quand le GPU est saturé ; il repasse alors automatiquement en Élevé.",
-   "de": ". „Auto“ (immer Hoch) wird empfohlen: Es nimmt OBS, Browsern, Spielen und anderen gleichzeitig laufenden Programmen nicht die GPU weg. „Echtzeit“ reagiert am schnellsten, bremst diese Programme bei voller GPU-Auslastung aber aus und fällt dann automatisch auf Hoch zurück.",
-   "pt-BR": ". \"Auto\" (sempre Alto) é o recomendado: não tira a GPU do OBS, de navegadores, jogos e outros programas abertos ao mesmo tempo. \"Tempo real\" responde melhor, mas deixa esses programas lentos quando a GPU está no limite, então volta para Alto automaticamente nesse caso.",
-   "ru": ". Рекомендуется «Авто» (всегда «Высокий»): не отнимает GPU у OBS, браузеров, игр и других одновременно запущенных программ. «Реальное время» откликается быстрее всего, но при полной загрузке видеокарты замедляет эти программы, поэтому тогда автоматически возвращается к «Высокому»."
+   "zh-TW": "。推薦「自動」：視窗用「高」，不搶 OBS、瀏覽器、遊戲等同時執行的程式；全螢幕用「即時」，最跟手。顯示卡滿載時「即時」會自動退回「高」。",
+   "en": ". “Auto” is recommended: High in a window, so OBS, browsers and games running alongside are not starved; Realtime in fullscreen for the most responsive feel. When the GPU is fully loaded, Realtime drops back to High automatically.",
+   "ja": "。「自動」がおすすめです：ウィンドウでは「高」で、同時に動く OBS・ブラウザー・ゲームを妨げません。全画面では「リアルタイム」で最も応答よく動きます。GPU が満杯になると「リアルタイム」は自動で「高」に戻ります。",
+   "ko": ". \"자동\"을 권장합니다: 창에서는 \"높음\"으로 함께 실행 중인 OBS·브라우저·게임을 방해하지 않고, 전체 화면에서는 \"실시간\"으로 가장 즉각적으로 반응합니다. GPU가 가득 차면 \"실시간\"은 자동으로 \"높음\"으로 돌아갑니다.",
+   "es": ". Se recomienda «Automático»: alta en ventana, para no quitar recursos a OBS, navegadores o juegos abiertos a la vez; tiempo real a pantalla completa, con la mejor respuesta. Con la GPU al máximo, tiempo real vuelve solo a alta.",
+   "fr": ". « Auto » est recommandé : haute en fenêtre, pour ne pas pénaliser OBS, les navigateurs ou les jeux ouverts en même temps ; temps réel en plein écran, pour la meilleure réactivité. Quand le GPU est saturé, temps réel repasse automatiquement en haute.",
+   "de": ". „Automatisch“ wird empfohlen: Im Fenster Hoch, damit gleichzeitig laufende Programme wie OBS, Browser oder Spiele nicht ausgebremst werden; im Vollbild Echtzeit für die direkteste Reaktion. Bei voll ausgelasteter GPU fällt Echtzeit automatisch auf Hoch zurück.",
+   "pt-BR": ". Recomendamos “Automático”: alta em janela, para não atrapalhar OBS, navegadores ou jogos abertos ao mesmo tempo; tempo real em tela cheia, com a melhor resposta. Com a GPU no limite, tempo real volta sozinho para alta.",
+   "ru": ". Рекомендуется «Авто»: в окне — «Высокий», чтобы не мешать одновременно запущенным OBS, браузерам и играм; во весь экран — «Реального времени», с самой быстрой реакцией. При полной загрузке видеокарты «Реального времени» автоматически возвращается к «Высокому»."
   },
   {
    "zh": "「像素格式」会列出当前分辨率和帧率下可以用的选项。这几种常见格式的区别如下。",
@@ -38508,6 +38508,19 @@
    "ru": "Авто · Активно: %1"
   },
   {
+   "zh": "自动 · 当前全屏（%1）",
+   "src": "src/ui/bridge/Preferences.cpp",
+   "zh-TW": "自動 · 目前全螢幕（%1）",
+   "en": "Auto · Fullscreen (%1)",
+   "ja": "自動 · 現在フルスクリーン（%1）",
+   "ko": "자동 · 현재 전체 화면 (%1)",
+   "es": "Auto · Pantalla completa (%1)",
+   "fr": "Auto · Plein écran (%1)",
+   "de": "Auto · Vollbild (%1)",
+   "pt-BR": "Auto · Tela cheia (%1)",
+   "ru": "Авто · Полный экран (%1)"
+  },
+  {
    "zh": "自动 · 恒定质量",
    "src": "include/veyra/engine/EnhancementSettings.h",
    "zh-TW": "自動 · 恒定品質",
@@ -39028,17 +39041,17 @@
    "ru": "Авто (дискретный GPU)"
   },
   {
-   "zh": "自动（高），创建显卡会话后生效",
+   "zh": "自动（窗口高 · 全屏实时），创建显卡会话后生效",
    "src": "src/ui/bridge/Preferences.cpp",
-   "zh-TW": "自動（高），建立顯示卡會話後生效",
-   "en": "Auto (High), applies when a GPU session is created",
-   "ja": "自動（高）、GPU セッションの作成後に適用",
-   "ko": "자동(높음), GPU 세션이 생성될 때 적용",
-   "es": "Auto (Alto), se aplica al crear la sesión de GPU",
-   "fr": "Auto (Élevé), s’applique à la création de la session GPU",
-   "de": "Auto (Hoch), gilt ab Erstellung der GPU-Sitzung",
-   "pt-BR": "Auto (Alto), aplicado quando a sessão da GPU é criada",
-   "ru": "Авто (Высокий), применяется после создания сеанса GPU"
+   "zh-TW": "自動（視窗高 · 全螢幕即時），建立顯示卡會話後生效",
+   "en": "Auto (High in a window · Realtime in fullscreen); applies once the GPU session is created",
+   "ja": "自動（ウィンドウは高・全画面はリアルタイム）。GPU セッション作成後に有効",
+   "ko": "자동(창은 높음 · 전체 화면은 실시간), GPU 세션을 만든 뒤 적용",
+   "es": "Automático (alta en ventana · tiempo real a pantalla completa); se aplica al crear la sesión de GPU",
+   "fr": "Auto (haute en fenêtre · temps réel en plein écran) ; s’applique une fois la session GPU créée",
+   "de": "Automatisch (Hoch im Fenster · Echtzeit im Vollbild); wirkt, sobald die GPU-Sitzung erstellt ist",
+   "pt-BR": "Automático (alta em janela · tempo real em tela cheia); vale depois que a sessão da GPU for criada",
+   "ru": "Авто (в окне — высокий, во весь экран — реального времени); вступит в силу после создания сеанса видеокарты"
   },
   {
    "zh": "自动：1080p 及以下 2 帧，更高 3 帧；最小 1 帧延迟最低但可能丢帧",
