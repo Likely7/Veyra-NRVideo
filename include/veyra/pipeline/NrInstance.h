@@ -39,10 +39,11 @@ public:
                 uint32_t fullWidth, uint32_t fullHeight,
                 ID3D12Resource* zeroMotion, ID3D12Resource* zeroDepth,
                 ID3D12Resource* borrowedInput = nullptr, ID3D12Resource* borrowedMotion = nullptr);
+    bool createResidualStack(ID3D12Device* device,uint32_t width,uint32_t height);
     void close();
     bool createAmdHdrProxy(ID3D12Device* device);
 
-    bool created() const { return proxy_ != nullptr; }
+    bool created() const { return proxy_ != nullptr; } // A real inference instance.
     NVSDK_NGX_Handle* handle() const { return handle_; }
     void setHandle(NVSDK_NGX_Handle* handle) { handle_ = handle; }
     NVSDK_NGX_Parameter* parameters() const { return parameters_; }

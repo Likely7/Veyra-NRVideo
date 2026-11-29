@@ -17,6 +17,7 @@
 // preset that only ever knew "temporal on" keeps producing what it produced.
 #include "NrProtection.hlsli"
 #include "NrCorrection.hlsli"
+#include "NrFineTuneLimits.hlsli"
 Texture2D<float4> Base:register(t0);
 Texture2D<float4> Raw:register(t1);
 Texture2D<float4> History:register(t2);
@@ -33,7 +34,7 @@ cbuffer Settings:register(b0){
     float CorrectionEnabled;float HueProtection;float ChromaProtection;float HighlightProtection;
     float LocalCompression;float TemporalStability;float CorrectionAutomatic;float CorrectionHdr;
     float NeutralProtection;float ColorRetention;float LuminanceRetention;float ShadowProtection;
-    float4 CorrectionReserved;
+    float LookEnabled;float LookMaxBrighten;float LookMaxDarken;float LookMaxChroma;
 }
 float GuideChannel(float c){
     // The matching tolerance must distinguish visible changes in shadows,
@@ -149,7 +150,9 @@ groupshared float TileError[100];
     if(!finite){NextHistory[p]=0;Output[p]=all(isfinite(base))?base:float4(0,0,0,1);return;}
     // Optional control must not keep an old correction after the current NR
     // produces an exact identity. The original temporal path stays unchanged.
-    if(CorrectionEnabled>0.5&&all(raw.rgb==base.rgb)){NextHistory[p]=0;Output[p]=raw;return;}
+    if((CorrectionEnabled>0.5||LookEnabled>0.5)&&all(raw.rgb==base.rgb)){
+        NextHistory[p]=0;Output[p]=raw;return;
+    }
     // Route 4 splits the observation: the accumulated signal is the
     // low-frequency component and `detail` carries this frame's exact
     // high-frequency complement through untouched.
@@ -243,6 +246,10 @@ groupshared float TileError[100];
     if(CorrectionEnabled>0.5){
         composited=NrTemporalSafety(base.rgb,composited,CorrectionHdr>0.5,
             HueProtection+ChromaProtection+HighlightProtection+LocalCompression+NeutralProtection+ColorRetention+LuminanceRetention+ShadowProtection>0);
+        resolved=composited-detail;
+    }
+    [branch] if(LookEnabled>0.5){
+        composited=NrLimitLook(base.rgb,composited,CorrectionHdr>0.5,LookMaxBrighten,LookMaxDarken,LookMaxChroma);
         resolved=composited-detail;
     }
     NextHistory[p]=float4(clamp(resolved-base.rgb,-65504,65504),Route==3?1+support:1);

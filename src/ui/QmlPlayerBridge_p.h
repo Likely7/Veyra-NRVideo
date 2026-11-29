@@ -276,6 +276,9 @@ struct QmlPlayerBridge::Impl {
     // 音量 is a shell preference (2026-11-08); a drag is written once it settles.
     QTimer* prefsSaveTimer = nullptr;
     int selectedNr=-1;
+    std::array<std::optional<engine::NrModelLabSettings>, 2> previousNrLab;
+    int nrPreviewMode=0;
+    uint64_t nrPreviewSession=0, nrPreviewRevision=0;
     int nrIndex() const {
         if(selectedNr>=0&&uint32_t(selectedNr)<chain.nodeCount&&
            chain.nodes[selectedNr].type==engine::EffectType::NrEnhance)return selectedNr;
@@ -892,6 +895,9 @@ struct QmlPlayerBridge::Impl {
         const auto restored=facade.pendingSettings();
         const bool fgRollback=before.frameGenerationBackend!=restored.frameGenerationBackend||before.multiplier!=restored.multiplier||before.vfgQuality!=restored.vfgQuality;
         const bool nrRollback=before.nrRuntime!=restored.nrRuntime;
+        const bool nrLabRollback=before.nrModelLab!=restored.nrModelLab;
+        if (nrLabRollback && draftGlobals.nrModelLab == before.nrModelLab)
+            draftGlobals.nrModelLab=restored.nrModelLab;
         if(nrRollback) {
             for(auto* c:{&chain,&acceptedChain})for(uint32_t i=0;i<c->nodeCount;++i)
                 if(c->nodes[i].type==engine::EffectType::NrEnhance)c->nodes[i].nr.runtime=restored.nrRuntime;
@@ -907,7 +913,7 @@ struct QmlPlayerBridge::Impl {
             if(draftGlobals.vfgQuality==before.vfgQuality)draftGlobals.vfgQuality=restored.vfgQuality;
             options=engine::PlayerOptions::from(restored,engine::runtimeOrder(acceptedChain));
         }
-        if (!frame.changed && haveSnapshot) return fgRollback||nrRollback;
+        if (!frame.changed && haveSnapshot) return fgRollback||nrRollback||nrLabRollback;
         snapshot = frame.snapshot;
         publishedRevision = frame.revision;
         haveSnapshot = true;
@@ -916,7 +922,7 @@ struct QmlPlayerBridge::Impl {
              snapshot.transport == engine::TransportState::Empty ||
              snapshot.transport == engine::TransportState::Stopping))
             openingSource = false;
-        return fgRollback||nrRollback;
+        return fgRollback||nrRollback||nrLabRollback;
     }
 
     // The chain is the source of truth for the stage settings; every commit

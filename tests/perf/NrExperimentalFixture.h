@@ -13,6 +13,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <vector>
@@ -38,7 +39,12 @@ struct Session {
     ngx::NgxCoreHost core;
     ngx::DlssNrRuntimeAdapter adapter;
     std::wstring root;
-    bool init(const std::wstring& directory) {
+    bool closeSnippetOnDestruction = false;
+    using BeforeSnippet = std::function<bool(ngx::DlssNrRuntimeAdapter&, Status&)>;
+    bool init(const std::wstring& directory, const BeforeSnippet& beforeSnippet = {}) {
+        return initDeviceAndCore(directory) && initSnippet(beforeSnippet);
+    }
+    bool initDeviceAndCore(const std::wstring& directory) {
         root=directory;Status s=Status::Ok;gfx::DeviceContextDesc d;d.enableDebugLayer=true;
         if(!device.initialize(d,s)||!ring.initialize(device.device(),device.directQueue(),
             device.fence(),device.fenceEvent(),4,s))return false;
@@ -51,12 +57,41 @@ struct Session {
             if(a==std::string::npos)return std::string{};const auto b=text.find('"',a+std::strlen(name)+2);
             const auto c=text.find('"',b+1);return b==std::string::npos||c==std::string::npos?std::string{}:text.substr(b+1,c-b-1);};
         const auto id=field("ngxProjectId"),ver=field("engineVersion");
-        if(id.empty()||ver.empty()||!core.initialize(device.device(),coreDirectory.wstring(),id.c_str(),ver.c_str(),s)||
-            !adapter.load(root,s)||!adapter.installCallerCompatibility(s))return false;
-        uint64_t r=0;uint32_t e=0;const bool safe=adapter.snippetInitExt(device.device(),root,r,e);
-        return ngxOK(safe,r,e,"InitExt");
+        return !id.empty()&&!ver.empty()&&core.initialize(device.device(),coreDirectory.wstring(),id.c_str(),ver.c_str(),s);
     }
-    ~Session(){if(ring.initialized())ring.drainQueue();adapter.unload();core.shutdown();ring.shutdown();device.shutdown();}
+    bool initSnippet(const BeforeSnippet& beforeSnippet = {}) {
+        Status s=Status::Ok;
+        if(!adapter.load(root,s)||!adapter.installCallerCompatibility(s))return false;
+        if(beforeSnippet&&!beforeSnippet(adapter,s))return false;
+        uint64_t r=0;uint32_t e=0;const bool safe=adapter.snippetInitExt(device.device(),root,r,e);
+        const bool initialized=ngxOK(safe,r,e,"InitExt");
+        closeSnippetOnDestruction=initialized&&bool(beforeSnippet);
+        return initialized;
+    }
+    bool closeSnippet() {
+        if(!closeSnippetOnDestruction)return true;
+        closeSnippetOnDestruction=false;
+        uint64_t result=0;
+        uint32_t seh=0;
+        const bool safe=adapter.snippetShutdown1(device.device(),result,seh);
+        return ngxOK(safe,result,seh,"Shutdown1");
+    }
+    ~Session(){
+        if(ring.initialized())ring.drainQueue();
+        (void)closeSnippet();
+        adapter.unload();
+        core.shutdown();
+        ring.shutdown();
+        device.shutdown();
+    }
+};
+
+struct ModelControls {
+    int32_t style = 0;
+    float tone = 1;
+    float structure = 1;
+    float skin = -1;
+    int32_t autoMask = 0;
 };
 
 struct Feature {
@@ -126,7 +161,8 @@ struct Feature {
         return upload(ring,color.Get(),image)&&upload(ring,output.Get(),sentinel)&&
             upload(ring,motion.Get(),zero)&&upload(ring,depth.Get(),zero);
     }
-    bool evaluate(gfx::CommandSlotRing& ring,uint32_t w,uint32_t h,bool reset,bool changeDimensions=false) {
+    bool evaluate(gfx::CommandSlotRing& ring,uint32_t w,uint32_t h,bool reset,bool changeDimensions=false,
+                  const ModelControls& controls = {}) {
         if(!queries){D3D12_QUERY_HEAP_DESC q{};q.Type=D3D12_QUERY_HEAP_TYPE_TIMESTAMP;q.Count=2;
             if(!hrOK(session.device.device()->CreateQueryHeap(&q,IID_PPV_ARGS(&queries)),"Timer.Create"))return false;
             D3D12_HEAP_PROPERTIES hp{};hp.Type=D3D12_HEAP_TYPE_READBACK;D3D12_RESOURCE_DESC d{};
@@ -143,9 +179,9 @@ struct Feature {
             p::kColorSubrectBaseY,p::kOutputSubrectBaseY,p::kMVecSubrectBaseY,p::kDepthSubrectBaseY})b.setU32(key,0);
         b.setF32(p::kMVecScaleX,1);b.setF32(p::kMVecScaleY,1);b.setI32(p::kDepthInverted,1);
         b.setI32(p::kIndicatorInvertX,0);b.setI32(p::kIndicatorInvertY,0);b.setI32(p::kEnabled,1);
-        b.setI32(p::kReset,reset?1:0);b.setI32(p::kStyle,0);b.setF32(p::kIntensity,1);
-        b.setF32(p::kLocalToneStrength,1);b.setF32(p::kLocalStructureStrength,1);
-        b.setF32(p::kSkinStructureStrength,-1);b.setI32(p::kUseAutoMask,0);b.setI32(p::kUICorrection,0);
+        b.setI32(p::kReset,reset?1:0);b.setI32(p::kStyle,controls.style);b.setF32(p::kIntensity,1);
+        b.setF32(p::kLocalToneStrength,controls.tone);b.setF32(p::kLocalStructureStrength,controls.structure);
+        b.setF32(p::kSkinStructureStrength,controls.skin);b.setI32(p::kUseAutoMask,controls.autoMask);b.setI32(p::kUICorrection,0);
         Status s;uint32_t slot;auto* list=ring.acquireNext(slot,s);if(!list)return false;
         states.transition(list,color.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         states.transition(list,output.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);

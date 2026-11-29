@@ -1021,6 +1021,29 @@ __declspec(noinline) void testFlowStorage() {
               "flow migration: fresh base-path reader finds upgraded rendering/VFG library");
     }
 }
+__declspec(noinline) void testNvidiaFlowGridStorage() {
+    EnhancementSettings settings;settings.nvidiaFlowGrid=1;
+    const auto sessionPath=scratch(L"nvidia-flow-grid-session.v1");
+    const auto session=ChainSession::initial(settings);
+    ChainSessionStore writer(sessionPath);
+    check(writer.save(session),"save a nondefault NVIDIA grid to the session sidecar");
+    ChainSession loaded;ChainSessionStore reader(sessionPath);
+    check(reader.load(loaded)&&loaded==session,"restore the NVIDIA grid from the graph session");
+    settings.nvidiaFlowGrid=2;
+    PresetEntry entry;entry.name=L"NVIDIA grid";entry.chain=toChain(settings);
+    entry.contents=presetContentMask(PresetContent::Flow);
+    entry.flow=PresetFlowSettings::capture(settings);
+    const auto presetPath=scratch(L"nvidia-flow-grid-library.v1");
+    PresetLibrary library(presetPath);library.setIncludeBuiltins(false);
+    check(library.load()&&library.put(entry),"save a NVIDIA grid-only flow preset");
+    PresetLibrary fresh(presetPath);fresh.setIncludeBuiltins(false);
+    check(fresh.load()&&fresh.entries().size()==1&&fresh.entries()[0]==entry,"restore the NVIDIA grid-only flow preset");
+    EnhancementSettings target;PresetLibrary::apply(entry,target);
+    check(target.nvidiaFlowGrid==2,"applying the flow section restores the NVIDIA grid");
+    entry.contents=presetContentMask(PresetContent::Chain);target.nvidiaFlowGrid=1;
+    PresetLibrary::apply(entry,target);
+    check(target.nvidiaFlowGrid==1,"applying a chain without the flow section keeps the NVIDIA grid");
+}
 __declspec(noinline) void testFlowApplication() {
     auto source=sample();source.flow=FlowQuality::Quality;source.opticalFlowBackend=OpticalFlowBackend::AmdFidelityFx;
     source.amdFlowHalfResolution=true;source.content=ContentRate::Capture60To30;
@@ -1752,7 +1775,91 @@ __declspec(noinline) void testVideoDenoiseStorage() {
     check(reader.load(*loaded)&&*loaded==*session,"video denoise: editor graph and detached settings restore");
 }
 
+__declspec(noinline) void testNrResidualStackStorage() {
+    EnhancementSettings settings;
+    settings.nr=true;
+    settings.nrLayerCount=2;
+    settings.nrLayers[0].enabled=true;
+    auto& stack=settings.nrLayers[1];
+    stack.enabled=true;
+    stack.residualStack=true;
+    stack.stackStrength=.6f;
+    stack.stackLimit=.7f;
+    stack.stackDetail=.35f;
+    stack.residual.color=.85f;
+    stack.residual.fineTune.enabled=true;
+    stack.residual.fineTune.maxBrighten=.4f;
+
+    const auto libraryPath=scratch(L"nr-residual-layer-library.v1");
+    PresetLibrary library(libraryPath);
+    library.setIncludeBuiltins(false);
+    PresetEntry entry;
+    entry.name=L"NR residual layer";
+    entry.contents=presetContentMask(PresetContent::Chain);
+    entry.chain=toChain(settings);
+    const auto librarySidecar=std::filesystem::path(libraryPath).concat(L".nr-lab");
+    check(library.load()&&library.put(entry)&&readBytes(librarySidecar).starts_with("VEYRA_PRESET_LIBRARY 31\n"),
+          "NR residual layer uses the NR editing library sidecar");
+    PresetLibrary reopened(libraryPath);
+    reopened.setIncludeBuiltins(false);
+    check(reopened.load()&&reopened.entries().size()==1&&reopened.entries().front()==entry,
+          "NR residual layer, gains and Fine-tune round trip in the library");
+
+    const auto sessionPath=scratch(L"nr-residual-layer-session.v1");
+    const auto session=std::make_unique<ChainSession>(ChainSession::initial(settings));
+    ChainSessionStore writer(sessionPath),reader(sessionPath);
+    const auto restored=std::make_unique<ChainSession>();
+    const auto sessionSidecar=std::filesystem::path(sessionPath).concat(L".nr-lab");
+    check(writer.save(*session)&&readBytes(sessionSidecar).starts_with("VEYRA_CHAIN_SESSION 26\n")&&
+          reader.load(*restored)&&*restored==*session,"NR residual layer is restored into an editing session");
+}
+
+__declspec(noinline) void testLegacyNrResidualStackStorage(const std::filesystem::path& fixture) {
+    const auto original=readBytes(fixture);
+    check(original.starts_with("VEYRA_CHAIN_SESSION 25"),"archived NR stack session uses v25");
+    std::istringstream probe(original);
+    std::string line,nestedLibrary;
+    for(unsigned i=0;i<4;++i)std::getline(probe,line);
+    probe>>std::quoted(nestedLibrary);
+    check(bool(probe)&&nestedLibrary.starts_with("VEYRA_PRESET_LIBRARY 30"),"archived session embeds a v30 library");
+    const auto sessionPath=scratch(L"legacy-nr-residual-session.v1");
+    const auto libraryPath=scratch(L"legacy-nr-residual-library.v1");
+    const auto oldSession=std::filesystem::path(sessionPath).concat(L".nr-residual-stack");
+    const auto oldLibrary=std::filesystem::path(libraryPath).concat(L".nr-residual-stack");
+    std::ofstream(oldSession,std::ios::binary)<<original;
+    std::ofstream(oldLibrary,std::ios::binary)<<nestedLibrary;
+
+    const auto loaded=std::make_unique<ChainSession>();
+    ChainSessionStore migration(sessionPath);
+    const auto hasResidualLayer=[](const EffectChain& chain){
+        return std::any_of(chain.nodes.begin(),chain.nodes.begin()+chain.nodeCount,[](const ChainNode& n){
+            return n.type==EffectType::NrEnhance&&n.nr.residualStack;
+        });
+    };
+    check(migration.load(*loaded)&&hasResidualLayer(loaded->configurations[0].chain),
+          "archived v25 session recovers the residual layer");
+    PresetLibrary library(libraryPath);
+    library.setIncludeBuiltins(false);
+    check(library.load()&&library.entries().size()==2&&hasResidualLayer(library.entries().front().chain),
+          "archived v30 library recovers the residual layer");
+    check(library.save()&&readBytes(oldLibrary)==nestedLibrary&&
+          readBytes(std::filesystem::path(libraryPath).concat(L".nr-lab")).starts_with("VEYRA_PRESET_LIBRARY 31\n"),
+          "legacy v30 library is preserved by the migrated save");
+
+    const auto reset=std::make_unique<ChainSession>(ChainSession::initial(EnhancementSettings{}));
+    ChainSessionStore current(sessionPath);
+    check(migration.save(*reset)&&readBytes(oldSession)==original&&
+          readBytes(std::filesystem::path(sessionPath).concat(L".nr-lab")).starts_with("VEYRA_CHAIN_SESSION 26\n")&&
+          current.load(*loaded)&&*loaded==*reset,"deleting the old residual layer saves v26 and preserves the v25 session");
+}
+
 int main(int argc,char** argv) {
+    if(argc==3&&std::string_view(argv[1])=="--nr-stack-legacy"){
+        testLegacyNrResidualStackStorage(argv[2]);
+        return failures?1:0;
+    }
+    testNrResidualStackStorage();
+    testNvidiaFlowGridStorage();
     testVideoDenoiseStorage();
     testFrameGenerationOffPreset();
     testDisabledFrameGenerationMatch();

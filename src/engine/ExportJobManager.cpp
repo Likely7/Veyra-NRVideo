@@ -37,7 +37,8 @@ struct Shared {
     // 15: final exclusion mask and independent output-control node payloads.
     // 16: the spatial video-denoise stage and strength controls.
     // 17: the smart SR switch (live preview only) changes the settings layout.
-    static constexpr DWORD kVersion=17;
+    // 19: NR editing settings including the requested NVIDIA optical-flow grid.
+    static constexpr DWORD kVersion=19;
     DWORD signature=magic,version=kVersion,bytes=sizeof(Shared);
     EnhancementSettings settings;
     EffectChain chain;

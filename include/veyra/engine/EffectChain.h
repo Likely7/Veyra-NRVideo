@@ -68,6 +68,8 @@ struct ChainNrParams {
     // pre-tier behaviour, so an existing chain keeps doing exactly what it did.
     NrAntiFlicker antiFlicker = NrAntiFlicker::Flow;
     pipeline::NrSizePolicy sizePolicy = pipeline::NrSizePolicy::Realtime;
+    bool residualStack = false;
+    float stackStrength = 1, stackLimit = 0, stackDetail = 0;
     bool operator==(const ChainNrParams&) const = default;
 };
 
@@ -203,6 +205,7 @@ struct ChainExecutionStep {
     uint32_t parameterIndex = 0; // ordinal among ALL nodes of this type
     uint32_t resourceIndex = 0;  // ordinal among executing nodes of this type
     pipeline::Extent input{}, processing{}, output{};
+    uint32_t nrStackBase = 0; // First real NR in this segment. Self means bypass.
     bool operator==(const ChainExecutionStep&) const = default;
 };
 struct ChainExecutionPlan {
@@ -238,12 +241,14 @@ struct ChainGlobalSettings {
     FlowQuality flow = FlowQuality::Balanced;
     OpticalFlowBackend opticalFlowBackend = OpticalFlowBackend::Nvidia;
     bool amdFlowHalfResolution = false;
+    uint32_t nvidiaFlowGrid = kDefaultNvidiaFlowGrid;
     pipeline::NrSizePolicy nrPolicy = pipeline::NrSizePolicy::Realtime;
     HdrOutputMode hdrOutputMode=HdrOutputMode::Hdr10;
     MotionSource fgMotion=MotionSource::Automatic,srMotion=MotionSource::OpticalFlow,nrMotion=MotionSource::OpticalFlow;
     // Custom: static HDR output tuning, carried so a session can persist it.
     HdrCurveSettings hdrCurve;
     HdrMetadataSettings hdrMetadata;
+    NrModelLabSettings nrModelLab;
     static ChainGlobalSettings capture(const EnhancementSettings&);
     void apply(EnhancementSettings&) const;
     bool operator==(const ChainGlobalSettings&) const = default;

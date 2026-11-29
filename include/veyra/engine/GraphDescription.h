@@ -9,27 +9,32 @@ namespace veyra::engine {
 // nodes stay in settings, but never allocate or evaluate an NR feature.
 inline void describeNrLayers(const EnhancementSettings& settings,pipeline::EnhanceGraphDesc& desc){
     desc.nrRuntime=settings.nrRuntime;
+    desc.nrModelLab=settings.nrModelLab.effective(settings.selectedNrLabModels());
     desc.nrTemporal=settings.residual.correction.enabled?settings.residual.correction.usesHistory():settings.nrTemporal;
     desc.nrAntiFlicker=settings.residual.correction.enabled?NrAntiFlicker::Flow:settings.nrAntiFlicker;
     desc.model=settings.model;desc.residual=settings.residual;desc.protection=settings.protection;desc.exclusion=settings.exclusion;
     desc.nrHoldStrength=settings.nrHoldStrength;desc.nrHoldTolerance=settings.nrHoldTolerance;
     desc.nrReuse=settings.nr?settings.nrReuse:NrReuseMode::Off;
     desc.nrLayersModel.clear();desc.nrLayersResidual.clear();
+    desc.nrResidualStacks.clear();
     desc.nrLayersTemporal.clear();desc.nrLayersAntiFlicker.clear();desc.nrLayersProtection.clear();
     desc.nrLayersSizePolicy={settings.nrPolicy};
     if(!settings.nrLayerCount||!settings.nr)return;
     const bool corrected=std::any_of(settings.nrLayers.begin(),settings.nrLayers.begin()+settings.nrLayerCount,
-        [](const auto& n){return n.enabled&&n.residual.correction.enabled;});
+        [](const auto& n){return n.enabled&&!n.residualStack&&n.residual.correction.enabled;});
     desc.nrLayersSizePolicy.clear();
     for(uint32_t i=0;i<settings.nrLayerCount&&i<kMaxNrInstances;++i){
         const auto& n=settings.nrLayers[i];
         if(!n.enabled)continue;
         desc.nrLayersModel.push_back(n.model);desc.nrLayersResidual.push_back(n.residual);
+        if(n.residualStack)desc.nrResidualStacks.emplace_back(
+            pipeline::EnhanceGraphDesc::NrResidualStackControls{n.stackStrength,n.stackLimit,n.stackDetail});
+        else desc.nrResidualStacks.emplace_back(std::nullopt);
         desc.nrLayersTemporal.push_back(n.usesTemporal());
         // Untouched stacks retain the previous global-tier contract exactly.
         // Controlled layers use Flow independently of the saved legacy tier.
         if(corrected)desc.nrLayersAntiFlicker.push_back(n.residual.correction.enabled?NrAntiFlicker::Flow:n.antiFlicker);
-        desc.nrLayersSizePolicy.push_back(n.sizePolicy);
+        desc.nrLayersSizePolicy.push_back(n.residualStack?pipeline::NrSizePolicy::Native:n.sizePolicy);
         desc.nrLayersProtection.push_back(ProtectionSettings{});
     }
     // Protection is a single list stage after the complete NR stack.
@@ -224,6 +229,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.fgMotion=settings.fgMotion;desc.srMotion=settings.srMotion;desc.nrMotion=settings.nrMotion;
     desc.settingsRevision=settings.revision;
     desc.flowQuality=settings.flow;
+    desc.nvidiaFlowGrid=settings.nvidiaFlowGrid;
     desc.contentRate=settings.content;
     desc.opticalFlowBackend=settings.opticalFlowBackend;
     desc.amdFlowHalfResolution=settings.amdFlowHalfResolution;desc.fgMotionRefine=settings.fgMotionRefine;desc.dlssgLite=settings.dlssgLite;desc.vfgAutoRegulate=settings.vfgAutoRegulate;desc.hudLock=settings.hudLock;desc.hudProtect=settings.hudProtect;

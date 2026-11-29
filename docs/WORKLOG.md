@@ -1,5 +1,17 @@
 # 当前工作日志
 
+## 2026-11-29 原生 NR 调节和 Model Lab
+
+从 main `b49fd2b7` 建立 `codex/nr-model-lab-20261129`，在 `E:/项目/Veyra/worktrees/nr-native-model-lab-20261129` 独立施工。原生接入 A 的 168 轴、B 的 86 轴、逐层 Fine-tune、前后调色、真实推理／低成本残差层、同帧预览、配方与图片／视频导出。开发和验收使用已审查的 SF 310.9.16 及 310.8.0 运行时原件，修改权重仅发生在本进程内存。
+
+并发 2 使用 `E:/项目/Veyra/tmp/codex-nr-model-lab-20261129/build.py` 构建，产物在 `E:/项目/Veyra/build/nr-native-model-lab-20261129/host`。Windows 链接器把 Ninja 响应文件内的中文依赖路径解为错误编码，构建参数改为指向同一 E 盘 SDK 和 Qt 的现有依赖别名，应用和 Qt 测试链接通过。CPU 模型设置测试的 8K AMD 光流断言依据主线既有源尺寸合同修正，NR 输入预算独立校验。
+
+RTX 5070 上执行 254 轴的 4,992 次逐轴推理、真实播放和 QML 同帧回归、前后调色十项、4×4 分块大图、RTX Video SR／DLSS SR／DLSS FG 组合、八组真实截图、五组保留 VFR PTS 的 NVENC 导出、HDR／时域／复合 Shader 与低成本残差对照。NVOF 4／2／1 档均有实际驱动资源。HWS 4K 功能验证通过，驱动无增强基线仅约 1.4 FPS，稳态 4K60 待正常输入。低成本残差路径在本机 1080p 对照将 GPU P50 由 8.29 ms 降至 4.85 ms，显存采样峰值由 1268.37 MiB 降至 805.80 MiB。
+
+交叉审查补齐大图以像素设置和节点顺序确认完成后保存、静态截图等待同一修订号的参数实际出图，以及快速预览保留所选的真实层。调色用例从预览历史和冷重渲染各取中性帧时产生差异，统一为缓存帧重新渲染后，中性前后逐像素相同。普通图片的测试图显式保留末端 FG 节点，复核载入视频配方时应用采用图片参数。
+
+主程序、真实入口测试与截图组合通过 `build.py veyra_qml_ui veyra_nr_lab_playback_tests veyra_screenshot_combination_tests veyra_live_presentation_tests` 构建。也运行了 `veyra_image_dimension_tests --tiled-lab-compare`、`--tiled-color`、`NrLabExportTests.ps1`、CPU 配方/预设/节点回归、Qt Quick 和 `scripts/i18n/extract.py --check`。测试和本地试用入口位于 `E:/项目/Veyra/tests/nr-native-model-lab-20261129`。全量参数、日志和对照见验收报告。 [验收结果](<E:/项目/Veyra/reports/nr-native-model-lab-20261129/RESULTS.md>) · [应用构建](<E:/项目/Veyra/logs/codex-nr-model-lab-20261129/build-20261129-090531/receipt.json>) · [独立试用入口](<E:/项目/Veyra/tests/nr-native-model-lab-20261129/player-stage/Start-Veyra-NR-Lab.cmd>)
+
 ## 2026-11-28 Veyra 2.2.2 正式构建与发布
 
 合入 Y210／P210 `0103cec1` 和实时翻译下载备用线路 `52481824`。应用与源码标签对应产品提交 `52481824847b6ad20c9872af1fa3575ff8b74141`。复用 2.2.2 构建目录，以 `tmp/codex-release-2.2.2-20261128/build-local.py --ffmpeg-9.0.2` 并发 2 构建 13 个目标，保留正式更新公钥及已审查供应商运行组件。

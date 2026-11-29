@@ -244,6 +244,16 @@ ColumnLayout {
             }
         }
     }
+    VRow {
+        visible: !panel.compact
+        label: qsTr("调色位置")
+        VSeg {
+            objectName: "colour-nr-placement"
+            options: [{id:"pre",label:qsTr("NR 前")},{id:"post",label:qsTr("NR 后")}]
+            current: panel.state.afterNr ? "post" : "pre"
+            onPicked: id => panel.api.setColourAfterNr(id === "post")
+        }
+    }
     // Colour presets: one Color node's settings (ColorLookStore), not the
     // whole-chain presets. Applying one replaces this instance only.
     VRow {

@@ -1,6 +1,15 @@
 #include "veyra/pipeline/NrInstance.h"
 
 namespace veyra::pipeline {
+bool NrInstance::createResidualStack(ID3D12Device* device,uint32_t width,uint32_t height) {
+    if(!device||!width||!height)return false;
+    close();
+    outputFull_=makeTexture(device,width,height,DXGI_FORMAT_R16G16B16A16_FLOAT,true);
+    if(!outputFull_)return false;
+    fullWidth_=width;fullHeight_=height;
+    return true;
+}
+
 bool NrInstance::create(ID3D12Device* device, uint32_t width, uint32_t height,
                         uint32_t fullWidth, uint32_t fullHeight,
                         ID3D12Resource* zeroMotion, ID3D12Resource* zeroDepth,

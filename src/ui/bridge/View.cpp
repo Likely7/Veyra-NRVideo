@@ -560,6 +560,7 @@ bool QmlPlayerBridge::resetNrLayer(int index) {
     // back to their defaults; the shared runtime and the on/off state stay.
     node.nr.model = defaults.model; node.nr.residual = defaults.residual;
     node.nr.temporal = defaults.temporal; node.nr.sizePolicy = defaults.sizePolicy;
+    node.nr.stackStrength=defaults.stackStrength;node.nr.stackLimit=defaults.stackLimit;node.nr.stackDetail=defaults.stackDetail;
     if (node == before) return true;
     if (!impl_->revalidate(true)) {
         const auto error = impl_->validation.message; node = before; impl_->revalidate();

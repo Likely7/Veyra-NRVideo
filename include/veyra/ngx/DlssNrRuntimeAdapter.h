@@ -3,8 +3,12 @@
 #include <d3d12.h>
 #include <nvsdk_ngx.h>
 
+#include <array>
 #include <cstdint>
+#include <memory>
+#include <span>
 #include <string>
+#include <vector>
 
 #include "veyra/Result.h"
 
@@ -70,6 +74,17 @@ public:
     // the driver entry point and other NGX consumers remain untouched.
     bool installAmpereCompatibility(ID3D12Device* device, Status& status);
     bool verifyAmpereCompatibilityForTest();
+    // Model Lab uses immutable, equal-size replacements for audited PE weight
+    // resources, only for the lifetime of this adapter's snippet session.
+    enum class WeightModel : uint8_t { A = 1, B = 2 };
+    // Borrowed from the loaded module; consume before unloading the adapter.
+    std::span<const uint8_t> stockWeightBytes(WeightModel model, Status& status);
+    // Install after load/caller compatibility and before InitExt. Each selected
+    // model may have one payload. Different settings require a new session.
+    bool installWeightOverride(WeightModel model,
+        std::shared_ptr<const std::vector<uint8_t>> bytes, Status& status);
+    uint64_t weightOverrideReads(WeightModel model) const;
+
     void restoreCallerCompatibility();
     bool callerCompatibilityInstalled() const { return shimInstalled_; }
 
@@ -105,6 +120,17 @@ private:
     HMODULE module_ = nullptr;
     Exports exports_{};
     std::wstring dllPath_;
+
+    struct StockWeight {
+        HGLOBAL handle = nullptr;
+        std::span<const uint8_t> bytes;
+    };
+    std::array<StockWeight, 2> stockWeights_{};
+    bool weightRuntimeChecked_ = false;
+    unsigned weightRuntimeModels_ = 0;
+    bool wasAlreadyMapped_ = false;
+    bool initAttempted_ = false;
+    void** weightLockSlot_ = nullptr;
 
     // Shim state (owned by this adapter session only).
     bool shimInstalled_ = false;

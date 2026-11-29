@@ -360,6 +360,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool nrEnabled READ nrEnabled WRITE setNrEnabled NOTIFY settingsChanged)
     Q_PROPERTY(int selectedNrLayer READ selectedNrLayer WRITE setSelectedNrLayer NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList nrLayers READ nrLayers NOTIFY nrLayersChanged)
+    Q_PROPERTY(int nrLabPreviewMode READ nrLabPreviewMode NOTIFY nrLabPreviewChanged)
     // List mode's NR master switch: true while any NR layer is on.
     Q_PROPERTY(bool nrAnyEnabled READ nrAnyEnabled NOTIFY nrLayersChanged)
     Q_PROPERTY(bool srEnabled READ srEnabled WRITE setSrEnabled NOTIFY settingsChanged)
@@ -508,6 +509,9 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int fgMotionSource READ fgMotionSource WRITE setFgMotionSource NOTIFY settingsChanged)
     Q_PROPERTY(int srMotionSource READ srMotionSource WRITE setSrMotionSource NOTIFY settingsChanged)
     Q_PROPERTY(int nrMotionSource READ nrMotionSource WRITE setNrMotionSource NOTIFY settingsChanged)
+    Q_PROPERTY(bool nrUsesOpticalFlow READ nrUsesOpticalFlow NOTIFY settingsChanged)
+    Q_PROPERTY(int nvidiaFlowGrid READ nvidiaFlowGrid WRITE setNvidiaFlowGrid NOTIFY settingsChanged)
+    Q_PROPERTY(int activeNvidiaFlowGrid READ activeNvidiaFlowGrid NOTIFY snapshotChanged)
     // Presentation: display sync 0 允许撕裂 1 垂直同步 2 自动; output cap 0 关闭
     // 1 跟随显示器 2 自定义 (+ fps). Owned by XeSS when presentationOwned.
     Q_PROPERTY(int displaySync READ displaySync WRITE setDisplaySync NOTIFY presentationChanged)
@@ -1219,6 +1223,10 @@ public:
     void setSrMotionSource(int value);
     int nrMotionSource() const;
     void setNrMotionSource(int value);
+    bool nrUsesOpticalFlow() const;
+    int nvidiaFlowGrid() const;
+    void setNvidiaFlowGrid(int value);
+    int activeNvidiaFlowGrid() const;
     void setFlowQuality(int value);
     bool amdFlowHalf() const;
     void setAmdFlowHalf(bool value);
@@ -1342,6 +1350,17 @@ public:
     QVariantList nodeConnections() const;
     QVariantList nrLayers() const;
     Q_INVOKABLE bool setNrLayerParameter(int index, const QString& key, double value);
+    Q_INVOKABLE bool setColourAfterNr(bool after);
+    Q_INVOKABLE QVariantList nrModelLabAxes(int index, int model) const;
+    Q_INVOKABLE bool setNrModelLabEnabled(int index, int model, bool enabled);
+    Q_INVOKABLE bool setNrModelLabAxis(int index, int model, int id, double value);
+    Q_INVOKABLE bool resetNrModelLab(int index, int model, int group);
+    Q_INVOKABLE bool undoNrModelLab(int index, int model);
+    Q_INVOKABLE bool copyNrModelLabRecipe(int index, int model);
+    Q_INVOKABLE bool pasteNrModelLabRecipe(int index, int model, int legacySlot);
+    int nrLabPreviewMode() const;
+    Q_INVOKABLE bool setNrLabPreviewMode(int mode, int index, int model);
+    Q_INVOKABLE QString nrModelLabStatus(int model) const;
     Q_INVOKABLE QString nrAutoSelectionReason(int index) const;
     QVariantList effectCatalog() const;
     QString chainError() const;
@@ -1620,6 +1639,7 @@ signals:
     // A slider edits one group's values without touching the chain's structure,
     // labels or positions; only that group notifies (audit 2026-10-15 B1).
     void nrLayersChanged();
+    void nrLabPreviewChanged();
     void videoHdrParamsChanged();
     void videoDenoiseChanged();
     void antiAliasChanged();
@@ -1667,6 +1687,9 @@ private:
     // engine has been asked to apply. Every settings property reads this, so
     // they can never disagree with each other.
     engine::EnhancementSettings settings() const;
+    std::optional<ngx::NrWeightModel> nrLabModelAt(int index, int expectedModel) const;
+    bool commitNrModelLab(const engine::NrModelLabSettings& lab, ngx::NrWeightModel model, bool undo = false);
+    bool restoreNrLabPreview(uint64_t* revision = nullptr);
     void startGpuSampler();
     void requestApplicationRestart(bool overlayCompatibility);
     void updateRunStatus();

@@ -5,6 +5,17 @@
 #include <sstream>
 #include <iterator>
 namespace {
+__declspec(noinline) bool nvidiaFlowGridStorage(const std::filesystem::path& path) {
+    using namespace veyra::engine;
+    const auto gridPath=std::filesystem::path(path).concat(L".nvof-grid");
+    PresetStore writer(gridPath);
+    EnhancementSettings configured;configured.nvidiaFlowGrid=1;
+    if(!writer.load()||!writer.put(L"NVIDIA grid",configured)||!writer.setDefault(0))return false;
+    PresetStore reader(gridPath);
+    const bool ok=reader.load()&&reader.defaultSettings()==configured;
+    std::cout<<"settings round-trip NVIDIA grid="<<ok<<'\n';
+    return ok;
+}
 bool retiredSrMode(const std::filesystem::path& path) {
  using namespace veyra::engine;
  for(unsigned mode:{5u,6u,7u}) {
@@ -178,6 +189,7 @@ s.color.grading[1]={210.5f,45,-20};s.color.gradingBlending=62.5f;s.color.grading
 s.color.calibrationShadowTint=9.5f;s.color.calibrationHue[1]=-22;s.color.calibrationSaturation[2]=17.5f;
 ok=ok&&s.color.setLutName(L"film.cube");s.color.lutStrength=75;s.color.lutInputSpace=1;
 ok=ok&&a.put(L"test",s)&&a.setDefault(0)&&!a.put(L"test",s);PresetStore b(p);ok=ok&&b.load()&&b.defaultSettings()==s&&b.rename(0,L"renamed")&&b.defaultSettings()==s;
+ok=nvidiaFlowGridStorage(p)&&ok;
 // Colour validation guards the same ranges the panel exposes.
 auto badGrading=s;badGrading.color.grading[2].hue=400;ok=ok&&!b.put(L"invalid grading hue",badGrading);
 auto badCurve=s;badCurve.color.curves[1].count=3;badCurve.color.curves[1].points[1]={0.6f,0.5f};badCurve.color.curves[1].points[2]={0.2f,0.7f};ok=ok&&!b.put(L"unsorted curve",badCurve);

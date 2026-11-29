@@ -1262,6 +1262,19 @@
    "ru": "0 сохраняет необработанные изменения; 1 применяет полную коррекцию этого стиля"
   },
   {
+   "zh": "0 旁路这一层，1 完整叠加",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "0 略過這一層，1 套用完整效果",
+   "en": "0 bypasses this layer, 1 applies the full effect",
+   "ja": "0 はこのレイヤーをバイパス、1 は効果をすべて適用",
+   "ko": "0은 이 레이어를 건너뛰고 1은 효과를 모두 적용합니다.",
+   "es": "0 omite esta capa, 1 aplica todo el efecto",
+   "fr": "0 contourne cette couche, 1 applique tout l’effet",
+   "de": "0 umgeht diese Ebene, 1 wendet den vollen Effekt an",
+   "pt-BR": "0 ignora esta camada, 1 aplica o efeito completo",
+   "ru": "0 отключает этот слой, 1 применяет эффект полностью"
+  },
+  {
    "zh": "0% 关闭曲线；峰值保护与元数据独立",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "0% 關閉曲線；峰值保護與中繼資料獨立",
@@ -3602,6 +3615,32 @@
    "ru": "не используется, когда NR разделено на суперразрешение"
   },
   {
+   "zh": "NR 前",
+   "src": "qml/ColourPanel.qml",
+   "zh-TW": "NR 前",
+   "en": "Before NR",
+   "ja": "NR の前",
+   "ko": "NR 이전",
+   "es": "Antes de NR",
+   "fr": "Avant le NR",
+   "de": "Vor NR",
+   "pt-BR": "Antes do NR",
+   "ru": "До NR"
+  },
+  {
+   "zh": "NR 后",
+   "src": "qml/ColourPanel.qml",
+   "zh-TW": "NR 後",
+   "en": "After NR",
+   "ja": "NR の後",
+   "ko": "NR 이후",
+   "es": "Después de NR",
+   "fr": "Après le NR",
+   "de": "Nach NR",
+   "pt-BR": "Depois do NR",
+   "ru": "После NR"
+  },
+  {
    "zh": "NR 层 ",
    "src": "qml/ProPage.qml",
    "zh-TW": "NR 層 ",
@@ -3641,6 +3680,97 @@
    "ru": "NR не работает"
   },
   {
+   "zh": "NR 模型权重未能应用，大图已使用原权重；详见诊断日志",
+   "src": "src/engine/EngineControllerImage.cpp",
+   "zh-TW": "NR 模型權重未能套用，大圖已使用原權重；詳見診斷日誌",
+   "en": "Could not apply the NR model weights. The large image uses the original weights. See the diagnostic log.",
+   "ja": "NR モデルの重みを適用できませんでした。大きな画像には元の重みを使用しました。診断ログを確認してください。",
+   "ko": "NR 모델 가중치를 적용하지 못했습니다. 큰 이미지는 원래 가중치로 처리했습니다. 진단 로그를 확인하세요.",
+   "es": "No se pudieron aplicar los pesos del modelo NR. La imagen grande usa los pesos originales. Consulta el registro de diagnóstico.",
+   "fr": "Impossible d’appliquer les poids du modèle NR. La grande image utilise les poids d’origine. Consultez le journal de diagnostic.",
+   "de": "Die NR-Modellgewichte konnten nicht angewendet werden. Das große Bild verwendet die Originalgewichte. Siehe Diagnoseprotokoll.",
+   "pt-BR": "Não foi possível aplicar os pesos do modelo NR. A imagem grande usa os pesos originais. Consulte o log de diagnóstico.",
+   "ru": "Не удалось применить веса модели NR. Для большого изображения использованы исходные веса. См. журнал диагностики."
+  },
+  {
+   "zh": "NR 模型权重未能应用，已使用原权重；详见诊断日志",
+   "src": "src/engine/EngineController.cpp",
+   "zh-TW": "NR 模型權重未能套用，已使用原權重；詳見診斷日誌",
+   "en": "Could not apply the NR model weights. Using the original weights. See the diagnostic log.",
+   "ja": "NR モデルの重みを適用できなかったため、元の重みを使用しました。診断ログを確認してください。",
+   "ko": "NR 모델 가중치를 적용하지 못해 원래 가중치를 사용했습니다. 진단 로그를 확인하세요.",
+   "es": "No se pudieron aplicar los pesos del modelo NR. Se usan los pesos originales. Consulta el registro de diagnóstico.",
+   "fr": "Impossible d’appliquer les poids du modèle NR. Les poids d’origine sont utilisés. Consultez le journal de diagnostic.",
+   "de": "Die NR-Modellgewichte konnten nicht angewendet werden. Die Originalgewichte werden verwendet. Siehe Diagnoseprotokoll.",
+   "pt-BR": "Não foi possível aplicar os pesos do modelo NR. Os pesos originais estão em uso. Consulte o log de diagnóstico.",
+   "ru": "Не удалось применить веса модели NR. Используются исходные веса. См. журнал диагностики."
+  },
+  {
+   "zh": "NR 模型权重未能应用，已保留上一结果；详见诊断日志",
+   "src": "src/engine/EngineControllerImage.cpp",
+   "zh-TW": "NR 模型權重未能套用，已保留上一結果；詳見診斷日誌",
+   "en": "Could not apply the NR model weights. The previous result was kept. See the diagnostic log.",
+   "ja": "NR モデルの重みを適用できなかったため、前回の結果を保持しました。診断ログを確認してください。",
+   "ko": "NR 모델 가중치를 적용하지 못해 이전 결과를 유지했습니다. 진단 로그를 확인하세요.",
+   "es": "No se pudieron aplicar los pesos del modelo NR. Se conservó el resultado anterior. Consulta el registro de diagnóstico.",
+   "fr": "Impossible d’appliquer les poids du modèle NR. Le résultat précédent est conservé. Consultez le journal de diagnostic.",
+   "de": "Die NR-Modellgewichte konnten nicht angewendet werden. Das vorige Ergebnis bleibt erhalten. Siehe Diagnoseprotokoll.",
+   "pt-BR": "Não foi possível aplicar os pesos do modelo NR. O resultado anterior foi mantido. Consulte o log de diagnóstico.",
+   "ru": "Не удалось применить веса модели NR. Сохранён предыдущий результат. См. журнал диагностики."
+  },
+  {
+   "zh": "NR 模型权重未能应用，已恢复上一套参数；详见诊断日志",
+   "src": "src/engine/EngineController.cpp",
+   "zh-TW": "NR 模型權重未能套用，已恢復上一套參數；詳見診斷日誌",
+   "en": "Could not apply the NR model weights. The previous settings were restored. See the diagnostic log.",
+   "ja": "NR モデルの重みを適用できなかったため、前回の設定を復元しました。診断ログを確認してください。",
+   "ko": "NR 모델 가중치를 적용하지 못해 이전 설정을 복원했습니다. 진단 로그를 확인하세요.",
+   "es": "No se pudieron aplicar los pesos del modelo NR. Se restauraron los ajustes anteriores. Consulta el registro de diagnóstico.",
+   "fr": "Impossible d’appliquer les poids du modèle NR. Les réglages précédents ont été rétablis. Consultez le journal de diagnostic.",
+   "de": "Die NR-Modellgewichte konnten nicht angewendet werden. Die vorherigen Einstellungen wurden wiederhergestellt. Siehe Diagnoseprotokoll.",
+   "pt-BR": "Não foi possível aplicar os pesos do modelo NR. As configurações anteriores foram restauradas. Consulte o log de diagnóstico.",
+   "ru": "Не удалось применить веса модели NR. Предыдущие настройки восстановлены. См. журнал диагностики."
+  },
+  {
+   "zh": "NR 模型权重运行失败，已使用原权重；详见诊断日志",
+   "src": "src/engine/EngineController.cpp",
+   "zh-TW": "NR 模型權重執行失敗，已使用原權重；詳見診斷日誌",
+   "en": "NR inference failed with the edited weights. Using the original weights. See the diagnostic log.",
+   "ja": "編集した重みで NR 推論に失敗したため、元の重みを使用しました。診断ログを確認してください。",
+   "ko": "수정한 가중치로 NR 추론에 실패해 원래 가중치를 사용했습니다. 진단 로그를 확인하세요.",
+   "es": "Falló la inferencia de NR con los pesos editados. Se usan los pesos originales. Consulta el registro de diagnóstico.",
+   "fr": "L’inférence NR a échoué avec les poids modifiés. Les poids d’origine sont utilisés. Consultez le journal de diagnostic.",
+   "de": "Die NR-Inferenz ist mit den bearbeiteten Gewichten fehlgeschlagen. Die Originalgewichte werden verwendet. Siehe Diagnoseprotokoll.",
+   "pt-BR": "A inferência de NR falhou com os pesos editados. Os pesos originais estão em uso. Consulte o log de diagnóstico.",
+   "ru": "Сбой вывода NR с изменёнными весами. Используются исходные веса. См. журнал диагностики."
+  },
+  {
+   "zh": "NR 残差层 ",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "NR 殘差層 ",
+   "en": "NR residual layer ",
+   "ja": "NR 残差レイヤー ",
+   "ko": "NR 잔차 레이어 ",
+   "es": "Capa residual de NR ",
+   "fr": "Couche résiduelle du NR ",
+   "de": "NR-Residualebene ",
+   "pt-BR": "Camada residual de NR ",
+   "ru": "Остаточный слой NR "
+  },
+  {
+   "zh": "NR 残差层参数超出范围",
+   "src": "src/engine/EffectChain.cpp",
+   "zh-TW": "NR 殘差層參數超出範圍",
+   "en": "NR residual layer settings are out of range",
+   "ja": "NR 残差レイヤーの設定が範囲外です",
+   "ko": "NR 잔차 레이어 설정이 범위를 벗어났습니다.",
+   "es": "Los ajustes de la capa residual de NR están fuera de rango",
+   "fr": "Les réglages de la couche résiduelle du NR sont hors limites",
+   "de": "Die Einstellungen der NR-Residualebene liegen außerhalb des gültigen Bereichs",
+   "pt-BR": "As configurações da camada residual de NR estão fora do intervalo",
+   "ru": "Параметры остаточного слоя NR выходят за допустимый диапазон"
+  },
+  {
    "zh": "NR 求值 %1 / NVOF %2",
    "src": "src/ui/bridge/Export.cpp",
    "zh-TW": "NR 求值 %1 / NVOF %2",
@@ -3665,6 +3795,19 @@
    "de": "NR-Version",
    "pt-BR": "Versão do NR",
    "ru": "Версия NR"
+  },
+  {
+   "zh": "NR 画质微调超出范围",
+   "src": "src/engine/EffectChain.cpp",
+   "zh-TW": "NR 畫質微調超出範圍",
+   "en": "NR picture fine-tuning settings are out of range",
+   "ja": "NR 画質の微調整設定が範囲外です",
+   "ko": "NR 화질 미세 조정 설정이 범위를 벗어났습니다.",
+   "es": "Los ajustes finos de imagen de NR están fuera de rango",
+   "fr": "Les réglages fins de l’image NR sont hors limites",
+   "de": "Die Einstellungen für die NR-Bildfeinabstimmung liegen außerhalb des gültigen Bereichs",
+   "pt-BR": "Os ajustes finos de imagem de NR estão fora do intervalo",
+   "ru": "Параметры тонкой настройки изображения NR выходят за допустимый диапазон"
   },
   {
    "zh": "NR 画面增强",
@@ -3964,6 +4107,19 @@
    "de": "NVIDIA-In-Game-Overlay",
    "pt-BR": "Overlay da NVIDIA no jogo",
    "ru": "Внутриигровой оверлей NVIDIA"
+  },
+  {
+   "zh": "NVIDIA 光流网格",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "NVIDIA 光流網格",
+   "en": "NVIDIA optical flow grid",
+   "ja": "NVIDIA オプティカルフローのグリッド",
+   "ko": "NVIDIA 광학 흐름 격자",
+   "es": "Cuadrícula de flujo óptico de NVIDIA",
+   "fr": "Grille de flux optique NVIDIA",
+   "de": "NVIDIA-Raster für optischen Fluss",
+   "pt-BR": "Grade de fluxo óptico da NVIDIA",
+   "ru": "Сетка оптического потока NVIDIA"
   },
   {
    "zh": "NVIDIA 控制面板 → 管理 3D 设置 → 程序设置：把 veyra_qml_ui.exe 的“垂直同步”改为“使用 3D 应用程序设置”。",
@@ -6605,6 +6761,19 @@
    "ru": "Предыдущий аудиовход отключен. Подключите его или выберите другой аудиовход."
   },
   {
+   "zh": "上次配方",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "上次配方",
+   "en": "Previous recipe",
+   "ja": "前回のレシピ",
+   "ko": "이전 레시피",
+   "es": "Receta anterior",
+   "fr": "Recette précédente",
+   "de": "Vorheriges Rezept",
+   "pt-BR": "Receita anterior",
+   "ru": "Предыдущий рецепт"
+  },
+  {
    "zh": "上次采集时显卡设备丢失",
    "src": "src/ui/QmlPlayerBridge.cpp",
    "zh-TW": "上次擷取時顯示卡裝置遺失",
@@ -7318,6 +7487,19 @@
    "de": "Mitteltöne",
    "pt-BR": "Meios-tons",
    "ru": "Средние тона"
+  },
+  {
+   "zh": "中间调变化",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "中間調變化",
+   "en": "Midtone change",
+   "ja": "中間調の変化",
+   "ko": "중간톤 변화",
+   "es": "Cambio de tonos medios",
+   "fr": "Variation des tons moyens",
+   "de": "Änderung der Mitteltöne",
+   "pt-BR": "Alteração nos tons médios",
+   "ru": "Изменение средних тонов"
   },
   {
    "zh": "串流中断，正在重新连接（{}/3）…",
@@ -8373,6 +8555,19 @@
    "ru": "Яркостный шум"
   },
   {
+   "zh": "亮色光晕抑制",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "亮色光暈抑制",
+   "en": "Bright halo suppression",
+   "ja": "明るいハローの抑制",
+   "ko": "밝은 후광 억제",
+   "es": "Supresión de halos claros",
+   "fr": "Réduction des halos clairs",
+   "de": "Helle Halos unterdrücken",
+   "pt-BR": "Supressão de halos claros",
+   "ru": "Подавление светлых ореолов"
+  },
+  {
    "zh": "人脸原画保护",
    "src": "qml/BeautyEditor.qml",
    "zh-TW": "人臉原畫保護",
@@ -8698,6 +8893,19 @@
    "ru": "Работа допустила ошибку и остановилась; см. Диагностика"
   },
   {
+   "zh": "优先叠加边缘和纹理",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "優先疊加邊緣和紋理",
+   "en": "Favors changes to edges and textures",
+   "ja": "輪郭と質感の変化を優先します",
+   "ko": "윤곽과 질감의 변화를 우선합니다.",
+   "es": "Da prioridad a los cambios en bordes y texturas",
+   "fr": "Privilégie les variations des contours et des textures",
+   "de": "Bevorzugt Änderungen an Kanten und Texturen",
+   "pt-BR": "Prioriza as alterações de bordas e texturas",
+   "ru": "Приоритет изменений контуров и текстур"
+  },
+  {
    "zh": "会压缩",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "會壓縮",
@@ -8893,6 +9101,19 @@
    "ru": "Порядок низкой задержки, только предварительный просмотр, все слои синхронизированы"
   },
   {
+   "zh": "低成本残差层",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "低成本殘差層",
+   "en": "Low-cost residual layer",
+   "ja": "低負荷の残差レイヤー",
+   "ko": "저부하 잔차 레이어",
+   "es": "Capa residual de bajo coste",
+   "fr": "Couche résiduelle à faible coût de calcul",
+   "de": "Residualebene mit geringem Rechenaufwand",
+   "pt-BR": "Camada residual de baixo custo",
+   "ru": "Остаточный слой с низкой нагрузкой"
+  },
+  {
    "zh": "低死区 FPS",
    "src": "qml/ControllerFeelPage.qml",
    "zh-TW": "低死區 FPS",
@@ -8919,6 +9140,19 @@
    "ru": "Низкочастотная временная реконструкция"
   },
   {
+   "zh": "低频明暗变化",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "低頻明暗變化",
+   "en": "Low-frequency luminance change",
+   "ja": "低周波の明るさの変化",
+   "ko": "저주파 휘도 변화",
+   "es": "Cambio de luminancia de baja frecuencia",
+   "fr": "Variation de luminance à basse fréquence",
+   "de": "Niederfrequente Helligkeitsänderung",
+   "pt-BR": "Alteração de luminância em baixa frequência",
+   "ru": "Низкочастотное изменение яркости"
+  },
+  {
    "zh": "余量 ",
    "src": "qml/NodePage.qml",
    "zh-TW": "餘量 ",
@@ -8943,6 +9177,19 @@
    "de": "Windows-Liveuntertitel erkennen die Systemwiedergabe. Die Übersetzung erscheint in der Veyra-Vorschau.",
    "pt-BR": "As legendas ao vivo do Windows transcrevem o áudio do sistema. A tradução aparece na prévia do Veyra.",
    "ru": "Динамические субтитры Windows распознают звук системы. Перевод отображается в окне просмотра Veyra."
+  },
+  {
+   "zh": "使用原权重",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "使用原權重",
+   "en": "Using original weights",
+   "ja": "元の重みを使用中",
+   "ko": "원래 가중치 사용 중",
+   "es": "Usando los pesos originales",
+   "fr": "Poids d’origine utilisés",
+   "de": "Originalgewichte werden verwendet",
+   "pt-BR": "Usando os pesos originais",
+   "ru": "Используются исходные веса"
   },
   {
    "zh": "使用最终超分阶段的 FSR 内置 RCAS。0 为关闭。",
@@ -9972,6 +10219,19 @@
    "ru": "Исключение эффекта места после эффектов изображения и до генерации кадра."
   },
   {
+   "zh": "全部",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "全部",
+   "en": "All",
+   "ja": "すべて",
+   "ko": "전체",
+   "es": "Todo",
+   "fr": "Tout",
+   "de": "Alle",
+   "pt-BR": "Tudo",
+   "ru": "Все"
+  },
+  {
    "zh": "全部显卡",
    "src": "qml/ProPerfOrbs.qml",
    "zh-TW": "全部顯示卡",
@@ -10035,6 +10295,19 @@
    "de": "Durch die gesamte Kette geteilt · Switching baut die NR Pipeline um",
    "pt-BR": "Partilhado por toda a cadeia · a comutação reconstrói o gasoduto NR",
    "ru": "Совместное использование всей цепочки · коммутация восстанавливает трубопровод NR"
+  },
+  {
+   "zh": "全链共享 · 切换会重建光流资源",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "全鏈共享 · 切換會重建光流資源",
+   "en": "Shared across the chain · Changing this rebuilds optical flow resources",
+   "ja": "チェーン全体で共有 · 変更するとオプティカルフローのリソースを再作成します",
+   "ko": "전체 체인에서 공유 · 변경하면 광학 흐름 리소스가 다시 생성됩니다.",
+   "es": "Común a toda la cadena · Al cambiarla se reconstruyen los recursos de flujo óptico",
+   "fr": "Partagée par toute la chaîne · La modifier recrée les ressources de flux optique",
+   "de": "Für die ganze Kette · Änderungen erstellen die Ressourcen für optischen Fluss neu",
+   "pt-BR": "Compartilhada em toda a cadeia · A alteração recria os recursos de fluxo óptico",
+   "ru": "Общая для всей цепочки · При изменении ресурсы оптического потока создаются заново"
   },
   {
    "zh": "全链共享；抗闪烁开启时仍需估算光流",
@@ -10829,6 +11102,45 @@
    "de": "Etwas ging schief: %1",
    "pt-BR": "Algo correu mal. %1",
    "ru": "Что-то пошло не так: %1"
+  },
+  {
+   "zh": "分块位置",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "分塊位置",
+   "en": "Patch positions",
+   "ja": "パッチ位置",
+   "ko": "패치 위치",
+   "es": "Posiciones de parches",
+   "fr": "Positions des patchs",
+   "de": "Patchpositionen",
+   "pt-BR": "Posições dos patches",
+   "ru": "Позиции патчей"
+  },
+  {
+   "zh": "分块强度",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "分塊強度",
+   "en": "Patch strength",
+   "ja": "パッチ強度",
+   "ko": "패치 강도",
+   "es": "Intensidad de los parches",
+   "fr": "Intensité des patchs",
+   "de": "Patchstärke",
+   "pt-BR": "Intensidade dos patches",
+   "ru": "Интенсивность патчей"
+  },
+  {
+   "zh": "分块温度",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "分塊溫度",
+   "en": "Patch temperature",
+   "ja": "パッチ温度",
+   "ko": "패치 온도",
+   "es": "Temperatura de los parches",
+   "fr": "Température des patchs",
+   "de": "Patchtemperatur",
+   "pt-BR": "Temperatura dos patches",
+   "ru": "Температура патчей"
   },
   {
    "zh": "分屏",
@@ -12300,6 +12612,19 @@
    "ru": "Вес истории"
   },
   {
+   "zh": "压低过强的明暗和色彩变化",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "壓低過強的明暗和色彩變化",
+   "en": "Reduces excessive brightness and color changes",
+   "ja": "明るさや色の過度な変化を抑えます",
+   "ko": "과도한 밝기와 색상 변화를 줄입니다.",
+   "es": "Reduce los cambios excesivos de brillo y color",
+   "fr": "Atténue les variations excessives de luminosité et de couleur",
+   "de": "Dämpft übermäßige Helligkeits- und Farbänderungen",
+   "pt-BR": "Reduz alterações excessivas de brilho e cor",
+   "ru": "Уменьшает чрезмерные изменения яркости и цвета"
+  },
+  {
    "zh": "压住高光",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "壓住高光",
@@ -12662,6 +12987,19 @@
    "de": "Kann das deinterlaced Ausgabeformat nicht importieren; Verarbeitung gestoppt",
    "pt-BR": "Não é possível importar o formato de saída desentrelaçado; o processamento parou",
    "ru": "Невозможно импортировать деинтерлакированный выходной формат; обработка остановлена"
+  },
+  {
+   "zh": "参数分组",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "參數分組",
+   "en": "Parameter group",
+   "ja": "パラメーターグループ",
+   "ko": "매개변수 그룹",
+   "es": "Grupo de parámetros",
+   "fr": "Groupe de paramètres",
+   "de": "Parametergruppe",
+   "pt-BR": "Grupo de parâmetros",
+   "ru": "Группа параметров"
   },
   {
    "zh": "参数化亮调",
@@ -13052,6 +13390,45 @@
    "de": "Änderungstoleranz",
    "pt-BR": "Tolerância a mudanças",
    "ru": "Допуск изменений"
+  },
+  {
+   "zh": "变化限制",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "變化限制",
+   "en": "Change limit",
+   "ja": "変化の上限",
+   "ko": "변화 제한",
+   "es": "Límite de cambio",
+   "fr": "Limite de variation",
+   "de": "Änderungsgrenze",
+   "pt-BR": "Limite de alteração",
+   "ru": "Ограничение изменений"
+  },
+  {
+   "zh": "叠加强度",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "疊加強度",
+   "en": "Stack strength",
+   "ja": "重ね掛けの強度",
+   "ko": "누적 강도",
+   "es": "Intensidad de la capa residual",
+   "fr": "Intensité de la couche résiduelle",
+   "de": "Stärke der Residualebene",
+   "pt-BR": "Intensidade da camada residual",
+   "ru": "Интенсивность остаточного слоя"
+  },
+  {
+   "zh": "叠加强度 ",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "疊加強度 ",
+   "en": "Stack strength ",
+   "ja": "重ね掛けの強度 ",
+   "ko": "누적 강도 ",
+   "es": "Intensidad de la capa residual ",
+   "fr": "Intensité de la couche résiduelle ",
+   "de": "Stärke der Residualebene ",
+   "pt-BR": "Intensidade da camada residual ",
+   "ru": "Интенсивность остаточного слоя "
   },
   {
    "zh": "另一个 Veyra 窗口正在下载模型",
@@ -13717,6 +14094,19 @@
    "ru": "Набор с этим именем уже существует"
   },
   {
+   "zh": "同型号的 NR 层共享这套权重，松开滑块后应用。",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "同型號的 NR 層共用這套權重，放開滑桿時套用。",
+   "en": "NR layers of this model share these weights. Changes apply when you release the slider.",
+   "ja": "同じモデルの NR レイヤーで重みを共有します。スライダーを離すと変更が適用されます。",
+   "ko": "같은 모델의 NR 레이어가 이 가중치를 공유합니다. 슬라이더를 놓으면 변경 사항이 적용됩니다.",
+   "es": "Las capas NR de este modelo comparten estos pesos. Los cambios se aplican al soltar el control deslizante.",
+   "fr": "Les couches NR de ce modèle partagent ces poids. Les changements s’appliquent lorsque vous relâchez le curseur.",
+   "de": "NR-Ebenen dieses Modells teilen sich diese Gewichte. Änderungen werden beim Loslassen des Reglers angewendet.",
+   "pt-BR": "As camadas de NR deste modelo compartilham estes pesos. As alterações são aplicadas ao soltar o controle deslizante.",
+   "ru": "Слои NR этой модели используют общие веса. Изменения применяются, когда вы отпускаете ползунок."
+  },
+  {
    "zh": "同时录入麦克风；默认混进录制声音，也可以放在单独的音轨",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "同時錄入麥克風；預設混進錄製聲音，也可以放在單獨的音軌",
@@ -14092,6 +14482,19 @@
    "de": "Leistungsmodell verwenden",
    "pt-BR": "Usar modelo de desempenho",
    "ru": "Использовать модель производительности"
+  },
+  {
+   "zh": "启用权重调节",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "啟用權重調整",
+   "en": "Enable weight tuning",
+   "ja": "重みの調整を有効化",
+   "ko": "가중치 조정 켜기",
+   "es": "Activar el ajuste de pesos",
+   "fr": "Activer le réglage des poids",
+   "de": "Gewichtsanpassung aktivieren",
+   "pt-BR": "Ativar o ajuste de pesos",
+   "ru": "Включить настройку весов"
   },
   {
    "zh": "启用的 NR 层必须使用同一运行时和 NR/SR 顺序",
@@ -15667,6 +16070,19 @@
    "ru": "Копировать данные подключения"
   },
   {
+   "zh": "复制配方",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "複製配方",
+   "en": "Copy recipe",
+   "ja": "レシピをコピー",
+   "ko": "레시피 복사",
+   "es": "Copiar receta",
+   "fr": "Copier la recette",
+   "de": "Rezept kopieren",
+   "pt-BR": "Copiar receita",
+   "ru": "Копировать рецепт"
+  },
+  {
    "zh": "复用方式",
    "src": "qml/ProPage.qml",
    "zh-TW": "復用方式",
@@ -15678,6 +16094,19 @@
    "de": "Wiederverwendungsmodus",
    "pt-BR": "Modo de reutilização",
    "ru": "Режим повторного использования"
+  },
+  {
+   "zh": "复用连续 NR 段的画面变化，省去这一层的模型推理",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "重複使用同一段 NR 造成的畫面變化，省去這一層的模型推論",
+   "en": "Reuses the changes from the current NR segment and skips this layer’s model inference",
+   "ja": "同じ NR 区間の変化を再利用し、このレイヤーのモデル推論を省略します",
+   "ko": "같은 NR 구간에서 생긴 변화를 재사용하고 이 레이어의 모델 추론을 생략합니다.",
+   "es": "Reutiliza los cambios del tramo de NR y omite la inferencia del modelo de esta capa",
+   "fr": "Réutilise les variations du segment NR et évite l’inférence du modèle de cette couche",
+   "de": "Verwendet Änderungen aus dem aktuellen NR-Abschnitt erneut und überspringt die Modellinferenz dieser Ebene",
+   "pt-BR": "Reutiliza as alterações do trecho de NR e dispensa a inferência do modelo nesta camada",
+   "ru": "Повторно использует изменения из текущего сегмента NR и пропускает вывод модели для этого слоя"
   },
   {
    "zh": "外挂",
@@ -16551,6 +16980,19 @@
    "ru": "Полная копия настроек, размещенных в стороне, не подключенных"
   },
   {
+   "zh": "完整配方",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "完整配方",
+   "en": "Full recipe",
+   "ja": "レシピ全体",
+   "ko": "전체 레시피",
+   "es": "Receta completa",
+   "fr": "Recette complète",
+   "de": "Vollständiges Rezept",
+   "pt-BR": "Receita completa",
+   "ru": "Полный рецепт"
+  },
+  {
    "zh": "定位正在播放的文件",
    "src": "qml/PlaylistWindow.qml",
    "zh-TW": "定位正在播放的檔案",
@@ -16718,6 +17160,19 @@
    "de": "Verwendete Threads: %1",
    "pt-BR": "Threads em uso: %1",
    "ru": "Используется потоков: %1"
+  },
+  {
+   "zh": "实际网格 %1×%2",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "實際網格 %1×%2",
+   "en": "Active grid %1×%2",
+   "ja": "使用中のグリッド %1×%2",
+   "ko": "사용 중인 격자 %1×%2",
+   "es": "Cuadrícula activa de %1×%2",
+   "fr": "Grille active %1×%2",
+   "de": "Aktives Raster %1×%2",
+   "pt-BR": "Grade ativa de %1×%2",
+   "ru": "Активная сетка %1×%2"
   },
   {
    "zh": "实际运行：FSR %1 · 2X",
@@ -17734,6 +18189,19 @@
    "ru": "Локальное сжатие"
   },
   {
+   "zh": "局部对比变化",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "局部對比變化",
+   "en": "Local contrast change",
+   "ja": "局所コントラストの変化",
+   "ko": "국부 대비 변화",
+   "es": "Cambio del contraste local",
+   "fr": "Variation du contraste local",
+   "de": "Lokale Kontraständerung",
+   "pt-BR": "Alteração de contraste local",
+   "ru": "Изменение локального контраста"
+  },
+  {
    "zh": "局部明暗",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "局部明暗",
@@ -17758,6 +18226,19 @@
    "de": "Lokale Struktur",
    "pt-BR": "Estrutura local",
    "ru": "Локальная структура"
+  },
+  {
+   "zh": "局部观察半径",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "局部取樣半徑",
+   "en": "Local sampling radius",
+   "ja": "局所サンプリング半径",
+   "ko": "국부 샘플링 반경",
+   "es": "Radio de muestreo local",
+   "fr": "Rayon d’échantillonnage local",
+   "de": "Lokaler Abtastradius",
+   "pt-BR": "Raio de amostragem local",
+   "ru": "Радиус локальной выборки"
   },
   {
    "zh": "屏幕 %1 Hz 最多显示约 %2X",
@@ -18161,6 +18642,19 @@
    "de": "Aus dieser PC entfernt; der Host hat nicht geantwortet, daher muss sein Pairing-Datensatz auf der Sunshine Webseite gelöscht werden.",
    "pt-BR": "Removido deste PC; o host não respondeu, então seu registro de pareamento tem que ser limpo na página Sunshine.",
    "ru": "Удаленный из этого PC; хост не ответил, поэтому его запись сопряжения должна быть очищена на веб-странице Sunshine."
+  },
+  {
+   "zh": "已使用这套权重推理",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "已使用這套權重推論",
+   "en": "Inference used these weights",
+   "ja": "この重みで推論しました",
+   "ko": "이 가중치로 추론했습니다.",
+   "es": "La inferencia usó estos pesos",
+   "fr": "L’inférence a utilisé ces poids",
+   "de": "Die Inferenz hat diese Gewichte verwendet",
+   "pt-BR": "A inferência usou estes pesos",
+   "ru": "При выводе использованы эти веса"
   },
   {
    "zh": "已保存",
@@ -18707,6 +19201,19 @@
    "de": "Verbindungsdaten für die lokale Steuerung in dieser Sitzung kopiert",
    "pt-BR": "Dados da conexão de controle local copiados para esta sessão",
    "ru": "Данные локального подключения для этого сеанса скопированы"
+  },
+  {
+   "zh": "已复制此模型的权重配方",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "已複製此模型的權重配方",
+   "en": "Copied this model’s weight recipe",
+   "ja": "このモデルの重みレシピをコピーしました",
+   "ko": "이 모델의 가중치 레시피를 복사했습니다.",
+   "es": "Se copió la receta de pesos de este modelo",
+   "fr": "La recette des poids de ce modèle a été copiée",
+   "de": "Das Gewichtsrezept dieses Modells wurde kopiert",
+   "pt-BR": "A receita de pesos deste modelo foi copiada",
+   "ru": "Рецепт весов этой модели скопирован"
   },
   {
    "zh": "已复制调色参数",
@@ -19723,6 +20230,19 @@
    "ru": "Восстановление кадрового темпа · ожидание дублированного удаления для измерения частоты кадров"
   },
   {
+   "zh": "常用",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "常用",
+   "en": "Common controls",
+   "ja": "よく使う項目",
+   "ko": "자주 쓰는 항목",
+   "es": "Controles habituales",
+   "fr": "Réglages courants",
+   "de": "Häufige Einstellungen",
+   "pt-BR": "Controles comuns",
+   "ru": "Часто используемые настройки"
+  },
+  {
    "zh": "常见的是 RGB24，带宽更高。确实需要 RGB 或设备在该档只有 RGB 时再选。若自动去重一直报 60 帧，可以用 NV12 对照一下。",
    "src": "qml/CaptureGuideDialog.qml",
    "zh-TW": "常見的是 RGB24，頻寬需求較高。確實需要 RGB 或裝置在該模式只提供 RGB 時再選。若自動去除一直回報 60 幀，可以用 NV12 對照。",
@@ -20020,6 +20540,32 @@
    "de": "Sende Eingaben über Remote Play und behalte die Capture-Karte als Bildquelle.",
    "pt-BR": "Envie os comandos pelo Jogo remoto e mantenha a placa de captura como fonte de vídeo.",
    "ru": "Управление передаётся через дистанционную игру, а видео продолжает поступать с карты захвата."
+  },
+  {
+   "zh": "开启此层微调",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "開啟此層微調",
+   "en": "Enable fine-tuning for this layer",
+   "ja": "このレイヤーの微調整を有効化",
+   "ko": "이 레이어의 미세 조정 켜기",
+   "es": "Activar el ajuste fino de esta capa",
+   "fr": "Activer le réglage fin de cette couche",
+   "de": "Feinabstimmung für diese Ebene aktivieren",
+   "pt-BR": "Ativar o ajuste fino desta camada",
+   "ru": "Включить тонкую настройку этого слоя"
+  },
+  {
+   "zh": "开启画质限幅时逐帧推理",
+   "src": "src/ui/bridge/Playback.cpp",
+   "zh-TW": "開啟畫質限幅時逐幀推理",
+   "en": "Run inference on every frame while picture limits are enabled",
+   "ja": "画質の上限を有効にした場合は全フレームで推論します",
+   "ko": "화질 제한이 켜져 있으면 모든 프레임에서 추론합니다.",
+   "es": "Se ejecuta la inferencia en cada fotograma mientras los límites de imagen están activos",
+   "fr": "L’inférence est exécutée sur chaque image lorsque les limites de l’image sont activées",
+   "de": "Bei aktiven Bildbegrenzungen wird die Inferenz für jedes Bild ausgeführt",
+   "pt-BR": "A inferência roda em cada quadro enquanto os limites de imagem estão ativos",
+   "ru": "При включённых ограничениях изображения вывод выполняется для каждого кадра"
   },
   {
    "zh": "开启调控",
@@ -20880,6 +21426,19 @@
    "ru": "Текущие настройки воспроизведения"
   },
   {
+   "zh": "当前旁路。将此层放到同一段的真实 NR 层之后。",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "目前會略過這一層。請將這一層放在同一段的 NR 推論層之後。",
+   "en": "Bypassed. Place this layer after an inference layer in the same NR segment.",
+   "ja": "バイパス中です。同じ NR 区間で、推論を行うレイヤーの後に配置してください。",
+   "ko": "현재 건너뜁니다. 같은 NR 구간에서 추론 레이어 뒤에 배치하세요.",
+   "es": "Omitida. Coloca esta capa después de una capa de inferencia del mismo tramo de NR.",
+   "fr": "Couche contournée. Placez-la après une couche d’inférence du même segment NR.",
+   "de": "Umgangen. Platzieren Sie die Ebene hinter einer Inferenzebene im selben NR-Abschnitt.",
+   "pt-BR": "Camada ignorada. Coloque-a depois de uma camada de inferência no mesmo trecho de NR.",
+   "ru": "Слой пропущен. Поместите его после слоя с выводом модели в том же сегменте NR."
+  },
+  {
    "zh": "当前显卡不支持预热",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "目前顯示卡不支援預熱",
@@ -21697,6 +22256,32 @@
    "de": "Überschüssige Drehung nachholen",
    "pt-BR": "Compensar giro excedente",
    "ru": "Компенсация быстрого поворота"
+  },
+  {
+   "zh": "快速预览 · 一层",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "快速預覽 · 一層",
+   "en": "Quick preview · One layer",
+   "ja": "クイックプレビュー · 1 レイヤー",
+   "ko": "빠른 미리 보기 · 한 레이어",
+   "es": "Vista rápida · Una capa",
+   "fr": "Aperçu rapide · Une couche",
+   "de": "Schnellvorschau · Eine Ebene",
+   "pt-BR": "Prévia rápida · Uma camada",
+   "ru": "Быстрый просмотр · Один слой"
+  },
+  {
+   "zh": "快速预览：一层 NR",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "快速預覽：一層 NR",
+   "en": "Quick preview: one NR layer",
+   "ja": "クイックプレビュー：NR 1 レイヤー",
+   "ko": "빠른 미리 보기: NR 한 레이어",
+   "es": "Vista rápida: una capa de NR",
+   "fr": "Aperçu rapide : une couche NR",
+   "de": "Schnellvorschau: eine NR-Ebene",
+   "pt-BR": "Prévia rápida: uma camada de NR",
+   "ru": "Быстрый просмотр: один слой NR"
   },
   {
    "zh": "性能",
@@ -23792,6 +24377,19 @@
    "ru": "Недействительный пункт введения"
   },
   {
+   "zh": "搜索参数名称或编号",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "搜尋參數名稱或編號",
+   "en": "Search by parameter name or number",
+   "ja": "パラメーター名または番号を検索",
+   "ko": "매개변수 이름 또는 번호 검색",
+   "es": "Buscar por nombre o número de parámetro",
+   "fr": "Rechercher par nom ou numéro de paramètre",
+   "de": "Nach Parametername oder -nummer suchen",
+   "pt-BR": "Buscar por nome ou número do parâmetro",
+   "ru": "Поиск по имени или номеру параметра"
+  },
+  {
    "zh": "搜索完成，未发现 PS5；确认同一局域网，或手动填写 IP。",
    "src": "src/ui/bridge/RemotePlay.cpp",
    "zh-TW": "搜索完成，未發現 PS5；確認同一區域網路，或手動填寫 IP。",
@@ -23927,6 +24525,19 @@
    "zh-TW": "復原上一項調整",
    "en": "Undo last adjustment",
    "ja": "直前の調整を元に戻す",
+   "ko": "마지막 조정 실행 취소",
+   "es": "Deshacer el último ajuste",
+   "fr": "Annuler le dernier réglage",
+   "de": "Letzte Anpassung rückgängig machen",
+   "pt-BR": "Desfazer o último ajuste",
+   "ru": "Отменить последнюю настройку"
+  },
+  {
+   "zh": "撤销上次调节",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "復原上次調整",
+   "en": "Undo last adjustment",
+   "ja": "前回の調整を元に戻す",
    "ko": "마지막 조정 실행 취소",
    "es": "Deshacer el último ajuste",
    "fr": "Annuler le dernier réglage",
@@ -26458,6 +27069,19 @@
    "ru": "Изменение светлоты"
   },
   {
+   "zh": "明暗与色彩",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "明暗與色彩",
+   "en": "Luminance and color",
+   "ja": "明るさと色",
+   "ko": "휘도와 색상",
+   "es": "Luminancia y color",
+   "fr": "Luminance et couleur",
+   "de": "Helligkeit und Farbe",
+   "pt-BR": "Luminância e cor",
+   "ru": "Яркость и цвет"
+  },
+  {
    "zh": "是",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "是",
@@ -27147,6 +27771,19 @@
    "ru": "Тёмная комната"
   },
   {
+   "zh": "暗色光晕抑制",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "暗色光暈抑制",
+   "en": "Dark halo suppression",
+   "ja": "暗いハローの抑制",
+   "ko": "어두운 후광 억제",
+   "es": "Supresión de halos oscuros",
+   "fr": "Réduction des halos sombres",
+   "de": "Dunkle Halos unterdrücken",
+   "pt-BR": "Supressão de halos escuros",
+   "ru": "Подавление тёмных ореолов"
+  },
+  {
    "zh": "暗部保护",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "暗部保護",
@@ -27485,6 +28122,19 @@
    "ru": "Не более 64 предустановок можно сохранить"
   },
   {
+   "zh": "最大亮化（档）",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "最大提亮（曝光級）",
+   "en": "Max brightening (stops)",
+   "ja": "明るさを上げる上限（段）",
+   "ko": "밝기 증가 한도(스톱)",
+   "es": "Aclarado máx. (pasos)",
+   "fr": "Éclaircissement max. (IL)",
+   "de": "Max. Aufhellung (Blendenstufen)",
+   "pt-BR": "Clareamento máx. (pontos de exposição)",
+   "ru": "Макс. осветление (ступени экспозиции)"
+  },
+  {
    "zh": "最大化",
    "src": "qml/TopDock.qml",
    "zh-TW": "最大化",
@@ -27496,6 +28146,19 @@
    "de": "Maximieren",
    "pt-BR": "Maximizar",
    "ru": "Развернуть"
+  },
+  {
+   "zh": "最大暗化（档）",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "最大壓暗（曝光級）",
+   "en": "Max darkening (stops)",
+   "ja": "明るさを下げる上限（段）",
+   "ko": "밝기 감소 한도(스톱)",
+   "es": "Oscurecimiento máx. (pasos)",
+   "fr": "Assombrissement max. (IL)",
+   "de": "Max. Abdunklung (Blendenstufen)",
+   "pt-BR": "Escurecimento máx. (pontos de exposição)",
+   "ru": "Макс. затемнение (ступени экспозиции)"
   },
   {
    "zh": "最小",
@@ -28525,6 +29188,19 @@
    "ru": "Это программное обеспечение бесплатное и с открытым исходным кодом. Если это поможет вам, вы можете"
   },
   {
+   "zh": "权重配方导入失败：%1",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "權重配方匯入失敗：%1",
+   "en": "Could not import the weight recipe: %1",
+   "ja": "重みレシピをインポートできませんでした：%1",
+   "ko": "가중치 레시피를 가져오지 못했습니다: %1",
+   "es": "No se pudo importar la receta de pesos: %1",
+   "fr": "Impossible d’importer la recette de poids : %1",
+   "de": "Das Gewichtsrezept konnte nicht importiert werden: %1",
+   "pt-BR": "Não foi possível importar a receita de pesos: %1",
+   "ru": "Не удалось импортировать рецепт весов: %1"
+  },
+  {
    "zh": "杜比视界 / HDR10+ 设置",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "杜比視界 / HDR10+ 設置",
@@ -28900,6 +29576,19 @@
    "de": "Stufe",
    "pt-BR": "Nível",
    "ru": "Уровень"
+  },
+  {
+   "zh": "档位 %1",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "級別 %1",
+   "en": "Level %1",
+   "ja": "レベル %1",
+   "ko": "단계 %1",
+   "es": "Nivel %1",
+   "fr": "Niveau %1",
+   "de": "Stufe %1",
+   "pt-BR": "Nível %1",
+   "ru": "Уровень %1"
   },
   {
    "zh": "档案",
@@ -29279,6 +29968,19 @@
    "ru": "Параметры модели"
   },
   {
+   "zh": "模型实验室 · %1",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "模型實驗室 · %1",
+   "en": "Model Lab · %1",
+   "ja": "モデルラボ · %1",
+   "ko": "모델 랩 · %1",
+   "es": "Laboratorio de modelos · %1",
+   "fr": "Labo de modèles · %1",
+   "de": "Modelllabor · %1",
+   "pt-BR": "Laboratório de modelos · %1",
+   "ru": "Лаборатория моделей · %1"
+  },
+  {
    "zh": "模型强度",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "模型強度",
@@ -29643,6 +30345,19 @@
    "ru": "Подготовка улучшений"
   },
   {
+   "zh": "正在准备对比画面",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "正在準備對比畫面",
+   "en": "Preparing comparison image",
+   "ja": "比較画像を準備中",
+   "ko": "비교 이미지 준비 중",
+   "es": "Preparando la imagen de comparación",
+   "fr": "Préparation de l’image de comparaison",
+   "de": "Vergleichsbild wird vorbereitet",
+   "pt-BR": "Preparando a imagem de comparação",
+   "ru": "Подготовка изображения для сравнения"
+  },
+  {
    "zh": "正在准备独立导出任务",
    "src": "src/engine/ExportJobManager.cpp",
    "zh-TW": "正在準備獨立匯出任務",
@@ -29940,6 +30655,32 @@
    "de": "Update wird installiert",
    "pt-BR": "Instalando atualização",
    "ru": "Установка обновления"
+  },
+  {
+   "zh": "正在对比上次权重配方",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "正在與上次的權重配方比較",
+   "en": "Comparing with the previous weight recipe",
+   "ja": "前回の重みレシピと比較中",
+   "ko": "이전 가중치 레시피와 비교 중",
+   "es": "Comparando con la receta de pesos anterior",
+   "fr": "Comparaison avec la recette de poids précédente",
+   "de": "Vergleich mit dem vorherigen Gewichtsrezept",
+   "pt-BR": "Comparando com a receita de pesos anterior",
+   "ru": "Сравнение с предыдущим рецептом весов"
+  },
+  {
+   "zh": "正在对比原画",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "正在與原始畫面比較",
+   "en": "Comparing with the original image",
+   "ja": "元の画像と比較中",
+   "ko": "원본 이미지와 비교 중",
+   "es": "Comparando con la imagen original",
+   "fr": "Comparaison avec l’image d’origine",
+   "de": "Vergleich mit dem Originalbild",
+   "pt-BR": "Comparando com a imagem original",
+   "ru": "Сравнение с исходным изображением"
   },
   {
    "zh": "正在导出：{}张源帧 / {}张编码帧（{}）",
@@ -30891,6 +31632,19 @@
    "ru": "Остаток"
   },
   {
+   "zh": "残差层前需要已启用的真实 NR 层",
+   "src": "src/engine/EffectChain.cpp",
+   "zh-TW": "殘差層前必須有已啟用的 NR 推論層",
+   "en": "An active NR inference layer is required before the residual layer",
+   "ja": "残差レイヤーの前に、推論を行う有効な NR レイヤーが必要です",
+   "ko": "잔차 레이어 앞에 활성화된 NR 추론 레이어가 필요합니다.",
+   "es": "La capa residual necesita una capa de inferencia de NR activa antes de ella",
+   "fr": "Une couche d’inférence NR active doit précéder la couche résiduelle",
+   "de": "Vor der Residualebene ist eine aktive NR-Inferenzebene erforderlich",
+   "pt-BR": "A camada residual precisa de uma camada de inferência de NR ativa antes dela",
+   "ru": "Перед остаточным слоем требуется активный слой вывода NR"
+  },
+  {
    "zh": "母版峰值 (nit)",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "母版峰值 (nit)",
@@ -31019,6 +31773,19 @@
    "de": "Horizontale Position",
    "pt-BR": "Posição horizontal",
    "ru": "Положение по горизонтали"
+  },
+  {
+   "zh": "没有匹配的参数",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "沒有匹配的參數",
+   "en": "No matching parameters",
+   "ja": "一致するパラメーターはありません",
+   "ko": "일치하는 매개변수가 없습니다.",
+   "es": "No hay parámetros que coincidan",
+   "fr": "Aucun paramètre correspondant",
+   "de": "Keine passenden Parameter",
+   "pt-BR": "Nenhum parâmetro correspondente",
+   "ru": "Подходящие параметры не найдены"
   },
   {
    "zh": "没有匹配的格式",
@@ -31344,6 +32111,19 @@
    "de": "Anstiegszeit für Gas / Bremse",
    "pt-BR": "Tempo de aumento do acelerador / freio",
    "ru": "Время нарастания газа / тормоза"
+  },
+  {
+   "zh": "注意力",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "注意力",
+   "en": "Attention",
+   "ja": "アテンション",
+   "ko": "어텐션",
+   "es": "Atención",
+   "fr": "Attention",
+   "de": "Attention",
+   "pt-BR": "Atenção",
+   "ru": "Механизм внимания"
   },
   {
    "zh": "洋红",
@@ -32657,6 +33437,19 @@
    "de": "Bildqualität",
    "pt-BR": "Qualidade",
    "ru": "Качество"
+  },
+  {
+   "zh": "画质微调",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "畫質微調",
+   "en": "Picture fine-tuning",
+   "ja": "画質の微調整",
+   "ko": "화질 미세 조정",
+   "es": "Ajuste fino de imagen",
+   "fr": "Réglages fins de l’image",
+   "de": "Bildfeinabstimmung",
+   "pt-BR": "Ajuste fino de imagem",
+   "ru": "Тонкая настройка изображения"
   },
   {
    "zh": "画面",
@@ -34453,6 +35246,19 @@
    "ru": "Ожидает экспорта"
   },
   {
+   "zh": "等待新权重生效",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "等待新權重生效",
+   "en": "Waiting for the new weights to take effect",
+   "ja": "新しい重みの適用を待機中",
+   "ko": "새 가중치 적용 대기 중",
+   "es": "Esperando a que se apliquen los pesos nuevos",
+   "fr": "En attente de l’application des nouveaux poids",
+   "de": "Die Anwendung der neuen Gewichte steht aus",
+   "pt-BR": "Aguardando a aplicação dos novos pesos",
+   "ru": "Ожидание применения новых весов"
+  },
+  {
    "zh": "等待样本",
    "src": "qml/NodePage.qml",
    "zh-TW": "等待樣本",
@@ -34622,6 +35428,19 @@
    "ru": "Грубо"
   },
   {
+   "zh": "粘贴旧版档位",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "貼上舊版級別",
+   "en": "Paste legacy levels",
+   "ja": "旧バージョンのレベルを貼り付け",
+   "ko": "이전 버전 단계 붙여넣기",
+   "es": "Pegar niveles de la versión anterior",
+   "fr": "Coller les niveaux de l’ancienne version",
+   "de": "Stufen der früheren Version einfügen",
+   "pt-BR": "Colar níveis da versão anterior",
+   "ru": "Вставить уровни из старой версии"
+  },
+  {
    "zh": "粘贴调色参数",
    "src": "qml/ColourPanel.qml",
    "zh-TW": "貼上調色參數",
@@ -34633,6 +35452,19 @@
    "de": "Farbeinstellungen einfügen",
    "pt-BR": "Colar configurações de cor",
    "ru": "Вставить настройки цвета"
+  },
+  {
+   "zh": "粘贴配方",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "貼上配方",
+   "en": "Paste recipe",
+   "ja": "レシピを貼り付け",
+   "ko": "레시피 붙여넣기",
+   "es": "Pegar receta",
+   "fr": "Coller la recette",
+   "de": "Rezept einfügen",
+   "pt-BR": "Colar receita",
+   "ru": "Вставить рецепт"
   },
   {
    "zh": "精细",
@@ -35038,6 +35870,19 @@
    "ru": "Текстура сохранена"
   },
   {
+   "zh": "纹理变化",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "紋理變化",
+   "en": "Texture change",
+   "ja": "テクスチャの変化",
+   "ko": "텍스처 변화",
+   "es": "Cambio de textura",
+   "fr": "Variation de texture",
+   "de": "Texturänderung",
+   "pt-BR": "Alteração de textura",
+   "ru": "Изменение текстуры"
+  },
+  {
    "zh": "线性",
    "src": "qml/ControllerFeelPage.qml",
    "zh-TW": "線性",
@@ -35088,6 +35933,19 @@
    "de": "Detailschutz",
    "pt-BR": "Proteção de detalhes",
    "ru": "Защита деталей"
+  },
+  {
+   "zh": "细节叠加",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "細節疊加",
+   "en": "Detail emphasis",
+   "ja": "ディテールの強調",
+   "ko": "디테일 강조",
+   "es": "Énfasis en los detalles",
+   "fr": "Accentuation des détails",
+   "de": "Detailbetonung",
+   "pt-BR": "Ênfase nos detalhes",
+   "ru": "Усиление деталей"
   },
   {
    "zh": "经典",
@@ -36728,6 +37586,19 @@
    "ru": "Защита цветности"
   },
   {
+   "zh": "色度变化上限",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "色度變化上限",
+   "en": "Chroma change limit",
+   "ja": "彩度変化の上限",
+   "ko": "색도 변화 한도",
+   "es": "Límite de cambio de croma",
+   "fr": "Limite de variation de chrominance",
+   "de": "Grenze für Chromaveränderungen",
+   "pt-BR": "Limite de alteração de croma",
+   "ru": "Предел изменения цветности"
+  },
+  {
    "zh": "色彩",
    "src": "qml/ProPage.qml",
    "zh-TW": "色彩",
@@ -36947,6 +37818,19 @@
    "de": "Farbtonschutz",
    "pt-BR": "Proteção de matiz",
    "ru": "Защита оттенка"
+  },
+  {
+   "zh": "色相变化",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "色相變化",
+   "en": "Hue change",
+   "ja": "色相の変化",
+   "ko": "색조 변화",
+   "es": "Cambio de matiz",
+   "fr": "Variation de teinte",
+   "de": "Farbtonänderung",
+   "pt-BR": "Alteração de matiz",
+   "ru": "Изменение оттенка"
   },
   {
    "zh": "色相范围",
@@ -38457,6 +39341,19 @@
    "ru": "Декодирование"
   },
   {
+   "zh": "解码与输出",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "解碼與輸出",
+   "en": "Decoding and output",
+   "ja": "デコードと出力",
+   "ko": "디코딩 및 출력",
+   "es": "Decodificación y salida",
+   "fr": "Décodage et sortie",
+   "de": "Decodierung und Ausgabe",
+   "pt-BR": "Decodificação e saída",
+   "ru": "Декодирование и вывод"
+  },
+  {
    "zh": "解码字幕",
    "src": "src/engine/ExportStreams.cpp",
    "zh-TW": "解碼字幕",
@@ -38702,6 +39599,19 @@
    "de": "Speicher und Automatik",
    "pt-BR": "Memória e automação",
    "ru": "Память и автоматизация"
+  },
+  {
+   "zh": "设为 0 时不限制",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "設為 0 時不限制",
+   "en": "Set to 0 for no limit",
+   "ja": "0 で制限なし",
+   "ko": "0으로 설정하면 제한 없음",
+   "es": "Usa 0 para desactivar el límite",
+   "fr": "Réglez sur 0 pour désactiver la limite",
+   "de": "0 hebt die Begrenzung auf",
+   "pt-BR": "Defina como 0 para remover o limite",
+   "ru": "0 отключает ограничение"
   },
   {
    "zh": "设为启动默认",
@@ -40498,6 +41408,19 @@
    "ru": "Цвет · экземпляр "
   },
   {
+   "zh": "调色位置",
+   "src": "qml/ColourPanel.qml",
+   "zh-TW": "調色位置",
+   "en": "Color grading position",
+   "ja": "カラーグレーディングの位置",
+   "ko": "색 보정 위치",
+   "es": "Posición de la gradación de color",
+   "fr": "Position de l’étalonnage",
+   "de": "Position der Farbkorrektur",
+   "pt-BR": "Posição da gradação de cor",
+   "ru": "Положение цветокоррекции"
+  },
+  {
    "zh": "调色值必须是有限数值",
    "src": "src/ui/bridge/Colour.cpp",
    "zh-TW": "調色值必須是有限數值",
@@ -41575,6 +42498,19 @@
    "de": "Eingang · Optical Flow",
    "pt-BR": "Entrada · fluxo óptico",
    "ru": "Вход · оптический поток"
+  },
+  {
+   "zh": "输入与历史",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "輸入與歷史",
+   "en": "Input and history",
+   "ja": "入力と履歴",
+   "ko": "입력 및 이전 프레임",
+   "es": "Entrada e historial",
+   "fr": "Entrée et historique",
+   "de": "Eingabe und Verlauf",
+   "pt-BR": "Entrada e histórico",
+   "ru": "Входные данные и история"
   },
   {
    "zh": "输入原画",
@@ -43657,6 +44593,19 @@
    "ru": "Сопрячь (первый раз)"
   },
   {
+   "zh": "配方已保存，等待此模型运行",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "配方已儲存，等待此模型執行",
+   "en": "Recipe saved. Waiting for this model to run.",
+   "ja": "レシピを保存しました。このモデルの実行を待機中です。",
+   "ko": "레시피를 저장했습니다. 이 모델이 실행되기를 기다리는 중입니다.",
+   "es": "Receta guardada. Esperando a que se ejecute este modelo.",
+   "fr": "Recette enregistrée. En attente de l’exécution de ce modèle.",
+   "de": "Rezept gespeichert. Die Ausführung dieses Modells steht aus.",
+   "pt-BR": "Receita salva. Aguardando a execução deste modelo.",
+   "ru": "Рецепт сохранён. Ожидание запуска этой модели."
+  },
+  {
    "zh": "配置或恢复记录发生变化，已停止本次操作。请重新检查，必要时使用 Profile Inspector 手动处理。",
    "src": "src/ui/NvidiaVrrProfileController.cpp",
    "zh-TW": "設定或還原記錄發生變化，已停止本次操作。請重新檢查，必要時使用 Profile Inspector 手動處理。",
@@ -44593,6 +45542,32 @@
    "ru": "Сбросить эту настройку"
   },
   {
+   "zh": "重置此模型",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "重設此模型",
+   "en": "Reset this model",
+   "ja": "このモデルをリセット",
+   "ko": "이 모델 초기화",
+   "es": "Restablecer este modelo",
+   "fr": "Réinitialiser ce modèle",
+   "de": "Dieses Modell zurücksetzen",
+   "pt-BR": "Redefinir este modelo",
+   "ru": "Сбросить эту модель"
+  },
+  {
+   "zh": "重置此组",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "重設這組參數",
+   "en": "Reset this group",
+   "ja": "このグループをリセット",
+   "ko": "이 그룹 초기화",
+   "es": "Restablecer este grupo",
+   "fr": "Réinitialiser ce groupe",
+   "de": "Diese Gruppe zurücksetzen",
+   "pt-BR": "Redefinir este grupo",
+   "ru": "Сбросить эту группу"
+  },
+  {
    "zh": "重置节点",
    "src": "qml/NodePage.qml",
    "zh-TW": "重置節點",
@@ -44994,6 +45969,19 @@
    "de": "Schatten",
    "pt-BR": "Sombras",
    "ru": "Тени"
+  },
+  {
+   "zh": "阴影变化",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "陰影變化",
+   "en": "Shadow change",
+   "ja": "シャドウの変化",
+   "ko": "그림자 변화",
+   "es": "Cambio de sombras",
+   "fr": "Variation des ombres",
+   "de": "Änderung der Schatten",
+   "pt-BR": "Alteração nas sombras",
+   "ru": "Изменение теней"
   },
   {
    "zh": "阴影色调",
@@ -46439,6 +47427,32 @@
    "ru": "коррумпированный NR поле модели в предустановленной библиотеке"
   },
   {
+   "zh": "预设库 NR 残差层参数损坏",
+   "src": "src/engine/PresetLibrary.cpp",
+   "zh-TW": "預設庫 NR 殘差層參數損壞",
+   "en": "NR residual layer settings in the preset library are corrupted",
+   "ja": "プリセットライブラリの NR 残差レイヤー設定が破損しています",
+   "ko": "프리셋 라이브러리의 NR 잔차 레이어 설정이 손상되었습니다.",
+   "es": "Los ajustes de la capa residual de NR de la biblioteca de preajustes están dañados",
+   "fr": "Les réglages de la couche résiduelle NR sont corrompus dans la bibliothèque de préréglages",
+   "de": "Die Einstellungen der NR-Residualebene in der Vorgabenbibliothek sind beschädigt",
+   "pt-BR": "As configurações da camada residual de NR na biblioteca de predefinições estão corrompidas",
+   "ru": "Параметры остаточного слоя NR в библиотеке предустановок повреждены"
+  },
+  {
+   "zh": "预设库 NR 精细调节参数损坏",
+   "src": "src/engine/PresetLibrary.cpp",
+   "zh-TW": "預設庫 NR 精細調節參數損壞",
+   "en": "NR fine-tuning settings in the preset library are corrupted",
+   "ja": "プリセットライブラリの NR 微調整設定が破損しています",
+   "ko": "프리셋 라이브러리의 NR 미세 조정 설정이 손상되었습니다.",
+   "es": "Los ajustes finos de NR de la biblioteca de preajustes están dañados",
+   "fr": "Les réglages fins du NR sont corrompus dans la bibliothèque de préréglages",
+   "de": "Die Einstellungen zur NR-Feinabstimmung in der Vorgabenbibliothek sind beschädigt",
+   "pt-BR": "Os ajustes finos de NR na biblioteca de predefinições estão corrompidos",
+   "ru": "Параметры тонкой настройки NR в библиотеке предустановок повреждены"
+  },
+  {
    "zh": "预设库 NR 调控参数损坏",
    "src": "src/engine/PresetLibrary.cpp",
    "zh-TW": "預設庫 NR 調控參數損壞",
@@ -46593,6 +47607,19 @@
    "de": "Die voreingestellte Bibliothek kann nicht gelesen werden; die Originaldatei wird beibehalten",
    "pt-BR": "A biblioteca predefinida não pode ser lida; o arquivo original é mantido",
    "ru": "Предустановленная библиотека не может быть прочитана; исходный файл сохраняется."
+  },
+  {
+   "zh": "预设库旧版 NR 残差层参数损坏",
+   "src": "src/engine/PresetLibrary.cpp",
+   "zh-TW": "預設庫舊版 NR 殘差層參數損壞",
+   "en": "Legacy NR residual layer settings in the preset library are corrupted",
+   "ja": "プリセットライブラリの旧バージョンの NR 残差レイヤー設定が破損しています",
+   "ko": "프리셋 라이브러리의 이전 버전 NR 잔차 레이어 설정이 손상되었습니다.",
+   "es": "Los ajustes antiguos de la capa residual de NR de la biblioteca de preajustes están dañados",
+   "fr": "Les anciens réglages de la couche résiduelle NR sont corrompus dans la bibliothèque de préréglages",
+   "de": "Die älteren Einstellungen der NR-Residualebene in der Vorgabenbibliothek sind beschädigt",
+   "pt-BR": "As configurações antigas da camada residual de NR na biblioteca de predefinições estão corrompidas",
+   "ru": "Параметры остаточного слоя NR старой версии в библиотеке предустановок повреждены"
   },
   {
    "zh": "预设库替换失败",
@@ -47633,6 +48660,19 @@
    "de": "Viele starke Lichter",
    "pt-BR": "Muitos realces fortes",
    "ru": "Много ярких светов"
+  },
+  {
+   "zh": "高光变化",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "高光變化",
+   "en": "Highlight change",
+   "ja": "ハイライトの変化",
+   "ko": "하이라이트 변화",
+   "es": "Cambio de luces altas",
+   "fr": "Variation des hautes lumières",
+   "de": "Änderung der Lichter",
+   "pt-BR": "Alteração nas altas luzes",
+   "ru": "Изменение светлых тонов"
   },
   {
    "zh": "高光强",

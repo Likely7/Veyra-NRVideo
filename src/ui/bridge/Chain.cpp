@@ -1,7 +1,23 @@
 // QML bridge: Chain responsibilities.
 #include "../QmlPlayerBridge_p.h"
+#include "veyra/engine/NrLabRecipe.h"
 
 namespace veyra::ui {
+namespace {
+struct FineTuneControl {
+    const char* key;
+    float engine::NrFineTuneSettings::*member;
+};
+constexpr FineTuneControl kFineTuneControls[] = {
+    {"maxBrighten", &engine::NrFineTuneSettings::maxBrighten}, {"maxDarken", &engine::NrFineTuneSettings::maxDarken},
+    {"hue", &engine::NrFineTuneSettings::hue}, {"maxChroma", &engine::NrFineTuneSettings::maxChroma},
+    {"shadows", &engine::NrFineTuneSettings::shadows}, {"midtones", &engine::NrFineTuneSettings::midtones},
+    {"highlights", &engine::NrFineTuneSettings::highlights}, {"tone", &engine::NrFineTuneSettings::tone},
+    {"texture", &engine::NrFineTuneSettings::texture}, {"clarity", &engine::NrFineTuneSettings::clarity},
+    {"radius", &engine::NrFineTuneSettings::radius},
+    {"darkHalo", &engine::NrFineTuneSettings::darkHalo}, {"brightHalo", &engine::NrFineTuneSettings::brightHalo},
+};
+}
 // --- chain ------------------------------------------------------------------
 // The settings the UI is showing: the facade's pending copy, which the engine
 // has been asked to apply. One accessor so every property reads the same value.
@@ -43,10 +59,48 @@ QVariantList QmlPlayerBridge::chain() const {
 
 QVariantList QmlPlayerBridge::nrLayers() const {
     QVariantList out;
-    for(uint32_t i=0;i<impl_->chain.nodeCount;++i){const auto& node=impl_->chain.nodes[i];
+    const auto lab = settings().nrModelLab;
+    const auto& chain=impl_->chain;
+    const bool nodeMode=chain.mode==engine::ChainMode::Node;
+    struct StackAvailability { bool earlierReal=false,segmentHasReal=false; };
+    std::array<StackAvailability,engine::kMaxChainNodes> availability{};
+    bool earlierReal=false, segmentHasReal=false;
+    const auto visit=[&](uint32_t i){
+        const auto& node=chain.nodes[i];
+        if(node.type!=engine::EffectType::NrEnhance){
+            if(node.enabled&&nodeMode)segmentHasReal=false;
+            return;
+        }
+        availability[i]={earlierReal,segmentHasReal};
+        if(node.enabled&&!node.nr.residualStack)earlierReal=segmentHasReal=true;
+    };
+    if(nodeMode){
+        // Editor insertion order may differ from the path connected to the output.
+        const auto& layout=impl_->layout;
+        uint32_t id=layout.inputNext;
+        for(uint32_t count=0;id>engine::NodeGraphLayout::Output&&count<chain.nodeCount;++count){
+            const int index=layout.indexOf(chain,id);
+            if(index<0)break;
+            visit(uint32_t(index));
+            id=layout.next[size_t(index)];
+        }
+        if(id!=engine::NodeGraphLayout::Output)availability={};
+    }else{
+        for(uint32_t i=0;i<chain.nodeCount;++i)visit(i);
+    }
+    for(uint32_t i=0;i<chain.nodeCount;++i){
+        const auto& node=chain.nodes[i];
         if(node.type!=engine::EffectType::NrEnhance)continue;
         const auto& n=node.nr;
+        const auto model = n.residualStack?std::nullopt:engine::nrLabModel(n.runtime, n.model);
+        QVariantMap fine{{"enabled", n.residual.fineTune.enabled}};
+        for (const auto& control : kFineTuneControls)
+            fine.insert(QLatin1String(control.key), n.residual.fineTune.*(control.member));
         out<<QVariantMap{{"index",int(i)},{"enabled",node.enabled},{"sizePolicy",int(n.sizePolicy)},{"runtime",int(engine::currentNrRuntime(n.runtime))},
+            {"residualStack",n.residualStack},{"stackAvailable",availability[i].earlierReal},{"stackHasBase",availability[i].segmentHasReal},
+            {"stackStrength",n.stackStrength},{"stackLimit",n.stackLimit},{"stackDetail",n.stackDetail},
+            {"fineTune",fine},{"labModel",model ? int(*model) : 0},{"labEnabled",model && lab.enabled(*model)},
+            {"labCanUndo",model && impl_->previousNrLab[size_t(int(*model)-1)].has_value()},
             {"manualSize",pipeline::manualNrSizePolicy(n.sizePolicy)},{"sizePercent",int(pipeline::nrSizePercent(n.sizePolicy))},
             {"intensity",n.model.intensity},{"tone",n.model.tone},{"structure",n.model.structure},
             {"skin",n.model.skin},{"style",n.model.style},{"autoMask",bool(n.model.autoMask)},
@@ -65,13 +119,198 @@ QVariantList QmlPlayerBridge::nrLayers() const {
     return out;
 }
 
+std::optional<ngx::NrWeightModel> QmlPlayerBridge::nrLabModelAt(int index, int expectedModel) const {
+    if (index < 0 || uint32_t(index) >= impl_->chain.nodeCount) return {};
+    const auto& node = impl_->chain.nodes[size_t(index)];
+    if (node.type != engine::EffectType::NrEnhance || node.nr.residualStack) return {};
+    const auto model = engine::nrLabModel(node.nr.runtime, node.nr.model);
+    return model && int(*model) == expectedModel ? model : std::nullopt;
+}
+
+QVariantList QmlPlayerBridge::nrModelLabAxes(int index, int expectedModel) const {
+    const auto model = nrLabModelAt(index, expectedModel);
+    if (!model) return {};
+    const auto lab = settings().nrModelLab;
+    const auto saved = lab.stored(*model);
+    auto value = saved.begin();
+    QVariantList result;
+    for (const auto& axis : ngx::nrWeightAxes(*model)) {
+        while (value != saved.end() && value->id < axis.id) ++value;
+        const bool edited = value != saved.end() && value->id == axis.id;
+        result.append(QVariantMap{{"id", int(axis.id)}, {"key", utf8Of(axis.key)}, {"label", utf8Of(axis.label)},
+            {"group", int(axis.group)}, {"minimum", axis.minimum}, {"maximum", axis.maximum},
+            {"neutral", axis.neutral}, {"value", edited ? value->value : axis.neutral},
+            {"supported", axis.supported}, {"edited", edited}});
+    }
+    return result;
+}
+
+bool QmlPlayerBridge::commitNrModelLab(const engine::NrModelLabSettings& lab, ngx::NrWeightModel model, bool undo) {
+    auto current = settings();
+    if (current.nrModelLab == lab) return true;
+    const auto previous = current.nrModelLab;
+    current.nrModelLab = lab;
+    if (!impl_->commit(current)) return false;
+    auto& saved = impl_->previousNrLab[size_t(int(model) - 1)];
+    if (undo) saved.reset();
+    else saved = previous;
+    emit settingsChanged();
+    emit nrLayersChanged();
+    return true;
+}
+
+bool QmlPlayerBridge::setNrModelLabEnabled(int index, int expectedModel, bool enabled) {
+    const auto model = nrLabModelAt(index, expectedModel);
+    if (!model) return false;
+    auto lab = settings().nrModelLab;
+    lab.setEnabled(*model, enabled);
+    return commitNrModelLab(lab, *model);
+}
+
+bool QmlPlayerBridge::setNrModelLabAxis(int index, int expectedModel, int id, double value) {
+    const auto model = nrLabModelAt(index, expectedModel);
+    if (!model || !std::isfinite(value)) return false;
+    const auto specs = ngx::nrWeightAxes(*model);
+    const auto axis = std::ranges::find(specs, id, &ngx::NrWeightAxisSpec::id);
+    if (axis == specs.end() || !axis->supported || value < axis->minimum || value > axis->maximum) return false;
+    auto lab = settings().nrModelLab;
+    return lab.set(axis->id, float(value), axis->neutral) && commitNrModelLab(lab, *model);
+}
+
+bool QmlPlayerBridge::resetNrModelLab(int index, int expectedModel, int group) {
+    const auto model = nrLabModelAt(index, expectedModel);
+    if (!model || group < -1 || group > int(ngx::NrWeightGroup::BlockTemperature)) return false;
+    auto lab = settings().nrModelLab;
+    for (const auto& axis : ngx::nrWeightAxes(*model))
+        if (group == -1 || group == int(axis.group)) lab.set(axis.id, axis.neutral, axis.neutral);
+    return commitNrModelLab(lab, *model);
+}
+
+bool QmlPlayerBridge::undoNrModelLab(int index, int expectedModel) {
+    const auto model = nrLabModelAt(index, expectedModel);
+    if (!model) return false;
+    const auto& previous = impl_->previousNrLab[size_t(int(*model) - 1)];
+    if (!previous) return false;
+    auto lab = settings().nrModelLab;
+    lab.replaceModel(*model, *previous);
+    return commitNrModelLab(lab, *model, true);
+}
+
+bool QmlPlayerBridge::copyNrModelLabRecipe(int index, int expectedModel) {
+    const auto model = nrLabModelAt(index, expectedModel);
+    if (!model) return false;
+    const auto text = engine::encodeNrLabRecipe(*model, settings().nrModelLab);
+    if (text.empty()) return false;
+    QGuiApplication::clipboard()->setText(utf8Of(text));
+    emit notice(tr("已复制此模型的权重配方"), false);
+    return true;
+}
+
+bool QmlPlayerBridge::pasteNrModelLabRecipe(int index, int expectedModel, int legacySlot) {
+    const auto model = nrLabModelAt(index, expectedModel);
+    if (!model) return false;
+    const auto text = QGuiApplication::clipboard()->text().toUtf8();
+    const auto decoded = engine::decodeNrLabRecipe({text.constData(), size_t(text.size())}, *model, legacySlot);
+    if (!decoded.error.empty()) {
+        emit notice(tr("权重配方导入失败：%1").arg(uiText(decoded.error)), true);
+        return false;
+    }
+    auto lab = settings().nrModelLab;
+    lab.replaceModel(*model, decoded.settings);
+    return commitNrModelLab(lab, *model);
+}
+
+int QmlPlayerBridge::nrLabPreviewMode() const { return impl_->nrPreviewMode; }
+
+bool QmlPlayerBridge::restoreNrLabPreview(uint64_t* revision) {
+    if (revision) *revision = 0;
+    if (!impl_->nrPreviewMode) return true;
+    if (impl_->snapshot.sessionId==impl_->nrPreviewSession && impl_->snapshot.running &&
+        !impl_->engine.requestSettings(impl_->facade.pendingSettings(), engine::runtimeOrder(impl_->activeRuntime()), revision)) return false;
+    if (impl_->nrPreviewMode==3) holdOriginal(false);
+    impl_->nrPreviewMode=0;
+    impl_->nrPreviewRevision=0;
+    emit nrLabPreviewChanged();
+    return true;
+}
+
+bool QmlPlayerBridge::setNrLabPreviewMode(int mode, int index, int expectedModel) {
+    if (mode == 0) return restoreNrLabPreview();
+    using T=engine::TransportState;
+    const auto& snapshot=impl_->snapshot;
+    const auto model=nrLabModelAt(index,expectedModel);
+    if (!model || !snapshot.running || snapshot.capture || screenshotBusy() ||
+        (!snapshot.image && snapshot.transport!=T::Paused)) return false;
+    if (mode==3) {
+        if (!restoreNrLabPreview()) return false;
+        holdOriginal(true);
+        impl_->nrPreviewMode=mode;
+        impl_->nrPreviewSession=snapshot.sessionId;
+        emit nrLabPreviewChanged();
+        return true;
+    }
+    if (impl_->nrPreviewMode==3 && !restoreNrLabPreview()) return false;
+    auto preview=impl_->facade.pendingSettings();
+    if (mode==1) {
+        if (preview.activeNrLayerCount()<2) return false;
+        auto runtime=std::make_unique<engine::EffectChain>(impl_->activeRuntime());
+        uint32_t selected=uint32_t(index);
+        if (impl_->chain.mode==engine::ChainMode::Node) {
+            if (!impl_->validation.accepted) return false;
+            const auto& layout=impl_->layout;
+            uint32_t id=layout.inputNext;
+            for (selected=0;selected<runtime->nodeCount;++selected) {
+                const int editorIndex=layout.indexOf(impl_->chain,id);
+                if (editorIndex<0) return false;
+                if (editorIndex==index) break;
+                id=layout.next[size_t(editorIndex)];
+            }
+        }
+        if (selected>=runtime->nodeCount || !runtime->nodes[selected].enabled) return false;
+        for (uint32_t i=0;i<runtime->nodeCount;++i) {
+            auto& node=runtime->nodes[i];
+            if (i!=selected && node.type==engine::EffectType::NrEnhance) node.enabled=false;
+        }
+        engine::fromChain(*runtime,preview);
+    } else if (mode==2) {
+        const auto& previous=impl_->previousNrLab[size_t(expectedModel-1)];
+        if (!previous) return false;
+        preview.nrModelLab.replaceModel(*model,*previous);
+    } else return false;
+    uint64_t revision=0;
+    if (!impl_->engine.requestSettings(preview,engine::runtimeOrder(impl_->activeRuntime()),&revision)) return false;
+    impl_->nrPreviewMode=mode;
+    impl_->nrPreviewSession=snapshot.sessionId;
+    impl_->nrPreviewRevision=revision;
+    emit nrLabPreviewChanged();
+    return true;
+}
+
+QString QmlPlayerBridge::nrModelLabStatus(int modelNumber) const {
+    if (modelNumber != 1 && modelNumber != 2) return {};
+    const auto model = static_cast<ngx::NrWeightModel>(modelNumber);
+    const auto current = settings();
+    const auto& snapshot = impl_->snapshot;
+    if (impl_->nrPreviewRevision && snapshot.applied.revision!=impl_->nrPreviewRevision)
+        return tr("正在准备对比画面");
+    if (impl_->nrPreviewMode==1) return tr("快速预览：一层 NR");
+    if (impl_->nrPreviewMode==2) return tr("正在对比上次权重配方");
+    if (impl_->nrPreviewMode==3) return tr("正在对比原画");
+    if (current.nrModelLab.active(model).empty()) return tr("使用原权重");
+    if (!snapshot.running || !(current.selectedNrLabModels() & modelNumber)) return tr("配方已保存，等待此模型运行");
+    if ((snapshot.nrModelLabModels & modelNumber) && engine::NrModelLabSettings::sameValues(
+            snapshot.applied.nrModelLab.active(model), current.nrModelLab.active(model))) return tr("已使用这套权重推理");
+    if (!snapshot.applying && !snapshot.backendWarning.empty()) return utf8Of(snapshot.backendWarning);
+    return tr("等待新权重生效");
+}
+
 QString QmlPlayerBridge::nrAutoSelectionReason(int index) const {
     const auto cap=effectCapabilities().value("nrAuto").toMap();
     if(!cap.value("available").toBool())return cap.value("reason").toString();
     const auto& s=settings();const auto& snapshot=impl_->snapshot;
     int first=-1;unsigned count=0;bool temporal=false,otherAuto=false;
     for(uint32_t i=0;i<impl_->chain.nodeCount;++i){const auto& node=impl_->chain.nodes[i];
-        if(node.type!=engine::EffectType::NrEnhance)continue;
+        if(node.type!=engine::EffectType::NrEnhance||node.nr.residualStack)continue;
         if(first<0)first=int(i);
         ++count;temporal|=node.enabled&&(node.nr.residual.correction.enabled?
             node.nr.residual.correction.usesHistory():node.nr.temporal);
@@ -103,7 +342,23 @@ bool QmlPlayerBridge::setNrLayerParameter(int index,const QString& key,double va
         emit settingsChanged();emitChainChanged();return accepted;
     }
     auto& node=impl_->chain.nodes[index];const auto before=node;auto& n=node.nr;const bool wasValid=chainValid();
-    if(key=="intensity")n.model.intensity=float(value);
+    if(key.startsWith(QLatin1String("fine."))) {
+        auto& fine = n.residual.fineTune;
+        const auto name = key.mid(5);
+        if (name == QLatin1String("enabled") && (value == 0 || value == 1)) fine.enabled = value != 0;
+        else if (name == QLatin1String("reset") && value == 1) fine = {};
+        else {
+            const auto field = std::ranges::find_if(kFineTuneControls, [&](const auto& f) { return name == QLatin1String(f.key); });
+            if (field == std::end(kFineTuneControls)) return false;
+            fine.*(field->member) = float(value);
+        }
+        if (!fine.valid()) { node = before; return false; }
+    }
+    else if(key=="residualStack"&&(value==0||value==1))n.residualStack=value!=0;
+    else if(key=="stackStrength"&&value>=0&&value<=1)n.stackStrength=float(value);
+    else if(key=="stackLimit"&&value>=0&&value<=1)n.stackLimit=float(value);
+    else if(key=="stackDetail"&&value>=0&&value<=1)n.stackDetail=float(value);
+    else if(key=="intensity")n.model.intensity=float(value);
     else if(key=="tone")n.model.tone=float(value);
     else if(key=="structure")n.model.structure=float(value);
     else if(key=="skin")n.model.skin=float(value);

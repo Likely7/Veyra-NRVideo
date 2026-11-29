@@ -188,6 +188,7 @@ struct EnhanceGraphDesc {
     engine::FlowQuality flowQuality=engine::FlowQuality::Balanced;
     engine::OpticalFlowBackend opticalFlowBackend=engine::OpticalFlowBackend::Nvidia;
     bool amdFlowHalfResolution=false;
+    uint32_t nvidiaFlowGrid=engine::kDefaultNvidiaFlowGrid;
     // XeSS motion refinement with the optical-flow source (UI "边缘神盾"): FlowRefine/
     // FlowFill plus NVOF forward-backward or FidelityFX FlowClaim. Off: validated flow.
     bool fgMotionRefine=true;
@@ -203,6 +204,19 @@ struct EnhanceGraphDesc {
     std::vector<NrSizePolicy> nrLayersSizePolicy;
     std::vector<Extent> nrLayersExtent; // active instances; full output stays unchanged
     std::vector<engine::ResidualSettings> nrLayersResidual;
+    struct NrResidualStackControls { float strength,limit,detail; };
+    std::vector<std::optional<NrResidualStackControls>> nrResidualStacks;
+    const NrResidualStackControls* nrResidualStack(size_t layer) const {
+        return layer<nrResidualStacks.size()&&nrResidualStacks[layer]?&*nrResidualStacks[layer]:nullptr;
+    }
+    size_t nrResidualStackBase(size_t layer) const {
+        if(fixedExecutionPlan)for(uint32_t i=0;i<fixedExecutionPlan->stepCount;++i){
+            const auto& step=fixedExecutionPlan->steps[i];
+            if(step.type==engine::EffectType::NrEnhance&&step.resourceIndex==layer)return step.nrStackBase;
+        }
+        return 0;
+    }
+    engine::NrModelLabSettings nrModelLab;
     std::vector<bool> nrLayersTemporal;
     // Per-layer anti-flicker tier, parallel to nrLayersTemporal. Empty means the
     // flat nrAntiFlicker applies to every layer.
@@ -460,7 +474,13 @@ struct EnhanceGraphDesc {
             // (compileChainExecutionPlan). Without NR anti-aliasing runs at source
             // size right after the input conversion, or behind SR for smart SR.
             if(type==EffectType::VideoDenoise)return PassSlot::SourcePost;
-            if(type==EffectType::Color)return videoDenoiseEnabled?PassSlot::SourcePost:PassSlot::Ingress;
+            if(type==EffectType::Color){
+                const uint32_t parameter=fixedExecutionPlan->steps[s].parameterIndex;
+                if(parameter>=engine::kMaxColorInstances)return PassSlot::None;
+                const auto& grade=parameter?additionalColors[parameter-1]:color;
+                if(grade.afterNr)return nrBeforeSr?PassSlot::PreSr:PassSlot::Tail;
+                return videoDenoiseEnabled?PassSlot::SourcePost:PassSlot::Ingress;
+            }
             if(type==EffectType::AntiAliasing&&!afterNrStep(s)&&!afterSrStep(s))return PassSlot::SourcePost;
             return nrBeforeSr?PassSlot::PreSr:PassSlot::Tail;
         }
@@ -471,20 +491,24 @@ struct EnhanceGraphDesc {
         if(tailStep(s))return PassSlot::Tail;
         return type==EffectType::Color?PassSlot::Ingress:PassSlot::None;
     }
-    // Color wrappers (parameter ordinal), as before.
-    bool preSrColor(uint32_t parameter) const { return preSrStep(planStepOf(engine::EffectType::Color,parameter)); }
-    bool preNrColor(uint32_t parameter) const { return preNrStep(planStepOf(engine::EffectType::Color,parameter)); }
-    uint32_t interNrColorTarget(uint32_t parameter) const { return interNrStepTarget(planStepOf(engine::EffectType::Color,parameter)); }
-    bool tailColor(uint32_t parameter) const { return tailStep(planStepOf(engine::EffectType::Color,parameter)); }
-    bool sourcePostColor(uint32_t parameter) const {
-        if(!fixedExecutionPlan)return videoDenoiseEnabled;
-        return slotOfStep(planStepOf(engine::EffectType::Color,parameter))==PassSlot::SourcePost;
-    }
     // A Color that runs as a node pass (its own texture) instead of the fused /
     // in-place input grade.
+    PassSlot colorSlot(uint32_t parameter,uint32_t* interTarget=nullptr) const {
+        if(!fixedExecutionPlan)return videoDenoiseEnabled?PassSlot::SourcePost:PassSlot::Ingress;
+        return slotOfStep(planStepOf(engine::EffectType::Color,parameter),interTarget);
+    }
+    bool preSrColor(uint32_t parameter) const { return colorSlot(parameter)==PassSlot::PreSr; }
+    bool preNrColor(uint32_t parameter) const { return colorSlot(parameter)==PassSlot::PreNr; }
+    bool tailColor(uint32_t parameter) const { return colorSlot(parameter)==PassSlot::Tail; }
+    bool sourcePostColor(uint32_t parameter) const { return colorSlot(parameter)==PassSlot::SourcePost; }
+    uint32_t interNrColorTarget(uint32_t parameter) const {
+        uint32_t target=engine::kMaxNrInstances;
+        colorSlot(parameter,&target);
+        return target;
+    }
     bool nodeColor(uint32_t parameter) const {
-        return preNrColor(parameter)||preSrColor(parameter)||tailColor(parameter)||sourcePostColor(parameter)||
-            interNrColorTarget(parameter)<engine::kMaxNrInstances;
+        const auto slot=colorSlot(parameter);
+        return slot!=PassSlot::None&&slot!=PassSlot::Ingress;
     }
     std::string_view validateFixedExecutionPlan() const {
         if(!fixedExecutionPlanError.empty())return fixedExecutionPlanError;
@@ -535,6 +559,8 @@ struct EnhanceGraphDesc {
                 // Right after the NR group.
                 if((step.type==EffectType::Beauty||(step.type==EffectType::AntiAliasing&&passSlot!=PassSlot::SourcePost))&&!runtimeNodeOrder)rank=2;
             }
+            if(!runtimeNodeOrder&&step.type==EffectType::Color&&
+               (passSlot==PassSlot::PreSr||passSlot==PassSlot::Tail))rank=nrBeforeSr?2:3;
             if(runtimeNodeOrder){
                 if(step.type==EffectType::Protection&&interProtection)rank=nrBeforeSr?1:2;
                 if(step.type==EffectType::Color&&
@@ -579,6 +605,10 @@ struct EnhanceGraphDesc {
                 if(!enableNr||step.input!=full||step.resourceIndex>=nrLayersExtent.size()||
                    step.processing!=nrLayersExtent[step.resourceIndex]||step.parameterIndex>=engine::kMaxNrInstances)
                     return "fixed NR plan/resource dimensions mismatch";
+                if(nrResidualStack(step.resourceIndex)&&(step.processing!=step.input||
+                   step.nrStackBase>step.resourceIndex||
+                   (step.nrStackBase!=step.resourceIndex&&nrResidualStack(step.nrStackBase))))
+                    return "fixed NR residual stack base mismatch";
             }
             cursor=step.output;
         }
@@ -713,14 +743,16 @@ public:
     // NR inference reuse (NrReuse.h): active only in a preview graph built with
     // a mode other than Off and a supported NR chain. Auto takes its level
     // from the engine; a manual mode pins it. Empty reason: active or not asked.
-    bool nrReuseActive()const{return nrReusePass_!=nullptr;}
-    bool nrReuseAutomatic()const{return nrReusePass_&&desc_.nrReuse==engine::NrReuseMode::Auto;}
+    bool nrReuseActive()const{return nrReusePass_&&!nrReuseLimited();}
+    bool nrReuseAutomatic()const{return nrReuseActive()&&desc_.nrReuse==engine::NrReuseMode::Auto;}
     unsigned nrReuseLevel()const{return nrReuseScheduler_.level();}
     // The last processed frame reused instead of inferring. A paused picture
     // must be fully inferred, so the engine re-renders such a frame on pause.
     bool nrReuseLastFrameReused()const{return nrReusePass_&&nrReuseScheduler_.lastReused();}
     void setNrReuseLevel(unsigned level);
-    const std::string& nrReuseUnavailable()const{return nrReuseUnavailable_;}
+    std::string_view nrReuseUnavailable()const{
+        return nrReusePass_&&nrReuseLimited()?"NR fine-tune absolute limits":std::string_view(nrReuseUnavailable_);
+    }
     Extent autoNrExtent()const{return nrAutoPoolReady_&&desc_.nrAutoPoolLayer?desc_.nrLayersExtent[*desc_.nrAutoPoolLayer]:Extent{};}
 
     // s10 ownership-order teardown: NVOF fence drain must happen BEFORE this
@@ -754,6 +786,7 @@ public:
     uint32_t nrWidth() const {return nrW_;}
     uint32_t nrLayerCount() const {return uint32_t(nrInstances_.size());}
     uint32_t nrHeight() const {return nrH_;}
+    uint32_t activeNvidiaFlowGrid() const {return nvof_?nvofGrid_:0;}
     uint32_t flowWidth() const {return nvofW_;}
     uint32_t flowHeight() const {return nvofH_;}
     uint32_t actualFlowPerf() const;
@@ -887,7 +920,12 @@ public:
         if(index>=nrInstances_.size())return {};
         const auto& n=*nrInstances_[index];
         const bool beforeSr=desc_.nrBeforeSr&&(!desc_.splitNrAcrossSr()||index<desc_.nrBeforeSrLayerCount());
-        return {n.model,n.residualSettings,desc_.nrRuntime,n.temporalEnabled,beforeSr,n.enabled};
+        engine::NrLayerSettings settings{n.model,n.residualSettings,desc_.nrRuntime,n.temporalEnabled,beforeSr,n.enabled};
+        if(const auto* stack=desc_.nrResidualStack(index)){
+            settings.residualStack=true;
+            settings.stackStrength=stack->strength;settings.stackLimit=stack->limit;settings.stackDetail=stack->detail;
+        }
+        return settings;
     }
     uint64_t diagnosticNrInputRevision(size_t index) const { return index<nrInstances_.size()?nrInstances_[index]->inputRevision:0; }
     D3D12_RESOURCE_STATES diagnosticResourceState(ID3D12Resource* resource) const { return tracker_.get(resource); }
@@ -949,6 +987,8 @@ public:
     bool fgCreated() const;
     bool vfgFastReady() const;
     engine::FailedBackend failedBackend() const { return failedBackend_; }
+    bool nrModelLabFailed() const { return nrModelLabFailed_; }
+    uint8_t nrModelLabModels() const { return nrModelLabModels_; }
 
 private:
     bool nrPreparing_=false;
@@ -956,6 +996,8 @@ private:
     engine::FailedBackend failedBackend_=engine::FailedBackend::None;
     bool createResources();
     bool initZeroAndDepthTextures();
+    bool needsExternalFlow() const;
+    bool prepareNvofGrid();
     bool initNvof();
     Extent firstSrMotionExtent() const;
     bool initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel);
@@ -1108,7 +1150,7 @@ private:
     ComputePass smartSrPass_;                   // SmartSrReduce: descale rows / columns
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;
     ComputePass firstSrRestorePass_;
-    ComputePass downsamplePass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
+    ComputePass downsamplePass_,downsampleEncodePass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
     ComputePass flowRefinePass_,flowFillPass_,fgFlowAdaptPass_,flowClaimPass_;
     // Stage-5 output stabiliser (anti-flicker). Constructed only when the
     // setting is non-zero; a default (0) session never allocates it and the
@@ -1122,6 +1164,7 @@ private:
     bool nrReuseKeyValid_=false; // the previous frame inferred and stored its chain
     double nrReuseInferredPts_=0; // PTS of the last frame that ran NR inference
     std::string nrReuseUnavailable_;
+    bool nrReuseLimited() const;
     std::string nrReuseIneligibility() const;
     // 纹理 / 清晰度 / 去朦胧 of the list grade fused into input conversion (srcRgba_).
     ColorDetailPass colorDetail_;
@@ -1277,6 +1320,8 @@ private:
     HANDLE nvofOutEvent_ = nullptr;
     std::shared_ptr<ngx::NgxCoreHost> coreHost_;
     std::unique_ptr<ngx::DlssNrRuntimeAdapter> nrAdapter_;
+    bool nrModelLabFailed_ = false;
+    uint8_t nrModelLabModels_ = 0, nrModelLabInstalled_ = 0;
     std::unique_ptr<ngx::DlssSrBackend> srBackend_;
     std::unique_ptr<guidance::AmdOpticalFlow> amdOf_;
     std::unique_ptr<guidance::GpuDisOpticalFlow> gpuDis_;
