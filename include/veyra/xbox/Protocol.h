@@ -25,9 +25,10 @@ enum GamepadButton : uint16_t {
     BtnLeftShoulder = 4096, BtnRightShoulder = 8192, BtnLeftThumb = 16384, BtnRightThumb = 32768,
 };
 
-// Which inputs are in use, sent with every pad. XStreaming computes it per frame since abc02ff
-// ("fix: some games input issue"). Bit values from Geocld/XStreaming src/webrtc/Packet/index.ts
-// (GamepadInputPhysicality); Misc has no button in GamepadFrame.
+// Which inputs the player is physically touching, sent with every pad. Games that read input through
+// GameInput ignore buttons and sticks whose physicality bit is clear, so a fixed value leaves only the
+// system-handled Xbox button working in game. Bit layout from the Xbox streaming client
+// (Geocld/XStreaming abc02ff "fix: some games input issue"; kirtarget/jadebox vendored player).
 enum GamepadPhysicality : uint32_t {
     PhysDPadUp = 0x1, PhysDPadDown = 0x2, PhysDPadLeft = 0x4, PhysDPadRight = 0x8,
     PhysMenu = 0x10, PhysView = 0x20, PhysLeftThumb = 0x40, PhysRightThumb = 0x80,
@@ -56,6 +57,13 @@ struct Vibration {
     uint8_t repeat = 0;
 };
 
+struct MouseFrame {
+    int32_t x = 0, y = 0, wheelX = 0, wheelY = 0;
+    uint8_t buttons = 0;
+    bool relative = true;
+};
+struct KeyboardFrame { uint8_t key = 0; bool pressed = false; };
+
 namespace detail {
 inline void put16(std::vector<uint8_t>& b, size_t at, uint16_t v) { b[at] = uint8_t(v); b[at + 1] = uint8_t(v >> 8); }
 inline void put32(std::vector<uint8_t>& b, size_t at, uint32_t v) { for (int i = 0; i < 4; ++i) b[at + size_t(i)] = uint8_t(v >> (8 * i)); }
@@ -65,14 +73,41 @@ inline uint32_t get32(const uint8_t* p) { return uint32_t(p[0]) | (uint32_t(p[1]
 }
 
 // Header: report type (u16), sequence (u32), timestamp in ms (f64) = 14 bytes.
-// No touch points by default, as XStreaming sends unless its touch overlay is on; touch-control
-// layouts are declined in WebRtcSession.
+// maxTouchPoints 0: a client that reports touch gets the touch-controls layout, which games such as
+// GTA Online then prefer over the gamepad.
 inline std::vector<uint8_t> clientMetadataReport(uint32_t sequence, double timeMs, uint8_t maxTouchPoints = 0) {
     std::vector<uint8_t> b(15, 0);
     detail::put16(b, 0, ReportClientMetadata);
     detail::put32(b, 2, sequence);
     detail::putDouble(b, 6, timeMs);
     b[14] = maxTouchPoints;
+    return b;
+}
+
+// Wire layout: Greenlight 58e832a1, packages/player/src/client/lib/channel/input/packet.ts.
+inline std::vector<uint8_t> mouseReport(uint32_t sequence, double timeMs, const MouseFrame& frame) {
+    std::vector<uint8_t> b(33, 0);
+    detail::put16(b, 0, ReportMouse);
+    detail::put32(b, 2, sequence);
+    detail::putDouble(b, 6, timeMs);
+    b[14] = 1;
+    detail::put32(b, 15, uint32_t(frame.x));
+    detail::put32(b, 19, uint32_t(frame.y));
+    detail::put32(b, 23, uint32_t(frame.wheelX));
+    detail::put32(b, 27, uint32_t(frame.wheelY));
+    b[31] = frame.buttons;
+    b[32] = uint8_t(!frame.relative); // 0 relative, 1 absolute
+    return b;
+}
+inline std::vector<uint8_t> keyboardReport(uint32_t sequence, double timeMs, const KeyboardFrame& frame) {
+    std::vector<uint8_t> b(18, 0);
+    detail::put16(b, 0, ReportKeyboard);
+    detail::put32(b, 2, sequence);
+    detail::putDouble(b, 6, timeMs);
+    b[14] = 1;
+    b[15] = 2; // Virtual-key code
+    b[16] = uint8_t(frame.pressed);
+    b[17] = frame.key;
     return b;
 }
 
@@ -90,9 +125,6 @@ inline std::vector<uint8_t> videoFeedbackReport(uint32_t sequence,double timeMs,
     return b;
 }
 
-// XStreaming's _calculateGamepadPhysicality: any pressed button or non-zero trigger sets its bit; a
-// stick off centre sets both of its axis bits (XStreaming's deadzone argument defaults to 0 and no
-// caller passes one).
 inline uint32_t gamepadPhysicality(const GamepadFrame& p) {
     struct Pair { uint16_t button; uint32_t bit; };
     static constexpr Pair map[] = {
@@ -111,7 +143,7 @@ inline uint32_t gamepadPhysicality(const GamepadFrame& p) {
 }
 
 // One report with up to a few gamepads: count (u8), then per pad 23 bytes: index, buttons, 4 axes,
-// 2 triggers, physicality (u32) and virtual physicality (u32), filled as PhysicalityMode says.
+// 2 triggers, physicality (u32 LE, the inputs in use) and virtual physicality (u32 LE 0).
 inline std::vector<uint8_t> gamepadReport(uint32_t sequence, double timeMs, const std::vector<GamepadFrame>& pads,
                                           PhysicalityMode mode = PhysicalityMode::Computed) {
     std::vector<uint8_t> b(14 + 1 + 23 * pads.size(), 0);

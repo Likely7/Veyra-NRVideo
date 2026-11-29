@@ -1,5 +1,10 @@
 # Xbox/NVIDIA fork changelog
 
+## 2.2.5
+
+- Merged upstream Veyra 2.2.2 (171 commits) into the Xbox/NVIDIA fork. The fork keeps its Xbox resolution request, asynchronous session start, reconnect and VRAM handling, streaming-token renewal, the once-a-minute `[xbox-stats]` health line (`maxGapMs`/`lateUnits`), the gamepad physicality switch and the portable installer. Upstream's native-size Xbox software decode, controller-only sessions, the D3D11 decode option, queue-depth statistics and video RTP window tracking are adopted.
+- The fork number stays above upstream (2.2.2) so the installed launcher and the in-app update check keep the fork player.
+
 ## 2.2.4
 
 - Presets: six measured GTA VI presets replace V9 and Smooth 120. `GTA 6 - Smooth 240` (VFG Medium 8×, the new default), `GTA 6 - Balanced 120` (Medium 4×), `GTA 6 - Clean 60` (High 2×), `GTA 6 - High Quality 90` (High 3× with NR off), `GTA 6 - Smooth 240 HDR Input` (RTX HDR off for HDR capture cards) and `GTA 6 - Native Response`. DLAA is off in all of them (no visible gain on a compressed 1440p stream, and it costs frame-generation time). Super resolution stays off because the stream is already native 1440p. Capture-to-present latency measured the same at 2×, 4× and 8×.

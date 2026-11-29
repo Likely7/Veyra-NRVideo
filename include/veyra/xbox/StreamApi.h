@@ -41,7 +41,7 @@ public:
 
     std::vector<Console> consoles();
     // Starts a session on a console; returns the session id.
-    std::string play(const std::string& serverId, const std::string& locale = "zh-CN",
+    std::string play(const std::string& serverId, const std::string& locale = "zh-CN", bool controlOnly = false,
         StreamResolution resolution = StreamResolution::Auto);
     SessionState state(const std::string& sessionId);
     void connect(const std::string& sessionId, const std::string& transferToken);
@@ -49,7 +49,10 @@ public:
     std::string exchangeSdp(const std::string& sessionId, const std::string& offerSdp);
     // Sends local candidates, returns the console's (plus the IPv4 ones hidden in Teredo addresses).
     std::vector<IceCandidate> exchangeIce(const std::string& sessionId, const std::vector<IceCandidate>& local);
-    void keepalive(const std::string& sessionId);
+    using RenewToken = std::function<std::string()>;
+    void keepalive(const std::string& sessionId, const RenewToken& renew = {});
+    // The owner hands this API to the keepalive thread after negotiation.
+    void setToken(std::string token) { token_ = std::move(token); }
     void stop(const std::string& sessionId);
 
     // Exposed for tests.
@@ -65,7 +68,6 @@ public:
     // request is then repeated once. Set it before other threads use this object.
     using TokenRenewal = std::function<std::string(const std::string& rejectedToken)>;
     void setTokenRenewal(TokenRenewal renew) { renew_ = std::move(renew); }
-    void setToken(std::string token);
     std::string token() const;
 
 private:

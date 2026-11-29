@@ -14,6 +14,46 @@
 #include "veyra/Log.h"
 
 namespace veyra::xbox {
+
+class VideoReceivingSession final : public rtc::RtcpReceivingSession {
+public:
+    void incoming(rtc::message_vector& messages, const rtc::message_callback& send) override {
+        rtc::RtcpReceivingSession::incoming(messages, send);
+        // The base handler processed RTCP and validated these RTP headers.
+        // This runs on the same ingress lane, before H.264 depacketization.
+        const VideoRtpStats* current = nullptr;
+        for (const auto& message : messages) {
+            const auto* header = reinterpret_cast<const rtc::RtpHeader*>(message->data());
+            current = &window_.observe(header->ssrc(), header->seqNumber());
+        }
+        if (!current) return;
+        reordered_.store(current->recoveredReorder, std::memory_order_relaxed);
+        duplicates_.store(current->duplicate, std::memory_order_relaxed);
+        expired_.store(current->expiredMissing, std::memory_order_relaxed);
+        outside_.store(current->outsideWindow, std::memory_order_relaxed);
+        resets_.store(current->sequenceResets, std::memory_order_relaxed);
+        pending_.store(current->pendingMissing, std::memory_order_relaxed);
+        received_.store(current->received, std::memory_order_release);
+    }
+
+    VideoRtpStats stats() const {
+        return {
+            .received = received_.load(std::memory_order_acquire),
+            .recoveredReorder = reordered_.load(std::memory_order_relaxed),
+            .duplicate = duplicates_.load(std::memory_order_relaxed),
+            .expiredMissing = expired_.load(std::memory_order_relaxed),
+            .outsideWindow = outside_.load(std::memory_order_relaxed),
+            .sequenceResets = resets_.load(std::memory_order_relaxed),
+            .pendingMissing = pending_.load(std::memory_order_relaxed),
+        };
+    }
+
+private:
+    VideoRtpReceiveWindow window_;
+    std::atomic<uint64_t> received_{}, reordered_{}, duplicates_{}, expired_{}, outside_{}, resets_{};
+    std::atomic<unsigned> pending_{};
+};
+
 namespace {
 
 using json = nlohmann::json;
@@ -46,19 +86,6 @@ std::string message(const std::string& target, const json& content) {
     return json{{"type", "Message"}, {"content", content.dump()}, {"id", uuid4()}, {"target", target}, {"cv", ""}}.dump();
 }
 
-// VEYRA_XBOX_LEGACY_PHYSICALITY=1 sends the old constant physicality bytes and one touch point, a
-// way back if a title handles the computed bits worse. Read once per process.
-PhysicalityMode physicalityMode() {
-    static const PhysicalityMode mode = [] {
-        char v[8]{};
-        const DWORD n = GetEnvironmentVariableA("VEYRA_XBOX_LEGACY_PHYSICALITY", v, sizeof(v));
-        const bool legacy = n > 0 && n < sizeof(v) && std::strcmp(v, "1") == 0;
-        if (legacy) log::info("xbox", "legacy gamepad physicality and one touch point (VEYRA_XBOX_LEGACY_PHYSICALITY=1)");
-        return legacy ? PhysicalityMode::Legacy : PhysicalityMode::Computed;
-    }();
-    return mode;
-}
-
 void logOnce() {
     static std::once_flag once;
     std::call_once(once, [] {
@@ -86,6 +113,17 @@ std::string withoutCandidates(const std::string& sdp) {
 
 } // namespace
 
+PhysicalityMode physicalityMode() {
+    static const PhysicalityMode mode = [] {
+        char v[8]{};
+        const DWORD n = GetEnvironmentVariableA("VEYRA_XBOX_LEGACY_PHYSICALITY", v, sizeof(v));
+        const bool legacy = n > 0 && n < sizeof(v) && std::strcmp(v, "1") == 0;
+        if (legacy) log::info("xbox", "legacy gamepad physicality and one touch point (VEYRA_XBOX_LEGACY_PHYSICALITY=1)");
+        return legacy ? PhysicalityMode::Legacy : PhysicalityMode::Computed;
+    }();
+    return mode;
+}
+
 WebRtcSession::WebRtcSession() { logOnce(); }
 
 WebRtcSession::~WebRtcSession() { close(); }
@@ -106,9 +144,7 @@ std::string WebRtcSession::describeCodecs(const std::string& sdp) {
     return out;
 }
 
-bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono::milliseconds timeout,
-                          StreamResolution resolution, std::stop_token stop) {
-    resolution_ = resolution;
+bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono::milliseconds timeout) {
     const auto fail = [&](const std::string& why) {
         if (error) *error = why;
         log::warn("xbox", "webrtc start failed: " + why);
@@ -118,7 +154,8 @@ bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono:
     config.disableAutoNegotiation = true;
     config.maxMessageSize = 256 * 1024;
     if (!bindAddress_.empty()) config.bindAddress = bindAddress_;
-    pc_ = std::make_shared<rtc::PeerConnection>(config);
+    auto connection = std::make_shared<rtc::PeerConnection>(config);
+    { std::lock_guard lock(gate_->mutex); pc_ = std::move(connection); }
 
     pc_->onStateChange([this, gate=gate_](rtc::PeerConnection::State state) {
         std::lock_guard callbackLock(gate->mutex);if(!gate->open)return;
@@ -148,15 +185,20 @@ bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono:
 
     auto depacketizer = std::make_shared<rtc::H264RtpDepacketizer>(rtc::NalUnit::Separator::LongStartSequence);
     video_->setMediaHandler(depacketizer);
-    video_->chainMediaHandler(std::make_shared<rtc::RtcpReceivingSession>());
+    auto videoReceiver = std::make_shared<VideoReceivingSession>();
+    video_->chainMediaHandler(videoReceiver);
+    { std::lock_guard lock(gate_->mutex); videoReceiver_ = std::move(videoReceiver); }
     video_->onFrame([this, gate=gate_](rtc::binary data, rtc::FrameInfo info) {
         std::lock_guard callbackLock(gate->mutex);if(!gate->open)return;
         ++videoUnits_;
         videoBytes_ += data.size();
-        if (!callbacks_.video) return;
-        std::vector<uint8_t> unit(data.size());
-        std::memcpy(unit.data(), data.data(), data.size());
-        callbacks_.video(std::move(unit), info.timestamp, host100ns());
+        if (callbacks_.videoKeepalive) {
+            callbacks_.videoKeepalive(info.timestamp, host100ns());
+        } else if (callbacks_.video) {
+            std::vector<uint8_t> unit(data.size());
+            std::memcpy(unit.data(), data.data(), data.size());
+            callbacks_.video(std::move(unit), info.timestamp, host100ns());
+        }
     });
     audio_->setMediaHandler(std::make_shared<rtc::OpusRtpDepacketizer>());
     audio_->chainMediaHandler(std::make_shared<rtc::RtcpReceivingSession>());
@@ -203,13 +245,11 @@ bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono:
     });
 
     // Offer: gather every local candidate first (no trickle on this service).
-    if (stop.stop_requested()) return fail("cancelled");
     pc_->setLocalDescription(rtc::Description::Type::Offer);
     {
         std::unique_lock lock(mutex_);
-        changed_.wait_for(lock, stop, std::chrono::seconds(5), [&] { return pc_->gatheringState() == rtc::PeerConnection::GatheringState::Complete; });
+        changed_.wait_for(lock, std::chrono::seconds(5), [&] { return pc_->gatheringState() == rtc::PeerConnection::GatheringState::Complete; });
     }
-    if (stop.stop_requested()) return fail("cancelled");
     const auto local = pc_->localDescription();
     if (!local) return fail("no local description");
     const std::string offer = withoutCandidates(std::string(*local));
@@ -261,16 +301,14 @@ bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono:
     if (added == 0) return fail("the console sent no usable network candidates");
 
     std::unique_lock lock(mutex_);
-    const bool finished = changed_.wait_for(lock, stop, timeout, [&] { return connected_.load() || failed_.load(); });
-    if (stop.stop_requested()) return fail("cancelled");
-    if (!finished || !connected_)
+    if (!changed_.wait_for(lock, timeout, [&] { return connected_.load() || failed_.load(); }) || !connected_)
         return fail(failed_ ? "the connection to the console failed (network or firewall)" : "timed out connecting to the console");
     return true;
 }
 
-bool WebRtcSession::waitReady(std::chrono::milliseconds timeout, std::stop_token stop) {
+bool WebRtcSession::waitReady(std::chrono::milliseconds timeout) {
     std::unique_lock lock(mutex_);
-    return changed_.wait_for(lock, stop, timeout, [&] { return handshakeDone_.load() || failed_.load(); }) && handshakeDone_ && !stop.stop_requested();
+    return changed_.wait_for(lock, timeout, [&] { return handshakeDone_.load() || failed_.load(); }) && handshakeDone_;
 }
 
 void WebRtcSession::sendFailure(const std::exception& error) {
@@ -293,10 +331,9 @@ bool WebRtcSession::sendClientConfig() {
     sent &= sendMessageJson(message("/streaming/characteristics/orientationchanged", {{"orientation", 0}}));
     sent &= sendMessageJson(message("/streaming/characteristics/touchinputenabledchanged", {{"touchInputEnabled", false}}));
     sent &= sendMessageJson(message("/streaming/characteristics/clientdevicecapabilities", json::object()));
-    const auto [width, height] = streamExtent(resolution_);
     sent &= sendMessageJson(message("/streaming/characteristics/dimensionschanged", {
-        {"horizontal", width}, {"vertical", height}, {"preferredWidth", width}, {"preferredHeight", height},
-        {"safeAreaLeft", 0}, {"safeAreaTop", 0}, {"safeAreaRight", width}, {"safeAreaBottom", height}, {"supportsCustomResolution", true}}));
+        {"horizontal", videoWidth_}, {"vertical", videoHeight_}, {"preferredWidth", videoWidth_}, {"preferredHeight", videoHeight_},
+        {"safeAreaLeft", 0}, {"safeAreaTop", 0}, {"safeAreaRight", videoWidth_}, {"safeAreaBottom", videoHeight_}, {"supportsCustomResolution", true}}));
     return sent;
 }
 
@@ -315,15 +352,14 @@ void WebRtcSession::onMessageChannel(const std::string& text) {
         initialized &= sendControl(json{{"message", "gamepadChanged"}, {"gamepadIndex", 0}, {"wasAdded", true}}.dump());
         initialized &= sendControl(json{{"message", "gamepadChanged"}, {"gamepadIndex", 0}, {"wasAdded", false}}.dump());
         initialized &= sendControl(json{{"message", "gamepadChanged"}, {"gamepadIndex", 0}, {"wasAdded", true}}.dump());
-        if (resolution_ != StreamResolution::Auto) {
-            // The home console honors explicit requests after both messages.
-            // Protocol reference: Greenlight PR #1752, tested on a real console.
-            const auto [width, height] = streamExtent(resolution_);
-            const json extent = {{"width", width}, {"height", height}};
-            initialized &= sendControl(json{{"message", "VideoPreference"}, {"type", "VideoPreference"},
+        if (requestResolution_) {
+            // Greenlight PR #1752 and Veyra PR #274 send both messages to request a home-stream profile.
+            const json extent = {{"width", videoWidth_}, {"height", videoHeight_}};
+            const bool sentPreference = sendControl(json{{"message", "VideoPreference"}, {"type", "VideoPreference"},
                 {"resolution", extent}, {"dimensions", extent}, {"maxFPS", 60}}.dump());
-            initialized &= sendControl(json{{"message", "userRequestedResolutionUpdate"},
-                {"resolutionAlias", std::to_string(height)}}.dump());
+            const bool sentAlias = sendControl(json{{"message", "userRequestedResolutionUpdate"},
+                {"resolutionAlias", std::to_string(videoHeight_)}}.dump());
+            if (!sentPreference || !sentAlias) log::warn("xbox", "could not send the requested stream resolution");
         }
         if (input_ && input_->isOpen()) {
             const auto report = clientMetadataReport(0, nowMs(), physicalityMode() == PhysicalityMode::Legacy ? 1 : 0);
@@ -339,10 +375,7 @@ void WebRtcSession::onMessageChannel(const std::string& text) {
         const std::string id = j.value("id", "");
         log::info("xbox-message", target + " " + j.value("content", std::string()).substr(0, 300));
         if (target.rfind("/streaming/touchcontrols", 0) == 0 && physicalityMode() == PhysicalityMode::Computed) {
-            // No touch input here: decline touch layouts so the title keeps reading the gamepad, as
-            // XStreaming does (completion.cancel()); its fire-and-forget messages need no reply.
-            // "cv" stays empty like every other reply here (XStreaming increments the incoming cv).
-            // Legacy mode falls through to the old TransactionComplete below.
+            // No touch input here: decline touch layouts so the title keeps reading the gamepad.
             if (type == "TransactionStart")
                 sendMessageJson(json{{"type", "ReceiverCancel"}, {"id", id}, {"cv", ""}}.dump());
         } else if (target == "/streaming/sessionLifetimeManagement/serverInitiatedDisconnect") {
@@ -381,6 +414,18 @@ void WebRtcSession::sendGamepad(const GamepadFrame& frame) {
     if(!gate_->open||!handshakeDone_)return;
     const auto report=gamepadReport(++inputSequence_,nowMs(),{frame},physicalityMode());
     sendBinary(input_,report.data(),report.size());
+}
+void WebRtcSession::sendMouse(const MouseFrame& frame) {
+    std::lock_guard lock(gate_->mutex);
+    if (!gate_->open || !handshakeDone_) return;
+    const auto report = mouseReport(++inputSequence_, nowMs(), frame);
+    sendBinary(input_, report.data(), report.size());
+}
+void WebRtcSession::sendKeyboard(const KeyboardFrame& frame) {
+    std::lock_guard lock(gate_->mutex);
+    if (!gate_->open || !handshakeDone_) return;
+    const auto report = keyboardReport(++inputSequence_, nowMs(), frame);
+    sendBinary(input_, report.data(), report.size());
 }
 
 void WebRtcSession::videoPresented(uint32_t rtp,int64_t arrival,int64_t submitted,int64_t decoded,int64_t presented) {
@@ -430,6 +475,7 @@ WebRtcStats WebRtcSession::stats() const {
     s.audioPackets = audioPackets_.load();
     s.keyframeRequests = keyframeRequests_.load();
     s.videoBytes = videoBytes_.load();
+    if (videoReceiver_) s.videoRtp = videoReceiver_->stats();
     s.handshakeDone = handshakeDone_.load();
     if (const auto pc = gate_->open?pc_:nullptr) {
         s.bytesReceived = pc->bytesReceived();

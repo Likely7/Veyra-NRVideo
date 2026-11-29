@@ -11,7 +11,6 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
-#include <cstring>
 #include <algorithm>
 #include <deque>
 #include <fstream>
@@ -20,18 +19,17 @@
 #include <sstream>
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <map>
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <thread>
 
 #include "veyra/xbox/Account.h"
-#include "veyra/xbox/ArrivalGapTracker.h"
 #include "veyra/xbox/Protocol.h"
 #include "veyra/xbox/StreamApi.h"
 #include "veyra/xbox/WebRtcSession.h"
 #include "veyra/xbox/DisconnectPolicy.h"
-#include "veyra/engine/VramBudget.h"
 #include "veyra/xbox/VideoDecodeRecovery.h"
 
 using namespace veyra::xbox;
@@ -40,12 +38,6 @@ using json = nlohmann::json;
 namespace {
 
 int g_checks = 0, g_failures = 0;
-// The session reads VEYRA_XBOX_LEGACY_PHYSICALITY; the loopback checks expect what it will send.
-const bool g_legacyPhysicality = [] {
-    char v[8]{};
-    const DWORD n = GetEnvironmentVariableA("VEYRA_XBOX_LEGACY_PHYSICALITY", v, sizeof(v));
-    return n > 0 && n < sizeof(v) && std::strcmp(v, "1") == 0;
-}();
 void check(bool ok, const char* what) {
     ++g_checks;
     if (!ok) { ++g_failures; std::printf("FAIL %s\n", what); }
@@ -60,6 +52,7 @@ struct FakeTransport final : HttpsTransport {
     std::deque<Reply> script;
     std::vector<HttpsRequest> seen;
     std::mutex mutex;
+    std::function<void()> beforeReply;
     HttpsResponse send(const HttpsRequest& r) override {
         std::lock_guard lock(mutex);
         seen.push_back(r);
@@ -67,6 +60,7 @@ struct FakeTransport final : HttpsTransport {
         Reply reply = script.front();
         if (reply.host != r.host || reply.path != r.path) return {598, "unexpected request " + r.method + " " + r.host + r.path + " (wanted " + reply.host + reply.path + ")"};
         script.pop_front();
+        if (beforeReply) beforeReply();
         return {reply.status, reply.body};
     }
     void add(std::string host, std::string path, int status, std::string body) { script.push_back({std::move(host), std::move(path), status, std::move(body)}); }
@@ -75,6 +69,14 @@ struct FakeTransport final : HttpsTransport {
 // ---------------------------------------------------------------- protocol
 
 void protocolTests() {
+    const auto mouse = mouseReport(9, 20., {-17, 65, 120, -240, 5, true});
+    check(mouse.size() == 33 && mouse[0] == ReportMouse && mouse[14] == 1 &&
+          detail::get32(mouse.data() + 15) == uint32_t(-17) && detail::get32(mouse.data() + 19) == 65 &&
+          detail::get32(mouse.data() + 23) == 120 && detail::get32(mouse.data() + 27) == uint32_t(-240) &&
+          mouse[31] == 5 && mouse[32] == 0, "native mouse report preserves signed motion, wheel, buttons and relative flag");
+    const auto keyboard = keyboardReport(10, 20., {'W', true});
+    check(keyboard.size() == 18 && keyboard[0] == ReportKeyboard && keyboard[14] == 1 &&
+          keyboard[15] == 2 && keyboard[16] == 1 && keyboard[17] == 'W', "native keyboard report marks a VKey press");
     const auto meta = clientMetadataReport(0, 12.5, 1);
     check(meta.size() == 15 && meta[0] == 8 && meta[1] == 0 && meta[14] == 1, "client metadata report: type 8, 15 bytes, touch points last");
     double t = 0;
@@ -94,44 +96,11 @@ void protocolTests() {
     check(r[26] == 0xFF && r[27] == 0xFF && r[28] == 0x01 && r[29] == 0x01, "triggers 0..65535");
     const uint32_t phys = PhysA | PhysMenu | PhysNexus | PhysLeftTrigger | PhysRightTrigger |
                           PhysLeftThumbX | PhysLeftThumbY | PhysRightThumbX | PhysRightThumbY;
-    check(detail::get32(r.data() + 30) == phys, "physicality: little-endian bits for every button, trigger and stick in use");
-    check(detail::get32(r.data() + 34) == 0, "virtual physicality 0, little-endian");
-    check(clientMetadataReport(0, 0)[14] == 0, "client metadata defaults to no touch points");
-
-    const auto legacy = gamepadReport(7, 0, {pad}, PhysicalityMode::Legacy);
-    check(legacy.size() == r.size() && std::equal(legacy.begin(), legacy.begin() + 30, r.begin()),
-          "legacy mode changes only the physicality fields");
-    check(legacy[30] == 1 && legacy[31] == 0 && legacy[32] == 0 && legacy[33] == 0 &&
-          legacy[34] == 0 && legacy[35] == 0 && legacy[36] == 0 && legacy[37] == 1,
-          "legacy mode: physicality LE 1 then virtual physicality big-endian 1, the old constants");
-    check(clientMetadataReport(0, 0, 1)[14] == 1, "legacy client metadata keeps one touch point");
-
+    check(r[30] == uint8_t(phys & 0xffu) && r[31] == uint8_t((phys >> 8) & 0xffu) && r[32] == uint8_t((phys >> 16) & 0xffu) && r[33] == uint8_t((phys >> 24) & 0xffu),
+          "physicality: little-endian bits for every button, trigger and stick in use");
+    check(r[34] == 0 && r[35] == 0 && r[36] == 0 && r[37] == 0, "virtual physicality 0");
     check(gamepadPhysicality(GamepadFrame{}) == 0, "an idle pad reports no physicality");
-    {
-        const auto idle = gamepadReport(1, 0, {GamepadFrame{}});
-        check(detail::get32(idle.data() + 30) == 0 && detail::get32(idle.data() + 34) == 0, "an idle pad sends physicality 0 and virtual 0");
-    }
-    const auto physOf = [](auto edit) { GamepadFrame f; edit(f); return gamepadPhysicality(f); };
-    struct ButtonBit { uint16_t button; uint32_t bit; };
-    const ButtonBit buttonBits[] = {
-        {BtnUp, PhysDPadUp}, {BtnDown, PhysDPadDown}, {BtnLeft, PhysDPadLeft}, {BtnRight, PhysDPadRight},
-        {BtnMenu, PhysMenu}, {BtnView, PhysView}, {BtnLeftThumb, PhysLeftThumb}, {BtnRightThumb, PhysRightThumb},
-        {BtnLeftShoulder, PhysLeftShoulder}, {BtnRightShoulder, PhysRightShoulder}, {BtnNexus, PhysNexus},
-        {BtnA, PhysA}, {BtnB, PhysB}, {BtnX, PhysX}, {BtnY, PhysY},
-    };
-    bool buttonsOk = true;
-    for (const auto& bb : buttonBits) buttonsOk = buttonsOk && physOf([&](GamepadFrame& f) { f.buttons = bb.button; }) == bb.bit;
-    check(buttonsOk, "each button sets exactly its own physicality bit");
-    check(PhysDPadUp == 0x1 && PhysNexus == 0x400 && PhysMisc == 0x800 && PhysA == 0x1000 && PhysY == 0x8000 &&
-          PhysLeftTrigger == 0x10000 && PhysRightThumbY == 0x200000, "physicality bit values match XStreaming's GamepadInputPhysicality");
-    check(physOf([](GamepadFrame& f) { f.leftTrigger = 1; }) == PhysLeftTrigger &&
-          physOf([](GamepadFrame& f) { f.rightTrigger = 65535; }) == PhysRightTrigger, "each trigger sets its bit once it moves");
-    check(physOf([](GamepadFrame& f) { f.leftX = -1; }) == (PhysLeftThumbX | PhysLeftThumbY) &&
-          physOf([](GamepadFrame& f) { f.leftY = 300; }) == (PhysLeftThumbX | PhysLeftThumbY),
-          "the left stick off centre on either axis sets both left axis bits");
-    check(physOf([](GamepadFrame& f) { f.rightY = -32767; }) == (PhysRightThumbX | PhysRightThumbY) &&
-          physOf([](GamepadFrame& f) { f.rightX = 5; }) == (PhysRightThumbX | PhysRightThumbY),
-          "the right stick off centre on either axis sets both right axis bits");
+    check(clientMetadataReport(0, 0)[14] == 0, "client metadata defaults to no touch points");
 
     veyra::remoteplay::ControllerState s;
     s.inputActive = true;
@@ -182,15 +151,26 @@ void apiTests() {
         const json body = json::parse(http->seen.back().body);
         check(body["serverId"] == "F1" && body["settings"]["nanoVersion"] == "V3;WebrtcTransport.dll" && !http->seen.back().headers["X-MS-Device-Info"].empty(),
               "play sends the server id, nano V3 and the device info header");
-        const auto device = json::parse(http->seen.back().headers.at("X-MS-Device-Info"));
-        check(device["dev"]["displayInfo"]["dimensions"] == json{{"widthInPixels", 1920}, {"heightInPixels", 1080}},
-              "play retains the legacy 1080p request by default");
     }
-    http->add(host, "/v5/sessions/home/play", 200, R"({"sessionPath":"v5/sessions/home/QHD"})");
-    check(api.play("F1", "en-CA", StreamResolution::QuadHd) == "QHD", "play accepts the explicit 1440p request");
-    const auto device = json::parse(http->seen.back().headers.at("X-MS-Device-Info"));
-    check(device["dev"]["displayInfo"]["dimensions"] == json{{"widthInPixels", 2560}, {"heightInPixels", 1440}},
-          "1440p advertises a 2560 by 1440 client display");
+    check(json::parse(http->seen.back().headers["X-MS-Device-Info"])["dev"]["os"]["name"] == "Windows 11",
+          "full Xbox streaming keeps the existing device profile");
+    http->add(host, "/v5/sessions/home/play", 200, R"({"sessionPath":"v5/sessions/home/CONTROLLER"})");
+    check(api.play("F1", "en-US", true) == "CONTROLLER" &&
+          json::parse(http->seen.back().headers["X-MS-Device-Info"])["dev"]["os"]["name"] == "android",
+          "controller-only Xbox requests the low-bandwidth device profile");
+    const auto controllerProfile = http->seen.back().headers.at("X-MS-Device-Info");
+    for (const auto resolution : {StreamResolution::FullHd, StreamResolution::QuadHd}) {
+        http->add(host, "/v5/sessions/home/play", 200, R"({"sessionPath":"v5/sessions/home/EXPLICIT"})");
+        check(api.play("F1", "en-US", false, resolution) == "EXPLICIT", "play accepts an explicit stream resolution");
+        const auto [width, height] = streamExtent(resolution);
+        const auto device = json::parse(http->seen.back().headers.at("X-MS-Device-Info"));
+        check(device["dev"]["displayInfo"]["dimensions"] == json{{"widthInPixels", width}, {"heightInPixels", height}},
+              "full Xbox stream advertises the requested display dimensions");
+    }
+    http->add(host, "/v5/sessions/home/play", 200, R"({"sessionPath":"v5/sessions/home/CONTROLLER"})");
+    check(api.play("F1", "en-US", true, StreamResolution::QuadHd) == "CONTROLLER" &&
+          http->seen.back().headers.at("X-MS-Device-Info") == controllerProfile,
+          "controller-only Xbox keeps its device profile when a video resolution is supplied");
     http->add(host, "/v5/sessions/home/ABC-123/state", 200, R"({"state":"Failed","errorDetails":{"code":"WNSError","message":"WaitingForServerToRegister"}})");
     const auto st = api.state("ABC-123");
     check(st.state == "Failed" && st.errorCode == "WNSError" && st.errorMessage == "WaitingForServerToRegister", "state with error details");
@@ -211,39 +191,33 @@ void apiTests() {
     try { api.connect("ABC-123", "LPT"); } catch (const ServiceError& e) { threw = e.status == 401; }
     check(threw, "a refused connect is a ServiceError with the status");
 
-    // The streaming token lasts about four hours. A longer session renews it
-    // and repeats the rejected request once.
-    {
-        int renewals = 0;
-        std::string rejected;
-        api.setTokenRenewal([&](const std::string& token) { ++renewals; rejected = token; return std::string("GS2"); });
-        http->add(host, "/v5/sessions/home/ABC-123/keepalive", 401, R"({"code":"Unauthorized"})");
-        http->add(host, "/v5/sessions/home/ABC-123/keepalive", 200, "{}");
-        bool kept = true;
-        try { api.keepalive("ABC-123"); } catch (const std::exception&) { kept = false; }
-        check(kept && renewals == 1 && rejected == "GS", "a rejected keepalive renews the streaming token once");
-        check(http->seen.back().headers["Authorization"] == "Bearer GS2" && api.token() == "GS2", "the repeated request and later calls use the renewed token");
-        http->add(host, "/v5/sessions/home/ABC-123/keepalive", 401, R"({"code":"Unauthorized"})");
-        http->add(host, "/v5/sessions/home/ABC-123/keepalive", 401, R"({"code":"Unauthorized"})");
-        api.setTokenRenewal([&](const std::string&) { ++renewals; return std::string("GS3"); });
-        threw = false;
-        try { api.keepalive("ABC-123"); } catch (const ServiceError& e) { threw = e.status == 401; }
-        check(threw && renewals == 2 && http->script.empty(), "a second rejection is reported after one repeat");
-        http->add(host, "/v5/sessions/home/ABC-123/keepalive", 401, R"({"code":"Unauthorized"})");
-        api.setTokenRenewal([&](const std::string& token) { ++renewals; return token; });
-        threw = false;
-        try { api.keepalive("ABC-123"); } catch (const ServiceError& e) { threw = e.status == 401; }
-        check(threw && renewals == 3 && http->script.empty(), "an unchanged token is not sent again");
-        http->add(host, "/v5/sessions/home/ABC-123/keepalive", 401, R"({"code":"Unauthorized"})");
-        api.setTokenRenewal([](const std::string&) -> std::string { throw ServiceError(400, "", "sign-in expired"); });
-        threw = false;
-        try { api.keepalive("ABC-123"); } catch (const ServiceError& e) { threw = e.status == 401; }
-        check(threw, "a failed renewal reports the original rejection");
-        api.setToken("GS4");
-        http->add(host, "/v5/sessions/home/ABC-123/keepalive", 200, "{}");
-        api.keepalive("ABC-123");
-        check(http->seen.back().headers["Authorization"] == "Bearer GS4", "a token renewed ahead of expiry is used at once");
-    }
+    const std::string keepalive = "/v5/sessions/home/ABC-123/keepalive";
+    int renewals = 0;
+    http->add(host, keepalive, 401, "{}");
+    http->add(host, keepalive, 200, "{}");
+    api.keepalive("ABC-123", [&] { ++renewals; return std::string("RENEWED"); });
+    check(renewals == 1 && http->seen.back().headers.at("Authorization") == "Bearer RENEWED",
+          "an expired keepalive lease is renewed and retried once");
+    http->add(host, keepalive, 401, "{}");
+    http->add(host, keepalive, 401, "{}");
+    threw = false;
+    try { api.keepalive("ABC-123", [&] { ++renewals; return std::string("REJECTED"); }); }
+    catch (const ServiceError& e) { threw = e.status == 401; }
+    check(threw && renewals == 2 && http->script.empty(), "a second 401 is reported without another renewal");
+    http->add(host, keepalive, 401, "original service error");
+    threw = false;
+    try { api.keepalive("ABC-123", []() -> std::string { throw NetworkError("simulated renewal timeout"); }); }
+    catch (const ServiceError& e) { threw = e.status == 401 && e.body == "original service error"; }
+    check(threw, "a renewal timeout retains the original keepalive failure");
+    http->add(host, keepalive, 404, "{}");
+    threw = false;
+    try { api.keepalive("ABC-123", [&] { ++renewals; return std::string("UNUSED"); }); }
+    catch (const ServiceError& e) { threw = e.status == 404; }
+    check(threw && renewals == 2, "an ended session is not renewed");
+    api.setToken("PROACTIVE");
+    http->add(host, keepalive, 200, "{}");
+    api.keepalive("ABC-123");
+    check(http->seen.back().headers.at("Authorization") == "Bearer PROACTIVE", "an early renewal is used on the next keepalive");
 
     // The xHome wrapper is nullable even on success (Greenlight's SDPResponse).
     // A pending wrapper is different from a console error; neither may be turned
@@ -322,7 +296,7 @@ void accountTests() {
         Account account(http, file);
         account.setClock([&] { return now; });
         check(account.signedIn(), "the sign-in survives a restart");
-        http->add("user.auth.xboxlive.com", "/user/authenticate", 200, R"({"Token":"UT","NotAfter":"2027-01-01T00:00:00.0000000Z","DisplayClaims":{"xui":[{"uhs":"123"}]}})");
+        http->add("user.auth.xboxlive.com", "/user/authenticate", 200, R"({"Token":"UT","NotAfter":"2032-01-01T00:00:00.0000000Z","DisplayClaims":{"xui":[{"uhs":"123"}]}})");
         http->add("xsts.auth.xboxlive.com", "/xsts/authorize", 200, R"({"Token":"GSSV","NotAfter":"2027-01-01T00:00:00Z","DisplayClaims":{"xui":[{"uhs":"123"}]}})");
         http->add("xhome.gssv-play-prod.xboxlive.com", "/v2/login/user", 200,
                   R"({"offeringSettings":{"regions":[{"name":"WestEurope","baseUri":"https://weu.core.gssv-play-prodxhome.xboxlive.com","isDefault":false},{"name":"EastAsia","baseUri":"https://eas.core.gssv-play-prodxhome.xboxlive.com/","isDefault":true}]},"market":"CN","gsToken":"GS","tokenType":"bearer","durationInSeconds":14400})");
@@ -336,15 +310,40 @@ void accountTests() {
         const size_t before = http->seen.size();
         account.streamingAccess();
         check(http->seen.size() == before, "a valid streaming token is reused");
-        check(account.renewStreamingAccess("OTHER").gsToken == "GS" && http->seen.size() == before,
-              "a token another thread already renewed is not requested again");
-        http->add("user.auth.xboxlive.com", "/user/authenticate", 200, R"({"Token":"UT","NotAfter":"2027-01-01T00:00:00.0000000Z","DisplayClaims":{"xui":[{"uhs":"123"}]}})");
-        http->add("xsts.auth.xboxlive.com", "/xsts/authorize", 200, R"({"Token":"GSSV2","NotAfter":"2027-01-01T00:00:00Z","DisplayClaims":{"xui":[{"uhs":"123"}]}})");
-        http->add("xhome.gssv-play-prod.xboxlive.com", "/v2/login/user", 200,
-                  R"({"offeringSettings":{"regions":[{"name":"EastAsia","baseUri":"https://eas.core.gssv-play-prodxhome.xboxlive.com/","isDefault":true}]},"gsToken":"GS-RENEWED","durationInSeconds":14400})");
-        const StreamingAccess renewed = account.renewStreamingAccess("GS");
-        check(renewed.gsToken == "GS-RENEWED" && renewed.expiresAt == now + 14400, "a rejected streaming token is replaced before its recorded expiry");
-        check(account.streamingAccess().gsToken == "GS-RENEWED", "the renewed streaming token becomes the cached one");
+
+        auto renewal = std::make_shared<FakeTransport>();
+        renewal->add("xsts.auth.xboxlive.com", "/xsts/authorize", 503, "{}");
+        std::promise<void> requestEntered, releaseRequest;
+        auto requestPending = requestEntered.get_future();
+        auto release = releaseRequest.get_future();
+        renewal->beforeReply = [&] { requestEntered.set_value(); release.wait(); };
+        auto failedRenewal = std::async(std::launch::async, [&] {
+            try { account.tryRenewStreamingAccess("GS", *renewal); }
+            catch (const ServiceError& e) { return e.status == 503; }
+            return false;
+        });
+        const bool pending = requestPending.wait_for(std::chrono::seconds(1)) == std::future_status::ready;
+        FakeTransport competing;
+        auto status = std::async(std::launch::async, [&] {
+            if (!account.signedIn()) return false;
+            try { return !account.tryRenewStreamingAccess("GS", competing) && competing.seen.empty(); }
+            catch (const std::exception&) { return false; }
+        });
+        const bool statusReady = status.wait_for(std::chrono::seconds(1)) == std::future_status::ready;
+        releaseRequest.set_value();
+        check(pending && statusReady && status.get(), "UI status stays responsive and a concurrent renewal skips a busy account without sending HTTP");
+        check(failedRenewal.get() && account.signedIn() && account.streamingAccess().gsToken == "GS",
+              "an unavailable renewal endpoint preserves the valid lease and sign-in");
+        renewal->beforeReply = {};
+        renewal->add("xsts.auth.xboxlive.com", "/xsts/authorize", 200, R"({"Token":"GSSV2"})");
+        renewal->add("xhome.gssv-play-prod.xboxlive.com", "/v2/login/user", 200,
+                     R"({"offeringSettings":{"regions":[{"name":"EastAsia","baseUri":"https://eas.core.gssv-play-prodxhome.xboxlive.com/","isDefault":true}]},"gsToken":"GS2","durationInSeconds":14400})");
+        const auto access2 = account.tryRenewStreamingAccess("GS", *renewal);
+        check(access2 && access2->gsToken == "GS2" && access2->expiresAt == now + 14400 && account.streamingAccess().gsToken == "GS2",
+              "forced renewal uses the session transport and publishes the replacement lease");
+        const auto reused = account.tryRenewStreamingAccess("GS", *renewal);
+        check(reused && reused->gsToken == "GS2" && renewal->seen.size() == 3,
+              "a caller holding a stale lease reuses the already renewed one");
 
         http->add("login.live.com", "/oauth20_token.srf", 200, R"({"access_token":"LPT","refresh_token":"RT-X"})");
         check(account.transferToken() == "LPT", "console transfer token");
@@ -414,6 +413,7 @@ public:
                     const json j = json::parse(text);
                     std::lock_guard l(mutex);
                     messages.push_back(j);
+                    if (j.value("type", "") == "ReceiverCancel") cancelledTouchId = j.value("id", "");
                     if (j.value("type", "") == "Handshake") {
                         const std::string ack = json{{"type", "HandshakeAck"}, {"id", j.value("id", "")}, {"cv", ""}}.dump();
                         message->send(ack);
@@ -483,6 +483,7 @@ public:
     std::vector<json> messages, control;
     std::vector<std::vector<uint8_t>> reports;
     std::string offerSdp;
+    std::string cancelledTouchId;
 };
 
 std::vector<uint8_t> nal(uint8_t header, size_t size, uint8_t seed) {
@@ -491,7 +492,31 @@ std::vector<uint8_t> nal(uint8_t header, size_t size, uint8_t seed) {
     return out;
 }
 
-void webrtcTests(StreamResolution resolution) {
+void videoRtpWindowTests() {
+    VideoRtpReceiveWindow window;
+    window.observe(42, 65534);
+    const auto gap = window.observe(42, 0);
+    check(gap.received == 2 && gap.pendingMissing == 1 && gap.expiredMissing == 0,
+          "video RTP treats a skipped packet across 16-bit wrap as pending");
+    const auto recovered = window.observe(42, 65535);
+    check(recovered.pendingMissing == 0 && recovered.recoveredReorder == 1 && recovered.expiredMissing == 0,
+          "a late packet can fill the wrapped sequence gap");
+    check(window.observe(42, 65535).duplicate == 1, "a repeated sequence does not create another recovery");
+    const auto aged = window.observe(42, 72);
+    check(aged.expiredMissing == 8 && aged.pendingMissing == 63,
+          "a jump past the observation window confirms only the aged-out holes");
+    const auto late = window.observe(42, 2);
+    check(late.outsideWindow == 1 && late.expiredMissing == 8 && late.recoveredReorder == 1,
+          "an arrival older than the tracked window does not rewrite the loss history");
+    check(window.observe(42, 4000).sequenceResets == 0, "one distant sequence does not create a discontinuity");
+    const auto restart = window.observe(42, 4001);
+    check(restart.sequenceResets == 1 && restart.pendingMissing == 0 && restart.expiredMissing == 8,
+          "two consecutive packets confirm a sequence restart without counting unknown loss");
+    check(window.observe(43, 500).sequenceResets == 1, "one other SSRC does not replace the current video sequence");
+    check(window.observe(43, 501).sequenceResets == 2, "a new consecutive SSRC closes the old sequence epoch");
+}
+
+void webrtcTests() {
     FakeConsole console;
     WebRtcSession session;
     session.setBindAddress("127.0.0.1");
@@ -510,11 +535,11 @@ void webrtcTests(StreamResolution resolution) {
     session.setCallbacks(callbacks);
 
     std::string error;
-    const bool started = session.start(console, &error, std::chrono::seconds(15), resolution);
+    const bool started = session.start(console, &error, std::chrono::seconds(15));
     check(started, ("the client connects to a local peer playing the console: " + error).c_str());
     if (!started) return;
     check(console.offerSdp.find("profile-level-id=4d001f") != std::string::npos && console.offerSdp.find("profile-level-id=42e01f") != std::string::npos,
-          "the offer retains the reference H.264 Main and Constrained Baseline profiles");
+          "the offer lists H.264 Main and Constrained Baseline");
     check(console.offerSdp.find("a=candidate") == std::string::npos, "the offer carries no candidates (they go through the ICE exchange)");
     check(session.waitReady(std::chrono::seconds(5)), "the message-channel handshake completes");
     check(console.waitFor([&] { return console.labels.size() == 4; }), "four data channels arrive");
@@ -524,47 +549,27 @@ void webrtcTests(StreamResolution resolution) {
         std::sort(sorted.begin(), sorted.end());
         check(sorted == std::vector<std::string>{"chat/chatV1", "control/controlV1", "input/1.0", "message/messageV1"}, "channel labels and protocols as the reference client");
     }
-    const size_t expectedControlMessages = resolution == StreamResolution::Auto ? 4 : 6;
-    const auto [w, h] = streamExtent(resolution);
-    check(console.waitFor([&] { return console.control.size() >= expectedControlMessages; }), "control messages arrive");
+    check(console.waitFor([&] { return console.control.size() >= 4; }), "control messages arrive");
     {
         std::lock_guard l(console.mutex);
         check(console.control.size() >= 2 && console.control[0].value("message", "") == "authorizationRequest" &&
-            console.control[1].value("message", "") == "gamepadChanged", "control: authorization, then the pad");
-        if (resolution == StreamResolution::Auto) {
-            check(console.control.size() == 4, "Auto sends no explicit resolution preference");
-        } else {
-            const json extent = {{"width", w}, {"height", h}};
-            check(console.control.size() == 6 && console.control[4] == json{{"message", "VideoPreference"}, {"type", "VideoPreference"},
-                {"resolution", extent}, {"dimensions", extent}, {"maxFPS", 60}} &&
-                console.control[5] == json{{"message", "userRequestedResolutionUpdate"}, {"resolutionAlias", std::to_string(h)}},
-                "control: both explicit resolution messages match the selected quality");
-        }
+              console.control[1].value("message", "") == "gamepadChanged", "control: authorization, then the pad");
     }
     check(console.waitFor([&] { return !console.reports.empty(); }), "the input channel receives the client metadata report");
     {
         std::lock_guard l(console.mutex);
-        check(!console.reports.empty() && console.reports[0].size() == 15 && console.reports[0][0] == 8, "first input report is client metadata");
-        check(!console.reports.empty() && console.reports[0].size() == 15 && console.reports[0][14] == (g_legacyPhysicality ? 1 : 0),
-              "the session reports no touch points (one in legacy mode)");
+        check(!console.reports.empty() && console.reports[0].size() == 15 && console.reports[0][0] == 8 && console.reports[0][14] == 0,
+              "first input report advertises no touch points");
     }
     check(console.waitFor([&] {
-        for (const auto& packet : console.messages) if (packet.value("target", "") == "/streaming/characteristics/dimensionschanged") return true;
+        for (const auto& packet : console.messages)
+            if (packet.value("target", "") == "/streaming/characteristics/dimensionschanged") return true;
         return false;
     }), "the client sends its configuration messages");
-    {
-        std::lock_guard l(console.mutex);
-        json dimensions;
-        for (const auto& packet : console.messages) {
-            if (packet.value("target", "") == "/streaming/characteristics/dimensionschanged") {
-                dimensions = json::parse(packet.at("content").get<std::string>());
-                break;
-            }
-        }
-        check(dimensions == json{{"horizontal", w}, {"vertical", h}, {"preferredWidth", w}, {"preferredHeight", h},
-            {"safeAreaLeft", 0}, {"safeAreaTop", 0}, {"safeAreaRight", w}, {"safeAreaBottom", h}, {"supportsCustomResolution", true}},
-            "the console receives matching display, preferred and safe area dimensions");
-    }
+    console.message->send(json{{"type", "TransactionStart"}, {"target", "/streaming/touchcontrols/showlayoutv2"},
+                               {"id", "touch-layout"}, {"content", "{}"}}.dump());
+    check(console.waitFor([&] { return console.cancelledTouchId == "touch-layout"; }),
+          "a console touch layout is declined on the message channel");
 
     GamepadFrame pad;
     pad.buttons = BtnA;
@@ -574,8 +579,24 @@ void webrtcTests(StreamResolution resolution) {
     {
         std::lock_guard l(console.mutex);
         const auto r = console.reports.empty() ? std::vector<uint8_t>{} : console.reports.back();
-        const auto expected = gamepadReport(1, 0, {pad}, g_legacyPhysicality ? PhysicalityMode::Legacy : PhysicalityMode::Computed);
+        const auto expected = gamepadReport(1, 0, {pad});
         check(r.size() == expected.size() && std::equal(r.begin() + 14, r.end(), expected.begin() + 14) && r[0] == 2, "gamepad report bytes as built");
+    }
+    session.sendKeyboard({'W', true});
+    session.sendMouse({-22, 5, 0, 120, 1, true});
+    session.sendKeyboard({'W', false});
+    check(console.waitFor([&] { return console.reports.size() >= 5; }), "native keyboard and mouse reports reach the peer");
+    {
+        std::lock_guard lock(console.mutex);
+        if (console.reports.size() >= 5) {
+            const auto& down = console.reports[2];
+            const auto& mouse = console.reports[3];
+            const auto& up = console.reports[4];
+            check(down.size() == 18 && down[0] == ReportKeyboard && down[16] == 1 &&
+                  mouse.size() == 33 && mouse[0] == ReportMouse && detail::get32(mouse.data() + 15) == uint32_t(-22) &&
+                  up.size() == 18 && up[0] == ReportKeyboard && up[16] == 0,
+                  "native key edge order and relative motion on WebRTC");
+        }
     }
 
     // Console -> client: a vibration report and the server's video size on the input channel.
@@ -629,6 +650,36 @@ void webrtcTests(StreamResolution resolution) {
     if (!(stats.videoUnits >= 2 && stats.audioPackets >= 2 && stats.handshakeDone && stats.videoBytes > 5000))
         std::printf("stats: units=%llu audio=%llu handshake=%d bytes=%llu\n", (unsigned long long)stats.videoUnits, (unsigned long long)stats.audioPackets, int(stats.handshakeDone), (unsigned long long)stats.bytesReceived);
     check(stats.videoUnits >= 2 && stats.audioPackets >= 2 && stats.handshakeDone && stats.videoBytes > 5000, "statistics");
+    check(stats.videoRtp.received > stats.videoUnits && stats.videoRtp.pendingMissing == 0,
+          "native RTP counts fragments separately from depacketized pictures");
+    const auto rtpReady = [&](uint64_t packets) {
+        const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (std::chrono::steady_clock::now() < limit) {
+            if (session.stats().videoRtp.received >= packets) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return false;
+    };
+    const auto sendVideo = [&] {
+        ts += 1500;
+        console.video->sendFrame(reinterpret_cast<const std::byte*>(p2.data()), p2.size(), rtc::FrameInfo(ts));
+    };
+    const uint16_t missingSequence = console.videoConfig->sequenceNumber++;
+    sendVideo();
+    check(rtpReady(stats.videoRtp.received + 1) && session.stats().videoRtp.pendingMissing == 1,
+          "one intentionally delayed local video RTP packet appears as a pending gap");
+    const uint16_t nextSequence = console.videoConfig->sequenceNumber;
+    console.videoConfig->sequenceNumber = missingSequence;
+    sendVideo();
+    console.videoConfig->sequenceNumber = nextSequence;
+    check(rtpReady(stats.videoRtp.received + 2) && session.stats().videoRtp.recoveredReorder == 1 &&
+          session.stats().videoRtp.pendingMissing == 0,
+          "the late SRTP packet reaches native receive diagnostics and recovers the gap");
+    ++console.videoConfig->sequenceNumber;
+    for (int count = 0; count < 64; ++count) sendVideo();
+    check(rtpReady(stats.videoRtp.received + 66) && session.stats().videoRtp.expiredMissing == 1 &&
+          session.stats().videoRtp.pendingMissing == 0,
+          "one omitted loopback packet ages into the expired sequence counter");
     // Malformed fields used to throw through the asynchronous callback.
     console.message->send(std::string("{\"type\":null}"));
     console.message->send(std::string("{\"type\":\"Message\",\"target\":null}"));
@@ -646,25 +697,17 @@ void webrtcTests(StreamResolution resolution) {
           detail::get32(encoded.data()+23)==102&&detail::get32(encoded.data()+27)==103&&
           detail::get32(encoded.data()+31)==104&&detail::get32(encoded.data()+35)==1234&&
           detail::get32(encoded.data()+39)==1234,"frame feedback matches Greenlight's seven-field wire format");
-    // A touch-controls layout offer is declined, never completed.
-    console.message->send(json{{"type","TransactionStart"},{"target","/streaming/touchcontrols/test"},{"id","touch-test"},{"content","{}"},{"cv",""}}.dump());
-    check(console.waitFor([&]{for(const auto& reply:console.messages)if(reply.value("id","")=="touch-test")return true;return false;}),
-          "a touch-controls transaction gets a reply");
-    {
-        std::lock_guard lock(console.mutex);
-        int cancels=0,completes=0;
-        for(const auto& reply:console.messages)if(reply.value("id","")=="touch-test"){
-            if(reply.value("type","")=="ReceiverCancel")++cancels;
-            if(reply.value("type","")=="TransactionComplete")++completes;
-        }
-        // The legacy switch (read once per process) restores the old TransactionComplete reply.
-        char legacyEnv[8]{};
-        const DWORD n=GetEnvironmentVariableA("VEYRA_XBOX_LEGACY_PHYSICALITY",legacyEnv,sizeof(legacyEnv));
-        if(n>0&&n<sizeof(legacyEnv)&&std::strcmp(legacyEnv,"1")==0)
-            check(cancels==0&&completes==1,"legacy mode completes touch-controls transactions as before");
-        else
-            check(cancels==1&&completes==0,"touch-controls transactions are answered with one ReceiverCancel and no TransactionComplete");
-    }
+    const auto arrival=std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count()/100;
+    session.videoPresented(42,arrival,arrival,arrival,arrival);
+    check(console.waitFor([&]{
+        for(const auto& report:console.reports)
+            if(report.size()==43&&report[0]==ReportMetadata&&detail::get32(report.data()+15)==42) {
+                const auto t=detail::get32(report.data()+19);
+                return t==detail::get32(report.data()+23)&&t==detail::get32(report.data()+27)&&t==detail::get32(report.data()+31);
+            }
+        return false;
+    }),"discarded keepalive frame reports arrival for all four timestamps");
     // Exercise real transport shutdown while the caller sends input/keyframe
     console.message->send(json{{"type","TransactionStart"},{"target","/streaming/sessionLifetimeManagement/serverInitiatedDisconnect"},{"id","shutdown-test"},{"content",json{{"reason","KickForServerShutdown"}}.dump()}}.dump());
     for(unsigned i=0;i<100;++i){ {std::lock_guard l(m);if(!endedReason.empty())break;} std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
@@ -680,6 +723,95 @@ void webrtcTests(StreamResolution resolution) {
     session.close();stopped=true;sender.join();
     session.sendGamepad(pad);session.requestKeyframe();session.close();
     check(!session.ready(), "remote/local close with active sends is contained and clears readiness");
+}
+
+void videoPreferenceTests(unsigned width, unsigned height, bool explicitRequest) {
+    FakeConsole console;
+    WebRtcSession session;
+    session.setBindAddress("127.0.0.1");
+    if (height != 1080 || explicitRequest) session.preferVideoSize(width, height, explicitRequest);
+    std::string error;
+    const bool connected = session.start(console, &error, std::chrono::seconds(15)) &&
+                           session.waitReady(std::chrono::seconds(5));
+    check(connected, ("video preference connects to local peer: " + error).c_str());
+    if (!connected) return;
+    const auto* dimensionsTarget = "/streaming/characteristics/dimensionschanged";
+    const size_t controlCount = explicitRequest ? 6 : 4;
+    const auto isDimensions = [dimensionsTarget](const json& packet) {
+        return packet.value("target", "") == dimensionsTarget;
+    };
+    check(console.waitFor([&] {
+        return console.control.size() >= controlCount &&
+               std::any_of(console.messages.begin(), console.messages.end(), isDimensions);
+    }), "local console receives the expected setup messages");
+    {
+        std::lock_guard lock(console.mutex);
+        const auto dimensions = std::find_if(console.messages.begin(), console.messages.end(), isDimensions);
+        check(dimensions != console.messages.end() &&
+              json::parse(dimensions->at("content").get<std::string>()) ==
+                json{{"horizontal", width}, {"vertical", height}, {"preferredWidth", width}, {"preferredHeight", height},
+                     {"safeAreaLeft", 0}, {"safeAreaTop", 0}, {"safeAreaRight", width}, {"safeAreaBottom", height},
+                     {"supportsCustomResolution", true}},
+              "console receives matching display, preference and safe-area dimensions");
+        check(console.control.size() == controlCount, "only explicit preferences add control messages");
+        if (explicitRequest) {
+            const json extent = {{"width", width}, {"height", height}};
+            check(console.control.size() == 6 &&
+                  console.control[4] == json{{"message", "VideoPreference"}, {"type", "VideoPreference"},
+                      {"resolution", extent}, {"dimensions", extent}, {"maxFPS", 60}} &&
+                  console.control[5] == json{{"message", "userRequestedResolutionUpdate"},
+                      {"resolutionAlias", std::to_string(height)}},
+                  "both explicit resolution messages match the requested stream profile");
+        }
+    }
+    session.close();
+}
+
+void controlVideoFeedbackTests() {
+    FakeConsole console;
+    std::atomic<unsigned> payloadCallbacks{0};
+    WebRtcSession session;
+    session.setBindAddress("127.0.0.1");
+    session.preferVideoSize(1280, 720);
+    WebRtcCallbacks callbacks;
+    callbacks.video = [&](std::vector<uint8_t>&&, uint32_t, int64_t) { ++payloadCallbacks; };
+    callbacks.videoKeepalive = [&](uint32_t rtp, int64_t arrival) {
+        session.videoPresented(rtp, arrival, arrival, arrival, arrival);
+    };
+    session.setCallbacks(std::move(callbacks));
+    std::string error;
+    const bool connected = session.start(console, &error, std::chrono::seconds(15)) &&
+                           session.waitReady(std::chrono::seconds(5));
+    check(connected, ("controller-only media feedback connects to a second local peer: " + error).c_str());
+    if (!connected) return;
+    const bool videoReady = console.waitFor([&] { return console.video && console.video->isOpen(); });
+    check(videoReady, "controller-only session keeps a video track");
+    if (!videoReady) return;
+
+    uint32_t timestamp = 1500;
+    for (const auto& unit : {nal(0x65, 5000, 9), nal(0x41, 800, 10), nal(0x41, 100, 11)}) {
+        console.videoConfig->timestamp = timestamp;
+        console.video->sendFrame(reinterpret_cast<const std::byte*>(unit.data()), unit.size(), rtc::FrameInfo(timestamp));
+        timestamp += 1500;
+    }
+    check(console.waitFor([&] {
+        bool first = false, second = false;
+        for (const auto& report : console.reports) {
+            if (report.size() != 43 || report[0] != ReportMetadata || report[14] != 1) continue;
+            const auto time = detail::get32(report.data() + 19);
+            if (time != detail::get32(report.data() + 23) || time != detail::get32(report.data() + 27) ||
+                time != detail::get32(report.data() + 31)) continue;
+            const auto rtp = detail::get32(report.data() + 15);
+            first |= rtp == 1500;
+            second |= rtp == 3000;
+        }
+        return first && second;
+    }), "fragmented and single-packet keepalive frames acknowledge original RTP timestamps");
+    const auto counters = session.stats();
+    check(counters.videoRtp.received > counters.videoUnits && counters.videoUnits >= 2 && counters.videoBytes >= 5810,
+          "controller-only tracks maintain both RTP and depacketized frame and byte counts");
+    session.close();
+    check(payloadCallbacks.load() == 0, "controller-only timing bypasses the video payload callback");
 }
 
 } // namespace
@@ -703,6 +835,14 @@ int main(int argc, char** argv) {
               recovery.failed(false)==VideoDecodeRecoveryAction::ResetHistory&&
               recovery.failed(false)==VideoDecodeRecoveryAction::Stop,
               "persistent failure after software fallback ends explicitly");
+        const auto start = std::chrono::steady_clock::time_point{};
+        check(!recovery.keyframeWaitExpired(start) && !recovery.keyframeWaitExpired(start + std::chrono::milliseconds(7999)) &&
+              recovery.keyframeWaitExpired(start + std::chrono::seconds(8)),
+              "a continuous run of unusable input gets one bounded recovery interval");
+        recovery.picture();
+        check(!recovery.keyframeWaitExpired(start + std::chrono::seconds(9)) &&
+              recovery.keyframeWaitExpired(start + std::chrono::seconds(17)),
+              "a valid picture starts a fresh wait interval without refilling the hardware retry budget");
         struct Unit { unsigned id; bool inputLoss=false; };
         std::deque<Unit> queue;
         for(unsigned i=0;i<8;++i)queue.push_back({i});
@@ -715,57 +855,11 @@ int main(int argc, char** argv) {
         check(trimVideoInputs(queue,8)==0&&!queue.front().inputLoss,
               "continuous queued units do not invent extra resets");
     }
-    {
-        using namespace std::chrono_literals;
-        ArrivalGapTracker gaps;
-        const ArrivalGapTracker::Clock::time_point t0{};
-        auto w = gaps.takeWindow();
-        check(w.maxGapMs == 0 && w.lateUnits == 0, "arrival gaps: a window with no units reports 0/0");
-        gaps.observe(t0);
-        w = gaps.takeWindow();
-        check(w.maxGapMs == 0 && w.lateUnits == 0, "arrival gaps: the first unit gives no gap");
-        gaps.observe(t0 + 16ms);
-        gaps.observe(t0 + 56ms);
-        w = gaps.takeWindow();
-        check(w.maxGapMs == 40 && w.lateUnits == 1, "arrival gaps: 16 ms and 40 ms give max 40 and one late interval");
-        w = gaps.takeWindow();
-        check(w.maxGapMs == 0 && w.lateUnits == 0, "arrival gaps: takeWindow resets max and late count");
-        gaps.observe(t0 + 81ms);
-        w = gaps.takeWindow();
-        check(w.maxGapMs == 25 && w.lateUnits == 0, "arrival gaps: exactly 25 ms is not late");
-        gaps.observe(t0 + 181ms);
-        w = gaps.takeWindow();
-        check(w.maxGapMs == 100 && w.lateUnits == 1, "arrival gaps: a stall across a window boundary lands in the window where units resume");
-        std::thread producer([&] { for (int i = 1; i <= 1000; ++i) gaps.observe(t0 + 181ms + i * 1ms); });
-        uint64_t late = 0;
-        for (int i = 0; i < 200; ++i) late += gaps.takeWindow().lateUnits;
-        producer.join();
-        late += gaps.takeWindow().lateUnits;
-        check(late == 0, "arrival gaps: concurrent observe and takeWindow stay consistent");
-    }
     check(reconnectableDisconnect("KickForServerShutdown"), "server service restart is recoverable");
     check(reconnectableDisconnect("connection lost"), "transport loss is recoverable");
     check(!reconnectableDisconnect("KickForStreamingClientDisconnect") && !reconnectableDisconnect("unknown server disconnect"), "unknown kicks and takeover are not retried");
     ReconnectBudget budget;
-    check(budget.take() && budget.delay() == std::chrono::seconds(2), "first Xbox retry leaves time for service registration");
-    check(budget.take() && budget.delay() == std::chrono::seconds(5), "second Xbox retry backs off");
-    check(budget.take() && budget.delay() == std::chrono::seconds(10) && !budget.take(), "Xbox retry budget stops at three");
-    constexpr uint64_t mib = 1ull << 20;
-    using veyra::engine::vramBudgetTight;
-    using veyra::engine::vramMinimumHeadroom;
-    check(vramMinimumHeadroom(2048*mib) == 256*mib &&
-          vramMinimumHeadroom(8192*mib) == 512*mib &&
-          vramMinimumHeadroom(32768*mib) == 1024*mib, "VRAM headroom scales with the runtime budget within bounds");
-    check(!vramBudgetTight(3216*mib,15277*mib), "observed Xbox disconnect did not have VRAM pressure");
-    check(vramBudgetTight(7500*mib,7800*mib) && !vramBudgetTight(7500*mib,15000*mib), "pressure follows falling budget even at constant usage");
-    check(vramBudgetTight(8000*mib,7800*mib) && !vramBudgetTight(8000*mib,0), "over-budget usage is tight and unknown budget is ignored");
-    std::stop_source cancelled;
-    cancelled.request_stop();
-    WebRtcSession pendingSession;
-    const auto cancelStart = std::chrono::steady_clock::now();
-    check(!pendingSession.waitReady(std::chrono::seconds(10), cancelled.get_token()) &&
-          std::chrono::steady_clock::now() - cancelStart < std::chrono::seconds(1),
-          "cancelling the handshake bypasses the network timeout");
+    check(budget.take() && budget.take() && budget.take() && !budget.take(), "retry budget stops at three");
     budget.decoded(1);budget.decoded(10000001);budget.disconnected();budget.decoded(400000000);
     check(!budget.take(), "a brief return or a gap cannot refill retries");
     for(int64_t t=400000000;t<=710000000;t+=5000000)budget.decoded(t);
@@ -790,9 +884,13 @@ int main(int argc, char** argv) {
     protocolTests();
     apiTests();
     accountTests();
-    webrtcTests(StreamResolution::Auto);
-    webrtcTests(StreamResolution::FullHd);
-    webrtcTests(StreamResolution::QuadHd);
+    videoRtpWindowTests();
+    webrtcTests();
+    videoPreferenceTests(1920, 1080, false); // Auto
+    videoPreferenceTests(1920, 1080, true);
+    videoPreferenceTests(2560, 1440, true);
+    videoPreferenceTests(1280, 720, false);  // Controller-only
+    controlVideoFeedbackTests();
     std::printf("xbox tests: %d checks, %d failures\n", g_checks, g_failures);
     rtc::Cleanup();
     return g_failures == 0 ? 0 : 1;

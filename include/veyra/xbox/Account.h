@@ -16,6 +16,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "veyra/xbox/Https.h"
@@ -70,10 +71,9 @@ public:
     // A streaming token for the home (console) offering. Refreshes everything that has expired.
     // Throws ServiceError / NetworkError / std::runtime_error.
     StreamingAccess streamingAccess();
-    // The service rejected `rejectedToken` (HTTP 401) or it is about to expire: get a new one even
-    // though the recorded lifetime has not run out. Returns the cached token when another thread
-    // has replaced the rejected one already.
-    StreamingAccess renewStreamingAccess(const std::string& rejectedToken);
+    // Use the session transport to renew its lease. An account operation in
+    // progress defers renewal to the next keepalive. A valid replacement can be reused.
+    std::optional<StreamingAccess> tryRenewStreamingAccess(std::string_view previousToken, HttpsTransport& transport);
     // The token the session's /connect step wants (MSAL "console transfer" token).
     std::string transferToken();
 
@@ -81,14 +81,16 @@ public:
     void setClock(std::function<int64_t()> clock) { clock_ = std::move(clock); }
 
 private:
-    std::string userAccessToken();
-    std::string xstsUserToken();
+    std::string userAccessToken(HttpsTransport& transport);
+    std::string xstsUserToken(HttpsTransport& transport);
+    StreamingAccess fetchStreamingAccess(HttpsTransport& transport);
     void store();
 
     std::shared_ptr<HttpsTransport> http_;
     std::filesystem::path file_;
     mutable std::mutex mutex_;
     std::optional<SavedTokens> tokens_;
+    std::atomic<bool> signedIn_{false};
     std::string userToken_;          // user.auth.xboxlive.com
     int64_t userTokenExpiresAt_ = 0;
     std::optional<StreamingAccess> streaming_;
