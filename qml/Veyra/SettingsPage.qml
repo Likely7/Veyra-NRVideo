@@ -985,7 +985,7 @@ VPage {
                     VGroup {
                         VRow {
                             label: qsTr("GPU 优先级")
-                            hint: veyra.gpuPriorityStatus + qsTr("。推荐「自动」：全屏时使用实时优先级最跟手，窗口化切为高优先级不抢其他程序。")
+                            hint: veyra.gpuPriorityStatus + qsTr("。推荐「自动」：窗口轻负载用高优先级不抢其他程序，全屏或开启补帧/超分/NR 等重效果时自动升为实时最跟手。")
                             VSeg {
                                 objectName: "set-gpu-priority"
                                 options: [{ id: "auto", label: qsTr("自动") }, { id: "normal", label: qsTr("普通") }, { id: "high", label: qsTr("高") }, { id: "realtime", label: qsTr("实时") }]

@@ -133,11 +133,16 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     // ~30 runtime files on the GUI thread every 2 seconds.
     auto* capabilityTimer=new QTimer(this);
     connect(capabilityTimer,&QTimer::timeout,this,[this,priorityRevision=uint64_t(-1)]() mutable {
+        syncAdaptiveGpuPriority();
         if(gfx::gpuPriorityStatus().state==gfx::GpuPriorityState::Pending)gfx::applyRequestedGpuPriority();
         const auto priority=gfx::gpuPriorityStatus();
         if(priority.revision!=priorityRevision){priorityRevision=priority.revision;emit preferencesChanged();}
     });
     capabilityTimer->start(2000);
+    connect(this,&QmlPlayerBridge::settingsChanged,this,[this]{syncAdaptiveGpuPriority();});
+    connect(this,&QmlPlayerBridge::chainChanged,this,[this]{syncAdaptiveGpuPriority();});
+    connect(this,&QmlPlayerBridge::mediaStateChanged,this,[this]{syncAdaptiveGpuPriority();});
+    connect(this,&QmlPlayerBridge::mediaOpenRequested,this,[this]{syncAdaptiveGpuPriority(true);});
     applyPreference(QStringLiteral("gpuPriority"));
     updateLiveCompanionCompat();
     applyPreference(QStringLiteral("prewarmEnhancement"));

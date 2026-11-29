@@ -6462,17 +6462,17 @@
       "ru": "Аппаратное декодирование, возможно, не смогло выделить память, особенно для 4K. Перезагрузите проигрыватель; если он повторяется, выберите Программное декодирование в настройках → Воспроизведение"
     },
     {
-      "zh": "。推荐「自动」：全屏时使用实时优先级最跟手，窗口化切为高优先级不抢其他程序。",
+      "zh": "。推荐「自动」：窗口轻负载用高优先级不抢其他程序，全屏或开启补帧/超分/NR 等重效果时自动升为实时最跟手。",
       "src": "qml/SettingsPage.qml",
-      "zh-TW": "。推薦「自動」：全螢幕時使用即時優先級最跟手，視窗化切為高優先級不搶其他程式。",
-      "en": ". Recommended 'Auto': uses Realtime priority in fullscreen for lowest latency and High in windowed mode so other apps stay responsive.",
-      "ja": "。「自動」推奨：フルスクリーン時はリアルタイム優先で応答性重視、ウィンドウ時は高優先に切り替えて他アプリを妨げません。",
-      "ko": ". '자동' 권장: 전체 화면에서는 실시간 우선순위로 반응성을 높이고, 창 모드에서는 높음으로 전환해 다른 앱을 방해하지 않습니다.",
-      "es": ". Se recomienda «Automático»: prioridad Tiempo real en pantalla completa y Alta en ventana para no bloquear otras apps.",
-      "fr": ". « Automatique » recommandé : priorité Temps réel en plein écran et Élevée en fenêtre pour préserver les autres apps.",
-      "de": ". Empfohlen „Automatisch“: Echtzeit-Priorität im Vollbild für beste Reaktion, Hoch im Fenster für andere Apps.",
-      "pt-BR": ". Recomendado 'Automático': usa prioridade Tempo Real em tela cheia e Alta em janela para não travar outros apps.",
-      "ru": ". Рекомендуется «Авто»: в полноэкранном режиме — приоритет «Реального времени», в окне — «Высокий», чтобы не мешать другим программам."
+      "zh-TW": "。推薦「自動」：視窗輕負載用高優先級不搶其他程式，全螢幕或開啟補幀/超分/NR 等重效果時自動升為即時最跟手。",
+      "en": ". Recommended \"Auto\": uses High in light windowed mode to keep other apps smooth, and automatically promotes to Realtime in fullscreen or when FG/SR/NR heavy effects are active.",
+      "ja": "。「自動」推奨：ウィンドウ軽負荷時は高優先度で他アプリを妨げず、全画面や補間/超解像/NR などの高負荷効果時は自動でリアルタイムへ昇格します。",
+      "ko": ". '자동' 권장: 창 모드 경부하 시 높음 우선순위로 다른 앱을 방해하지 않으며, 전체 화면이나 프레임 생성/초해상/NR 등 고부하 효과 시 자동으로 실시간으로 승격합니다.",
+      "es": ". Recomendado «Auto»: usa prioridad Alta en ventana con carga ligera para no afectar otras apps y sube automáticamente a Tiempo real en pantalla completa o al activar FG/SR/NR.",
+      "fr": ". « Auto » recommandé : priorité Haute en mode fenêtré léger pour préserver les autres applications, et passage automatique en Temps réel en plein écran ou avec FG/SR/NR.",
+      "de": ". Empfohlen „Auto“: nutzt im leichten Fenstermodus Hoch, um andere Apps nicht auszubremsen, und wechselt im Vollbild oder bei FG/SR/NR automatisch auf Echtzeit.",
+      "pt-BR": ". Recomendado «Auto»: usa prioridade Alta em janela leve sem travar outros apps e promove automaticamente para Tempo real em tela cheia ou ao ativar FG/SR/NR.",
+      "ru": ". Рекомендуется «Авто»: высокий приоритет в лёгком оконном режиме без помех другим приложениям и автоповышение до реального времени в полном экране или при FG/SR/NR."
     },
     {
       "zh": "「像素格式」会列出当前分辨率和帧率下可以用的选项。这几种常见格式的区别如下。",
@@ -37351,19 +37351,6 @@
       "ru": "Авто · Полный экран (%1)"
     },
     {
-      "zh": "自动 · 当前窗口（%1）",
-      "src": "src/ui/bridge/Preferences.cpp",
-      "zh-TW": "自動 · 目前視窗（%1）",
-      "en": "Auto · Windowed (%1)",
-      "ja": "自動 · 現在ウィンドウ（%1）",
-      "ko": "자동 · 현재 창 모드 (%1)",
-      "es": "Auto · Ventana (%1)",
-      "fr": "Auto · Fenêtre (%1)",
-      "de": "Auto · Fenster (%1)",
-      "pt-BR": "Auto · Janela (%1)",
-      "ru": "Авто · В окне (%1)"
-    },
-    {
       "zh": "自动 · 恒定质量",
       "src": "include/veyra/engine/EnhancementSettings.h",
       "zh-TW": "自動 · 恒定品質",
@@ -37388,6 +37375,32 @@
       "de": "Auto · Bildschirmmitte",
       "pt-BR": "Auto · Centro da tela",
       "ru": "Авто · Центр экрана"
+    },
+    {
+      "zh": "自动 · 窗口轻载（%1）",
+      "src": "src/ui/bridge/Preferences.cpp",
+      "zh-TW": "自動 · 視窗輕載（%1）",
+      "en": "Auto · Windowed light load (%1)",
+      "ja": "自動・ウィンドウ軽負荷（%1）",
+      "ko": "자동 · 창 모드 경부하(%1)",
+      "es": "Auto · Ventana carga ligera (%1)",
+      "fr": "Auto · Fenêtré charge légère (%1)",
+      "de": "Auto · Fenster geringe Last (%1)",
+      "pt-BR": "Auto · Janela carga leve (%1)",
+      "ru": "Авто · Оконный лёгкий режим (%1)"
+    },
+    {
+      "zh": "自动 · 重效果加速（%1）",
+      "src": "src/ui/bridge/Preferences.cpp",
+      "zh-TW": "自動 · 重效果加速（%1）",
+      "en": "Auto · Heavy effect boost (%1)",
+      "ja": "自動・高負荷効果ブースト（%1）",
+      "ko": "자동 · 고부하 효과 가속(%1)",
+      "es": "Auto · Aceleración de efectos pesados (%1)",
+      "fr": "Auto · Boost effets lourds (%1)",
+      "de": "Auto · Schwere Effekte (%1)",
+      "pt-BR": "Auto · Aceleração de efeitos pesados (%1)",
+      "ru": "Авто · Ускорение тяжёлых эффектов (%1)"
     },
     {
       "zh": "自动NR切档失败",
@@ -37767,19 +37780,6 @@
       "ru": "Auto (PCM, расшифровка битового потока при необходимости)"
     },
     {
-      "zh": "自动（全屏实时 · 窗口高），创建显卡会话后生效",
-      "src": "src/ui/bridge/Preferences.cpp",
-      "zh-TW": "自動（全螢幕即時 · 視窗高），建立顯卡工作階段後生效",
-      "en": "Auto (Fullscreen Realtime · Windowed High), applies when GPU session starts",
-      "ja": "自動（フルスクリーンはリアルタイム・ウィンドウは高）。GPU セッション開始時に反映",
-      "ko": "자동 (전체 화면 실시간 · 창 모드 높음), GPU 세션 생성 후 적용",
-      "es": "Auto (Tiempo real en pantalla completa · Alta en ventana), aplica al crear sesión GPU",
-      "fr": "Auto (Temps réel plein écran · Élevée fenêtre), actif au démarrage de la session GPU",
-      "de": "Auto (Vollbild Echtzeit · Fenster Hoch), gilt ab GPU-Sitzungsstart",
-      "pt-BR": "Auto (Tela cheia Tempo Real · Janela Alta), aplica ao iniciar sessão GPU",
-      "ru": "Авто (полный экран — Реального времени · окно — Высокий), применится при запуске сессии GPU"
-    },
-    {
       "zh": "自动（按分辨率）",
       "src": "include/veyra/source/CaptureBuffer.h",
       "zh-TW": "自動（按解析度）",
@@ -37843,6 +37843,19 @@
       "de": "Automatisch (dedizierte GPU)",
       "pt-BR": "Automático (GPU dedicada)",
       "ru": "Авто (дискретный GPU)"
+    },
+    {
+      "zh": "自动（轻载高 · 全屏或重效果实时），创建显卡会话后生效",
+      "src": "src/ui/bridge/Preferences.cpp",
+      "zh-TW": "自動（輕載高 · 全螢幕或重效果即時），建立顯示卡工作階段後生效",
+      "en": "Auto (High when light · Realtime in fullscreen or heavy effects), active once GPU session starts",
+      "ja": "自動（軽負荷時は高・全画面または重い効果時はリアルタイム）、GPU セッション作成後に有効",
+      "ko": "자동(경부하 높음 · 전체 화면/고부하 효과 실시간), GPU 세션 생성 후 적용",
+      "es": "Auto (Alta en carga ligera · Tiempo real en pantalla completa o efectos pesados), activo al iniciar GPU",
+      "fr": "Auto (Haute en charge légère · Temps réel en plein écran ou effets lourds), actif dès la session GPU",
+      "de": "Auto (Hoch bei geringer Last · Echtzeit im Vollbild oder bei schweren Effekten), aktiv ab GPU-Sitzung",
+      "pt-BR": "Auto (Alta em carga leve · Tempo real em tela cheia ou efeitos pesados), ativo ao iniciar a sessão GPU",
+      "ru": "Авто (Высокий при лёгкой нагрузке · Реалтайм в полном экране или тяжёлых эффектах), после запуска GPU"
     },
     {
       "zh": "自动：1080p 及以下 2 帧，更高 3 帧；最小 1 帧延迟最低但可能丢帧",

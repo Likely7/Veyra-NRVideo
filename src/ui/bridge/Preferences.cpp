@@ -172,19 +172,50 @@ void QmlPlayerBridge::setLaunchAtLogin(bool enabled) {
         emit notice(tr("没能更改 Windows 启动项（错误 %1）").arg(status), true);
     emit launchAtLoginChanged();
 }
+bool QmlPlayerBridge::adaptiveGpuHeavyLoad(bool openingOverride) const {
+    const auto& snap = impl_->snapshot;
+    const bool opening = openingOverride || impl_->openingSource;
+    if (!snap.running && !opening) return false;
+    if (snap.running && !opening && paused()) return false;
+    const auto heavyRequested = [](const engine::EnhancementSettings& s) {
+        return s.multiplier > 1 || s.nr || s.sr || s.videoHdr.enabled || s.videoDenoiseEnabled ||
+               s.usesDlaa() || s.beautyEnabled();
+    };
+    if (opening || snap.applying) return heavyRequested(settings());
+    const auto& applied = snap.applied;
+    const bool fgRunning = snap.fgActive || applied.multiplier > 1;
+    const bool nrRunning = snap.nrActive || applied.nr;
+    // Bypassed 1:1 SR reports srActive == false once frames are flowing, so keep High.
+    const bool srRunning = snap.srActive || (applied.sr && !submitFpsKnown());
+    return fgRunning || nrRunning || srRunning || snap.videoHdrActive || applied.videoHdr.enabled ||
+           applied.videoDenoiseEnabled || applied.usesDlaa() || applied.beautyEnabled();
+}
+void QmlPlayerBridge::syncAdaptiveGpuPriority(bool openingOverride) {
+    const auto mode = impl_->prefString("gpuPriority");
+    if (!mode.isEmpty() && mode != QLatin1String("auto")) return;
+    const gfx::GpuPriority target =
+        (impl_->presentation.fullscreen || adaptiveGpuHeavyLoad(openingOverride))
+            ? gfx::GpuPriority::Realtime
+            : gfx::GpuPriority::High;
+    if (gfx::gpuPriorityStatus().requested == target) return;
+    gfx::requestGpuPriority(target);
+    emit preferencesChanged();
+}
 QString QmlPlayerBridge::gpuPriorityStatus() const {
     const auto status=gfx::gpuPriorityStatus();
     const auto mode=impl_->prefString("gpuPriority");
     const bool adaptive=mode.isEmpty()||mode==QLatin1String("auto");
     const auto name=[](int priority){return priority==5?tr("实时"):priority==4?tr("高"):tr("普通");};
     if(status.state==gfx::GpuPriorityState::Pending)
-        return adaptive?tr("自动（全屏实时 · 窗口高），创建显卡会话后生效"):tr("创建显卡会话后生效");
+        return adaptive?tr("自动（轻载高 · 全屏或重效果实时），创建显卡会话后生效"):tr("创建显卡会话后生效");
     if(status.state==gfx::GpuPriorityState::Unavailable)return tr("系统不支持调整 GPU 优先级");
     if(status.state==gfx::GpuPriorityState::Rejected)return tr("系统未接受设置，当前：%1").arg(status.actual<0?tr("未知"):name(status.actual));
     if(status.capped)return tr("已生效：%1（抖音直播伴侣运行中，暂不使用实时）").arg(name(status.actual));
-    if(adaptive)return impl_->presentation.fullscreen
-        ?tr("自动 · 当前全屏（%1）").arg(name(status.actual))
-        :tr("自动 · 当前窗口（%1）").arg(name(status.actual));
+    if(adaptive){
+        if(impl_->presentation.fullscreen)return tr("自动 · 当前全屏（%1）").arg(name(status.actual));
+        if(adaptiveGpuHeavyLoad())return tr("自动 · 重效果加速（%1）").arg(name(status.actual));
+        return tr("自动 · 窗口轻载（%1）").arg(name(status.actual));
+    }
     return tr("已生效：%1").arg(name(status.actual));
 }
 bool QmlPlayerBridge::enhancementPrewarmAvailable() const {
@@ -514,13 +545,15 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     }
     if(key==QLatin1String("gpuPriority")){
         const auto value=impl_->prefString("gpuPriority");
-        // Default ("auto" or unset): Fullscreen uses Realtime (5), Windowed uses High (4).
+        // Default ("auto" or unset): Windowed light/idle uses High (4); Fullscreen or
+        // active heavy GPU effects (FG/NR/SR/VideoHDR/Denoise/DLAA/Beauty) promote to Realtime (5).
         // Explicit manual choices ("normal"/"high"/"realtime") are preserved.
         const gfx::GpuPriority target =
             value==QLatin1String("normal") ? gfx::GpuPriority::Normal :
             value==QLatin1String("high") ? gfx::GpuPriority::High :
             value==QLatin1String("realtime") ? gfx::GpuPriority::Realtime :
-            (impl_->presentation.fullscreen ? gfx::GpuPriority::Realtime : gfx::GpuPriority::High);
+            ((impl_->presentation.fullscreen || adaptiveGpuHeavyLoad())
+                ? gfx::GpuPriority::Realtime : gfx::GpuPriority::High);
         gfx::requestGpuPriority(target);
     }
     if(key==QLatin1String("overlayCompat"))updateLiveCompanionCompat();
