@@ -4,7 +4,6 @@
 #include <wrl/client.h>
 
 #include <cstdint>
-#include <functional>
 #include <vector>
 #include <string>
 
@@ -48,12 +47,6 @@ public:
     bool initialized() const { return initialized_; }
     ID3D12CommandQueue* queue() const {return queue_;}
     ID3D12Fence* fence() const {return fence_;}
-
-    // Optional callback invoked every ~25 ms while acquire() waits on a busy GPU slot,
-    // allowing the owner thread to beat watchdogs and pump independent-queue presents
-    // without stalling under 85-95% GPU load (Wave 9E).
-    using WaitTick = std::function<void()>;
-    void setWaitTick(WaitTick tick) { waitTick_ = std::move(tick); }
 
     // Waits for this slot's outstanding fence value (if any), then resets the
     // allocator and command list. Returns the recycled list ready for record.
@@ -123,7 +116,6 @@ private:
     double cpuWaitMilliseconds_ = 0;
     std::vector<double> gpuCommandTimesMs_; // 16384-entry ring once full (sweep E6)
     size_t gpuCommandTimesCursor_=0;
-    WaitTick waitTick_;
 };
 
 } // namespace veyra::gfx

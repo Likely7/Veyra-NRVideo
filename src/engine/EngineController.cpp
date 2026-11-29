@@ -1664,8 +1664,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             int64_t fullTierCooldownUntil=0;
             unsigned fullTierBackoffShift=0,fullTierProbeCleanPairs=0;
             bool fullTierProbeActive=false;
-            int softGpuRecoveries=0;
-            Clock::time_point softGpuRecoveryWindow{};
             const bool legacyAutoCaptureTiming=GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_AUTO_CAPTURE_TIMING",nullptr,0)>0;
             // Capture-card FG pairs: automatic deadline margin (0-1 ms) on top of the phase.
             LiveDeadlineMargin deadlineMargin;
@@ -2444,10 +2442,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // after a successful rebuild. Keep its status acknowledgement
             // until the first successfully processed frame, across loop turns.
             bool pendingSettingsAck=false;
-            // Wire non-starving 25 ms wait tick on the shared command ring so a heavy GPU
-            // frame never starves independent-queue presentation deadlines or the watchdog.
-            ring.setWaitTick([&]{watchdog_->beat();if(processingGraph)presentDuringProcess();});
-            OnExit stopPresentation{[&]{ring.setWaitTick({});liveScheduler.reset();finishReset(stop_?diagnostics::ResetOutcome::Cancelled:diagnostics::ResetOutcome::Failed);std::lock_guard lock(mutex_);if(snapshot_.sessionId==runSessionId){if(frameFlow)snapshot_.metrics.flow=frameFlow->snapshot(host100ns());activeFlow_.reset();snapshot_.captureEnhancementLoading=false;}}};
+            // A GPU wait inside CommandSlotRing::acquire neither beats the watchdog nor
+            // presents: a slot stuck for 8 s must still produce the engine-hang dump, and
+            // presentDuringProcess() runs only at its fixed checkpoints where the graph's
+            // published state is consistent (2.2.3 stabilisation P0-3/A3; the overhaul had
+            // fed the watchdog every 25 ms and presented from inside any wait).
+            OnExit stopPresentation{[&]{liveScheduler.reset();finishReset(stop_?diagnostics::ResetOutcome::Cancelled:diagnostics::ResetOutcome::Failed);std::lock_guard lock(mutex_);if(snapshot_.sessionId==runSessionId){if(frameFlow)snapshot_.metrics.flow=frameFlow->snapshot(host100ns());activeFlow_.reset();snapshot_.captureEnhancementLoading=false;}}};
             while(!stop_){
                 watchdog_->beat();
                 if(testHangMs&&testHangsLeft&&frames>=testHangAt){
@@ -2561,37 +2561,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 if((liveScheduler&&liveScheduler->failed())||testGpuFailure){
                     if(!testGpuFailure&&recoverXessPresentation())continue;
-                    const bool simulatedFailure=testGpuFailure;
+                    // No "soft" same-settings rebuild here: the 2.2.3 overhaul drained the queue
+                    // for up to 30 s on the engine thread (watchdog: 8 s) and rebuilt the
+                    // identical graph twice, delaying the backend fallback below; the existing
+                    // VEYRA_TEST_GPU_FAILURE injection deliberately bypassed it, so it never ran.
+                    // Removed in the stabilisation (P0-3/A4): failures take the 2.2.2 path.
                     testGpuFailure=false;
-                    uint32_t removedReason=0;
-                    bool aliveNow=ctx.checkDeviceAlive(removedReason);
-                    // Non-fatal transient GPU stall recovery: if the device was NOT removed
-                    // (e.g., transient shader/driver stall > 3 s), attempt a bounded soft drain
-                    // and graph rebuild (up to 2 times per 5 minutes) instead of killing playback.
-                    if(!simulatedFailure&&aliveNow){
-                        const auto nowTp=Clock::now();
-                        if(nowTp-softGpuRecoveryWindow>std::chrono::minutes(5)){
-                            softGpuRecoveries=0;softGpuRecoveryWindow=nowTp;
-                        }
-                        if(softGpuRecoveries<2){
-                            ++softGpuRecoveries;
-                            veyra::log::warn("gpu-soft-recovery",std::format("transient live presentation failure with alive GPU; attempting soft graph rebuild ({}/2)",softGpuRecoveries));
-                            drainLivePresentation();
-                            if(ring.drainQueue()&&ring.discardRecording()&&presenter->prepareGraphChange()){
-                                out={};hasOutput=false;
-                                graph->shutdown();recentGraphCache.evict("gpu-soft-recovery");
-                                graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,&coreCache);graphBytes=0;
-                                if(initializePreview(gd,options)){
-                                    liveScheduler=std::make_unique<LiveGpuScheduler>();
-                                    reset=true;pendingResetCause=pipeline::ResetReason::Settings;
-                                    status(L"检测到短暂 GPU 阻塞，已自动重建渲染管线恢复播放",false);
-                                    veyra::log::info("gpu-soft-recovery","soft graph rebuild succeeded; resuming playback");
-                                    continue;
-                                }
-                            }
-                            veyra::log::error("gpu-soft-recovery","soft graph rebuild failed; falling through to fatal GPU failure");
-                        }
-                    }
                     bool alive=ctx.reportDeviceFailure("live-presentation-failed");
                     // A GPU hang is noticed here about two seconds before Windows resets the
                     // GPU, and DRED only says which command list stopped once the device is
