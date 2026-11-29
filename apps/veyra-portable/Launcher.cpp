@@ -437,15 +437,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             const auto worker = activeDir / workerName;
             // Verify signature & prepared digest via worker, then release all handles
             // inside app\ so Launcher.exe can perform the Option A atomic stable swap.
+            const bool stableLayout = plainPath(root / activeFolder, true);
             const auto verified = run(worker, {L"--verify", root.native()}, true);
             bool ok = !verified.failure && verified.exitCode == 0 && activateStableSwap(root, state);
-            if (!ok) {
-                // Fallback to legacy worker activation if worker did not support --verify.
+            if (!ok && !stableLayout) {
+                // Versioned layout only (no app\ yet; e.g. a worker without --verify): the
+                // legacy activation records versions\<id>, which is then also what runs.
                 const auto applied = run(worker, {root.native()}, true);
                 if (applied.failure) recordFailure(root, worker, *applied.failure);
                 ok = !applied.failure && applied.exitCode == 0;
             }
             const auto updates = root / updateFolder;
+            if (!ok && stableLayout && plainPath(updates, true) && readSmallFile(updates / L"result.txt").empty())
+                // With app\ present a failed swap (a locked file, a failed verification) is an
+                // update failure: activateStableSwap restored the old layout, the old version
+                // keeps running, and no legacy activation records a version app\ does not hold.
+                writeSmallFile(updates / L"result.txt", "activate-failed\n");
             if (!ok && plainPath(updates, true)) {
                 for (const auto* name : {L"pending.json", L"download.zip"})
                     if (plainPath(updates / name, false)) DeleteFileW((updates / name).c_str());

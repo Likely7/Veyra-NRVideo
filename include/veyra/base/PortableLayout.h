@@ -102,9 +102,18 @@ inline std::filesystem::path rootFromVersionDirectory(const std::filesystem::pat
     return packageFlavor(root).empty() ? std::filesystem::path{} : root;
 }
 
+// The version record decides which directory runs (2.2.3 stabilisation P2, review C1):
+// a versioned directory named by the record wins, so an activation that recorded
+// versions/<id> really runs it even while an older app/ is still present (2.2.3 ran
+// app/ whenever it existed and could show the new version while running the old one).
+// Otherwise the stable app/ holds the recorded version (Option A swap or its rollback).
 inline std::filesystem::path activeVersionDirectory(const std::filesystem::path& root,
                                                     const InstalledVersions& state) {
     std::error_code ec;
+    if (!state.current.empty()) {
+        const auto versioned = root / versionsFolder / state.current;
+        if (std::filesystem::is_regular_file(versioned / playerName, ec) && !ec) return versioned;
+    }
     const auto stable = root / activeFolder;
     if (std::filesystem::is_directory(stable, ec) && !ec
         && std::filesystem::is_regular_file(stable / playerName, ec) && !ec)
