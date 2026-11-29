@@ -39,7 +39,7 @@ Copy-Item -LiteralPath $player -Destination $versionRoot
 foreach ($qml in 'XboxSourceDialog.qml', 'SettingsPage.qml') {
     Copy-Item -LiteralPath (Join-Path $root "qml/Veyra/$qml") -Destination (Join-Path $versionRoot 'qml/Veyra')
 }
-Copy-Item -Path (Join-Path $PSScriptRoot 'presets/*.vpreset') -Destination (Join-Path $payload 'presets')
+Copy-Item -Path (Join-Path $root 'presets/*.vpreset') -Destination (Join-Path $payload 'presets')
 $items = @(Get-ChildItem -LiteralPath $payload -Recurse -File | Sort-Object FullName | ForEach-Object {
     @{ path = $_.FullName.Substring($payload.Length + 1).Replace('\', '/'); sha256 = (Get-FileHash -LiteralPath $_.FullName).Hash }
 })

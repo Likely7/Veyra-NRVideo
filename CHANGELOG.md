@@ -1,5 +1,10 @@
 # Xbox/NVIDIA fork changelog
 
+## 2.2.6
+
+- Ship the curated example presets in the patch package. The package now carries the six-preset set from the repository `presets/` folder (Clean 60, High Quality 90, Balanced 120, Smooth 240, Smooth 240 HDR, Smooth 240 Ultra) instead of a stale duplicate under `scripts/xbox-portable/presets/`, which is removed so `presets/` is the single source of truth.
+- The installer copies the presets into the installation's `presets/` folder; the README preset description matches the six-preset set.
+
 ## 2.2.5
 
 - Merged upstream Veyra 2.2.2 (171 commits) into the Xbox/NVIDIA fork. The fork keeps its Xbox resolution request, asynchronous session start, reconnect and VRAM handling, streaming-token renewal, the once-a-minute `[xbox-stats]` health line (`maxGapMs`/`lateUnits`), the gamepad physicality switch and the portable installer. Upstream's native-size Xbox software decode, controller-only sessions, the D3D11 decode option, queue-depth statistics and video RTP window tracking are adopted.
