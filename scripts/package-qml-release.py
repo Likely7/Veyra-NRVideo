@@ -327,9 +327,14 @@ def main():
     copy(args.build / 'virtualcam/veyra-camera-setup.exe', 'virtualcam/veyra-camera-setup.exe')
     for f in sorted((args.build / 'shaders').rglob('*.dxil')):
         copy(f, 'shaders/' + f.relative_to(args.build / 'shaders').as_posix())
+    # --no-system-d3d-compiler (issue #436, 2.2.3 plan G4): windeployqt otherwise ships an
+    # old d3dcompiler_47.dll (6.3.9600) next to the program. It loads before the system
+    # copy (10.0.x) and fails AMD NR's cs_5_1 shaders on the first frame (X3506) and AMF's
+    # D3DReflect (E_NOINTERFACE, docs/AMD_AMF_FRC_2026-11-14.md). Every supported Windows
+    # has d3dcompiler_47.dll in System32.
     with (args.output / ('windeployqt-' + args.label + '.log')).open('xb') as log:
         subprocess.run([str(args.qt / 'bin/windeployqt.exe'), '--release', '--qmldir', str(ROOT / 'qml'),
-                        '--no-compiler-runtime', '--no-translations', '--no-patchqt', '--no-opengl-sw',
+                        '--no-compiler-runtime', '--no-translations', '--no-patchqt', '--no-opengl-sw', '--no-system-d3d-compiler',
                         '--skip-plugin-types', 'qmltooling,generic', str(stage / 'veyra_qml_ui.exe')],
                        env=deploy_env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=290)
     (stage / 'qt.conf').write_text('[Paths]\nPrefix=.\nPlugins=.\nQmlImports=qml\nTranslations=translations\n', encoding='utf8')

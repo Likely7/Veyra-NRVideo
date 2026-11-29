@@ -68,6 +68,11 @@ struct CaptureUploadFrame {
     bool pictureValid = false, pictureRepeat = false;
     uint64_t pictureId = 0, pictureOver = 0;
     unsigned pictureMax8 = 0;
+    // F1 (2.2.3 plan): the picture whose pixels this frame's current target holds
+    // (contentDirect: in the upload memory, else in the CPU planes); 0 unknown.
+    // Only writeCaptureFrame sets it; every other writer clears it.
+    uint64_t contentPictureId = 0;
+    bool contentDirect = false, contentFlipped = false;
     uint64_t fallbacks = 0;
 
     // Last GPU list that reads the upload buffer (set by the graph).
@@ -169,7 +174,7 @@ inline void useCaptureUploadCpuPlanes(AVFrame& frame) {
     if (!info) return;
     if (!info->cpu) { info->cpu = static_cast<uint8_t*>(av_malloc(size_t(info->bytes))); if (info->cpu) std::memset(info->cpu, 0, size_t(info->bytes)); }
     if (!info->cpu) return;
-    info->direct = false; info->proxyValid = false; info->pictureValid = false;
+    info->direct = false; info->proxyValid = false; info->pictureValid = false; info->contentPictureId = 0;
     frame.data[0] = info->cpu;
     if (info->planes == 2) frame.data[1] = info->cpu + info->chromaOffset;
 }

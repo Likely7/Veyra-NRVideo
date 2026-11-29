@@ -20490,17 +20490,17 @@
    "ru": "Активный: %1 (Douyin Live Companion работает, поэтому в режиме реального времени пока не используется)"
   },
   {
-   "zh": "已生效：%1（显卡满载，已从“实时”临时退回，负载降下来 10 秒后恢复）",
+   "zh": "已生效：%1（显卡满载或上屏等待变长，已从“实时”临时退回，恢复正常 10 秒后再用实时）",
    "src": "src/ui/bridge/Preferences.cpp",
-   "zh-TW": "已生效：%1（顯示卡滿載，已從“即時”臨時退回，負載降下來 10 秒後恢復）",
-   "en": "Active: %1 (GPU fully loaded, temporarily lowered from Realtime; returns 10 s after the load drops)",
-   "ja": "適用済み：%1（GPU が満負荷のため「リアルタイム」から一時的に下げています。負荷が下がって 10 秒後に戻ります）",
-   "ko": "적용: %1 (GPU 최대 부하로 실시간에서 잠시 낮춤, 부하가 내려가고 10초 뒤 복원)",
-   "es": "Activo: %1 (GPU al máximo, bajada temporalmente desde Tiempo real; vuelve 10 s después de que baje la carga)",
-   "fr": "Actif : %1 (GPU saturé, abaissé temporairement depuis Temps réel ; revient 10 s après la baisse de charge)",
-   "de": "Aktiv: %1 (GPU voll ausgelastet, vorübergehend von Echtzeit gesenkt; kehrt 10 s nach Lastabfall zurück)",
-   "pt-BR": "Ativo: %1 (GPU no limite, reduzida temporariamente de Tempo real; volta 10 s depois que a carga cair)",
-   "ru": "Активно: %1 (видеокарта загружена полностью, приоритет временно ниже «Реального времени»; вернётся через 10 с после снижения нагрузки)"
+   "zh-TW": "已生效：%1（顯示卡滿載或上屏等待變長，已從「即時」暫時退回，恢復正常 10 秒後再用即時）",
+   "en": "Active: %1 (GPU fully loaded or frames waiting longer to reach the screen; temporarily moved off Realtime, which returns after 10 s back to normal)",
+   "ja": "適用中：%1（GPU が満載、または画面表示までの待ちが長いため、「リアルタイム」から一時的に戻しています。正常に戻って 10 秒後に再びリアルタイムを使用）",
+   "ko": "적용됨: %1(GPU 과부하 또는 화면 표시 대기가 길어져 '실시간'에서 잠시 낮춤, 정상으로 돌아오고 10초 뒤 다시 실시간 사용)",
+   "es": "Activo: %1 (GPU al máximo o los fotogramas tardan más en llegar a la pantalla; se dejó tiempo real temporalmente y vuelve tras 10 s normales)",
+   "fr": "Actif : %1 (GPU saturé ou images plus lentes à atteindre l’écran ; temps réel suspendu temporairement, il revient après 10 s de retour à la normale)",
+   "de": "Aktiv: %1 (GPU voll ausgelastet oder Bilder warten länger auf die Anzeige; Echtzeit vorübergehend verlassen, kehrt nach 10 s Normalbetrieb zurück)",
+   "pt-BR": "Ativo: %1 (GPU no limite ou quadros demorando mais para chegar à tela; saiu do tempo real temporariamente e volta após 10 s normais)",
+   "ru": "Действует: %1 (видеокарта загружена полностью или кадры дольше ждут вывода на экран; режим реального времени временно снят и вернётся через 10 с нормальной работы)"
   },
   {
    "zh": "已登录",
@@ -51896,6 +51896,45 @@
    "de": "; siehe Protokoll für Details",
    "pt-BR": "; ver o log para mais detalhes",
    "ru": "; см. журнал для деталей"
+  },
+  {
+   "zh": "自动 · 当前全屏（%1，画面经系统合成显示，暂不用实时）",
+   "src": "src/ui/bridge/Preferences.cpp",
+   "zh-TW": "自動 · 目前全螢幕（%1，畫面經系統合成顯示，暫不用即時）",
+   "en": "Auto · fullscreen now (%1; the picture is composed by Windows, so Realtime is not used for now)",
+   "ja": "自動 · 現在全画面（%1。画面が Windows の合成で表示されているため、今はリアルタイムを使用しません）",
+   "ko": "자동 · 현재 전체 화면(%1, 화면이 Windows 합성으로 표시되어 지금은 실시간을 사용하지 않음)",
+   "es": "Automático · pantalla completa ahora (%1; Windows compone la imagen, así que por ahora no se usa tiempo real)",
+   "fr": "Auto · plein écran actuellement (%1 ; l’image est composée par Windows, le temps réel n’est donc pas utilisé pour l’instant)",
+   "de": "Automatisch · derzeit Vollbild (%1; das Bild wird von Windows zusammengesetzt, daher vorerst keine Echtzeit)",
+   "pt-BR": "Automático · tela cheia agora (%1; o Windows compõe a imagem, então o tempo real não é usado por enquanto)",
+   "ru": "Авто · сейчас во весь экран (%1; изображение собирает Windows, поэтому реальное время пока не используется)"
+  },
+  {
+   "zh": "显卡吃紧",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "顯示卡吃緊",
+   "en": "GPU under load",
+   "ja": "GPU 負荷が高い",
+   "ko": "GPU 부하 높음",
+   "es": "GPU al límite",
+   "fr": "GPU très sollicité",
+   "de": "GPU stark ausgelastet",
+   "pt-BR": "GPU no limite",
+   "ru": "Видеокарта загружена"
+  },
+  {
+   "zh": "当前每秒送显 %1 帧、显卡占用 %2%。高质量送显缩放每送显一帧都要算一次，可在 显示 → 送显画面缩放 改为「省性能」。",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "目前每秒送顯 %1 幀、顯示卡佔用 %2%。高品質送顯縮放每送顯一幀都要算一次，可在 顯示 → 送顯畫面縮放 改為「省效能」。",
+   "en": "%1 frames per second are presented and the GPU is at %2%. High-quality output scaling runs once for every presented frame; you can set Display → Display Output Scaling to \"Fast (Lower GPU)\".",
+   "ja": "現在毎秒 %1 フレームを表示し、GPU 使用率は %2% です。高品質な出力スケーリングは表示する 1 フレームごとに計算されます。表示 → 出力画面スケーリング を「省負荷」に変更できます。",
+   "ko": "현재 초당 %1프레임을 표시하고 GPU 사용률은 %2%입니다. 고품질 출력 스케일링은 표시하는 프레임마다 계산되므로 표시 → 출력 화면 스케일링을 '저부하'로 바꿀 수 있습니다.",
+   "es": "Se presentan %1 fotogramas por segundo y la GPU está al %2%. El escalado de presentación de alta calidad se calcula en cada fotograma presentado; puedes cambiar Pantalla → Escalado de presentación a «Rápido».",
+   "fr": "%1 images par seconde sont présentées et le GPU est à %2 %. La mise à l’échelle d’affichage haute qualité est calculée pour chaque image présentée ; vous pouvez passer Affichage → Mise à l'échelle d'affichage sur « Rapide ».",
+   "de": "Es werden %1 Bilder pro Sekunde ausgegeben, die GPU ist zu %2 % ausgelastet. Die hochwertige Ausgabe-Skalierung wird für jedes ausgegebene Bild berechnet; unter Anzeige → Ausgabe-Skalierung kann „Leistung“ gewählt werden.",
+   "pt-BR": "%1 quadros por segundo estão sendo apresentados e a GPU está em %2%. A escala de exibição de alta qualidade é calculada em cada quadro apresentado; você pode mudar Tela → Escala de exibição para \"Rápido\".",
+   "ru": "Выводится %1 кадров в секунду, видеокарта загружена на %2%. Качественное масштабирование вывода считается для каждого выводимого кадра; в разделе «Экран → Масштабирование вывода» можно выбрать «Быстрый»."
   }
  ]
 }

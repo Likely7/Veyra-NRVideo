@@ -176,7 +176,9 @@ void QmlPlayerBridge::setLaunchAtLogin(bool enabled) {
 // in fullscreen (user, 2026-11-29). Windowed Realtime under full load starved every other
 // program and froze one user's desktop, so a window never gets it automatically; in fullscreen
 // and for a manual "实时" the engine's GpuOverloadGuard holds it at High while the GPU is
-// overloaded, and this text only reports that state.
+// overloaded, and this text only reports that state. D1 (2.2.3 plan, issue #437): the automatic
+// fullscreen Realtime is held at High while the display reports DWM composition, and applies
+// after 2 s otherwise, including when no mode is reported (AutoRealtimeGate).
 static gfx::GpuPriority automaticGpuPriority(bool fullscreen) {
     return fullscreen ? gfx::GpuPriority::Realtime : gfx::GpuPriority::High;
 }
@@ -184,8 +186,9 @@ void QmlPlayerBridge::applyAutomaticGpuPriority() {
     const auto mode = impl_->prefString("gpuPriority");
     if (!mode.isEmpty() && mode != QLatin1String("auto")) return;
     const auto target = automaticGpuPriority(impl_->presentation.fullscreen);
-    if (gfx::gpuPriorityStatus().requested == target) return;
-    gfx::requestGpuPriority(target);
+    const auto current = gfx::gpuPriorityStatus();
+    if (current.requested == target && current.automatic) return;
+    gfx::requestGpuPriority(target, true);
     emit preferencesChanged();
 }
 QString QmlPlayerBridge::gpuPriorityStatus() const {
@@ -196,8 +199,9 @@ QString QmlPlayerBridge::gpuPriorityStatus() const {
     if(status.state==gfx::GpuPriorityState::Pending)return automatic?tr("自动（窗口高 · 全屏实时），创建显卡会话后生效"):tr("创建显卡会话后生效");
     if(status.state==gfx::GpuPriorityState::Unavailable)return tr("系统不支持调整 GPU 优先级");
     if(status.state==gfx::GpuPriorityState::Rejected)return tr("系统未接受设置，当前：%1").arg(status.actual<0?tr("未知"):name(status.actual));
-    if(status.overloadCapped&&status.actual>=0&&status.actual<5)return tr("已生效：%1（显卡满载，已从“实时”临时退回，负载降下来 10 秒后恢复）").arg(name(status.actual));
+    if(status.overloadCapped&&status.actual>=0&&status.actual<5)return tr("已生效：%1（显卡满载或上屏等待变长，已从“实时”临时退回，恢复正常 10 秒后再用实时）").arg(name(status.actual));
     if(status.capped)return tr("已生效：%1（抖音直播伴侣运行中，暂不使用实时）").arg(name(status.actual));
+    if(automatic&&impl_->presentation.fullscreen&&status.autoHeld)return tr("自动 · 当前全屏（%1，画面经系统合成显示，暂不用实时）").arg(name(status.actual));
     if(automatic&&impl_->presentation.fullscreen)return tr("自动 · 当前全屏（%1）").arg(name(status.actual));
     if(automatic)return tr("自动 · 已生效：%1").arg(name(status.actual));
     return tr("已生效：%1").arg(name(status.actual));
@@ -530,9 +534,10 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     if(key==QLatin1String("gpuPriority")){
         const auto value=impl_->prefString("gpuPriority");
         // "auto" and unset: High in a window, Realtime in fullscreen; explicit choices are kept.
+        const bool explicitClass=value==QLatin1String("normal")||value==QLatin1String("realtime")||value==QLatin1String("high");
         gfx::requestGpuPriority(value==QLatin1String("normal")?gfx::GpuPriority::Normal:
                                 value==QLatin1String("realtime")?gfx::GpuPriority::Realtime:
-                                value==QLatin1String("high")?gfx::GpuPriority::High:automaticGpuPriority(impl_->presentation.fullscreen));
+                                value==QLatin1String("high")?gfx::GpuPriority::High:automaticGpuPriority(impl_->presentation.fullscreen),!explicitClass);
     }
     if(key==QLatin1String("overlayCompat"))updateLiveCompanionCompat();
     if(key==QLatin1String("fullscreenMemoryProtection")){impl_->engine.setFullscreenMemoryProtection(impl_->prefBool("fullscreenMemoryProtection",false));emit mediaStateChanged();emit snapshotChanged();}

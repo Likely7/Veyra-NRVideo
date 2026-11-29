@@ -46,17 +46,31 @@ int main(){
     {
         using namespace veyra::engine;
         constexpr int64_t slot=166667, second=10000000;
+        constexpr unsigned smooth=LiveContentLagReserve::kSmooth,ultraLow=LiveContentLagReserve::kUltraLow;
         LiveContentLagReserve reserve;
-        reserve.observe(second,slot/8,slot);
+        reserve.observe(second,slot/8,slot,smooth);
         check(reserve.peak()==0,"capture lag reserve does not seed or learn sub-slot jitter");
-        reserve.observe(2*second,slot*3,slot);
-        check(reserve.peak()==slot+slot/10,"capture lag reserve cannot exceed one slot plus jitter allowance");
-        reserve.hold(3*second);
-        reserve.hold(90*second);
-        reserve.observe(91*second,0,slot);
-        check(reserve.peak()==slot+slot/10,"a long static screen stops the reserve aging");
-        reserve.observe(123*second,0,slot);
+        reserve.observe(2*second,slot*3,slot,smooth);
+        check(reserve.peak()==slot+slot/10,"smooth capture lag reserve cannot exceed one slot plus jitter allowance");
+        reserve.hold(3*second,smooth);
+        reserve.hold(90*second,smooth);
+        reserve.observe(91*second,0,slot,smooth);
+        check(reserve.peak()==slot+slot/10,"a long static screen stops the smooth reserve aging");
+        reserve.observe(123*second,0,slot,smooth);
         check(reserve.peak()==0,"capture lag reserve expires after moving content stops beating");
+        // C1 (2.2.3 plan): Balanced, the default, keeps half a slot for 5 s of wall time.
+        LiveContentLagReserve balanced;
+        balanced.observe(second,slot*3,slot);
+        check(balanced.peak()==slot/2,"balanced capture lag reserve is at most half a slot");
+        balanced.hold(4*second);
+        check(balanced.peak()==slot/2,"balanced reserve holds through the next seconds");
+        balanced.hold(7*second);
+        check(balanced.peak()==0,"a still screen keeps aging the balanced reserve: gone 5 s after the last late beat");
+        LiveContentLagReserve quick;
+        quick.observe(second,slot*3,slot,ultraLow);
+        check(quick.peak()==slot/4,"ultra-low capture lag reserve is at most a quarter slot");
+        quick.observe(5*second,0,slot,ultraLow);
+        check(quick.peak()==0,"ultra-low capture lag reserve expires after 3 s");
 
         LivePairLatency phase;
         const auto large=phase.select(second,slot*4,slot*4,2,slot,true);
@@ -879,8 +893,18 @@ int main(){
         {const auto r=run(60.0,[](int i){return int64_t(i/2);},n,6,0,333333);
          check(r.kept==n&&r.droppedReal==0,"dedup 30-in-60 with noise beyond the band: every sample kept, nothing lost");}
         {// Hitch: one picture shown for four samples, then the 30 fps cadence resumes one slot later.
+         // 2.1.9 rule (A1): a game frame held 4 or 5 samples is no still, so no refresh splits it
+         // into a hold plus a one-sample pair (2.2.0-2.2.3 kept one on the third sample).
          const auto r=run(60.0,[](int i){return int64_t(i<301?i/2:(i<304?150:(i-1)/2));},n,0,0,333333);
-         check(r.keptRepeats==1&&r.droppedReal==0&&r.monotonic&&r.neverLate,"dedup hitch: one static refresh, no lost picture or nonmonotonic timestamp");}
+         check(r.keptRepeats==0&&r.droppedReal==0&&r.monotonic&&r.neverLate,"dedup hitch: a 4-sample frame gets no static refresh, no lost picture or nonmonotonic timestamp");
+         const auto five=run(60.0,[](int i){return int64_t(i<301?i/2:(i<305?150:(i-2)/2));},n,0,0,333333);
+         check(five.keptRepeats==0&&five.droppedReal==0&&five.monotonic&&five.neverLate,"dedup hitch: a 5-sample frame gets no static refresh either");
+         const auto seven=run(60.0,[](int i){return int64_t(i<301?i/2:(i<307?150:(i-4)/2));},n,0,0,333333);
+         check(seven.keptRepeats==1&&seven.droppedReal==0&&seven.monotonic&&seven.neverLate,"dedup hitch: a 7-sample frame is refreshed once, on the content beat");}
+        {// Legacy rule switch (VEYRA_TEST_DEDUP_HOLD_PER_SAMPLE): the 2.2.0-2.2.3 refresh on the third sample.
+         ContentDedup legacy;legacy.setLegacyHold(true);int held=0;
+         for(int i=0;i<600;++i){const uint64_t shown=i<240?uint64_t(i/2):1000u;held+=legacy.observe(&shown,i*166667+1000,166667,i==0).holdInterval>0;}
+         check(held==357,"legacy dedup rule refreshes a still on every sample after the third");}
         {
             ContentDedup cadence;
             constexpr int64_t slot=166667;
@@ -898,7 +922,9 @@ int main(){
                     ++held;
                 }
             }
-            check(firstHold==244&&held==238&&grid&&!missed,
+            // First refresh three content periods after the last new picture (2.5 periods,
+            // rounded up to the beat), then one per period, all on the 30 Hz grid.
+            check(firstHold==246&&held==237&&grid&&!missed,
                   "60 Hz Automatic keeps a learned 30 Hz still on its grid and retains every new picture");
 
             for(int sourceRate:{24,25,40,60}){
@@ -943,10 +969,11 @@ int main(){
          ContentDedup dedup;int kept=0;
          for(int i=0;i<120;++i){if(i%4==2)continue;const uint64_t shown=uint64_t(i/2);kept+=dedup.observe(&shown,i*166667+1000,166667,i==0).keep;}
          check(kept==60,"dedup keeps a picture whose first sample the engine never read");}
-        {// Still picture after 30 fps content returns to its transport cadence.
+        {// Still picture after 30 fps content refreshes on the content beat (A1, 2.1.9 rule):
+         // 30 frame generation pairs a second, not 60.
          ContentDedup dedup;int kept=0;
          for(int i=0;i<600;++i){const uint64_t shown=i<240?uint64_t(i/2):1000u;const bool keep=dedup.observe(&shown,i*166667+1000,166667,i==0).keep;if(i>=300)kept+=keep;}
-         check(kept==300&&dedup.stats().held>=350,"dedup still picture returns to 60 Hz without gaps");}
+         check(kept==150&&dedup.stats().held==177,"dedup still picture after 30 fps content refreshes every second sample without gaps");}
         {
             ContentDedup recovering;constexpr int64_t dt=166667;const uint64_t picture=7;
             int64_t firstHeldSpan=0,firstHeldCadence=0;
@@ -954,33 +981,53 @@ int main(){
                 const auto d=recovering.observe(&picture,i*dt,dt,i==0);
                 if(d.keep&&d.holdInterval&&!firstHeldSpan){firstHeldSpan=d.interval;firstHeldCadence=d.holdInterval;}
             }
-            check(firstHeldSpan>firstHeldCadence&&firstHeldCadence==dt,
-                  "static refresh distinguishes its preceding hole from the transport cadence");
+            check(firstHeldSpan>firstHeldCadence&&firstHeldCadence==2*dt,
+                  "static refresh distinguishes its preceding hole from the refresh cadence");
             const auto phase=veyra::engine::capturePairInterval100ns({firstHeldCadence,10000000},60,0,double(firstHeldSpan)/10000,true);
-            check(phase==dt,"post-boundary static hold cannot stretch subsequent pair scheduling to the hitch duration");
+            check(phase==2*dt,"post-boundary static hold cannot stretch subsequent pair scheduling to the hitch duration");
         }
-        {// Still picture after 40 fps content also follows transport.
+        {// Still picture after 40 fps content: the 25 ms beat rounds to two samples (30 Hz refresh).
          ContentDedup dedup;int kept=0;
          for(int i=0;i<600;++i){const uint64_t shown=i<240?uint64_t(std::floor(i*40.0/60.0+1e-9)):1000u;const bool keep=dedup.observe(&shown,i*166667+1000,166667,i==0).keep;if(i>=300)kept+=keep;}
-         check(kept==300,"dedup still picture after 40 fps content follows transport");}
-        {// Still picture from the start, no learned rate.
+         check(kept==150,"dedup still picture after 40 fps content refreshes every second sample");}
+        {// Still picture from the start, no learned rate: refresh every second sample (2.1.9).
          ContentDedup dedup;const uint64_t shown=3;int kept=0;
          for(int i=0;i<240;++i)kept+=dedup.observe(&shown,i*166667+1000,166667,i==0).keep;
-         check(kept==238,"dedup with no learned rate holds after two ordinary repeat slots");}
+         check(kept==118,"dedup with no learned rate refreshes a still every second sample after six");}
         {
             ContentDedup dedup;
             constexpr int64_t transport=83333;
             const uint64_t picture=1;
             int firstHold=0;
-            bool continuous=true;
+            bool beat=true;
             for(int i=0;i<120;++i){
                 const auto decision=dedup.observe(&picture,i*transport,transport,i==0);
-                if(firstHold)continuous&=decision.keep&&decision.holdInterval==transport;
+                if(firstHold)beat&=decision.keep==((i-firstHold)%2==0)&&(!decision.keep||decision.holdInterval==2*transport);
                 else if(decision.holdInterval)firstHold=i;
             }
-            check(firstHold>=5&&firstHold<=6&&continuous,
-                  "dedup 120 Hz still picture resumes transport after ordinary 24 Hz duplicate slots");
+            check(firstHold==6&&beat,
+                  "dedup 120 Hz still picture refreshes at 60 Hz after one 24 Hz period");
         }
+        {// A2: an off-beat small change (HUD clock) between 30 fps game frames is not its own pair.
+         ContentDedup dedup;int kept=0,overlays=0;bool onBeat=true;
+         for(int i=0;i<600;++i){
+             // Game frame every second sample; a clock changes the odd samples from i=240.
+             const uint64_t shown=i>=240&&i%2?uint64_t(100000+i):uint64_t(i/2);
+             const bool tiny=i>=240&&i%2;
+             const auto d=dedup.observe(&shown,i*166667+1000,166667,i==0,0,0,true,tiny);
+             if(i>=240){kept+=d.keep;overlays+=!d.keep&&std::string_view(d.reason)=="overlay";onBeat&=!d.keep||i%2==0;}
+         }
+         check(kept==180&&overlays==180&&onBeat,"off-beat small changes on a 30 fps beat are folded into the next game frame");
+         // The clock runs from the first sample: the beat comes from the large changes alone.
+         ContentDedup fromStart;int keptStart=0;
+         for(int i=0;i<600;++i){const uint64_t shown=i%2?uint64_t(100000+i):uint64_t(i/2);keptStart+=fromStart.observe(&shown,i*166667+1000,166667,i==0,0,0,true,i%2==1).keep;}
+         check(keptStart<=305,"an overlay clock running from the start is folded once the large-change beat is known");
+         ContentDedup sixty;int keptSixty=0;
+         for(int i=0;i<240;++i){const uint64_t shown=uint64_t(i);keptSixty+=sixty.observe(&shown,i*166667+1000,166667,i==0,0,0,true,i>=120).keep;}
+         check(keptSixty==240,"small changes of 60 fps content are all kept");
+         ContentDedup forty;int keptForty=0,changes=0;uint64_t last=~0ull;
+         for(int i=0;i<600;++i){const uint64_t shown=uint64_t(std::floor(i*40.0/60.0+1e-9));changes+=shown!=last;keptForty+=forty.observe(&shown,i*166667+1000,166667,i==0,0,0,true,i>=240&&shown!=last).keep;last=shown;}
+         check(keptForty==changes,"small changes of 40 fps content are all kept");}
         {
             ContentDedup menu;
             constexpr int64_t dt=333333;

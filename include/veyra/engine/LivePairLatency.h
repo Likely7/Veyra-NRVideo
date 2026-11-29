@@ -122,36 +122,42 @@ public:
 // rejections that phase only costs latency: VFG High 3X at 4K on an RTX 5070
 // (2026-11-13, 30 fps game) had 98% of its pairs rejected and showed 30 fps
 // 38-46 ms after the callback, ~2 ms without FG. A held pair shows its real frame
-// as soon as it is ready. A pair admitted while held (a budget probe) stays held:
-// its generated frames are then past their deadlines and expire unshown, while
-// the budget still measures its cost. FG resumes on its phase only after more
-// pairs in a row are admitted than one budget probe runs (FgCostSettling: 2
-// warmup groups plus up to 4 measured ones); with 3 every probe ended the hold
-// on that 3X run, a second on the FG phase every 3-4 s and 1% low 26.8.
-// Entering and leaving are one uneven interval each.
+// as soon as it is ready. Entering and leaving are one uneven interval each.
+//
+// B3 (2.2.3 plan): while held, a pair the budget would admit is not run (the
+// caller skips it and reports a dry-run admission here): its generated frames
+// would only expire, since the phase is off. The 2.2.2 rule ran 8 such pairs in
+// a row and restarted the count on any rejection. FG resumes on its phase after
+// kResumePairs dry-run admissions in a row, judged against the last measured
+// whole full-tier group (FgRecoveryBudget::canAdmitFull), so an aged-out FG
+// estimate cannot fake one. A hold entered mostly on short pairs (a hitch or
+// overlay samples, not cost) leaves at the first feasible full-span pair.
 class LiveFgRejectionHold {
     int64_t rejectedSince_=0;
-    unsigned admittedRun_=0;
-    bool held_=false;
+    unsigned admittedRun_=0,rejected_=0,shortRejected_=0;
+    bool held_=false,shortHold_=false;
 public:
     static constexpr int64_t kHold100ns=10000000;
     static constexpr int64_t kUltraLowHold100ns=4000000;
-    static constexpr unsigned kResumePairs=8;
+    static constexpr unsigned kResumePairs=3;
     void reset(){*this=LiveFgRejectionHold{};}
     bool held()const{return held_;}
     // One call per capture pair after its FG decision; true: show this pair's
-    // real frame without the FG phase.
-    bool observe(int64_t now,bool admitted,bool ultraLow=false){
+    // real frame without the FG phase. admitted: the pair runs FG, or (while
+    // held) its dry run fits. shortPair: a rejection for a pair spanning less
+    // than 3/4 of the content beat.
+    bool observe(int64_t now,bool admitted,bool ultraLow=false,bool shortPair=false){
         if(admitted){
-            rejectedSince_=0;
-            if(held_&&++admittedRun_<kResumePairs)return true;
-            held_=false;admittedRun_=0;
+            rejectedSince_=0;rejected_=shortRejected_=0;
+            if(held_&&++admittedRun_<(shortHold_?1u:kResumePairs))return true;
+            held_=false;shortHold_=false;admittedRun_=0;
             return false;
         }
         admittedRun_=0;
         if(!rejectedSince_)rejectedSince_=now;
+        ++rejected_;shortRejected_+=shortPair;
         const int64_t limit=ultraLow?kUltraLowHold100ns:kHold100ns;
-        if(now-rejectedSince_>=limit)held_=true;
+        if(!held_&&now-rejectedSince_>=limit){held_=true;shortHold_=shortRejected_*2>rejected_;}
         return held_;
     }
 };

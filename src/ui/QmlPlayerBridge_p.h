@@ -6,6 +6,7 @@
 #include "StartupFullscreenRequest.h"
 #include "veyra/gfx/PresentSink.h"
 #include "veyra/gfx/NvidiaVrr.h"
+#include "veyra/pipeline/AmdNrProvider.h"
 #include "veyra/media/NetworkInput.h"
 #include "veyra/media/FormatBadgeWindow.h"
 #include "veyra/ngx/DlssgLite.h"
@@ -190,6 +191,7 @@ QVariantMap currentEffectCapabilities(bool refresh=false);
 QString unavailableEffects(const engine::EnhancementSettings& settings);
 QString disableUnavailableEffects(engine::ChainConfiguration& configuration);
 ui::EffectGpu effectGpu();
+const DXGI_ADAPTER_DESC1* engineAdapterDesc();
 
 namespace bridge_detail {
 // WM_DISPLAYCHANGE reaches every top-level window when a display mode, refresh
@@ -201,6 +203,18 @@ struct DisplayEventFilter final : QAbstractNativeEventFilter {
         if (type != "windows_generic_MSG") return false;
         const auto* msg = static_cast<const MSG*>(message);
         if (msg->message == WM_DISPLAYCHANGE && changed) *changed = true;
+        // VideoPresenter keeps (and lets DXGI stretch) its buffers while
+        // these root-window props are set, instead of draining the GPU and calling
+        // ResizeBuffers for every intermediate size of a drag (45-90 ms each). Nothing
+        // set them before, so that deferral never ran outside the geometry test.
+        if (msg->message == WM_ENTERSIZEMOVE) SetPropW(msg->hwnd, L"Veyra.InteractiveMove", reinterpret_cast<HANDLE>(1));
+        if (msg->message == WM_EXITSIZEMOVE) RemovePropW(msg->hwnd, L"Veyra.InteractiveMove");
+        if (msg->message == WM_DPICHANGED)
+            SetPropW(msg->hwnd, L"Veyra.ResizeDeferUntil", reinterpret_cast<HANDLE>(uintptr_t(GetTickCount64() + 150)));
+        if (msg->message == WM_DESTROY) {
+            RemovePropW(msg->hwnd, L"Veyra.InteractiveMove");
+            RemovePropW(msg->hwnd, L"Veyra.ResizeDeferUntil");
+        }
         // Windows created or shown after monitor capture starts must also be
         // excluded so the preview and controls never feed back into the source.
         if (msg->message == WM_SHOWWINDOW && msg->wParam)
@@ -805,27 +819,23 @@ struct QmlPlayerBridge::Impl {
             QFile file(QString::fromStdWString(anchorsFile.wstring()));
             if (file.open(QIODevice::ReadOnly)) anchors = QJsonDocument::fromJson(file.readAll()).object().toVariantMap();
         }
-        // Same high-performance DXGI ordering as the engine. This only seeds a
-        // fresh session; loading saved settings below preserves manual choices.
-        gfx::ComPtr<IDXGIFactory6> factory;
-        if(SUCCEEDED(CreateDXGIFactory2(0,IID_PPV_ARGS(&factory)))) {
-            gfx::ComPtr<IDXGIAdapter1> adapter;
-            for(UINT i=0;SUCCEEDED(factory->EnumAdapterByGpuPreference(i,DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,IID_PPV_ARGS(&adapter)));++i) {
-                DXGI_ADAPTER_DESC1 desc{};
-                if(FAILED(adapter->GetDesc1(&desc))||(desc.Flags&DXGI_ADAPTER_FLAG_SOFTWARE))continue;
-                auto initial=facade.pendingSettings();
-                initial.nrRuntime=desc.VendorId==0x1002?engine::NrRuntime::LmxxfAmd:engine::NrRuntime::Ampere;
-                if(desc.VendorId==0x1002||desc.VendorId==0x8086){
-                    initial.opticalFlowBackend=engine::OpticalFlowBackend::AmdFidelityFx;
-                    initial.videoSrQuality=engine::kVideoSrFsr;
-                }
-                // RX 9000 starts on FSR 4 ML (the same name rule as its menu gate, effectGpu()).
-                initial.frameGenerationBackend=engine::defaultFrameGenerationBackend(desc.VendorId,
-                    QString::fromWCharArray(desc.Description).contains(QStringLiteral("RX 90"),Qt::CaseInsensitive));
-                facade.setPending(initial);
-                veyra::log::info("nr-default",std::format("adapter={} selected={}",utf8Of(std::wstring(desc.Description)).toStdString(),engine::nrRuntimeName(initial.nrRuntime)));
-                break;
+        // Seed a fresh session for the adapter the engine will open (the user's
+        // compute GPU when chosen, else DXGI high-performance order). Loading
+        // saved settings below preserves manual choices.
+        if(const auto* adapterDesc=engineAdapterDesc()) {
+            const DXGI_ADAPTER_DESC1& desc=*adapterDesc;
+            auto initial=facade.pendingSettings();
+            initial.nrRuntime=desc.VendorId==0x1002?engine::NrRuntime::LmxxfAmd:engine::NrRuntime::Ampere;
+            if(desc.VendorId==0x1002||desc.VendorId==0x8086){
+                initial.opticalFlowBackend=engine::OpticalFlowBackend::AmdFidelityFx;
+                initial.videoSrQuality=engine::kVideoSrFsr;
             }
+            // RX 9000 / RDNA4 starts on FSR 4 ML (the same rule as its menu gate, effectGpu()).
+            initial.frameGenerationBackend=engine::defaultFrameGenerationBackend(desc.VendorId,
+                pipeline::isAmdRdna4(desc.VendorId,desc.DeviceId,desc.Description));
+            facade.setPending(initial);
+            veyra::log::info("nr-default",std::format("adapter={} deviceId=0x{:04X} selected={}",utf8Of(std::wstring(desc.Description)).toStdString(),
+                desc.DeviceId,engine::nrRuntimeName(initial.nrRuntime)));
         }
         chain = engine::toChain(facade.pendingSettings());
         acceptedChain = chain;
@@ -1101,7 +1111,6 @@ struct QmlPlayerBridge::Impl {
 
 uint32_t primaryGpuVendor();
 bool fsr4Possible();
-const DXGI_ADAPTER_DESC1* engineAdapterDesc();
 bool vfgHardwarePossible();
 unsigned normalizeFgMultiplier(unsigned value, engine::FrameGenerationBackend backend, unsigned cap);
 QString fgEffectId(engine::FrameGenerationBackend backend);

@@ -49,8 +49,9 @@ QtObject {
     property Timer driver: Timer {
         id: tick
         // 100 ms (10 Hz) in software UI cuts CPU software-UI repaints by 6x;
-        // GPU UI keeps 16 ms (60 Hz) smooth curves.
-        interval: (typeof vySoftwareUi !== "undefined" && vySoftwareUi) ? 100 : 16
+        // GPU UI eases at 33 ms (30 Hz), the statistics refresh (F2, 2.2.3 plan:
+        // a 60 Hz easing repainted the overlay twice per statistics update).
+        interval: (typeof vySoftwareUi !== "undefined" && vySoftwareUi) ? 100 : 33
         repeat: true
         onTriggered: {
             if (!root.animate) { root.value = root.targetValue; stop(); return }

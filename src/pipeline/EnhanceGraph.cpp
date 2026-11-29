@@ -4411,7 +4411,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     // choice, then disocclusion fill.
                     const UINT rBase = flowSwap ? 6u : 0u;
                     // Flags: 1 NVOF backward output, 2 FidelityFX vectors, 4 FidelityFX warming up.
-                    const uint32_t refineFlags=(flowConsistency_?1u:0u)|(amdOf_?2u:0u)|(amdOf_&&!amdOf_->warmedUp()?4u:0u);
+                    // H1 (2.2.3 plan): VEYRA_TEST_FLOWREFINE_LEGACY=1 drops the zero/median candidates (A/B).
+                    static const bool legacyFlowRefine=GetEnvironmentVariableW(L"VEYRA_TEST_FLOWREFINE_LEGACY",nullptr,0)>0;
+                    const uint32_t refineFlags=(flowConsistency_?1u:0u)|(amdOf_?2u:0u)|(amdOf_&&!amdOf_->warmedUp()?4u:0u)|(legacyFlowRefine?8u:0u);
                     const float rc[8]={uintBits(rawW_),uintBits(rawH_),uintBits(nvofW_),uintBits(nvofH_),uintBits(selectedGrid_),.004f,uintBits(refineFlags),0};
                     flowRefinePass_.bind(list,rc,gpuHandleOf(flowRefinePass_,rBase).ptr,gpuHandleOf(flowRefinePass_,rBase+5).ptr);
                     list->Dispatch((nvofW_+15)/16,(nvofH_+15)/16,1);

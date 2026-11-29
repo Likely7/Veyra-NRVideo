@@ -95,8 +95,12 @@ public:
         overloadBaseSnapshot_=0.0;
         lastFullEvalAt_=now;
     }
+    // B2 (2.2.3 plan): relative to the snapshot. A fixed 1.5 ms drop never came
+    // for a user whose base work (no NR) is 1-2 ms: holds and cooldowns then ran
+    // their whole 2-8 s (or 8-64 s) however soon the overload ended.
     bool baseCooled()const{
-        return overloadBaseSnapshot_>0.0&&hasBaseEwma_&&baseEwma_<=overloadBaseSnapshot_-1.5;
+        return overloadBaseSnapshot_>0.0&&hasBaseEwma_&&
+            baseEwma_<=overloadBaseSnapshot_-std::max(0.3,overloadBaseSnapshot_*0.15);
     }
     // Proactive sustainability check: prevents an over-budget full tier (e.g. 34.4 ms
     // on a 33.3 ms budget) from queueing up, saturating the GPU at 100%, and causing
@@ -148,6 +152,13 @@ public:
         if(!base||!fg||interval<=0||(*base+*fg)*10000>double(interval))return 0;
         return int64_t(*fg*10000);
     }
+    // (base + FG) / interval for PhaseAllowanceHysteresis; empty without both costs.
+    std::optional<double> fullLoadRatio(int64_t now,int64_t interval)const{
+        const auto base=baseCost(now);const auto fg=p95(fg_,now,20000000);
+        if(!base||!fg||interval<=0)return {};
+        return (*base+*fg)*10000/double(interval);
+    }
+    int64_t fgCost100ns(int64_t now)const{return int64_t(p95(fg_,now,20000000).value_or(0)*10000);}
     // The minimal signed deadline lead, in host-clock ticks, with the
     // same grace and CPU/queue accounting as the capture admission check.
     int64_t requiredDeadlineLead(int64_t now,double elapsed,double present,bool warmingHistory=false,double queuedMs=0)const{
@@ -161,6 +172,18 @@ public:
     }
     bool canAdmit(int64_t now,int64_t deadline,double elapsed,double present,bool warmingHistory=false,double queuedMs=0)const{
         return deadline-now>=requiredDeadlineLead(now,elapsed,present,warmingHistory,queuedMs);
+    }
+    // B3 dry run while LiveFgRejectionHold holds: the same check as canAdmit, but
+    // against the whole full-tier group cost that predictedFull() keeps after the
+    // FG samples aged out (held pairs run no FG, so canAdmit would soon see the
+    // base cost alone and let a group that cannot fit resume).
+    bool canAdmitFull(int64_t now,int64_t deadline,double elapsed,double present,double queuedMs=0)const{
+        const auto whole=predictedFull(now);
+        if(!whole)return canAdmit(now,deadline,elapsed,present,false,queuedMs);
+        const double queued=std::isfinite(queuedMs)?std::max(0.0,queuedMs):0.0;
+        const double progress=std::clamp(std::isfinite(elapsed)?elapsed:0.0,0.0,queued+baseCost(now).value_or(0));
+        const double need=std::max(0.0,queued+*whole-progress)+std::max(0.0,present);
+        return deadline-now>=int64_t(std::ceil((need-10.0)*10000));
     }
     bool admit(int64_t now,int64_t deadline,double elapsed,double present,bool warmingHistory=false,double queuedMs=0){
         return admitBy(deadline,now+requiredDeadlineLead(now,elapsed,present,warmingHistory,queuedMs));
@@ -201,6 +224,61 @@ public:
     bool limited()const{return limited_;}
     bool recovering()const{return limited_&&recoveryPairs_>0;}
 };
+// B5 (2.2.3 plan): phaseAllowance() drops from the whole FG cost to 0 the moment
+// base + FG passes one source interval. A configuration whose cost hovers at the
+// edge (4K NR + VFG High 2X on a slower card) then moved its phase limit by the FG
+// cost back and forth from pair to pair. Off above 1.00x; back on only after 2 s in
+// a row below 0.95x.
+class PhaseAllowanceHysteresis {
+    bool off_=false;
+    int64_t belowSince_=0;
+public:
+    static constexpr double kOff=1.0,kOn=0.95;
+    static constexpr int64_t kOnHold100ns=20000000;
+    void reset(){off_=false;belowSince_=0;}
+    bool off()const{return off_;}
+    // ratio: FgRecoveryBudget::fullLoadRatio(); fgCost: FgRecoveryBudget::fgCost100ns().
+    int64_t apply(int64_t now,std::optional<double> ratio,int64_t fgCost){
+        if(!ratio){belowSince_=0;return 0;}
+        if(!off_){
+            if(*ratio>kOff){off_=true;belowSince_=0;}
+        }else if(*ratio<kOn){
+            if(!belowSince_)belowSince_=now;
+            if(now-belowSince_>=kOnHold100ns){off_=false;belowSince_=0;}
+        }else belowSince_=0;
+        return off_?0:fgCost;
+    }
+};
+// B4 (2.2.3 plan): the shortest nominal content interval of the last minute. 3X/4X
+// sustainability judged on the current nominal followed the game's own drops: VFG
+// High 3X at ~33 ms per pair failed at 30 fps, fit again at 26 fps (a full-tier probe)
+// and failed when the game came back, so the multiplier switched with the game's
+// frame rate. Judged on the fastest recent beat, it stays at the reduced tier.
+class RecentShortestInterval {
+    static constexpr size_t kBuckets=60;
+    static constexpr int64_t kSecond100ns=10000000;
+    std::array<int64_t,kBuckets> minima_{};
+    int64_t bucketStart_=0;
+    size_t head_=0;
+public:
+    void reset(){minima_.fill(0);bucketStart_=0;head_=0;}
+    void observe(int64_t now,int64_t interval){
+        if(interval<=0)return;
+        if(!bucketStart_)bucketStart_=now;
+        while(now-bucketStart_>=kSecond100ns){
+            head_=(head_+1)%kBuckets;minima_[head_]=0;bucketStart_+=kSecond100ns;
+            if(now-bucketStart_>=kSecond100ns*int64_t(kBuckets)){minima_.fill(0);bucketStart_=now;break;}
+        }
+        auto& m=minima_[head_];
+        m=m?std::min(m,interval):interval;
+    }
+    // 0 when nothing was observed.
+    int64_t shortest()const{
+        int64_t best=0;
+        for(const auto m:minima_)if(m&&(!best||m<best))best=m;
+        return best;
+    }
+};
 // Live VFG keeps its A/B history across skipped pairs, so the evaluation that
 // ends a long skip is no DLSS-style warmup, and it is not a steady sample either.
 // Field log 2026-10-31 (RTX 5060 Ti, 4K30 VFG High): 23.1-23.6 ms running
@@ -218,15 +296,18 @@ class FgCostSettling {
     bool probing_=false;
 public:
     static constexpr int64_t kIdle100ns=10000000,kRetry100ns=20000000;
-    // Exponential backoff up to 32 s (2 -> 4 -> 8 -> 16 -> 32 s) while keeping
-    // two warmup evaluations so downclocked GPUs (e.g. RTX 5060 Ti) reach boost
-    // clocks before deciding whether the steady FG cost fits the budget.
-    static constexpr unsigned kEvaluations=2,kProbeGroups=3,kMaxDoublings=4;
+    // Backoff 2 -> 4 -> 8 s, the 2.2.1/2.2.2 cap (B1, 2.2.3 plan). The 2.2.3
+    // overhaul went on to 16 and 32 s, which turned one failed probe after a map
+    // or a pause into up to 32 s at the source rate. Two warmup evaluations let a
+    // downclocked GPU (e.g. RTX 5060 Ti) reach boost clocks before deciding.
+    static constexpr unsigned kEvaluations=2,kProbeGroups=3,kMaxDoublings=2;
     void reset(){*this=FgCostSettling{};}
     // Call for each completed group in order; true marks a warmup sample.
-    bool observe(bool skipped,bool evaluated,int64_t now){
+    // costRelated=false: the group was skipped for a reason other than its cost
+    // (a short pair after a hitch or an overlay sample, B1): it ends no probe.
+    bool observe(bool skipped,bool evaluated,int64_t now,bool costRelated=true){
         if(skipped){
-            if(probing_){probing_=false;left_=0;holdUntil_=now+(kRetry100ns<<failures_);failures_=std::min(failures_+1,kMaxDoublings);}
+            if(probing_&&costRelated){probing_=false;left_=0;holdUntil_=now+(kRetry100ns<<failures_);failures_=std::min(failures_+1,kMaxDoublings);}
             return false;
         }
         if(!evaluated)return false;

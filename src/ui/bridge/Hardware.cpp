@@ -85,7 +85,9 @@ ui::EffectGpu effectGpu() {
     result.blackwell = name.contains("RTX 50", Qt::CaseInsensitive) || name.contains("Blackwell", Qt::CaseInsensitive);
     result.ada = name.contains("RTX 40", Qt::CaseInsensitive) || name.contains("Ada", Qt::CaseInsensitive);
     result.ampere = name.contains("GeForce RTX 30", Qt::CaseInsensitive);
-    const auto amdProvider = pipeline::amdNrProvider(d->VendorId, d->Description);
+    // PR #413: RDNA4 by PCI device id first (AI PRO R9700 and other names without
+    // "RX 90"), the name rule as fallback.
+    const auto amdProvider = pipeline::amdNrProvider(d->VendorId, d->DeviceId, d->Description);
     result.rx9000 = amdProvider == pipeline::AmdNrProvider::LmxxfRdna4;
     result.rx7000 = amdProvider == pipeline::AmdNrProvider::RedDukeRdna3;
     return result;

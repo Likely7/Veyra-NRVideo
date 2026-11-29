@@ -28,11 +28,25 @@ cbuffer FlowRefineConstants : register(b0)
     uint gridSize;
     float tieBias;   // added to every neighbour cell's cost: the own cell wins ties
     uint flags;      // 1 reverseFlow holds NVOF's backward output (else w = 0); 2 FidelityFX
-                     // vectors; 4 FidelityFX still warming up
+                     // vectors; 4 FidelityFX still warming up; 8 no zero/median candidates (H1 A/B)
     uint unused0;
 };
 
 float luma(float3 c) { return dot(c, float3(.2126, .7152, .0722)); }
+
+void sort2(inout float a, inout float b) { const float lo = min(a, b); b = max(a, b); a = lo; }
+// Median of nine values (Paeth's 19-exchange network).
+float median9(float v[9])
+{
+    sort2(v[1], v[2]); sort2(v[4], v[5]); sort2(v[7], v[8]);
+    sort2(v[0], v[1]); sort2(v[3], v[4]); sort2(v[6], v[7]);
+    sort2(v[1], v[2]); sort2(v[4], v[5]); sort2(v[7], v[8]);
+    sort2(v[0], v[3]); sort2(v[5], v[8]); sort2(v[4], v[7]);
+    sort2(v[3], v[6]); sort2(v[1], v[4]); sort2(v[2], v[5]);
+    sort2(v[4], v[7]); sort2(v[4], v[2]); sort2(v[6], v[4]);
+    sort2(v[4], v[2]);
+    return v[4];
+}
 
 groupshared float sCurLuma[18][18];
 groupshared int2 sRaw[6][6];
@@ -121,6 +135,26 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 g
             cost += abs(current[j] - luma(previousColor[clamp(q + int2(j % 3 - 1, j / 3 - 1), int2(0, 0), limit)].rgb));
         cost = cost / 9.0 + tieBias;
         if (cost < bestCost) { bestCost = cost; best = v; }
+    }
+    // H1 (2.2.3 plan): the cells' vector median as one more candidate - the local
+    // consensus, which a lone outlier cell (dark night scenes, repetitive texture) cannot
+    // beat when the patch match is ambiguous. It pays the neighbour tie bias, so the own
+    // cell still wins a tie. A zero-motion candidate was tried and dropped: inside a flat
+    // moving object it matched as well as the true vector and shifted FSR's generated
+    // object by ~5 px (RepairFgTests nr-hud, contentValid 11 -> 3). flags & 8 disables it.
+    if ((flags & 8u) == 0) {
+        float vx[9], vy[9];
+        [unroll] for (int m = 0; m < 9; ++m) { vx[m] = float(rawCand[m].x); vy[m] = float(rawCand[m].y); }
+        const float2 median = float2(median9(vx), median9(vy));
+        const float2 v = median * scale;
+        if (any(abs(v - best) >= 0.5)) {
+            const int2 q = p + int2(round(v));
+            float cost = 0;
+            [unroll] for (int j = 0; j < 9; ++j)
+                cost += abs(current[j] - luma(previousColor[clamp(q + int2(j % 3 - 1, j / 3 - 1), int2(0, 0), limit)].rgb));
+            cost = cost / 9.0 + tieBias;
+            if (cost < bestCost) { bestCost = cost; best = v; }
+        }
     }
     float disagreement = 0;
     if ((flags & 1u) != 0) {

@@ -46,7 +46,7 @@ public:
         const char* reason = "first";
     };
     struct Stats {
-        uint64_t observed = 0, kept = 0, repeats = 0, held = 0, blind = 0;
+        uint64_t observed = 0, kept = 0, repeats = 0, held = 0, blind = 0, overlays = 0;
         uint64_t regular = 0, irregular = 0;
         double maxShiftMs = 0;    // largest sample-to-content correction
     };
@@ -57,14 +57,19 @@ public:
         rateCount_ = rateHead_ = 0; observedPeriod_ = 0;ratePictures_=rateLastPicture_=rateLastSequence_=0;
         halfRateSamples_.fill(0); halfRateRepeats_={}; halfRateSeen_=0; halfRateOrigin_=0;
         contentShift_ = 0; carryingShift_ = false; resetPhaseEase();
+        lastLarge_ = largeBeat_ = 0;
     }
     // picture: picture number of the sample, or nullptr (no CPU picture: keep everything).
     // hintPeriod: expected content period of the selected content rate, 0 = unknown.
     // captureSequence is supplied only with all-callback PictureReference ids:
     // their low 56 bits count new pictures even if the engine missed a sample.
     // Engine-only comparisons have no knowledge of skipped pictures, so pass 0.
+    // smallChange: the picture differs from the last new one in only a few
+    // thousand components (PictureReference::Result::over below its decided
+    // bound) and frame generation pairs the kept frames (A2, see offBeatOverlay()).
     Decision observe(const uint64_t* picture, int64_t pts, int64_t transport, bool boundary,
-                     int64_t hintPeriod = 0, uint64_t captureSequence = 0, bool preserveCaptureCadence = false) {
+                     int64_t hintPeriod = 0, uint64_t captureSequence = 0, bool preserveCaptureCadence = false,
+                     bool smallChange = false) {
         Decision d;
         ++stats_.observed;
         if (transport <= 0) transport = 166667;
@@ -82,24 +87,60 @@ public:
             reset(); prevSample_ = halfRateOrigin_ = pts;
             return keep(d, pts, previous, transport, picture, Timing::Sample, boundary ? "boundary" : "first",0,captureSequence);
         }
-        const bool repeated=*picture==kept_;
+        // An off-beat sample that changed only a small area (A2, 2.2.3 plan): see smallOverlay().
+        const bool changed=*picture!=kept_;
+        if(changed&&!smallChange)noteLargeChange(pts,transport);
+        const bool overlay=changed&&smallChange&&offBeatOverlay(pts,transport);
+        const bool repeated=*picture==kept_||overlay;
         if(transport>=150000&&transport<=185200)learnHalfRate(pts,transport,captureSequence,repeated);
+        if(overlay){++stats_.repeats;++stats_.overlays;d.keep=false;d.reason="overlay";return d;}
         if(repeated){
             // Wait at least one 24 Hz content period before holding at high
             // transport rates, where an ordinary picture spans more samples.
             constexpr int64_t slowContentPeriod=416667;
-            const bool halfCadence = preserveCaptureCadence && nearHalfCadence(transport);
-            const auto transportWait = transport >= 250000 ? transport * 7 / 8 :
-                std::max(transport * 23 / 8, slowContentPeriod);
-            // First hold on slot four, with one quarter slot of clock tolerance.
-            const auto wait = halfCadence ? (holding_ ? 2 : 4) * transport - transport / 4 :
-                (holding_ ? 0 : transportWait);
-            if(pts-lastKeptSample_<wait){
+            if(legacyHold_||transport>=250000){
+                // 2.2.0-2.2.3 rule, kept for slow transports and for A/B
+                // (VEYRA_TEST_DEDUP_HOLD_PER_SAMPLE=1): hold every sample after
+                // the third slot, or every second one on a learned 30-in-60 beat.
+                const bool halfCadence = preserveCaptureCadence && nearHalfCadence(transport);
+                const auto transportWait = transport >= 250000 ? transport * 7 / 8 :
+                    std::max(transport * 23 / 8, slowContentPeriod);
+                const auto wait = halfCadence ? (holding_ ? 2 : 4) * transport - transport / 4 :
+                    (holding_ ? 0 : transportWait);
+                if(pts-lastKeptSample_<wait){
+                    ++stats_.repeats;d.keep=false;d.reason="repeat";return d;
+                }
+                holding_=true;
+                ++stats_.held;
+                d.holdInterval = halfCadence ? transport * 2 : transport;
+                return keep(d, pts, previous, transport, picture,
+                            halfCadence ? Timing::Hold : Timing::Sample, "hold");
+            }
+            // 2.1.9 rule restored (A1, 2.2.3 performance plan). A picture is a
+            // still only after 2.5 content periods (at least 3 slots and one
+            // 24 Hz period), and a still refreshes on the content beat, not on
+            // every sample. Holding from the third slot made a 4-slot game frame
+            // (a 26-28 fps hitch) a hold plus a 16.7 ms pair carrying 67 ms of
+            // motion, which VFG High could not fit; a still map, pause or "no
+            // signal" screen fed frame generation 60 pairs a second, and the
+            // rejections it drew started the probe backoff that kept FG off
+            // after the still ended. The first refresh lands on the content
+            // grid (a whole number of periods), so motion that resumes on the
+            // game's beat pairs with a full period again.
+            const int64_t cadence=holdCadence(transport,hintPeriod);
+            const int64_t tolerance=transport/4;
+            int64_t due=cadence-tolerance;
+            if(!holding_){
+                const int64_t window=std::max({cadence*5/2,transport*3,slowContentPeriod})-tolerance;
+                due=(window+cadence-1)/cadence*cadence-tolerance;
+            }
+            if(pts-lastKeptSample_<due){
                 ++stats_.repeats;d.keep=false;d.reason="repeat";return d;
             }
             holding_=true;
             ++stats_.held;
-            d.holdInterval = halfCadence ? transport * 2 : transport;
+            d.holdInterval=cadence;
+            const bool halfCadence=preserveCaptureCadence&&smoothHalfCadence(transport);
             return keep(d, pts, previous, transport, picture,
                         halfCadence ? Timing::Hold : Timing::Sample, "hold");
         }
@@ -129,12 +170,51 @@ public:
         return nominalPeriod_ >= transport * 16 / 10 && nominalPeriod_ <= transport * 26 / 10;
     }
     const Stats& stats() const { return stats_; }
+    // true: the 2.2.0-2.2.3 still rule (hold every sample after the third slot).
+    void setLegacyHold(bool legacy) { legacyHold_ = legacy; }
+    // Refresh interval of a still picture: the content period in whole samples
+    // (a 26-28 fps game in 60 Hz holds every second sample like a 30 fps one),
+    // two samples when no period is known yet, at most 15 fps.
+    int64_t holdCadence(int64_t transport, int64_t hintPeriod = 0) const {
+        if (transport <= 0) return 0;
+        int64_t period = nominalPeriod_ > 0 ? nominalPeriod_ : measuredPeriod() > 0 ? measuredPeriod() :
+            hintPeriod > 0 ? hintPeriod : transport * 2;
+        period = std::min<int64_t>(period, 666667);
+        // Half a sample rounds up: a 40 fps still (1.5 samples) refreshes every second one.
+        // (25 ms is 1.49999 samples of 16.6667 ms, hence the small bias.)
+        return std::max<int64_t>(1, int64_t(std::floor(double(period) / double(transport) + 0.501))) * transport;
+    }
     bool suggestHalfRate()const{
         const auto [lo,hi]=std::minmax(halfRateRepeats_[0],halfRateRepeats_[1]);
         return halfRateSeen_>=halfRateSamples_.size()&&hi>=12&&lo*6<=hi;
     }
 
 private:
+    // A2 (2.2.3 performance plan): a HUD clock, a blinking cursor or a few noisy
+    // components change a sample between two game frames. Kept, that sample is a
+    // one-slot frame generation pair carrying no game motion, which VFG High
+    // cannot fit (a rejected or expired group each; the 2026-11-02 field log kept
+    // up to 18 such samples a second). On a game beat of 1.75 samples or longer,
+    // a small change within 1.25 samples of the last kept picture is taken as a
+    // repeat: the element shows at the game's rate, as with 60->30. The next
+    // on-beat sample differs from the kept picture and is kept as new.
+    // The game beat is also measured from large changes alone: an element that
+    // changes on every sample from the start makes every sample new, so the fitted
+    // content period would read one sample and never let this fold anything.
+    bool offBeatOverlay(int64_t pts, int64_t transport) const {
+        const auto fitted = nominalPeriod_ > 0 ? nominalPeriod_ : measuredPeriod();
+        const auto large = lastLarge_ > 0 && pts - lastLarge_ <= 10000000 ? largeBeat_ : 0;
+        return haveContent_ && transport > 0 && transport < 250000 && std::max(fitted, large) >= transport * 7 / 4 &&
+            pts - lastKeptSample_ <= transport * 5 / 4;
+    }
+    void noteLargeChange(int64_t pts, int64_t transport) {
+        if (lastLarge_ > 0) {
+            const auto gap = pts - lastLarge_;
+            if (gap >= transport / 2 && gap <= transport * 5) largeBeat_ = largeBeat_ > 0 ? (largeBeat_ * 7 + gap) / 8 : gap;
+            else if (gap > transport * 5) largeBeat_ = 0;
+        }
+        lastLarge_ = pts;
+    }
     void learnHalfRate(int64_t pts,int64_t transport,uint64_t sequence,bool repeated){
         const auto slot=sequence?sequence:uint64_t((pts-halfRateOrigin_+transport/2)/transport);
         auto& sample=halfRateSamples_[halfRateSeen_%halfRateSamples_.size()];
@@ -310,6 +390,8 @@ private:
     int64_t contentShift_ = 0, phaseReference_ = 0;
     unsigned phaseSamples_ = 0;
     bool carryingShift_ = false, easingPhase_ = false;
+    bool legacyHold_ = false;
+    int64_t lastLarge_ = 0, largeBeat_ = 0;
     Stats stats_;
 };
 }

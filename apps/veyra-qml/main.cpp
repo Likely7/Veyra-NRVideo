@@ -1495,6 +1495,25 @@ int main(int argc, char** argv) {
             }
         }
     }
+    {
+        // D4 (2.2.3 plan): opt the player out of Windows power throttling (EcoQoS
+        // execution speed and timer-resolution throttling). Windows applies them to a
+        // process whose windows are hidden, minimised or on another screen while the
+        // user works in a foreground app; a capture player shown on a second monitor
+        // is exactly that case, and its engine and present threads must keep their
+        // pace. Opt-out only; no priority class is raised. VEYRA_TEST_POWER_THROTTLING=1
+        // leaves the Windows default.
+#ifndef PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION
+#define PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION 0x4
+#endif
+        if (GetEnvironmentVariableW(L"VEYRA_TEST_POWER_THROTTLING", nullptr, 0) == 0) {
+            PROCESS_POWER_THROTTLING_STATE state{};
+            state.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+            state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
+            state.StateMask = 0;
+            SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &state, sizeof(state));
+        }
+    }
     QString program;
     QStringList arguments;
     const int result = runApplication(argc, argv, program, arguments);

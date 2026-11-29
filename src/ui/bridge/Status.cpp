@@ -442,8 +442,12 @@ void QmlPlayerBridge::startGpuSampler() {
                         emit preferencesChanged();
                     }, Qt::QueuedConnection);
             }
-            std::map<std::wstring, double> byType;
-            // Instance names carry the adapter: pid_<n>_luid_0x<high>_0x<low>_phys_..._engtype_<type>.
+            std::map<std::wstring, double> byEngine;
+            // Instance names carry the adapter: pid_<n>_luid_0x<high>_0x<low>_phys_<p>_eng_<e>_engtype_<type>.
+            // D2 (2.2.3 plan, issue #435): sum each engine node over the processes and take the
+            // busiest node, as Task Manager does. Summing every node of one engine type (all
+            // Copy engines, all 3D nodes) read 95-100% on a 4090 with every effect off (~29%),
+            // and this value feeds the engine's overload guard.
             const uint64_t luid = impl->gpuMonitorLuid.load();
             const std::wstring luidKey = luid ? std::format(L"luid_0x{:08x}_0x{:08x}_", uint32_t(luid >> 32), uint32_t(luid)) : std::wstring{};
             for (DWORD i = 0; i < count; ++i) {
@@ -451,11 +455,11 @@ void QmlPlayerBridge::startGpuSampler() {
                 std::wstring name = items[i].szName ? items[i].szName : L"";
                 std::transform(name.begin(), name.end(), name.begin(), [](wchar_t ch) { return wchar_t(towlower(ch)); });
                 if (!luidKey.empty() && name.find(luidKey) == std::wstring::npos) continue;
-                const auto at = name.find(L"engtype_");
-                byType[at == std::wstring::npos ? std::wstring{} : name.substr(at + 8)] += items[i].FmtValue.doubleValue;
+                const auto at = name.find(L"luid_");
+                byEngine[at == std::wstring::npos ? name : name.substr(at)] += items[i].FmtValue.doubleValue;
             }
             double busiest = 0;
-            for (const auto& [type, value] : byType) busiest = std::max(busiest, value);
+            for (const auto& [engine, value] : byEngine) busiest = std::max(busiest, value);
             impl->gpuUtil = std::clamp(busiest, 0.0, 100.0);
             // Same sample for the engine's GPU overload guard (P0-1); no UI thread involved.
             impl->engine.reportGpuUtilization(impl->gpuUtil.load());
@@ -543,6 +547,15 @@ void QmlPlayerBridge::updateRunStatus() {
         status = uiText(L"补帧调度降档"); level = QStringLiteral("warn");
         action = tr("性能不足"); hint = fgStepText + tr("。") + fgStepAdvice;
         secondaryFgWarning = false;
+    }
+    // E3 (2.2.3 plan): high-quality present scaling costs 0.1-1.2 ms per present
+    // (field logs, 2026-11-22) and runs once per presented frame, so at 180 fps and
+    // more it adds up while the GPU is nearly full. Only a hint; nothing is changed.
+    if (action.isEmpty() && active && !s.applying && !s.failed && i.presentation.highQualityScaling &&
+        f.presentSubmitFps >= 180.0 && gpuUtilizationKnown() && gpuUtilization() >= 90.0) {
+        action = tr("显卡吃紧");
+        hint = tr("当前每秒送显 %1 帧、显卡占用 %2%。高质量送显缩放每送显一帧都要算一次，可在 显示 → 送显画面缩放 改为「省性能」。")
+            .arg(qRound(f.presentSubmitFps)).arg(qRound(gpuUtilization()));
     }
     QStringList options;
     const auto chosen=settings();

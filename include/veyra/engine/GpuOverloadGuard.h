@@ -19,6 +19,12 @@ namespace veyra::engine {
 //    utilisation < 85% (when known).
 // Transient states (opening, applying settings, seeking, pause, warm-up) hold the
 // current state instead of counting either way.
+// D1 (2.2.3 plan, issue #437): a fourth engage condition, Present -> scanout P95 over
+// 3 refresh periods (and 8 ms). Under DWM composition Realtime made DWM wait for Veyra's
+// work: P95 28.1 ms (6.7 periods) against 12.1 ms (2.9) at High on a 5090 at 240 Hz,
+// with the GPU not overloaded, so none of the three conditions above saw it. Clean
+// needs it below 2 periods (and 8 ms), so composition that stays slow at High keeps
+// the High class.
 class GpuOverloadGuard {
 public:
     static constexpr int64_t kSecond100ns=10000000;
@@ -30,13 +36,16 @@ public:
     static constexpr double kReadyOverload=1.10,kReadyClean=0.80;
     static constexpr double kUtilOverload=92.0,kUtilClean=85.0;
     static constexpr size_t kMinReadySamples=3;
-    enum class Reason : unsigned { None=0, Ready=1, FgStepDown=2, GpuUtil=3 };
+    enum class Reason : unsigned { None=0, Ready=1, FgStepDown=2, GpuUtil=3, ScanoutWait=4 };
+    static constexpr double kScanoutOverload=3.0,kScanoutClean=2.0,kScanoutFloorMs=8.0;
     struct Input {
         int64_t now=0;
         double intervalMs=0;       // wall-clock source interval being processed
         bool fgSteppedDown=false;  // the latest FG decision stepped down / skipped for budget
         double gpuUtil=-1;         // busiest engine type, percent; < 0 unknown
         bool steady=true;          // false while opening/applying/seeking/paused/warming up
+        double scanoutP95Ms=-1;    // Present -> scanout P95 over the last second; < 0 unknown
+        double refreshMs=0;        // display refresh period; 0 unknown
     };
     void reset(){ready_.clear();overloadSince_=cleanSince_=0;engaged_=false;reason_=Reason::None;lastP95_=-1;}
     void observeReady(int64_t now,double readyMs){
@@ -51,18 +60,21 @@ public:
         if(!in.steady||!(in.intervalMs>0)||!std::isfinite(in.intervalMs)){overloadSince_=cleanSince_=0;return 0;}
         const bool readyHot=lastP95_>=0&&lastP95_>kReadyOverload*in.intervalMs;
         const bool utilHot=in.gpuUtil>=kUtilOverload;
+        const bool scanoutKnown=in.scanoutP95Ms>=0&&in.refreshMs>0&&std::isfinite(in.scanoutP95Ms);
+        const bool scanoutHot=scanoutKnown&&in.scanoutP95Ms>std::max(kScanoutOverload*in.refreshMs,kScanoutFloorMs);
         if(!engaged_){
-            if(readyHot||in.fgSteppedDown||utilHot){
+            if(readyHot||in.fgSteppedDown||utilHot||scanoutHot){
                 if(!overloadSince_)overloadSince_=in.now;
                 if(in.now-overloadSince_>=kEngage100ns){
                     engaged_=true;overloadSince_=cleanSince_=0;
-                    reason_=readyHot?Reason::Ready:in.fgSteppedDown?Reason::FgStepDown:Reason::GpuUtil;
+                    reason_=readyHot?Reason::Ready:in.fgSteppedDown?Reason::FgStepDown:utilHot?Reason::GpuUtil:Reason::ScanoutWait;
                     return 1;
                 }
             }else overloadSince_=0;
             return 0;
         }
-        const bool clean=lastP95_>=0&&lastP95_<kReadyClean*in.intervalMs&&!in.fgSteppedDown&&(in.gpuUtil<0||in.gpuUtil<kUtilClean);
+        const bool clean=lastP95_>=0&&lastP95_<kReadyClean*in.intervalMs&&!in.fgSteppedDown&&(in.gpuUtil<0||in.gpuUtil<kUtilClean)&&
+            (!scanoutKnown||in.scanoutP95Ms<std::max(kScanoutClean*in.refreshMs,kScanoutFloorMs));
         if(clean){
             if(!cleanSince_)cleanSince_=in.now;
             if(in.now-cleanSince_>=kRelease100ns){engaged_=false;cleanSince_=0;reason_=Reason::None;return -1;}
@@ -73,7 +85,7 @@ public:
     Reason reason()const{return reason_;}
     double lastReadyP95Ms()const{return lastP95_;}
     static const char* reasonName(Reason r){
-        switch(r){case Reason::Ready:return "gpu-ready-p95";case Reason::FgStepDown:return "fg-step-down";case Reason::GpuUtil:return "gpu-utilization";default:return "none";}
+        switch(r){case Reason::Ready:return "gpu-ready-p95";case Reason::FgStepDown:return "fg-step-down";case Reason::GpuUtil:return "gpu-utilization";case Reason::ScanoutWait:return "scanout-wait";default:return "none";}
     }
 private:
     struct Sample{int64_t time;double ms;};
@@ -91,5 +103,29 @@ private:
     bool engaged_=false;
     Reason reason_=Reason::None;
     double lastP95_=-1;
+};
+// D1 (2.2.3 plan): "Auto" asks for Realtime in fullscreen (user, 2026-11-29). Where the
+// display reports DWM composition (DXGI_FRAME_PRESENTATION_MODE 0 composed, 3 failure)
+// for 1 s it is held at High; it applies after 2 s of an overlay plane (1), independent
+// flip (2) or no report (-1). The mode query is unavailable on many systems (every log on
+// the RTX 5070 test machine reads -1, windowed and fullscreen); there the user's choice
+// stands and the overload guard's scanout condition covers the composed case.
+class AutoRealtimeGate {
+public:
+    static constexpr int64_t kConfirm100ns=2*GpuOverloadGuard::kSecond100ns,kDrop100ns=GpuOverloadGuard::kSecond100ns;
+    void reset(){since_=0;confirmed_=false;}
+    // true when confirmed() changed.
+    bool update(int64_t now,int compositionMode){
+        const bool direct=compositionMode!=0&&compositionMode!=3;
+        if(direct==confirmed_){since_=0;return false;}
+        if(!since_)since_=now;
+        if(now-since_<(direct?kConfirm100ns:kDrop100ns))return false;
+        confirmed_=direct;since_=0;
+        return true;
+    }
+    bool confirmed()const{return confirmed_;}
+private:
+    int64_t since_=0;
+    bool confirmed_=false;
 };
 }

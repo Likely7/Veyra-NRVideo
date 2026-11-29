@@ -503,6 +503,12 @@ static void commitCaptureSample(const CaptureMediaLayout& layout,const uint8_t* 
 // frame (commitCaptureSample); without it the copy happens here.
 static bool writeCaptureFrame(const CaptureMediaLayout& layout,const uint8_t* data,size_t bytes,AVFrame& frame,bool flipRows,pipeline::PictureReference* pictures,bool* commit=nullptr,bool* skipCopyIfRepeat=nullptr,uint64_t expectedRepeatId=0){
     pipeline::selectCaptureUploadTarget(frame);
+    auto* upload=pipeline::captureUploadFrame(&frame);
+    const bool flip=layout.bottomUp!=flipRows;
+    const auto sampleProxy=[&]{
+        if(layout.packing==CapturePacking::V210)pipeline::sampleCaptureV210Proxy(frame,data,layout.stride,flip);
+        else pipeline::sampleCaptureUploadProxy(frame,data,layout.stride,flip);
+    };
     // Compare on the CPU-cached driver sample BEFORE touching write-combined
     // upload memory. When the caller only wants to retain an already-unread
     // first copy of the same picture, skip the 12-25 MB upload copy completely.
@@ -516,14 +522,25 @@ static bool writeCaptureFrame(const CaptureMediaLayout& layout,const uint8_t* da
                 return true;
             }
         }
+        // F1 (2.2.3 plan): a repeat of the picture this frame's target already holds
+        // needs no copy: a still screen, a map or "no signal" wrote the same 12-25 MB
+        // (4K) 60 times a second, 1-3 ms each on the capture thread. Only when the
+        // selected target (upload memory or CPU planes) is the one holding it.
+        // VEYRA_TEST_CAPTURE_COPY_REPEATS=1 copies every sample (A/B).
+        static const bool copyRepeats=GetEnvironmentVariableW(L"VEYRA_TEST_CAPTURE_COPY_REPEATS",nullptr,0)>0;
+        if(!copyRepeats&&upload&&upload->pictureValid&&upload->pictureRepeat&&upload->contentPictureId&&
+           upload->pictureId==upload->contentPictureId&&upload->contentDirect==upload->direct&&upload->contentFlipped==flip){
+            sampleProxy();
+            return true;
+        }
     }
-    const bool flip=layout.bottomUp!=flipRows;
-    if(layout.planes==3&&frame.format==AV_PIX_FMT_NV12&&pipeline::captureUploadFrame(&frame)){
+    if(upload)upload->contentPictureId=0;
+    if(layout.planes==3&&frame.format==AV_PIX_FMT_NV12&&upload){
         if(!data||bytes<layout.sampleBytes)return false;
         pipeline::interleaveCaptureI420(frame,data,layout.stride,data+layout.chromaOffset,data+layout.secondChromaOffset,layout.chromaStride,layout.width,layout.height,flip);
     }else if(!copyCaptureSample(layout,data,bytes,frame,flipRows))return false;
-    if(layout.packing==CapturePacking::V210)pipeline::sampleCaptureV210Proxy(frame,data,layout.stride,flip);
-    else pipeline::sampleCaptureUploadProxy(frame,data,layout.stride,flip);
+    if(upload&&upload->pictureValid){upload->contentPictureId=upload->pictureId;upload->contentDirect=upload->direct;upload->contentFlipped=flip;}
+    sampleProxy();
     return true;
 }
 struct CaptureCardSource::Impl:ISampleGrabberCB {
@@ -791,6 +808,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
             }
             // Upload-backed target: written once, straight into GPU upload memory.
             pipeline::selectCaptureUploadTarget(*target);
+            if(auto* upload=pipeline::captureUploadFrame(target))upload->contentPictureId=0;
             AVFrame* decodedFrame=nullptr;bool hardware=false;
             const bool produced=decoder.decode(sample.payload.data(),sample.payload.size(),int64_t(sample.time*1e7),target,&decodedFrame,hardware)&&!hardware;
             {

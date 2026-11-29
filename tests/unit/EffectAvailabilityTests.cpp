@@ -27,6 +27,17 @@ int main() {
     verify(amdNrProvider(0x1002,L"AMD Radeon RX 6800 XT")==AmdNrProvider::Unsupported);
     verify(amdNrProvider(0x1002,L"AMD Radeon 780M")==AmdNrProvider::Unsupported);
     verify(amdNrProvider(0x10de,L"RX 7900 XTX")==AmdNrProvider::Unsupported);
+    // RDNA4 by device id: names without "RX 90" are recognized, the name rule
+    // stays the fallback, and other vendors/ids are unaffected.
+    verify(isAmdRdna4(0x1002,0x7550,L"AMD Radeon RX 9070 XT"));
+    verify(isAmdRdna4(0x1002,0x7551,L"AMD Radeon AI PRO R9700"));
+    verify(isAmdRdna4(0x1002,0x7590,L"AMD Radeon RX 9060 XT"));
+    verify(isAmdRdna4(0x1002,0x0000,L"AMD Radeon RX 9070"));
+    verify(!isAmdRdna4(0x1002,0x744C,L"AMD Radeon RX 7900 XTX"));
+    verify(!isAmdRdna4(0x1002,0x164E,L"AMD Radeon(TM) Graphics"));
+    verify(!isAmdRdna4(0x10DE,0x7550,L"NVIDIA GeForce RTX 5070"));
+    verify(amdNrProvider(0x1002,0x744C,L"AMD Radeon RX 7900 XTX")==AmdNrProvider::RedDukeRdna3);
+    verify(amdNrProvider(0x1002,0x7551,L"AMD Radeon AI PRO R9700")==AmdNrProvider::LmxxfRdna4);
     EffectGpu rdna3Gpu{};rdna3Gpu.vendor=0x1002;rdna3Gpu.rx7000=true;
     verify(hardwareSupports(HardwareEffect::AmdNr,rdna3Gpu));
     verify(!hardwareSupports(HardwareEffect::Fsr4,rdna3Gpu));

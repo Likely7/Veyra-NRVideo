@@ -129,6 +129,9 @@ public:
     bool vrrSync()const{return vrrSync_;}
     TearingHint tearingHint()const { return tearingHint_; }
     int displayCompositionMode()const{return displayCompositionMode_;}
+    // Present -> scanout P95 of the last ~1 s display sample (VSync and Automatic DXGI
+    // presents, at least 10 samples), -1 unknown. For the GPU overload guard (D1).
+    double displayScanoutP95Ms()const{return displayScanoutP95Ms_;}
     void setFullscreenFrameStats(int corner){frameStatsCorner_=corner;}
     bool frameStatsNeedsUpdate() const {
         return frameStatsCorner_>=0&&frameStats_.needsUpdate();
@@ -159,6 +162,7 @@ private:
     uint64_t reflexFrame_=0,reflexInputFrame_=0,generation_=0;
     int64_t lastPresentCallHost100ns_=0;
     int displayCompositionMode_=-1;
+    double displayScanoutP95Ms_=-1;
     bool providerOwnedPresentation_=false;
     PresentCapture* capture_=nullptr;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> presentationQueue_;
