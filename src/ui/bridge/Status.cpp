@@ -211,7 +211,7 @@ QVariantList QmlPlayerBridge::stageTimings() const {
         if (optional && s.metrics.flow.gpuTiming[size_t(r.stage)].samples == 0) continue;
         if (r.stage == Stage::Nr && (nrRows.size() >= 2 || measuredStack)) {
             for (const auto& layer : nrRows) {
-                const auto label = layer.residualStack ? tr("性能 NR 层 %1").arg(layer.ordinal)
+                const auto label = layer.residualStack ? tr("NR 残差层 %1").arg(layer.ordinal)
                     : uiText(std::string_view(layerLabels[layer.ordinal - 1]));
                 append(label, layer.stage, layerColors[layer.ordinal - 1]);
             }

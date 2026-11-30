@@ -11,16 +11,15 @@ QString QmlPlayerBridge::imageBatchStatus() const { return impl_->imageStatus; }
 void QmlPlayerBridge::saveFrameDialog() {
     if(!impl_->pendingFrameExport.isEmpty()||!impl_->pendingScreenshot.isEmpty()||imageBatchActive()){emit notice(tr("请等待当前图片导出完成"),true);return;}
     if (!hasSource()) { emit notice(tr("没有可保存的画面"), true); return; }
-    if (impl_->chain.mode == engine::ChainMode::Node) {
-        emit notice(tr("图片导出只接受列表模式；请切回列表模式再导出"), true); return;
-    }
     const QString suggested = QDir(screenshotDirectory()).filePath(
         QFileInfo(QString::fromStdWString(impl_->sourceLabel)).completeBaseName() + QStringLiteral("-veyra.png"));
     const QString path = QFileDialog::getSaveFileName(nullptr, tr("导出当前画面"), suggested,
                                                       tr("PNG 图片 (*.png);;JPEG 图片 (*.jpg)"));
     if (path.isEmpty()) return;
     if (QFileInfo::exists(path)) { emit notice(tr("目标文件已存在，请换一个文件名"), true); return; }
-    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)));
+    uint64_t revision=0;
+    if(!restoreNrLabPreview(&revision))return;
+    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)),revision);
     impl_->pendingFrameExport=path;impl_->pendingFrameDeadline=QDateTime::currentMSecsSinceEpoch()+30000;
     emit notice(tr("正在保存：%1").arg(QDir::toNativeSeparators(path)), false);
 }

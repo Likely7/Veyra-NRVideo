@@ -2008,7 +2008,78 @@ static void testSmartSr(){
     }
 }
 
+static void testNrResidualStackPlan() {
+    EffectChain chain;
+    chain.mode=ChainMode::Node;
+    chain.nodeCount=5;
+    for(uint32_t i=0;i<chain.nodeCount;++i){
+        chain.nodes[i].enabled=true;
+        chain.nodes[i].type=i==2?EffectType::Color:EffectType::NrEnhance;
+    }
+    chain.nodes[0].nr.sizePolicy=veyra::pipeline::NrSizePolicy::P480;
+    chain.nodes[1].nr.residualStack=chain.nodes[4].nr.residualStack=true;
+    chain.nodes[4].nr.stackStrength=.65f;
+    chain.nodes[4].nr.stackLimit=.7f;
+    chain.nodes[4].nr.stackDetail=.4f;
+    chain.nodes[4].nr.residual.fineTune.enabled=true;
+    chain.nodes[4].nr.residual.fineTune.maxBrighten=.25f;
+    ChainExecutionRequest request;
+    request.source={1920,1080};
+    ChainExecutionPlan plan;
+    check(compileChainExecutionPlan(chain,request,plan).accepted&&plan.stepCount==5&&
+          plan.steps[0].processing!=request.source&&plan.steps[1].processing==request.source&&
+          plan.steps[1].nrStackBase==plan.steps[0].resourceIndex&&
+          plan.steps[4].nrStackBase==plan.steps[3].resourceIndex,
+          "NR residual layers use the first real NR input in each segment at full resolution");
+
+    auto orphan=chain;
+    orphan.nodes[0].enabled=false;
+    check(!validateChain(orphan).accepted,"NR residual layer requires an earlier enabled inference layer");
+    auto separated=chain;
+    separated.nodes[3].enabled=false;
+    check(compileChainExecutionPlan(separated,request,plan).accepted&&plan.stepCount==4&&
+          plan.steps[3].nrStackBase==plan.steps[3].resourceIndex,
+          "NR residual layer separated by an enabled grade has a passthrough input");
+    separated.nodes[2].enabled=false;
+    check(compileChainExecutionPlan(separated,request,plan).accepted&&plan.stepCount==3&&
+          plan.steps[2].nrStackBase==plan.steps[0].resourceIndex,
+          "NR residual layer keeps the segment across a disabled grade");
+
+    EnhancementSettings settings;
+    fromChain(chain,settings);
+    const auto recovered=toChain(settings);
+    const auto& stack=settings.nrLayers[3];
+    check(settings.validate().empty()&&stack.residualStack&&stack.stackStrength==.65f&&
+          stack.stackLimit==.7f&&stack.stackDetail==.4f&&stack.residual.fineTune.maxBrighten==.25f&&
+          recovered.nodes[5].nr==chain.nodes[4].nr,
+          "NR residual layer controls survive the normal settings bridge");
+    auto edited=settings;
+    edited.nrLayers[3].stackStrength=.2f;
+    check(settings.sameVideoConfiguration(edited)&&!requiresGraphRebuild(settings,edited),
+          "NR residual layer strength is a live change");
+    edited.nrLayers[3].residualStack=false;
+    check(!settings.sameVideoConfiguration(edited)&&requiresGraphRebuild(settings,edited),
+          "switching to a true NR layer requires new graph resources");
+}
+
 int main() {
+    testNrResidualStackPlan();
+    {
+        EnhancementSettings previous;
+        auto next=previous;next.nvidiaFlowGrid=2;
+        check(!requiresGraphRebuild(previous,next),"NVOF grid does not rebuild when there are no flow consumers");
+        previous.nr=next.nr=true;
+        check(requiresGraphRebuild(previous,next),"NVIDIA NR optical flow rebuilds at the requested grid");
+        StageRequest request;request.width=1920;request.height=1080;request.nr=true;request.exportJob=true;
+        veyra::pipeline::EnhanceGraphDesc desc;describeStages(request,next,desc);
+        check(desc.nvidiaFlowGrid==2&&desc.enableNvofStandalone,"export graph keeps the frozen NVIDIA flow grid");
+        previous.opticalFlowBackend=next.opticalFlowBackend=OpticalFlowBackend::GpuDis;
+        check(!requiresGraphRebuild(previous,next),"NVIDIA grid does not affect the GPU DIS graph");
+        previous.opticalFlowBackend=next.opticalFlowBackend=OpticalFlowBackend::AmdFidelityFx;
+        check(!requiresGraphRebuild(previous,next),"NVIDIA grid does not affect the FidelityFX graph");
+        next.nvidiaFlowGrid=3;
+        check(!next.validate().empty(),"NVOF rejects a grid outside 1, 2 or 4");
+    }
     {
         EnhancementSettings off;
         check(!toChain(off).firstOf(EffectType::VideoDenoise),"video denoise: old settings leave the stage absent");
@@ -2186,11 +2257,12 @@ int main() {
             s.nrLayers[i].enabled=true;s.nrLayers[i].residualStack=i>0;
         }
         s.nrLayers[2].stackStrength=.5f;
-        s.nrLayers[2].stackControls={.5f,.75f,1.5f,.25f,.75f};
+        s.nrLayers[2].residual.color=.5f;s.nrLayers[2].residual.brighten=.75f;s.nrLayers[2].residual.darken=1.5f;
+        s.nrLayers[2].stackLimit=.25f;s.nrLayers[2].stackDetail=.75f;
         auto list=toChain(s);
         EnhancementSettings restored=s;fromChain(list,restored);
         check(restored.nrLayers==s.nrLayers,"NR stack: settings and chain round-trip all layer options");
-        auto adjusted=s;adjusted.nrLayers[2].stackStrength=.25f;adjusted.nrLayers[2].stackControls.detail=.5f;
+        auto adjusted=s;adjusted.nrLayers[2].stackStrength=.25f;adjusted.nrLayers[2].stackDetail=.5f;
         auto switched=s;switched.nrLayers[2].residualStack=false;
         check(!requiresGraphRebuild(s,adjusted)&&requiresGraphRebuild(s,switched),"NR stack: tuning is live and the layer type rebuilds");
         auto noBase=s;noBase.nrLayers[0].enabled=false;
@@ -2198,8 +2270,10 @@ int main() {
         StageRequest request;request.width=3840;request.height=2160;request.nr=true;request.nvidiaAdapter=true;
         veyra::pipeline::EnhanceGraphDesc desc;
         describeStages(request,s,desc);
-        check(desc.validateFixedExecutionPlan().empty()&&desc.nrStackStrengths==std::vector<float>{-1,1,.5f}&&
-            desc.nrStackControls[2]==s.nrLayers[2].stackControls&&
+        using Stack=veyra::pipeline::EnhanceGraphDesc::NrResidualStackControls;
+        check(desc.validateFixedExecutionPlan().empty()&&desc.nrResidualStacks.size()==3&&!desc.nrResidualStacks[0]&&
+            desc.nrResidualStacks[1]==Stack{1,0,0}&&desc.nrResidualStacks[2]==Stack{.5f,.25f,.75f}&&
+            desc.nrLayersResidual[2].color==.5f&&desc.nrLayersResidual[2].darken==1.5f&&
             desc.nrLayersExtent==std::vector<veyra::pipeline::Extent>{{1920,1080},{3840,2160},{3840,2160}}&&
             desc.protection.enabled&&desc.nrHoldStrength==.8f&&desc.nrReuse==s.nrReuse,
             "NR stack: cumulative layers have full-size composites and retain global NR controls");
@@ -2213,7 +2287,7 @@ int main() {
         EnhancementSettings nodeSettings=s;fromChain(node,nodeSettings);
         request.nodeOrder=&order;
         describeStages(request,nodeSettings,desc);
-        check(desc.validateFixedExecutionPlan().empty()&&desc.nrStackStrengths==std::vector<float>{-1,0,0},
+        check(desc.validateFixedExecutionPlan().empty()&&desc.nrResidualStackBase(1)==1&&desc.nrResidualStackBase(2)==2,
             "NR stack: a color node bypasses both dependent layers and preserves protection placement");
         const auto originalAfterColor=separator+1;
         originalAfterColor->nr.residualStack=false;
@@ -2223,7 +2297,8 @@ int main() {
         const auto lastNr=std::find_if(plan.steps.begin(),plan.steps.begin()+plan.stepCount,[](const auto& step){
             return step.type==EffectType::NrEnhance&&step.resourceIndex==2;
         });
-        check(desc.validateFixedExecutionPlan().empty()&&desc.nrStackStrengths==std::vector<float>{-1,-1,.5f}&&
+        check(desc.validateFixedExecutionPlan().empty()&&!desc.nrResidualStacks[0]&&!desc.nrResidualStacks[1]&&
+            desc.nrResidualStacks[2]&&desc.nrResidualStacks[2]->strength==.5f&&
             lastNr!=plan.steps.begin()+plan.stepCount&&lastNr->nrStackBase==1,
             "NR stack: a new original NR after the separator starts a new reference");
     }

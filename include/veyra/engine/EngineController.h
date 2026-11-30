@@ -91,6 +91,8 @@ struct PlayerSnapshot {
     EnhancementSettings desired,applied;bool applying=false;
     bool captureEnhancementLoading=false;
     bool nrActive=false,srActive=false,fgActive=false;
+    uint8_t nrModelLabModels=0;
+    uint32_t activeNvidiaFlowGrid=0;
     bool nrAutoActive=false;
     uint32_t nrAutoPercent=0,nrAutoWidth=0,nrAutoHeight=0;
     // Smart SR: the preview graph detects the render extent; settled once a verdict
@@ -339,7 +341,7 @@ public:
     // Busiest GPU engine utilisation in percent (< 0 unknown), from the UI's own sampler
     // thread (never the UI thread). Read by the engine's GPU overload guard.
     void reportGpuUtilization(double percent){gpuUtilization_.store(percent,std::memory_order_relaxed);}
-    void saveFrame(const std::wstring& path);
+    void saveFrame(const std::wstring& path, uint64_t requiredRevision = 0);
     void startExport(const std::wstring& input,const std::wstring& output,PlayerOptions,bool hevc);
     PlayerSnapshot snapshot()const;
     // Live recording of the processed picture and the played sound
@@ -402,6 +404,7 @@ private:
     std::shared_ptr<source::XboxSessionSource> activeXbox_;
     PreviewView previewView_;
     std::wstring savePath_;
+    uint64_t saveRevision_=0;
     // Live recorder: every session's presenter records into it; it owns its
     // encoder and writer threads. Created before the engine thread starts.
     std::unique_ptr<LiveRecorder> recorder_=std::make_unique<LiveRecorder>();

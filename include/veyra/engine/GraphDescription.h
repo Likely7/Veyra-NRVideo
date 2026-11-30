@@ -9,13 +9,14 @@ namespace veyra::engine {
 // nodes stay in settings, but never allocate or evaluate an NR feature.
 inline void describeNrLayers(const EnhancementSettings& settings,pipeline::EnhanceGraphDesc& desc){
     desc.nrRuntime=settings.nrRuntime;
+    desc.nrModelLab=settings.nrModelLab.effective(settings.selectedNrLabModels());
     desc.nrTemporal=settings.residual.correction.enabled?settings.residual.correction.usesHistory():settings.nrTemporal;
     desc.nrAntiFlicker=settings.residual.correction.enabled?NrAntiFlicker::Flow:settings.nrAntiFlicker;
     desc.model=settings.model;desc.residual=settings.residual;desc.protection=settings.protection;desc.exclusion=settings.exclusion;
     desc.nrHoldStrength=settings.nrHoldStrength;desc.nrHoldTolerance=settings.nrHoldTolerance;
     desc.nrReuse=settings.nr?settings.nrReuse:NrReuseMode::Off;
     desc.nrLayersModel.clear();desc.nrLayersResidual.clear();
-    desc.nrStackStrengths.clear();desc.nrStackControls.clear();
+    desc.nrResidualStacks.clear();
     desc.nrLayersTemporal.clear();desc.nrLayersAntiFlicker.clear();desc.nrLayersProtection.clear();
     desc.nrLayersSizePolicy={settings.nrPolicy};
     if(!settings.nrLayerCount||!settings.nr)return;
@@ -25,19 +26,10 @@ inline void describeNrLayers(const EnhancementSettings& settings,pipeline::Enhan
     for(uint32_t i=0;i<settings.nrLayerCount&&i<kMaxNrInstances;++i){
         const auto& n=settings.nrLayers[i];
         if(!n.enabled)continue;
-        float stackStrength=n.residualStack?n.stackStrength:-1.f;
-        if(n.residualStack&&desc.fixedExecutionPlan){
-            const auto& plan=*desc.fixedExecutionPlan;
-            const auto end=plan.steps.begin()+plan.stepCount;
-            const auto step=std::find_if(plan.steps.begin(),end,[i](const auto& x){
-                return x.type==EffectType::NrEnhance&&x.parameterIndex==i;
-            });
-            if(step==end)continue;
-            if(step->nrStackBase==step->resourceIndex)stackStrength=0.f;
-        }
         desc.nrLayersModel.push_back(n.model);desc.nrLayersResidual.push_back(n.residual);
-        desc.nrStackStrengths.push_back(stackStrength);
-        desc.nrStackControls.push_back(n.stackControls);
+        if(n.residualStack)desc.nrResidualStacks.emplace_back(
+            pipeline::EnhanceGraphDesc::NrResidualStackControls{n.stackStrength,n.stackLimit,n.stackDetail});
+        else desc.nrResidualStacks.emplace_back(std::nullopt);
         desc.nrLayersTemporal.push_back(n.usesTemporal());
         // Untouched stacks retain the previous global-tier contract exactly.
         // Controlled layers use Flow independently of the saved legacy tier.
@@ -229,6 +221,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.hdrOutputMode=settings.hdrOutputMode;
     desc.settingsRevision=settings.revision;
     desc.flowQuality=settings.flow;
+    desc.nvidiaFlowGrid=settings.nvidiaFlowGrid;
     desc.contentRate=settings.content;
     desc.opticalFlowBackend=settings.opticalFlowBackend;
     desc.amdFlowHalfResolution=settings.amdFlowHalfResolution;desc.amdFlowPyramid=settings.amdFlowPyramid;desc.fgMotionRefine=settings.fgMotionRefine;desc.fgBorderGuard=settings.fgBorderGuard;desc.borderGuardOwnHalfFlow=false;desc.dlssgLite=settings.dlssgLite;desc.vfgAutoRegulate=settings.vfgAutoRegulate;desc.hudLock=settings.hudLock;desc.hudProtect=settings.hudProtect;

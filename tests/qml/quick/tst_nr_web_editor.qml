@@ -31,6 +31,10 @@ Item {
             veyra.setPreference("nrResidualView","list");veyra.setPreference("nrCorrectionView","list")
             root.params=Object.assign({},root.defaults);root.edits=[]
             for(const owner of [list,nodes])for(const name of ["nr-residual-group","nr-correction-group","nr-model-group","nr-experimental-group"])control(owner,name).expanded=true
+            for(const owner of [list,nodes]) {
+                control(owner,"nr-fine-tune-group").expanded=false
+                control(owner,"nr-model-lab-group").expanded=false
+            }
             wait(20)
         }
         function cleanup(){veyra.setPreference("nrResidualView","list");veyra.setPreference("nrCorrectionView","list")}
@@ -101,6 +105,26 @@ Item {
                 verify(control(list,"nr-residual-web").enabled);verify(control(list,"nr-correction-web").enabled)
                 verify(!control(list,"nr-model-group").enabled)
             }finally{veyra.effectCapabilities=saved}
+        }
+        function test_model_lab_expands_filters_and_keeps_model_identity(){
+            root.params=Object.assign({},root.defaults,{labModel:2})
+            const group=control(list,"nr-model-lab-group")
+            verify(!group.expanded)
+            compare(findChild(list,"nr-lab-axes"),null)
+            group.expanded=true
+            const rows=control(list,"nr-lab-axes")
+            tryCompare(rows,"count",86)
+            const search=control(list,"nr-lab-search")
+            search.text="440"
+            tryCompare(rows,"count",1)
+            tryVerify(() => rows.itemAtIndex(0) !== null)
+            const axis=control(rows.itemAtIndex(0),"nr-lab-440")
+            compare(axis.live,false)
+            axis.moved(1.15)
+            compare(JSON.stringify(veyra.labEdit),JSON.stringify({index:1,model:2,id:440,value:1.15}))
+            root.params=Object.assign({},root.defaults,{labModel:1})
+            search.text=""
+            tryCompare(rows,"count",168)
         }
         function test_switch_view_during_drag_stops_late_writes(){
             control(list,"nr-residual-view").picked("web");wait(20)

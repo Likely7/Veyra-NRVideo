@@ -219,6 +219,20 @@ int QmlPlayerBridge::srMotionSource()const{return engine::motionUsesFlow(setting
 void QmlPlayerBridge::setSrMotionSource(int value){if(value<0||value>1)return;auto s=settings();s.srMotion=engine::MotionSource(value);if(impl_->commit(std::move(s)))emit settingsChanged();}
 int QmlPlayerBridge::nrMotionSource()const{return engine::motionUsesFlow(settings().nrMotion)?1:0;}
 void QmlPlayerBridge::setNrMotionSource(int value){if(value<0||value>1)return;auto s=settings();s.nrMotion=engine::MotionSource(value);if(impl_->commit(std::move(s)))emit settingsChanged();}
+bool QmlPlayerBridge::nrUsesOpticalFlow() const {
+    const auto s = settings();
+    return s.nr && (engine::motionUsesFlow(s.nrMotion) || s.usesNrTemporal());
+}
+int QmlPlayerBridge::nvidiaFlowGrid() const { return int(settings().nvidiaFlowGrid); }
+void QmlPlayerBridge::setNvidiaFlowGrid(int value) {
+    const auto grid = static_cast<uint32_t>(value);
+    if (!engine::validNvidiaFlowGrid(grid)) return;
+    auto s = settings();
+    if (s.nvidiaFlowGrid == grid) return;
+    s.nvidiaFlowGrid = grid;
+    if (impl_->commit(std::move(s))) emit settingsChanged();
+}
+int QmlPlayerBridge::activeNvidiaFlowGrid() const { return int(impl_->snapshot.activeNvidiaFlowGrid); }
 int QmlPlayerBridge::flowQuality() const { return int(settings().flow); }
 void QmlPlayerBridge::setFlowQuality(int value) {
     if (value < 0 || value > 2) return;

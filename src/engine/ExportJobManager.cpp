@@ -38,7 +38,9 @@ struct Shared {
     // 16: the spatial video-denoise stage and strength controls.
     // 17: the smart SR switch (live preview only) changes the settings layout.
     // 18: NR residual stack layers + fgBorderGuard change the settings/chain layout.
-    static constexpr DWORD kVersion=18;
+    // 19: NR editing settings including the requested NVIDIA optical-flow grid.
+    // 20: 2.2.3 integration: the 18 and 19 layouts together.
+    static constexpr DWORD kVersion=20;
     DWORD signature=magic,version=kVersion,bytes=sizeof(Shared);
     EnhancementSettings settings;
     EffectChain chain;

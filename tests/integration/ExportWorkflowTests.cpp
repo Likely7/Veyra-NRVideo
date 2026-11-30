@@ -2,6 +2,7 @@
 #include "veyra/engine/ExportQueue.h"
 #include <chrono>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iostream>
 #include <thread>
@@ -18,6 +19,91 @@ ExportJobSnapshot finish(ExportJobManager& manager){
 void collected(const ExportJobSnapshot& s){
     HANDLE process=OpenProcess(SYNCHRONIZE,FALSE,s.workerPid);
     if(process){const auto state=WaitForSingleObject(process,0);CloseHandle(process);require(state==WAIT_OBJECT_0,"terminal published before process exit");}
+}
+
+void testNrLabExport(ExportJobManager& manager, std::wstring_view mode,
+    const std::wstring& input, const std::wstring& output)
+{
+    constexpr uint32_t frameCount = 12;
+    const bool editWeights = mode != L"nr-lab-stock";
+    const bool gradeBefore = mode == L"nr-lab-grade-before";
+    const bool tuneImage = mode == L"nr-lab-graded" || gradeBefore;
+    using veyra::ngx::NrWeightModel;
+    using veyra::pipeline::NrSizePolicy;
+    EnhancementSettings settings;
+    settings.nr = true;
+    settings.sr = false;
+    settings.multiplier = 1;
+    settings.nrRuntime = NrRuntime::Ampere;
+    settings.nrMotion = MotionSource::Zero;
+    settings.nrLayerCount = 2;
+    settings.revision = gradeBefore ? 94 : tuneImage ? 93 : editWeights ? 92 : 91;
+    for (uint32_t index = 0; index < settings.nrLayerCount; ++index) {
+        auto& layer = settings.nrLayers[index];
+        layer.enabled = true;
+        layer.runtime = NrRuntime::Ampere;
+        layer.sizePolicy = index == 0 ? NrSizePolicy::Native : NrSizePolicy::P480;
+        layer.model.performance = index == 1;
+        layer.model.intensity = 0.8f;
+    }
+    if (editWeights) {
+        settings.nrModelLab.setEnabled(NrWeightModel::A, true);
+        settings.nrModelLab.setEnabled(NrWeightModel::B, true);
+        require(settings.nrModelLab.set(152, 0.9f, 1.f) && settings.nrModelLab.set(445, 0.85f, 1.f),
+            "Could not set distinct RGB gains for models A and B");
+    }
+    if (tuneImage) {
+        auto& layerA = settings.nrLayers[0].residual.fineTune;
+        layerA.enabled = true;
+        layerA.tone = 1.35f;
+        layerA.clarity = 0.7f;
+        auto& layerB = settings.nrLayers[1].residual.fineTune;
+        layerB.enabled = true;
+        layerB.texture = 1.6f;
+        layerB.maxBrighten = 0.35f;
+        settings.color.enabled = true;
+        settings.color.afterNr = !gradeBefore;
+        settings.color.exposure = 0.25f;
+        settings.color.vibrance = 12.f;
+    }
+
+    ExportMediaOptions media;
+    media.audio.policy = media.subtitles.policy = ExportTrackPolicy::None;
+    const auto requested = settings;
+    require(manager.start(input, output, settings, false, frameCount, -1, 0, 0,
+        veyra::sink::ExportRateControl::Cq, media), "Model Lab export start refused");
+    settings = {};
+    const auto result = finish(manager);
+    collected(result);
+    std::cout << "NR_LAB_EXPORT state=" << int(result.state) << " pid=" << result.workerPid
+              << " frames=" << result.encoded << " log="
+              << std::filesystem::path(result.workerLog).filename().string() << '\n';
+    require(result.workerPid != 0 && result.workerPid != GetCurrentProcessId(),
+        "Model Lab export did not run in an independent worker");
+    require(result.state == ExportState::Succeeded && std::filesystem::is_regular_file(output),
+        "Model Lab export failed");
+    require(result.sourceFrames == frameCount && result.encoded == frameCount && result.generated == 0,
+        "Model Lab export changed source frame count or generated frames");
+    require(result.frozen.revision == requested.revision && result.frozen.nrModelLab == requested.nrModelLab &&
+        result.frozen.nrLayerCount == 2 && result.frozen.nrLayers[0] == requested.nrLayers[0] &&
+        result.frozen.nrLayers[1] == requested.nrLayers[1] && result.frozen.color == requested.color,
+        "The frozen export lost the model, per-layer image settings or color grade");
+
+    std::ifstream stream(std::filesystem::path(result.workerLog), std::ios::binary);
+    require(stream.is_open(), "The Model Lab worker log was not created");
+    const std::string log((std::istreambuf_iterator<char>(stream)), {});
+    constexpr std::string_view create = "[ngx] snippet CreateFeature id=18 result=0x1 ";
+    const auto first = log.find(create);
+    require(first != std::string::npos && log.find(create, first + create.size()) != std::string::npos,
+        "The export child did not create two independent native NR features");
+    require(log.find("[export-nr-layer] parameter=0 resource=0 input=1280x720 internal=1280x720 output=1280x720") != std::string::npos &&
+        log.find("[export-nr-layer] parameter=1 resource=1 input=1280x720 internal=852x480 output=1280x720") != std::string::npos,
+        "The export did not execute both independently sized NR layers");
+    for (const auto model : {1, 2}) {
+        const auto line = std::format("[nr-model-lab] model={} revision={} axes=1 resourceReads=", model, requested.revision);
+        require((log.find(line) != std::string::npos) == editWeights,
+            "Actual NR model weights did not match the frozen recipe");
+    }
 }
 }
 int wmain(int argc,wchar_t** argv){
@@ -89,7 +175,9 @@ int wmain(int argc,wchar_t** argv){
             settings.beauty.enabled=true;settings.beauty.restore=true;settings.beauty.restoreStrength=.8f;
             settings.beauty.smooth=true;settings.beauty.showMask=true;settings.beautyDetection.quality=2;
         }
-        if(mode==L"queue"){
+        if (mode == L"nr-lab-stock" || mode == L"nr-lab-weights" || mode == L"nr-lab-graded" || mode == L"nr-lab-grade-before") {
+            testNrLabExport(manager, mode, input, output);
+        } else if(mode==L"queue"){
             std::filesystem::create_directories(output);
             ExportQueue queue(manager);
             const auto a=queue.add(input),b=queue.add(input),c=queue.add(input);

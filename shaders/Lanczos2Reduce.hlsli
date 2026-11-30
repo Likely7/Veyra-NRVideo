@@ -4,26 +4,13 @@
 // decodes/restores a texel once per group.
 // The separable pass needs no full-sized intermediate or extra dispatch.
 // An extra column keeps adjacent rows from starting on the same LDS bank.
-// Pack shared tile rows as FP16 (uint2 = 8 bytes vs float4 = 16 bytes) to cut
-// LDS footprint from ~32 KB to ~15 KB and double SM/CU occupancy while staying
-// lossless for FP16 inputs/outputs.
-uint2 PackHalf4(float4 v)
-{
-    const float4 c = clamp(v, -65504.0, 65504.0);
-    return uint2(f32tof16(c.r) | (f32tof16(c.g) << 16), f32tof16(c.b) | (f32tof16(c.a) << 16));
-}
-float4 UnpackHalf4(uint2 p)
-{
-    return float4(f16tof32(p.x), f16tof32(p.x >> 16), f16tof32(p.y), f16tof32(p.y >> 16));
-}
-
 #ifdef VEYRA_RESOLVE_2X
-groupshared uint2 linearTile[22][23];
-groupshared uint2 horizontalTile[22][9];
+groupshared float4 linearTile[22][23];
+groupshared float4 horizontalTile[22][9];
 #else
 static const uint2 TileCapacity = uint2(48, 32);
-groupshared uint2 linearTile[32][49];
-groupshared uint2 horizontalTile[32][9];
+groupshared float4 linearTile[32][49];
+groupshared float4 horizontalTile[32][9];
 groupshared float horizontalWeights[8][48];
 groupshared float verticalWeights[8][32];
 
@@ -47,7 +34,7 @@ FilterSpan Span(uint pixel, float scale)
 
 float Weight(FilterSpan span, int texel)
 {
-    return Lanczos2Weight1((texel - span.center)*span.invScale);
+    return Lanczos2Weight((texel - span.center)*span.invScale).x;
 }
 
 struct FilterSum {
@@ -128,26 +115,23 @@ void Reduce2x(uint2 origin, uint lane, uint2 thread, bool write, int2 sourceLast
     // Eight output pixels at stride two plus both lobes have a 22-texel span.
     for (uint i = lane; i < 22*22; i += 64) {
         const uint2 p = uint2(i%22, i/22);
-        linearTile[p.y][p.x] = PackHalf4(ReadLinear(uint2(clamp(first + int2(p), int2(0,0), sourceLast))));
+        linearTile[p.y][p.x] = ReadLinear(uint2(clamp(first + int2(p), int2(0,0), sourceLast)));
     }
     GroupMemoryBarrierWithGroupSync();
 
     const uint x = thread.x*2;
     for (uint y = thread.y; y < 22; y += 8) {
-        horizontalTile[y][thread.x] = PackHalf4(Filter2x(
-            UnpackHalf4(linearTile[y][x]), UnpackHalf4(linearTile[y][x+1]),
-            UnpackHalf4(linearTile[y][x+2]), UnpackHalf4(linearTile[y][x+3]), UnpackHalf4(linearTile[y][x+4]),
-            UnpackHalf4(linearTile[y][x+5]), UnpackHalf4(linearTile[y][x+6]), UnpackHalf4(linearTile[y][x+7])));
+        horizontalTile[y][thread.x] = Filter2x(linearTile[y][x], linearTile[y][x+1],
+            linearTile[y][x+2], linearTile[y][x+3], linearTile[y][x+4],
+            linearTile[y][x+5], linearTile[y][x+6], linearTile[y][x+7]);
     }
     GroupMemoryBarrierWithGroupSync();
 
     if (write) {
         const uint y = thread.y*2;
-        VEYRA_WRITE_REDUCED(origin+thread, Filter2x(
-            UnpackHalf4(horizontalTile[y][thread.x]), UnpackHalf4(horizontalTile[y+1][thread.x]),
-            UnpackHalf4(horizontalTile[y+2][thread.x]), UnpackHalf4(horizontalTile[y+3][thread.x]),
-            UnpackHalf4(horizontalTile[y+4][thread.x]), UnpackHalf4(horizontalTile[y+5][thread.x]),
-            UnpackHalf4(horizontalTile[y+6][thread.x]), UnpackHalf4(horizontalTile[y+7][thread.x])));
+        VEYRA_WRITE_REDUCED(origin+thread, Filter2x(horizontalTile[y][thread.x], horizontalTile[y+1][thread.x],
+            horizontalTile[y+2][thread.x], horizontalTile[y+3][thread.x], horizontalTile[y+4][thread.x],
+            horizontalTile[y+5][thread.x], horizontalTile[y+6][thread.x], horizontalTile[y+7][thread.x]));
     }
 }
 
@@ -185,7 +169,7 @@ void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex, uint3 thread : SV
 
     for (uint i = lane; i < size.x*size.y; i += 64) {
         const uint2 p = uint2(i%size.x, i/size.x);
-        linearTile[p.y][p.x] = PackHalf4(ReadLinear(uint2(clamp(first + int2(p), int2(0,0), sourceLast))));
+        linearTile[p.y][p.x] = ReadLinear(uint2(clamp(first + int2(p), int2(0,0), sourceLast)));
     }
     for (uint x = thread.y; x < size.x && thread.x < count.x; x += 8)
         horizontalWeights[thread.x][x] = Weight(sx, first.x + int(x));
@@ -198,9 +182,9 @@ void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex, uint3 thread : SV
             FilterSum row = EmptySum();
             for (int x = sx.first; x < sx.end; ++x) {
                 const uint i = uint(x-first.x);
-                row.add(UnpackHalf4(linearTile[y][i]), horizontalWeights[thread.x][i]);
+                row.add(linearTile[y][i], horizontalWeights[thread.x][i]);
             }
-            horizontalTile[y][thread.x] = PackHalf4(row.finish());
+            horizontalTile[y][thread.x] = row.finish();
         }
     }
     GroupMemoryBarrierWithGroupSync();
@@ -209,7 +193,7 @@ void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex, uint3 thread : SV
         FilterSum column = EmptySum();
         for (int y = sy.first; y < sy.end; ++y) {
             const uint i = uint(y-first.y);
-            column.add(UnpackHalf4(horizontalTile[i][thread.x]), verticalWeights[thread.y][i]);
+            column.add(horizontalTile[i][thread.x], verticalWeights[thread.y][i]);
         }
         VEYRA_WRITE_REDUCED(pixel, column.finish());
     }

@@ -197,7 +197,7 @@ VPage {
         glyph: "wand"; hue: Theme.accent
         compactHeader: true
         popIn: layerNumber === root.popLayer
-        title: layerData.residualStack ? qsTr("性能 NR 层 %1").arg(layerNumber) : qsTr("NR 层 ") + layerNumber
+        title: (layerData.residualStack ? qsTr("NR 残差层 ") : qsTr("NR 层 ")) + layerNumber
         // .lnum: the layer number where a stage card has its icon.
         headerLeadingActions: Rectangle {
             implicitWidth: 22; implicitHeight: 22; radius: 7
@@ -221,9 +221,10 @@ VPage {
         readonly property string timingText: timing.state === "measured" ? timing.ms.toFixed(2) + " ms"
                                            : timing.state === "pending" ? qsTr("等待样本")
                                            : timing.state === "failed" ? qsTr("启用失败") : ""
-        summary: (layerData.residualStack ? qsTr("叠加强度") + " " + layerData.stackStrength.toFixed(2)
-                                         : nrEditor.sizeLabel + qsTr(" · 强度 ") + layerData.intensity.toFixed(2))
-                 + (layerData.enabled ? (timingText.length > 0 ? " · " + timingText : "") : qsTr(" · 已旁路"))
+        summary: (layerData.residualStack ? qsTr("叠加强度 ") + layerData.stackStrength.toFixed(2)
+                                        : nrEditor.sizeLabel + qsTr(" · 强度 ") + layerData.intensity.toFixed(2))
+                 + (layerData.enabled && (!layerData.residualStack || layerData.stackHasBase)
+                    ? (timingText.length > 0 ? " · " + timingText : "") : qsTr(" · 已旁路"))
         on: layerData.enabled
         onToggled: on => enabledEdited(layerData.index, on)
         NrLayerEditor {
@@ -1802,7 +1803,7 @@ VPage {
                                 objectName: "list-nr-stack-add"
                                 readonly property bool hasBase: veyra.nrLayers.some(layer => layer.enabled && !layer.residualStack)
                                 full: veyra.nrLayers.length >= 4 || !hasBase
-                                label: qsTr("+  添加性能 NR 层")
+                                label: qsTr("+  添加 NR 残差层")
                                 note: veyra.nrLayers.length >= 4 ? qsTr("（最多 4 层）")
                                       : !hasBase ? "（" + qsTr("请先启用上方的原 NR 层") + "）"
                                       : qsTr("（加在 NR ") + veyra.nrLayers.length + qsTr(" 之后 · 最多 4 层）")

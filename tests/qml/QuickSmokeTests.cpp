@@ -54,6 +54,19 @@ QtObject {
     property var effectCapabilities: ({nr2:{available:true},nr3:{available:true},nr4:{available:true}})
     property var nrRuntimeChoices: [{id:"2",label:"RTX 20–50 · SF 310.9.16"},{id:"3",label:"RTX 50 · NVIDIA original"},{id:"4",label:"RX 7000 · RedDuke (experimental)"}]
     property var nrLayers: [{index:1}]
+    property int nrLabPreviewMode: 0
+    property var labEdit: ({})
+    property bool paused: false
+    property bool isImage: false
+    signal nrLabPreviewChanged()
+    function nrModelLabStatus(model) { return "Stock " + model }
+    function nrModelLabAxes(index, model) {
+        if (index !== 1) return []
+        const base = model === 2 ? 437 : 143
+        return Array.from({length: model === 2 ? 86 : 168}, (_, i) => ({id:base+i, key:"axis-"+(base+i),
+            label:"Fixture axis " + (base+i), group:i%7, minimum:0, maximum:2, neutral:1, value:1, supported:true}))
+    }
+    function setNrModelLabAxis(index, model, id, value) { labEdit = {index:index, model:model, id:id, value:value}; return true }
     property int nrMotionSource: 1
     property string nrAutoStatus: ""
     property var nodeTimings: ({})

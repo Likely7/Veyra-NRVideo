@@ -1,4 +1,6 @@
 #pragma once
+#include "veyra/engine/NrFineTuneSettings.h"
+#include "veyra/engine/NrModelLabSettings.h"
 #include "veyra/engine/VideoHdrSettings.h"
 #include "veyra/engine/HdrOutputTuning.h"
 #include <cmath>
@@ -6,6 +8,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <optional>
 #include "veyra/pipeline/ResolutionPlan.h"
 #include "veyra/source/CaptureBuffer.h"
 #include "veyra/engine/ColorSettings.h"
@@ -185,6 +188,8 @@ constexpr std::string_view nrRuntimeName(NrRuntime runtime) {
 }
 enum class FlowQuality { Performance, Balanced, Quality };
 enum class OpticalFlowBackend { Nvidia, AmdFidelityFx, GpuDis };
+inline constexpr uint32_t kDefaultNvidiaFlowGrid = 4;
+constexpr bool validNvidiaFlowGrid(uint32_t grid) { return grid == 1 || grid == 2 || grid == kDefaultNvidiaFlowGrid; }
 // Persisted IDs must stay stable. 2..4 are legacy identification hints, no longer
 // offered by the UI; importing/applying one uses automatic duplicate removal.
 enum class ContentRate {
@@ -243,6 +248,13 @@ constexpr int32_t nrRenderPreset(NrRuntime runtime,const NrSettings& model) {
 constexpr bool nrUsesPerformanceModel(NrRuntime runtime) {
     return currentNrRuntime(runtime)==NrRuntime::Ampere || runtime==NrRuntime::LmxxfAmd;
 }
+inline std::optional<ngx::NrWeightModel> nrLabModel(NrRuntime runtime, const NrSettings& model) {
+    switch (currentNrRuntime(runtime)) {
+    case NrRuntime::Ampere: return model.performance ? ngx::NrWeightModel::B : ngx::NrWeightModel::A;
+    case NrRuntime::NvidiaOriginal: return ngx::NrWeightModel::A;
+    default: return std::nullopt;
+    }
+}
 constexpr int32_t nrModelSelection(NrRuntime runtime,const NrSettings& model) {
     return nrUsesPerformanceModel(runtime) ? (model.performance?2:1) : 0;
 }
@@ -284,18 +296,13 @@ struct NrCorrectionSettings {
 struct ResidualSettings {
     float total=1,darken=1,brighten=1,color=1,luminance=1;
     NrCorrectionSettings correction{};
+    NrFineTuneSettings fineTune{};
     bool operator==(const ResidualSettings&) const = default;
     bool extendedSchema() const {return total>2||correction!=NrCorrectionSettings{};}
 };
-struct NrStackControls {
-    float color=1,brighten=1,darken=1,limit=0,detail=0;
-    bool operator==(const NrStackControls&) const = default;
-    bool valid() const {
-        return std::isfinite(color)&&std::isfinite(brighten)&&std::isfinite(darken)&&std::isfinite(limit)&&std::isfinite(detail)&&
-            color>=0&&color<=2&&brighten>=0&&brighten<=2&&darken>=0&&darken<=2&&
-            limit>=0&&limit<=1&&detail>=0&&detail<=1;
-    }
-};
+inline bool validNrStack(float strength,float limit,float detail) {
+    return strength>=0&&strength<=1&&limit>=0&&limit<=1&&detail>=0&&detail<=1;
+}
 // Fixed storage: settings also cross the export worker's shared-memory POD.
 // Runtime and NR/SR order are shared by active instances, not separate adapters.
 struct NrLayerSettings {
@@ -309,8 +316,7 @@ struct NrLayerSettings {
     NrAntiFlicker antiFlicker=NrAntiFlicker::Flow;
     pipeline::NrSizePolicy sizePolicy=pipeline::NrSizePolicy::Realtime;
     bool residualStack=false;
-    float stackStrength=1;
-    NrStackControls stackControls{};
+    float stackStrength=1,stackLimit=0,stackDetail=0;
     bool operator==(const NrLayerSettings&) const = default;
     bool usesTemporal() const {return !residualStack&&(residual.correction.enabled?residual.correction.usesHistory():temporal);}
 };
@@ -382,6 +388,7 @@ struct EnhancementSettings {
     // enabled layer (or the first node when every layer is bypassed).
     std::array<NrLayerSettings,kMaxNrInstances> nrLayers{};
     uint32_t nrLayerCount=0;
+    NrModelLabSettings nrModelLab{};
     bool usesNrTemporal() const {
         if(!nrLayerCount)return residual.correction.enabled?residual.correction.usesHistory():nrTemporal;
         for(uint32_t i=0;i<nrLayerCount&&i<nrLayers.size();++i)
@@ -407,15 +414,30 @@ struct EnhancementSettings {
             count+=nrLayers[i].enabled&&!nrLayers[i].residualStack&&nrLayers[i].sizePolicy==pipeline::NrSizePolicy::Auto;
         return count;
     }
+    uint8_t selectedNrLabModels() const {
+        if (!nr || nrModelLab.enabledModels == 0) return 0;
+        const auto selected = [&](const NrSettings& current) -> uint8_t {
+            const auto model = nrLabModel(nrRuntime, current);
+            return model ? NrModelLabSettings::modelBit(*model) : 0;
+        };
+        if (!nrLayerCount) return selected(model);
+        uint8_t mask = 0;
+        for (uint32_t i = 0; i < nrLayerCount && i < nrLayers.size(); ++i)
+            if (nrLayers[i].enabled&&!nrLayers[i].residualStack) mask |= selected(nrLayers[i].model);
+        return mask;
+    }
     bool sameNrTopology(const EnhancementSettings& other) const {
         if(nrLayerCount!=other.nrLayerCount)return false;
+        if (nrModelLab != other.nrModelLab &&
+            nrModelLab.effective(selectedNrLabModels()) != other.nrModelLab.effective(other.selectedNrLabModels()))
+            return false;
         if(nrModelSelection(nrRuntime,model)!=nrModelSelection(other.nrRuntime,other.model))return false;
         if(residual.correction.enabled!=other.residual.correction.enabled||usesNrTemporal()!=other.usesNrTemporal())return false;
         for(uint32_t i=0;i<nrLayerCount&&i<nrLayers.size();++i){
             const auto& a=nrLayers[i]; const auto& b=other.nrLayers[i];
-            if(a.residualStack!=b.residualStack)return false;
-            if(a.residualStack&&b.residualStack){if(a.enabled!=b.enabled)return false;continue;}
-            if(a.enabled!=b.enabled||a.temporal!=b.temporal||a.usesTemporal()!=b.usesTemporal()||
+            if(a.residualStack!=b.residualStack||a.enabled!=b.enabled)return false;
+            if(a.residualStack)continue;
+            if(a.temporal!=b.temporal||a.usesTemporal()!=b.usesTemporal()||
                a.residual.correction.enabled!=b.residual.correction.enabled||a.runtime!=b.runtime||
                a.lowLatencyPairing!=b.lowLatencyPairing||a.sizePolicy!=b.sizePolicy||
                nrModelSelection(a.runtime,a.model)!=nrModelSelection(b.runtime,b.model))return false;
@@ -561,6 +583,7 @@ struct EnhancementSettings {
     // UI "建筑/周期纹理稳流": phase-correlation pyramid + affine planes over AMD
     // FidelityFX optical flow (Issue #391). Global preference, default off.
     bool amdFlowPyramid=false;
+    uint32_t nvidiaFlowGrid=kDefaultNvidiaFlowGrid;
     // UI "边缘神盾": refined optical-flow motion for frame generation (edge refinement and
     // the uncovered-background fill): DLSS, FSR and ANR, and XeSS with the optical-flow
     // source (2026-11-13; VFG estimates its own motion). A global control kept in shell
@@ -606,17 +629,33 @@ struct EnhancementSettings {
             active.nrRuntime=defaults.nrRuntime;active.nrTemporal=defaults.nrTemporal;
             active.nrAntiFlicker=defaults.nrAntiFlicker;active.nrPolicy=defaults.nrPolicy;
             active.nrMotion=defaults.nrMotion;active.nrLayers=defaults.nrLayers;
+            active.nrModelLab={};
         }else{
             active.nrRuntime=currentNrRuntime(active.nrRuntime);
             if(!nrUsesPerformanceModel(active.nrRuntime))active.model.performance=defaults.model.performance;
             if(!active.residual.correction.enabled)active.residual.correction={};
+            if(!active.residual.fineTune.active())active.residual.fineTune={};
+            active.nrModelLab=nrModelLab.effective(selectedNrLabModels());
             if(!active.nrTemporal)active.nrAntiFlicker=defaults.nrAntiFlicker;
             for(size_t i=0;i<active.nrLayers.size();++i){
                 auto& layer=active.nrLayers[i];
                 if(i>=nrLayerCount||!layer.enabled){layer={};continue;}
+                if(layer.residualStack){
+                    const auto changes=layer.residual;
+                    const auto strength=layer.stackStrength, limit=layer.stackLimit, detail=layer.stackDetail;
+                    layer={};
+                    layer.enabled=true;layer.residualStack=true;layer.stackStrength=strength;
+                    layer.stackLimit=limit;layer.stackDetail=detail;
+                    layer.residual.darken=changes.darken;layer.residual.brighten=changes.brighten;
+                    layer.residual.color=changes.color;
+                    if(changes.fineTune.active())layer.residual.fineTune=changes.fineTune;
+                    continue;
+                }
+                layer.stackStrength=1;layer.stackLimit=0;layer.stackDetail=0;
                 layer.runtime=currentNrRuntime(layer.runtime);
                 if(!nrUsesPerformanceModel(layer.runtime))layer.model.performance=defaults.model.performance;
                 if(!layer.residual.correction.enabled)layer.residual.correction={};
+                if(!layer.residual.fineTune.active())layer.residual.fineTune={};
                 if(!layer.temporal)layer.antiFlicker=NrAntiFlicker::Flow;
             }
         }
@@ -671,6 +710,7 @@ struct EnhancementSettings {
             (multiplier>1&&motionUsesFlow(fgMotion,frameGenerationBackend))||
             borderGuardUsed;
         if(!flowUsed){active.flow=defaults.flow;active.opticalFlowBackend=defaults.opticalFlowBackend;active.amdFlowHalfResolution=defaults.amdFlowHalfResolution;active.amdFlowPyramid=defaults.amdFlowPyramid;}
+        if(!flowUsed||opticalFlowBackend!=OpticalFlowBackend::Nvidia)active.nvidiaFlowGrid=defaults.nvidiaFlowGrid;
         // Every frame generation that takes its motion from optical flow reads the refined
         // vectors (DLSS, FSR, ANR; XeSS only with the optical-flow source; never VFG).
         if(!(multiplier>1&&motionUsesFlow(fgMotion,frameGenerationBackend)))
@@ -720,11 +760,13 @@ struct EnhancementSettings {
         const auto oldColor=video.color;const auto oldAdditional=video.additionalColors;
         video.color=target.color;
         video.color.enabled=oldColor.enabled;
+        video.color.afterNr=oldColor.afterNr;
         video.color.lutName=oldColor.lutName;
         video.color.lutInputSpace=oldColor.lutInputSpace;
         video.additionalColors=target.additionalColors;
         for(size_t i=0;i<additionalColors.size();++i){
             video.additionalColors[i].enabled=oldAdditional[i].enabled;
+            video.additionalColors[i].afterNr=oldAdditional[i].afterNr;
             video.additionalColors[i].lutName=oldAdditional[i].lutName;
             video.additionalColors[i].lutInputSpace=oldAdditional[i].lutInputSpace;
         }
@@ -743,10 +785,15 @@ struct EnhancementSettings {
            video.residual.correction.usesHistory()==target.residual.correction.usesHistory()){
             video.residual=target.residual;
         }
-        for(uint32_t i=0;i<nrLayerCount&&i<nrLayers.size();++i){
+        // NR fine-tune values are composite-shader constants: never a rebuild.
+        video.residual.fineTune=target.residual.fineTune;
+        for(size_t i=0;i<video.nrLayers.size();++i){
+            video.nrLayers[i].residual.fineTune=target.nrLayers[i].residual.fineTune;
             if(video.nrLayers[i].residualStack&&target.nrLayers[i].residualStack){
                 video.nrLayers[i].stackStrength=target.nrLayers[i].stackStrength;
-                video.nrLayers[i].stackControls=target.nrLayers[i].stackControls;
+                video.nrLayers[i].stackLimit=target.nrLayers[i].stackLimit;
+                video.nrLayers[i].stackDetail=target.nrLayers[i].stackDetail;
+                video.nrLayers[i].residual=target.nrLayers[i].residual;
             }
             if(video.nrLayers[i].residual.correction.enabled==target.nrLayers[i].residual.correction.enabled&&
                video.nrLayers[i].residual.correction.usesHistory()==target.nrLayers[i].residual.correction.usesHistory()){
@@ -786,6 +833,7 @@ struct EnhancementSettings {
         if(auto error=exclusion.validate();!error.empty())return error;
         if(!revision)return "settingsRevision must be nonzero";
         if(!validNrRuntime(nrRuntime))return "invalid NR runtime";
+        if(!nrModelLab.valid())return "invalid NR Model Lab recipe";
         if(captureAudio<CaptureAudioIngress::Auto||captureAudio>CaptureAudioIngress::BitstreamPreferred)return "invalid capture audio ingress mode";
         if(captureBuffer<source::CaptureBufferMode::Auto||captureBuffer>source::CaptureBufferMode::DriverDefault)return "invalid capture buffer mode";
         if(audioSync<AudioSyncMode::Automatic||audioSync>AudioSyncMode::Off||audioOffsetMs<-250||audioOffsetMs>250)return "invalid audio sync setting";
@@ -797,18 +845,21 @@ struct EnhancementSettings {
         if(!range(model.intensity,1)||!range(model.tone,1)||!range(model.structure,1))return "model parameter out of range";
         if(model.skin!=-1&&!range(model.skin,2))return "skin parameter out of range";
         if(model.style<0||model.style>2||model.autoMask<0||model.autoMask>1||model.uiCorrection<0||model.uiCorrection>1)return "invalid experimental parameter";
-        if(!range(residual.total,5)||!residual.correction.valid())return "NR residual/correction parameter out of range";
+        if(!range(residual.total,5)||!residual.correction.valid()||!residual.fineTune.valid())return "NR residual/correction parameter out of range";
         for(float v:{residual.darken,residual.brighten,residual.color,residual.luminance})if(!range(v,2))return "residual parameter out of range";
         if(nrLayerCount>nrLayers.size())return "too many NR instances";
+        bool earlierNrInference=false;
         for(uint32_t i=0;i<nrLayerCount;++i){
             const auto& n=nrLayers[i];
-            if(!range(n.stackStrength,1)||!n.stackControls.valid())return "NR stack parameters out of range";
+            if(!validNrStack(n.stackStrength,n.stackLimit,n.stackDetail))return "NR stack parameters out of range";
+            if(nr&&n.enabled&&n.residualStack&&!earlierNrInference)return "NR residual stack needs an earlier true NR layer";
+            if(n.enabled&&!n.residualStack)earlierNrInference=true;
             if(!pipeline::validNrSizePolicy(n.sizePolicy))return "invalid NR layer size policy";
             if(!range(n.model.intensity,1)||!range(n.model.tone,1)||!range(n.model.structure,1)||
                (n.model.skin!=-1&&!range(n.model.skin,2)))return "NR layer model parameter out of range";
             if(n.model.style<0||n.model.style>2||n.model.autoMask<0||n.model.autoMask>1||
                n.model.uiCorrection<0||n.model.uiCorrection>1)return "invalid NR layer experimental parameter";
-            if(!range(n.residual.total,5)||!n.residual.correction.valid())return "NR layer residual/correction parameter out of range";
+            if(!range(n.residual.total,5)||!n.residual.correction.valid()||!n.residual.fineTune.valid())return "NR layer residual/correction parameter out of range";
             for(float v:{n.residual.darken,n.residual.brighten,n.residual.color,n.residual.luminance})
                 if(!range(v,2))return "NR layer residual parameter out of range";
             if(!validNrRuntime(n.runtime))
@@ -855,6 +906,7 @@ struct EnhancementSettings {
             if(auto error=additionalBeauty[i].validate();!error.empty())return error;
         if(auto error=beautyDetection.validate();!error.empty())return error;
         if(!pipeline::validNrSizePolicy(nrPolicy))return "invalid NR size policy";
+        if(!validNvidiaFlowGrid(nvidiaFlowGrid))return "invalid NVIDIA optical-flow grid";
         if(flow<FlowQuality::Performance||flow>FlowQuality::Quality||!validContentRate(content))return "invalid flow/content mode";
         return {};
     }

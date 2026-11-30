@@ -12,30 +12,83 @@ cbuffer Params:register(b0){
     float neutralProtection;float colorRetention;float luminanceRetention;float shadowProtection;
     float stackLimit;float stackDetail;float stackStrength;float residualStack;
     float outputEncodeMode;float outputDitherStep;
+    float fineEnabled;float fineMaxBrighten;float fineMaxDarken;float fineHue;
+    float fineMaxChroma;float fineShadows;float fineMidtones;float fineHighlights;
+    float fineTone;float fineTexture;float fineClarity;float fineRadius;
+    float fineDarkHalo;float fineBrightHalo;
 }
-void WriteFinalOutput(uint2 pos,float4 value){
-    if(outputEncodeMode>1.5){
-        outputTex[pos]=float4(HdrEncodePq(value.rgb)+OutputDither(pos,outputDitherStep),value.a);
-        return;
-    }
-    if(outputEncodeMode>0.5){
-        const float3 c=max(value.rgb,0.0);
-        outputTex[pos]=float4(select(c<=0.0031308,c*12.92,1.055*pow(c,1.0/2.4)-0.055)+OutputDither(pos,outputDitherStep),value.a);
-        return;
-    }
-    outputTex[pos]=value;
-}
-static const float3 kResidualLuma=float3(0.2126,0.7152,0.0722);
 
-float stackDetailWeight(int2 p,int2 last,float center){
-    float4 neighbors=float4(
-        dot(nrInput[int2(max(p.x-1,0),p.y)].rgb,kResidualLuma),
-        dot(nrInput[int2(min(p.x+1,last.x),p.y)].rgb,kResidualLuma),
-        dot(nrInput[int2(p.x,max(p.y-1,0))].rgb,kResidualLuma),
-        dot(nrInput[int2(p.x,min(p.y+1,last.y))].rgb,kResidualLuma));
-    float4 contrasts=abs(neighbors-center)/max(max(abs(neighbors),abs(center)),0.0625);
-    return smoothstep(0.02,0.20,max(max(contrasts.x,contrasts.y),max(contrasts.z,contrasts.w)));
+#include "NrFineTune.hlsli"
+
+void WriteNrOutput(uint2 pos, float4 value) {
+    [branch] if (outputEncodeMode > 1.5) {
+        outputTex[pos] = float4(HdrEncodePq(value.rgb) + OutputDither(pos, outputDitherStep), value.a);
+    } else if (outputEncodeMode > 0.5) {
+        const float3 c = max(value.rgb, 0);
+        const float3 srgb = select(c <= 0.0031308, c * 12.92, 1.055 * pow(c, 1.0 / 2.4) - 0.055);
+        outputTex[pos] = float4(srgb + OutputDither(pos, outputDitherStep), value.a);
+    } else {
+        outputTex[pos] = value;
+    }
 }
+
+float StackDetailWeight(int2 p, int2 last, float center) {
+    const float4 neighbors = float4(
+        dot(nrInput[int2(max(p.x - 1, 0), p.y)].rgb, kNrFineTuneLuma),
+        dot(nrInput[int2(min(p.x + 1, last.x), p.y)].rgb, kNrFineTuneLuma),
+        dot(nrInput[int2(p.x, max(p.y - 1, 0))].rgb, kNrFineTuneLuma),
+        dot(nrInput[int2(p.x, min(p.y + 1, last.y))].rgb, kNrFineTuneLuma));
+    const float4 contrast = abs(neighbors - center) / max(max(abs(neighbors), abs(center)), 0.0625);
+    return smoothstep(0.02, 0.20, max(max(contrast.x, contrast.y), max(contrast.z, contrast.w)));
+}
+
+// The inexpensive layer reuses the upstream layer's perceptual change.
+// Its input resources and soft limits follow the 2.2.3 residual-layer path.
+float3 StackNrResidual(float3 base, float3 original, int2 pixel, int2 last, bool hdr) {
+    if (stackStrength == 0 || !all(isfinite(base)) || !all(isfinite(original)) || all(base == original))
+        return base;
+
+    const float unit = NrUnit(hdr);
+    const float ceiling = NrCeiling(max(base, original), hdr);
+    const float limitL = hdr ? pow(ceiling, 1.0 / 3.0) : 1;
+    const float3 originalLab = NrLinearToLab(original / unit);
+    const float3 baseLab = NrLinearToLab(base / unit);
+    const float3 residual = baseLab - originalLab;
+    float detailWeight = 1;
+    [branch] if (stackDetail > 0)
+        detailWeight = lerp(1, StackDetailWeight(pixel, last, dot(original, kNrFineTuneLuma)), stackDetail);
+    float dL = residual.x * (residual.x < 0 ? darken : brighten) * stackStrength * 0.65 * detailWeight;
+    float2 dC = residual.yz * color * stackStrength * 0.45 * detailWeight;
+    const float lumaKnee = lerp(0.18, 0.06, saturate(stackLimit));
+    dL *= NrSoftScale(abs(dL), lumaKnee, lumaKnee);
+    const float chroma = length(baseLab.yz);
+    const float chromaKnee = lerp(0.014 + 0.18 * chroma, 0.005 + 0.08 * chroma, saturate(stackLimit));
+    dC *= NrSoftScale(length(dC), chromaKnee, chromaKnee * 1.5);
+
+    float newL = baseLab.x;
+    if (dL < 0 && baseLab.x > 0) {
+        newL = baseLab.x / (1 + (-dL) / max(baseLab.x, 1e-4));
+    } else if (dL > 0 && baseLab.x < limitL) {
+        const float room = limitL - baseLab.x;
+        newL = limitL - room / (1 + dL / max(room, 1e-4));
+    }
+    float2 newC = baseLab.yz * (newL / max(baseLab.x, 1e-4)) + dC;
+    if (chroma > 1e-4) {
+        const float2 hue = baseLab.yz / chroma;
+        const float lock = smoothstep(0, 0.025, chroma) * 0.75;
+        newC = lerp(newC, hue * max(dot(newC, hue), 0), lock);
+    }
+    float3 result = NrMapLab(float3(newL, newC), ceiling, hdr, limitL) * unit;
+    [branch] if (fineEnabled > 0.5) {
+        const float scale = stackStrength * 0.65 * detailWeight;
+        const float3 delta = base - original;
+        const float sourceDelta = dot(min(delta, 0) * darken + max(delta, 0) * brighten, kNrFineTuneLuma) * scale;
+        result = NrShapeLook(base, result, hdr, pixel, last, sourceDelta, scale, true);
+        result = NrLimitLook(base, result, hdr, fineMaxBrighten, fineMaxDarken, fineMaxChroma);
+    }
+    return hdr ? result : max(0, result);
+}
+
 // Extrapolating a negative linear-light residual can cross zero even when
 // both input images contain shadow detail. Continue below the unboosted
 // endpoint with a positive, tangent-matched curve instead of hard clipping.
@@ -54,66 +107,23 @@ float shadowSafe(float base,float rawDelta,float requestedDelta){
     uint w,h,nw,nh;baseTex.GetDimensions(w,h);nrInput.GetDimensions(nw,nh);
     if(id.x>=w||id.y>=h)return;
     float4 base=baseTex[id.xy];
-    if(residualStack>0){
-        if(stackStrength==0){WriteFinalOutput(id.xy,base);return;}
-        float3 original=nrInput[id.xy].rgb;
-        if(!all(isfinite(base.rgb))||!all(isfinite(original))||all(base.rgb==original)){
-            WriteFinalOutput(id.xy,base);return;
-        }
-        // Perceptual Oklab residual stacking: reuses upstream NR's change without
-        // raw linear RGB clipping (which turns dark shadows cyan/magenta and clips
-        // highlights to white/yellow). Tangent-matched shadow/highlight curves +
-        // hue-locked chroma rebasing + constant-hue gamut mapping keep SDR/HDR natural.
-        bool hdr=unused>0.5;
-        float unit=NrUnit(hdr);
-        float ceiling=NrCeiling(max(base.rgb,original),hdr);
-        float cbrtCeiling=hdr?pow(ceiling,1.0/3.0):1.0;
-        float3 o=NrLinearToLab(original/unit);
-        float3 b=NrLinearToLab(base.rgb/unit);
-        float3 dLab=b-o;
-        float dL=dLab.x*(dLab.x<0?darken:brighten)*stackStrength*0.65;
-        float2 dC=dLab.yz*color*stackStrength*0.45;
-        // 以本段入口画面的局部亮度对比度选择细节，默认不读取邻域。
-        [branch] if(stackDetail>0){
-            float detailW=lerp(1.0,stackDetailWeight(int2(id.xy),int2(nw,nh)-1,dot(original,kResidualLuma)),stackDetail);
-            dL*=detailW;
-            dC*=detailW;
-        }
-        // Soft-limit excessive residual excursions; stackLimit [0..1] tightens the knee.
-        float lumaKnee=lerp(0.18,0.06,saturate(stackLimit));
-        dL*=NrSoftScale(abs(dL),lumaKnee,lumaKnee);
-        float baseChroma=length(b.yz);
-        float chromaKnee=lerp(0.014+0.18*baseChroma,0.005+0.08*baseChroma,saturate(stackLimit));
-        dC*=NrSoftScale(length(dC),chromaKnee,chromaKnee*1.5);
-        float newL=b.x;
-        if(dL<0.0&&b.x>0.0){
-            newL=b.x/(1.0+(-dL)/max(b.x,1e-4));
-        }else if(dL>0.0&&b.x<cbrtCeiling){
-            float room=cbrtCeiling-b.x;
-            newL=cbrtCeiling-room/(1.0+dL/max(room,1e-4));
-        }
-        // Rebase upstream chroma to new lightness so darkening/brightening preserves hue.
-        float2 rebasedC=b.yz*(newL/max(b.x,1e-4));
-        float2 newC=rebasedC+dC;
-        if(baseChroma>1e-4){
-            float2 n=b.yz/baseChroma;
-            float hueLock=smoothstep(0.0,0.025,baseChroma)*0.75;
-            newC=lerp(newC,n*max(dot(newC,n),0.0),hueLock);
-        }
-        float3 result=NrMapLab(float3(newL,newC),ceiling,hdr,cbrtCeiling)*unit;
-        WriteFinalOutput(id.xy,float4(hdr?result:max(0.0,result),base.a));
+    const bool hdr = unused > 0.5;
+    const int2 last = int2(nw, nh) - 1;
+    [branch] if (residualStack > 0) {
+        const float3 result = StackNrResidual(base.rgb, nrInput[id.xy].rgb, int2(id.xy), last, hdr);
+        WriteNrOutput(id.xy, float4(result, base.a));
         return;
     }
     float protection=NrProtection(float2(id.xy)+0.5,uint2(w,h),protectionEnabled,featherPixels,regions);
-    if(total==0||protection>=1){WriteFinalOutput(id.xy,base);return;}
-    float3 delta;
-    if(w==nw&&h==nh){
-        // 1:1 native NR extent: exact direct tap (8 loads -> 2 loads/px, bit-exact).
+    if(total==0||protection>=1){WriteNrOutput(id.xy,base);return;}
+    float2 pos=(float2(id.xy)+0.5)*float2(nw,nh)/float2(w,h)-0.5;
+    float3 delta=0;
+    [branch] if(w==nw&&h==nh){
+        // 1:1 native NR extent: the exact direct tap (2 loads instead of 8).
         delta=nrFinal[id.xy].rgb-nrInput[id.xy].rgb;
     }else{
-        float2 pos=(float2(id.xy)+0.5)*float2(nw,nh)/float2(w,h)-0.5;
-        int2 origin=(int2)floor(pos);float2 f=frac(pos);delta=0;float weights=0;
-        [unroll] for(int y=0;y<2;++y)[unroll] for(int x=0;x<2;++x){
+        int2 origin=(int2)floor(pos);float2 f=frac(pos);float weights=0;
+        for(int y=0;y<2;++y)for(int x=0;x<2;++x){
             int2 q=clamp(origin+int2(x,y),int2(0,0),int2(nw-1,nh-1));
             float3 low=nrInput[q].rgb;
             float weight=(x?f.x:1-f.x)*(y?f.y:1-f.y);
@@ -129,8 +139,14 @@ float shadowSafe(float base,float rawDelta,float requestedDelta){
     float3 result=float3(shadowSafe(base.r,rawDelta.r,delta.r),
                          shadowSafe(base.g,rawDelta.g,delta.g),
                          shadowSafe(base.b,rawDelta.b,delta.b));
-    [branch] if(correctionEnabled>0.5)
-        result=NrApplyCorrection(base.rgb,result,unused>0.5,hueProtection,chromaProtection,highlightProtection,localCompression,
+    if(correctionEnabled>0.5)
+        result=NrApplyCorrection(base.rgb,result,hdr,hueProtection,chromaProtection,highlightProtection,localCompression,
             neutralProtection,colorRetention,luminanceRetention,shadowProtection);
-    WriteFinalOutput(id.xy,float4(unused>0.5?result:max(0,result),base.a));
+    [branch] if (fineEnabled > 0.5) {
+        const int2 center = clamp(int2(floor(pos + 0.5)), 0, last);
+        const float preShapeDelta = dot(delta, kNrFineTuneLuma);
+        result = NrShapeLook(base.rgb, result, hdr, center, last, preShapeDelta, total * luminance * (1 - protection), false);
+        result = NrLimitLook(base.rgb, result, hdr, fineMaxBrighten, fineMaxDarken, fineMaxChroma);
+    }
+    WriteNrOutput(id.xy,float4(hdr?result:max(0,result),base.a));
 }

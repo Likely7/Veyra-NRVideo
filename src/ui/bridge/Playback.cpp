@@ -166,6 +166,7 @@ QString QmlPlayerBridge::nrReuseStatus() const {
     else if(why=="protection between NR stages")reason=tr("NR 层之间有保护区域时不复用");
     else if(why=="node mode")reason=tr("节点模式暂不支持");
     else if(why=="automatic NR size pool")reason=tr("自动 NR 尺寸开启时不复用");
+    else if(why=="NR fine-tune absolute limits")reason=tr("开启画质限幅时逐帧推理");
     else reason=tr("资源不足");
     return tr("未生效：")+reason;
 }
@@ -422,6 +423,7 @@ void QmlPlayerBridge::togglePlayPause() {
         return;
     }
     const bool pause = s.transport == T::Playing;
+    if (!pause && !restoreNrLabPreview()) return;
     impl_->engine.pause(pause);
     veyra::log::info("ui-transport", pause ? "pause" : "resume");
 }
@@ -440,6 +442,7 @@ void QmlPlayerBridge::stopPlayback() {
 }
 void QmlPlayerBridge::seekTo(double seconds) {
     if(!timelineSeekable())return;
+    if(!restoreNrLabPreview())return;
     liveTranslation_->setPlayback(impl_->snapshot.sessionId, false, true);
     impl_->engine.seek(seconds);
 }
@@ -475,6 +478,7 @@ void QmlPlayerBridge::stepFrame(int direction) {
     // A frame step is a small seek. The engine owns the real frame duration, so
     // this is honest about being approximate rather than pretending to be exact.
     if (!direction) return;
+    if (!restoreNrLabPreview()) return;
     impl_->engine.seek(std::max(0.0, impl_->snapshot.position + (direction > 0 ? 1.0 / 60.0 : -1.0 / 60.0)));
 }
 
@@ -490,7 +494,9 @@ bool QmlPlayerBridge::takeScreenshot() {
     const QString name = QStringLiteral("veyra-%1.png")
                              .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz")));
     const QString path = QDir(folder).filePath(name);
-    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)));
+    uint64_t revision=0;
+    if(!restoreNrLabPreview(&revision))return false;
+    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)),revision);
     impl_->pendingScreenshot=path;
     impl_->pendingScreenshotDeadline=QDateTime::currentMSecsSinceEpoch()+30000;
     impl_->lastScreenshot.clear();

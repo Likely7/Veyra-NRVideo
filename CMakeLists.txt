@@ -264,6 +264,7 @@ add_library(veyra_ngx STATIC
   src/ngx/NgxCoreHost.cpp
   src/ngx/NgxCoreCache.cpp
   src/ngx/DlssNrRuntimeAdapter.cpp
+  src/ngx/NrModelWeights.cpp
   src/ngx/NvapiLifetime.cpp
   src/ngx/DlssSrBackend.cpp
     src/ngx/VideoSrBackend.cpp
@@ -1175,6 +1176,9 @@ include_directories(${FFMPEG_INCLUDE_DIRS})
   target_compile_options(veyra_nr_model_settings_tests PRIVATE /utf-8)
   target_link_libraries(veyra_nr_model_settings_tests PRIVATE veyra_engine)
   target_link_options(veyra_nr_model_settings_tests PRIVATE /STACK:33554432)
+  add_executable(veyra_nr_lab_recipe_tests tests/unit/NrLabRecipeTests.cpp)
+  target_compile_options(veyra_nr_lab_recipe_tests PRIVATE /utf-8)
+  target_link_libraries(veyra_nr_lab_recipe_tests PRIVATE veyra_engine)
   if(VEYRA_ENABLE_LIBDOVI)
     add_executable(veyra_libdovi_bridge_tests tests/unit/LibDoviBridgeTests.cpp)
     target_compile_features(veyra_libdovi_bridge_tests PRIVATE cxx_std_20)
@@ -1636,6 +1640,11 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     target_compile_options(veyra_qml_rife_availability_tests PRIVATE /utf-8)
     target_link_options(veyra_qml_rife_availability_tests PRIVATE /STACK:8388608)
     target_link_libraries(veyra_qml_rife_availability_tests PRIVATE veyra_qml_bridge Qt6::Test)
+    add_executable(veyra_nr_lab_playback_tests tests/integration/NrLabPlaybackTests.cpp)
+    target_compile_features(veyra_nr_lab_playback_tests PRIVATE cxx_std_20)
+    target_compile_options(veyra_nr_lab_playback_tests PRIVATE /utf-8)
+    target_link_options(veyra_nr_lab_playback_tests PRIVATE /STACK:8388608)
+    target_link_libraries(veyra_nr_lab_playback_tests PRIVATE veyra_qml_bridge)
     add_executable(veyra_update_checker_tests tests/unit/UpdateCheckerTests.cpp)
     set_target_properties(veyra_update_checker_tests PROPERTIES AUTOMOC ON)
     target_compile_options(veyra_update_checker_tests PRIVATE /utf-8)
@@ -1789,6 +1798,9 @@ add_executable(veyra_sr_reconstruction_tests tests/integration/SrReconstructionT
   target_compile_features(veyra_motion_validation_tests PRIVATE cxx_std_20)
   target_link_libraries(veyra_motion_validation_tests PRIVATE veyra_pipeline)
   add_executable(veyra_repair_shader_tests tests/integration/RepairShaderTests.cpp)
+  add_executable(veyra_nr_downsample_encode_gpu_tests tests/integration/NrDownsampleEncodeGpuTests.cpp)
+  target_compile_features(veyra_nr_downsample_encode_gpu_tests PRIVATE cxx_std_20)
+  target_link_libraries(veyra_nr_downsample_encode_gpu_tests PRIVATE veyra_pipeline)
   add_executable(veyra_nr_temporal_gpu_tests tests/integration/NrTemporalGpuTests.cpp)
   add_executable(veyra_nr_correction_gpu_tests tests/integration/NrCorrectionGpuTests.cpp)
   target_compile_features(veyra_nr_correction_gpu_tests PRIVATE cxx_std_20)
@@ -1829,6 +1841,9 @@ add_executable(veyra_sr_reconstruction_tests tests/integration/SrReconstructionT
   target_link_libraries(veyra_nr_dynamic_size_experiment PRIVATE veyra_ngx)
 
   add_executable(veyra_nr_model_preset_experiment tests/perf/NrModelPresetExperiment.cpp)
+  add_executable(veyra_nr_model_weight_codec_tests EXCLUDE_FROM_ALL tests/integration/NrModelWeightCodecTests.cpp)
+  target_compile_options(veyra_nr_model_weight_codec_tests PRIVATE /utf-8)
+  target_link_libraries(veyra_nr_model_weight_codec_tests PRIVATE veyra_ngx)
   target_compile_features(veyra_nr_model_preset_experiment PRIVATE cxx_std_20)
   target_compile_options(veyra_nr_model_preset_experiment PRIVATE /utf-8)
   target_link_libraries(veyra_nr_model_preset_experiment PRIVATE veyra_ngx)
@@ -1932,6 +1947,7 @@ add_executable(veyra_sr_reconstruction_tests tests/integration/SrReconstructionT
       "${VEYRA_FIDELITYFX_ROOT}/bin/ffx_sdk/ffx_backend_dx12_x64.lib")
   endif()
   target_compile_features(veyra_engine PUBLIC cxx_std_20)
+  target_sources(veyra_engine PRIVATE src/engine/NrLabRecipe.cpp)
   target_sources(veyra_engine PRIVATE src/engine/VirtualCamera.cpp src/virtualcam/CameraRegistration.cpp)
   target_link_libraries(veyra_engine PUBLIC veyra_virtualcam_transport advapi32)
   # On-screen text for live translation: OCR reading logic (portable, ported from

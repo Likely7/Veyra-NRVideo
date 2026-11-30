@@ -419,6 +419,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     const auto scheduleSave = [this] { impl_->sessionSaveTimer->start(); };
     connect(this, &QmlPlayerBridge::chainChanged, this, scheduleSave);
     connect(this, &QmlPlayerBridge::settingsChanged, this, scheduleSave);
+    connect(this, &QmlPlayerBridge::settingsChanged, this, [this] { (void)restoreNrLabPreview(); });
     connect(impl_->sessionSaveTimer, &QTimer::timeout, this, [this] {
         if (!impl_->persistSession()) {
             veyra::log::error("ui-session", utf8Of(impl_->facade.error()).toStdString());
@@ -452,6 +453,8 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         const auto oldSourceAspect=sourceAspect();
         bool enterStartupFullscreen = false;
         const bool settingsRolledBack = impl_->poll(enterStartupFullscreen);
+        if (impl_->nrPreviewMode && (impl_->snapshot.sessionId!=impl_->nrPreviewSession || !impl_->snapshot.running ||
+            (impl_->nrPreviewRevision && impl_->snapshot.rejectedRevision==impl_->nrPreviewRevision))) (void)restoreNrLabPreview();
         if (enterStartupFullscreen && impl_->prefBool("autoResume", false) && impl_->prefBool("startFullscreen", false)) {
             veyra::log::info("ui-startup", std::format("fullscreen requested after first presentation session={}", impl_->snapshot.sessionId));
             emit startupFullscreenRequested();

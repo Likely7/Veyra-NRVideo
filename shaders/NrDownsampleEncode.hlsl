@@ -1,8 +1,5 @@
-// Fused NR Lanczos-2 Downsample + RenoDX Parity Encode (Wave 9D-F1).
-// Writes both the linear FP16 NR input (u0) and sRGB UNORM8 proxy (u1) in a
-// single compute pass, avoiding a full FP16 round-trip through VRAM per NR layer.
-// Proxy math stays bit-identical to ParityEncode.hlsl (paperWhiteScale = 1.0).
-
+// A single dispatch retains the linear FP16 NR input and encodes its UNORM8
+// proxy. Still round at the old texture boundary before encoding the proxy.
 #include "HdrColor.hlsli"
 
 Texture2D<float4> linearTex : register(t0);
@@ -17,29 +14,20 @@ cbuffer Dims : register(b0) {
 
 float4 ReadLinear(uint2 p) { return linearTex[p]; }
 
-float SrgbEncode1(float c)
-{
-    c = max(c, 0.0);
-    return c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1.0 / 2.4) - 0.055;
-}
-
-float3 SrgbEncode(float3 c)
-{
-    return float3(SrgbEncode1(c.r), SrgbEncode1(c.g), SrgbEncode1(c.b));
-}
-
-void WriteInputAndProxy(uint2 p, float4 reduced)
-{
+void WriteReducedAndProxy(uint2 p, float4 reduced) {
     outputTex[p] = reduced;
-    if (hdr > 0.5) {
-        proxyTex[p] = float4(SrgbEncode(HdrProxy(reduced.rgb)), reduced.a);
-        return;
+    const float4 stored = f16tof32(f32tof16(reduced));
+    float3 mapped;
+    [branch] if (hdr > 0.5) {
+        mapped = HdrProxy(stored.rgb);
+    } else {
+        const float3 sourceRgb = max(stored.rgb, 0);
+        const float3 shoulder = 0.75 + 0.25 * (1 - exp(-5.7780 * (sourceRgb - 0.75)));
+        mapped = select(sourceRgb <= 0.75, sourceRgb, shoulder);
     }
-    const float3 linearRgb = max(reduced.rgb, 0.0);
-    const float3 shouldered = 0.75 + 0.25 * (1.0 - exp(-5.7780 * (linearRgb - 0.75)));
-    const float3 mapped = select(linearRgb <= 0.75, linearRgb, shouldered);
-    proxyTex[p] = float4(SrgbEncode(mapped), reduced.a);
+    const float3 coded = select(mapped <= 0.0031308, 12.92 * mapped, 1.055 * pow(mapped, 1.0 / 2.4) - 0.055);
+    proxyTex[p] = float4(coded, stored.a);
 }
 
-#define VEYRA_WRITE_REDUCED(p, v) WriteInputAndProxy((p), (v))
+#define VEYRA_WRITE_REDUCED(p, v) WriteReducedAndProxy((p), (v))
 #include "Lanczos2Reduce.hlsli"

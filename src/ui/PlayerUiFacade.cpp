@@ -61,6 +61,7 @@ bool sameSnapshot(const veyra::engine::PlayerSnapshot& a, const veyra::engine::P
         a.applying == b.applying && a.captureEnhancementLoading == b.captureEnhancementLoading &&
         a.rejectedRevision == b.rejectedRevision &&
         a.desired == b.desired && a.applied == b.applied && a.nrActive == b.nrActive &&
+        a.nrModelLabModels == b.nrModelLabModels &&
         a.srActive == b.srActive && a.fgActive == b.fgActive && a.failed == b.failed &&
         a.smartSrActive == b.smartSrActive && a.smartSrSettled == b.smartSrSettled && a.smartSrBlocked == b.smartSrBlocked &&
         a.smartSrWidth == b.smartSrWidth && a.smartSrHeight == b.smartSrHeight &&
@@ -108,6 +109,17 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
     // The engine owns the snapshot lock; taking it here and comparing keeps the
     // UI free of the read-modify pattern it used to do at 4 Hz.
     const auto snapshot = engine_.snapshot();
+    const bool rejectedLabEdit = pendingNrRevision_ && snapshot.rejectedRevision == pendingNrRevision_;
+    const auto& recoveredLab = snapshot.desired.nrModelLab;
+    const bool stockFallback = snapshot.rejectedRevision > pendingNrRevision_ &&
+        snapshot.desired.revision == snapshot.rejectedRevision && recoveredLab.enabledModels == 0 &&
+        !snapshot.backendWarning.empty() &&
+        veyra::engine::NrModelLabSettings::sameValues(recoveredLab.values(), pending_.nrModelLab.values());
+    if ((rejectedLabEdit || stockFallback) && recoveredLab != pending_.nrModelLab) {
+        pending_.nrModelLab = recoveredLab;
+        veyra::log::info("ui-nr-lab", std::format("rejectedRevision={} restoredModels={}",
+            snapshot.rejectedRevision, unsigned(recoveredLab.enabledModels)));
+    }
     if(pendingNrRevision_&&snapshot.rejectedRevision==pendingNrRevision_&&pending_.nrRuntime==requestedNrRuntime_) {
         pending_.nrRuntime=snapshot.desired.nrRuntime;pendingNrRevision_=0;
         for(uint32_t i=0;i<pending_.nrLayerCount&&i<pending_.nrLayers.size();++i)

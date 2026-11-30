@@ -777,6 +777,8 @@ bool EnhanceGraph::dispatchSlotPasses(ID3D12GraphicsCommandList* list,const std:
 bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bool>* rdna3StartupCancel)
 {
     fgInitResult_=0;
+    nrModelLabFailed_ = false;
+    nrModelLabModels_ = nrModelLabInstalled_ = 0;
     driverRequirementNotice_.clear();
     failedBackend_=engine::FailedBackend::Infrastructure;
     if(const auto error=desc.validateFixedExecutionPlan();!error.empty()){
@@ -831,6 +833,9 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     // single-layer product path unchanged, more entries stack further NR passes.
     nrLayerCount_=desc.nrLayersModel.empty()?1u:uint32_t(desc.nrLayersModel.size());
     if(nrLayerCount_>engine::kMaxNrInstances)nrLayerCount_=engine::kMaxNrInstances;
+    if(desc_.nrResidualStack(0)){
+        veyra::log::error("resolution","NR residual stack requires a preceding inference layer");return false;
+    }
     if(!desc_.nrLayersExtent.empty()&&desc_.nrLayersExtent.size()!=nrLayerCount_){
         veyra::log::error("resolution","NR layer extent count mismatch");return false;
     }
@@ -925,21 +930,26 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     const bool occlusionCheck=flowRefine_&&!(GetEnvironmentVariableW(L"VEYRA_TEST_FLOW_CONSISTENCY",consistency,4)&&consistency[0]==L'0');
     flowConsistency_=occlusionCheck&&nvidiaFlow;
     flowClaims_=occlusionCheck&&fidelityFlow;
+    if (!prepareNvofGrid()) { failedBackend_=engine::FailedBackend::OpticalFlow; return false; }
+    rawW_ = (nvofW_ + nvofGrid_ - 1) / nvofGrid_;
+    rawH_ = (nvofH_ + nvofGrid_ - 1) / nvofGrid_;
+    const uint32_t defaultGrid = engine::kDefaultNvidiaFlowGrid;
+    const uint64_t defaultGridPixels = uint64_t((nvofW_ + defaultGrid - 1) / defaultGrid) *
+                                     ((nvofH_ + defaultGrid - 1) / defaultGrid);
+    const uint64_t extraGridBytes = (uint64_t(rawW_) * rawH_ - defaultGridPixels) * (flowConsistency_ ? 10u : 5u);
     uint64_t budget=0,usage=0;
     // Every NR layer allocates its own full set of textures, and a stabilised
     // layer adds two history/guide pairs on top. The stack is bounded (16 nodes),
     // so a deep chain can genuinely exhaust a small adapter; the estimate has to
     // count the layers or the check would pass and allocation would fail later.
     uint64_t nrTextureBytes=0;
-    for(size_t i=0;i<desc_.nrLayersExtent.size();++i){
-        if(desc_.nrStackStrength(i)>=0)continue;
-        const auto extent=desc_.nrLayersExtent[i];
-        nrTextureBytes+=uint64_t(extent.width)*extent.height*(extent.width==nrW_&&extent.height==nrH_?32u:36u);
-    }
     uint64_t fullLayerBytes=0,temporalBytes=0;
     for(size_t i=0;i<desc_.nrLayersExtent.size();++i){
         const auto full=desc_.nrFullExtent(i);const uint64_t pixels=uint64_t(full.width)*full.height;
         fullLayerBytes+=pixels*8;
+        if(desc_.nrResidualStack(i))continue;
+        const auto extent=desc_.nrLayersExtent[i];
+        nrTextureBytes+=uint64_t(extent.width)*extent.height*(extent.width==nrW_&&extent.height==nrH_?32u:36u);
         if(i<desc_.nrLayersTemporal.size()?desc_.nrLayersTemporal[i]:desc_.nrTemporal)temporalBytes+=pixels*40;
     }
     uint64_t tailColorBytes=0;
@@ -1032,7 +1042,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     const uint64_t borderGuardBytes=(fgEnabled_&&!presentSinkFg()&&desc_.fgBorderGuard&&!desc_.stillImage&&!desc_.noFeatures)?
         BorderGuard::estimatedVramBytes(workW_,workH_,outputFormat(),nvofW_,nvofH_):0;
     const uint64_t estimate=videoDenoiseBytes+rifeBytes+borderGuardBytes+((desc_.restoresHud()||(desc_.subtitleHold&&(fgEnabled_||presentSinkFg())))?uint64_t(workW_)*workH_*outputBytes*2:0)+hudBytes+spatialSrBytes+reuseBytes+temporalHdrBytes+dlaaBytes+vfxSrBytes+firstSrMotionBytes+dualBytes+supersampleBytes+uint64_t(workW_)*workH_*(76u+4u*generatedTextures)+vfgSharedBytes
-        +nrTextureBytes+fullLayerBytes
+        +nrTextureBytes+fullLayerBytes+extraGridBytes
         +uint64_t(srcW_)*srcH_*(32u+(desc_.protectionBeforeSr()?8u:0u))+temporalBytes+tailColorBytes+interProtectionBytes
         +(flowRefine_?uint64_t(nvofW_)*nvofH_*(flowConsistency_?13u:flowClaims_?18u:12u)+uint64_t(workW_)*workH_*4u:0)
         // Two real outputs + generated scratch; XeSS also holds two graph UI
@@ -1356,10 +1366,6 @@ bool EnhanceGraph::createResources()
     }
     nrZeroMotion_ = makeTexture(context_.device(), needZeroMotionTex?workW_:1u, needZeroMotionTex?workH_:1u, DXGI_FORMAT_R16G16_FLOAT, false);
     nrZeroDepth_ = makeTexture(context_.device(), needZeroDepthTex?workW_:1u, needZeroDepthTex?workH_:1u, DXGI_FORMAT_R32_FLOAT, false);
-    // Test-only grid override for flow-quality experiments (1/2/4 per the caps list).
-    nvofGrid_=4;if(wchar_t grid[4]{};GetEnvironmentVariableW(L"VEYRA_TEST_NVOF_GRID",grid,4)){const unsigned g=unsigned(_wtoi(grid));if(g==1||g==2||g==4)nvofGrid_=g;}
-    rawW_ = (nvofW_ + nvofGrid_ - 1) / nvofGrid_;
-    rawH_ = (nvofH_ + nvofGrid_ - 1) / nvofGrid_;
     nvofRawTex_ = makeTexture(context_.device(), rawW_, rawH_, DXGI_FORMAT_R16G16_SINT, false);
     nvofCostTex_ = makeTexture(context_.device(), rawW_, rawH_, DXGI_FORMAT_R8_UINT, false);
     if(flowConsistency_){
@@ -1384,7 +1390,7 @@ bool EnhanceGraph::createResources()
     // Each NR layer must have allocated its own texture set; a partial
     // allocation means a layer would run with another layer's history.
     for (auto& layer : nrInstances_) {
-        if (!layer->created()) { veyra::log::error("graph", "NR layer allocation failed"); return false; }
+        if (!layer->outputFull()) { veyra::log::error("graph", "NR layer allocation failed"); return false; }
     }
 
     // Persistent mapping of the NV12 upload ring (before any views).
@@ -1528,16 +1534,44 @@ bool EnhanceGraph::initZeroAndDepthTextures()
     return true;
 }
 
-bool EnhanceGraph::initNvof()
+bool EnhanceGraph::needsExternalFlow() const
 {
-    if(desc_.stillImage){mvecSource_="single-image (no temporal motion)";return true;}
     // FSR needs external flow even with NR/SR and standalone guidance off.
     // Keep the zero-motion and VFG paths free of an unused optical-flow session.
     const bool inGraphFgFlow=fgEnabled_&&desc_.fgUsesFlow()&&
         (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss||desc_.frameGenerationBackend==engine::FrameGenerationBackend::Anr||engine::fsrFrameGeneration(desc_.frameGenerationBackend));
     const bool borderGuardFlow=fgEnabled_&&!presentSinkFg()&&desc_.fgBorderGuard&&!desc_.stillImage;
     // DLAA takes its motion from the same flow.
-    if (desc_.noFeatures || !(nvofStandalone_ || (presentSinkFg()&&desc_.fgUsesFlow()) || inGraphFgFlow || borderGuardFlow || (srEnabled_&&desc_.srUsesFlow()&&temporalSrPass(desc_)) || dlaaRequested())) {
+    return !desc_.noFeatures && !desc_.stillImage && (nvofStandalone_ ||
+        (presentSinkFg() && desc_.fgUsesFlow()) || inGraphFgFlow || borderGuardFlow ||
+        (srEnabled_ && desc_.srUsesFlow() && temporalSrPass(desc_)) || dlaaRequested());
+}
+
+bool EnhanceGraph::prepareNvofGrid()
+{
+    nvofGrid_ = engine::kDefaultNvidiaFlowGrid;
+    if (desc_.opticalFlowBackend != engine::OpticalFlowBackend::Nvidia ||
+        !context_.adapter().isNvidia || !needsExternalFlow()) return true;
+    uint32_t requested = desc_.nvidiaFlowGrid;
+    // Keep the existing diagnostic override for the bounded GPU experiments.
+    wchar_t overrideGrid[4]{};
+    if (GetEnvironmentVariableW(L"VEYRA_TEST_NVOF_GRID", overrideGrid, 4) == 1) {
+        const auto value = static_cast<uint32_t>(overrideGrid[0] - L'0');
+        if (engine::validNvidiaFlowGrid(value)) requested = value;
+    }
+    if (!engine::validNvidiaFlowGrid(requested)) return false;
+    if (requested == nvofGrid_) return true;
+    nvof_ = std::make_unique<ngx::NvOfSession>();
+    Status status = Status::Ok;
+    if (!nvof_->prepare(context_.device(), nvofW_, nvofH_, requested, status, true)) return false;
+    nvofGrid_ = nvof_->caps().selectedGrid;
+    return true;
+}
+
+bool EnhanceGraph::initNvof()
+{
+    if(desc_.stillImage){mvecSource_="single-image (no temporal motion)";return true;}
+    if (!needsExternalFlow()) {
         mvecSource_="zero motion (no external flow consumer)";
         veyra::log::info("graph", "optical-flow session skipped: no external motion consumer");
         return true;
@@ -1570,7 +1604,7 @@ bool EnhanceGraph::initNvof()
         }
         return true;
     }
-    nvof_ = std::make_unique<ngx::NvOfSession>();
+    if (!nvof_) nvof_ = std::make_unique<ngx::NvOfSession>();
     if (nvofOutFence_ == nullptr) {
         if (FAILED(context_.device()->CreateFence(0, D3D12_FENCE_FLAG_NONE,
                 IID_PPV_ARGS(&nvofOutFence_)))) {
@@ -1597,6 +1631,8 @@ bool EnhanceGraph::initNvof()
         return false;
     }
     selectedGrid_ = nvof_->caps().selectedGrid;
+    veyra::log::info("graph", std::format("NVIDIA optical-flow grid requested={} active={} raw={}x{}",
+        desc_.nvidiaFlowGrid, selectedGrid_, rawW_, rawH_));
     return true;
 }
 
@@ -2220,9 +2256,35 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     nrAdapter_ = std::make_unique<ngx::DlssNrRuntimeAdapter>();
     if (!nrAdapter_->load(nrDirectory.wstring(), st) ||
         !nrAdapter_->installCallerCompatibility(st) ||
-        (selectedNr==engine::NrRuntime::Ampere && !nrAdapter_->installAmpereCompatibility(context_.device(), st)) ||
-        !nrAdapter_->snippetInitExt(context_.device(), nrDirectory.c_str(), nrResult_, nrSeh_) ||
+        (selectedNr==engine::NrRuntime::Ampere && !nrAdapter_->installAmpereCompatibility(context_.device(), st))) {
+        veyra::log::error("graph", "NR snippet loader or caller compatibility failed");
+        return false;
+    }
+    for (const auto model : {ngx::NrWeightModel::A, ngx::NrWeightModel::B}) {
+        const auto edits = desc_.nrModelLab.active(model);
+        if (edits.empty()) continue;
+        const auto prepareStart = std::chrono::steady_clock::now();
+        const auto weight = static_cast<ngx::DlssNrRuntimeAdapter::WeightModel>(model);
+        const auto stock = nrAdapter_->stockWeightBytes(weight, st);
+        if (stock.empty()) {
+            nrModelLabFailed_ = true;
+            veyra::log::warn("nr-model-lab", "the requested model is unavailable in the loaded runtime");
+            return false;
+        }
+        const auto edited = ngx::editNrModelWeights(stock, model, edits);
+        if (!edited.bytes && edited.error.empty()) continue;
+        if (!edited.bytes || !nrAdapter_->installWeightOverride(weight, edited.bytes, st)) {
+            nrModelLabFailed_ = true;
+            veyra::log::warn("nr-model-lab", std::format("model={} axes={} preparation failed {}", int(model), edits.size(), edited.error));
+            return false;
+        }
+        nrModelLabInstalled_ |= engine::NrModelLabSettings::modelBit(model);
+        log::info("nr-model-lab", std::format("model={} axes={} hostBytes={} prepareMs={:.1f}", int(model), edits.size(),
+            edited.bytes->size(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-prepareStart).count()));
+    }
+    if (!nrAdapter_->snippetInitExt(context_.device(), nrDirectory.c_str(), nrResult_, nrSeh_) ||
         nrResult_ != static_cast<uint64_t>(NVSDK_NGX_Result_Success)) {
+        nrModelLabFailed_ = nrModelLabInstalled_ != 0;
         veyra::log::error("graph", std::format("NR snippet init failed 0x{:X}", nrResult_));
         return false;
     }
@@ -2256,8 +2318,12 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
             const auto extent=desc_.nrLayersExtent[index];
             const auto full=desc_.nrFullExtent(index);
             const uint32_t fullW=full.width,fullH=full.height;
-            if(desc_.nrStackStrength(index)>=0){
-                if(!instance->createStack(context_.device(),fullW,fullH))return false;
+            if(const auto* stack=desc_.nrResidualStack(index)){
+                if(!instance->createResidualStack(context_.device(),fullW,fullH))return false;
+                instance->residualSettings=index<desc_.nrLayersResidual.size()?desc_.nrLayersResidual[index]:desc_.residual;
+                const auto base=desc_.nrResidualStackBase(index);
+                veyra::log::info("nr-stack",std::format("layer={} composite={}x{} baseLayer={} bypass={} strength={}",
+                    index+1,fullW,fullH,base+1,base==index,stack->strength));
                 nrInstances_.push_back(std::move(instance));
                 continue;
             }
@@ -2494,7 +2560,9 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
 // enabling the stabiliser cannot silently mis-bind a consumer.
 bool EnhanceGraph::createNrFeature(NrInstance& layer) {
     Status st=Status::Ok;const uint32_t nrW=layer.width(),nrH=layer.height();
-    namespace p=ngx::dlssnr;ngx::ParameterBlock pb(ngxParams_);
+    failedBackend_=engine::FailedBackend::Nr;
+    layer.setParameters(coreHost_->allocateParameters(st));if(!layer.parameters())return false;
+    namespace p=ngx::dlssnr;ngx::ParameterBlock pb(layer.parameters());
     pb.setU32(p::kWidth,nrW);pb.setU32(p::kHeight,nrH);
     pb.setU32(p::kInputWidth,nrW);pb.setU32(p::kInputHeight,nrH);
     pb.setU32(p::kOutputWidth,nrW);pb.setU32(p::kOutputHeight,nrH);
@@ -2509,15 +2577,25 @@ bool EnhanceGraph::createNrFeature(NrInstance& layer) {
     pb.setI32(p::kPerfQualityValue,1);pb.setU32(p::kCreationNodeMask,1);pb.setU32(p::kVisibilityNodeMask,1);
     auto* list=ring_->acquire(0,st);
     if(!list){failedBackend_=engine::FailedBackend::Infrastructure;return false;}
-    failedBackend_=engine::FailedBackend::Nr;
-    layer.setParameters(coreHost_->allocateParameters(st));if(!layer.parameters())return false;
     NVSDK_NGX_Handle* created=nullptr;
-    if(!nrAdapter_->snippetCreateFeature(list,ngxParams_,&created,nrResult_,nrSeh_)||
+    if(!nrAdapter_->snippetCreateFeature(list,layer.parameters(),&created,nrResult_,nrSeh_)||
        nrResult_!=uint64_t(NVSDK_NGX_Result_Success)||!created){
+        nrModelLabFailed_ = nrModelLabInstalled_ != 0;
         log::error("graph",std::format("NR {}x{} create failed 0x{:X} seh={}",nrW,nrH,nrResult_,nrSeh_));return false;
     }
     layer.setHandle(created);failedBackend_=engine::FailedBackend::Infrastructure;
-    return ring_->submitAndSignal(0)&&ring_->waitIdle();
+    if(!ring_->submitAndSignal(0)||!ring_->waitIdle())return false;
+    if (nrModelLabInstalled_ != 0) {
+        const auto model=engine::nrLabModel(desc_.nrRuntime,layer.model);
+        if (model && (nrModelLabInstalled_ & engine::NrModelLabSettings::modelBit(*model)) &&
+            nrAdapter_->weightOverrideReads(static_cast<ngx::DlssNrRuntimeAdapter::WeightModel>(*model))==0) {
+            failedBackend_=engine::FailedBackend::Nr;
+            nrModelLabFailed_=true;
+            log::error("nr-model-lab","NR feature creation did not read the selected model override");
+            return false;
+        }
+    }
+    return true;
 }
 
 bool EnhanceGraph::createAutoNrPool() {
@@ -2630,6 +2708,13 @@ std::string EnhanceGraph::nrReuseIneligibility() const
     return {};
 }
 
+bool EnhanceGraph::nrReuseLimited() const {
+    return std::any_of(nrInstances_.begin(),nrInstances_.end(),[](const auto& layer){
+        const auto& fine=layer->residualSettings.fineTune;
+        return fine.enabled&&(fine.maxBrighten>0||fine.maxDarken>0||fine.maxChroma>0);
+    });
+}
+
 bool EnhanceGraph::createNrReusePass()
 {
     nrReusePass_.reset();nrReuseScheduler_.reset();nrReuseKeyValid_=false;nrReuseUnavailable_.clear();
@@ -2641,7 +2726,7 @@ bool EnhanceGraph::createNrReusePass()
     }
     std::vector<NrReusePass::MotionTarget> targets{{nrFlow_.Get(),nrW_,nrH_}};
     for(const auto& layer:nrInstances_)
-        if(layer->created()&&layer->motion()!=nrFlow_.Get())targets.push_back({layer->motion(),layer->width(),layer->height()});
+        if(layer->motion()&&layer->motion()!=nrFlow_.Get())targets.push_back({layer->motion(),layer->width(),layer->height()});
     auto* source=nrBaseInput();
     const auto extent=residualRgba_->GetDesc();
     auto pass=std::make_unique<NrReusePass>();
@@ -2681,8 +2766,12 @@ bool EnhanceGraph::createComputePasses()
         const UINT downsampleRate=2*downsampleLayers;   // one (source, target) pair per layer
         if(!downsamplePass_.loadShader("NrDownsample.dxil",cs)||
            !downsamplePass_.create(context_.device(),cs,2*downsampleRate,downsampleRate,downsampleRate))return false;
-        if(!downsampleEncodePass_.loadShader("NrDownsampleEncode.dxil",cs)||
-           !downsampleEncodePass_.create(context_.device(),cs,3*downsampleLayers,1,2))return false;
+        if(!lmxxfNr_&&!nrInstances_.empty()&&
+           (!downsampleEncodePass_.loadShader("NrDownsampleEncode.dxil",cs)||
+            !downsampleEncodePass_.create(context_.device(),cs,3*downsampleLayers,1,2))){
+            downsampleEncodePass_={};
+            veyra::log::warn("graph","using separate NR downsample and proxy encode passes");
+        }
     }
     // The residual composite runs once per layer: layer 0 uses the fixed slots
     // (base, NR input, decoded output), later layers get a three-slot group each.
@@ -2690,10 +2779,10 @@ bool EnhanceGraph::createComputePasses()
     {
         const UINT residualLayers=UINT(std::max<size_t>(1,nrInstances_.size()));
         if(!residualPass_.loadShader("NrResidualComposite.dxil",cs)||
-           !residualPass_.create(context_.device(),cs,4*residualLayers+2,3*residualLayers,1,42))return false;
+           !residualPass_.create(context_.device(),cs,4*residualLayers+2,3*residualLayers,1,engine::kNrResidualConstantCount))return false;
         // The existing residual shader can mask the complete stack against its
         // original base. No extra texture: the final layer owns outputFull().
-        if(nrInstances_.size()>1&&!stackProtectionPass_.create(context_.device(),cs,4,3,1,42))return false;
+        if(nrInstances_.size()>1&&!stackProtectionPass_.create(context_.device(),cs,4,3,1,engine::kNrResidualConstantCount))return false;
     }
     // Sets: 0 source flow, 1 NR, 2 work, 3.. NR layers, then the double SR pass motions.
     if(!flowAdaptPass_.loadShader("FlowAdapt.dxil",cs)||!flowAdaptPass_.create(context_.device(),cs,dlaaFlowSet(UINT(dlaa_.size())),1,1))return false;
@@ -2852,12 +2941,14 @@ bool EnhanceGraph::createViews()
             const UINT k = UINT(layerIndex);
             ID3D12Resource* source = nrLayerBase(layerIndex);
             stagedSrv(source, DXGI_FORMAT_R16G16B16A16_FLOAT, downsamplePass_, 2 * k);
-            stagedSrv(source, DXGI_FORMAT_R16G16B16A16_FLOAT, downsampleEncodePass_, k);
             if (!layer->inputIsBorrowed()) {
                 makeUav(context_.device(), layer->input(), DXGI_FORMAT_R16G16B16A16_FLOAT, cpu(downsamplePass_, 2 * layers + 2 * k));
-                makeUav(context_.device(), layer->input(), DXGI_FORMAT_R16G16B16A16_FLOAT, cpu(downsampleEncodePass_, layers + 2 * k));
-                if (!lmxxfNr_ && layer->proxy()) {
-                    makeUav(context_.device(), layer->proxy(), DXGI_FORMAT_R8G8B8A8_UNORM, cpu(downsampleEncodePass_, layers + 2 * k + 1));
+                if (downsampleEncodePass_.pso && layer->proxy()) {
+                    stagedSrv(source, DXGI_FORMAT_R16G16B16A16_FLOAT, downsampleEncodePass_, k);
+                    makeUav(context_.device(), layer->input(), DXGI_FORMAT_R16G16B16A16_FLOAT,
+                            cpu(downsampleEncodePass_, layers + 2 * k));
+                    makeUav(context_.device(), layer->proxy(), DXGI_FORMAT_R8G8B8A8_UNORM,
+                            cpu(downsampleEncodePass_, layers + 2 * k + 1));
                 }
             }
         }
@@ -2877,7 +2968,8 @@ bool EnhanceGraph::createViews()
         ID3D12Resource* base=nrLayerBase(layerIndex);
         const auto& layer=*nrInstances_[layerIndex];
         stagedSrv(base,DXGI_FORMAT_R16G16B16A16_FLOAT,residualPass_,3*k+0);
-        stagedSrv(layer.created()?layer.input():nrStackBase(layerIndex),DXGI_FORMAT_R16G16B16A16_FLOAT,residualPass_,3*k+1);
+        stagedSrv(layer.created()?layer.input():nrLayerBase(desc_.nrResidualStackBase(layerIndex)),
+                  DXGI_FORMAT_R16G16B16A16_FLOAT,residualPass_,3*k+1);
         stagedSrv(layer.created()?layer.finalRgba():base,DXGI_FORMAT_R16G16B16A16_FLOAT,residualPass_,3*k+2);
     }
     // Temporal stabilisation belongs to a layer, and its output is that layer's
@@ -2931,8 +3023,8 @@ bool EnhanceGraph::createViews()
     stagedSrv(flowTex_.Get(),DXGI_FORMAT_R16G16_FLOAT,flowAdaptPass_,0);
     makeUav(context_.device(),nrFlow_.Get(),DXGI_FORMAT_R16G16_FLOAT,cpu(flowAdaptPass_,1));
     makeUav(context_.device(),baseFlow_.Get(),DXGI_FORMAT_R16G16_FLOAT,cpu(flowAdaptPass_,2));
-    for(size_t i=0;i<nrInstances_.size();++i)
-        if(nrInstances_[i]->created())makeUav(context_.device(),nrInstances_[i]->motion(),DXGI_FORMAT_R16G16_FLOAT,cpu(flowAdaptPass_,3+UINT(i)));
+    for(size_t i=0;i<nrInstances_.size();++i)if(nrInstances_[i]->motion())
+        makeUav(context_.device(),nrInstances_[i]->motion(),DXGI_FORMAT_R16G16_FLOAT,cpu(flowAdaptPass_,3+UINT(i)));
     if(firstSrFlow_)makeUav(context_.device(),firstSrFlow_.Get(),DXGI_FORMAT_R16G16_FLOAT,cpu(flowAdaptPass_,firstSrFlowSet()));
     if(secondSrFlow_)makeUav(context_.device(),secondSrFlow_.Get(),DXGI_FORMAT_R16G16_FLOAT,cpu(flowAdaptPass_,secondSrFlowSet()));
     for(UINT i=0;i<dlaa_.size();++i)if(dlaa_[i].adaptedMotion)
@@ -4500,7 +4592,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         }
         if(needNrFlow){
             for(size_t i=0;i<nrInstances_.size();++i){const auto* layer=nrInstances_[i].get();
-                if(layer->created()&&layer->motion()!=nrFlow_.Get())adapt(layer->motion(),layer->width(),layer->height(),3+UINT(i));
+                if(layer->motion()&&layer->motion()!=nrFlow_.Get())adapt(layer->motion(),layer->width(),layer->height(),3+UINT(i));
             }
         }
         // Include densify/refinement/adaptation in optical-flow timing across all backends.
@@ -4526,7 +4618,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         nrAfterReuse=nrReuseScheduler_.lastReused();
         if(haveFlow){
             nrReusePass_->compose(list,tracker_,nrAfterReuse);
-            nrReuseFrame=nrReuseScheduler_.next(nrReuseKeyValid_&&!reset&&!pausedResidualRefresh&&!reusePausedNr);
+            nrReuseFrame=nrReuseScheduler_.next(nrReuseKeyValid_&&!reset&&!pausedResidualRefresh&&!reusePausedNr&&!nrReuseLimited());
             // The inferred frame after a reused one: NR's own history is the
             // frame before the reused one, so its motion input is the chained
             // motion back to that frame, not this frame's one-step flow.
@@ -4773,10 +4865,10 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     // not in a second loop after all layers have already evaluated.
     auto compositeNrLayer = [&](size_t layerIndex, bool directVideoOut = false) {
         auto* layer=nrInstances_[layerIndex].get();
-        const float stackStrength=desc_.nrStackStrength(layerIndex);
+        const auto* stack=desc_.nrResidualStack(layerIndex);
         // AMD owns a ready lmxxf context rather than an NGX feature handle.
         // Skipping this pass leaves the downstream fullTarget unwritten.
-        if((stackStrength<0&&layer->handle()==nullptr&&(!layer->amd||!layer->amd->ready()))||!layer->enabled)return;
+        if((!stack&&layer->handle()==nullptr&&(!layer->amd||!layer->amd->ready()))||!layer->enabled)return;
         const bool temporallyStabilised=!directVideoOut&&layer->stabilised;
         ID3D12Resource* destination=directVideoOut?videoFrame_[parity].Get():
             (temporallyStabilised?layer->temporal().raw():layer->fullTarget());
@@ -4785,22 +4877,25 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         // last layer's delta. Keep unmasked per-layer histories in a stack.
         const auto protection=nrInstances_.size()>1?engine::ProtectionSettings{}:layer->protection;
         tracker_.transition(list,destination,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        float c[42]={r.total,r.darken,r.brighten,r.color,r.luminance,protection.enabled?1.0f:0.0f,protection.featherPixels,desc_.hdrWorking()?1.0f:0.0f};
+        float c[engine::kNrResidualConstantCount]={r.total,r.darken,r.brighten,r.color,r.luminance,protection.enabled?1.0f:0.0f,protection.featherPixels,desc_.hdrWorking()?1.0f:0.0f};
         for(size_t i=0;i<4;++i){const auto q=engine::protectionConstants(protection.regions[i]);c[8+i*4]=q[0];c[9+i*4]=q[1];c[10+i*4]=q[2];c[11+i*4]=q[3];}
         const auto controls=r.correction.constants(desc_.hdrWorking(),layer->model.style);
         std::copy(controls.begin(),controls.end(),c+24);
+        const auto look=r.fineTune.constants();
+        std::copy(look.begin(),look.end(),c+engine::kNrFineTuneConstantOffset);
         if(directVideoOut){
             c[40]=hdr10Output()?2.0f:(desc_.hdrOutput?0.0f:1.0f);
             c[41]=outputDitherStep();
         }
-        if(stackStrength>=0){
+        if(stack){
+            const size_t base=desc_.nrResidualStackBase(layerIndex);
             tracker_.queueTransition(list,nrLayerBase(layerIndex),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-            tracker_.queueTransition(list,nrStackBase(layerIndex),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            tracker_.queueTransition(list,nrLayerBase(base),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             tracker_.flushBarriers(list);
-            const auto& stack=desc_.nrStackControls[layerIndex];
-            c[1]=stack.darken;c[2]=stack.brighten;c[3]=stack.color;
-            c[36]=stack.limit;c[37]=stack.detail;
-            c[38]=stackStrength;c[39]=1;
+            c[36]=stack->limit;
+            c[37]=stack->detail;
+            c[38]=base==layerIndex?0.f:stack->strength;
+            c[39]=1.f;
             gpuTimer_.mark(list,diagnostics::nrLayerStage(unsigned(layerIndex)));
         }
         const UINT residualLayers=UINT(std::max<size_t>(1,nrInstances_.size()));
@@ -4809,10 +4904,13 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                            gpuHandleOf(residualPass_,uavSlot).ptr);
         list->Dispatch((layer->fullWidth()+15)/16,(layer->fullHeight()+15)/16,1);
         tracker_.transition(list,destination,directVideoOut?D3D12_RESOURCE_STATE_COMMON:D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        if(stackStrength>=0)gpuTimer_.mark(list,diagnostics::nrLayerStage(unsigned(layerIndex)),true);
+        if(stack){
+            gpuTimer_.mark(list,diagnostics::nrLayerStage(unsigned(layerIndex)),true);
+            if(desc_.stageMark)desc_.stageMark("nr-residual-stack");
+        }
         // After a reused frame the stabiliser's history is two source frames old.
         const double sinceHistoryMs=nrAfterReuse?ptsMs-nrReuseInferredPts_:ptsMs-prevPtsMs_;
-        if(temporallyStabilised)layer->temporal().run(list,tracker_,reset,haveFlow,sinceHistoryMs,r.total,protection,r.correction,desc_.hdrWorking());
+        if(temporallyStabilised)layer->temporal().run(list,tracker_,reset,haveFlow,sinceHistoryMs,r.total,protection,r.correction,desc_.hdrWorking(),r.fineTune);
     };
 
     // 4. NR layers, in order. Each layer encodes its input to the 8-bit parity
@@ -4844,7 +4942,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     tracker_.transition(list,output,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
                     // The original and upstream stack share this boundary's
                     // extent. Later NR layers consume the masked result.
-                    float c[42]={1,1,1,1,1,1,desc_.protection.featherPixels,1.f};
+                    float c[engine::kNrResidualConstantCount]={1,1,1,1,1,1,desc_.protection.featherPixels,1.f};
                     for(size_t i=0;i<4;++i){const auto q=engine::protectionConstants(desc_.protection.regions[i]);c[8+i*4]=q[0];c[9+i*4]=q[1];c[10+i*4]=q[2];c[11+i*4]=q[3];}
                     stackProtectionPass_.bind(list,c,gpuHandleOf(stackProtectionPass_,0).ptr,gpuHandleOf(stackProtectionPass_,3).ptr);
                     list->Dispatch((extent.width+15)/16,(extent.height+15)/16,1);
@@ -4857,7 +4955,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             }
             auto* layer = nrInstances_[layerIndex].get();
             const uint32_t sourceW=layer->fullWidth(),sourceH=layer->fullHeight();
-            if ((layer->created()&&layer->handle()==nullptr&&!layer->amd)||!layer->enabled) continue;
+            if (!layer->enabled || (layer->created()&&layer->handle()==nullptr&&!layer->amd)) continue;
             if(size_t(layerIndex)<interNrPasses_.size()&&!interNrPasses_[layerIndex].empty()){
                 if(!dispatchSlotPasses(list,interNrPasses_[layerIndex],slot,"inter-NR",!interNrColorExecutionLogged_,reset))return false;
                 if(desc_.stageMark)desc_.stageMark("inter-nr-color");
@@ -4868,51 +4966,46 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 continue;
             }
             const uint32_t nrW=layer->width(),nrH=layer->height();
-            ID3D12Resource* stageInput = nrLayerBase(layerIndex);
 
-            // 4a. Downsample (unless the layer borrows the graph's input) and
-            // the parity encode, on one list. Fused into a single compute dispatch
-            // when downsampling for NVIDIA NR (Wave 9D-F1).
+            // 4a. Prepare the layer's linear input and, for NGX, its proxy: one
+            // fused dispatch when the encode pass exists (Wave 9D-F1), else two.
             {
-                if (!layer->inputIsBorrowed() && !lmxxfNr_ && layer->proxy()) {
+                const UINT layers = UINT(std::max<size_t>(1, nrInstances_.size()));
+                const UINT k = UINT(layerIndex);
+                if (downsampleEncodePass_.pso && !layer->inputIsBorrowed() && layer->proxy()) {
                     tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
                     tracker_.queueTransition(list, layer->proxy(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
                     tracker_.flushBarriers(list);
-                    const UINT layers = UINT(std::max<size_t>(1, nrInstances_.size()));
-                    const UINT k = UINT(layerIndex);
                     recordLanczos2Reduce(list, downsampleEncodePass_, sourceW, sourceH, nrW, nrH,
-                                         desc_.hdrWorking(), k, layers + 2u * k);
+                                         desc_.hdrWorking(), k, layers + 2 * k);
                     tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                     tracker_.queueTransition(list, layer->proxy(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                     tracker_.flushBarriers(list);
+                    if(desc_.stageMark)desc_.stageMark("nr-prep-fused");
                 } else {
                     if (layer->inputIsBorrowed()) {
                         tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                     } else {
                         tracker_.transition(list, layer->input(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-                        const UINT layers = UINT(std::max<size_t>(1, nrInstances_.size()));
-                        const UINT layerSlot = 2u * UINT(layerIndex);
-                        recordLanczos2Reduce(list,downsamplePass_,sourceW,sourceH,nrW,nrH,
-                                             desc_.hdrWorking(),layerSlot,2u*layers+layerSlot);
+                        const UINT layerSlot = 2 * k;
+                        recordLanczos2Reduce(list, downsamplePass_, sourceW, sourceH, nrW, nrH,
+                                             desc_.hdrWorking(), layerSlot, 2 * layers + layerSlot);
                         tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                     }
-                    if(!lmxxfNr_){
+                    if (!lmxxfNr_) {
                         tracker_.queueTransition(list, layer->proxy(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
                         tracker_.flushBarriers(list);
                         const float constants[8] = {1.0f, 1.0f, 1.0f, desc_.hdrWorking() ? 1.0f : 0.0f,
-                            uintBits(nrW), uintBits(nrH), 0.0f, 0.0f};
-                        {
-                            const UINT layers = UINT(std::max<size_t>(1, nrInstances_.size()));
-                            encPass_.bind(list, constants, gpuHandleOf(encPass_, UINT(layerIndex)).ptr,
-                                          gpuHandleOf(encPass_, layers + UINT(layerIndex)).ptr);
-                        }
+                                                    uintBits(nrW), uintBits(nrH), 0.0f, 0.0f};
+                        encPass_.bind(list, constants, gpuHandleOf(encPass_, k).ptr,
+                                      gpuHandleOf(encPass_, layers + k).ptr);
                         list->Dispatch((nrW + 15) / 16, (nrH + 15) / 16, 1);
                         tracker_.transition(list, layer->proxy(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                        if(desc_.stageMark&&!layer->inputIsBorrowed())desc_.stageMark("nr-prep-split");
                     } else {
                         tracker_.flushBarriers(list);
                     }
                 }
-                (void)stageInput;
                 if (layerIndex == 0 && desc_.stageMark) desc_.stageMark("encode");
                 cpuTrace.mark("nrPrepare");
             }
@@ -5021,7 +5114,24 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     Logger::diagnosticContext(diagnostic);
                     veyra::log::error("graph", std::format("NR layer {} evaluate failed 0x{:X} seh={}", layerIndex + 1, er, es));
                     failedBackend_ = engine::FailedBackend::Nr;
+                    nrModelLabFailed_ = nrModelLabInstalled_ != 0;
                     return false;
+                }
+                if (nrModelLabModels_ != nrModelLabInstalled_) {
+                    const auto labModel = engine::nrLabModel(desc_.nrRuntime, layer->model);
+                    const uint8_t modelBit = labModel ? engine::NrModelLabSettings::modelBit(*labModel) : 0;
+                    if ((nrModelLabInstalled_ & modelBit) && !(nrModelLabModels_ & modelBit)) {
+                        const auto reads = nrAdapter_->weightOverrideReads(static_cast<ngx::DlssNrRuntimeAdapter::WeightModel>(*labModel));
+                        if (reads == 0) {
+                            nrModelLabFailed_ = true;
+                            failedBackend_ = engine::FailedBackend::Nr;
+                            veyra::log::error("nr-model-lab", "NR evaluated without reading the requested model weights");
+                            return false;
+                        }
+                        nrModelLabModels_ |= modelBit;
+                        veyra::log::info("nr-model-lab", std::format("model={} revision={} axes={} resourceReads={}",
+                            int(*labModel), desc_.settingsRevision, desc_.nrModelLab.active(*labModel).size(), reads));
+                    }
                 }
                 cpuTrace.mark("nrEvaluate");
                 if(previewCheckpoint&&!reset)previewCheckpoint();
@@ -5062,7 +5172,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     const bool fuseFinalNrOutput =
         nrEnabled_ && nrCreated() && !nrReuseFrame && !nrInstances_.empty() &&
         nrInstances_.back()->enabled &&
-        (desc_.nrStackStrength(nrInstances_.size() - 1) >= 0 ||
+        (desc_.nrResidualStack(nrInstances_.size() - 1) != nullptr ||
          nrInstances_.back()->handle() != nullptr ||
          (nrInstances_.back()->amd && nrInstances_.back()->amd->ready())) &&
         desc_.finalNrAfterSr() && !nrInstances_.back()->stabilised &&
@@ -5095,7 +5205,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 // Each layer already applies its own SDR/HDR residual policy.
                 // This final exclusion mask must preserve the stack's signed
                 // temporal output, including pixels outside protected regions.
-                float c[42]={1,1,1,1,1,1,desc_.protection.featherPixels,1.f};
+                float c[engine::kNrResidualConstantCount]={1,1,1,1,1,1,desc_.protection.featherPixels,1.f};
                 for(size_t i=0;i<4;++i){const auto q=engine::protectionConstants(desc_.protection.regions[i]);c[8+i*4]=q[0];c[9+i*4]=q[1];c[10+i*4]=q[2];c[11+i*4]=q[3];}
                 stackProtectionPass_.bind(list,c,gpuHandleOf(stackProtectionPass_,0).ptr,gpuHandleOf(stackProtectionPass_,3).ptr);
                 list->Dispatch(((desc_.nrBeforeSr?srcW_:workW_)+15)/16,((desc_.nrBeforeSr?srcH_:workH_)+15)/16,1);
@@ -5113,7 +5223,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         // Keep an inferred frame's chain output and input, before the
         // stabiliser changes the output, while a following frame may reuse it.
         if(nrReusePass_){
-            const bool keep=!nrReuseFrame&&nrReuseScheduler_.reuseMayFollow();
+            const bool keep=!nrReuseFrame&&nrReuseActive()&&nrReuseScheduler_.reuseMayFollow();
             if(keep)nrReusePass_->store(list,tracker_);
             nrReuseKeyValid_=keep;
             if(!nrReuseFrame)nrReuseInferredPts_=ptsMs;
@@ -5650,14 +5760,15 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
     // enabling stack protection requires rebuilding to allocate its separate outputFull_.
     if(nrInstances_.size()>1&&!preSrProtectionRgba_&&!interNrProtectionRgba_&&s.protection.enabled!=desc_.protection.enabled)return false;
     auto nextNr=desc_;engine::describeNrLayers(s,nextNr);
+    if(desc_.enableNr&&nextNr.nrModelLab!=desc_.nrModelLab)return false;
     if(desc_.enableNr&&!desc_.nrLayersSizePolicy.empty()&&nextNr.nrLayersSizePolicy!=desc_.nrLayersSizePolicy)return false;
     if(desc_.enableNr&&(nextNr.nrTemporal!=desc_.nrTemporal||
        (nextNr.nrTemporal&&nextNr.nrAntiFlicker!=desc_.nrAntiFlicker)))return false;
     if(s.nr&&desc_.enableNr){
         if(std::max<size_t>(1,nextNr.nrLayersModel.size())!=nrInstances_.size())return false;
         for(size_t i=0;i<nrInstances_.size();++i){
-            if((nextNr.nrStackStrength(i)>=0)!=(desc_.nrStackStrength(i)>=0))return false;
-            if(nextNr.nrStackStrength(i)>=0)continue;
+            if(bool(nextNr.nrResidualStack(i))!=bool(desc_.nrResidualStack(i)))return false;
+            if(nextNr.nrResidualStack(i))continue;
             const auto& model=i<nextNr.nrLayersModel.size()?nextNr.nrLayersModel[i]:nextNr.model;
             if(engine::nrModelSelection(s.nrRuntime,model)!=
                 engine::nrModelSelection(desc_.nrRuntime,nrInstances_[i]->model))return false;
@@ -5678,6 +5789,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
         (srEnabled_&&desc_.srUsesFlow()&&temporalSrPass(desc_))||borderGuard_!=nullptr;
     if(usesSharedFlow&&(requestedFlow!=desc_.opticalFlowBackend||
         (requestedFlow==engine::OpticalFlowBackend::AmdFidelityFx&&(s.amdFlowHalfResolution!=desc_.amdFlowHalfResolution||s.amdFlowPyramid!=desc_.amdFlowPyramid))))return false;
+    if(usesSharedFlow&&nvof_&&context_.adapter().isNvidia&&s.nvidiaFlowGrid!=desc_.nvidiaFlowGrid)return false;
     // The FG motion refinement (XeSS present sink, graph DLSS/FSR/ANR) owns textures,
     // passes and NVOF's direction.
     if((presentSinkFg()||desc_.enableFg)&&desc_.fgUsesFlow()&&s.fgMotionRefine!=desc_.fgMotionRefine)return false;
@@ -5700,7 +5812,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
     if(s.additionalColorCount!=desc_.additionalColorCount)return false;
     for(unsigned i=0;i<s.additionalColorCount;++i){
         const auto& a=s.additionalColors[i];const auto& b=desc_.additionalColors[i];
-        if(a.enabled!=b.enabled||(a.enabled&&(a.lutName!=b.lutName||a.lutInputSpace!=b.lutInputSpace)))return false;
+        if(a.enabled!=b.enabled||(a.enabled&&(a.afterNr!=b.afterNr||a.lutName!=b.lutName||a.lutInputSpace!=b.lutInputSpace)))return false;
     }
     // Anti-aliasing method, quality tier and temporal mode choose shaders and
     // textures (rebuild); the MLAA threshold / strength and history weights are uniforms.
@@ -5723,7 +5835,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
     if(desc_.nrReusePreview&&s.nr&&(s.nrReuse!=engine::NrReuseMode::Off)!=(desc_.nrReuse!=engine::NrReuseMode::Off))return false;
     // Switching the referenced .cube re-stages a descriptor, which needs the
     // queue drained: treat it as a rebuild (parameters stay live).
-    if(s.color.enabled&&(s.color.lutNameString()!=desc_.color.lutNameString()||s.color.lutInputSpace!=desc_.color.lutInputSpace))return false;
+    if(s.color.enabled&&(s.color.afterNr!=desc_.color.afterNr||s.color.lutNameString()!=desc_.color.lutNameString()||s.color.lutInputSpace!=desc_.color.lutInputSpace))return false;
     pausedNrResidualOnly_=false;
     if(pausedNrSettings_){
         auto residualEdit=*pausedNrSettings_;residualEdit.revision=s.revision;
@@ -5745,8 +5857,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
         s.protection != desc_.protection ||
         nextNr.nrLayersModel != desc_.nrLayersModel ||
         nextNr.nrLayersResidual != desc_.nrLayersResidual ||
-        nextNr.nrStackStrengths != desc_.nrStackStrengths ||
-        nextNr.nrStackControls != desc_.nrStackControls ||
+        nextNr.nrResidualStacks != desc_.nrResidualStacks ||
         nextNr.nrLayersProtection != desc_.nrLayersProtection ||
         nextNr.antiAlias != desc_.antiAlias ||
         nextNr.beauty != desc_.beauty ||
@@ -5805,8 +5916,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
     if(nrInputsChanged){nrReuseScheduler_.reset();nrReuseKeyValid_=false;}
     desc_.nrLayersModel=std::move(nextNr.nrLayersModel);
     desc_.nrLayersResidual=std::move(nextNr.nrLayersResidual);
-    desc_.nrStackStrengths=std::move(nextNr.nrStackStrengths);
-    desc_.nrStackControls=std::move(nextNr.nrStackControls);
+    if(s.nr)desc_.nrResidualStacks=std::move(nextNr.nrResidualStacks);
     desc_.nrLayersTemporal=std::move(nextNr.nrLayersTemporal);
     desc_.nrLayersAntiFlicker=std::move(nextNr.nrLayersAntiFlicker);
     desc_.nrLayersProtection=std::move(nextNr.nrLayersProtection);

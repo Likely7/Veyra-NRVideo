@@ -263,10 +263,16 @@ bool QmlPlayerBridge::commitColour(const engine::ColorSettings& colour){
         impl_->colourLastPushMs=now;impl_->colourLastIndex=index;impl_->colourRedo.clear();
     }
     emit settingsChanged();
-    if(previous.enabled!=node.enabled)emitChainChanged();else emitParameterChanged(&QmlPlayerBridge::colourParamsChanged,wasValid);
+    if(previous.enabled!=node.enabled||previous.color.afterNr!=node.color.afterNr)emitChainChanged();else emitParameterChanged(&QmlPlayerBridge::colourParamsChanged,wasValid);
     return true;
 }
 QVariantMap QmlPlayerBridge::colourState() const { return colourStateAt(impl_->colourIndex()); }
+bool QmlPlayerBridge::setColourAfterNr(bool after) {
+    if (impl_->chain.mode != engine::ChainMode::List) return false;
+    auto color = selectedColourSettings();
+    color.afterNr = after;
+    return commitColour(color);
+}
 // Any colour node's full state, so several node cards can show their own
 // values at once; edits still go through the selected-layer setters.
 QVariantMap QmlPlayerBridge::colourStateAt(int index) const {
@@ -276,6 +282,7 @@ QVariantMap QmlPlayerBridge::colourStateAt(int index) const {
     }else index=-1;
     QVariantMap out;
     out["index"]=index;out["enabled"]=c.enabled;
+    out["afterNr"]=c.afterNr;
     out["blackWhite"]=c.blackWhite;out["groupBypassMask"]=int(c.groupBypassMask);
     for(const auto& p:kColourParams)out[QString::fromUtf8(p.name)]=double(*colourScalar(c,p.name));
     const auto list=[](const auto& values){QVariantList out;for(const auto v:values)out<<double(v);return out;};
@@ -420,6 +427,7 @@ bool QmlPlayerBridge::applyColourLook(int index) {
         emit notice(tr("颜色预设不存在"), true); return false;
     }
     auto colour = store.entries()[size_t(index)].color; colour.enabled = true;
+    colour.afterNr = selectedColourSettings().afterNr;
     if (colour.hasLut()) {
         const engine::ColorLutStore luts(runtime::userDataDirectory());
         engine::ColorLutData data;

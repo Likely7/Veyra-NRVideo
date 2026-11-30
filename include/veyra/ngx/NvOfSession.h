@@ -57,6 +57,11 @@ public:
     };
     const Caps& caps() const { return caps_; }
 
+    // Optionally resolve the hardware grid before allocating output textures.
+    // The next matching initialize() consumes this same prepared session.
+    bool prepare(ID3D12Device* device, uint32_t width, uint32_t height,
+                 uint32_t requestedGrid, Status& status, bool allowDefaultFallback = false);
+
     uint32_t gridWidth() const { return gridW_; }
     uint32_t gridHeight() const { return gridH_; }
 
@@ -121,6 +126,8 @@ private:
     ID3D12Fence* outFence_ = nullptr;
     uint64_t nextOutValue_ = 1;
     uint64_t executeCount_ = 0;
+    ID3D12Device* preparedDevice_ = nullptr;
+    uint32_t preparedWidth_ = 0, preparedHeight_ = 0;
     bool initialized_ = false;
     Caps caps_;
     uint32_t gridW_ = 0, gridH_ = 0;

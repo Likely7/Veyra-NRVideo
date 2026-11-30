@@ -12,7 +12,7 @@ ColumnLayout {
     // The list page owns copy/delete and the list-wide NR->SR order; the node
     // page uses its node menu and wiring instead.
     property bool listControls: true
-    readonly property bool residualStack: layerData.residualStack === true
+    readonly property bool residualStack: layerData.residualStack ?? false
     // Read the previous global choice only as a migration fallback.
     function usesWeb(key) {
         const prefs = veyra.preferences
@@ -20,11 +20,17 @@ ColumnLayout {
     }
     readonly property bool residualWeb: usesWeb("nrResidualView")
     readonly property bool correctionWeb: usesWeb("nrCorrectionView")
-    readonly property var residualSpecs: [{key:"total",label:qsTr("总增强力度"),hint:qsTr("整体倍率；觉得 AI 改得太重或太轻时微调，默认 1.00"),min:0,max:5,defaultValue:1},
+    readonly property var inferenceResidualSpecs: [{key:"total",label:qsTr("总增强力度"),hint:qsTr("整体倍率；觉得 AI 改得太重或太轻时微调，默认 1.00"),min:0,max:5,defaultValue:1},
                {key:"darken",label:qsTr("暗部对比力度"),hint:qsTr("控制 AI 让暗处更深邃的程度；觉得画面太黑可调低"),min:0,max:2,defaultValue:1},
                {key:"brighten",label:qsTr("亮部提亮力度"),hint:qsTr("控制 AI 提亮高光与细节的程度；0 取消这部分提亮"),min:0,max:2,defaultValue:1},
                {key:"color",label:qsTr("色彩增艳力度"),hint:qsTr("控制 AI 增加色彩饱和的程度；觉得太艳或偏色可调低"),min:0,max:2,defaultValue:1},
                {key:"luminance",label:qsTr("明暗层次力度"),hint:qsTr("控制 AI 增强明暗立体感的程度；0 保持原明暗"),min:0,max:2,defaultValue:1}]
+    readonly property var residualSpecs: residualStack ? [
+        {key:"stackStrength",label:qsTr("叠加强度"),hint:qsTr("0 旁路这一层，1 完整叠加"),min:0,max:1,defaultValue:1},
+        ...inferenceResidualSpecs.slice(1,4),
+        {key:"stackLimit",label:qsTr("变化限制"),hint:qsTr("压低过强的明暗和色彩变化"),min:0,max:1,defaultValue:0},
+        {key:"stackDetail",label:qsTr("细节叠加"),hint:qsTr("优先叠加边缘和纹理"),min:0,max:1,defaultValue:0}
+    ] : inferenceResidualSpecs
     readonly property var correctionSpecs: [{key:"hueProtection",label:qsTr("防偏色（色相保护）"),hint:qsTr("防止人物肤色或物体偏黄偏红，保留原色相"),min:0,max:1,defaultValue:1},
                     {key:"chromaProtection",label:qsTr("防过艳（色度保护）"),hint:qsTr("限制过度的色彩增艳，保留自然小幅润色"),min:0,max:1,defaultValue:0.75},
                     {key:"neutralProtection",label:qsTr("白墙防染色"),hint:qsTr("防止白墙、白云和灰色区域被 AI 染上杂色"),min:0,max:1,defaultValue:0},
@@ -77,12 +83,16 @@ ColumnLayout {
         required property var spec
         required property double amount
         signal edited(double amount)
+        property bool live: true
+        property int decimals: 2
         label: spec.label
         hint: spec.hint ?? ""
-        value: amount.toFixed(2)
+        value: amount.toFixed(decimals)
         VSlider {
             objectName: "nr-" + valueRow.spec.key
             valueFromModel: true
+            live: valueRow.live
+            inputDecimals: valueRow.decimals
             resettable: true; defaultValue: valueRow.spec.defaultValue ?? (valueRow.spec.key === "skin" ? -1 : 1)
             implicitWidth: 110
             from: valueRow.spec.min; to: valueRow.spec.max
@@ -91,42 +101,12 @@ ColumnLayout {
         }
     }
 
-    Text {
-        visible: editor.residualStack
-        Layout.fillWidth: true
-        Layout.minimumWidth: 0
-        Layout.bottomMargin: 2
-        wrapMode: Text.WordWrap
-        text: qsTr("复用上方 NR 层的画面变化量进行轻量二次强化（不额外跑 AI 推理，约 0.2 ms），带暗部、高光与色相保护；可替代第二层 AI NR 节省显卡占用。")
-        color: Theme.t2
-        font.family: Theme.fontUi
-        font.pixelSize: Theme.fsSmall
-        lineHeight: 1.3
-    }
-
-    Repeater {
-        model: editor.residualStack ? [
-            {key:"stackStrength",label:qsTr("叠加强度"),min:0,max:1,defaultValue:1},
-            {key:"stackColor",label:qsTr("色彩叠加"),hint:qsTr("0 只叠加明暗差分"),min:0,max:2,defaultValue:1},
-            {key:"stackBrighten",label:qsTr("提亮叠加"),min:0,max:2,defaultValue:1},
-            {key:"stackDarken",label:qsTr("压暗叠加"),min:0,max:2,defaultValue:1},
-            {key:"stackLimit",label:qsTr("差分限幅"),hint:qsTr("软化过大的新增差分 · 0 关闭"),min:0,max:1,defaultValue:0},
-            {key:"stackDetail",label:qsTr("细节叠加"),hint:qsTr("优先叠加边缘与纹理 · 0 不区分 · 启用后增加 GPU 采样"),min:0,max:1,defaultValue:0}
-        ] : []
-        delegate: NrValueRow {
-            required property var modelData
-            spec: modelData
-            amount: editor.layerData[modelData.key] ?? modelData.defaultValue
-            onEdited: amount => editor.edited(editor.layerData.index, modelData.key, amount)
-        }
-    }
-
     Flow {
         objectName: "nr-layer-actions"
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         spacing: 6
-        visible: editor.listControls && !editor.residualStack
+        visible: editor.listControls
         VButton {
             objectName: "nr-copy"
             text: qsTr("复制此层"); enabled: editor.layerCount < 4
@@ -141,6 +121,18 @@ ColumnLayout {
             objectName: "nr-remove"
             text: qsTr("删除此层")
             onClicked: editor.removeRequested(editor.layerData.index)
+        }
+    }
+    VRow {
+        visible: editor.residualStack || (editor.layerData.stackAvailable ?? false)
+        label: qsTr("低成本残差层")
+        hint: editor.residualStack && !(editor.layerData.stackHasBase ?? false)
+              ? qsTr("当前旁路。将此层放到同一段的真实 NR 层之后。")
+              : qsTr("复用连续 NR 段的画面变化，省去这一层的模型推理")
+        VSwitch {
+            objectName: "nr-residual-stack"
+            checked: editor.residualStack
+            onToggled: checked => editor.edited(editor.layerData.index, "residualStack", checked ? 1 : 0)
         }
     }
     VRow {
@@ -181,6 +173,23 @@ ColumnLayout {
             options: [{id:"0",label:qsTr("零运动")},{id:"1",label:qsTr("光流")}]
             current: String(veyra.nrMotionSource)
             onPicked: id => { if (editor.enabled) veyra.nrMotionSource = Number(id) }
+        }
+    }
+    VRow {
+        objectName: "nr-nvidia-flow-grid-row"
+        visible: !editor.residualStack && !veyra.isImage && veyra.nrUsesOpticalFlow
+                 && veyra.opticalFlowChoice === 0 && Support.available(veyra, "flow0")
+        enabled: Support.available(veyra, "nr" + editor.layerData.runtime)
+        opacity: enabled ? 1 : 0.4
+        label: qsTr("NVIDIA 光流网格")
+        hint: qsTr("全链共享 · 切换会重建光流资源")
+        value: veyra.activeNvidiaFlowGrid > 0
+               ? qsTr("实际网格 %1×%2").arg(veyra.activeNvidiaFlowGrid).arg(veyra.activeNvidiaFlowGrid) : ""
+        VSeg {
+            objectName: "nr-nvidia-flow-grid"
+            options: [{id:"4",label:"4×4"},{id:"2",label:"2×2"},{id:"1",label:"1×1"}]
+            current: String(veyra.nvidiaFlowGrid)
+            onPicked: id => { if (editor.enabled) veyra.nvidiaFlowGrid = Number(id) }
         }
     }
     VRow {
@@ -321,9 +330,8 @@ ColumnLayout {
     }
     VSubGroup {
         objectName: "nr-residual-group"
-        visible: !editor.residualStack
         Layout.fillWidth: true
-        label: qsTr("AI 细节力度微调"); count: 5
+        label: qsTr("AI 细节力度微调"); count: editor.residualSpecs.length
         VRow {
             label: qsTr("调节方式")
             VSeg {
@@ -337,7 +345,7 @@ ColumnLayout {
             model: editor.residualSpecs
             delegate: NrValueRow {
                 required property var modelData
-                visible: !editor.residualWeb || modelData.key === "total"
+                visible: !editor.residualWeb || modelData.key === "total" || modelData.key === "stackStrength"
                 spec: modelData; amount: editor.layerData[modelData.key]
                 onEdited: amount => editor.edited(editor.layerData.index, modelData.key, amount)
             }
@@ -347,7 +355,7 @@ ColumnLayout {
             objectName: "nr-residual-web"
             Layout.fillWidth: true
             visible: editor.residualWeb
-            identity: String(editor.layerData.index) + ":" + editor.layerData.runtime
+            identity: String(editor.layerData.index) + ":" + editor.layerData.runtime + ":" + editor.residualStack
             axes: editor.residualSpecs.slice(1)
             values: editor.layerData
             onEdited: (key, value) => { if (residualPad.visible && residualPad.enabled) editor.edited(editor.layerData.index, key, value) }
@@ -427,6 +435,214 @@ ColumnLayout {
             visible: editor.layerData.correctionEnabled ?? false
             text: qsTr("自动参数分别适配风格 0／1／2。手动可独立保留颜色、亮度和暗部；保护会降低对应变化量。时域稳定复用光流，切换方式保留手动数值。")
             color: Theme.t3; font.pixelSize: 11; wrapMode: Text.WordWrap
+        }
+    }
+    VSubGroup {
+        id: fineGroup
+        objectName: "nr-fine-tune-group"
+        Layout.fillWidth: true
+        label: qsTr("画质微调")
+        VRow {
+            label: qsTr("开启此层微调")
+            VSwitch {
+                objectName: "nr-fine-tune-enabled"
+                checked: editor.layerData.fineTune?.enabled ?? false
+                onToggled: checked => editor.edited(editor.layerData.index, "fine.enabled", checked ? 1 : 0)
+            }
+        }
+        Repeater {
+            model: fineGroup.expanded && (editor.layerData.fineTune?.enabled ?? false) ? [
+                {key:"maxBrighten",label:qsTr("最大亮化（档）"),hint:qsTr("设为 0 时不限制"),min:0,max:4,defaultValue:0},
+                {key:"maxDarken",label:qsTr("最大暗化（档）"),hint:qsTr("设为 0 时不限制"),min:0,max:4,defaultValue:0},
+                {key:"hue",label:qsTr("色相变化"),min:0,max:4,defaultValue:1},
+                {key:"maxChroma",label:qsTr("色度变化上限"),hint:qsTr("设为 0 时不限制"),min:0,max:2,defaultValue:0},
+                {key:"shadows",label:qsTr("阴影变化"),min:0,max:4,defaultValue:1},
+                {key:"midtones",label:qsTr("中间调变化"),min:0,max:4,defaultValue:1},
+                {key:"highlights",label:qsTr("高光变化"),min:0,max:4,defaultValue:1},
+                {key:"tone",label:qsTr("低频明暗变化"),min:0,max:4,defaultValue:1},
+                {key:"texture",label:qsTr("纹理变化"),min:0,max:4,defaultValue:1},
+                {key:"clarity",label:qsTr("局部对比变化"),min:0,max:4,defaultValue:1},
+                {key:"radius",label:qsTr("局部观察半径"),min:1,max:4,defaultValue:2},
+                {key:"darkHalo",label:qsTr("暗色光晕抑制"),min:0,max:1,defaultValue:0},
+                {key:"brightHalo",label:qsTr("亮色光晕抑制"),min:0,max:1,defaultValue:0}
+            ] : []
+            delegate: NrValueRow {
+                required property var modelData
+                spec: modelData
+                amount: editor.layerData.fineTune?.[modelData.key] ?? modelData.defaultValue
+                onEdited: amount => editor.edited(editor.layerData.index, "fine." + modelData.key, amount)
+            }
+        }
+        VButton {
+            visible: editor.layerData.fineTune?.enabled ?? false
+            text: qsTr("恢复默认"); ghost: true
+            onClicked: editor.edited(editor.layerData.index, "fine.reset", 1)
+        }
+    }
+    VSubGroup {
+        id: labGroup
+        objectName: "nr-model-lab-group"
+        Layout.fillWidth: true
+        visible: (editor.layerData.labModel ?? 0) > 0
+        label: qsTr("模型实验室 · %1").arg(editor.layerData.labModel === 1 ? "A" : "B")
+        count: editor.layerData.labModel === 1 ? 168 : 86
+        Loader {
+            active: labGroup.expanded && labGroup.visible
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            sourceComponent: ColumnLayout {
+                id: labPage
+                spacing: 6
+                readonly property int index: editor.layerData.index
+                readonly property int model: editor.layerData.labModel ?? 0
+                property int group: -1
+                property string status: ""
+                property var axes: []
+                property int loadedModel: 0
+                property int loadedIndex: -1
+                readonly property var favorites: model === 1 ? [144,146,147,152,171,302] : [438,440,441,445,463,468]
+                readonly property var groups: [
+                    {id:"-1",label:qsTr("全部")}, {id:"-2",label:qsTr("常用")}, {id:"0",label:qsTr("输入与历史")},
+                    {id:"1",label:qsTr("明暗与色彩")}, {id:"2",label:qsTr("注意力")}, {id:"3",label:qsTr("解码与输出")},
+                    {id:"4",label:qsTr("分块强度")}, {id:"5",label:qsTr("分块位置")}, {id:"6",label:qsTr("分块温度")}
+                ]
+                function refresh() {
+                    const list = axisList
+                    const keepOffset = list && loadedModel === model && loadedIndex === index
+                    const offset = keepOffset ? list.contentY : 0
+                    axes = veyra.nrModelLabAxes(index, model)
+                    status = veyra.nrModelLabStatus(model)
+                    loadedModel = model
+                    loadedIndex = index
+                    if (keepOffset) {
+                        list.forceLayout()
+                        list.contentY = Math.min(offset, Math.max(0, list.contentHeight - list.height))
+                    }
+                }
+                Component.onCompleted: refresh()
+                onIndexChanged: refresh()
+                onModelChanged: refresh()
+                Connections {
+                    target: veyra
+                    function onNrLayersChanged() { labPage.refresh() }
+                    function onSnapshotChanged() { labPage.status = veyra.nrModelLabStatus(labPage.model) }
+                    function onNrLabPreviewChanged() { labPage.status = veyra.nrModelLabStatus(labPage.model) }
+                }
+                VRow {
+                    label: qsTr("启用权重调节")
+                    hint: qsTr("同型号的 NR 层共享这套权重，松开滑块后应用。")
+                    VSwitch {
+                        objectName: "nr-lab-enabled"
+                        checked: editor.layerData.labEnabled ?? false
+                        onToggled: checked => veyra.setNrModelLabEnabled(labPage.index, labPage.model, checked)
+                    }
+                }
+                Text {
+                    objectName: "nr-lab-status"
+                    Layout.fillWidth: true
+                    text: labPage.status
+                    color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                }
+                Flow {
+                    visible: veyra.hasSource && !veyra.isCapture && (veyra.paused || veyra.isImage)
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 6
+                    VButton {
+                        text: qsTr("原画"); ghost: veyra.nrLabPreviewMode !== 3
+                        onClicked: veyra.setNrLabPreviewMode(3, labPage.index, labPage.model)
+                    }
+                    VButton {
+                        text: qsTr("完整配方"); ghost: veyra.nrLabPreviewMode !== 0
+                        onClicked: veyra.setNrLabPreviewMode(0, labPage.index, labPage.model)
+                    }
+                    VButton {
+                        visible: editor.layerCount > 1
+                        text: qsTr("快速预览 · 一层"); ghost: veyra.nrLabPreviewMode !== 1
+                        onClicked: veyra.setNrLabPreviewMode(1, labPage.index, labPage.model)
+                    }
+                    VButton {
+                        text: qsTr("上次配方"); ghost: veyra.nrLabPreviewMode !== 2
+                        enabled: editor.layerData.labCanUndo ?? false
+                        onClicked: veyra.setNrLabPreviewMode(2, labPage.index, labPage.model)
+                    }
+                }
+                VRow {
+                    label: qsTr("参数分组")
+                    VSelect {
+                        objectName: "nr-lab-group-filter"
+                        options: labPage.groups
+                        value: options.find(item => Number(item.id) === labPage.group)?.label ?? ""
+                        onPicked: id => { labPage.group = Number(id); axisList.positionViewAtBeginning() }
+                    }
+                }
+                DialogTextField {
+                    id: axisSearch
+                    objectName: "nr-lab-search"
+                    Layout.fillWidth: true
+                    placeholder: qsTr("搜索参数名称或编号")
+                }
+                ListView {
+                    id: axisList
+                    objectName: "nr-lab-axes"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: count > 0 ? Math.min(300, Math.max(Theme.rowMinHeight, contentHeight)) : 0
+                    clip: true
+                    reuseItems: true
+                    model: {
+                        const query = axisSearch.text.trim().toLowerCase()
+                        return labPage.axes.filter(axis => query.length > 0 ?
+                            String(axis.id).includes(query) || axis.label.toLowerCase().includes(query) || axis.key.toLowerCase().includes(query) :
+                            labPage.group === -1 || (labPage.group === -2 ? labPage.favorites.includes(axis.id) : axis.group === labPage.group))
+                    }
+                    delegate: NrValueRow {
+                        required property var modelData
+                        width: axisList.width
+                        spec: ({key: "lab-" + modelData.id, label: modelData.label,
+                            min: modelData.minimum, max: modelData.maximum, defaultValue: modelData.neutral})
+                        amount: modelData.value
+                        enabled: modelData.supported
+                        live: false
+                        decimals: 3
+                        onEdited: amount => veyra.setNrModelLabAxis(labPage.index, labPage.model, modelData.id, amount)
+                    }
+                }
+                Text {
+                    visible: axisList.count === 0
+                    text: qsTr("没有匹配的参数")
+                    color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 6
+                    VButton {
+                        text: qsTr("撤销上次调节"); ghost: true
+                        enabled: editor.layerData.labCanUndo ?? false
+                        onClicked: veyra.undoNrModelLab(labPage.index, labPage.model)
+                    }
+                    VButton {
+                        text: labPage.group < 0 ? qsTr("重置此模型") : qsTr("重置此组")
+                        ghost: true
+                        onClicked: veyra.resetNrModelLab(labPage.index, labPage.model, Math.max(-1, labPage.group))
+                    }
+                    VButton {
+                        text: qsTr("复制配方"); ghost: true
+                        onClicked: veyra.copyNrModelLabRecipe(labPage.index, labPage.model)
+                    }
+                    VButton {
+                        text: qsTr("粘贴配方"); ghost: true
+                        onClicked: veyra.pasteNrModelLabRecipe(labPage.index, labPage.model, 0)
+                    }
+                    VSelect {
+                        visible: labPage.model === 1
+                        value: qsTr("粘贴旧版档位")
+                        options: Array.from({length: 8}, (_, i) => ({id: String(i + 1), label: qsTr("档位 %1").arg(i + 1)}))
+                        onPicked: id => veyra.pasteNrModelLabRecipe(labPage.index, labPage.model, Number(id))
+                    }
+                }
+            }
         }
     }
     VSubGroup {
