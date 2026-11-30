@@ -79,7 +79,8 @@ DialogLayer {
         VRow {
             label: qsTr("删除配对")
             hint: qsTr("只删除本机保存的这台主机；以后需要重新配对")
-            VButton { text: qsTr("删除"); ghost: true; enabled: !veyra.ps5.busy && veyra.ps5.profile.length > 0; onClicked: veyra.ps5Forget() }
+            VButton { text: qsTr("删除"); ghost: true; enabled: !veyra.ps5.busy && veyra.ps5.profile.length > 0; onClicked: ps5Dialog.dialogHost.confirm.askRemove(qsTr("与 %1 的配对").arg(veyra.ps5.host || "PS5"),
+                qsTr("以后连接需要重新输入 8 位配对码。"), () => veyra.ps5Forget()) }
         }
     }
 

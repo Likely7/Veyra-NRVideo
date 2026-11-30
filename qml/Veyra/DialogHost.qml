@@ -85,6 +85,16 @@ Item {
     // For the motion probe: the open dialog's scale.
     property real motionScale: 1
 
+    // One confirmation for every dialog's delete / sign-out (ask() sets its copy
+    // and action each time), above the dialogs.
+    readonly property alias confirm: sharedConfirm
+    VConfirm {
+        id: sharedConfirm
+        objectName: "dialog-confirm"
+        glyph: "trash"
+        z: 10
+    }
+
     // --- shared chrome ----------------------------------------------------
 
     UpdateDialog {

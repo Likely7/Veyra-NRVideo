@@ -77,7 +77,8 @@ DialogLayer {
                 spacing: 6
                 VSpinner { visible: xbDialog.st.busy === true; Layout.alignment: Qt.AlignVCenter }
                 VButton { objectName: "xbox-signin"; visible: !xbDialog.st.signedIn; text: qsTr("登录"); primary: true; enabled: !xbDialog.st.busy; onClicked: xbDialog.xb.signIn() }
-                VButton { visible: !!xbDialog.st.signedIn; text: qsTr("退出登录"); ghost: true; enabled: !xbDialog.st.busy; onClicked: xbDialog.xb.signOut() }
+                VButton { visible: !!xbDialog.st.signedIn; text: qsTr("退出登录"); ghost: true; enabled: !xbDialog.st.busy; onClicked: xbDialog.dialogHost.confirm.ask(qsTr("退出 Xbox 账号？"),
+                    qsTr("会删除本机保存的登录信息，以后需要重新用登录码登录。"), qsTr("退出登录"), () => xbDialog.xb.signOut()) }
             }
         }
     }

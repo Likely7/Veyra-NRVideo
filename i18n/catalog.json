@@ -7073,6 +7073,19 @@
    "ru": "Никакой репроекции и никакого оптического потока, поэтому движущиеся области не мазают. Запускается после последнего NR слоя, до суперразрешения и генерации кадров."
   },
   {
+   "zh": "与 %1 的配对",
+   "src": "qml/Ps5SourceDialog.qml",
+   "zh-TW": "與 %1 的配對",
+   "en": "the pairing with %1",
+   "ja": "%1 とのペアリング",
+   "ko": "%1과(와)의 페어링",
+   "es": "el emparejamiento con %1",
+   "fr": "l'appairage avec %1",
+   "de": "die Kopplung mit %1",
+   "pt-BR": "o pareamento com %1",
+   "ru": "сопряжение с %1"
+  },
+  {
    "zh": "与主机的加密连接失败，主机的证书可能已改变，请重新配对。",
    "src": "src/source/MoonlightSessionSource.cpp",
    "zh-TW": "與主機的加密連接失敗，主機的證書可能已改變，請重新配對。",
@@ -7617,6 +7630,19 @@
    "de": "Gastgeber ",
    "pt-BR": "Máquina ",
    "ru": "Хост "
+  },
+  {
+   "zh": "主机「%1」",
+   "src": "qml/PcSourceDialog.qml",
+   "zh-TW": "主機「%1」",
+   "en": "host “%1”",
+   "ja": "ホスト「%1」",
+   "ko": "호스트 “%1”",
+   "es": "el equipo «%1»",
+   "fr": "l'hôte « %1 »",
+   "de": "Host „%1“",
+   "pt-BR": "o host “%1”",
+   "ru": "хост «%1»"
   },
   {
    "zh": "主机上有游戏在运行。断开串流不会结束它；选它并开始即可继续。",
@@ -8685,6 +8711,19 @@
    "ru": "Эти пути не могут храниться в текущем контейнере и пропускаются на экспорт."
   },
   {
+   "zh": "以后连接需要重新输入 8 位配对码。",
+   "src": "qml/Ps5SourceDialog.qml",
+   "zh-TW": "以後連線需要重新輸入 8 位配對碼。",
+   "en": "You will need a new 8-digit pairing code to connect again.",
+   "ja": "再接続には新しい 8 桁のペアリングコードが必要です。",
+   "ko": "다시 연결하려면 새 8자리 페어링 코드가 필요합니다.",
+   "es": "Para volver a conectar necesitarás un nuevo código de 8 cifras.",
+   "fr": "Pour vous reconnecter, il faudra un nouveau code d'appairage à 8 chiffres.",
+   "de": "Zum erneuten Verbinden ist ein neuer 8-stelliger Kopplungscode nötig.",
+   "pt-BR": "Para conectar de novo será preciso um novo código de 8 dígitos.",
+   "ru": "Для повторного подключения понадобится новый 8-значный код."
+  },
+  {
    "zh": "任务异常，已停止；请查看诊断",
    "src": "src/engine/EngineController.cpp",
    "zh-TW": "任務異常，已停止；請查看診斷",
@@ -8698,6 +8737,19 @@
    "ru": "Работа допустила ошибку и остановилась; см. Диагностика"
   },
   {
+   "zh": "会删除本机保存的登录信息，以后需要重新用登录码登录。",
+   "src": "qml/XboxSourceDialog.qml",
+   "zh-TW": "會刪除本機儲存的登入資訊，以後需要重新用登入碼登入。",
+   "en": "The sign-in saved on this PC is deleted; you will need to sign in with a code again.",
+   "ja": "この PC に保存されたログイン情報が削除され、次回はコードで再ログインが必要です。",
+   "ko": "이 PC에 저장된 로그인 정보가 삭제되며, 다시 코드로 로그인해야 합니다.",
+   "es": "Se borra el inicio de sesión guardado en este PC; tendrás que volver a entrar con un código.",
+   "fr": "La connexion enregistrée sur ce PC est supprimée ; il faudra vous reconnecter avec un code.",
+   "de": "Die auf diesem PC gespeicherte Anmeldung wird gelöscht; Sie müssen sich erneut mit einem Code anmelden.",
+   "pt-BR": "O login salvo neste PC é apagado; será preciso entrar de novo com um código.",
+   "ru": "Сохранённый на этом ПК вход будет удалён; снова войти можно будет по коду."
+  },
+  {
    "zh": "会压缩",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "會壓縮",
@@ -8709,6 +8761,19 @@
    "de": "Komprimierung nötig",
    "pt-BR": "Compressão necessária",
    "ru": "Нужно сжатие"
+  },
+  {
+   "zh": "会取消与这台主机的配对，以后需要重新配对。",
+   "src": "qml/PcSourceDialog.qml",
+   "zh-TW": "會取消與這台主機的配對，以後需要重新配對。",
+   "en": "This unpairs the host; you will need to pair it again.",
+   "ja": "このホストとのペアリングを解除します。再度ペアリングが必要になります。",
+   "ko": "이 호스트와의 페어링이 해제되며 다시 페어링해야 합니다.",
+   "es": "Se cancela el emparejamiento con este equipo; tendrás que emparejarlo de nuevo.",
+   "fr": "L'appairage avec cet hôte est annulé ; il faudra l'appairer de nouveau.",
+   "de": "Die Kopplung mit diesem Host wird aufgehoben; Sie müssen ihn erneut koppeln.",
+   "pt-BR": "O pareamento com este host é cancelado; será preciso parear de novo.",
+   "ru": "Сопряжение с этим хостом будет отменено; потребуется выполнить его снова."
   },
   {
    "zh": "位流优先",
@@ -11468,6 +11533,19 @@
    "ru": "Удалить"
   },
   {
+   "zh": "删除 %1 个节点？",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "刪除 %1 個節點？",
+   "en": "Delete %1 nodes?",
+   "ja": "%1 個のノードを削除しますか？",
+   "ko": "노드 %1개를 삭제할까요?",
+   "es": "¿Eliminar %1 nodos?",
+   "fr": "Supprimer %1 nœuds ?",
+   "de": "%1 Knoten löschen?",
+   "pt-BR": "Excluir %1 nós?",
+   "ru": "Удалить узлы (%1)?"
+  },
+  {
    "zh": "删除%1？",
    "src": "qml/VConfirm.qml",
    "zh-TW": "刪除%1？",
@@ -12441,6 +12519,19 @@
    "de": "Ausgangssprache",
    "pt-BR": "Idioma de origem",
    "ru": "Исходный язык"
+  },
+  {
+   "zh": "原有的同名预设会被替换，无法撤销。",
+   "src": "qml/ColourPanel.qml",
+   "zh-TW": "原有的同名預設會被取代，無法復原。",
+   "en": "The existing preset with this name is replaced. This cannot be undone.",
+   "ja": "同じ名前の既存プリセットが置き換えられます。元に戻せません。",
+   "ko": "같은 이름의 기존 프리셋이 바뀝니다. 되돌릴 수 없습니다.",
+   "es": "Se sustituirá el preset existente con ese nombre. No se puede deshacer.",
+   "fr": "Le préréglage existant portant ce nom sera remplacé. Action irréversible.",
+   "de": "Die vorhandene Voreinstellung mit diesem Namen wird ersetzt. Nicht rückgängig zu machen.",
+   "pt-BR": "A predefinição existente com este nome será substituída. Não pode ser desfeito.",
+   "ru": "Существующий пресет с этим именем будет заменён. Отменить нельзя."
   },
   {
    "zh": "原样保留",
@@ -17641,6 +17732,19 @@
    "de": "Was wird gespeichert · was jetzt verwendet wird",
    "pt-BR": "O que será salvo · o que está em uso agora",
    "ru": "Что будет сохранено, что используется сейчас"
+  },
+  {
+   "zh": "将关闭并清除所有 NR 层、美颜层、超分、补帧、HDR、色彩、抗锯齿、遮罩与稳定设置，无法撤销。音频与显示设置不受影响。",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "將關閉並清除所有 NR 層、美顏層、超分、補幀、HDR、色彩、抗鋸齒、遮罩與穩定設定，無法復原。音訊與顯示設定不受影響。",
+   "en": "This turns off and clears every NR layer, beauty layer, super resolution, frame generation, HDR, colour, anti-aliasing, mask and stabiliser setting. It cannot be undone. Audio and display settings are not affected.",
+   "ja": "すべての NR レイヤー、美顔レイヤー、超解像、フレーム生成、HDR、色、アンチエイリアス、マスク、安定化の設定をオフにして消去します。元に戻せません。音声と表示の設定は変わりません。",
+   "ko": "모든 NR 레이어, 뷰티 레이어, 초해상도, 프레임 생성, HDR, 색상, 안티앨리어싱, 마스크, 안정화 설정을 끄고 지웁니다. 되돌릴 수 없습니다. 오디오와 디스플레이 설정은 바뀌지 않습니다.",
+   "es": "Se apagan y borran todas las capas NR y de belleza, la superresolución, la generación de fotogramas, HDR, color, antialiasing, máscaras y estabilizador. No se puede deshacer. Los ajustes de audio y pantalla no cambian.",
+   "fr": "Désactive et efface toutes les couches NR et beauté, la super-résolution, la génération d'images, le HDR, la couleur, l'anticrénelage, les masques et la stabilisation. Action irréversible. Les réglages audio et d'affichage ne changent pas.",
+   "de": "Schaltet alle NR- und Beauty-Ebenen, Super Resolution, Frame Generation, HDR, Farbe, Kantenglättung, Masken und Stabilisierung aus und löscht sie. Nicht rückgängig zu machen. Audio- und Anzeigeeinstellungen bleiben unverändert.",
+   "pt-BR": "Desliga e apaga todas as camadas NR e de beleza, a super-resolução, a geração de quadros, HDR, cor, anti-aliasing, máscaras e estabilizador. Não pode ser desfeito. As configurações de áudio e exibição não mudam.",
+   "ru": "Все слои NR и бьюти, суперразрешение, генерация кадров, HDR, цвет, сглаживание, маски и стабилизация будут выключены и сброшены. Отменить нельзя. Настройки звука и экрана не изменятся."
   },
   {
    "zh": "将手柄平放并保持静止：采集 120 个稳定样本完成校准；10 秒内不稳定则保留原校准。",
@@ -31775,6 +31879,32 @@
    "ru": "Очистить"
   },
   {
+   "zh": "清除 %1 台显示设备的曲线记忆？",
+   "src": "qml/ProDisplayPanel.qml",
+   "zh-TW": "清除 %1 台顯示裝置的曲線記憶？",
+   "en": "Forget the curves of %1 displays?",
+   "ja": "%1 台のディスプレイのカーブ記憶を消去しますか？",
+   "ko": "디스플레이 %1대의 곡선 기억을 지울까요?",
+   "es": "¿Borrar las curvas recordadas de %1 pantallas?",
+   "fr": "Oublier les courbes de %1 écrans ?",
+   "de": "Kurven von %1 Displays vergessen?",
+   "pt-BR": "Apagar as curvas lembradas de %1 telas?",
+   "ru": "Забыть кривые для экранов (%1)?"
+  },
+  {
+   "zh": "清除 %1 部影片的曲线记忆？",
+   "src": "qml/ProDisplayPanel.qml",
+   "zh-TW": "清除 %1 部影片的曲線記憶？",
+   "en": "Forget the curves of %1 titles?",
+   "ja": "%1 本の作品のカーブ記憶を消去しますか？",
+   "ko": "영상 %1편의 곡선 기억을 지울까요?",
+   "es": "¿Borrar las curvas recordadas de %1 títulos?",
+   "fr": "Oublier les courbes de %1 titres ?",
+   "de": "Kurven von %1 Titeln vergessen?",
+   "pt-BR": "Apagar as curvas lembradas de %1 títulos?",
+   "ru": "Забыть кривые для фильмов (%1)?"
+  },
+  {
    "zh": "清除影片记忆",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "清除影片記憶",
@@ -37313,6 +37443,19 @@
    "ru": "В режиме узлов скопируйте узел вместо"
   },
   {
+   "zh": "节点的全部参数会一起删除，无法撤销。",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "節點的全部參數會一起刪除，無法復原。",
+   "en": "All of the node's settings are deleted with it. This cannot be undone.",
+   "ja": "ノードの設定もすべて削除されます。元に戻せません。",
+   "ko": "노드의 모든 설정이 함께 삭제됩니다. 되돌릴 수 없습니다.",
+   "es": "Se eliminan también todos los ajustes del nodo. No se puede deshacer.",
+   "fr": "Tous les réglages du nœud sont supprimés avec lui. Action irréversible.",
+   "de": "Alle Einstellungen des Knotens werden mitgelöscht. Nicht rückgängig zu machen.",
+   "pt-BR": "Todas as configurações do nó são excluídas com ele. Não pode ser desfeito.",
+   "ru": "Все параметры узла будут удалены вместе с ним. Отменить нельзя."
+  },
+  {
    "zh": "节点编辑文档类型或容量无效",
    "src": "src/engine/EffectChain.cpp",
    "zh-TW": "節點編輯文檔類型或容量無效",
@@ -38223,6 +38366,19 @@
    "ru": "Обрезка (пиксели)"
   },
   {
+   "zh": "覆盖",
+   "src": "qml/ColourPanel.qml",
+   "zh-TW": "覆蓋",
+   "en": "Replace",
+   "ja": "上書き",
+   "ko": "덮어쓰기",
+   "es": "Sustituir",
+   "fr": "Remplacer",
+   "de": "Ersetzen",
+   "pt-BR": "Substituir",
+   "ru": "Заменить"
+  },
+  {
    "zh": "覆盖画面中",
    "src": "qml/ControllerPanelWindow.qml",
    "zh-TW": "覆蓋畫面中",
@@ -38234,6 +38390,19 @@
    "de": "Über dem Bild",
    "pt-BR": "Sobre a imagem",
    "ru": "Поверх изображения"
+  },
+  {
+   "zh": "覆盖颜色预设「%1」？",
+   "src": "qml/ColourPanel.qml",
+   "zh-TW": "覆蓋色彩預設「%1」？",
+   "en": "Replace colour preset “%1”?",
+   "ja": "カラープリセット「%1」を上書きしますか？",
+   "ko": "색상 프리셋 “%1”을(를) 덮어쓸까요?",
+   "es": "¿Sustituir el preset de color «%1»?",
+   "fr": "Remplacer le préréglage de couleur « %1 » ?",
+   "de": "Farbvoreinstellung „%1“ ersetzen?",
+   "pt-BR": "Substituir a predefinição de cor “%1”?",
+   "ru": "Заменить цветовой пресет «%1»?"
   },
   {
    "zh": "视角",
@@ -38754,6 +38923,19 @@
    "de": "Jeden Film merken",
    "pt-BR": "Lembrar cada filme",
    "ru": "Запоминать каждый фильм"
+  },
+  {
+   "zh": "记住的曲线配置会被删除，无法撤销。",
+   "src": "qml/ProDisplayPanel.qml",
+   "zh-TW": "記住的曲線設定會被刪除，無法復原。",
+   "en": "The remembered curve settings are deleted. This cannot be undone.",
+   "ja": "記憶したカーブ設定は削除されます。元に戻せません。",
+   "ko": "기억된 곡선 설정이 삭제됩니다. 되돌릴 수 없습니다.",
+   "es": "Se borran las curvas recordadas. No se puede deshacer.",
+   "fr": "Les réglages de courbe mémorisés sont supprimés. Action irréversible.",
+   "de": "Die gespeicherten Kurveneinstellungen werden gelöscht. Nicht rückgängig zu machen.",
+   "pt-BR": "As curvas lembradas serão apagadas. Não pode ser desfeito.",
+   "ru": "Запомненные настройки кривых будут удалены. Отменить нельзя."
   },
   {
    "zh": "记录一段时间的帧时间、系统负载和日志，结束后自动分析并生成报告。记录期间照常使用，觉得卡的时候按 Ctrl+Alt+M 打个标记。数据只保存在本机，由你决定发给谁。",
@@ -42461,6 +42643,32 @@
    "ru": "Сбросить"
   },
   {
+   "zh": "还原全部画质设置？",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "還原全部畫質設定？",
+   "en": "Reset all picture settings?",
+   "ja": "すべての画質設定をリセットしますか？",
+   "ko": "모든 화질 설정을 초기화할까요?",
+   "es": "¿Restablecer todos los ajustes de imagen?",
+   "fr": "Réinitialiser tous les réglages d'image ?",
+   "de": "Alle Bildeinstellungen zurücksetzen?",
+   "pt-BR": "Redefinir todas as configurações de imagem?",
+   "ru": "Сбросить все настройки изображения?"
+  },
+  {
+   "zh": "还原画质、补帧与色彩设置",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "還原畫質、補幀與色彩設定",
+   "en": "Reset picture, frame generation and colour settings",
+   "ja": "画質・フレーム生成・色の設定をリセット",
+   "ko": "화질, 프레임 생성, 색상 설정 초기화",
+   "es": "Restablecer imagen, generación de fotogramas y color",
+   "fr": "Réinitialiser image, génération d'images et couleur",
+   "de": "Bild-, Frame-Generation- und Farbeinstellungen zurücksetzen",
+   "pt-BR": "Redefinir imagem, geração de quadros e cor",
+   "ru": "Сбросить изображение, генерацию кадров и цвет"
+  },
+  {
    "zh": "还原通道",
    "src": "qml/ColourCurve.qml",
    "zh-TW": "還原通道",
@@ -42563,6 +42771,19 @@
    "de": "Noch kein Aufnahmeverlauf",
    "pt-BR": "Ainda não há histórico de captura",
    "ru": "Истории захвата пока нет"
+  },
+  {
+   "zh": "这一层的全部参数会一起删除，无法撤销。",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "這一層的全部參數會一起刪除，無法復原。",
+   "en": "All of this layer's settings are deleted with it. This cannot be undone.",
+   "ja": "このレイヤーの設定もすべて削除されます。元に戻せません。",
+   "ko": "이 레이어의 모든 설정이 함께 삭제됩니다. 되돌릴 수 없습니다.",
+   "es": "Se eliminan también todos los ajustes de esta capa. No se puede deshacer.",
+   "fr": "Tous les réglages de cette couche sont supprimés avec elle. Action irréversible.",
+   "de": "Alle Einstellungen dieser Ebene werden mitgelöscht. Nicht rückgängig zu machen.",
+   "pt-BR": "Todas as configurações desta camada são excluídas com ela. Não pode ser desfeito.",
+   "ru": "Все параметры этого слоя будут удалены вместе с ним. Отменить нельзя."
   },
   {
    "zh": "这个微软账号还没有 Xbox 档案。请先在 xbox.com 用它登录一次，创建档案后再试。",
@@ -43187,6 +43408,19 @@
    "de": "Nachdem Sie das Gerät angeschlossen haben, schalten Sie die Erweiterung aus, um zuerst das Basisbild zu überprüfen, und schalten Sie dann das ein, was Sie benötigen",
    "pt-BR": "Depois de conectar o dispositivo, desligue o realce para verificar a imagem base primeiro, em seguida, ligue o que você precisa",
    "ru": "После подключения устройства выключите улучшение, чтобы сначала проверить базовое изображение, а затем включите то, что вам нужно."
+  },
+  {
+   "zh": "退出 Xbox 账号？",
+   "src": "qml/XboxSourceDialog.qml",
+   "zh-TW": "登出 Xbox 帳號？",
+   "en": "Sign out of Xbox?",
+   "ja": "Xbox アカウントからサインアウトしますか？",
+   "ko": "Xbox 계정에서 로그아웃할까요?",
+   "es": "¿Cerrar la sesión de Xbox?",
+   "fr": "Se déconnecter de Xbox ?",
+   "de": "Von Xbox abmelden?",
+   "pt-BR": "Sair da conta Xbox?",
+   "ru": "Выйти из учётной записи Xbox?"
   },
   {
    "zh": "退出引导",
@@ -47037,6 +47271,19 @@
    "ru": "Предустановленный файл пуст или слишком велик"
   },
   {
+   "zh": "预设文件会被删除，无法撤销。",
+   "src": "qml/ColourPanel.qml",
+   "zh-TW": "預設檔案會被刪除，無法復原。",
+   "en": "The preset file is deleted. This cannot be undone.",
+   "ja": "プリセットファイルは削除されます。元に戻せません。",
+   "ko": "프리셋 파일이 삭제됩니다. 되돌릴 수 없습니다.",
+   "es": "Se borra el archivo del preset. No se puede deshacer.",
+   "fr": "Le fichier du préréglage est supprimé. Action irréversible.",
+   "de": "Die Voreinstellungsdatei wird gelöscht. Nicht rückgängig zu machen.",
+   "pt-BR": "O arquivo da predefinição será apagado. Não pode ser desfeito.",
+   "ru": "Файл пресета будет удалён. Отменить нельзя."
+  },
+  {
    "zh": "预设文件损坏或版本不支持；原文件已保留，禁止覆盖。当前使用内建设置。",
    "src": "src/engine/PresetStore.cpp",
    "zh-TW": "預設檔案損壞或版本不支援；原檔案已保留，禁止覆蓋。當前使用內建設定。",
@@ -47243,6 +47490,19 @@
    "de": "Farbvoreinstellungen · Import/Export/Löschen",
    "pt-BR": "Predefinições de cores · importação/exportação/exclusão",
    "ru": "Цветные пресеты · импорт/экспорт/удаление"
+  },
+  {
+   "zh": "颜色预设「%1」",
+   "src": "qml/ColourPanel.qml",
+   "zh-TW": "色彩預設「%1」",
+   "en": "colour preset “%1”",
+   "ja": "カラープリセット「%1」",
+   "ko": "색상 프리셋 “%1”",
+   "es": "el preset de color «%1»",
+   "fr": "le préréglage de couleur « %1 »",
+   "de": "Farbvoreinstellung „%1“",
+   "pt-BR": "a predefinição de cor “%1”",
+   "ru": "цветовой пресет «%1»"
   },
   {
    "zh": "颜色预设不存在",

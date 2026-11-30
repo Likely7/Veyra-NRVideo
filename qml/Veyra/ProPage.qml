@@ -185,6 +185,7 @@ VPage {
         signal enabledEdited(int nodeIndex, bool enabled)
         signal duplicateRequested(int nodeIndex)
         signal removeRequested(int nodeIndex)
+        signal resetRequested(int nodeIndex)
         signal orderEdited(bool enabled)
         objectName: "nr-card-" + layerNumber
         Layout.fillWidth: true
@@ -229,6 +230,7 @@ VPage {
             onEdited: (i, k, v) => card.edited(i, k, v)
             onDuplicateRequested: i => card.duplicateRequested(i)
             onRemoveRequested: i => card.removeRequested(i)
+            onResetRequested: i => card.resetRequested(i)
             onOrderEdited: e => card.orderEdited(e)
         }
     }
@@ -269,7 +271,8 @@ VPage {
                 icon: true; ghost: true; iconName: "trash"
                 implicitWidth: 26; implicitHeight: 26
                 tip: qsTr("删除这一层")
-                onClicked: veyra.removeEffect(card.layerData.index)
+                onClicked: root.confirmRemoveLayer(card,
+                                                   () => veyra.removeEffect(card.layerData.index))
             }
         }
         readonly property var timing: veyra.nodeTimings[String(layerData.index + 2)] || ({})
@@ -1706,7 +1709,9 @@ VPage {
                                     onEdited: (nodeIndex,key,amount) => veyra.setNrLayerParameter(nodeIndex,key,amount)
                                     onEnabledEdited: (nodeIndex,enabled) => veyra.setEffectEnabled(nodeIndex,enabled)
                                     onDuplicateRequested: nodeIndex => { root.markPop(layerNumber + 1); root.selectedEffect = veyra.duplicateNrLayer(nodeIndex) }
-                                    onRemoveRequested: nodeIndex => layerCard.bye(() => veyra.removeEffect(nodeIndex))
+                                    onRemoveRequested: nodeIndex => root.confirmRemoveLayer(layerCard,
+                                        () => layerCard.bye(() => veyra.removeEffect(nodeIndex)))
+                                    onResetRequested: nodeIndex => destroyConfirm.askReset(layerCard.title, () => veyra.resetNrLayer(nodeIndex))
                                     onOrderEdited: enabled => veyra.lowLatency = enabled
                                 }
                             }
@@ -2151,8 +2156,11 @@ VPage {
                     objectName: "pro-reset-current-page"
                     Layout.alignment: Qt.AlignTop
                     ghost: true
-                    text: qsTr("重置本页")
-                    onClicked: veyra.resetCurrentPage()
+                    text: qsTr("全部还原")
+                    tip: qsTr("还原画质、补帧与色彩设置")
+                    onClicked: destroyConfirm.ask(qsTr("还原全部画质设置？"),
+                        qsTr("将关闭并清除所有 NR 层、美颜层、超分、补帧、HDR、色彩、抗锯齿、遮罩与稳定设置，无法撤销。音频与显示设置不受影响。"),
+                        qsTr("全部还原"), () => veyra.resetCurrentPage())
                 }
             }
         }
@@ -2247,8 +2255,9 @@ VPage {
             if (!card) return
             const nodeIndex = card.layerData.index
             if (o.act === "dup") { root.markPop(card.layerNumber + 1); root.selectedEffect = veyra.duplicateNrLayer(nodeIndex) }
-            else if (o.act === "reset") veyra.resetNrLayer(nodeIndex)
-            else if (o.act === "del") card.bye(() => veyra.removeEffect(nodeIndex))
+            else if (o.act === "reset") destroyConfirm.askReset(card.title, () => veyra.resetNrLayer(nodeIndex))
+            else if (o.act === "del") root.confirmRemoveLayer(card,
+                                                              () => card.bye(() => veyra.removeEffect(nodeIndex)))
         }
     }
 
@@ -2272,10 +2281,10 @@ VPage {
             if (o.act === "dup") { root.markBeautyPop(card.layerNumber + 1); root.selectedEffect = veyra.duplicateBeautyLayer(nodeIndex) }
             else if (o.act === "up") veyra.moveBeautyLayer(nodeIndex, -1)
             else if (o.act === "down") veyra.moveBeautyLayer(nodeIndex, 1)
-            else if (o.act === "reset") veyra.resetBeautyLayer(nodeIndex)
+            else if (o.act === "reset") destroyConfirm.askReset(card.title, () => veyra.resetBeautyLayer(nodeIndex))
             // Let the model remove the card only after acceptance; a fade also
             // hides a retained layer when the engine refuses deletion.
-            else if (o.act === "del") veyra.removeEffect(nodeIndex)
+            else if (o.act === "del") root.confirmRemoveLayer(card, () => veyra.removeEffect(nodeIndex))
         }
     }
 
@@ -2338,6 +2347,16 @@ VPage {
             wrapMode: Text.WordWrap
             lineHeight: 1.25
         }
+    }
+
+    // Deleting or resetting a layer, or the whole page, cannot be undone.
+    VConfirm {
+        id: destroyConfirm
+        objectName: "pro-destroy-confirm"
+        glyph: "trash"
+    }
+    function confirmRemoveLayer(card, action) {
+        destroyConfirm.askRemove(card.title, qsTr("这一层的全部参数会一起删除，无法撤销。"), action)
     }
 
     VConfirm {

@@ -132,7 +132,9 @@ DialogLayer {
                     text: qsTr("删除")
                     ghost: true
                     enabled: !mlDialog.st.busy
-                    onClicked: mlDialog.ml.forget(hostRow.modelData.id)
+                    // Forgetting also unpairs on the host, so pairing starts over.
+                    onClicked: mlDialog.dialogHost.confirm.askRemove(qsTr("主机「%1」").arg(hostRow.modelData.name),
+                        qsTr("会取消与这台主机的配对，以后需要重新配对。"), () => mlDialog.ml.forget(hostRow.modelData.id))
                 }
             }
         }
