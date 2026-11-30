@@ -108,6 +108,23 @@ void writeSummary(const Analysis& a, const fs::path& path) {
     const Value& disp = r["display"];
     o << "| 送显→上屏 P50（DXGI 统计） ms | " << n(disp["presentToScanoutP50Ms"]["p50"], 2) << " |\n";
     o << "| 刷新率 / 可变刷新生效秒数 | " << n(disp["refreshHz"], 2) << " Hz / " << n(disp["vrrActiveSeconds"], 0) << " |\n";
+    const Value& tl = r["gpuTimeline"];
+    if (tl.isObject()) {
+        o << "| 相邻两帧处理之间 GPU 空闲 P50/P95 ms（占比） | " << n(tl["chainIdleMs"]["p50"], 3) << " / " << n(tl["chainIdleMs"]["p95"], 3)
+          << "（" << n(Value(tl["chainIdleShare"].number() * 100), 1) << "%） |\n";
+        if (tl["calibrated"].boolean(false)) {
+            o << "| 开始处理→GPU 开工 P50/P95 ms | " << n(tl["processToFirstGpuMs"]["p50"], 3) << " / " << n(tl["processToFirstGpuMs"]["p95"], 3) << " |\n";
+            o << "| 送显调用→可上屏（真实帧）P50/P95 ms | " << n(tl["presentToFlippableMs"]["real"]["p50"], 3) << " / "
+              << n(tl["presentToFlippableMs"]["real"]["p95"], 3) << " |\n";
+            o << "| 送显调用→可上屏（生成帧）P50/P95 ms | " << n(tl["presentToFlippableMs"]["generated"]["p50"], 3) << " / "
+              << n(tl["presentToFlippableMs"]["generated"]["p95"], 3) << " |\n";
+        }
+    }
+    const Value& lgv = r["log"];
+    if (lgv["videoWindowRegionSeconds"].isObject())
+        o << "| 画面窗口：无区域/矩形/被挖洞 秒 | " << n(lgv["videoWindowRegionSeconds"]["none"], 0) << " / " << n(lgv["videoWindowRegionSeconds"]["simple"], 0)
+          << " / " << n(lgv["videoWindowRegionSeconds"]["complex"], 0) << " |\n";
+    o << "| GPU 优先级切换次数 / 超载守卫触发 | " << n(lgv["gpuPriorityChanges"], 0) << " / " << n(lgv["overloadGuardEngaged"], 0) << " |\n";
     if (r["byRevision"].array().size() > 1) {
         o << "\n## 按设置版本（记录期间改过设置）\n\n| 版本 | 时间段 | 帧数 | 平均 fps | 期望 fps | 最慢 1% 平均 | 倍数 | 卡顿 |\n|---|---|---|---|---|---|---|---|\n";
         for (const auto& v : r["byRevision"].array())

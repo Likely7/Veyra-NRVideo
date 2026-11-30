@@ -1279,8 +1279,11 @@ Window {
         }
     }
 
-    // 性能诊断 (设置 → 性能 / 关于): the dialog, a timer pill over the picture while it
-    // records (also in fullscreen), and Ctrl+Alt+M to mark a stutter.
+    // 性能诊断 (设置 → 性能 / 关于): the dialog, a timer pill while it records, and
+    // Ctrl+Alt+M to mark a stutter. The pill is a video cover: over a fullscreen
+    // picture its hole forces system composition, so the recording would measure
+    // a slower path than normal playback. In fullscreen it only shows together
+    // with the controls (which cover the picture anyway); automation is quiet.
     PerfDiagnosticsDialog { id: perfDialog }
     Rectangle {
         id: perfPill
@@ -1289,8 +1292,9 @@ Window {
         readonly property var diag: veyra.perfDiagnostics
         readonly property bool recording: diag && diag.state === "recording"
         readonly property bool finished: diag && (diag.state === "analyzing" || diag.state === "done")
+        readonly property bool overPicture: root.fullscreen && (!root.fullControls || root.fullLocked)
         z: 31
-        visible: recording || finished
+        visible: (recording || finished) && !(diag && diag.quiet) && !overPicture
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.topMargin: 12
@@ -1334,8 +1338,9 @@ Window {
     }
     Connections {
         target: veyra.perfDiagnostics
-        function onMarked(number) { toast.show(qsTr("已标记 #%1").arg(number), false) }
+        function onMarked(number) { if (!veyra.perfDiagnostics.quiet) toast.show(qsTr("已标记 #%1").arg(number), false) }
         function onFinished(ok) {
+            if (veyra.perfDiagnostics.quiet) return
             toast.show(ok ? qsTr("性能诊断完成，点右上角查看结果") : qsTr("性能诊断已结束，分析没有完成，原始数据已保存"), !ok, ok)
         }
     }

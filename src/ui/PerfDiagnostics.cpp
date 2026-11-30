@@ -225,9 +225,9 @@ QString PerfDiagnostics::outputRoot() const {
 
 bool PerfDiagnostics::analyzerAvailable() const { return QFileInfo::exists(analyzerExe()); }
 
-bool PerfDiagnostics::start(int minutes) { return begin(outputRoot(), std::clamp(minutes, 1, 30) * 60); }
+bool PerfDiagnostics::start(int minutes) { return begin(outputRoot(), std::clamp(minutes, 1, 30) * 60, false); }
 
-bool PerfDiagnostics::startIn(const QString& root, int seconds) { return begin(root, std::clamp(seconds, 30, 1800)); }
+bool PerfDiagnostics::startIn(const QString& root, int seconds) { return begin(root, std::clamp(seconds, 30, 1800), true); }
 
 void PerfDiagnostics::setState(const QString& state, const QString& message) {
     state_ = state;
@@ -235,10 +235,11 @@ void PerfDiagnostics::setState(const QString& state, const QString& message) {
     emit changed();
 }
 
-bool PerfDiagnostics::begin(const QString& root, int seconds) {
+bool PerfDiagnostics::begin(const QString& root, int seconds, bool quiet) {
     if (state_ == QLatin1String("recording") || state_ == QLatin1String("analyzing")) return false;
     if (worker_.joinable()) worker_.join();
     findings_.clear(); headline_.clear(); zip_.clear(); events_ = {}; marks_ = 0; changeCounts_.clear();
+    quiet_ = quiet;
     QDir rootDir(root);
     QString name = QStringLiteral("Veyra诊断_%1").arg(stamp());
     for (int n = 2; rootDir.exists(name) || QFileInfo::exists(rootDir.filePath(name + QStringLiteral(".zip"))); ++n)

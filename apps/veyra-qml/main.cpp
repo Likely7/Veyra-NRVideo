@@ -269,7 +269,7 @@ bool syncVideoGeometry(QQuickWindow* window, QQuickItem* host) {
     return placed != 0;
 }
 
-struct Cover { QRectF rect; qreal radius = 0; };
+struct Cover { QRectF rect; qreal radius = 0; QString name; };
 
 // cineIn (pages.css @keyframes cineIn, plan M21): the stage is clipped with
 // inset(12% 0 12% 0) and expands to inset(0). The picture is a native window, so
@@ -310,11 +310,20 @@ void collectCovers(QQuickItem* item, QList<Cover>& out) {
     // Only the popup's own item: its background and text are QObject children of the
     // ToolTip too, and would only add the same hole again.
     const bool toolTip = item->inherits("QQuickPopupItem") && item->parent() && item->parent()->inherits("QQuickToolTip");
-    if (toolTip || item->objectName() == QLatin1String("videoCover") || item->property("videoCover").toBool()) {
+    // An empty cover (a fullscreen pillar when the picture fills the screen, a panel
+    // collapsed to zero) must not cut the hole of its +1 px rounding below: any hole
+    // keeps the picture out of independent flip.
+    if ((toolTip || item->objectName() == QLatin1String("videoCover") || item->property("videoCover").toBool())
+        && item->width() > 0 && item->height() > 0) {
         // Scale is folded into the scene rect; the corner radius scales with it.
         const QRectF r = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
         const qreal s = item->width() > 0 ? r.width() / item->width() : 1.0;
-        out << Cover{r, item->property("coverRadius").toReal() * s};
+        QString name = item->objectName();
+        if (name.isEmpty() || name == QLatin1String("videoCover")) {
+            const QString id = item->property("coverName").toString();
+            name = !id.isEmpty() ? id : toolTip ? QStringLiteral("tooltip") : QString::fromLatin1(item->metaObject()->className());
+        }
+        if (r.width() > 0 && r.height() > 0) out << Cover{r, item->property("coverRadius").toReal() * s, name};
     }
     for (QQuickItem* child : item->childItems()) collectCovers(child, out);
 }
@@ -347,11 +356,18 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset) {
     // blankVideo() set the region behind this cache's back.
     if (g_videoBlanked) { last.clear(); g_videoBlanked = false; }
     QList<QRect> holes;       // x, y, w, h; the radius rides along as a fifth rect
+    QStringList holeNames;
+    const QRect client(0, 0, w, h);
     for (const Cover& c : covers) {
         const QRectF local = c.rect.translated(-origin);
-        holes << QRect(int(std::floor(local.left() * dpr)), int(std::floor(local.top() * dpr)),
-                       int(std::ceil(local.width() * dpr)) + 1, int(std::ceil(local.height() * dpr)) + 1);
+        const QRect hole(int(std::floor(local.left() * dpr)), int(std::floor(local.top() * dpr)),
+                         int(std::ceil(local.width() * dpr)) + 1, int(std::ceil(local.height() * dpr)) + 1);
+        // A cover beside the picture (the dock slid off-screen, a pill in the margin)
+        // cuts nothing, and a region equal to the whole rectangle is still a region.
+        if (!hole.intersects(client)) continue;
+        holes << hole;
         holes << QRect(0, 0, int(std::round(c.radius * dpr * 2)), 0);
+        holeNames << c.name;
     }
     // cineIn rides along as a marker entry so one cache covers both, and the last
     // entry keeps its steadiness on a scene that renders without moving either.
@@ -415,8 +431,8 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset) {
     const DWORD error = result ? 0 : GetLastError();
     if (!result) DeleteObject(region);
     veyra::log::info("qml-window", std::format(
-        "SetWindowRgn covers={} size={}x{} result={} error={}",
-        covers.size(), w, h, result, error));
+        "SetWindowRgn covers={} size={}x{} result={} error={} names={}",
+        holeNames.size(), w, h, result, error, holeNames.join(QLatin1Char(',')).toStdString()));
     logVideoWindowState(window, host, "region");
 }
 QString protocolTarget(const QString& argument) {

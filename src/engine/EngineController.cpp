@@ -677,7 +677,8 @@ constexpr std::array gpuTraceStageNames{
     "AaNode0","AaNode1","BeautyNode0","BeautyNode1","BeautyNode2","BeautyNode3",
     "BeautyNode4","BeautyNode5","BeautyDetect","HudMask","HudRepair","HudMotion",
     "HudCompose1","HudCompose2","HudCompose3","HudCompose4","HudCompose5","HudCompose6","HudCompose7",
-    "BorderGuard1","BorderGuard2","BorderGuard3","BorderGuard4","BorderGuard5","BorderGuard6","BorderGuard7"
+    "BorderGuard1","BorderGuard2","BorderGuard3","BorderGuard4","BorderGuard5","BorderGuard6","BorderGuard7",
+    "NrPrep"
 };
 static_assert(gpuTraceStageNames.size()==size_t(diagnostics::GpuStage::Count));
 const char* frameTraceKind(pipeline::FrameKind kind){
@@ -1471,6 +1472,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             }(std::make_index_sequence<size_t(diagnostics::GpuStage::Count)>{});
             std::array<uint64_t,size_t(diagnostics::GpuStage::Count)> lastGpuSampleEnd{};
             auto nextTimingLog=Clock::now()+std::chrono::seconds(1);
+            auto nextGpuClockPair=Clock::now();
             // Video memory watchdog. A field log (RTX 5060 Ti, 2026-10-01) grew +3 GB a minute while
             // fullscreen, kept it after leaving fullscreen, and every pass slowed down once usage
             // passed the budget (5 fps). Unreproduced here. On growth beyond max(2 GiB, budget/4)
@@ -5239,6 +5241,25 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 loopTrace.mark("publishSnapshot");
                 const auto gpuP95=[&](diagnostics::GpuStage stage){return gpuStageTimes[size_t(stage)].p95();};
+                if(privateTrace&&diagnostics::privateFrameTraceActive()&&Clock::now()>=nextGpuClockPair){
+                    // A GPU/host clock pair per queue once a second, so the analyzer can
+                    // place GPU timestamps (chain ends, the present blit) on the host
+                    // timeline. The host clock is steady_clock in 100 ns, as host100ns().
+                    nextGpuClockPair=Clock::now()+std::chrono::seconds(1);
+                    static const uint64_t qpf=[]{LARGE_INTEGER f{};QueryPerformanceFrequency(&f);return uint64_t(std::max<LONGLONG>(0,f.QuadPart));}();
+                    const auto calibrate=[&](ID3D12CommandQueue* queue,const char* label){
+                        uint64_t frequency=0,gpuStamp=0,cpuStamp=0;
+                        if(!queue||!qpf||FAILED(queue->GetTimestampFrequency(&frequency))||!frequency||
+                           FAILED(queue->GetClockCalibration(&gpuStamp,&cpuStamp)))return;
+                        diagnostics::FrameTraceEvent event{};
+                        event.host100ns=int64_t((cpuStamp/qpf)*10000000+(cpuStamp%qpf)*10000000/qpf);
+                        event.session=runSessionId;event.kind=diagnostics::TraceKind::GpuClock;event.stage=label;
+                        event.gpuBegin=gpuStamp;event.gpuEnd=gpuStamp;event.gpuFrequency=frequency;
+                        diagnostics::recordPrivateFrame(event);
+                    };
+                    calibrate(ring.queue(),"graph");
+                    calibrate(presenter?presenter->presentationQueue():nullptr,"present");
+                }
                 if(veyra::log::verboseFrameLogs()&&Clock::now()>=nextTimingLog){const auto [retained,overwritten]=Logger::instance().frameTraceSize();
                     veyra::log::info("frame-trace",std::format("retained={} capacity=8192 overwritten={} (records available in diagnostic preview)",retained,overwritten));}
                 if(options.settings.multiplier>1&&Clock::now()>=nextTimingLog)

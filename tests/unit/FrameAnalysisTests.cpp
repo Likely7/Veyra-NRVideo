@@ -31,14 +31,71 @@ struct Row {
     uint64_t revision = 1, source = 0;
     uint32_t detail = 0, count = 1;
     double ms = 0;
+    uint64_t gpuBegin = 0, gpuEnd = 0, gpuFrequency = 0;
 };
 std::string row(const Row& r) {
-    char b[600];
-    std::snprintf(b, sizeof(b), "%s,%lld,1,%llu,1,%llu,%llu,0,%lld,%u,%u,%.3f,0,%lld,%lld,%lld,%lld,0,0,1,0,0,0,0,0,0,0,0,0,0,%s,%s,%lld,0,0,0,0,0,0,%lld\n",
+    char b[700];
+    std::snprintf(b, sizeof(b), "%s,%lld,1,%llu,1,%llu,%llu,0,%lld,%u,%u,%.3f,0,%lld,%lld,%lld,%lld,0,0,1,0,0,0,0,0,0,0,0,0,0,%s,%s,%lld,0,0,0,%llu,%llu,%llu,%lld\n",
                   r.event.c_str(), (long long)r.host, (unsigned long long)r.revision, (unsigned long long)r.source, (unsigned long long)r.source,
                   (long long)r.pts, r.detail, r.count, r.ms, (long long)r.process, (long long)r.ready, (long long)r.begin, (long long)r.end,
-                  r.frameKind.c_str(), r.stage.c_str(), (long long)r.arrival, (long long)r.call);
+                  r.frameKind.c_str(), r.stage.c_str(), (long long)r.arrival, (unsigned long long)r.gpuBegin, (unsigned long long)r.gpuEnd,
+                  (unsigned long long)r.gpuFrequency, (long long)r.call);
     return b;
+}
+
+// A 30 fps file whose timestamps hold every 100th sample for 54.8 ms (a variable
+// frame rate recording), with GPU stamps on a 1 GHz clock and GPU/host clock pairs.
+void writeVfrPackage(const fs::path& dir) {
+    fs::create_directories(dir / "raw");
+    constexpr uint64_t G0 = 5000000000000;   // GPU ticks (1 ns) at H0
+    const auto gpuAt = [&](int64_t host) { return G0 + uint64_t(host - H0) * 100; };
+    std::vector<Row> rows;
+    int64_t pts = 0;
+    const int frames = 1200;
+    for (int i = 0; i < frames; ++i) {
+        pts += i == 0 ? 0 : (i % 100 == 0 ? 548000 : 333667);
+        const int64_t t = H0 + 2000000 + pts;
+        const uint64_t source = uint64_t(i + 1);
+        Row s; s.event = "Source"; s.stage = "File"; s.source = source; s.pts = pts + 1; s.process = t - 80000; s.host = s.process; s.ms = 0.2;
+        rows.push_back(s);
+        Row g; g.event = "Gpu"; g.stage = "Color"; g.source = source; g.host = t - 30000; g.ms = 2.0;
+        g.gpuBegin = gpuAt(s.process + 2000); g.gpuEnd = g.gpuBegin + 2000000; g.gpuFrequency = 1000000000;
+        rows.push_back(g);
+        Row p; p.event = "Present"; p.frameKind = "real"; p.source = source;
+        p.begin = t; p.end = t + 5000; p.call = t + 2000; p.host = p.end; p.ready = t - 30000; p.process = s.process; p.ms = 0.5;
+        Row blit; blit.event = "Gpu"; blit.stage = "Blit"; blit.source = source; blit.host = p.end + 1000; blit.ms = 0.2;
+        blit.gpuBegin = gpuAt(p.call + 3000); blit.gpuEnd = gpuAt(p.call + 5000); blit.gpuFrequency = 1000000000;
+        rows.push_back(blit);
+        rows.push_back(p);
+        if (i % 30 == 0) {
+            Row clock; clock.event = "GpuClock"; clock.stage = "present"; clock.host = t + 100;
+            clock.gpuBegin = gpuAt(clock.host); clock.gpuEnd = clock.gpuBegin; clock.gpuFrequency = 1000000000;
+            rows.push_back(clock);
+        }
+    }
+    const int64_t end = H0 + 2000000 + pts + 1000000;
+    std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.host < b.host; });
+    std::ofstream trace(dir / "raw" / "trace.csv", std::ios::binary);
+    trace << "# schema=veyra-frame-trace/1\n# pid=1\n# host_ticks_per_second=10000000\n# started_host=" << H0 << "\n# ended_host=" << end
+          << "\n# requested_ms=60000\n# termination=shutdown\n# recorded=" << rows.size() << "\n# dropped=0\n# capacity=200000000\n# started_utc_ms=" << U0
+          << "\n# writer=veyra-diagnostic-stream/2\n# finalized=1\n"
+             "event,host,session,revision,epoch,source,batch,fence,pts,detail,count,ms,decodedHost,processHost,readyHost,presentBeginHost,"
+             "presentEndHost,entryDeviationMs,returnDeviationMs,queueDepth,mediaDeviationValid,providerInstance,providerCycle,preparationCycle,"
+             "providerCallerRva,providerScheduleBeginHost,providerFenceSampled,providerFenceBefore,providerFenceAtDeadline,providerFenceTarget,"
+             "frameKind,stage,arrivalHost,deadlineHost,sourceA,sourceAHost,gpuBegin,gpuEnd,gpuFrequency,presentCallHost\n";
+    for (const auto& r : rows) trace << row(r);
+    trace << "# complete=1\n";
+    std::ofstream(dir / "raw" / "telemetry.csv", std::ios::binary) << "host,utc_ms,cpu_total,cpu_veyra,gpu_busy_max\n";
+    std::ofstream log(dir / "raw" / "veyra-log.txt", std::ios::binary);
+    // started_utc_ms U0 is 2026-11-27T17:20:00Z.
+    log << "2026-11-27T17:20:01.000Z t=1 [INFO ] [qml-window] region probe=normal visible=true regionType=3 regionBoxType=3\n"
+           "2026-11-27T17:20:02.000Z t=1 [INFO ] [gpu-priority] requested=5 automatic=true actual=4\n"
+           "2026-11-27T17:20:03.000Z t=1 [INFO ] [gpu-priority] requested=5 automatic=true actual=5\n"
+           "2026-11-27T17:20:30.000Z t=1 [INFO ] [qml-window] region probe=normal visible=true regionType=0 regionBoxType=0\n";
+    std::ofstream(dir / "raw" / "snapshot.json", std::ios::binary)
+        << "{\"schema\":\"veyra-diagnostic-snapshot/1\",\"system\":{\"modules\":{\"flagged\":[]},\"processes\":{\"flagged\":[]},"
+           "\"power\":{\"acLine\":\"online\"}},\"veyra\":{\"version\":\"C\"},\"interface\":{}}";
+    std::ofstream(dir / "raw" / "events.json", std::ios::binary) << "{\"events\":[],\"trace\":{\"startedUtcMs\":" << U0 << "}}";
 }
 
 void writePackage(const fs::path& dir, bool smoothMotion) {
@@ -203,6 +260,28 @@ int wmain(int argc, wchar_t** argv) {
         for (const auto& d : cmp["environmentDifferences"].array()) version |= d["name"].string() == "veyraVersion";
         for (const auto& d : cmp["preferenceDifferences"].array()) pref |= d["name"].string() == "fgQuality";
         passed &= check(version && pref && !cmp["metrics"].array().empty(), "compare lists version and setting differences");
+    } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
+    // Variable frame rate file + GPU clock pairs (2026-11-30).
+    writeVfrPackage(root / "vfr");
+    passed &= check(analysis::analyze(root / "vfr", root / "vfr", options, error) == 0, "analyze VFR package");
+    try {
+        const auto report = json::parse(read(root / "vfr" / "report.json"));
+        std::set<std::string> ids;
+        for (const auto& f : report["findings"].array()) ids.insert(f["id"].string());
+        passed &= check(ids.count("R19") == 1, "R19 file timestamps explain the long intervals");
+        passed &= check(ids.count("R5") == 0, "R5 not raised for content gaps");
+        passed &= check(report["hitchCauseShare"]["source"].number() > 0.9, "hitches attributed to the source timestamps");
+        const auto& tl = report["gpuTimeline"];
+        passed &= check(tl["calibrated"].boolean(), "GPU clock pairs read");
+        const double flip = tl["presentToFlippableMs"]["real"]["p50"].number(-1);
+        passed &= check(flip > 0.45 && flip < 0.55, "present call to blit end 0.5 ms");
+        const double first = tl["processToFirstGpuMs"]["p50"].number(-1);
+        passed &= check(first > 0.15 && first < 0.25, "process to first GPU work 0.2 ms");
+        passed &= check(tl["chainIdleMs"]["n"].number() > 1000, "chain idle gaps measured");
+        const auto& region = report["log"]["videoWindowRegionSeconds"];
+        passed &= check(region["complex"].number() > 25 && region["none"].number() > 5, "video window region seconds from the log");
+        passed &= check(report["log"]["gpuPriorityChanges"].number() == 1, "GPU priority change counted");
+        passed &= check(read(root / "vfr" / "SUMMARY.md").find("送显调用→可上屏") != std::string::npos, "SUMMARY.md lists the flip time");
     } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
     return passed ? 0 : 1;
 }

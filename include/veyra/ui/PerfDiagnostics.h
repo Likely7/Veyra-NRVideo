@@ -36,6 +36,9 @@ class PerfDiagnostics : public QObject {
     Q_PROPERTY(QString zipPath READ zipPath NOTIFY changed)
     Q_PROPERTY(QString outputRoot READ outputRoot NOTIFY changed)
     Q_PROPERTY(bool analyzerAvailable READ analyzerAvailable CONSTANT)
+    // Automation (--diagnostic-trace): no timer pill and no toasts over the picture,
+    // so the recording does not change the presentation path it measures.
+    Q_PROPERTY(bool quiet READ quiet NOTIFY changed)
 public:
     struct Hooks {
         std::function<perfdiag::EngineSample()> sample;   // interface thread
@@ -58,6 +61,7 @@ public:
     QString zipPath() const { return zip_; }
     QString outputRoot() const;
     bool analyzerAvailable() const;
+    bool quiet() const { return quiet_; }
 
     // 3, 5 or 10 minutes from the dialog; 1–30 accepted.
     Q_INVOKABLE bool start(int minutes);
@@ -83,7 +87,7 @@ signals:
     void notice(const QString& text, bool error);
 
 private:
-    bool begin(const QString& root, int seconds);
+    bool begin(const QString& root, int seconds, bool quiet);
     void sampleEngine();
     void finish(bool early);
     void finishWorker(QJsonObject events, QString logFile, bool early);
@@ -96,6 +100,7 @@ private:
     QString state_ = QStringLiteral("idle"), message_, headline_, folder_, zip_;
     QVariantList findings_;
     int durationSeconds_ = 0, marks_ = 0;
+    bool quiet_ = false;
     int64_t startedHost_ = 0;
     qint64 logOffset_ = 0;
     QString logPath_;

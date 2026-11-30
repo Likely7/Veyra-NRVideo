@@ -26,6 +26,9 @@ an existing file. A valid trace has the `veyra-frame-trace/1` header and the
 | `Reset` | Lifecycle transition. `detail` and `count` contain the reason and outcome enums. |
 | `XessSleep`, `XessBind`, `XessPresent` | The XeSS provider's host cycle. `preparationCycle` can differ from `providerCycle`. |
 | `ProviderOutput`, `ProviderDeadline` | Calls observed by the existing XeSS hooks. Deadline events use the separate deadline-trace switch. |
+| `GpuClock` | Once a second per queue (`stage` = `graph` or `present`): `ID3D12CommandQueue::GetClockCalibration`. `gpuBegin` is the queue timestamp, `gpuFrequency` its frequency, `host` the same instant on the trace clock. Use it to place `Gpu` stamps on the host timeline. |
+
+The `Gpu` stage `NrPrep` is the first executing NR layer's input preparation (reduce and proxy encode), recorded before the `Nr` mark; it is not part of the enhancement processing time.
 
 Host timestamps use one monotonic clock at 10 million ticks per second. A zero
 timestamp field represents a missing observation. Sort by timestamp for the

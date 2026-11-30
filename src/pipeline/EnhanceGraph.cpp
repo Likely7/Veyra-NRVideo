@@ -4929,6 +4929,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         log::info("paused-nr-cache",std::format("event=reuse source={} revision={} count={}",sourceFrameId,desc_.settingsRevision,metrics_.pausedNrResidualReuses));
     }
     if (nrEnabled_ && nrCreated()&&!reusePausedNr&&!nrReuseFrame) {
+        bool nrPrepTimed=false;
         for (size_t layerIndex = 0; layerIndex < nrInstances_.size(); ++layerIndex) {
             const bool preSrProtection=preSrProtectionRgba_&&layerIndex==desc_.nrBeforeSrLayerCount();
             const bool interNrProtection=interNrProtectionRgba_&&layerIndex==desc_.interNrProtectionTarget();
@@ -4970,6 +4971,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             // 4a. Prepare the layer's linear input and, for NGX, its proxy: one
             // fused dispatch when the encode pass exists (Wave 9D-F1), else two.
             {
+                const bool timePrep=!nrPrepTimed;
+                if(timePrep)gpuTimer_.mark(list,GpuStage::NrPrep);
                 const UINT layers = UINT(std::max<size_t>(1, nrInstances_.size()));
                 const UINT k = UINT(layerIndex);
                 if (downsampleEncodePass_.pso && !layer->inputIsBorrowed() && layer->proxy()) {
@@ -5008,6 +5011,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 }
                 if (layerIndex == 0 && desc_.stageMark) desc_.stageMark("encode");
                 cpuTrace.mark("nrPrepare");
+                if(timePrep){gpuTimer_.mark(list,GpuStage::NrPrep,true);nrPrepTimed=true;}
             }
 
             if(layer->amd){
