@@ -638,6 +638,12 @@ void QmlPlayerBridge::updateRunStatus() {
         else if (s.dynamicHudState == 2) options << tr("动态 HUD 保护 · 无法启用");
         else if (s.dynamicHudState == 3) options << tr("动态 HUD 保护 · 当前补帧方式不支持");
     }
+    if (s.running && !s.image && s.applied.multiplier > 1 && s.applied.fgAntiFlicker) {
+        if (engine::presentSinkFrameGeneration(s.applied.frameGenerationBackend))
+            options << tr("补帧防闪烁 · 当前补帧方式不支持");
+        else
+            options << tr("补帧防闪烁");
+    }
     QStringList detail;
     if (secondaryFgWarning) detail << tr("补帧降档");
     if(s.transport==engine::TransportState::Playing&&!s.image&&i.presentation.fullscreen){

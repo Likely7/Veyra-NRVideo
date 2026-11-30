@@ -22349,6 +22349,19 @@
    "ru": "Движок не принял адаптивный множитель; прежняя настройка сохранена"
   },
   {
+   "zh": "引擎未接受补帧防闪烁，原设置保留",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "引擎未接受補幀防閃爍，原設定保留",
+   "en": "The engine did not accept Frame Generation Anti-Flicker; previous setting kept",
+   "ja": "エンジンがフレーム補間ちらつき防止を受け付けなかったため、元の設定を維持しました",
+   "ko": "엔진이 프레임 보간 깜빡임 방지를 적용하지 않아 기존 설정을 유지했습니다",
+   "es": "El motor no aceptó el antiparpadeo de generación de fotogramas; se mantiene el ajuste anterior",
+   "fr": "Le moteur n'a pas accepté l'antiscintillement ; réglage précédent conservé",
+   "de": "Die Engine hat den Flimmerschutz nicht übernommen; vorherige Einstellung beibehalten",
+   "pt-BR": "O mecanismo não aceitou a anticintilação; configuração anterior mantida",
+   "ru": "Движок не принял защиту от мерцания; сохранена прежняя настройка"
+  },
+  {
    "zh": "引擎未接受设置，已保留原状态",
    "src": "src/ui/QmlPlayerBridge_p.h",
    "zh-TW": "引擎未接受設定，已保留原狀態",
@@ -23049,6 +23062,19 @@
    "de": "Aktuelle Kombination: Inhalt %1 · Umwelt %2",
    "pt-BR": "Combinação atual: conteúdo %1 · ambiente %2",
    "ru": "Текущая комбинация: контент %1 Окружающая среда %2"
+  },
+  {
+   "zh": "当前补帧方式（XeSS）不支持，切换其他补帧方式可用。",
+   "src": "qml/HudProtectControl.qml",
+   "zh-TW": "目前補幀方式（XeSS）不支援，切換其他補幀方式可用。",
+   "en": "Not supported with XeSS frame generation; switch to another backend to enable.",
+   "ja": "現在の補間方式（XeSS）では非対応です。他の補間方式に切り替えると利用できます。",
+   "ko": "현재 보간 방식(XeSS)에서는 지원되지 않으며, 다른 보간 방식으로 전환하면 사용할 수 있습니다.",
+   "es": "No es compatible con la generación de fotogramas XeSS; cambia a otro modo para activarlo.",
+   "fr": "Non pris en charge avec XeSS ; passez à un autre moteur de génération d'images pour l'activer.",
+   "de": "Mit XeSS Frame Generation nicht unterstützt; wechseln Sie zu einem anderen Modus.",
+   "pt-BR": "Não compatível com geração de quadros XeSS; mude para outro modo para ativar.",
+   "ru": "Не поддерживается для XeSS; переключитесь на другой режим генерации кадров."
   },
   {
    "zh": "当前设备不能执行所选 NR，请选择此显卡可用的 NR 运行库",
@@ -25324,6 +25350,19 @@
    "de": "Verwenden Sie diesen PC Controller als Controller auf der Konsole",
    "pt-BR": "Use este controlador PC como controlador na consola",
    "ru": "Используйте этот контроллер PC в качестве контроллера на консоли."
+  },
+  {
+   "zh": "抑制 30 帧补帧移动时树叶、细纹理的明暗闪烁与发糊（SDR / HDR 均适用）。",
+   "src": "qml/HudProtectControl.qml",
+   "zh-TW": "抑制 30 幀補幀移動時樹葉、細紋理的明暗閃爍與發糊（SDR / HDR 均適用）。",
+   "en": "Suppresses brightness flicker and blur on moving foliage and fine textures during 30 fps frame generation (works in SDR & HDR).",
+   "ja": "30fps 補間の移動時に発生する木々の葉や細かい模様の明暗ちらつきとぼやけを抑えます（SDR / HDR 両対応）。",
+   "ko": "30fps 보간 이동 시 나뭇잎과 미세 질감의 명암 깜빡임 및 흐려짐을 억제합니다(SDR / HDR 모두 지원).",
+   "es": "Reduce el parpadeo de brillo y el desenfoque en follaje y texturas finas en movimiento al interpolar desde 30 fps (SDR y HDR).",
+   "fr": "Réduit le scintillement lumineux et le flou sur le feuillage et les textures fines en mouvement lors de la génération d'images 30 ips (SDR et HDR).",
+   "de": "Unterdrückt Helligkeitsflimmern und Unschärfe bei bewegtem Laub und feinen Texturen bei 30-fps-Frame-Generation (SDR & HDR).",
+   "pt-BR": "Reduz cintilação de brilho e borramento em folhagens e texturas finas em movimento na geração de quadros a 30 fps (SDR e HDR).",
+   "ru": "Подавляет мерцание яркости и размытие листвы и мелких текстур в движении при генерации кадров из 30 к/с (SDR и HDR)."
   },
   {
    "zh": "抖音",
@@ -41225,6 +41264,19 @@
    "ru": "Общий для FG и NR · вычисляется один раз на кадр"
   },
   {
+   "zh": "补帧保护",
+   "src": "qml/HudProtectControl.qml",
+   "zh-TW": "補幀保護",
+   "en": "Frame Generation Protection",
+   "ja": "フレーム補間保護",
+   "ko": "프레임 보간 보호",
+   "es": "Protección de generación de fotogramas",
+   "fr": "Protection de génération d'images",
+   "de": "Frame-Generation-Schutz",
+   "pt-BR": "Proteção de geração de quadros",
+   "ru": "Защита генерации кадров"
+  },
+  {
    "zh": "补帧倍率超出当前后端范围",
    "src": "src/ui/bridge/Enhancement.cpp",
    "zh-TW": "補幀倍率超出當前後端範圍",
@@ -41457,6 +41509,32 @@
    "de": "Die Auswahl der Frame-Generierung wurde nicht akzeptiert; die vorherige Einstellung wurde beibehalten. Überprüfen Sie die Multiplikator- und Backend-Fähigkeit",
    "pt-BR": "A escolha da geração de quadros não foi aceita; a configuração anterior foi mantida. Verifique a capacidade de multiplicador e infraestrutura",
    "ru": "Выбор поколения кадров не был принят; предыдущая настройка сохранена. Проверьте множитель и возможность backend"
+  },
+  {
+   "zh": "补帧防闪烁",
+   "src": "qml/HudProtectControl.qml",
+   "zh-TW": "補幀防閃爍",
+   "en": "Frame Generation Anti-Flicker",
+   "ja": "フレーム補間ちらつき防止",
+   "ko": "프레임 보간 깜빡임 방지",
+   "es": "Antiparpadeo de generación de fotogramas",
+   "fr": "Antiscintillement de génération d'images",
+   "de": "Frame-Generation-Flimmerschutz",
+   "pt-BR": "Anticintilação de geração de quadros",
+   "ru": "Защита от мерцания при генерации кадров"
+  },
+  {
+   "zh": "补帧防闪烁 · 当前补帧方式不支持",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "補幀防閃爍 · 目前補幀方式不支援",
+   "en": "Frame Generation Anti-Flicker · Unsupported by current FG backend",
+   "ja": "フレーム補間ちらつき防止 · 現在の補間方式では非対応",
+   "ko": "프레임 보간 깜빡임 방지 · 현재 보간 방식에서 미지원",
+   "es": "Antiparpadeo de generación de fotogramas · No compatible con el modo actual",
+   "fr": "Antiscintillement · Non pris en charge par ce mode",
+   "de": "Flimmerschutz · Vom aktuellen FG-Modus nicht unterstützt",
+   "pt-BR": "Anticintilação · Não compatível com o modo atual",
+   "ru": "Защита от мерцания · Не поддерживается текущим режимом"
   },
   {
    "zh": "补帧降档",
@@ -48958,19 +49036,6 @@
    "de": "Übersättigungsschutz (Chroma)",
    "pt-BR": "Antissaturação (croma)",
    "ru": "Защита от перенасыщения"
-  },
-  {
-   "zh": "防重影与区域保护（准心 / HUD / 字幕）",
-   "src": "qml/HudProtectControl.qml",
-   "zh-TW": "防殘影與區域保護（準心 / HUD / 字幕）",
-   "en": "Anti-Ghosting & Region Protection (Crosshair / HUD / Subtitles)",
-   "ja": "残像防止と領域保護（照準 / HUD / 字幕）",
-   "ko": "잔상 방지 및 영역 보호 (조준점 / HUD / 자막)",
-   "es": "Antifantasma y protección de zonas (Mira / HUD / Subtítulos)",
-   "fr": "Anti-traînées et protection de zones (Réticule / HUD / Sous-titres)",
-   "de": "Anti-Ghosting & Bereichsschutz (Fadenkreuz / HUD / Untertitel)",
-   "pt-BR": "Antifantasma e proteção de áreas (Mira / HUD / Legendas)",
-   "ru": "Защита от шлейфов и областей (Прицел / HUD / Субтитры)"
   },
   {
    "zh": "防闪烁模式",
