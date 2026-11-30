@@ -75,8 +75,8 @@ DialogLayer {
             hint: qsTr("PS5 设置 → 系统 → 远程游玩 → 关联设备")
             RowLayout {
                 spacing: 6
-                DialogTextField { id: pairPin; implicitWidth: 120; placeholder: "••••••••" }
-                VButton { text: qsTr("配对并保存"); enabled: !veyra.ps5.busy; onClicked: veyra.ps5Pair(pairPin.text) }
+                DialogTextField { id: pairPin; objectName: "ps5-pair-pin"; implicitWidth: 120; placeholder: "••••••••" }
+                VButton { objectName: "ps5-pair"; text: qsTr("配对并保存"); enabled: !veyra.ps5.busy; onClicked: veyra.ps5Pair(pairPin.text) }
             }
         }
         VRow {
