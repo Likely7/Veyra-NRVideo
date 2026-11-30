@@ -70,12 +70,12 @@ Item {
         onPicked: id => current = id
     }
 
-    VSlider { id: slider; x: 10; y: 100; width: 200; from: 0; to: 100; value: 50 }
+    VSlider { id: slider; valueFromModel: false; x: 10; y: 100; width: 200; from: 0; to: 100; value: 50 }
     SignalSpy { id: sliderSpy; target: slider; signalName: "moved" }
     VButton { id: underSlider; x: 680; y: 100; width: 200; height: 20; text: "underlying inspector" }
     SignalSpy { id: underSliderSpy; target: underSlider; signalName: "clicked" }
-    VSlider { id: overSlider; x: 680; y: 100; width: 200; from: 0; to: 100; value: 50 }
-    VSlider { id: resetSlider; x: 10; y: 135; width: 200; from: 0; to: 100; value: 25; resettable: true; defaultValue: 50 }
+    VSlider { id: overSlider; valueFromModel: false; x: 680; y: 100; width: 200; from: 0; to: 100; value: 50 }
+    VSlider { id: resetSlider; valueFromModel: false; x: 10; y: 135; width: 200; from: 0; to: 100; value: 25; resettable: true; defaultValue: 50 }
     SignalSpy { id: resetSpy; target: resetSlider; signalName: "moved" }
 
     QtObject { id: boundState; property real amount: 25; property bool acceptEdits: true }
