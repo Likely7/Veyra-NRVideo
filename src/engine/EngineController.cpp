@@ -4629,6 +4629,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         double capacityWaitMs=0;
                         double readyMs=0,waitMs=0,presentMs=0,ageMs=0;uint64_t count=0,dropped=0;
                         diagnostics::GpuSample blit;
+                        unsigned prepared=0;   // P1: index+1 of the frame whose blit was tried ahead
                     };
                     auto step=std::make_shared<LiveStepState>();
                     watch->jobStart=step->readyStart;
@@ -4661,6 +4662,17 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,sourceIntervalMs,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,smoothLatency,legacyLateGenerated,captureClockCorrected,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra](int64_t now)->LiveGpuScheduler::Step{
 
                         using State=LiveGpuScheduler::State;auto& batch=watch->output;auto& s=*step;
+                        // P1 (deep-perf 2026-11-30): a frame that is GPU-ready and only waits for its
+                        // deadline gets its present blit now, once; at the deadline present() then only
+                        // flips (VideoPresenter::prepareAhead lists what is excluded). The blit of a real
+                        // frame used to start 1.7-2 ms late whenever a VFG job held the GPU at its deadline.
+                        auto prepareAhead=[&](const pipeline::BatchFrame& item,bool generated){
+                            if(s.prepared==s.next+1||!item.lease)return;
+                            s.prepared=s.next+1;
+                            presenter->reflexFrame(watch->reflexFrame);
+                            presenter->observeHdrCoverage(hdrCoverageObserved_.load());
+                            (void)presenter->prepareAhead(ctx,ring,*graph,item.lease->slot,generated,item.lease->referencesValid,comparisonMode_,comparisonBase_,comparisonSplit_,item.identity,previewView(),item.pts100ns);
+                        };
                         auto updatePending=[&](LiveStepState*){
                             unsigned left=0;for(unsigned i=s.next;i<batch.batch.count;++i)if(batch.batch.frames[i].kind!=pipeline::FrameKind::Generated||batch.batch.frames[i].validity==pipeline::GenerationValidity::Valid)++left;
                             flow->update([&](auto& m){if(left>s.remaining)m.pendingOutputFrames+=left-s.remaining;else m.pendingOutputFrames-=std::min(m.pendingOutputFrames,s.remaining-left);});s.remaining=left;
@@ -4773,10 +4785,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             const auto& pairFrames=batch.batch;
                             const int64_t fileSpan100ns=!legacyFileCadence&&pairFrames.a100ns>=0&&pairFrames.b100ns>pairFrames.a100ns&&
                                 pairFrames.b100ns-pairFrames.a100ns<10000000?pairFrames.b100ns-pairFrames.a100ns:int64_t(sourceIntervalMs*10000);
-                            if(isCapture){if(host100ns()<timeline.deadline(item.pts100ns))return {State::Pending,timeline.deadline(item.pts100ns),timeline.paced()&&!presenter->providerOwnedPresentation()};}
+                            if(isCapture){if(host100ns()<timeline.deadline(item.pts100ns)){prepareAhead(item,generated);return {State::Pending,timeline.deadline(item.pts100ns),timeline.paced()&&!presenter->providerOwnedPresentation()};}}
                             else if(!fileAwaitingVideo){
                                 if(audioStarted)audioPipe.videoReady(itemPtsMs);
                                 if(nowMs()+.25<itemPtsMs){
+                                    prepareAhead(item,generated);
                                     // Slices of at most 1 ms keep following the audio clock; only
                                     // the last one, which ends on the frame's time, spins.
                                     const auto remaining=int64_t((itemPtsMs-nowMs())*10000/playbackRate);
@@ -4788,6 +4801,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 const auto interval=std::max<int64_t>(1,int64_t(double(fileSpan100ns)/playbackRate)/std::max(1u,batch.batch.count));
                                 const auto due=cadence.due(optionalNow+int64_t((itemPtsMs-nowMs())*10000/playbackRate),interval,20);
                                 if(optionalNow<due){
+                                    prepareAhead(item,generated);
                                     // A coarse sleep to 1.5 ms before the floor, then a precise one.
                                     if(filePreciseWake&&due-optionalNow>20000)return {State::Pending,due-15000};
                                     return {State::Pending,due,filePreciseWake};
@@ -4815,7 +4829,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                     if(privateTrace)traceSubframe(diagnostics::TraceKind::Discarded,batch.batch,item,optionalNow,0,0,"OutputRateCap",false);
                                     ++generatedDropCap;++s.dropped;++s.handled;++s.next;s.deadlineStart.reset();continue;
                                 }
-                                if(optionalNow<due)return {State::Pending,due};
+                                if(optionalNow<due){prepareAhead(item,generated);return {State::Pending,due};}
                             }
                             // Explicit VSync: one present of display capacity per present, so a
                             // frame never waits in DXGI's queue (true when not paced). A generated

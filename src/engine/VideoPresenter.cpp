@@ -195,13 +195,14 @@ bool VideoPresenter::open(gfx::D3D12DeviceContext& ctx,HWND window,pipeline::Enh
 bool VideoPresenter::prepareGraphChange(){
     if(sink_.xess()){close();return true;}
     if(presentationRing_.initialized()&&!presentationRing_.drainQueue())return false;
-    hasPresented_=false;retainedFrame_.reset();gpuTimer_.close();
+    hasPresented_=false;retainedFrame_.reset();prepared_.valid=false;gpuTimer_.close();
     // Retain metadataSent_: a new graph disabling metadata must clear the
     // hint that is still attached to the retained DXGI chain.
     metadataDirty_=true;metadataAttempt_={};sourceMetadata_={};
     reflex_.close();reflexFrame_=reflexInputFrame_=0;    return true;
 }
 bool VideoPresenter::refresh(ID3D12Device* device){
+    prepared_.valid=false;
     // ResizeBuffers keeps the swapchain object and may retain its metadata.
     // Request a resend without forgetting an active hint that must be cleared
     // if the user disables metadata immediately after a resize.
@@ -257,14 +258,66 @@ bool VideoPresenter::ensureXessUiSurfaces(ID3D12Device* device,D3D12_RESOURCE_DE
     }
     return true;
 }
+bool VideoPresenter::windowInMotion()const{
+    const HWND root=GetAncestor(window_,GA_ROOT);
+    const HWND marked=root&&root!=window_?root:nullptr;
+    return GetPropW(window_,L"Veyra.InteractiveMove")||GetPropW(window_,L"Veyra.DpiTransition")||
+        (marked&&GetPropW(marked,L"Veyra.InteractiveMove"));
+}
+bool VideoPresenter::preparedStillCurrent(){
+    // Nothing that decides what this back buffer must contain may have moved since
+    // the blit: client size, buffers, the buffer DXGI hands out next, the chain
+    // generation, the monitor, or an interactive move/DPI change.
+    RECT rc{};GetClientRect(window_,&rc);
+    if(unsigned(rc.right)!=prepared_.width||unsigned(rc.bottom)!=prepared_.height)return false;
+    if(sink_.width()!=prepared_.sinkWidth||sink_.height()!=prepared_.sinkHeight)return false;
+    if(generation_!=prepared_.generation||windowInMotion())return false;
+    if(MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST)!=prepared_.monitor)return false;
+    uint32_t index=0;
+    if(!sink_.currentBackBuffer(&index)||index!=prepared_.backBuffer)return false;
+    return SUCCEEDED(presentationDevice_?presentationDevice_->GetDeviceRemovedReason():S_OK);
+}
 bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged) {
+    if(prepared_.valid){
+        const bool same=!retainUnchanged&&prepared_.slot==slot&&prepared_.generated==generated&&prepared_.referencesValid==referencesValid&&
+            prepared_.comparison==comparison&&prepared_.baseReference==baseReference&&prepared_.split==split&&
+            prepared_.identity==identity&&prepared_.view==view&&prepared_.pts==sourcePts100ns;
+        if(same&&preparedStillCurrent()){
+            // P1: the blit is already on the GPU; only the flip is left.
+            const auto p=prepared_;prepared_.valid=false;++preblitFlips_;
+            reflexFrame_=0;   // the prepared frame keeps the id it was blitted with
+            const auto flipStart=std::chrono::steady_clock::now();
+            return finishPresent(ctx,presentationRing_,flipStart,presentationRing_.cpuWaitMilliseconds(),false,flipStart,flipStart,
+                                 p.reflexFrame,p.generated,p.identity,false,p.retained,p.backBuffer,true);
+        }
+        prepared_.valid=false;++preblitDiscards_;
+    }
+    return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,retainUnchanged,false);
+}
+bool VideoPresenter::prepareAhead(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns){
+    static const bool disabled=GetEnvironmentVariableW(L"VEYRA_TEST_NO_PREBLIT",nullptr,0)!=0;
+    if(disabled)return false;
+    if(prepared_.valid){
+        if(prepared_.slot==slot&&prepared_.generated==generated&&prepared_.identity==identity&&prepared_.view==view&&
+           prepared_.comparison==comparison&&prepared_.referencesValid==referencesValid&&prepared_.pts==sourcePts100ns)return true;
+        prepared_.valid=false;++preblitDiscards_;
+    }
+    if(!presentationQueue_||sink_.xess()||comparison||frameStatsCorner_>=0||(capture_&&capture_->needsFrame())||
+       latestDovi_.valid||!hasPresented_)return false;
+    return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,false,true);
+}
+bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly) {
+    const PreviewView requestedView=view;
     const auto reflexFrame=reflexFrame_;reflexFrame_=0;
     auto& ring=presentationQueue_?presentationRing_:sharedRing;
     auto* fence=presentationFence_?presentationFence_.Get():ctx.fence();
+    if(!prepareOnly)xessFailed_=false;
+    RECT rc{};GetClientRect(window_,&rc);if(rc.right<1||rc.bottom<1)return !prepareOnly;
+    // A prepared blit needs DXGI capacity for its back buffer now (explicit VSync
+    // pacing); without it the flip-model buffer may still be queued.
+    if(prepareOnly&&!sink_.presentationReady())return false;
     const auto presentStart=std::chrono::steady_clock::now();
     const auto slotWaitStart=ring.cpuWaitMilliseconds();
-    xessFailed_=false;
-    RECT rc{};GetClientRect(window_,&rc);if(rc.right<1||rc.bottom<1)return true;
     const auto now=std::chrono::steady_clock::now();
     bool resized=false;
     // The UI's native-event filter marks the top-level window; the
@@ -298,6 +351,7 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     // and rebuilding provider resources at monitor/DPI boundaries.
     const bool windowChanging=GetPropW(window_,L"Veyra.InteractiveMove")||GetPropW(window_,L"Veyra.DpiTransition")||
         (marked&&GetPropW(marked,L"Veyra.InteractiveMove"));
+    if(prepareOnly&&(windowChanging||targetWidth!=sink_.width()||targetHeight!=sink_.height()))return false;
     view=filmPixelAlignedView(window_,rc.right,rc.bottom,graph.workWidth(),graph.workHeight(),view);
     float widthRatio=view.adaptiveWidthRatio(float(rc.right),float(rc.bottom),float(graph.workWidth()),float(graph.workHeight()));
     if(widthRatio!=1.0f&&!ensureAdaptivePasses(ctx,graph)){view.mode=0;widthRatio=1.0f;}
@@ -408,7 +462,7 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
         applyHdrMetadata(graph,hdrMetadata,effective,identity);
         return true;
     }
-    retainedFrame_.reset(); // A failed present never seeds an idle cache.
+    if(!prepareOnly)retainedFrame_.reset(); // A failed present never seeds an idle cache.
     if(!windowChanging&&(targetWidth!=sink_.width()||targetHeight!=sink_.height())&&GetTickCount64()>=deferUntil&&now-lastResize_>=std::chrono::milliseconds(100)&&sink_.resizeDue()) {
         resized=true;
         if(!ring.drainQueue())return false;sink_.resize(targetWidth,targetHeight);
@@ -767,8 +821,23 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     // Custom: collect the previous probe as soon as the GPU reports it complete.
     // GetCompletedValue is a plain read, so presentation never waits here.
     if(probePending_&&probeReadback_&&pipeline::fenceComplete(fence,probeFenceValue_))
-        publishLiveCoverage(hdrCurve,identity);lastBuffer_=backBufferIndex;hasPresented_=true;
+        publishLiveCoverage(hdrCurve,identity);
     if(presentationQueue_)graph.presentationSubmitted(slot,fence,ring.lastSignaledValue());
+    if(prepareOnly){
+        prepared_={true,slot,generated,referencesValid,baseReference,comparison,split,identity,requestedView,sourcePts100ns,
+            unsigned(rc.right),unsigned(rc.bottom),sink_.width(),sink_.height(),backBufferIndex,generation_,reflexFrame,
+            MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST),retained};
+        ++preblitPrepared_;
+        return true;
+    }
+    return finishPresent(ctx,ring,presentStart,slotWaitStart,resized,resizeEnd,beginEnd,reflexFrame,generated,identity,observePresent,retained,backBufferIndex,false);
+}
+bool VideoPresenter::finishPresent(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,std::chrono::steady_clock::time_point presentStart,double slotWaitStart,
+                                   bool resized,std::chrono::steady_clock::time_point resizeEnd,std::chrono::steady_clock::time_point beginEnd,
+                                   uint64_t reflexFrame,bool generated,pipeline::FrameIdentity identity,bool observePresent,const RetainedFrame& retained,
+                                   unsigned backBufferIndex,bool prepared){
+    Status st=Status::Ok;
+    lastBuffer_=backBufferIndex;hasPresented_=true;
     const auto dxgiStart=std::chrono::steady_clock::now();
     lastPresentCallHost100ns_=std::chrono::duration_cast<std::chrono::nanoseconds>(dxgiStart.time_since_epoch()).count()/100;
     reflex_.presentStart(reflexFrame,generated);
@@ -809,7 +878,7 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
                 tearingDetector_.samples(), scanout.p50Ms, scanout.compositionMode));
         }
         const auto& timing=sink_.lastPresentTiming();
-        veyra::log::info("present-cost",std::format("generated={} totalMs={:.3f} recordSubmitMs={:.3f} slotWaitMs={:.3f} dxgiMs={:.3f} slow={} source={} epoch={} backend={} resized={} resizeMs={:.3f} beginMs={:.3f} commandsMs={:.3f} beforeMs={:.3f} presentCallMs={:.3f} bufferMs={:.3f} afterMs={:.3f} hr=0x{:X}",generated,
+        veyra::log::info("present-cost",std::format("generated={} prepared={} preblit={}/{}/{} totalMs={:.3f} recordSubmitMs={:.3f} slotWaitMs={:.3f} dxgiMs={:.3f} slow={} source={} epoch={} backend={} resized={} resizeMs={:.3f} beginMs={:.3f} commandsMs={:.3f} beforeMs={:.3f} presentCallMs={:.3f} bufferMs={:.3f} afterMs={:.3f} hr=0x{:X} (prepared: blit submitted ahead of the deadline, this call only flipped; preblit = prepared/flipped/re-blitted)",generated,prepared,preblitPrepared_,preblitFlips_,preblitDiscards_,
             std::chrono::duration<double,std::milli>(presentEnd-presentStart).count(),
             std::chrono::duration<double,std::milli>(dxgiStart-presentStart).count(),ring.cpuWaitMilliseconds()-slotWaitStart,
             ms(presentEnd-dxgiStart),slow,identity.sourceFrameId,identity.epoch,sink_.xess()?"XeSS":"DXGI",resized,
@@ -855,6 +924,7 @@ void VideoPresenter::publishLiveCoverage(const HdrCurveSettings& curve,pipeline:
 }
 
 void VideoPresenter::close(){
+    prepared_.valid=false;
     tearingDetector_.resetWindow();scanoutSampleAt_={};observedDisplayGeneration_=0;
     metadataSent_=false;metadataDirty_=false;lastMetadata_={};sourceMetadata_={};metadataAttempt_={};
     hdrPeakInfo_={};
@@ -923,6 +993,7 @@ double VideoPresenter::displayRefreshHz(){
     return refreshHz_;
 }
 PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceContext& ctx,PresentationSettings requested,bool fg,std::wstring& status){
+    prepared_.valid=false;   // pacing, latency or the chain may change under a prepared blit
     if (scanoutSync_ != requested.display || scanoutFullscreen_ != requested.fullscreen) {
         tearingDetector_.resetWindow();
         scanoutSampleAt_ = {};

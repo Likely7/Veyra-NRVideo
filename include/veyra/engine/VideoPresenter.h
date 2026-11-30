@@ -43,6 +43,20 @@ public:
     bool open(gfx::D3D12DeviceContext&, HWND, pipeline::EnhanceGraph&, bool captureCompatible=false,
               bool mediaClockPaced=false,std::unique_ptr<PreparedOpening> prepared={},HWND temporarySurface=nullptr);
     bool present(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid=true,int comparison=0,bool baseReference=false,float split=.5f,pipeline::FrameIdentity identity={},PreviewView view={},int64_t sourcePts100ns=-1,bool retainUnchanged=false);
+    // P1 (deep-perf 2026-11-30): record and submit a GPU-ready frame's present blit
+    // into the current back buffer ahead of its deadline; the matching present() then
+    // only flips. The blit used to start 1.7-2 ms after the deadline whenever a VFG
+    // job held the GPU. Same commands, same buffer: only their time moves. Returns
+    // false (nothing done) when not eligible: no independent presentation queue,
+    // XeSS, comparison, the stats corner, a recording/camera tap, Dolby Vision or
+    // HDR10+ dynamic metadata, a pending resize or move, or no DXGI capacity yet.
+    // A prepared frame that is not presented next is simply re-blitted over (no
+    // Present happened). VEYRA_TEST_NO_PREBLIT=1 turns it off.
+    bool prepareAhead(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns);
+    void dropPrepared(){prepared_.valid=false;}
+    uint64_t preblitPrepared()const{return preblitPrepared_;}
+    uint64_t preblitFlips()const{return preblitFlips_;}
+    uint64_t preblitDiscards()const{return preblitDiscards_;}
     void close();
     // Owner-thread graph replacement boundary. Native DXGI remains attached to
     // its HWND; provider-owned presentation must be shut down before its graph.
@@ -231,6 +245,29 @@ private:
         bool operator==(const RetainedFrame&)const=default;
     };
     std::optional<RetainedFrame> retainedFrame_;
+    // P1: one frame whose blit is already submitted into backBuffer, waiting to flip.
+    struct PreparedFrame {
+        bool valid=false;
+        unsigned slot=0;bool generated=false,referencesValid=false,baseReference=false;
+        int comparison=0;float split=.5f;
+        pipeline::FrameIdentity identity{};
+        PreviewView view{};               // as requested, before pixel alignment
+        int64_t pts=-1;
+        unsigned width=0,height=0,sinkWidth=0,sinkHeight=0;
+        uint32_t backBuffer=0;
+        uint64_t generation=0,reflexFrame=0;
+        HMONITOR monitor=nullptr;
+        RetainedFrame retained{};
+    };
+    PreparedFrame prepared_{};
+    uint64_t preblitPrepared_=0,preblitFlips_=0,preblitDiscards_=0;
+    bool windowInMotion()const;
+    bool presentImpl(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly);
+    bool preparedStillCurrent();
+    bool finishPresent(gfx::D3D12DeviceContext&,gfx::CommandSlotRing& ring,std::chrono::steady_clock::time_point presentStart,double slotWaitStart,
+                       bool resized,std::chrono::steady_clock::time_point resizeEnd,std::chrono::steady_clock::time_point beginEnd,
+                       uint64_t reflexFrame,bool generated,pipeline::FrameIdentity identity,bool observePresent,const RetainedFrame& retained,
+                       unsigned backBufferIndex,bool prepared);
     HWND window_=nullptr;
     HWND temporarySurface_=nullptr;
     ID3D12Device* presentationDevice_=nullptr;
