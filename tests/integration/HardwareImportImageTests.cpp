@@ -17,7 +17,8 @@ using namespace veyra;
 #include "HardwareImportFixtures.h"
 #include "D3D11FrameLeaseFixture.h"
 
-static bool decodeAheadFixture(const wchar_t* clip,gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring){
+static bool decodeAheadFixture(const wchar_t* clip,gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,
+                               bool toggleDecodeAhead){
  source::SourceOpenDesc sd;
  sd.path=clip;
  sd.preferHardwareDecode=sd.nonBlocking=true;
@@ -39,6 +40,8 @@ static bool decodeAheadFixture(const wchar_t* clip,gfx::D3D12DeviceContext& ctx,
   if(pass&&!source.seek(pipeline::Rational{0,1}))return false;
   unsigned count=0;
   for(int read=0;read<200;++read){
+   // Exercise resuming the ordinary read with a prefetched B-frame packet still queued.
+   if(toggleDecodeAhead)source.setDecodeAheadAllowed(count%4<2);
    pipeline::FramePacket packet;
    const AVFrame* frame=nullptr;
    const auto result=source.read(packet,&frame);
@@ -80,7 +83,8 @@ int wmain(int argc,wchar_t** argv){
   return direct&&compute&&missing?0:12;
  }
  const bool lease=argc==4&&std::wstring_view(argv[3])==L"--d3d11-lease";
- const bool decodeAhead=argc==3&&std::wstring_view(argv[2])==L"--decode-ahead";
+ const bool toggleDecodeAhead=argc==3&&std::wstring_view(argv[2])==L"--decode-ahead-toggle";
+ const bool decodeAhead=toggleDecodeAhead||(argc==3&&std::wstring_view(argv[2])==L"--decode-ahead");
  if(argc!=3&&!lease)return 2;
  CoInitializeEx(nullptr,COINIT_MULTITHREADED);
  gfx::D3D12DeviceContext ctx;gfx::CommandSlotRing ring;Status st;
@@ -91,7 +95,7 @@ int wmain(int argc,wchar_t** argv){
   return passed?0:12;
  }
  if(decodeAhead){
-  const bool passed=decodeAheadFixture(argv[1],ctx,ring);
+  const bool passed=decodeAheadFixture(argv[1],ctx,ring,toggleDecodeAhead);
   ring.shutdown();ctx.shutdown();CoUninitialize();
   return passed?0:13;
  }

@@ -45,6 +45,9 @@ public:
     bool seek(const pipeline::Rational& targetSeconds) override;
     void close() noexcept override;
 
+    // The preview owner disables speculative packets when its GPU schedule is full.
+    void setDecodeAheadAllowed(bool allowed) noexcept { decodeAheadAllowed_ = allowed; }
+
     uint64_t framesRead() const { return framesRead_; }
     uint64_t seekCount() const { return seekCount_; }
     uint64_t epoch() const { return epoch_; }
@@ -169,6 +172,7 @@ private:
     // to the hardware decoder at once, so its decode runs while the graph processes
     // this frame instead of in front of the next one. A failure found while reading
     // ahead is acted on at the next read(), never while the handed-out frame is in use.
+    bool decodeAheadAllowed_ = true;
     bool decodeAheadSoftwareFallback_ = false;
     std::wstring decodeAheadError_;
     bool decodeAheadLogged_ = false;

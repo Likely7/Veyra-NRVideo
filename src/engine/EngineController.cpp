@@ -999,6 +999,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // SDR graph by mistake. The cloned frame is consumed by the
                 // normal owner-thread loop below, preserving its PTS.
                 if(!isCapture){
+                    source.setDecodeAheadAllowed(!options.fg||options.settings.frameGenerationBackend!=FrameGenerationBackend::Vfg);
                     pipeline::FramePacket firstPacket;const AVFrame* firstFrame=nullptr;
                     auto firstStatus=activeSource->read(firstPacket,&firstFrame);
                     // A network source collects its start-up buffer before the first picture; show the
@@ -1702,6 +1703,18 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             TimingWindow livePresent{std::chrono::seconds(1)};
             TimingWindow livePresentGpu{std::chrono::seconds(1)};
             FgRecoveryBudget fgBudget;uint64_t fgBudgetRevision=options.settings.revision;
+            // Decode-ahead, preblit and faster wakeups can feed more VFG work than
+            // the GPU can sustain alongside the desktop. Keep the previous file
+            // schedule during startup and while the measured full tier is over budget.
+            bool fileGpuHeadroom=false;
+            pipeline::Rational lastFileDuration=cachedPacket.duration;
+            auto fileSchedulingHeadroom=[&](int64_t sourceInterval){
+                if(!options.fg||options.settings.frameGenerationBackend!=FrameGenerationBackend::Vfg)return true;
+                if(fileAwaitingVideo||options.settings.revision!=fgBudgetRevision)return false;
+                const auto groupMs=fgBudget.predictedFull(host100ns());
+                const auto intervalMs=double(sourceInterval)/10000.0/playbackRate;
+                return groupMs&&*groupMs+livePresentGpu.p95()<=intervalMs*.985;
+            };
             Clock::time_point settingsChangeAt{},coalesceChangeAt{},coalesceSince{}; // G1
             uint64_t coalesceRevision=0;bool coalesceLogged=false;
             // B4/B5 (2.2.3 plan): the full tier is judged on the fastest beat of the last
@@ -2179,7 +2192,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(!stop_)deadlineWait.waitForIdleSource(arrivalEvent);
                     return;
                 }
-                const auto readyEvent=(isCapture||fileReadyEvent)?gpuReadyEvent.handle:nullptr;
+                const auto readyEvent=(isCapture||(fileReadyEvent&&fileGpuHeadroom))?gpuReadyEvent.handle:nullptr;
                 const auto capacityEvent=(presenter&&!presenter->presentationReady())?presenter->latencyHandle():nullptr;
                 if(preciseDeadlines&&liveScheduler&&liveScheduler->preciseWake()){
                     deadlineWait.until(due,arrivalEvent,readyEvent,[&]{return stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0;},capacityEvent);
@@ -2465,7 +2478,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             auto readSource=[&](pipeline::FramePacket& packet,const AVFrame** frame){
                 if(testCaptureNoVideo&&frames>=120)
                     return Clock::now()>=testCaptureFrameDeadline?source::SourceReadStatus::Error:source::SourceReadStatus::Waiting;
-                return physicalCapture?captureSource.tryRead(packet,frame):activeSource->read(packet,frame);
+                if(!isCapture){
+                    const auto interval=liveSourceInterval100ns(lastFileDuration,activeSource->info().averageFps);
+                    fileGpuHeadroom=fileSchedulingHeadroom(interval);
+                    source.setDecodeAheadAllowed(fileGpuHeadroom);
+                }
+                const auto result=physicalCapture?captureSource.tryRead(packet,frame):activeSource->read(packet,frame);
+                if(!isCapture&&result==source::SourceReadStatus::Frame)lastFileDuration=packet.duration;
+                return result;
             };
             auto scheduleCaptureRetry=[&]{
                 const auto now=Clock::now();
@@ -4403,13 +4423,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 loopTrace.mark("prepare");
                 if(!presenter->beginSourceProcessing()){status(L"XeSS processing timing failed",true);break;}
+                const auto sourceInterval=isCapture?nominalPhaseInterval:liveSourceInterval100ns(pkt.duration,activeSource->info().averageFps);
+                if(!isCapture)fileGpuHeadroom=fileSchedulingHeadroom(sourceInterval);
                 bool processed=false;{
                     processWaitBase=ring.cpuWaitCount();processWaitMsBase=ring.cpuWaitMilliseconds();processSubmitBase=ring.submitCount();
                     processingGraph=true;
                     {OnExit processingDone{[&]{processingGraph=false;}};
                     // The first checkpoint: a frame due before the graph's first one.
                     if(!historyReset)presentDuringProcess();
-                    processed=!injectedReject&&graph->process(frame,pts,historyReset,out,pkt.sequence,&pkt.colorInfo,&pkt.hardwareSurface,comparisonMode_!=0,admitFg,previewFgMultiplier,(paused_||isImage)&&transaction,presentDuringProcess,pkt.doviEl,&pkt.doviP7);}
+                    processed=!injectedReject&&graph->process(frame,pts,historyReset,out,pkt.sequence,&pkt.colorInfo,&pkt.hardwareSurface,comparisonMode_!=0,admitFg,previewFgMultiplier,(paused_||isImage)&&transaction,presentDuringProcess,pkt.doviEl,&pkt.doviP7,isCapture||fileGpuHeadroom);}
                     presenter->endReflex(currentReflexFrame);
                     processSlotWaitMs=ring.cpuWaitMilliseconds()-processWaitMsBase;
                 }
@@ -4687,7 +4709,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     watch->phaseReserve=std::max<int64_t>(0,reserve-contentLag);
                     watch->reflexFrame=currentReflexFrame;
                     pendingCompletions.push_back(watch);
-                    if((isCapture||fileReadyEvent)&&gpuReadyEvent.handle)for(unsigned i=0;i<out.batch.count;++i){
+                    if((isCapture||(fileReadyEvent&&fileGpuHeadroom))&&gpuReadyEvent.handle)for(unsigned i=0;i<out.batch.count;++i){
                         const auto& lease=out.batch.frames[i].lease;
                         if(lease&&lease->readyFenceObject&&lease->readyFence)lease->readyFenceObject->SetEventOnCompletion(lease->readyFence,gpuReadyEvent.handle);
                     }
@@ -4707,7 +4729,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const bool submitThenPresent=(isCapture&&presenter->xessActive()&&!xessPresentAfterReady)||
                         (isCapture&&!options.fg&&presenter->independentQueue()&&!capturePresentAfterReady);
                     for(unsigned i=0;i<out.batch.count;++i)if(out.batch.frames[i].kind!=pipeline::FrameKind::Generated||out.batch.frames[i].validity==pipeline::GenerationValidity::Valid)++step->remaining;
-                    const double sourceIntervalMs=double(isCapture?nominalPhaseInterval:liveSourceInterval100ns(pkt.duration,activeSource->info().averageFps))/10000;
+                    const double sourceIntervalMs=double(sourceInterval)/10000;
                     overloadGuardIntervalMs=isCapture?sourceIntervalMs:sourceIntervalMs/std::max(0.01,double(playbackRate));
                     const double loadRatioNow=(isCapture&&nominalPhaseInterval>0)?
                         fgBudget.predicted(host100ns(),false).value_or(0.0)/(double(nominalPhaseInterval)/10000.0):0.0;
@@ -4730,7 +4752,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
 #ifdef VEYRA_ENABLE_XBOX
                         &xb,
 #endif
-                        &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,sourceIntervalMs,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,smoothLatency,legacyLateGenerated,captureClockCorrected,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra](int64_t now)->LiveGpuScheduler::Step{
+                        &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,sourceIntervalMs,fileGpuHeadroom,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,smoothLatency,legacyLateGenerated,captureClockCorrected,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra](int64_t now)->LiveGpuScheduler::Step{
 
                         using State=LiveGpuScheduler::State;auto& batch=watch->output;auto& s=*step;
                         // P1 (deep-perf 2026-11-30): a frame that is GPU-ready and only waits for its
@@ -4738,7 +4760,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // flips (VideoPresenter::prepareAhead lists what is excluded). The blit of a real
                         // frame used to start 1.7-2 ms late whenever a VFG job held the GPU at its deadline.
                         auto prepareAhead=[&](const pipeline::BatchFrame& item,bool generated){
-                            if(s.prepared==s.next+1||!item.lease)return;
+                            if((!isCapture&&!fileGpuHeadroom)||s.prepared==s.next+1||!item.lease)return;
                             s.prepared=s.next+1;
                             presenter->reflexFrame(watch->reflexFrame);
                             presenter->observeHdrCoverage(hdrCoverageObserved_.load());
@@ -4848,7 +4870,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             // 2026-11-30: the median entry deviation halves (0.27 -> 0.13 ms), but
                             // the 0-0.5 ms spread stays: the media clock (WASAPI position) itself
                             // advances in steps of about that size (docs/PERF_DEEP_2026-11-30.md).
-                            static const bool filePreciseWake=GetEnvironmentVariableW(L"VEYRA_TEST_FILE_PRESENT_COARSE",nullptr,0)==0;
+                            static const bool filePreciseEnabled=GetEnvironmentVariableW(L"VEYRA_TEST_FILE_PRESENT_COARSE",nullptr,0)==0;
+                            const bool filePreciseWake=filePreciseEnabled&&fileGpuHeadroom;
                             // A file pair's frames between A and B are spaced by that pair's own
                             // span, not by B's duration (B→C): a long sample after B must not push
                             // the A→B frames late (variable frame rate recordings, 2026-11-30).

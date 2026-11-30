@@ -1724,7 +1724,7 @@ bool MediaFileSource::decodeAheadEligible(const AVFrame* frame) const
     // nonBlocking_ identifies the playback consumer. Local files use a direct
     // demuxer even in playback; network inputs use the shared demuxer and keep
     // their existing buffering and recovery. Leave offline readers unchanged.
-    return !disabled && frame != nullptr && frame->format == AV_PIX_FMT_D3D12 && decoder_.usingD3D12Frames() &&
+    return decodeAheadAllowed_ && !disabled && frame != nullptr && frame->format == AV_PIX_FMT_D3D12 && decoder_.usingD3D12Frames() &&
         nonBlocking_ && !tolerant_ && !demuxer_.shared() && !elLayerEnabled_ && !elLayerOpen_ &&
         !deinterlacer_.active() && !draining_ && errorMessage_.empty() && decodeAheadError_.empty() &&
         !decodeAheadSoftwareFallback_ && !waitKeyframe_;
