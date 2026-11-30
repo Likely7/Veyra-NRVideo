@@ -1,5 +1,13 @@
 # 当前工作日志
 
+## 2026-11-28 性能诊断发布后跟进（Claude）
+
+2.2.2 已收录性能诊断（`19e11bcd` 原样整合 Claude 的未完成分支，`9fd7c244` 加固 ZIP 解包与偏好导出）。本分支 `claude/perf-diagnostics-followup-20261128` 自 main `b49fd2b7` 修正发布后发现的问题：诊断对话框在窗口弹出层重开时按隐含尺寸缩小、长文本把对话框撑宽，改为隐含尺寸并约束换行文本；PS5 键鼠映射锁定时 Ctrl+Alt+M 只在诊断记录进行中留给程序；没有记录器的旧版本只分析日志时给出日志时长、说明和 `player-timing` 各阶段 P95（含 `gpuNrP95Ms`），不再显示 0；记录期间没有播放时报 G4。`docs/PERF_DIAGNOSTICS.md` 补数据包格式、分析方法、规则 R1–R18 与隐私说明。
+
+构建 `build/claude-perf-diagnostics-followup-20261128`，测试目录 `tests/claude-perf-diagnostics-followup-20261128/app` 的运行库硬链接自 2.2.2 终版测试目录。分析器 23 项、逐帧记录 13 项、Qt Quick 309 项通过（1 项可选对照跳过），对话框测试按状态校验宽度并存截图，翻译 3739 条无缺失。界面测试在测试目录里卡死是因为目录只有 `qwindows.dll`，离屏平台缺插件时弹出隐藏错误框；测试进程指定 deps 的平台插件目录即可。
+
+真实程序界面核对、4 分钟实录和记录开销对比需要独占 GPU，用户的 Veyra 当时在运行，未做。开发用跑分工具在 `E:/项目/Veyra/private/perf-lab`，只在本机，不进仓库和安装包。[回执](<E:/项目/Veyra/reports/claude-perf-diagnostics-followup-20261128/FINAL.json>)
+
 ## 2026-11-28 Veyra 2.2.2 正式构建与发布
 
 合入 Y210／P210 `0103cec1` 和实时翻译下载备用线路 `52481824`。应用与源码标签对应产品提交 `52481824847b6ad20c9872af1fa3575ff8b74141`。复用 2.2.2 构建目录，以 `tmp/codex-release-2.2.2-20261128/build-local.py --ffmpeg-9.0.2` 并发 2 构建 13 个目标，保留正式更新公钥及已审查供应商运行组件。
