@@ -244,6 +244,44 @@ QString QmlPlayerBridge::srTargetLabel() const {
     }
 }
 
+// G2a (deep-perf 2026-11-30). Measured 2026-11-30 (RTX 5070, 1440p monitor, 1080p source,
+// RTX Video SR + NR + VFG High 2X): SR to QHD instead of 4K took 4.7 % less GPU time and the
+// present became 1:1. Following picks the smallest listed target that covers the monitor the
+// main window is on (QHD on 1440p, 4K on 4K or 3440x1440); picking a size turns it off.
+bool QmlPlayerBridge::srTargetFollowDisplay() const {
+    return impl_->prefs.value(QStringLiteral("srTargetFollowDisplay")).toBool();
+}
+void QmlPlayerBridge::setSrTargetFollowDisplay(bool follow) {
+    if (follow == srTargetFollowDisplay()) { if (follow) applyDisplaySrTarget(); return; }
+    const auto previous=impl_->prefs;
+    impl_->prefs[QStringLiteral("srTargetFollowDisplay")] = follow;
+    if(!impl_->savePrefs()){
+        impl_->prefs=previous;
+        return;
+    }
+    if (follow) applyDisplaySrTarget();
+    emit settingsChanged();
+}
+int QmlPlayerBridge::applyDisplaySrTarget() {
+    if (!srTargetFollowDisplay()) return 0;
+    QSize size;
+    MONITORINFO info{sizeof(info)};
+    const auto monitor=MonitorFromWindow(impl_->videoWindow,MONITOR_DEFAULTTOPRIMARY);
+    if(monitor&&GetMonitorInfoW(monitor,&info))
+        size=QSize(info.rcMonitor.right-info.rcMonitor.left,info.rcMonitor.bottom-info.rcMonitor.top);
+    if(size.isEmpty())return 0;
+    struct Choice { int index; int width, height; };
+    static constexpr Choice choices[] = {{1, 2560, 1440}, {2, 3840, 2160}, {4, 5120, 2880}, {5, 6144, 3456}, {6, 7168, 4032}, {3, 7680, 4320}};
+    int index = 3;
+    for (const auto& c : choices)
+        if (c.width >= size.width() && c.height >= size.height()) { index = c.index; break; }
+    if (index != srTargetIndex()) {
+        veyra::log::info("sr-target", std::format("follow display: monitor {}x{} -> SR target index {}", size.width(), size.height(), index));
+        setSrTargetIndex(index);
+    }
+    return index;
+}
+
 int QmlPlayerBridge::srTargetIndex() const {
     // UI IDs 1/2/3 remain 2K/4K/8K; append 4/5/6 for 5K/6K/7K.
     switch (settings().srTarget) {

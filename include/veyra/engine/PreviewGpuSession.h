@@ -20,7 +20,9 @@ struct PreviewGpuSession {
     static bool computeAllowed(const gfx::AdapterInfo&,const pipeline::EnhanceGraphDesc&);
     bool configureQueue(const pipeline::EnhanceGraphDesc&,bool allowAutomatic=true); // drained graph rebuild only
     static bool requestAllowed(const EnhancementSettings&);
+    static bool coreRequestAllowed(const EnhancementSettings&);
     bool prepare(EnhancementSettings,unsigned width,unsigned height);
+    bool prepareCore(EnhancementSettings,unsigned width,unsigned height);   // R5: NGX core only
     bool adopt(const EnhancementSettings&,const pipeline::EnhanceGraphDesc&);
     void shutdown();
 };

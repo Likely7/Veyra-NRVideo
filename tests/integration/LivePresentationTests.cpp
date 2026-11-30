@@ -341,6 +341,7 @@ int wmain(int argc,wchar_t**argv){
         source::RemotePlayConnectDesc request;request.request=std::move(*saved);request.request.video={1920,1080,60,80000,remoteplay::Codec::H264};request.decodeMode=source::RemotePlayConnectDesc::DecodeMode::Hardware;
         if(reconnect)SetEnvironmentVariableW(L"VEYRA_TEST_REMOTEPLAY_DISCONNECT_AFTER_FRAMES",cancelReconnect?L"120":L"600");
         if(repeatOutage)SetEnvironmentVariableW(L"VEYRA_TEST_REMOTEPLAY_REPEAT_OUTAGE",L"1");
+        if(!reconnect)SetEnvironmentVariableW(L"VEYRA_TEST_VIDEO_WORK_MS",L"0");
         engine.openRemotePlay(window,std::move(request),options);
         const auto start=std::chrono::steady_clock::now();unsigned overloadSamples=0,overloadTimings=0;double early=-1,late=-1;uint64_t maxGenerated=0;bool failed=false;int lastSecond=-1;
         unsigned recoveryEpisodes=0;bool wasRecovering=false;
@@ -435,7 +436,10 @@ int wmain(int argc,wchar_t**argv){
     const bool fileOverload=argc==4&&wcscmp(argv[3],L"--file-overload")==0;
     const bool fileEndpoint=argc==4&&wcscmp(argv[3],L"--file-endpoint")==0;
     const bool fileRecovery=argc==4&&wcscmp(argv[3],L"--file-fg-recovery")==0;
-    if(fileRecovery){options.captureReplayForTest=false;options.nr=options.fg=true;options.fgMultiplier=2;engine.setVolume(0,true);}
+    if(fileRecovery){
+        options.captureReplayForTest=false;options.nr=options.fg=true;options.fgMultiplier=2;engine.setVolume(0,true);
+        SetEnvironmentVariableW(L"VEYRA_TEST_VIDEO_WORK_MS",L"0");
+    }
     const bool fileContinuity=argc==4&&wcscmp(argv[3],L"--file-continuity")==0;
     if(fileContinuity){options.captureReplayForTest=false;options.nr=options.fg=true;options.realtime=false;options.settings.frameGenerationBackend=engine::FrameGenerationBackend::XeSS;engine.setVolume(0,true);}
     if(fileEndpoint){options.captureReplayForTest=false;SetEnvironmentVariableW(L"VEYRA_TEST_FILE_ENDPOINT_LOSS",L"1");engine.setVolume(0,true);}

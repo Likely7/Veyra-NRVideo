@@ -276,6 +276,8 @@ class QmlPlayerBridge : public QObject {
     // The interface scale chosen for the next start (0 = follow Windows).
     Q_PROPERTY(int uiScaleActive READ uiScaleActive CONSTANT)
     Q_PROPERTY(bool obsGameCaptureActive READ obsGameCaptureActive CONSTANT)
+    // G2a (deep-perf 2026-11-30): SR target follows the monitor (an option; default off).
+    Q_PROPERTY(bool srTargetFollowDisplay READ srTargetFollowDisplay WRITE setSrTargetFollowDisplay NOTIFY settingsChanged)
     // O1: 直播 / OBS 兼容 in effect now (on, or auto with OBS running).
     Q_PROPERTY(bool obsCompatActive READ obsCompatActive NOTIFY preferencesChanged)
     // This run draws the interface in software because RivaTuner (RTSS) was running at start
@@ -960,6 +962,10 @@ public:
     Q_INVOKABLE void resetShortcuts();
     int uiScaleActive() const;
     bool obsGameCaptureActive() const;
+    bool srTargetFollowDisplay() const;
+    void setSrTargetFollowDisplay(bool follow);
+    // G2a: applies the monitor's SR target when following; returns the chosen UI index or 0.
+    int applyDisplaySrTarget();
     bool obsCompatActive() const;
     bool overlayCompatActive() const;
     bool softwareUiActive() const;

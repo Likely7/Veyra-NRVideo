@@ -175,27 +175,50 @@ void EngineController::noteEngineHang(uint64_t stalledMs,bool captureDriver){
 }
 void EngineController::post(std::function<void()> task){ {std::lock_guard lock(mutex_);stop_=true;pending_=std::move(task);}wake_.notify_one(); }
 bool EngineController::idle()const{std::lock_guard lock(mutex_);return !busy_&&!pending_;}
-bool EngineController::prewarmEnhancement(EnhancementSettings settings,unsigned width,unsigned height){
-    if(!prewarmEnabled_||!PreviewGpuSession::requestAllowed(settings))return false;
+bool EngineController::prewarmEnhancement(EnhancementSettings settings,unsigned width,unsigned height,bool coreOnly){
+    const auto enabled=[this,coreOnly]{return coreOnly?corePrewarmEnabled_.load():prewarmEnabled_.load();};
+    if(!enabled()||!(coreOnly?PreviewGpuSession::coreRequestAllowed(settings):PreviewGpuSession::requestAllowed(settings)))return false;
     {
-        std::lock_guard lock(mutex_);if(shutdown_||busy_||pending_)return false;
-        pending_=[this,settings,width,height]{
-            if(!prewarmEnabled_)return;
-            CoInitializeEx(nullptr,COINIT_MULTITHREADED);
-            auto candidate=std::make_unique<PreviewGpuSession>();prewarmed_.reset();
-            log::info("prewarm","event=begin owner=engine-dispatcher");
-            const bool ready=candidate->prepare(settings,width,height);
-            bool keep=false;{std::lock_guard lock(mutex_);keep=ready&&prewarmEnabled_&&!shutdown_&&(!stop_||bool(pending_));}
-            if(keep)prewarmed_=std::move(candidate);
-            else log::info("prewarm","event=discard reason=not-ready-disabled-or-cancelled");
-            candidate.reset();CoUninitialize();
+        std::lock_guard lock(mutex_);
+        if(shutdown_||busy_||pending_)return false;
+        pending_=[this,settings,width,height,coreOnly,enabled]{
+            if(!enabled()||(coreOnly&&prewarmed_))return;
+            const auto com=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
+            {
+                auto candidate=std::make_unique<PreviewGpuSession>();
+                prewarmed_.reset();
+                const auto kind=coreOnly?"ngx-core":"full";
+                log::info("prewarm",std::format("event=begin kind={} owner=engine-dispatcher",kind));
+                const bool ready=coreOnly?candidate->prepareCore(settings,width,height):candidate->prepare(settings,width,height);
+                bool keep=false;
+                {std::lock_guard lock(mutex_);keep=ready&&enabled()&&!shutdown_&&(!stop_||bool(pending_));}
+                if(keep)prewarmed_=std::move(candidate);
+                else log::info("prewarm",std::format("event=discard kind={} reason=not-ready-disabled-or-cancelled",kind));
+            }
+            if(SUCCEEDED(com))CoUninitialize();
         };
     }
-    wake_.notify_one();return true;
+    wake_.notify_one();
+    return true;
 }
 void EngineController::setEnhancementPrewarmEnabled(bool enabled){
     prewarmEnabled_=enabled;
-    if(!enabled){std::lock_guard lock(mutex_);if(!busy_&&!pending_)pending_=[this]{prewarmed_.reset();log::info("prewarm","event=disabled released=true");};}
+    if(!enabled){
+        std::lock_guard lock(mutex_);
+        if(!busy_&&!pending_)pending_=[this]{
+            if(prewarmed_&&(!corePrewarmEnabled_||prewarmed_->prepared))prewarmed_.reset();
+        };
+    }
+    wake_.notify_one();
+}
+void EngineController::setNgxCorePrewarmEnabled(bool enabled){
+    if(corePrewarmEnabled_.exchange(enabled)==enabled||enabled)return;
+    {
+        std::lock_guard lock(mutex_);
+        if(!busy_&&!pending_)pending_=[this]{
+            if(prewarmed_&&(!prewarmEnabled_||!prewarmed_->prepared))prewarmed_.reset();
+        };
+    }
     wake_.notify_one();
 }
 bool EngineController::setPlaybackRate(double rate){
@@ -751,7 +774,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     const bool ordinaryFile=!remoteRequest&&!moonlightRequest&&!xboxRequest&&
         !path.starts_with(L"capture:")&&!path.starts_with(L"capture2:")&&!path.starts_with(L"screen:")&&
         extension!=L".png"&&extension!=L".jpg"&&extension!=L".jpeg";
-    if(!prewarmEnabled_||!ordinaryFile)prewarmed_.reset();
+    if(!(prewarmEnabled_||corePrewarmEnabled_)||!ordinaryFile)prewarmed_.reset();
     // A prewarmed session belongs to the adapter that was preferred when it
     // started; a different compute GPU choice opens a new one.
     if(prewarmed_&&prewarmed_->context.initialized()&&gfx::preferredAdapterLuid()&&prewarmed_->context.adapter().luid!=gfx::preferredAdapterLuid())prewarmed_.reset();
@@ -1094,6 +1117,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // over. The XeSS-SR SDK requires calls on its initializing thread.
                 r.liveSource=isCapture;
                 r.uncompressedSource=isScreen||(physicalCapture&&!captureSource.compressedVideo());
+                // G2b: the monitor the video window is on (physical pixels), when asked for.
+                if(displayProcessing_&&!isImage&&window){
+                    MONITORINFO info{sizeof(info)};
+                    if(GetMonitorInfoW(MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST),&info))
+                        r.baseCap={uint32_t(info.rcMonitor.right-info.rcMonitor.left),uint32_t(info.rcMonitor.bottom-info.rcMonitor.top)};
+                }
                 r.nodeOrder=o.nodeOrder?&*o.nodeOrder:nullptr;return r;
             };
             describeStages(stageRequest(options),options.snapshot(),gd);
@@ -2552,6 +2581,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // R2: the last settings rebuild was superseded; the graph is an empty placeholder
             // until the newest settings are built.
             bool rebuildAfterSupersede=false;uint64_t supersededRebuilds=0;
+            int64_t settingsGraphReadyHost=0;
             const bool supersedeRebuilds=GetEnvironmentVariableW(L"VEYRA_TEST_NO_REBUILD_SUPERSEDE",nullptr,0)==0;
             // A GPU wait inside CommandSlotRing::acquire neither beats the watchdog nor
             // presents: a slot stuck for 8 s must still produce the engine-hang dump, and
@@ -2802,6 +2832,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     veyra::log::info("settings",std::format("Audio applied videoRevision={} mode={} offsetMs={} (video history retained)",requested.revision,unsigned(requested.audioSync),requested.audioOffsetMs));
                 }
                 const auto previous=options.snapshot();const auto previousDesc=gd;const auto previousOrder=options.nodeOrder;bool transaction=false;
+                if(settingsGraphReadyHost){
+                    const bool waitForPicture=!paused_&&!isImage&&host100ns()-settingsGraphReadyHost<2'500'000&&
+                        presenter->lastPresentCallHost100ns()<settingsGraphReadyHost;
+                    if(waitForPicture){requested=previous;requestedOrder=previousOrder;}
+                    else settingsGraphReadyHost=0;
+                }
                 // G1 (2.2.3 plan, revised after review): a change that rebuilds the graph and
                 // arrives within 400 ms of the last applied one (a slider drag, quick toggles)
                 // waits until the requests pause for 80 ms, at most 300 ms, so one rebuild
@@ -2821,6 +2857,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                 }
                 if(requested.revision!=previous.revision||rebuildAfterSupersede){
+                    const bool completingSupersededSettings=rebuildAfterSupersede;
                     settingsChangeAt=Clock::now();coalesceSince={};coalesceLogged=false;
                     holdFileAudio();
                     finishReset(diagnostics::ResetOutcome::Cancelled);
@@ -2911,8 +2948,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         }
                         markResetStage(diagnostics::ResetStage::Destroy);
                         rebuildAfterSupersede=false;
-                        // R2: give up between stages once a newer request has arrived.
-                        if(supersedeRebuilds&&!reused)graph->setSupersededCheck([this,revision=requested.revision]{
+                        const bool previousDlssFg=gd.enableFg&&gd.frameGenerationBackend==FrameGenerationBackend::Dlss;
+                        const bool nextDlssFg=nextDesc.enableFg&&nextDesc.frameGenerationBackend==FrameGenerationBackend::Dlss;
+                        const bool changesCoreKey=gd.nrRuntime!=nextDesc.nrRuntime||previousDlssFg!=nextDlssFg||
+                            (nextDlssFg&&(gd.fgMultiplier!=nextDesc.fgMultiplier||gd.dlssgLite!=nextDesc.dlssgLite));
+                        // After one cancellation, finish the retry and let it present. A
+                        // core key transition also needs to finish: cancelling even before
+                        // Init can waste work and extend the upcoming cold restart.
+                        if(supersedeRebuilds&&!reused&&!completingSupersededSettings&&!changesCoreKey)graph->setSupersededCheck([this,revision=requested.revision]{
                             std::lock_guard lock(mutex_);return desired_.revision!=revision;});
                         accepted=reused?(graph->applySettings(requested)&&openPreparedPresenter(next)):
                             initializePreview(nextDesc,next,preserveWorkingFg,preserveWorkingNr);
@@ -2938,6 +2981,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         }
                     }else if(accepted)accepted=graph->applySettings(requested);
                     if(rebuild)publishFrameGenerationCapabilities();
+                    // A burst may leave another graph pending as this one is
+                    // restored or becomes ready. Let playback submit before
+                    // the next rebuild so two cold waits cannot join together.
+                    if(rebuild&&supersedeRebuilds)settingsGraphReadyHost=host100ns();
                     if(accepted){
                         if(xessPresentationRecovery){backendRecoveryWarning=L"XeSS 呈现失败，已关闭补帧并恢复播放；错误码见日志";xessPresentationRecovery=false;}
                         if(!backendRecoveryWarning.empty()){
@@ -4343,15 +4390,17 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // Bounded integration-test delay on the owner thread. It
                 // exercises missed deadlines and recovery without changing
                 // settings/history or inventing GPU execution timestamps.
-                static const int testVideoWorkMs=[]{
-                    wchar_t testWork[16]{};
-                    return GetEnvironmentVariableW(L"VEYRA_TEST_VIDEO_WORK_MS",testWork,16)?std::clamp(_wtoi(testWork),0,150):0;
-                }();
+                static const bool testVideoWorkEnabled=GetEnvironmentVariableW(L"VEYRA_TEST_VIDEO_WORK_MS",nullptr,0)!=0;
                 if(deferReflexToArrival&&!paused_&&!isImage){
                     if(!presenter->beginSourceInput(reflexStallUs)){status(L"XeSS input timing failed",true);break;}
                 }
                 const auto currentReflexFrame=(!paused_&&!isImage)?presenter->beginReflex():0;
-                if(!isImage&&testVideoWorkMs>0)std::this_thread::sleep_for(std::chrono::milliseconds(testVideoWorkMs));
+                if(testVideoWorkEnabled&&!isImage){
+                    wchar_t testWork[16]{};
+                    const auto length=GetEnvironmentVariableW(L"VEYRA_TEST_VIDEO_WORK_MS",testWork,16);
+                    const int delay=length>0&&length<16?std::clamp(_wtoi(testWork),0,150):0;
+                    if(delay>0)std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+                }
                 loopTrace.mark("prepare");
                 if(!presenter->beginSourceProcessing()){status(L"XeSS processing timing failed",true);break;}
                 bool processed=false;{

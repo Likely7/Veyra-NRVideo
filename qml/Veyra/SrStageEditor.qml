@@ -18,7 +18,17 @@ ColumnLayout {
     VRow {
         label: qsTr("目标尺寸")
         hint: qsTr("基础超分的尺寸；设置缩回时为中间尺寸。")
-        VSeg { objectName: editor.namePrefix+"-sr-target"; options: editor.targets; current: String(veyra.srTargetIndex); onPicked: id => veyra.srTargetIndex=Number(id) }
+        VSeg {
+            objectName: editor.namePrefix+"-sr-target"
+            // G2a: "跟随显示器" picks the size of the monitor the window is on (option; default off).
+            options: [{id:"display",label:qsTr("跟随显示器")}].concat(editor.targets)
+            current: veyra.srTargetFollowDisplay ? "display" : String(veyra.srTargetIndex)
+            onPicked: id => {
+                if (id === "display") { veyra.srTargetFollowDisplay = true; return }
+                veyra.srTargetFollowDisplay = false
+                veyra.srTargetIndex = Number(id)
+            }
+        }
     }
     VRow {
         visible: !editor.supported

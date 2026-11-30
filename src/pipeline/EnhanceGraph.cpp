@@ -501,7 +501,8 @@ bool EnhanceGraph::createNodeColorResources(){
             // Ingress uses the fused grade of the input converter.
             if(where==PassSlot::None||where==PassSlot::Ingress)continue;
             const auto& step=plan.steps[i];
-            if(!appendPass({i,step.type,step.parameterIndex,nullptr,step.output.width,step.output.height,step.resourceIndex},
+            const auto extent=desc_.previewDisplayReduced&&where==PassSlot::SourcePost?Extent{srcW_,srcH_}:step.output;
+            if(!appendPass({i,step.type,step.parameterIndex,nullptr,extent.width,extent.height,step.resourceIndex},
                            where,target))return false;
         }
     }else{
@@ -872,7 +873,10 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     }
     if(!Extent{nvofW_,nvofH_}.valid()||nvofW_>srcW_||nvofH_>srcH_){veyra::log::error("resolution","invalid source-space flow extent");return false;}
     if((desc.srInputWidth==0)!=(desc.srInputHeight==0)||(desc.srOutputWidth==0)!=(desc.srOutputHeight==0)){veyra::log::error("resolution","partial SR extent is invalid");return false;}
-    srInW_=desc.srInputWidth?desc.srInputWidth:srcW_;srInH_=desc.srInputHeight?desc.srInputHeight:srcH_;
+    // Display-size reduction writes the working texture independently of SR.
+    // Its planned working input must not activate an SR prescale.
+    srInW_=!desc.previewDisplayReduced&&desc.srInputWidth?desc.srInputWidth:srcW_;
+    srInH_=!desc.previewDisplayReduced&&desc.srInputHeight?desc.srInputHeight:srcH_;
     srOutW_=desc.srOutputWidth?desc.srOutputWidth:workW_;srOutH_=desc.srOutputHeight?desc.srOutputHeight:workH_;
     if(desc.dualSr&&(!engine::validVideoSrQuality(desc.videoSrQuality)||!engine::validVideoSrQuality(desc.dualSrQuality)||
        !Extent{desc.firstSrWidth,desc.firstSrHeight}.valid()||!srPrescaleActive())){
@@ -1100,6 +1104,15 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
         ID3D12Resource* shared[2]={hudProtect_?hudProtect_->input(0):nullptr,hudProtect_?hudProtect_->input(1):nullptr};
         if(pass->initialize(context_.device(),workW_,workH_,outputFormat(),hdr10Output()?2u:desc_.hdrOutput?1u:0u,hudProtect_?shared:nullptr))
             subtitleHold_=std::move(pass);
+    }
+    if(desc_.ngxCoreOnly){
+        // R5 (deep-perf 2026-11-30): the NGX core alone, for the device session's cache; the
+        // next graph in this session borrows it (about 2 s at the first effect build).
+        if(!initNgxFeatures(rdna3StartupCancel)||!coreHost_)return false;
+        initialized_=true;failedBackend_=engine::FailedBackend::None;
+        if(coreCache_)coreCache_->publish(coreHost_);
+        veyra::log::info("graph","NGX core initialized alone (prewarm); no resources or features");
+        return true;
     }
     if (!createResources()) return false;
     if (!initZeroAndDepthTextures()) return false;
@@ -2198,6 +2211,10 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     coreHost_ = coreCache_?coreCache_->borrow():nullptr;
     Status st = Status::Ok;
     if(!coreHost_){
+    // A cold NGX initialization can outlast several UI requests. Finish
+    // this graph once it starts, so a change of runtime or FG key cannot
+    // discard that work and immediately pay for another cold graph.
+    supersededCheck_={};
     coreHost_ = std::make_shared<ngx::NgxCoreHost>();
     if(fgCompatibility_&&!fgCompatibility_->beginInitialization())return false;
     const bool initialized=coreHost_->initialize(context_.device(), desc_.runtimeAbsPath.c_str(),
@@ -2209,6 +2226,7 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     }
 
     if(supersededAt("after-ngx-core"))return false;
+    if(desc_.ngxCoreOnly)return true;
     if(!vfgBackend_&&!anr&&!amfFrc_&&!rife_){fgCapsAvailable_ = false;fgMultiFrameMax_ = 0;}
     if (fgEnabled_ && desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss) {
     failedBackend_=engine::FailedBackend::Fg;
@@ -2856,6 +2874,8 @@ bool EnhanceGraph::createComputePasses()
     if(desc_.hdrWorking()&&videoSrInput_&&(!hdrVideoSrPass_.loadShader("HdrVideoSrRestore.dxil",cs)||!hdrVideoSrPass_.create(context_.device(),cs,10,3,1)))return false;
     // Three-step SR: Lanczos-2 AA before and after RTX Video SR.
     if(srPrescaled_&&(!srPrescalePass_.loadShader("NrDownsample.dxil",cs)||!srPrescalePass_.create(context_.device(),cs,2,1,1)))return false;
+    if(desc_.previewDisplayReduced&&
+       (!workReducePass_.loadShader("NrDownsample.dxil",cs)||!workReducePass_.create(context_.device(),cs,2,1,1)))return false;
     if(smartSrAuto_&&(!smartSrPass_.loadShader("SmartSrReduce.dxil",cs)||!smartSrPass_.create(context_.device(),cs,4,1,1,kSmartSrConstants)))return false;
     if(smartSrAuto_&&(!smartSrProbeReducePass_.loadShader("SmartSrProbeReduce.dxil",cs)||!smartSrProbeReducePass_.create(context_.device(),cs,2,1,1,kSmartSrConstants)||
                       !smartSrProbeResidualPass_.loadShader("SmartSrProbeResidual.dxil",cs)||!smartSrProbeResidualPass_.create(context_.device(),cs,3,2,1,16)))return false;
@@ -3102,6 +3122,11 @@ bool EnhanceGraph::createViews()
             stagedSrv(videoSrInput_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,hdrVideoSrPass_,8);
             stagedSrv(videoSrOutput_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,hdrVideoSrPass_,9);
         }
+    }
+    // G2b: source stage -> smaller working texture (0 SRV, 1 UAV).
+    if(workReducePass_.pso){
+        stagedSrv(srStageInput(),DXGI_FORMAT_R16G16B16A16_FLOAT,workReducePass_,0);
+        makeUav(context_.device(),workRgba_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpu(workReducePass_,1));
     }
     // Three-step SR. Prescale: 0 resolved SR input, 1 shrunk input (UAV); ScaleBlit
     // encodes the shrunk input from blit slot 21. Resolve uses hdrVideoSrPass_'s
@@ -4994,6 +5019,13 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         }
         ++metrics_.srEvaluateCount;gpuTimer_.mark(list,GpuStage::Sr,true);
         finishTemporalOutput(list,srHdrRestore_,workRgba_.Get());
+    } else if(workReducePass_.pso) {
+        // G2b: linear-light Lanczos-2 area reduction, as SR prescale and NR inputs use.
+        tracker_.transition(list,srStageInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker_.transition(list,workRgba_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        recordLanczos2Reduce(list,workReducePass_,srcW_,srcH_,workW_,workH_,desc_.hdrWorking(),0,1);
+        tracker_.uavBarrier(list,workRgba_.Get());
+        tracker_.transition(list,workRgba_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     } else if(workRgba_.Get()!=srcRgba_.Get()) {
         tracker_.transition(list,srStageInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         tracker_.transition(list, workRgba_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -6419,7 +6451,7 @@ void EnhanceGraph::shutdown()
     borderGuard_.reset();
     for(unsigned i=0;i<kGeneratedPoolSlots;++i){if(fgDisableMapped_[i]&&fgDisableReadback_[i]){D3D12_RANGE written{0,0};fgDisableReadback_[i]->Unmap(0,&written);}fgDisableMapped_[i]=nullptr;fgDisable_[i].Reset();fgDisableReadback_[i].Reset();generatedLeases_[i].reset();genFrame_[i].Reset();}for(auto& lease:realLeases_)lease.reset();fgDisableInit_.Reset();
     encPass_ = ComputePass{};
-    blitPass_ = ComputePass{};hdrVideoSrPass_={};srPrescalePass_={};srResolvePass_={};firstSrRestorePass_={};smartSrPass_={};
+    blitPass_ = ComputePass{};hdrVideoSrPass_={};srPrescalePass_={};workReducePass_={};srResolvePass_={};firstSrRestorePass_={};smartSrPass_={};
     smartSrProbeReducePass_={};smartSrProbeResidualPass_={};
     yuvPass_ = ComputePass{};
     for(auto i=additionalColorInstances_.rbegin();i!=additionalColorInstances_.rend();++i)i->reset();

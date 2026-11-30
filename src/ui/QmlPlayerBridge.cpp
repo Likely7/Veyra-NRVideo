@@ -156,7 +156,9 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     updateLiveCompanionCompat();
     applyCoRunningCap();
     applyPreference(QStringLiteral("prewarmEnhancement"));
+    applyPreference(QStringLiteral("prewarmNgxCore"));
     impl_->engine.setFullscreenMemoryProtection(impl_->prefBool("fullscreenMemoryProtection",false));
+    impl_->engine.setDisplayProcessing(impl_->prefBool("processAtDisplaySize",false));
     applyPreference(QStringLiteral("fullscreenFrameStats"));
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     impl_->engine.setRemotePlayTouchpadPressOnly(impl_->prefBool("ps5TouchpadPressOnly",false));
@@ -847,6 +849,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                         veyra::log::info("gpu-priority", std::format("Douyin live companion running={} cap={}", douyinActive, douyinActive ? "High" : "none"));
                         emit self->preferencesChanged();
                     }
+                    self->applyDisplaySrTarget();   // G2a: the window may have moved to another monitor
                     static const bool ignoreObs = GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_OBS", nullptr, 0) != 0;
                     const bool wasObsCompatible=self->impl_->obsCompatCap;
                     self->impl_->obsRunning = scan.obs && !ignoreObs;

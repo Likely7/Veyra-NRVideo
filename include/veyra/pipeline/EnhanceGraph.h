@@ -114,6 +114,7 @@ struct EnhanceGraphDesc {
     bool backgroundRdna3Init = false;  // Capture preparation may wait longer off the presentation thread.
     bool noFeatures = false;     // VEYRA_NO_FEATURES: NVOF/NGX objects skipped
     bool noNgx = false;          // VEYRA_NO_NGX: core/features skipped, NVOF only
+    bool ngxCoreOnly = false;    // R5: initialize only the NGX core (idle prewarm), no resources or features
     bool hdrInput = false;       // PQ/HLG YUV ingress; SDR tone mapping unless hdrOutput.
     unsigned captureBitDepth = 8; // YUV storage precision, independent of HDR transfer.
     bool p210Input = false;      // 10-bit semiplanar 4:2:2.
@@ -528,7 +529,10 @@ struct EnhanceGraphDesc {
         if(plan.stepCount>plan.steps.size()||plan.output!=Extent{workWidth,workHeight})
             return "fixed execution plan output/count mismatch";
         std::array<uint32_t,engine::effectTypeCount> counts{};
-        Extent cursor{sourceWidth,sourceHeight}; int lastRank=-1;
+        // The display cap reduces the input after source-size passes and
+        // before any working-size effect. Compiled effect geometry starts there.
+        Extent cursor=previewDisplayReduced?Extent{workWidth,workHeight}:Extent{sourceWidth,sourceHeight};
+        int lastRank=-1;
         const bool split=splitNrAcrossSr();
         const bool interProtection=interNrProtectionTarget()<engine::kMaxNrInstances;
         if(interProtection&&(noFeatures||noNgx))return "inter-NR protection requires active NR resources";
@@ -627,6 +631,7 @@ struct EnhanceGraphDesc {
             return "fixed execution plan resource count mismatch";
         return {};
     }
+    bool previewDisplayReduced=false;
     std::wstring runtimeAbsPath; // absolute runtime_local/nvidia path
     // Optional stage instrumentation hook (GPU timing experiments).
     std::function<void(const char*)> stageMark;
@@ -808,6 +813,7 @@ public:
     uint32_t sourceHeight() const { return srcH_; }
     uint32_t workWidth() const { return workW_; }
     uint32_t workHeight() const { return workH_; }
+    bool usesPreviewDisplayResolution() const { return desc_.previewDisplayReduced; }
     uint32_t nrWidth() const {return nrW_;}
     uint32_t nrLayerCount() const {return uint32_t(nrInstances_.size());}
     uint32_t nrHeight() const {return nrH_;}
@@ -1172,6 +1178,7 @@ private:
     float toneMapPeakNits_=0; // latched per graph/source; never varies with frame brightness
     ComputePass rgbPass_,hdrVideoSrPass_;
     ComputePass srPrescalePass_,srResolvePass_;
+    ComputePass workReducePass_;   // source -> display-capped preview extent
     bool srResolveSrgb_ = false; // Sampling the SDR SR result decodes sRGB before filtering.
     ComputePass smartSrPass_;                   // SmartSrReduce: descale rows / columns
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;

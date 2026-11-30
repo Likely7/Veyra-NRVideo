@@ -112,5 +112,16 @@ int wmain(int argc,wchar_t** argv){
             SetWindowPos(window,nullptr,0,0,320,240,SWP_NOMOVE|SWP_NOZORDER);
         }
     }
-    ring.drainQueue();out={};presenter.close();graph.shutdown();av_frame_free(&f);ring.shutdown();ctx.shutdown();DestroyWindow(window);CoUninitialize();return ok?0:1;
+    ring.drainQueue();out={};presenter.close();graph.shutdown();
+    if(ok){
+        desc.stillImage=false;
+        desc.previewDisplayReduced=true;
+        desc.nrWidth=desc.workWidth=desc.srInputWidth=desc.srOutputWidth=32;
+        desc.nrHeight=desc.workHeight=desc.srInputHeight=desc.srOutputHeight=16;
+        ok=graph.initialize(desc)&&graph.createViews()&&graph.process(f,0,true,out,3)&&
+            graph.sourceWidth()==64&&graph.sourceHeight()==32&&graph.workWidth()==32&&graph.workHeight()==16;
+        std::cout<<"PREVIEW_GEOMETRY display-reduction-without-sr pass="<<ok<<std::endl;
+        ring.drainQueue();out={};graph.shutdown();
+    }
+    av_frame_free(&f);ring.shutdown();ctx.shutdown();DestroyWindow(window);CoUninitialize();return ok?0:1;
 }

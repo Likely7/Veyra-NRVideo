@@ -216,12 +216,15 @@ bool QmlPlayerBridge::enhancementPrewarmAvailable() const {
 }
 void QmlPlayerBridge::scheduleEnhancementPrewarm(){
     QTimer::singleShot(2000,this,[this]{
-        if(!impl_->prefBool("prewarmEnhancement",false)||!enhancementPrewarmAvailable()||impl_->openingSource||impl_->snapshot.running||!impl_->engine.idle())return;
-        if(engine::runtimeOrder(impl_->activeRuntime()))return;
+        const bool full=impl_->prefBool("prewarmEnhancement",false),core=impl_->prefBool("prewarmNgxCore",false);
+        if((!full&&!core)||!enhancementPrewarmAvailable()||impl_->openingSource||impl_->snapshot.running||!impl_->engine.idle())return;
         const auto saved=impl_->prefs.value(QStringLiteral("lastSourceExtent")).toMap();
         const auto width=saved.value("width",1920).toUInt(),height=saved.value("height",1080).toUInt();
         const bool valid=width>=64&&height>=64&&width<=3840&&height<=2160;
-        impl_->engine.prewarmEnhancement(impl_->facade.pendingSettings(),valid?width:1920,valid?height:1080);
+        const auto settings=impl_->facade.pendingSettings();
+        const bool queued=full&&!engine::runtimeOrder(impl_->activeRuntime())&&
+            impl_->engine.prewarmEnhancement(settings,valid?width:1920,valid?height:1080);
+        if(!queued&&core)impl_->engine.prewarmEnhancement(settings,valid?width:1920,valid?height:1080,true);
     });
 }
 void QmlPlayerBridge::rememberWindowSize(int width, int height) {
@@ -365,7 +368,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"replaySeconds", {15, 600}}};
     static const QStringList flags{"recordHevc", "recordCfr", "recordAudio", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
-                                   "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
+                                   "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "prewarmNgxCore", "processAtDisplaySize", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
                                    // 设置 → 外观 → 启动动画 / 启动音乐 / 剔除遮罩（2.1.9）
                                    "introAnimation", "introMusic", "exclusionOverlay", "fullscreenFrameStats",
                                    "sourcePresetMemory", "playlistPinned", "fgBorderGuard", "amdFlowPyramid"};
@@ -534,6 +537,10 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
         impl_->engine.requestPresentation(impl_->presentation);
         emit presentationChanged();
     }
+    if(key==QLatin1String("prewarmNgxCore")){
+        impl_->engine.setNgxCorePrewarmEnabled(impl_->prefBool("prewarmNgxCore",false));
+        if(impl_->prefBool("prewarmNgxCore",false))scheduleEnhancementPrewarm();
+    }
     if(key==QLatin1String("prewarmEnhancement")){
         impl_->engine.setEnhancementPrewarmEnabled(impl_->prefBool("prewarmEnhancement",false));
         if(impl_->prefBool("prewarmEnhancement",false))scheduleEnhancementPrewarm();
@@ -548,6 +555,7 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     }
     if(key==QLatin1String("overlayCompat"))updateLiveCompanionCompat();
     if(key==QLatin1String("obsCompat"))applyCoRunningCap();
+    if(key==QLatin1String("processAtDisplaySize"))impl_->engine.setDisplayProcessing(impl_->prefBool("processAtDisplaySize",false));
     if(key==QLatin1String("fullscreenMemoryProtection")){impl_->engine.setFullscreenMemoryProtection(impl_->prefBool("fullscreenMemoryProtection",false));emit mediaStateChanged();emit snapshotChanged();}
     if(key==QLatin1String("fullscreenFrameStats")||key==QLatin1String("fullscreenFrameStatsCorner")){
         const auto corner=impl_->prefs.value(QStringLiteral("fullscreenFrameStatsCorner"),1).toInt();

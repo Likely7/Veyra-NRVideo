@@ -19,7 +19,7 @@ public:
         uint32_t hdrMode=0;              // 0 SDR, 1 scRGB (linear BT.709), 2 HDR10 (PQ BT.2020)
         float ditherStep=0;              // graph output dither step (RgbToNv12 reserved.y)
         bool generated=false;
-        uint32_t nativeWidth=0,nativeHeight=0; // Source extent, independent of real-time internal resolution.
+        uint32_t preferredWidth=0,preferredHeight=0; // Canvas hint for the virtual camera.
         bool highQuality=false;
     };
     virtual ~PresentCapture()=default;

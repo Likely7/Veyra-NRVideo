@@ -15316,6 +15316,19 @@
    "ru": "Компиляция при запуске или первом включении эффекта заняла много времени"
   },
   {
+   "zh": "启动时只预热 NVIDIA 核心",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "啟動時只預熱 NVIDIA 核心",
+   "en": "Prewarm only the NVIDIA core at startup",
+   "ja": "起動時に NVIDIA コアだけを事前準備",
+   "ko": "시작할 때 NVIDIA 코어만 미리 준비",
+   "es": "Precalentar solo el núcleo de NVIDIA al iniciar",
+   "fr": "Préchauffer seulement le cœur NVIDIA au démarrage",
+   "de": "Beim Start nur den NVIDIA-Kern vorbereiten",
+   "pt-BR": "Pré-aquecer só o núcleo da NVIDIA ao iniciar",
+   "ru": "При запуске заранее готовить только ядро NVIDIA"
+  },
+  {
    "zh": "启动时检测到小飞机（RTSS）、NVIDIA 信息浮窗或游戏加加就改用软件绘制界面，它们只显示在视频上",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "啟動時偵測到小飛機（RTSS）、NVIDIA 遊戲內覆疊或遊戲加加就改用軟體繪製介面，它們只顯示在影片上",
@@ -16692,6 +16705,19 @@
    "de": "Verarbeitung · ",
    "pt-BR": "Processando · ",
    "ru": "Обработка · "
+  },
+  {
+   "zh": "处理尺寸跟随显示器",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "處理尺寸跟隨顯示器",
+   "en": "Process at display size",
+   "ja": "処理サイズをディスプレイに合わせる",
+   "ko": "처리 크기를 디스플레이에 맞춤",
+   "es": "Procesar al tamaño de la pantalla",
+   "fr": "Traiter à la taille de l’écran",
+   "de": "In Bildschirmgröße verarbeiten",
+   "pt-BR": "Processar no tamanho da tela",
+   "ru": "Обрабатывать в размере дисплея"
   },
   {
    "zh": "处理比例",
@@ -52312,6 +52338,32 @@
    "de": "Standardmäßig ausgeschaltet. Wenn es eingeschaltet ist, wird die aktivierte einzelne NR Schicht oder der Upscaler vorbereitet, während die Startseite im Leerlauf ist, so dass die erste Öffnung etwa 2 s schneller ist; sobald sie bereit ist, behält sie etwa 0,8-1,8 GB Videospeicher, bis sich ein Video öffnet",
    "pt-BR": "Desligado por omissão. Quando ligado, a camada única ativada NR ou upscaler é preparada enquanto a página inicial está ociosa, então o primeiro aberto é cerca de 2 s mais rápido; uma vez pronto, mantém cerca de 0,8–1,8 GB de memória de vídeo até que um vídeo abra",
    "ru": "По умолчанию. При включении включенный один NR слой или upscaler готовится, пока домашняя страница простаивает, поэтому первая открыта примерно на 2 с быстрее; после готовности она сохраняет около 0,8-1,8 GB видеопамяти, пока видео не откроется."
+  },
+  {
+   "zh": "默认关闭。片源比显示器大且没开超分时，按显示器尺寸做 NR 和补帧（例如 4K 片源在 1440p 屏上按 1440p 处理），省一部分 GPU；录像、回放、虚拟摄像机和截图也变成显示器尺寸。下次打开视频或重建处理链时生效",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "預設關閉。片源比顯示器大且沒開超解析度時，按顯示器尺寸做 NR 和補幀（例如 4K 片源在 1440p 螢幕上按 1440p 處理），省一部分 GPU；錄影、回放、虛擬攝影機和截圖也變成顯示器尺寸。下次開啟影片或重建處理鏈時生效",
+   "en": "Off by default. When the source is larger than the display and super resolution is off, NR and frame generation run at the display size (a 4K source on a 1440p display is processed at 1440p), saving some GPU; recordings, replays, the virtual camera and screenshots become display-sized too. Takes effect when a video opens or the processing chain is rebuilt",
+   "ja": "既定はオフ。ソースがディスプレイより大きく超解像がオフのとき、NR とフレーム生成をディスプレイのサイズで行います（1440p 画面の 4K ソースは 1440p で処理）。GPU を少し節約できます。録画、リプレイ、仮想カメラ、スクリーンショットもディスプレイサイズになります。次に動画を開くか処理チェーンを再構築したときに反映されます",
+   "ko": "기본값은 꺼짐입니다. 소스가 디스플레이보다 크고 초해상도를 끄면 NR과 프레임 생성을 디스플레이 크기로 처리합니다(1440p 화면의 4K 소스는 1440p로 처리). GPU를 일부 아낍니다. 녹화, 리플레이, 가상 카메라, 스크린샷도 디스플레이 크기가 됩니다. 다음에 영상을 열거나 처리 체인을 다시 구성할 때 적용됩니다",
+   "es": "Desactivado por defecto. Si la fuente es mayor que la pantalla y la superresolución está desactivada, NR y la generación de fotogramas trabajan al tamaño de la pantalla (una fuente 4K en una pantalla 1440p se procesa a 1440p) y se ahorra algo de GPU; las grabaciones, la repetición, la cámara virtual y las capturas también pasan a ese tamaño. Se aplica al abrir un vídeo o reconstruir la cadena de procesamiento",
+   "fr": "Désactivé par défaut. Si la source est plus grande que l’écran et que la super-résolution est désactivée, NR et la génération d’images travaillent à la taille de l’écran (une source 4K sur un écran 1440p est traitée en 1440p), ce qui économise un peu de GPU ; les enregistrements, la relecture, la caméra virtuelle et les captures passent aussi à cette taille. S’applique à l’ouverture d’une vidéo ou à la reconstruction de la chaîne de traitement",
+   "de": "Standardmäßig aus. Ist die Quelle größer als der Bildschirm und Super Resolution aus, laufen NR und Zwischenbildberechnung in Bildschirmgröße (eine 4K-Quelle auf einem 1440p-Bildschirm wird in 1440p verarbeitet) und sparen etwas GPU; Aufnahmen, Wiederholung, virtuelle Kamera und Screenshots haben dann ebenfalls Bildschirmgröße. Wirkt beim nächsten Öffnen eines Videos oder beim Neuaufbau der Verarbeitungskette",
+   "pt-BR": "Desativado por padrão. Quando a fonte é maior que a tela e a super-resolução está desligada, NR e a geração de quadros trabalham no tamanho da tela (uma fonte 4K numa tela 1440p é processada em 1440p), economizando um pouco de GPU; gravações, replay, câmera virtual e capturas de tela também ficam nesse tamanho. Vale ao abrir um vídeo ou reconstruir a cadeia de processamento",
+   "ru": "По умолчанию выключено. Если источник больше дисплея и суперразрешение выключено, NR и генерация кадров работают в размере дисплея (4K-источник на экране 1440p обрабатывается в 1440p), что немного экономит GPU; записи, повтор, виртуальная камера и снимки экрана тоже получают размер дисплея. Применяется при открытии видео или перестроении цепочки обработки"
+  },
+  {
+   "zh": "默认关闭。首页空闲时只建立 NVIDIA 增强核心（不预建效果），可缩短首次打开已启用 NR 或超分的视频的等待时间。预热会占用显存和驱动对象，直到打开视频。上一项开启时以上一项为准",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "預設關閉。首頁閒置時只建立 NVIDIA 增強核心（不預建效果），可縮短首次開啟已啟用 NR 或超解析度的影片的等待時間。預熱會佔用顯示記憶體和驅動物件，直到開啟影片。上一項開啟時以上一項為準",
+   "en": "Off by default. While the home page is idle, only the NVIDIA enhancement core is set up (no effects), which can shorten the first open with NR or super resolution. It uses video memory and some driver objects until a video opens. The option above takes precedence when it is on",
+   "ja": "既定はオフ。ホームが待機中に NVIDIA の強化コアだけを準備します（エフェクトは作りません）。NR や超解像をオンにした動画を最初に開くとき待ち時間を短縮できます。動画を開くまで VRAM とドライバーオブジェクトを使います。上の項目がオンのときはそちらが優先されます",
+   "ko": "기본값은 꺼짐입니다. 홈 화면이 유휴 상태일 때 NVIDIA 향상 코어만 준비합니다(효과는 만들지 않음). NR이나 초해상도를 켠 영상을 처음 열 때 대기 시간을 줄일 수 있습니다. 영상을 열 때까지 VRAM과 드라이버 객체를 사용합니다. 위 항목이 켜져 있으면 위 항목이 우선합니다",
+   "es": "Desactivado por defecto. Con la página de inicio inactiva solo se prepara el núcleo de mejora de NVIDIA (sin efectos), lo que puede acortar la primera apertura con NR o superresolución. Usa memoria de vídeo y algunos objetos del controlador hasta abrir un vídeo. Si la opción anterior está activada, prevalece",
+   "fr": "Désactivé par défaut. Quand l’accueil est inactif, seul le cœur d’amélioration NVIDIA est préparé (sans effets)  pour accélérer la première ouverture avec NR ou super-résolution. Il utilise de la mémoire vidéo et quelques objets du pilote jusqu’à l’ouverture d’une vidéo. L’option ci-dessus prime quand elle est activée",
+   "de": "Standardmäßig aus. Solange die Startseite untätig ist, wird nur der NVIDIA-Verbesserungskern vorbereitet (keine Effekte) und kann das erste Öffnen mit NR oder Super Resolution beschleunigen. Bis dahin belegt der Kern Videospeicher und einige Treiberobjekte. Ist die Option darüber an, hat sie Vorrang",
+   "pt-BR": "Desativado por padrão. Com a página inicial ociosa, só o núcleo de aprimoramento da NVIDIA é preparado (sem efeitos), o que pode acelerar a primeira abertura com NR ou super-resolução. Usa memória de vídeo e alguns objetos do driver até abrir um vídeo. Se a opção acima estiver ligada, ela prevalece",
+   "ru": "По умолчанию выключено. Пока главная страница простаивает, готовится только ядро улучшения NVIDIA (без эффектов). Это может ускорить первое открытие видео с NR или суперразрешением. До открытия используются видеопамять и объектов драйвера. Если включён пункт выше, действует он"
   },
   {
    "zh": "默认只列常用帧率：24、25、30、50、60、100、120、144、165、240（含 59.94 这类非整数帧率）。这张卡另外上报了 %1 个帧率",

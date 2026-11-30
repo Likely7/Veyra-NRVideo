@@ -2326,6 +2326,39 @@ int main() {
         describeStages(amdReq,p1,amdDesc);
         check(amdDesc.amdFlowPyramid,"AmdFlowPyramid: flows through describeStages into EnhanceGraphDesc");
     }
+    {
+        EnhancementSettings s;
+        s.nr=true;s.nrPolicy=veyra::pipeline::NrSizePolicy::Native;
+        s.color.enabled=true;s.videoDenoiseEnabled=true;
+        s.frameGenerationBackend=FrameGenerationBackend::Vfg;s.multiplier=2;
+        StageRequest r;
+        r.width=3840;r.height=2160;r.nr=true;r.fg=true;r.baseCap={2560,1440};
+        veyra::pipeline::EnhanceGraphDesc d;
+        auto plan=describeStages(r,s,d);
+        check(d.previewDisplayReduced&&d.validateFixedExecutionPlan().empty()&&
+              plan.source==veyra::pipeline::Extent{3840,2160}&&plan.nr==veyra::pipeline::Extent{2560,1440}&&
+              plan.output==veyra::pipeline::Extent{2560,1440}&&d.nrLayersExtent.front()==plan.nr,
+              "display cap reduces the working and NR extents while retaining the decoder extent");
+        s.lowLatency=true;
+        plan=describeStages(r,s,d);
+        check(d.previewDisplayReduced&&!d.nrBeforeSr&&plan.nr==plan.output,
+              "a saved NR-before-SR preference keeps the smaller NR extent while SR is off");
+        s.lowLatency=false;
+        auto node=toChain(s);node.mode=ChainMode::Node;
+        const auto order=runtimeOrder(node);
+        r.nodeOrder=&*order;
+        plan=describeStages(r,s,d);
+        check(d.previewDisplayReduced&&d.validateFixedExecutionPlan().empty()&&d.fixedExecutionPlan->output==plan.output,
+              "display cap preserves the compiled node and frame-generation order");
+        r.nodeOrder=nullptr;r.exportJob=true;
+        plan=describeStages(r,s,d);
+        check(!d.previewDisplayReduced&&d.validateFixedExecutionPlan().empty()&&plan.output==plan.source,
+              "display cap does not affect native export resolution");
+        r.exportJob=false;r.sr=true;s.sr=true;
+        plan=describeStages(r,s,d);
+        check(!d.previewDisplayReduced&&d.validateFixedExecutionPlan().empty()&&plan.output==plan.source,
+              "display cap leaves an enabled SR target in control");
+    }
     std::printf(failures ? "effect chain: %d FAILURES\n" : "effect chain: all checks passed\n", failures);
     return failures ? 1 : 0;
 }

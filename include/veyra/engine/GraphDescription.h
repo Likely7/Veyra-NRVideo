@@ -71,6 +71,7 @@ struct StageRequest {
     const ChainRuntimeOrder* nodeOrder=nullptr; // paired with this settings transaction
     bool amdAdapter=false;
     bool liveSource=false; // capture, screen and console streams
+    pipeline::Extent baseCap{}; // G2b: monitor size when 处理尺寸 follows the display (else invalid)
 };
 
 // Both passes must be supported by the graph adapter. FSR still requires a
@@ -159,11 +160,14 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         boundedAmd?pipeline::NrSizePolicy::Realtime:policy,
         (request.stillImage||request.exportJob)&&!boundedAmd,settings.revision,settings.srTarget,lowLatency,
         request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1080u:0u,srPrescale,srOutput,
-        dualSrRuns(settings,request.nvidiaAdapter,request.stillImage,request.amdAdapter,request.liveSource),settings.dualSrTarget);
+        dualSrRuns(settings,request.nvidiaAdapter,request.stillImage,request.amdAdapter,request.liveSource),settings.dualSrTarget,
+        request.stillImage||request.exportJob?pipeline::Extent{}:request.baseCap);
     if(request.exportJob&&!request.stillImage)
         plan.nr=exportNrProcessingExtent(plan.base,settings.nrRuntime,policy);
     desc.sourceWidth=request.width;desc.sourceHeight=request.height;
     desc.workWidth=plan.base.width;desc.workHeight=plan.base.height;
+    desc.previewDisplayReduced=request.baseCap.valid()&&!request.stillImage&&!request.exportJob&&
+        !srRequested&&plan.base!=plan.source;
     desc.srInputWidth=plan.srInput.width;desc.srInputHeight=plan.srInput.height;
     desc.srOutputWidth=plan.srOutput.width;desc.srOutputHeight=plan.srOutput.height;
     desc.dualSr=plan.dualSrApplied;desc.dualSrQuality=currentVideoSrQuality(settings.dualSrQuality);
@@ -239,7 +243,8 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         if(node.type==EffectType::FrameGeneration)node.enabled=desc.enableFg;
     }
     ChainExecutionPlan execution;
-    const auto validation=compileChainExecutionPlan(chain,{{request.width,request.height},settings.srTarget,
+    const auto chainInput=desc.previewDisplayReduced?plan.base:plan.source;
+    const auto validation=compileChainExecutionPlan(chain,{chainInput,settings.srTarget,
         request.stillImage,request.exportJob,boundedAmd,desc.dualSr?srPrescale:pipeline::SrPrescale::Off,
         desc.dualSr?pipeline::SrOutput::Target:srOutput,desc.dualSr,settings.dualSrTarget,desc.smartSr},execution);
     if(!validation.accepted){desc.fixedExecutionPlanError=validation.message;return plan;}
@@ -262,7 +267,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     if(!desc.enableNr)for(const auto size:desc.nrLayersSizePolicy){
         desc.nrLayersExtent.push_back(request.exportJob&&!request.stillImage?
             exportNrProcessingExtent(plan.base,settings.nrRuntime,size):
-            pipeline::ResolutionPlan::make({request.width,request.height},srRequested,size,request.stillImage,
+            pipeline::ResolutionPlan::make(chainInput,srRequested,size,request.stillImage,
             settings.revision,settings.srTarget,lowLatency,
                 request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1080u:0u,srPrescale,srOutput,
                 desc.dualSr,settings.dualSrTarget).nr);

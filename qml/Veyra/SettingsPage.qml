@@ -1005,6 +1005,16 @@ VPage {
                             }
                         }
                         VRow {
+                            // G2b (deep-perf 2026-11-30): option, default off.
+                            label: qsTr("处理尺寸跟随显示器")
+                            hint: qsTr("默认关闭。片源比显示器大且没开超分时，按显示器尺寸做 NR 和补帧（例如 4K 片源在 1440p 屏上按 1440p 处理），省一部分 GPU；录像、回放、虚拟摄像机和截图也变成显示器尺寸。下次打开视频或重建处理链时生效")
+                            VSwitch {
+                                objectName: "set-process-at-display-size"
+                                checked: veyra.preferences.processAtDisplaySize === true
+                                onToggled: v => veyra.setPreference("processAtDisplaySize", v)
+                            }
+                        }
+                        VRow {
                             label: qsTr("启动时预热增强组件")
                             hint: !veyra.enhancementPrewarmAvailable
                                   ? qsTr("当前显卡不支持预热")
@@ -1014,6 +1024,19 @@ VPage {
                                 enabled: veyra.enhancementPrewarmAvailable
                                 checked: veyra.preferences.prewarmEnhancement === true
                                 onToggled: v => veyra.setPreference("prewarmEnhancement", v)
+                            }
+                        }
+                        VRow {
+                            // R5 (deep-perf 2026-11-30): setting, default off.
+                            label: qsTr("启动时只预热 NVIDIA 核心")
+                            hint: !veyra.enhancementPrewarmAvailable
+                                  ? qsTr("当前显卡不支持预热")
+                                  : qsTr("默认关闭。首页空闲时只建立 NVIDIA 增强核心（不预建效果），可缩短首次打开已启用 NR 或超分的视频的等待时间。预热会占用显存和驱动对象，直到打开视频。上一项开启时以上一项为准")
+                            VSwitch {
+                                objectName: "set-prewarm-ngx-core"
+                                enabled: veyra.enhancementPrewarmAvailable
+                                checked: veyra.preferences.prewarmNgxCore === true
+                                onToggled: v => veyra.setPreference("prewarmNgxCore", v)
                             }
                         }
                         VRow {

@@ -262,8 +262,9 @@ void QmlPlayerBridge::tickPlaylist() {
 }
 
 bool QmlPlayerBridge::acceptSourceRequest(bool startupFullscreen) {
-    if (startupFullscreen) return impl_->startupFullscreen.awaitingSession();
-    impl_->startupFullscreen.cancel();
+    if (startupFullscreen && !impl_->startupFullscreen.awaitingSession()) return false;
+    if (!startupFullscreen) impl_->startupFullscreen.cancel();
+    applyDisplaySrTarget();
     return true;
 }
 
