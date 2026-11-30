@@ -24,7 +24,7 @@ cbuffer Constants : register(b0) {
     uint flags, regionModes;
     float4 regions[4];
     uint4 hudBounds;
-    uint lockStatic, dynamicCell, reserved0, reserved1;
+    uint lockStatic, dynamicCell, originX, originY;   // origin: G5 region-limited dispatch
     uint4 subtitleBounds;
 };
 static const uint WriteUi=1, Generated=2, WriteReal=4, HasHud=8, HistoryValid=16, RawHud=32, NewerHud=64, InPlace=128;
@@ -44,7 +44,8 @@ float3 encode(float3 value) {
     return outputMode>0.5?value:encodeSrgb(value);
 }
 [numthreads(16,16,1)]
-void main(uint3 id : SV_DispatchThreadID) {
+void main(uint3 dispatchId : SV_DispatchThreadID) {
+    const uint3 id=uint3(dispatchId.xy+uint2(originX,originY),0);
     if(id.x>=width||id.y>=height)return;
     const bool generated=(flags&Generated)!=0, writeUi=(flags&WriteUi)!=0, inPlace=(flags&InPlace)!=0;
     const float2 pixel=float2(id.xy)+0.5;

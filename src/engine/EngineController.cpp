@@ -1194,6 +1194,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(!adopted&&!gpu->configureQueue(desc,!isCapture&&!isImage))return false;
                     bool opened=adopted||graph->initialize(desc,&stop_);
                     if(stop_){veyra::log::info("engine","preview initialization cancelled after graph creation");return false;}
+                    if(!opened&&graph->supersededAbort())return false;
                     auto failure=graph->failedBackend();
                     if(opened){
                         opened=openPreparedPresenter(selected);
@@ -2547,6 +2548,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // after a successful rebuild. Keep its status acknowledgement
             // until the first successfully processed frame, across loop turns.
             bool pendingSettingsAck=false;
+            // R2: the last settings rebuild was superseded; the graph is an empty placeholder
+            // until the newest settings are built.
+            bool rebuildAfterSupersede=false;uint64_t supersededRebuilds=0;
+            const bool supersedeRebuilds=GetEnvironmentVariableW(L"VEYRA_TEST_NO_REBUILD_SUPERSEDE",nullptr,0)==0;
             // A GPU wait inside CommandSlotRing::acquire neither beats the watchdog nor
             // presents: a slot stuck for 8 s must still produce the engine-hang dump, and
             // presentDuringProcess() runs only at its fixed checkpoints where the graph's
@@ -2804,7 +2809,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // held); a lone change, an in-place change or a paused player applies at once.
                 // VEYRA_TEST_SETTINGS_NO_COALESCE=1 disables it.
                 static const bool noCoalesce=GetEnvironmentVariableW(L"VEYRA_TEST_SETTINGS_NO_COALESCE",nullptr,0)>0;
-                if(requested.revision!=previous.revision&&!noCoalesce&&!paused_&&!isImage){
+                if(requested.revision!=previous.revision&&!noCoalesce&&!paused_&&!isImage&&!rebuildAfterSupersede){
                     const auto nowC=Clock::now();
                     if(requested.revision!=coalesceRevision){coalesceRevision=requested.revision;coalesceChangeAt=nowC;if(coalesceSince==Clock::time_point{})coalesceSince=nowC;}
                     const bool rebuildLike=engine::requiresGraphRebuild(previous,requested)||requestedOrder!=previousOrder;
@@ -2814,7 +2819,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(!coalesceLogged){coalesceLogged=true;veyra::log::info("settings","coalescing a burst of graph changes (within 400 ms of the last one); old settings keep running until it pauses for 80 ms, at most 300 ms");}
                     }
                 }
-                if(requested.revision!=previous.revision){
+                if(requested.revision!=previous.revision||rebuildAfterSupersede){
                     settingsChangeAt=Clock::now();coalesceSince={};coalesceLogged=false;
                     holdFileAudio();
                     finishReset(diagnostics::ResetOutcome::Cancelled);
@@ -2842,7 +2847,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // A drain may outlive several slider notifications. Build
                     // only the latest pending configuration at this boundary.
                     {std::lock_guard lock(mutex_);requested=desired_;requestedOrder=desiredNodeOrder_;}
-                    if(requested.revision==previous.revision){finishReset(diagnostics::ResetOutcome::Cancelled);continue;}
+                    if(requested.revision==previous.revision&&!rebuildAfterSupersede){finishReset(diagnostics::ResetOutcome::Cancelled);continue;}
                     resetRecord->settingsRevision=requested.revision;
                     auto next=PlayerOptions::from(requested,requestedOrder,&options);auto nextDesc=gd;
                     const bool nvidiaAdapter=ctx.adapter().isNvidia;
@@ -2861,7 +2866,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     //    extents come from the resolution plan, and a non-NVIDIA
                     //    adapter resolves requested effects differently than the
                     //    settings record.
-                    bool rebuild=engine::requiresGraphRebuild(previous,requested)||previousOrder!=requestedOrder;
+                    bool rebuild=rebuildAfterSupersede||engine::requiresGraphRebuild(previous,requested)||previousOrder!=requestedOrder;
                     if(gd.hdrOutput!=nextDesc.hdrOutput||
                        (!nvidiaAdapter&&nvidiaOnlyStagesRequested(next.nr,next.sr,next.fg,next.settings,amdNrAdapter))||
                        gd.enableNr!=nextDesc.enableNr||gd.enableFg!=nextDesc.enableFg||
@@ -2904,10 +2909,26 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             }
                         }
                         markResetStage(diagnostics::ResetStage::Destroy);
+                        rebuildAfterSupersede=false;
+                        // R2: give up between stages once a newer request has arrived.
+                        if(supersedeRebuilds&&!reused)graph->setSupersededCheck([this,revision=requested.revision]{
+                            std::lock_guard lock(mutex_);return desired_.revision!=revision;});
                         accepted=reused?(graph->applySettings(requested)&&openPreparedPresenter(next)):
                             initializePreview(nextDesc,next,preserveWorkingFg,preserveWorkingNr);
+                        const bool superseded=!accepted&&!reused&&graph->supersededAbort();
+                        graph->setSupersededCheck({});
                         markResetStage(diagnostics::ResetStage::Create);
                         if(stop_){veyra::log::info("engine","settings rebuild cancelled; skipping rollback on exit");break;}
+                        if(superseded){
+                            // Not a failure: nothing is rolled back or disabled. The newest
+                            // request is built on the next pass (no coalescing wait).
+                            ++supersededRebuilds;rebuildAfterSupersede=true;
+                            graph->shutdown();graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,&coreCache);graphBytes=0;
+                            veyra::log::info("settings",std::format("rebuild for revision={} superseded by a newer request; building the newest settings next (superseded={})",
+                                requested.revision,supersededRebuilds));
+                            finishReset(diagnostics::ResetOutcome::Cancelled);
+                            continue;
+                        }
                         if(!accepted){
                             if(!presenter->prepareGraphChange()){status(L"设置恢复呈现排空失败，已停止",true);break;}
                             graph->shutdown();recentGraphCache.evict("build-rollback");

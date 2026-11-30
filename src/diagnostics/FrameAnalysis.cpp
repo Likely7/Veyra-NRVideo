@@ -444,16 +444,48 @@ void buildFrames(Context& c) {
     }
 }
 
-// The expected interval: the median per settings revision (output rate can
-// change with the settings), or the override.
-std::map<uint64_t, double> expectedIntervals(Context& c) {
+// Estimate observed cadence over complete groups of frames. With mixed real
+// and generated intervals the median of individual gaps can pick only the
+// shorter interval and turn regular alternating gaps into hundreds of hitches.
+double typicalCadence(const std::vector<double>& intervals) {
+    constexpr size_t blockSize = 12;
+    if (intervals.size() < 5 * blockSize) return median(intervals);
+    std::vector<double> blocks;
+    blocks.reserve(intervals.size() / blockSize);
+    for (size_t begin = 0; begin + blockSize <= intervals.size(); begin += blockSize) {
+        blocks.push_back(std::accumulate(intervals.begin() + begin, intervals.begin() + begin + blockSize, 0.0) / blockSize);
+    }
+    return median(std::move(blocks));
+}
+
+struct CadenceReference {
+    double interval = 0;
+    double hitchLimit = 0;
+};
+
+// Estimate each settings revision independently unless the caller supplied a target.
+std::map<uint64_t, CadenceReference> expectedIntervals(Context& c) {
     std::map<uint64_t, std::vector<double>> byRevision;
+    std::set<uint64_t> withGeneratedFrames;
     std::vector<double> all;
-    for (const auto& f : c.frames) if (f.dt > 0 && f.steady) { byRevision[f.revision].push_back(f.dt); all.push_back(f.dt); }
-    std::map<uint64_t, double> out;
-    const double global = c.options.targetFps > 0 ? 1000.0 / c.options.targetFps : median(all);
+    for (const auto& f : c.frames) if (f.dt > 0 && f.steady) {
+        byRevision[f.revision].push_back(f.dt);
+        all.push_back(f.dt);
+        if (f.kind == 2) withGeneratedFrames.insert(f.revision);
+    }
+    std::map<uint64_t, CadenceReference> out;
+    const double global = c.options.targetFps > 0 ? 1000.0 / c.options.targetFps : typicalCadence(all);
     c.targetMs = global;
-    for (auto& [revision, values] : byRevision) out[revision] = c.options.targetFps > 0 || values.size() < 60 ? global : median(values);
+    for (auto& [revision, values] : byRevision) {
+        const bool sampled = c.options.targetFps <= 0 && values.size() >= 60;
+        const double interval = sampled ? typicalCadence(values) : global;
+        double limit = std::max(1.5 * interval, interval + 4.0);
+        // Mixed output can regularly land near the threshold. Allow one ms
+        // around its usual long gap without treating dropped frames as normal.
+        if (sampled && withGeneratedFrames.count(revision))
+            limit = std::max(limit, std::min(distOf(std::move(values)).p90, 1.5 * interval) + 1.0);
+        out[revision] = {interval, limit};
+    }
     return out;
 }
 
@@ -557,10 +589,10 @@ void attribute(Context& c, std::vector<HitchEvent>& out) {
         auto& f = c.frames[i];
         if (f.dt <= 0) continue;
         const auto it = expected.find(f.revision);
-        const double target = it != expected.end() ? it->second : c.targetMs;
+        const double target = it != expected.end() ? it->second.interval : c.targetMs;
         f.target = target;
         if (!(target > 0)) continue;
-        const double limit = std::max(1.5 * target, target + 4.0);
+        const double limit = it != expected.end() ? it->second.hitchLimit : std::max(1.5 * target, target + 4.0);
         if (f.dt <= limit) continue;
         f.hitch = true;
         const double excess = f.dt - target;

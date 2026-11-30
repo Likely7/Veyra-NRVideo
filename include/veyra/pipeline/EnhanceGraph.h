@@ -664,6 +664,12 @@ public:
     // created between the two phases - static descriptor views are only
     // safe after every allocation in the process has happened.
     bool initialize(const EnhanceGraphDesc& desc, const std::atomic<bool>* rdna3StartupCancel=nullptr);
+    // R2 (deep-perf 2026-11-30): a settings rebuild asks between its expensive stages
+    // (optical flow, frame generation, NGX core, each NR/SR feature) whether a newer
+    // request replaced it. Then initialize() returns false with supersededAbort() set,
+    // no backend marked as failed, and an NGX core it created kept for the next build.
+    void setSupersededCheck(std::function<bool()> check){supersededCheck_=std::move(check);}
+    bool supersededAbort()const{return supersededAbort_;}
     // Startup preparation can use a separate allocator/fence ring on the same
     // queue. Transfer only a prepared graph whose private ring has drained.
     bool warmCapture();
@@ -771,6 +777,11 @@ public:
     // all graph textures in the proven staged order.
     void shutdown();
 
+private:
+    std::function<bool()> supersededCheck_;
+    bool supersededAbort_=false;
+    bool supersededAt(const char* stage);
+public:
     struct Metrics {
         uint64_t nrEvaluateCount = 0;
         uint64_t pausedNrResidualReuses = 0;

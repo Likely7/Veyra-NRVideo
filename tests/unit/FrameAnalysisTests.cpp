@@ -45,23 +45,26 @@ std::string row(const Row& r) {
 
 // A 30 fps file whose timestamps hold every 100th sample for 54.8 ms (a variable
 // frame rate recording), with GPU stamps on a 1 GHz clock and GPU/host clock pairs.
-void writeVfrPackage(const fs::path& dir) {
+void writeVfrPackage(const fs::path& dir, bool mixedPresentIntervals = false) {
     fs::create_directories(dir / "raw");
     constexpr uint64_t G0 = 5000000000000;   // GPU ticks (1 ns) at H0
     const auto gpuAt = [&](int64_t host) { return G0 + uint64_t(host - H0) * 100; };
     std::vector<Row> rows;
-    int64_t pts = 0;
+    int64_t pts = 0, present = 0;
     const int frames = 1200;
     for (int i = 0; i < frames; ++i) {
-        pts += i == 0 ? 0 : (i % 100 == 0 ? 548000 : 333667);
-        const int64_t t = H0 + 2000000 + pts;
+        if (i != 0) {
+            pts += mixedPresentIntervals ? 100000 : (i % 100 == 0 ? 548000 : 333667);
+            present += mixedPresentIntervals ? (i == 600 ? 350000 : (i % 5 % 2 == 0 ? 58000 : 134000)) : 0;
+        }
+        const int64_t t = H0 + 2000000 + (mixedPresentIntervals ? present : pts);
         const uint64_t source = uint64_t(i + 1);
         Row s; s.event = "Source"; s.stage = "File"; s.source = source; s.pts = pts + 1; s.process = t - 80000; s.host = s.process; s.ms = 0.2;
         rows.push_back(s);
         Row g; g.event = "Gpu"; g.stage = "Color"; g.source = source; g.host = t - 30000; g.ms = 2.0;
         g.gpuBegin = gpuAt(s.process + 2000); g.gpuEnd = g.gpuBegin + 2000000; g.gpuFrequency = 1000000000;
         rows.push_back(g);
-        Row p; p.event = "Present"; p.frameKind = "real"; p.source = source;
+        Row p; p.event = "Present"; p.frameKind = mixedPresentIntervals && i % 2 == 0 ? "generated" : "real"; p.source = source;
         p.begin = t; p.end = t + 5000; p.call = t + 2000; p.host = p.end; p.ready = t - 30000; p.process = s.process; p.ms = 0.5;
         Row blit; blit.event = "Gpu"; blit.stage = "Blit"; blit.source = source; blit.host = p.end + 1000; blit.ms = 0.2;
         blit.gpuBegin = gpuAt(p.call + 3000); blit.gpuEnd = gpuAt(p.call + 5000); blit.gpuFrequency = 1000000000;
@@ -73,7 +76,7 @@ void writeVfrPackage(const fs::path& dir) {
             rows.push_back(clock);
         }
     }
-    const int64_t end = H0 + 2000000 + pts + 1000000;
+    const int64_t end = H0 + 2000000 + (mixedPresentIntervals ? present : pts) + 1000000;
     std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.host < b.host; });
     std::ofstream trace(dir / "raw" / "trace.csv", std::ios::binary);
     trace << "# schema=veyra-frame-trace/1\n# pid=1\n# host_ticks_per_second=10000000\n# started_host=" << H0 << "\n# ended_host=" << end
@@ -282,6 +285,14 @@ int wmain(int argc, wchar_t** argv) {
         passed &= check(region["complex"].number() > 25 && region["none"].number() > 5, "video window region seconds from the log");
         passed &= check(report["log"]["gpuPriorityChanges"].number() == 1, "GPU priority change counted");
         passed &= check(read(root / "vfr" / "SUMMARY.md").find("送显调用→可上屏") != std::string::npos, "SUMMARY.md lists the flip time");
+    } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
+    writeVfrPackage(root / "mixed-cadence", true);
+    passed &= check(analysis::analyze(root / "mixed-cadence", root / "mixed-cadence", options, error) == 0, "analyze mixed output cadence");
+    try {
+        const auto summary = json::parse(read(root / "mixed-cadence" / "report.json"))["summary"];
+        passed &= check(summary["expectedFps"].number() > 110 && summary["expectedFps"].number() < 116,
+                        "normal short and long gaps both contribute to the cadence estimate");
+        passed &= check(summary["hitches"].number() == 1, "only the injected stall is counted as a hitch");
     } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
     return passed ? 0 : 1;
 }

@@ -774,8 +774,20 @@ bool EnhanceGraph::dispatchSlotPasses(ID3D12GraphicsCommandList* list,const std:
     return true;
 }
 
+bool EnhanceGraph::supersededAt(const char* stage)
+{
+    if(!supersededCheck_||!supersededCheck_())return false;
+    supersededAbort_=true;failedBackend_=engine::FailedBackend::None;
+    // An NGX core created for this build stays in the device session's cache: the
+    // newest settings need it too (R1), and recreating it costs about 2 s.
+    if(coreCache_&&coreHost_&&coreHost_->healthy()&&!coreCache_->owns(coreHost_))coreCache_->publish(coreHost_);
+    veyra::log::info("graph",std::format("initialization superseded by a newer settings request at {}; the partial graph is discarded (not a backend failure)",stage));
+    return true;
+}
+
 bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bool>* rdna3StartupCancel)
 {
+    supersededAbort_=false;
     fgInitResult_=0;
     nrModelLabFailed_ = false;
     nrModelLabModels_ = nrModelLabInstalled_ = 0;
@@ -1091,6 +1103,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     }
     if (!createResources()) return false;
     if (!initZeroAndDepthTextures()) return false;
+    if (supersededAt("before-optical-flow")) return false;
     if (!initNvof()) { failedBackend_=engine::FailedBackend::OpticalFlow; return false; }
     if (!initFsrSr()) return false;
     if (!initXessSr()) return false;
@@ -1099,12 +1112,14 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     if (!initVfg()) return false;
     if (!initAmfFrc()) return false;
     if (!initRife()) return false;
+    if (supersededAt("after-frame-generation")) return false;
     if (!initHudLock()) return false;
     if(nrEnabled_&&GetEnvironmentVariableW(L"VEYRA_TEST_NR_INIT_FAILURE",nullptr,0)){
         failedBackend_=engine::FailedBackend::Nr;
         veyra::log::error("backend-recovery-test","test-only NR initialization rejection before SDK call; not a hardware failure");return false;
     }
     if (!initNgxFeatures(rdna3StartupCancel)) return false;
+    if (supersededAt("after-ngx-features")) return false;
     if (!initBorderGuard()) return false;
     failedBackend_=engine::FailedBackend::Infrastructure;
     if(desc_.hdrWorking()){
@@ -2178,6 +2193,7 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
         if(!fgCompatibility_->bindResources(real,generated))return false;
     }
 
+    if(supersededAt("before-ngx-core"))return false;
     failedBackend_=engine::FailedBackend::NgxCore;
     coreHost_ = coreCache_?coreCache_->borrow():nullptr;
     Status st = Status::Ok;
@@ -2192,6 +2208,7 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     }
     }
 
+    if(supersededAt("after-ngx-core"))return false;
     if(!vfgBackend_&&!anr&&!amfFrc_&&!rife_){fgCapsAvailable_ = false;fgMultiFrameMax_ = 0;}
     if (fgEnabled_ && desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss) {
     failedBackend_=engine::FailedBackend::Fg;
@@ -2402,6 +2419,7 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     for (size_t layerIndex = 0; nrEnabled_ && !lmxxfNr_ && layerIndex < nrInstances_.size(); ++layerIndex) {
         auto* layer = nrInstances_[layerIndex].get();
         if(!layer->created())continue;
+        if(supersededAt("nr-feature"))return false;
         if(!createNrFeature(*layer))return false;
     }
     if(desc_.nrAutoPoolLayer&&!createAutoNrPool())return false;
@@ -3570,11 +3588,69 @@ void EnhanceGraph::composeExclusion(ID3D12GraphicsCommandList* list,unsigned out
         tracker_.queueTransition(list,subtitleHold_->maskTexture(hudParity),read);
     }
     tracker_.flushBarriers(list);
-    constants[28]=uintBits(rawHud&&hudLock_&&desc_.hudLock?1u:0u);
-    constants[29]=uintBits(rawHud&&hudLock_?hudLock_->dynamicCell():0u);
+    const bool staticHud=rawHud&&hudLock_&&desc_.hudLock;
+    const uint32_t dynamicCell=rawHud&&hudLock_?hudLock_->dynamicCell():0u;
+    constants[28]=uintBits(staticHud?1u:0u);
+    constants[29]=uintBits(dynamicCell);
+    // Outside localized exclusions, HUD masks and subtitle masks, the real output is a
+    // plain copy and the generated texture stays untouched. Static/dynamic HUD lock
+    // can affect the entire image, and XeSS requires a cleared UI layer outside the masks.
+    static const bool fullFrame=GetEnvironmentVariableW(L"VEYRA_TEST_EXCLUSION_FULL_FRAME",nullptr,0)!=0;
+    bool limited=!fullFrame&&desc_.writesProtectedOutput()&&!ui&&!staticHud&&dynamicCell==0;
+    uint32_t x0=0,y0=0,x1=workW_,y1=workH_;
+    if(limited){
+        x0=workW_;y0=workH_;x1=0;y1=0;
+        const auto addBounds=[&](uint32_t left,uint32_t top,uint32_t right,uint32_t bottom){
+            if(right<=left||bottom<=top)return;
+            x0=std::min(x0,left);y0=std::min(y0,top);
+            x1=std::max(x1,right);y1=std::max(y1,bottom);
+        };
+        if(overlayHud){
+            const auto& b=hudProtect_->bounds();
+            addBounds(b.left,b.top,b.right,b.bottom);
+        }
+        if(rawHud&&subtitleHold_){
+            const auto zone=subtitleHold_->zone();
+            addBounds(zone.x,zone.y,zone.x+zone.w,zone.y+zone.h);
+        }
+        const auto modes=engine::exclusionModes(desc_.exclusion);
+        for(unsigned i=0;i<4;++i){
+            const unsigned mode=(modes>>(i*2))&3u;
+            if(!(mode==0||(mode==1&&generated)))continue;
+            const auto q=engine::protectionConstants(desc_.exclusion.regions[i]);
+            float left=std::min(q[0],q[2])*float(workW_),right=std::max(q[0],q[2])*float(workW_);
+            float top=q[1]*float(workH_),bottom=q[3]*float(workH_);
+            if(!(right>left)||!(bottom>top))continue;
+            const auto clampX=[&](float v){return uint32_t(std::clamp(v,0.0f,float(workW_)));};
+            const auto clampY=[&](float v){return uint32_t(std::clamp(v,0.0f,float(workH_)));};
+            const uint32_t bx0=clampX(std::floor(left)-1),bx1=clampX(std::ceil(right)+1);
+            const uint32_t by0=clampY(std::floor(top)-1),by1=clampY(std::ceil(bottom)+1);
+            addBounds(bx0,by0,bx1,by1);
+        }
+        if(x1<=x0||y1<=y0){x0=y0=0;x1=y1=0;}
+        // Large or far-apart boxes leave little work to skip. Avoid adding a
+        // full-surface copy to the real frame when much of it still needs a pass.
+        if(!generated&&2*uint64_t(x1-x0)*(y1-y0)>=uint64_t(workW_)*workH_){
+            limited=false;
+            x0=y0=0;x1=workW_;y1=workH_;
+        }
+    }
+    if(limited&&!generated){
+        // Outside the boxes the real frame is the enhanced frame: copy it whole first.
+        tracker_.queueTransition(list,enhanced,D3D12_RESOURCE_STATE_COPY_SOURCE);
+        tracker_.queueTransition(list,destination,D3D12_RESOURCE_STATE_COPY_DEST);
+        tracker_.flushBarriers(list);
+        list->CopyResource(destination,enhanced);
+        tracker_.queueTransition(list,enhanced,read);
+        tracker_.queueTransition(list,destination,write);
+        tracker_.flushBarriers(list);
+    }
+    constants[30]=uintBits(x0);constants[31]=uintBits(y0);
     const auto base=(output*2+rawParity)*12;
-    exclusionPass_.bind(list,constants,gpuHandleOf(exclusionPass_,base).ptr,gpuHandleOf(exclusionPass_,base+10).ptr);
-    list->Dispatch((workW_+15)/16,(workH_+15)/16,1);
+    if(x1>x0&&y1>y0){
+        exclusionPass_.bind(list,constants,gpuHandleOf(exclusionPass_,base).ptr,gpuHandleOf(exclusionPass_,base+10).ptr);
+        list->Dispatch((x1-x0+15)/16,(y1-y0+15)/16,1);
+    }
     tracker_.queueTransition(list,enhanced,common);
     if(desc_.writesProtectedOutput()){
         if(!generated)tracker_.queueTransition(list,destination,common);
@@ -6304,7 +6380,7 @@ void EnhanceGraph::shutdown()
         nrAdapter_->unload();
     }
     log::info("graph", "shutdown: core retention/device health check begin");
-    const bool retainCore=coreCache_&&coreCache_->owns(coreHost_)&&initialized_&&featuresReleased&&coreHost_->healthy()&&
+    const bool retainCore=coreCache_&&coreCache_->owns(coreHost_)&&(initialized_||supersededAbort_)&&featuresReleased&&coreHost_->healthy()&&
         failedBackend_==engine::FailedBackend::None&&SUCCEEDED(context_.device()->GetDeviceRemovedReason())&&
         coreHost_->liveParameterBlockCount()==0;
     log::info("graph", std::format("shutdown: core retention/device health check complete retain={}", retainCore));
@@ -6316,9 +6392,10 @@ void EnhanceGraph::shutdown()
         if(coreCache_&&coreCache_->owns(coreHost_)){
             coreHost_.reset();(void)coreCache_->close("graph-failure-or-device-removed");
         }else coreHost_->shutdown();
-    }else if(coreCache_&&(!initialized_||failedBackend_!=engine::FailedBackend::None)){
-        // A failure before NGX initialization can still leave the previous
-        // clean core in this device session; do not carry it through recovery.
+    }else if(coreCache_&&(!initialized_||failedBackend_!=engine::FailedBackend::None)&&
+        (!supersededAbort_||FAILED(context_.device()->GetDeviceRemovedReason()))){
+        // Preserve the previous healthy core if this graph was superseded
+        // before borrowing it. A genuine failure still invalidates the cache.
         (void)coreCache_->close("graph-failed-before-core-borrow");
     }
     // Restore the DLSS-G runtime image only after the NGX core released the

@@ -63,6 +63,7 @@ static int effectExclusionCases(int argc,wchar_t** argv) {
     }
     const std::filesystem::path artifacts=argc>2?argv[2]:L"";
     if(!artifacts.empty())std::filesystem::create_directories(artifacts);
+    uint64_t outputHash=1469598103934665603ull;   // FNV-1a of every checked output (G5 A/B)
     unsigned realChecked=0,generatedChecked=0;double maximumRawError=0,maximumOutsideError=0,maximumFeatherError=0,minimumChanged=255,minimumRawProgress=255;
     sink::RgbaImage previous;
     const auto glyph=[](int x,int y){
@@ -119,6 +120,7 @@ static int effectExclusionCases(int argc,wchar_t** argv) {
         };
         if(hudScope){
             ++realChecked;
+            for(const uint8_t b:masked.pixels){outputHash^=b;outputHash*=1099511628211ull;}
             if(i+4>=frameCount){
                 auto hudError=[&](const sink::RgbaImage& picture,const sink::RgbaImage& expected){
                     if(subtitleHud){
@@ -163,6 +165,7 @@ static int effectExclusionCases(int argc,wchar_t** argv) {
                     sink::RgbaImage generated;
                     ok=item.validity==pipeline::GenerationValidity::Valid&&readImage(ctx,ring,item.lease->texture.Get(),generated)
                         ;                    if(ok){
+                        for(const uint8_t b:generated.pixels){outputHash^=b;outputHash*=1099511628211ull;}
                         const double error=hudError(generated,onlySubtitleFg?enhanced:(dynamicHud&&item.subframe*2<=desc.fgMultiplier)?previous:original);
                         std::cout<<"HUD_GENERATED sub="<<item.subframe<<" error="<<error<<std::endl;
                         ok=error<=(onlySubtitleFg?5:2);
@@ -190,12 +193,14 @@ static int effectExclusionCases(int argc,wchar_t** argv) {
             ok=ok&&error<=3;
         }
         ++realChecked;
+        for(const uint8_t b:masked.pixels){outputHash^=b;outputHash*=1099511628211ull;}
         if(i&&ok)for(unsigned n=0;n<output.batch.count;++n){
             const auto& item=output.batch.frames[n];if(item.kind!=pipeline::FrameKind::Generated)continue;
             sink::RgbaImage generated;
             if(item.validity!=pipeline::GenerationValidity::Valid||!readImage(ctx,ring,item.lease->texture.Get(),generated)){ok=false;break;}
             const double held=std::max(patchError(generated,previous,.25,.25),patchError(generated,previous,.75,.75));
             const double progress=patchError(referencePixels,previous,.25,.25);
+            for(const uint8_t b:generated.pixels){outputHash^=b;outputHash*=1099511628211ull;}
             std::cout<<"EXCLUSION_FRAME frame="<<i<<" sub="<<item.subframe<<" heldError="<<held<<" currentError="<<patchError(generated,original,.25,.25)<<" rawProgress="<<progress<<std::endl;
             maximumRawError=std::max(maximumRawError,held);minimumRawProgress=std::min(minimumRawProgress,progress);
             ok=held<=2&&progress>1;
@@ -224,6 +229,7 @@ static int effectExclusionCases(int argc,wchar_t** argv) {
     }
     std::cout<<"EXCLUSION real="<<realChecked<<" generated="<<generatedChecked<<" expectedGenerated="<<expectedGenerated
         <<" onlyFg="<<onlyFg<<" heldError="<<maximumRawError<<" outsideError="<<maximumOutsideError<<" restoredDifference="<<minimumChanged
-        <<" rawProgress="<<minimumRawProgress<<" featherError="<<maximumFeatherError<<" hdr="<<hdr<<" feather="<<feather<<" scale="<<resize<<" debugErrors="<<errors<<" pass="<<(ok&&!errors)<<std::endl;
+        <<" rawProgress="<<minimumRawProgress<<" featherError="<<maximumFeatherError<<" hdr="<<hdr<<" feather="<<feather<<" scale="<<resize<<" debugErrors="<<errors
+        <<" outputHash="<<std::hex<<outputHash<<std::dec<<" pass="<<(ok&&!errors)<<std::endl;
     ring.shutdown();ctx.shutdown();CoUninitialize();return ok&&!errors?0:1;
 }
