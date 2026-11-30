@@ -24,6 +24,12 @@ DialogLayer {
         target: dialogHost
         function onDialogChanged() { if (dialogHost.dialog === "ps5") veyra.ps5Load() }
     }
+    // The 8-digit code stays until a pairing is saved, so a refused attempt can be retried.
+    Connections {
+        target: veyra
+        ignoreUnknownSignals: true
+        function onPs5PairSaved() { pairPin.text = "" }
+    }
     readonly property var qualities: [{ id: "0", label: "720p · 30 fps" }, { id: "1", label: "720p · 60 fps" }, { id: "2", label: "1080p · 30 fps" }, { id: "3", label: "1080p · 60 fps" }]
     readonly property var bitrates: [5, 10, 15, 20, 30, 50, 80, 100].map((m, i) => ({ id: String(i), label: m + " Mbps" }))
 
@@ -70,7 +76,7 @@ DialogLayer {
             RowLayout {
                 spacing: 6
                 DialogTextField { id: pairPin; implicitWidth: 120; placeholder: "••••••••" }
-                VButton { text: qsTr("配对并保存"); enabled: !veyra.ps5.busy; onClicked: { veyra.ps5Pair(pairPin.text); pairPin.text = "" } }
+                VButton { text: qsTr("配对并保存"); enabled: !veyra.ps5.busy; onClicked: veyra.ps5Pair(pairPin.text) }
             }
         }
         VRow {
