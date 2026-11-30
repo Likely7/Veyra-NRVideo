@@ -168,6 +168,28 @@ void QmlPlayerBridge::setVfgQuality(int value){
     if(!impl_->commit(s)){emit notice(tr("VFG 质量设置未被接受，原设置保留"),true);return;}
     emit settingsChanged();emitChainChanged();
 }
+int QmlPlayerBridge::vfgFlowResolution()const{return int(settings().vfgFlowResolution);}
+void QmlPlayerBridge::setVfgFlowResolution(int value){
+    const uint32_t r=uint32_t(std::max(0,value));
+    if(!engine::validVfgMediumFlowResolution(r))return;
+    auto s=settings();if(s.vfgFlowResolution==r)return;
+    s.vfgFlowResolution=r;
+    if(!impl_->commit(s)){emit notice(tr("VFG 渲染分辨率未被接受，原设置保留"),true);return;}
+    impl_->prefs[QStringLiteral("vfgFlowResolution")]=int(r);
+    if(!impl_->savePrefs())veyra::log::warn("ui-prefs","VFG flow resolution preference not saved");
+    emit settingsChanged();emitChainChanged();
+}
+int QmlPlayerBridge::vfgHighFlowResolution()const{return int(settings().vfgHighFlowResolution);}
+void QmlPlayerBridge::setVfgHighFlowResolution(int value){
+    const uint32_t r=uint32_t(std::max(0,value));
+    if(!engine::validVfgHighFlowResolution(r))return;
+    auto s=settings();if(s.vfgHighFlowResolution==r)return;
+    s.vfgHighFlowResolution=r;
+    if(!impl_->commit(s)){emit notice(tr("VFG 高档渲染分辨率未被接受，原设置保留"),true);return;}
+    impl_->prefs[QStringLiteral("vfgHighFlowResolution")]=int(r);
+    if(!impl_->savePrefs())veyra::log::warn("ui-prefs","VFG high flow resolution preference not saved");
+    emit settingsChanged();emitChainChanged();
+}
 
 bool QmlPlayerBridge::fgStrict() const { return impl_->chain.fgStrictAdmission; }
 void QmlPlayerBridge::setFgStrict(bool value) {

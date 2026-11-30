@@ -26,7 +26,8 @@ public:
 
     bool initialize(ID3D12Device* device, DXGI_FORMAT format, uint32_t workW, uint32_t workH,
                     uint32_t confW, uint32_t confH, unsigned outputMode, unsigned generatedCount,
-                    const char* backendName, bool ownHalfFlow, const char* cutMode);
+                    const char* backendName, bool ownHalfFlow, const char* cutMode,
+                    bool useOwnFastFlow = false);
 
     void createViews(ID3D12Device* device, DescriptorStager& stager,
                      ID3D12Resource* baseFlow, ID3D12Resource* confTex,
@@ -37,6 +38,12 @@ public:
     // and builds extrapolated edge velocities along the 4 inner strips.
     void recordFlow(ID3D12GraphicsCommandList* list, StateTracker& tracker,
                     unsigned parity, bool haveFlow, bool reset);
+
+    // Self-contained direct-queue border-only motion estimation when BorderGuard
+    // is the sole optical-flow consumer (eliminates NVOF + cross-engine fence on pure VFG).
+    void recordFastFlow(ID3D12GraphicsCommandList* list, StateTracker& tracker,
+                        unsigned parity, bool reset);
+    bool usesOwnFastFlow() const { return ownFastFlow_; }
 
     // Repairs the 4 border bands of `generated` (genFrame_[slot]) at interpolation time t.
     void compose(ID3D12GraphicsCommandList* list, StateTracker& tracker,
@@ -78,16 +85,24 @@ private:
 
     void maybeLogSummary();
 
-    uint32_t workW_ = 0, workH_ = 0, histW_ = 0, histH_ = 0, flowW_ = 0, flowH_ = 0, confW_ = 0, confH_ = 0;
+    uint32_t workW_ = 0, workH_ = 0, histW_ = 0, histH_ = 0, coarseW_ = 0, coarseH_ = 0;
+    uint32_t flowW_ = 0, flowH_ = 0, confW_ = 0, confH_ = 0;
     uint32_t bandW_ = 0, bandH_ = 0, maxDim_ = 0;
     unsigned outputMode_ = 0;
     unsigned generatedCount_ = 0;
+    bool ownFastFlow_ = false;
 
     ID3D12Resource* baseFlow_ = nullptr;
     ID3D12Resource* confTex_ = nullptr;
     ID3D12Resource* real_[2]{};
     bool flowValid_[2]{};
+    bool lumaValid_[2]{};
 
+    ComPtr<ID3D12Resource> fastLuma_[2];
+    ComPtr<ID3D12Resource> coarseLuma_[2];
+    ComPtr<ID3D12Resource> coarseFwd_;
+    ComPtr<ID3D12Resource> coarseBwd_;
+    ComPtr<ID3D12Resource> borderFlowRaw_;
     ComPtr<ID3D12Resource> borderFlow_[2];
     ComPtr<ID3D12Resource> edgeVelRaw_;
     ComPtr<ID3D12Resource> edgeVel_;
@@ -100,6 +115,8 @@ private:
     UINT cpuClearStride_ = 0;
 
     ComputePass historyPass_;
+    ComputePass fastLumaPass_;
+    ComputePass fastFlowPass_;
     ComputePass edgeVelPass_;
     ComputePass splatPass_;
     ComputePass resolvePass_;

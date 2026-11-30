@@ -1710,6 +1710,45 @@ VPage {
                     }
                 }
                 VRow {
+                    label: qsTr("VFG 渲染分辨率")
+                    visible: veyra.fgBackendName === "vfg" && (veyra.vfgQuality === 1 || veyra.vfgQuality === 3 || veyra.vfgQuality === 5)
+                    hint: qsTr("提高「中」档内部运动计算分辨率（默认 540p）：720p/864p 可显著消除树叶与文字模糊且低占用；1080p 适合慢镜头，极快镜头下可能缩小运动捕捉范围（支持 RTX 30 / 40 / 50）")
+                    VSelect {
+                        objectName: "node-vfg-flow-resolution"
+                        options: [
+                            {id:"540", label:qsTr("540p（默认）")},
+                            {id:"720", label:qsTr("720p（高清节能）")},
+                            {id:"864", label:qsTr("864p（推荐甜点）")},
+                            {id:"1080", label:qsTr("1080p（极致清晰）")}
+                        ]
+                        value: {
+                            const cur = String(veyra.vfgFlowResolution)
+                            const hit = options.find(o => o.id === cur)
+                            return hit ? hit.label : options[0].label
+                        }
+                        onPicked: id => veyra.vfgFlowResolution = Number(id)
+                    }
+                }
+                VRow {
+                    label: qsTr("VFG 渲染分辨率")
+                    visible: veyra.fgBackendName === "vfg" && veyra.vfgQuality === 2
+                    hint: qsTr("实验选项：降低「高」档内部光流短边以节省显卡占用（默认 540p 原画质；如发现果冻或鬼影请切回 540p 默认）")
+                    VSelect {
+                        objectName: "node-vfg-high-flow-resolution"
+                        options: [
+                            {id:"540", label:qsTr("540p（默认）")},
+                            {id:"480", label:qsTr("480p（节能 · 实验）")},
+                            {id:"448", label:qsTr("448p（省显卡 · 实验）")}
+                        ]
+                        value: {
+                            const cur = String(veyra.vfgHighFlowResolution)
+                            const hit = options.find(o => o.id === cur)
+                            return hit ? hit.label : options[0].label
+                        }
+                        onPicked: id => veyra.vfgHighFlowResolution = Number(id)
+                    }
+                }
+                VRow {
                     label: qsTr("VFG 自动调控")
                     visible: veyra.fgBackendName === "vfg"
                     enabled: veyra.vfgQuality !== 0 && veyra.fgMultiplier === 2
@@ -1733,7 +1772,7 @@ VPage {
                     label: qsTr("画面边缘修补")
                     enabled: veyra.fgBackendName !== "xess"
                     opacity: enabled ? 1 : 0.45
-                    hint: qsTr("高速移动时修补画面四周刚进出画面的内容（重影、错位块），边缘仍保持补帧运动。XeSS 补帧不支持。")
+                    hint: qsTr("默认关闭 · 高速移动时修补画面四周刚进出画面的内容（重影、错位块），纯 VFG 下采用超轻边缘算法不占光流引擎。XeSS 补帧不支持。")
                     VSwitch { objectName: "node-fg-border-guard"; checked: veyra.edgeRepair; onToggled: checked => veyra.edgeRepair = checked }
                 }
                 VRow {

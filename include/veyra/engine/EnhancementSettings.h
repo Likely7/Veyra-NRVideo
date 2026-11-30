@@ -80,6 +80,9 @@ inline constexpr uint32_t kVfgMultiplierChoices[]={1,2,3,4,5,6,7,8};
 // Every subframe is a full VFG inference (the SDK shares nothing between
 // them), so a pair costs one first-model run plus N-2 second-model runs.
 inline constexpr uint32_t kVfgQualityCount=6;
+inline constexpr uint32_t kDefaultVfgFlowResolution=540;
+constexpr bool validVfgMediumFlowResolution(uint32_t r){return r==540||r==720||r==864||r==1080;}
+constexpr bool validVfgHighFlowResolution(uint32_t r){return r==540||r==480||r==448||r==416||r==384;}
 constexpr bool vfgMixedQuality(uint32_t quality){return quality>=3&&quality<kVfgQualityCount;}
 constexpr uint32_t vfgPrimaryMode(uint32_t quality){return quality<3?quality:quality==5?1u:2u;}
 constexpr uint32_t vfgSecondaryMode(uint32_t quality){return quality==3?1u:quality==4||quality==5?0u:vfgPrimaryMode(quality);}
@@ -537,6 +540,11 @@ struct EnhancementSettings {
     FrameGenerationBackend frameGenerationBackend=FrameGenerationBackend::Dlss;
     // NvVFX Mode: Low=0, Medium=1 (default), High=2; mixed tiers 3-5, see vfgPrimaryMode().
     uint32_t vfgQuality=1;
+    // VFG internal flow short-edge resolution (540 default).
+    // Medium/mixed: 540/720/864/1080 via native FGX_LARGE_FLOW_RESOLUTION.
+    // High (experimental opt-in): 540 default, or 480/448/416/384.
+    uint32_t vfgFlowResolution=kDefaultVfgFlowResolution;
+    uint32_t vfgHighFlowResolution=kDefaultVfgFlowResolution;
     // Export target bitrate in Mbps; 0 keeps the encoder's constant-quality
     // default (NVENC CONSTQP / MFT quality mode). Only the export job consumes
     // it: preview never re-encodes.
@@ -592,7 +600,8 @@ struct EnhancementSettings {
     // UI "画面边缘修补": repairs fast-motion content entering/leaving the screen border
     // on generated frames across all in-graph FG backends (VFG, DLSS, FSR, ANR, AMF FRC,
     // RIFE). Present-sink XeSS FG is not supported. Global shell preference, default on.
-    bool fgBorderGuard=true;
+    // Default OFF (2026-11-30): opt-in toggle so users without edge-panning artifacts pay zero overhead.
+    bool fgBorderGuard=false;
     // UI "DLSS 性能模式": NVIDIA's DLSS-G performance mode (ngx/DlssgLite.h),
     // DLSS frame generation only. A global control kept in shell preferences.
     bool dlssgLite=false;
@@ -678,8 +687,12 @@ struct EnhancementSettings {
         if(!sr||!ngxVideoSr(videoSrQuality)||dualSrEnabled||active.srOutput!=pipeline::SrOutput::Target)active.smartSr=defaults.smartSr;
         if(multiplier<=1){
             active.frameGenerationBackend=defaults.frameGenerationBackend;active.vfgQuality=defaults.vfgQuality;
+            active.vfgFlowResolution=defaults.vfgFlowResolution;active.vfgHighFlowResolution=defaults.vfgHighFlowResolution;
             active.fgMotion=defaults.fgMotion;active.fgStrictAdmission=defaults.fgStrictAdmission;
-        }else if(frameGenerationBackend!=FrameGenerationBackend::Vfg)active.vfgQuality=defaults.vfgQuality;
+        }else if(frameGenerationBackend!=FrameGenerationBackend::Vfg){
+            active.vfgQuality=defaults.vfgQuality;
+            active.vfgFlowResolution=defaults.vfgFlowResolution;active.vfgHighFlowResolution=defaults.vfgHighFlowResolution;
+        }
         if(!color.enabled)active.color=defaults.color;
         for(size_t i=0;i<active.additionalColors.size();++i)
             if(i>=additionalColorCount||!additionalColors[i].enabled)active.additionalColors[i]={};
@@ -870,6 +883,8 @@ struct EnhancementSettings {
         if(nr&&nrLayerCount&&!activeNrLayerCount())return "enabled NR stack has no active layer";
         if(frameGenerationBackend<FrameGenerationBackend::Dlss||frameGenerationBackend>FrameGenerationBackend::Rife)return "invalid frame generation backend";
         if(vfgQuality>=kVfgQualityCount)return "invalid VFG quality";
+        if(!validVfgMediumFlowResolution(vfgFlowResolution))return "invalid VFG flow resolution";
+        if(!validVfgHighFlowResolution(vfgHighFlowResolution))return "invalid VFG high flow resolution";
         // The XeSS provider reports its own generated-frame ceiling at session
         // start; the engine clamps/rejects above it, so validation only guards
         // the absolute API range here.

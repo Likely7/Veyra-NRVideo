@@ -1379,6 +1379,19 @@
    "ru": "В 1080p пикселей, масштабируется с размером изображения; больше мягче"
   },
   {
+   "zh": "1080p（极致清晰）",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "1080p（極致清晰）",
+   "en": "1080p (Ultra Sharp)",
+   "ja": "1080p（極致クリア）",
+   "ko": "1080p (초선명)",
+   "es": "1080p (Máxima nitidez)",
+   "fr": "1080p (Netteté maximale)",
+   "de": "1080p (Maximale Schärfe)",
+   "pt-BR": "1080p (Nitidez máxima)",
+   "ru": "1080p (Макс. чёткость)"
+  },
+  {
    "zh": "10G 级：4K60",
    "src": "src/ui/bridge/Capture.cpp",
    "zh-TW": "10G 級：4K60",
@@ -1613,6 +1626,32 @@
    "ru": "4 элемента"
   },
   {
+   "zh": "448p（省显卡 · 实验）",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "448p（省顯卡 · 實驗）",
+   "en": "448p (GPU Saver · Exp.)",
+   "ja": "448p（省GPU・実験）",
+   "ko": "448p (GPU 절약 · 실험)",
+   "es": "448p (Ahorro GPU · Exp.)",
+   "fr": "448p (Éco GPU · Exp.)",
+   "de": "448p (GPU-Spar · Exp.)",
+   "pt-BR": "448p (Econ. GPU · Exp.)",
+   "ru": "448p (Экон. ГП · Эксп.)"
+  },
+  {
+   "zh": "480p（节能 · 实验）",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "480p（節能 · 實驗）",
+   "en": "480p (Eco · Exp.)",
+   "ja": "480p（省エネ・実験）",
+   "ko": "480p (절전 · 실험)",
+   "es": "480p (Eco · Exp.)",
+   "fr": "480p (Éco · Exp.)",
+   "de": "480p (Eco · Exp.)",
+   "pt-BR": "480p (Eco · Exp.)",
+   "ru": "480p (Эко · Эксп.)"
+  },
+  {
    "zh": "5 分钟",
    "src": "qml/NetworkSourceDialog.qml",
    "zh-TW": "5 分鐘",
@@ -1637,6 +1676,19 @@
    "de": "5 Einträge",
    "pt-BR": "5 itens",
    "ru": "5 элементов"
+  },
+  {
+   "zh": "540p（默认）",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "540p（預設）",
+   "en": "540p (Default)",
+   "ja": "540p（既定）",
+   "ko": "540p (기본값)",
+   "es": "540p (Predeterminado)",
+   "fr": "540p (Par défaut)",
+   "de": "540p (Standard)",
+   "pt-BR": "540p (Padrão)",
+   "ru": "540p (По умолчанию)"
   },
   {
    "zh": "5G 级：4K30 / 2K60",
@@ -1730,6 +1782,19 @@
    "ru": "60→30 (Умная совм.)"
   },
   {
+   "zh": "720p（高清节能）",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "720p（高畫質節能）",
+   "en": "720p (Balanced HD)",
+   "ja": "720p（HD省エネ）",
+   "ko": "720p (HD 절전)",
+   "es": "720p (HD equilibrado)",
+   "fr": "720p (HD équilibré)",
+   "de": "720p (HD ausgewogen)",
+   "pt-BR": "720p (HD equilibrado)",
+   "ru": "720p (HD баланс)"
+  },
+  {
    "zh": "8 位 4:2:0 · SDR，所需带宽较低。",
    "src": "qml/OnboardingGuide.qml",
    "zh-TW": "8 位元 4:2:0 · SDR，所需頻寬較低。",
@@ -1806,6 +1871,19 @@
    "de": "8-stelliger Kopplungscode",
    "pt-BR": "Código de pareamento de 8 dígitos",
    "ru": "8-значный код сопряжения"
+  },
+  {
+   "zh": "864p（推荐甜点）",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "864p（推薦甜點）",
+   "en": "864p (Recommended)",
+   "ja": "864p（推奨バランス）",
+   "ko": "864p (추천 균형)",
+   "es": "864p (Recomendado)",
+   "fr": "864p (Recommandé)",
+   "de": "864p (Empfohlen)",
+   "pt-BR": "864p (Recomendado)",
+   "ru": "864p (Рекомендуется)"
   },
   {
    "zh": "AI 增强省性能模式（隔帧复用）",
@@ -5552,6 +5630,32 @@
    "ru": "VFG смешанный (высокий+средний) · 4X"
   },
   {
+   "zh": "VFG 渲染分辨率",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "VFG 渲染解析度",
+   "en": "VFG Render Resolution",
+   "ja": "VFG レンダー解像度",
+   "ko": "VFG 렌더 해상도",
+   "es": "Resolución de renderizado VFG",
+   "fr": "Résolution de rendu VFG",
+   "de": "VFG-Renderauflösung",
+   "pt-BR": "Resolução de renderização VFG",
+   "ru": "Разрешение рендера VFG"
+  },
+  {
+   "zh": "VFG 渲染分辨率未被接受，原设置保留",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "VFG 渲染解析度未被接受，保留原設定",
+   "en": "VFG render resolution was rejected; previous setting kept",
+   "ja": "VFG レンダー解像度は受け入れられませんでした。元の設定を保持します",
+   "ko": "VFG 렌더 해상도가 거부되어 이전 설정을 유지합니다",
+   "es": "Resolución de renderizado VFG rechazada; se conserva la configuración anterior",
+   "fr": "Résolution de rendu VFG refusée ; le réglage précédent est conservé",
+   "de": "VFG-Renderauflösung abgelehnt; vorherige Einstellung beibehalten",
+   "pt-BR": "Resolução de renderização VFG rejeitada; configuração anterior mantida",
+   "ru": "Разрешение рендера VFG отклонено; сохранена прежняя настройка"
+  },
+  {
    "zh": "VFG 自动调控",
    "src": "qml/NodePage.qml",
    "zh-TW": "VFG 自動調控",
@@ -5654,6 +5758,19 @@
    "de": "VFG Hoch kann sehr flüssig aussehen und beansprucht die GPU stark. Auf meiner RTX 5070 dauerte bei 4K ein generiertes Bild in Hoch rund **20 ms**. Mittel brauchte etwa **ein Viertel bis ein Drittel** der Zeit. Schwenke die Kamera mehrmals und prüfe die Verarbeitungszeiten und Bildabstände.",
    "pt-BR": "O VFG Alto pode ficar muito fluido e pesa bastante na GPU. Em 4K na minha RTX 5070, um quadro gerado em Alto levou cerca de **20 ms**. Médio levou aproximadamente **um quarto a um terço** desse tempo. Gire a câmera algumas vezes e confira os tempos e o ritmo dos quadros.",
    "ru": "VFG в высоком качестве может быть очень плавным и сильно нагружает GPU. На моей RTX 5070 при 4K генерация одного кадра в высоком качестве занимала примерно **20 мс**, в среднем — **от четверти до трети** этого времени. Несколько раз поверните камеру и проверьте время обработки и равномерность кадров."
+  },
+  {
+   "zh": "VFG 高档渲染分辨率未被接受，原设置保留",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "VFG 高檔渲染解析度未被接受，保留原設定",
+   "en": "VFG High render resolution was rejected; previous setting kept",
+   "ja": "VFG 高品質レンダー解像度は受け入れられませんでした。元の設定を保持します",
+   "ko": "VFG 높음 렌더 해상도가 거부되어 이전 설정을 유지합니다",
+   "es": "Resolución de renderizado VFG Alta rechazada; se conserva la configuración anterior",
+   "fr": "Résolution de rendu VFG Haute refusée ; le réglage précédent est conservé",
+   "de": "VFG-Hoch-Renderauflösung abgelehnt; vorherige Einstellung beibehalten",
+   "pt-BR": "Resolução de renderização VFG Alta rejeitada; configuração anterior mantida",
+   "ru": "Разрешение рендера VFG Высокий отклонено; сохранена прежняя настройка"
   },
   {
    "zh": "Veyra 启动项已指向其他位置。请先移除原来的启动项。",
@@ -18332,6 +18449,19 @@
    "ru": "Экспериментальный: применяется только к источникам двухслойного профиля Profile 7, и большинство кадров возвращаются к базовому слою, потому что слой улучшения не декодируется. Отключение его сил воспроизведения только базового уровня (применяется после повторного открытия файла)."
   },
   {
+   "zh": "实验选项：降低「高」档内部光流短边以节省显卡占用（默认 540p 原画质；如发现果冻或鬼影请切回 540p 默认）",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "實驗選項：降低「高」檔內部光流短邊以節省顯卡佔用（預設 540p 原畫質；如發現果凍或鬼影請切回 540p 預設）",
+   "en": "Experimental: lowers High tier internal optical-flow short edge to save GPU usage (default 540p native quality; switch back to 540p if you notice wobble or ghosting)",
+   "ja": "実験オプション：「高」プリセット内部の光流短辺を下げてGPU負荷を削減します（既定540p原画質。歪みや残像が出た場合は540pへ戻してください）",
+   "ko": "실험 옵션: '높음' 등급 내부 광류 단변을 낮춰 GPU 점유율을 절감합니다(기본 540p 원본 화질, 젤로/고스팅 발생 시 540p로 되돌리세요)",
+   "es": "Experimental: reduce el lado corto del flujo óptico interno en nivel Alto para ahorrar GPU (predeterminado 540p original; vuelva a 540p si nota deformación o estelas)",
+   "fr": "Expérimental : réduit le petit côté du flux optique interne en niveau Haut pour économiser le GPU (540p natif par défaut ; revenez à 540p en cas de déformation ou de ghosting)",
+   "de": "Experimentell: senkt die interne optische Flussauflösung der Stufe Hoch zur GPU-Entlastung (Standard 540p Originalqualität; bei Wackeln oder Ghosting auf 540p zurückstellen)",
+   "pt-BR": "Experimental: reduz o lado menor do fluxo óptico interno no nível Alto para economizar GPU (padrão 540p original; volte para 540p se notar distorção ou fantasmas)",
+   "ru": "Эксперимент: снижает внутреннее разрешение оптического потока уровня «Высокий» для экономии ГП (540p по умолчанию; при искажениях или шлейфах верните 540p)"
+  },
+  {
    "zh": "实验：采集画面无法抖动，这是 SMAA T2x / 4x 的不抖动近似；静止画面更稳，运动处可能拖影",
    "src": "qml/AntiAliasEditor.qml",
    "zh-TW": "實驗：擷取畫面無法抖動，這是 SMAA T2x / 4x 的不抖動近似；靜止畫面更穩，運動處可能拖影",
@@ -26156,6 +26286,19 @@
    "de": "Toneinstellung konnte nicht gespeichert werden",
    "pt-BR": "Não foi possível salvar a configuração de som",
    "ru": "Не удалось сохранить настройку звука"
+  },
+  {
+   "zh": "提高「中」档内部运动计算分辨率（默认 540p）：720p/864p 可显著消除树叶与文字模糊且低占用；1080p 适合慢镜头，极快镜头下可能缩小运动捕捉范围（支持 RTX 30 / 40 / 50）",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "提高「中」檔內部運動計算解析度（預設 540p）：720p/864p 可顯著消除樹葉與文字模糊且低佔用；1080p 適合慢鏡頭，極快鏡頭下可能縮小運動捕捉範圍（支援 RTX 30 / 40 / 50）",
+   "en": "Raises Medium tier internal motion resolution (default 540p): 720p/864p greatly sharpens foliage and text at low GPU cost; 1080p suits slower pans and may narrow motion range on extreme whip-pans (RTX 30 / 40 / 50)",
+   "ja": "「中」プリセット内部の動き推定解像度を引き上げます（既定540p）：720p/864pは低負荷で草木や文字のぼけを大幅に改善、1080pは緩やかな動き向きで超高速パンでは追従範囲が狭まる場合があります（RTX 30 / 40 / 50対応）",
+   "ko": "'중간' 등급 내부 모션 연산 해상도를 높입니다(기본 540p): 720p/864p는 낮은 점유율로 수풀·텍스트 흐림을 크게 줄이고, 1080p는 느린 카메라에 적합하며 초고속 패닝에서는 모션 범위가 좁아질 수 있습니다(RTX 30 / 40 / 50 지원)",
+   "es": "Aumenta la resolución interna de movimiento en nivel Medio (predeterminado 540p): 720p/864p elimina el desenfoque en vegetación y texto con bajo uso de GPU; 1080p es ideal para planos lentos y puede reducir el rango en giros extremos (RTX 30 / 40 / 50)",
+   "fr": "Augmente la résolution interne de mouvement en niveau Moyen (540p par défaut) : 720p/864p rend feuillage et texte bien plus nets à faible coût GPU ; 1080p convient aux mouvements lents et peut réduire la portée sur panoramiques extrêmes (RTX 30 / 40 / 50)",
+   "de": "Erhöht die interne Bewegungsauflösung der Stufe Mittel (Standard 540p): 720p/864p schärft Laub und Text bei geringer GPU-Last deutlich; 1080p eignet sich für ruhige Schwenks und kann den Bewegungsbereich bei extrem schnellen Schwenks einschränken (RTX 30 / 40 / 50)",
+   "pt-BR": "Aumenta a resolução interna de movimento no nível Médio (padrão 540p): 720p/864p reduz muito o desfoque em folhagens e textos com baixo uso de GPU; 1080p é melhor para cenas lentas e pode reduzir o alcance em giros extremos (RTX 30 / 40 / 50)",
+   "ru": "Повышает внутреннее разрешение оценки движения уровня «Средний» (по умолчанию 540p): 720p/864p заметно убирает размытие листвы и текста при низкой нагрузке; 1080p лучше для плавных сцен и может сужать диапазон при сверхбыстрых разворотах (RTX 30 / 40 / 50)"
   },
   {
    "zh": "插入端点无效",
@@ -52080,19 +52223,6 @@
    "ru": "Высокое качество (по умолч.)"
   },
   {
-   "zh": "高速移动时修补画面四周刚进出画面的内容（重影、错位块），边缘仍保持补帧运动。XeSS 补帧不支持。",
-   "src": "qml/NodePage.qml",
-   "zh-TW": "高速移動時修補畫面四周剛進出畫面的內容（殘影、錯位塊），邊緣仍保持補幀運動。XeSS 補幀不支援。",
-   "en": "During fast motion, repairs content entering or leaving at the screen edges (ghosts, misaligned blocks) while keeping generated motion there. Not available for XeSS frame generation.",
-   "ja": "高速移動時、画面の四辺で出入りする内容（残像・ずれたブロック）を補修し、端でも補間の動きを保ちます。XeSS フレーム生成では使えません。",
-   "ko": "빠르게 움직일 때 화면 가장자리로 들어오거나 나가는 내용(잔상, 어긋난 블록)을 보정하고 가장자리에서도 보간 움직임을 유지합니다. XeSS 프레임 생성에서는 지원하지 않습니다.",
-   "es": "En movimientos rápidos, repara el contenido que entra o sale por los bordes de la pantalla (fantasmas, bloques desalineados) y mantiene allí el movimiento generado. No disponible con la generación de fotogramas XeSS.",
-   "fr": "En mouvement rapide, répare le contenu qui entre ou sort par les bords de l’écran (images fantômes, blocs décalés) tout en conservant le mouvement généré. Indisponible avec la génération d’images XeSS.",
-   "de": "Repariert bei schneller Bewegung Inhalte, die an den Bildrändern ein- oder austreten (Geisterbilder, versetzte Blöcke), und behält dort die generierte Bewegung bei. Nicht verfügbar für XeSS-Frame-Generation.",
-   "pt-BR": "Em movimentos rápidos, repara o conteúdo que entra ou sai pelas bordas da tela (fantasmas, blocos desalinhados), mantendo ali o movimento gerado. Indisponível na geração de quadros XeSS.",
-   "ru": "При быстром движении исправляет объекты, входящие в кадр или выходящие из него по краям экрана (двоение, смещённые блоки), сохраняя там сгенерированное движение. Недоступно для генерации кадров XeSS."
-  },
-  {
    "zh": "高：边缘最稳（30→60 推荐）· 混合：关键帧高画质、过渡帧省性能（3X/4X 推荐）· 中 / 低：显卡吃紧时用",
    "src": "qml/ProPage.qml",
    "zh-TW": "高：邊緣最穩（30→60 推薦）· 混合：關鍵幀高畫質、過渡幀省效能（3X/4X 推薦）· 中 / 低：顯卡吃緊時用",
@@ -52299,6 +52429,19 @@
    "de": "Standardmäßig aus · nutzt bei ruhigen Szenen das Vorbild weiter und spart bis zu 30–50 % Zeit",
    "pt-BR": "Desligado por padrão · reutiliza o quadro anterior em cenas calmas, economizando até 30–50%",
    "ru": "По умолч. выкл. · использует прошлый кадр на спокойных сценах, экономя до 30–50% времени"
+  },
+  {
+   "zh": "默认关闭 · 高速移动时修补画面四周刚进出画面的内容（重影、错位块），纯 VFG 下采用超轻边缘算法不占光流引擎。XeSS 补帧不支持。",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "預設關閉 · 高速移動時修補畫面四周剛進出畫面的內容（重影、錯位塊），純 VFG 下採用超輕邊緣演算法不佔光流引擎。XeSS 補幀不支援。",
+   "en": "Off by default · Repairs content entering or leaving screen edges during fast motion (ghosting, displaced blocks), using a lightweight direct-queue edge estimator on pure VFG without touching the optical-flow engine. Not supported with XeSS FG.",
+   "ja": "既定オフ・高速移動時に画面端へ出入りする領域の残像やブロックずれを補修します。単体VFG時は光流エンジンを使わない軽量エッジ処理で動作します。XeSS補間は非対応。",
+   "ko": "기본 꺼짐 · 고속 이동 시 화면 가장자리로 드나드는 영역의 잔상·어긋남을 보정하며, 단독 VFG에서는 광류 엔진을 점유하지 않는 초경량 엣지 알고리즘을 사용합니다. XeSS 보간 미지원.",
+   "es": "Desactivado por defecto · Repara contenido que entra o sale por los bordes en movimientos rápidos (estelas, bloques desplazados); con VFG puro usa un estimador ligero de bordes sin ocupar el motor de flujo óptico. No compatible con XeSS FG.",
+   "fr": "Désactivé par défaut · Répare le contenu entrant ou sortant aux bords lors des mouvements rapides (ghosting, blocs décalés), via un estimateur léger sur VFG pur sans solliciter le moteur de flux optique. Non pris en charge avec XeSS FG.",
+   "de": "Standardmäßig aus · Repariert bei schnellen Bewegungen Inhalte an den Bildschirmrändern (Ghosting, versetzte Blöcke) und nutzt bei reinem VFG einen leichten Rand-Schätzer ohne Optical-Flow-Engine. Mit XeSS-FG nicht unterstützt.",
+   "pt-BR": "Desativado por padrão · Repara conteúdo entrando ou saindo das bordas em movimentos rápidos (fantasmas, blocos deslocados), usando um estimador leve de bordas no VFG puro sem ocupar o motor de fluxo óptico. Sem suporte para XeSS FG.",
+   "ru": "Выкл. по умолчанию · Исправляет артефакты (шлейфы, смещённые блоки) у краёв экрана при быстром движении; в чистом VFG использует лёгкий краевой оценщик без загрузки движка оптического потока. Не поддерживается в XeSS FG."
   },
   {
    "zh": "默认关闭。仅 NVIDIA HDR10 补帧时生效；4K 额外约 32 MiB 显存，可能增加 GPU 开销。切换时画面可能短暂停顿。",

@@ -12,6 +12,8 @@
 namespace veyra::pipeline {
 namespace {
 constexpr unsigned kHistoryStride = 3; // 2 SRVs + 1 UAV
+constexpr unsigned kFastLumaStride = 2; // 1 SRV + 1 UAV
+constexpr unsigned kFastFlowStride = 5; // 4 SRVs + 1 UAV
 constexpr unsigned kEdgeVelStride = 2; // 1 SRV + 1 UAV
 constexpr unsigned kSplatStride = 5;   // 4 SRVs + 1 UAV
 constexpr unsigned kResolveStride = 7; // 5 SRVs + 2 UAVs (in-place generatedTex + diagCounters)
@@ -62,14 +64,25 @@ uint64_t BorderGuard::estimatedVramBytes(uint32_t workW, uint32_t workH, DXGI_FO
 
 bool BorderGuard::initialize(ID3D12Device* device, DXGI_FORMAT format, uint32_t workW, uint32_t workH,
                              uint32_t confW, uint32_t confH, unsigned outputMode, unsigned generatedCount,
-                             const char* backendName, bool ownHalfFlow, const char* cutMode) {
+                             const char* backendName, bool ownHalfFlow, const char* cutMode,
+                             bool useOwnFastFlow) {
     if (!supportsTypedUavLoad(device, format)) {
         log::warn("fg-border", std::format("typed UAV load unavailable for format={}", unsigned(format)));
         return false;
     }
     workW_ = workW; workH_ = workH;
     confW_ = std::max(1u, confW); confH_ = std::max(1u, confH);
-    histW_ = confW_; histH_ = confH_;
+    ownFastFlow_ = useOwnFastFlow;
+    if (ownFastFlow_) {
+        const double scale = std::min({0.5, 640.0 / double(workW), 360.0 / double(workH)});
+        histW_ = std::max(64u, uint32_t(double(workW) * scale + 0.5) & ~3u);
+        histH_ = std::max(64u, uint32_t(double(workH) * scale + 0.5) & ~3u);
+        coarseW_ = std::max(32u, histW_ / 4u);
+        coarseH_ = std::max(32u, histH_ / 4u);
+    } else {
+        histW_ = confW_; histH_ = confH_;
+        coarseW_ = coarseH_ = 0;
+    }
     outputMode_ = outputMode;
     generatedCount_ = generatedCount;
     bandW_ = computeBandWidth(workW);
@@ -77,6 +90,17 @@ bool BorderGuard::initialize(ID3D12Device* device, DXGI_FORMAT format, uint32_t 
     maxDim_ = std::max(workW, workH);
     if (!bandW_ || !bandH_ || !generatedCount_) return false;
 
+    if (ownFastFlow_) {
+        for (unsigned i = 0; i < 2; ++i) {
+            fastLuma_[i] = makeTexture(device, histW_, histH_, DXGI_FORMAT_R8G8B8A8_UNORM, true);
+            coarseLuma_[i] = makeTexture(device, coarseW_, coarseH_, DXGI_FORMAT_R8G8B8A8_UNORM, true);
+            if (!fastLuma_[i] || !coarseLuma_[i]) return false;
+        }
+        coarseFwd_ = makeTexture(device, coarseW_, coarseH_, DXGI_FORMAT_R16G16B16A16_FLOAT, true);
+        coarseBwd_ = makeTexture(device, coarseW_, coarseH_, DXGI_FORMAT_R16G16B16A16_FLOAT, true);
+        borderFlowRaw_ = makeTexture(device, histW_, histH_, DXGI_FORMAT_R16G16B16A16_FLOAT, true);
+        if (!coarseFwd_ || !coarseBwd_ || !borderFlowRaw_) return false;
+    }
     for (unsigned i = 0; i < 2; ++i) {
         borderFlow_[i] = makeTexture(device, histW_, histH_, DXGI_FORMAT_R16G16B16A16_FLOAT, true);
         if (!borderFlow_[i]) return false;
@@ -141,8 +165,17 @@ bool BorderGuard::initialize(ID3D12Device* device, DXGI_FORMAT format, uint32_t 
     const auto build = [&](ComputePass& pass, const char* name, unsigned tables, unsigned srvs, unsigned uavs, unsigned consts) {
         return pass.loadShader(name, cs) && pass.create(device, cs, tables * (srvs + uavs), srvs, uavs, consts);
     };
-    if (!build(historyPass_, "BorderGuardHistory.dxil", 2, 2, 1, 8) ||
-        !build(edgeVelPass_, "BorderGuardEdgeVel.dxil", 3, 1, 1, 8) ||
+    if (ownFastFlow_) {
+        if (!build(fastLumaPass_, "BorderGuardFastLuma.dxil", 4, 1, 1, 8) ||
+            !build(fastFlowPass_, "BorderGuardFastFlow.dxil", 8, 4, 1, 12)) {
+            return false;
+        }
+    } else {
+        if (!build(historyPass_, "BorderGuardHistory.dxil", 2, 2, 1, 8)) {
+            return false;
+        }
+    }
+    if (!build(edgeVelPass_, "BorderGuardEdgeVel.dxil", 3, 1, 1, 8) ||
         !build(splatPass_, "BorderGuardSplat.dxil", 2, 4, 1, 16) ||
         !build(resolvePass_, "BorderGuardResolve.dxil", generatedCount_, 5, 2, 16)) {
         return false;
@@ -150,7 +183,7 @@ bool BorderGuard::initialize(ID3D12Device* device, DXGI_FORMAT format, uint32_t 
 
     log::info("fg-border", std::format("enabled backend={} flow={} hist={}x{} band={}x{} cut={} inPlace=1",
         backendName ? backendName : "unknown",
-        ownHalfFlow ? "own-half" : "shared",
+        ownFastFlow_ ? "direct-fast-border" : (ownHalfFlow ? "own-half" : "shared"),
         histW_, histH_, bandW_, bandH_,
         cutMode ? cutMode : "reset-only"));
     return true;
@@ -203,12 +236,59 @@ void BorderGuard::createViews(ID3D12Device* device, DescriptorStager& stager,
         makeUav(device, diagCounters_.Get(), DXGI_FORMAT_R32_UINT, cpuBase);
     }
 
-    // History pass (2 tables: parity 0 & 1)
-    for (unsigned p = 0; p < 2; ++p) {
-        const unsigned base = p * kHistoryStride;
-        srv(historyPass_, base + 0, baseFlow_);
-        srv(historyPass_, base + 1, confTex_);
-        uav(historyPass_, base + 2, borderFlow_[p].Get());
+    if (ownFastFlow_) {
+        // Fast luma pass: tables 0,1 = real[p] -> fastLuma[p]; tables 2,3 = fastLuma[p] -> coarseLuma[p]
+        for (unsigned p = 0; p < 2; ++p) {
+            const unsigned base0 = p * kFastLumaStride;
+            srv(fastLumaPass_, base0 + 0, real[p]);
+            uav(fastLumaPass_, base0 + 1, fastLuma_[p].Get());
+
+            const unsigned base1 = (2u + p) * kFastLumaStride;
+            srv(fastLumaPass_, base1 + 0, fastLuma_[p].Get());
+            uav(fastLumaPass_, base1 + 1, coarseLuma_[p].Get());
+        }
+        // Fast flow pass (8 tables = 4 modes x 2 parities):
+        //   0,1: mode 0 coarseFwd (coarseLuma[p] -> coarseLuma[1-p]) -> coarseFwd_
+        //   2,3: mode 1 coarseBwd (coarseLuma[1-p] -> coarseLuma[p]) -> coarseBwd_
+        //   4,5: mode 2 fine + FB (fastLuma[p] -> fastLuma[1-p], auxA=coarseFwd_, auxB=coarseBwd_) -> borderFlowRaw_
+        //   6,7: mode 3 median3x3 (auxA=borderFlowRaw_) -> borderFlow_[p]
+        for (unsigned p = 0; p < 2; ++p) {
+            const unsigned cFwd = (0u + p) * kFastFlowStride;
+            srv(fastFlowPass_, cFwd + 0, coarseLuma_[p].Get());
+            srv(fastFlowPass_, cFwd + 1, coarseLuma_[1u - p].Get());
+            srv(fastFlowPass_, cFwd + 2, borderFlow_[1u - p].Get()); // unused placeholder
+            srv(fastFlowPass_, cFwd + 3, borderFlow_[1u - p].Get()); // unused placeholder
+            uav(fastFlowPass_, cFwd + 4, coarseFwd_.Get());
+
+            const unsigned cBwd = (2u + p) * kFastFlowStride;
+            srv(fastFlowPass_, cBwd + 0, coarseLuma_[1u - p].Get());
+            srv(fastFlowPass_, cBwd + 1, coarseLuma_[p].Get());
+            srv(fastFlowPass_, cBwd + 2, borderFlow_[1u - p].Get()); // unused placeholder
+            srv(fastFlowPass_, cBwd + 3, borderFlow_[1u - p].Get()); // unused placeholder
+            uav(fastFlowPass_, cBwd + 4, coarseBwd_.Get());
+
+            const unsigned fine = (4u + p) * kFastFlowStride;
+            srv(fastFlowPass_, fine + 0, fastLuma_[p].Get());
+            srv(fastFlowPass_, fine + 1, fastLuma_[1u - p].Get());
+            srv(fastFlowPass_, fine + 2, coarseFwd_.Get());
+            srv(fastFlowPass_, fine + 3, coarseBwd_.Get());
+            uav(fastFlowPass_, fine + 4, borderFlowRaw_.Get());
+
+            const unsigned med = (6u + p) * kFastFlowStride;
+            srv(fastFlowPass_, med + 0, fastLuma_[p].Get());
+            srv(fastFlowPass_, med + 1, fastLuma_[1u - p].Get());
+            srv(fastFlowPass_, med + 2, borderFlowRaw_.Get());
+            srv(fastFlowPass_, med + 3, coarseBwd_.Get());
+            uav(fastFlowPass_, med + 4, borderFlow_[p].Get());
+        }
+    } else {
+        // History pass (2 tables: parity 0 & 1)
+        for (unsigned p = 0; p < 2; ++p) {
+            const unsigned base = p * kHistoryStride;
+            srv(historyPass_, base + 0, baseFlow_);
+            srv(historyPass_, base + 1, confTex_);
+            uav(historyPass_, base + 2, borderFlow_[p].Get());
+        }
     }
 
     // EdgeVel pass (tables 0,1 = mode 0 per parity; table 2 = mode 1 propagate)
@@ -287,6 +367,134 @@ void BorderGuard::recordFlow(ID3D12GraphicsCommandList* list, StateTracker& trac
     tracker.flushBarriers(list);
 
     // Mode 1 (propagate to empty rows/cols up to 32 neighbors)
+    const float ec1[8] = {bits(workW_), bits(workH_), bits(bandW_), bits(bandH_), bits(maxDim_), bits(1u), bits(histW_), bits(histH_)};
+    edgeVelPass_.bind(list, ec1, gpuHandleOf(edgeVelPass_, 2 * kEdgeVelStride).ptr,
+                      gpuHandleOf(edgeVelPass_, 2 * kEdgeVelStride + 1).ptr);
+    list->Dispatch((maxDim_ + 63u) / 64u, 4u, 1u);
+
+    tracker.queueTransition(list, edgeVel_.Get(), kReadState);
+    tracker.flushBarriers(list);
+
+    flowValid_[parity] = true;
+}
+
+void BorderGuard::recordFastFlow(ID3D12GraphicsCommandList* list, StateTracker& tracker,
+                                 unsigned parity, bool reset) {
+    if (!ownFastFlow_) return;
+    parity &= 1u;
+    if (reset) {
+        lumaValid_[0] = false;
+        lumaValid_[1] = false;
+        flowValid_[0] = false;
+        flowValid_[1] = false;
+    }
+
+    // 1. Downsample real_[parity] -> fastLuma_[parity] -> coarseLuma_[parity] (preserves real_[parity]'s state).
+    const auto prevRealState = tracker.get(real_[parity]);
+    tracker.queueTransition(list, real_[parity], kReadState);
+    tracker.queueTransition(list, fastLuma_[parity].Get(), kWriteState);
+    tracker.flushBarriers(list);
+
+    const float lc0[8] = {
+        bits(workW_), bits(workH_), bits(histW_), bits(histH_),
+        bits(outputMode_), bits(0u), bits(0u), bits(0u)
+    };
+    const unsigned lBase0 = parity * kFastLumaStride;
+    fastLumaPass_.bind(list, lc0, gpuHandleOf(fastLumaPass_, lBase0).ptr, gpuHandleOf(fastLumaPass_, lBase0 + 1).ptr);
+    list->Dispatch((histW_ + 15u) / 16u, (histH_ + 15u) / 16u, 1u);
+
+    tracker.queueTransition(list, real_[parity], prevRealState);
+    tracker.queueTransition(list, fastLuma_[parity].Get(), kReadState);
+    tracker.queueTransition(list, coarseLuma_[parity].Get(), kWriteState);
+    tracker.flushBarriers(list);
+
+    const float lc1[8] = {
+        bits(histW_), bits(histH_), bits(coarseW_), bits(coarseH_),
+        bits(outputMode_), bits(1u), bits(0u), bits(0u)
+    };
+    const unsigned lBase1 = (2u + parity) * kFastLumaStride;
+    fastLumaPass_.bind(list, lc1, gpuHandleOf(fastLumaPass_, lBase1).ptr, gpuHandleOf(fastLumaPass_, lBase1 + 1).ptr);
+    list->Dispatch((coarseW_ + 15u) / 16u, (coarseH_ + 15u) / 16u, 1u);
+
+    tracker.queueTransition(list, coarseLuma_[parity].Get(), kReadState);
+
+    const bool havePrev = !reset && lumaValid_[1u - parity];
+    lumaValid_[parity] = true;
+    if (!havePrev) {
+        tracker.flushBarriers(list);
+        flowValid_[parity] = false;
+        return;
+    }
+
+    // 2. Coarse B->A (mode 0) and Coarse A->B (mode 1) over active border strips.
+    tracker.queueTransition(list, fastLuma_[1u - parity].Get(), kReadState);
+    tracker.queueTransition(list, coarseLuma_[1u - parity].Get(), kReadState);
+    tracker.queueTransition(list, borderFlow_[1u - parity].Get(), kReadState);
+    tracker.queueTransition(list, coarseFwd_.Get(), kWriteState);
+    tracker.queueTransition(list, coarseBwd_.Get(), kWriteState);
+    tracker.flushBarriers(list);
+
+    const float fc0[12] = {
+        bits(workW_), bits(workH_), bits(coarseW_), bits(coarseH_),
+        bits(bandW_), bits(bandH_), bits(0u), bits(coarseW_), bits(coarseH_),
+        bits(0u), bits(0u), bits(0u)
+    };
+    const unsigned cFwdBase = (0u + parity) * kFastFlowStride;
+    fastFlowPass_.bind(list, fc0, gpuHandleOf(fastFlowPass_, cFwdBase).ptr, gpuHandleOf(fastFlowPass_, cFwdBase + 4).ptr);
+    list->Dispatch((coarseW_ + 15u) / 16u, (coarseH_ + 15u) / 16u, 1u);
+
+    const float fc1[12] = {
+        bits(workW_), bits(workH_), bits(coarseW_), bits(coarseH_),
+        bits(bandW_), bits(bandH_), bits(1u), bits(coarseW_), bits(coarseH_),
+        bits(0u), bits(0u), bits(0u)
+    };
+    const unsigned cBwdBase = (2u + parity) * kFastFlowStride;
+    fastFlowPass_.bind(list, fc1, gpuHandleOf(fastFlowPass_, cBwdBase).ptr, gpuHandleOf(fastFlowPass_, cBwdBase + 4).ptr);
+    list->Dispatch((coarseW_ + 15u) / 16u, (coarseH_ + 15u) / 16u, 1u);
+
+    // 3. Fine B->A refinement + Forward-Backward consistency rejection (mode 2) -> borderFlowRaw_.
+    tracker.queueTransition(list, coarseFwd_.Get(), kReadState);
+    tracker.queueTransition(list, coarseBwd_.Get(), kReadState);
+    tracker.queueTransition(list, borderFlowRaw_.Get(), kWriteState);
+    tracker.flushBarriers(list);
+
+    const float fc2[12] = {
+        bits(workW_), bits(workH_), bits(histW_), bits(histH_),
+        bits(bandW_), bits(bandH_), bits(2u), bits(coarseW_), bits(coarseH_),
+        bits(0u), bits(0u), bits(0u)
+    };
+    const unsigned fineBase = (4u + parity) * kFastFlowStride;
+    fastFlowPass_.bind(list, fc2, gpuHandleOf(fastFlowPass_, fineBase).ptr, gpuHandleOf(fastFlowPass_, fineBase + 4).ptr);
+    list->Dispatch((histW_ + 15u) / 16u, (histH_ + 15u) / 16u, 1u);
+
+    // 4. 3x3 confidence-weighted median filter (mode 3) -> borderFlow_[parity].
+    tracker.queueTransition(list, borderFlowRaw_.Get(), kReadState);
+    tracker.queueTransition(list, borderFlow_[parity].Get(), kWriteState);
+    tracker.flushBarriers(list);
+
+    const float fc3[12] = {
+        bits(workW_), bits(workH_), bits(histW_), bits(histH_),
+        bits(bandW_), bits(bandH_), bits(3u), bits(coarseW_), bits(coarseH_),
+        bits(0u), bits(0u), bits(0u)
+    };
+    const unsigned medBase = (6u + parity) * kFastFlowStride;
+    fastFlowPass_.bind(list, fc3, gpuHandleOf(fastFlowPass_, medBase).ptr, gpuHandleOf(fastFlowPass_, medBase + 4).ptr);
+    list->Dispatch((histW_ + 15u) / 16u, (histH_ + 15u) / 16u, 1u);
+
+    // 4. Extrapolated edge velocity along the 4 inner 64px strips (same as NVOF path).
+    tracker.queueTransition(list, borderFlow_[parity].Get(), kReadState);
+    tracker.queueTransition(list, edgeVelRaw_.Get(), kWriteState);
+    tracker.flushBarriers(list);
+
+    const float ec0[8] = {bits(workW_), bits(workH_), bits(bandW_), bits(bandH_), bits(maxDim_), bits(0u), bits(histW_), bits(histH_)};
+    const unsigned eBase = parity * kEdgeVelStride;
+    edgeVelPass_.bind(list, ec0, gpuHandleOf(edgeVelPass_, eBase).ptr, gpuHandleOf(edgeVelPass_, eBase + 1).ptr);
+    list->Dispatch((maxDim_ + 63u) / 64u, 4u, 1u);
+
+    tracker.queueTransition(list, edgeVelRaw_.Get(), kReadState);
+    tracker.queueTransition(list, edgeVel_.Get(), kWriteState);
+    tracker.flushBarriers(list);
+
     const float ec1[8] = {bits(workW_), bits(workH_), bits(bandW_), bits(bandH_), bits(maxDim_), bits(1u), bits(histW_), bits(histH_)};
     edgeVelPass_.bind(list, ec1, gpuHandleOf(edgeVelPass_, 2 * kEdgeVelStride).ptr,
                       gpuHandleOf(edgeVelPass_, 2 * kEdgeVelStride + 1).ptr);

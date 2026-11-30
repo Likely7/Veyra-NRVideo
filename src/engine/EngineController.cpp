@@ -87,7 +87,7 @@ struct OnExit {std::function<void()> action;~OnExit(){action();}};
 bool usesVfgMedium(const EnhancementSettings& s) {
     return s.frameGenerationBackend==FrameGenerationBackend::Vfg&&s.multiplier>1&&
         (vfgPrimaryMode(s.vfgQuality)==1||(vfgMixedQuality(s.vfgQuality)&&vfgSecondaryMode(s.vfgQuality)==1)||
-            (s.vfgQuality==2&&s.vfgAutoRegulate));
+            (s.vfgQuality==2&&(s.vfgAutoRegulate||s.multiplier>=3)));
 }
 std::filesystem::path vfgFaultRecord(const gfx::AdapterInfo& adapter) {
     if(!adapter.isNvidia||adapter.driverVersion.empty()||adapter.driverVersion.size()>64||
@@ -1185,7 +1185,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     desc.deferRdna3Init=!isImage;
                     desc.vfgAsyncSubmission=!isImage&&selected.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
                         GetEnvironmentVariableW(L"VEYRA_TEST_VFG_SYNC_SUBMIT",nullptr,0)==0;
-                    desc.vfgFastFallback=desc.vfgAsyncSubmission&&selected.settings.vfgAutoRegulate&&!isImage&&selected.settings.multiplier>=2&&
+                    const bool vfgHighMultiFallback=selected.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
+                        selected.settings.vfgQuality==2&&selected.settings.multiplier>=3;
+                    desc.vfgFastFallback=desc.vfgAsyncSubmission&&(selected.settings.vfgAutoRegulate||vfgHighMultiFallback)&&!isImage&&selected.settings.multiplier>=2&&
                         GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_LIVE_PACING",nullptr,0)==0;
                     // NR inference reuse belongs to the realtime preview only:
                     // export, the image path and the paused frame infer every frame.
@@ -1755,7 +1757,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             LiveCapturePacer capturePacer;
             bool capturePacerActive=false;
             FgCostSettling vfgCostSettling;
-            double vfgChosenFgMs=0,vfgFastFgMs=0;uint64_t vfgFastPairs=0,vfgFastBudgetPairs=0,vfgChosenPairs=0;int64_t vfgChosenAt=0,nextVfgFastLog=0;
+            double vfgChosenFgMs=0,vfgFastFgMs=0,vfgMixedFgMs=0;uint64_t vfgFastPairs=0,vfgFastBudgetPairs=0,vfgMixedBudgetPairs=0,vfgChosenPairs=0;int64_t vfgChosenAt=0,nextVfgFastLog=0;
             // Why each capture FG pair ran or not (2.2.3 performance plan M2), session totals,
             // logged once a second as [fg-reasons]. Short = the pair spans < 3/4 of the nominal
             // content period (a held repeat or an off-beat sample paired with a new picture).
@@ -1976,26 +1978,26 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const bool costSettling=currentCost&&isCapture&&!legacyLivePacing&&options.fg&&
                         !presentSinkFrameGeneration(options.settings.frameGenerationBackend)&&
                         vfgCostSettling.observe(batch.fgCandidates>0&&batch.fgEvaluated==0,
-                            batch.fgEvaluated>0&&!batch.fgFast&&!batch.historyReset&&!batch.fgRecovery,host100ns(),!watch.fgSkipExcused);
+                            batch.fgEvaluated>0&&!batch.fgFast&&!batch.fgMixedFallback&&!batch.historyReset&&!batch.fgRecovery,host100ns(),!watch.fgSkipExcused);
                     bool fileWarmup=false;
                     if(currentCost&&!isCapture&&options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)&&
-                       batch.fgEvaluated>0&&!batch.fgReduced&&!batch.fgFast&&!batch.historyReset&&!batch.fgRecovery&&fileFgWarmGroups<2){
+                       batch.fgEvaluated>0&&!batch.fgReduced&&!batch.fgFast&&!batch.fgMixedFallback&&!batch.historyReset&&!batch.fgRecovery&&fileFgWarmGroups<2){
                         fileWarmup=true;++fileFgWarmGroups;
                     }
                     // Each model's own time. The steady time is the low envelope: an
                     // evaluation after skips can cost 1.7x (see FgCostSettling).
                     if(currentCost&&watch.fgExecutionMs&&batch.fgEvaluated>0&&!batch.fgReduced&&!batch.historyReset&&!batch.fgRecovery&&!costSettling&&!fileWarmup){
-                        auto& cost=batch.fgFast?vfgFastFgMs:vfgChosenFgMs;const double ms=*watch.fgExecutionMs;
+                        auto& cost=batch.fgMixedFallback?vfgMixedFgMs:(batch.fgFast?vfgFastFgMs:vfgChosenFgMs);const double ms=*watch.fgExecutionMs;
                         cost=cost>0&&ms>=cost?cost+.1*(ms-cost):ms;
-                        if(!batch.fgFast){vfgChosenAt=host100ns();++vfgChosenPairs;}
+                        if(!batch.fgFast&&!batch.fgMixedFallback){vfgChosenAt=host100ns();++vfgChosenPairs;}
                     }
                     if(vfgCostSettling.holdUntil()!=vfgHeldUntil)veyra::log::info("fg-probe",std::format("backend={} revision={} retryInMs={} (FG probe stayed over budget; backoff 2/4/8 s)",frameGenerationBackendName(options.settings.frameGenerationBackend),options.settings.revision,(vfgCostSettling.holdUntil()-host100ns())/10000));
                     if(currentCost){
                         const auto completedAt=host100ns();
-                        fgBudget.complete(watch.gpuExecutionMs,batch.fgEvaluated>0,batch.historyReset||batch.fgRecovery||costSettling||fileWarmup,completedAt,watch.fgExecutionMs,!batch.fgReduced&&!batch.fgFast);
+                        fgBudget.complete(watch.gpuExecutionMs,batch.fgEvaluated>0,batch.historyReset||batch.fgRecovery||costSettling||fileWarmup,completedAt,watch.fgExecutionMs,!batch.fgReduced&&!batch.fgFast&&!batch.fgMixedFallback);
                         if(batch.fgCandidates>0&&batch.fgEvaluated==0)
                             fgBudget.noteStepDown(completedAt);
-                        else if(batch.fgEvaluated>0&&!batch.fgFast&&!batch.fgReduced&&!batch.historyReset&&!batch.fgRecovery)
+                        else if(batch.fgEvaluated>0&&!batch.fgFast&&!batch.fgMixedFallback&&!batch.fgReduced&&!batch.historyReset&&!batch.fgRecovery)
                             fgBudget.noteFullEval(completedAt);
                         if(!legacyLivePacing&&fgBudget.baseCooled()){
                             if(isCapture&&vfgCostSettling.holding(completedAt)){
@@ -2013,7 +2015,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 }
                             }
                         }
-                        if(!legacyLivePacing&&fullTierProbeActive&&!costSettling&&batch.fgEvaluated>0&&!batch.fgFast&&!batch.fgReduced&&!batch.historyReset&&!batch.fgRecovery){
+                        if(!legacyLivePacing&&fullTierProbeActive&&!costSettling&&batch.fgEvaluated>0&&!batch.fgFast&&!batch.fgMixedFallback&&!batch.fgReduced&&!batch.historyReset&&!batch.fgRecovery){
                             const double nomMs=watch.nominalInterval>0?double(watch.nominalInterval)/10000.0:33.33;
                             const double probeCost=watch.gpuExecutionMs?*watch.gpuExecutionMs+livePresentGpu.p95():0.0;
                             if(watch.gpuExecutionMs&&probeCost>nomMs*0.99){
@@ -2041,7 +2043,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                     if(options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)&&currentCost){
                         if(batch.historyReset)vfgOverload.reset();
-                        if(!batch.historyReset&&!batch.fgRecovery&&!batch.fgReduced&&!costSettling&&batch.fgEvaluated+1==options.fgMultiplier)
+                        if(!batch.historyReset&&!batch.fgRecovery&&!batch.fgReduced&&!batch.fgMixedFallback&&!costSettling&&batch.fgEvaluated+1==options.fgMultiplier)
                             vfgOverload.observe(watch.fgExecutionMs,watch.firstFgExecutionMs,host100ns());
                     }
                     // A group whose frames were all evaluated but then marked a content
@@ -2063,7 +2065,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // (schedulerSafeCap) still bounds the #401 drift.
                     const bool allowFastPhaseLearn=host100ns()<fullTierCooldownUntil;
                     if(adaptiveCapturePhase&&watch.phaseAnchor>0&&phaseSample&&
-                       !batch.historyReset&&!batch.fgRecovery&&!costSettling&&(!batch.fgFast||allowFastPhaseLearn)&&
+                       !batch.historyReset&&!batch.fgRecovery&&!costSettling&&((!batch.fgFast&&!batch.fgMixedFallback)||allowFastPhaseLearn)&&
                        batch.batch.identity.settingsRevision==fgBudgetRevision&&watch.presentationGeneration==presentationGeneration.load()){
                         int64_t requiredDelay=0;
                         const auto observed=host100ns();
@@ -3206,7 +3208,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 if(busy){
                                     const double outstanding=double(std::max<int64_t>(0,finish-now))/10000;
                                     const double next=(options.fg?fgBudget.predicted(now,false):fgBudget.baseCost(now)).value_or(0);
-                                    if(outstanding+next>intervalMs)return true;
+                                    // Allow a small overlap tail (<=4 ms or 25% interval) when next >= intervalMs
+                                    // (e.g. 4K60 VFG High 2X) so the GPU avoids a 100% idle bubble between frames
+                                    // while still preventing 2.2.2-style multi-group stacking.
+                                    const double overlapMargin=std::min(4.0,intervalMs*0.25);
+                                    const double allowedOutstanding=std::max(overlapMargin,intervalMs-next);
+                                    if(outstanding>allowedOutstanding)return true;
                                 }
                             }
                         }
@@ -3542,7 +3549,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         desc.deferRdna3Init=false;  // this preparation is already off the presentation thread
                         desc.vfgAsyncSubmission=settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
                             GetEnvironmentVariableW(L"VEYRA_TEST_VFG_SYNC_SUBMIT",nullptr,0)==0;
-                        desc.vfgFastFallback=desc.vfgAsyncSubmission&&settings.vfgAutoRegulate&&settings.multiplier>=2&&
+                        const bool vfgHighMultiFallback=settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
+                            settings.vfgQuality==2&&settings.multiplier>=3;
+                        desc.vfgFastFallback=desc.vfgAsyncSubmission&&(settings.vfgAutoRegulate||vfgHighMultiFallback)&&settings.multiplier>=2&&
                             GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_LIVE_PACING",nullptr,0)==0;
                         startupRequest=StartupRequest{target,order,std::move(next),desc};
                         if(!capturePreparation.start(ctx,ring,coreCache,std::move(desc),stop_,
@@ -3872,7 +3881,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 const uint64_t fgCostExtent=graph?(uint64_t(graph->workWidth())<<32)|graph->workHeight():0;
                 const bool fgCostReset=fgBudgetRevision!=options.settings.revision||(hardFrameReset&&(fgCostExtent!=fgBudgetExtent||legacyRejectionHold));
                 if(fgCostReset||hardFrameReset){
-                    if(fgCostReset){fgBudget.reset();recentNominal.reset();phaseHysteresis.reset();vfgOverload.reset();vfgCostSettling.reset();vfgChosenFgMs=vfgFastFgMs=0;fullTierCooldownUntil=0;fullTierBackoffShift=0;fullTierProbeCleanSince=0;fullTierProbeActive=false;fullTierProbeDisabled=false;++fgCostResets;}
+                    if(fgCostReset){fgBudget.reset();recentNominal.reset();phaseHysteresis.reset();vfgOverload.reset();vfgCostSettling.reset();vfgChosenFgMs=vfgFastFgMs=vfgMixedFgMs=0;fullTierCooldownUntil=0;fullTierBackoffShift=0;fullTierProbeCleanSince=0;fullTierProbeActive=false;fullTierProbeDisabled=false;++fgCostResets;}
                     else ++fgAnchorResets;
                     liveArrival.reset();pairLatency.reset();contentLagReserve.reset();lastContentLagReserve100ns=0;vblankNudge100ns=0;deadlineMargin.reset();fgRejectionHold.reset();fgBudgetRevision=options.settings.revision;fgBudgetExtent=fgCostExtent;fileFgWarmGroups=0;displayFgGate.reset();
                 }
@@ -4077,7 +4086,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             std::optional<double> cost;
                             if(previous->output.fgEvaluated){
                                 const double b=fgBudget.baseCost(start).value_or(0.0);
-                                if(previous->output.fgFast&&!previous->output.fgReduced&&vfgFastFgMs>0.0){
+                                if(previous->output.fgMixedFallback&&!previous->output.fgReduced&&vfgMixedFgMs>0.0){
+                                    cost=b+vfgMixedFgMs;
+                                }else if(previous->output.fgFast&&!previous->output.fgReduced&&vfgFastFgMs>0.0){
                                     cost=b+vfgFastFgMs;
                                 }else if(previous->output.fgReduced){
                                     const double single=previous->output.fgFast?(vfgFastFgMs>0.0?vfgFastFgMs/double(std::max(1u,previewFgMultiplier-1)):4.5):
@@ -4164,9 +4175,28 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(admitted&&!warmingHistory&&!historyReset&&fullTierBackoffShift>0)fullTierProbeActive=true;
                         logAdmission(batch,now,deadline,elapsed,presentP95,admitted,warmingHistory,pairAnchoredLive?(isStream?"decoded-pair":"capture-pair"):"continuous",0,captureQueuedGpuMs);
                         auto decision=admitted?pipeline::EnhanceGraph::FgDecision::Evaluate:pipeline::EnhanceGraph::FgDecision::Skip;
+                        // Step A0: For VFG High 3X/4X over budget, step down to High+Medium mixed 3X/4X
+                        // (middle subframe High, side subframes Medium) BEFORE slashing multiplier to 2X.
+                        if(!admitted&&!held&&!historyReset&&!stretchedHold&&!warmingHistory&&
+                           options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
+                           options.settings.vfgQuality==2&&previewFgMultiplier>=3&&graph->vfgFastReady()){
+                            const double chosenEst=std::max(0.0,fgBudget.predicted(now,false).value_or(base)-base);
+                            const double singleHigh=chosenEst/double(previewFgMultiplier-1);
+                            const double mixedEst=vfgMixedFgMs>0.0?vfgMixedFgMs:(singleHigh+double(previewFgMultiplier-2)*(singleHigh*0.35));
+                            const bool mixedFitsDeadline=double(deadline-now)/10000+10>=std::max(0.0,captureQueuedGpuMs+base+mixedEst-progress)+blit;
+                            const bool mixedSustainable=(base+mixedEst+blit)<=nomMs*1.04;
+                            if(mixedEst>0.0&&mixedFitsDeadline&&mixedSustainable){
+                                decision=pipeline::EnhanceGraph::FgDecision::MixedForBudget;
+                                ++vfgMixedBudgetPairs;
+                                if(now>=nextVfgFastLog){
+                                    nextVfgFastLog=now+10000000;
+                                    veyra::log::info("vfg-mixed-fallback",std::format("revision={} mixedPairs={} chosenFgMs={:.2f} mixedFgMs={:.2f} mult={}X (High+Medium mixed keeps full target FPS instead of dropping to 2X)",options.settings.revision,vfgMixedBudgetPairs,vfgChosenFgMs,vfgMixedFgMs,previewFgMultiplier));
+                                }
+                            }
+                        }
                         // Step A: Prefer VFG Auto-Regulate (FastForBudget = all-Medium 2X/3X/4X)
                         // BEFORE stepping down to Reduced 2X, so 3X/4X stays at full output FPS when Medium fits!
-                        if(smoothAnchor&&options.settings.vfgAutoRegulate&&previewFgMultiplier>=2&&!warmingHistory&&graph->vfgFastReady()){
+                        if(decision!=pipeline::EnhanceGraph::FgDecision::MixedForBudget&&smoothAnchor&&options.settings.vfgAutoRegulate&&previewFgMultiplier>=2&&!warmingHistory&&graph->vfgFastReady()){
                             if(!admitted&&!held&&!historyReset&&!stretchedHold){
                                 const double chosenEst=std::max(0.0,fgBudget.predicted(now,false).value_or(base)-base);
                                 const double fastModelEst=vfgFastFgMs>0?vfgFastFgMs:chosenEst*0.40;
@@ -4228,6 +4258,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // still waking immediately when Live Base-Cost Thermometer cools into budget.
                         if(!admitted&&!fullTierCooling&&!held&&!warmingHistory&&!historyReset&&
                            (decision==pipeline::EnhanceGraph::FgDecision::FastForBudget||
+                            decision==pipeline::EnhanceGraph::FgDecision::MixedForBudget||
                             decision==pipeline::EnhanceGraph::FgDecision::Reduced||
                             decision==pipeline::EnhanceGraph::FgDecision::ReducedFast)){
                             fullTierCooldownUntil=now+(int64_t(80000000)<<fullTierBackoffShift);
@@ -4257,7 +4288,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             fgShortPairs+=shortPair;
                             using D=pipeline::EnhanceGraph::FgDecision;
                             const FgReason reason=decision==D::Evaluate?(warmingHistory?FgWarmup:FgAdmitted):
-                                (decision==D::Fast||decision==D::FastForBudget)?FgFaster:
+                                (decision==D::Fast||decision==D::FastForBudget||decision==D::MixedForBudget)?FgFaster:
                                 (decision==D::Reduced||decision==D::ReducedFast)?FgReduced:
                                 capturePairDryFeasible?FgDryRun:stretchedHold?FgLateShort:held?FgSettling:fullTierCooling?FgCooling:!sustainable?FgUnsustainable:shortPair?FgLateShort:FgLate;
                             ++fgReasons[reason];
@@ -4354,6 +4385,25 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 fgBudget.noteStepDown(now);
                             }
                         };
+                        // Step A0: For VFG High 3X/4X over budget, step down to High+Medium mixed 3X/4X
+                        // (middle subframe High, side subframes Medium) BEFORE dropping multiplier to 2X.
+                        if(options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
+                           options.settings.vfgQuality==2&&previewFgMultiplier>=3&&!warmingHistory&&!historyReset&&graph->vfgFastReady()){
+                            const double chosenEst=std::max(0.0,fgBudget.predicted(now,false).value_or(base)-base);
+                            const double singleHigh=chosenEst/double(previewFgMultiplier-1);
+                            const double mixedEst=vfgMixedFgMs>0.0?vfgMixedFgMs:(singleHigh+double(previewFgMultiplier-2)*(singleHigh*0.35));
+                            const bool mixedFitsDeadline=double(deadline-now)/10000+double(outputInterval)/10000>=std::max(0.0,queuedGpuMs+base+mixedEst-progress)+blit;
+                            const bool mixedSustainable=(base+mixedEst+blit)<=nomMs*0.99;
+                            if(mixedEst>0.0&&mixedFitsDeadline&&mixedSustainable){
+                                ++vfgMixedBudgetPairs;
+                                engageFileCooldown();
+                                if(now>=nextVfgFastLog){
+                                    nextVfgFastLog=now+10000000;
+                                    veyra::log::info("vfg-mixed-fallback",std::format("timeline=file-audio revision={} mixedPairs={} chosenFgMs={:.2f} mixedFgMs={:.2f} mult={}X (file playback stepped down to High+Medium mixed for budget)",options.settings.revision,vfgMixedBudgetPairs,vfgChosenFgMs,vfgMixedFgMs,previewFgMultiplier));
+                                }
+                                return pipeline::EnhanceGraph::FgDecision::MixedForBudget;
+                            }
+                        }
                         // Step A: Prefer VFG Auto-Regulate (FastForBudget = Medium 2X/3X/4X) when
                         // enabled and sustainable before dropping multiplier to Reduced 2X.
                         if(options.settings.vfgAutoRegulate&&previewFgMultiplier>=2&&!warmingHistory&&!historyReset&&graph->vfgFastReady()){

@@ -325,6 +325,14 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const bool on = p.value(QStringLiteral("vfgAutoRegulate")).toBool();
             if (s.vfgAutoRegulate != on) { s.vfgAutoRegulate = on; changed = true; }
         }
+        if (p.contains(QStringLiteral("vfgFlowResolution"))) {
+            const uint32_t r = uint32_t(std::max(0, p.value(QStringLiteral("vfgFlowResolution")).toInt()));
+            if (engine::validVfgMediumFlowResolution(r) && s.vfgFlowResolution != r) { s.vfgFlowResolution = r; changed = true; }
+        }
+        if (p.contains(QStringLiteral("vfgHighFlowResolution"))) {
+            const uint32_t r = uint32_t(std::max(0, p.value(QStringLiteral("vfgHighFlowResolution")).toInt()));
+            if (engine::validVfgHighFlowResolution(r) && s.vfgHighFlowResolution != r) { s.vfgHighFlowResolution = r; changed = true; }
+        }
         // Adaptive multiplier, frame pacing repair and Live HUD Lock (from PushFPS).
         if (p.contains(QStringLiteral("fgAdaptive"))) {
             const bool on = p.value(QStringLiteral("fgAdaptive")).toBool();

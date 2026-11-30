@@ -172,6 +172,8 @@ struct EnhanceGraphDesc {
     uint32_t fgMultiplier=2;
     engine::FrameGenerationBackend frameGenerationBackend=engine::FrameGenerationBackend::Dlss;
     uint32_t vfgQuality=1;
+    uint32_t vfgFlowResolution=540;     // Medium/mixed internal flow short edge (540/720/864/1080)
+    uint32_t vfgHighFlowResolution=540; // High opt-in experimental flow short edge (540 default)
     bool vfgAsyncSubmission=false; // preview-only; export retains synchronous SDK verdicts
     bool vfgAutoRegulate=false;
     bool vfgFastFallback=false; // live 2X with vfgAutoRegulate: also load the next faster VFG model
@@ -197,8 +199,8 @@ struct EnhanceGraphDesc {
     // FlowFill plus NVOF forward-backward or FidelityFX FlowClaim. Off: validated flow.
     bool fgMotionRefine=true;
     // Post-FG screen-edge repair (UI "画面边缘修补"): forward-splats single-frame edge
-    // content along the four border bands for in-graph FG backends (unsupported on XeSS).
-    bool fgBorderGuard=true;
+    // content along the four border bands for in-graph FG backends (unsupported on XeSS). Default OFF.
+    bool fgBorderGuard=false;
     bool borderGuardOwnHalfFlow=false;
     // DLSS-G performance mode (ngx/DlssgLite.h): DLSS frame generation only.
     bool dlssgLite=false;
@@ -695,7 +697,7 @@ public:
     struct FrameOutputs {
         FrameBatch batch;
         uint32_t fgCandidates=0,fgEvaluated=0,fgSkippedBeforeEval=0,fgSkippedForReset=0;
-        bool historyReset=false,fgRecovery=false,fgBudgetSeed=false,fgReduced=false,fgFast=false,fgFastForBudget=false;
+        bool historyReset=false,fgRecovery=false,fgBudgetSeed=false,fgReduced=false,fgFast=false,fgMixedFallback=false,fgFastForBudget=false;
         ResetReason detectedReset=ResetReason::None;
         int measuredContentRate=0;
         double ptsMs = 0.0;
@@ -726,7 +728,8 @@ public:
     // number of outputs changes, and it is reported as previewFgMultiplier.
     // Fast: the faster VFG model for this pair, its frame would miss the refresh.
     // FastForBudget: the same because the budget rejected the chosen model.
-    enum class FgDecision { Skip, Evaluate, Seed, Reduced, ReducedFast, Fast, FastForBudget };
+    // MixedForBudget: 3X/4X VFG High stepped down to High+Medium mixed instead of 2X.
+    enum class FgDecision { Skip, Evaluate, Seed, Reduced, ReducedFast, Fast, FastForBudget, MixedForBudget };
     using FgAdmission=std::function<FgDecision(const FrameBatch&,bool warmingHistory)>;
     // `hardwareSurface` carries the decoded texture for paths whose surface
     // does not travel inside the AVFrame (D3D11VA). It must be provided exactly
@@ -1029,6 +1032,8 @@ private:
     bool createResources();
     bool initZeroAndDepthTextures();
     bool needsExternalFlow() const;
+    bool borderGuardUsesOwnFastFlow() const;
+    bool ensureComparisonReferences();
     bool prepareNvofGrid();
     bool initNvof();
     Extent firstSrMotionExtent() const;
@@ -1184,7 +1189,7 @@ private:
     ComputePass smartSrPass_;                   // SmartSrReduce: descale rows / columns
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;
     ComputePass firstSrRestorePass_;
-    ComputePass downsamplePass_,downsampleEncodePass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
+    ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
     ComputePass flowRefinePass_,flowFillPass_,fgFlowAdaptPass_,flowClaimPass_;
     // Stage-5 output stabiliser (anti-flicker). Constructed only when the
     // setting is non-zero; a default (0) session never allocates it and the

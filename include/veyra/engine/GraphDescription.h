@@ -201,6 +201,8 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.fsrSrSharpness=float(settings.fsrSrSharpness)*0.01f;
     desc.frameGenerationBackend=settings.frameGenerationBackend;
     desc.vfgQuality=settings.vfgQuality;
+    desc.vfgFlowResolution=settings.vfgFlowResolution;
+    desc.vfgHighFlowResolution=settings.vfgHighFlowResolution;
     desc.fgMotion=settings.fgMotion;desc.srMotion=settings.srMotion;desc.nrMotion=settings.nrMotion;
     desc.color=settings.color;
     desc.additionalColors=settings.additionalColors;
