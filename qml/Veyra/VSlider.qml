@@ -111,7 +111,8 @@ Item {
         width: Math.max(1, parent.width - (slider.resettable ? 28 : 0))
         height: 4
         radius: 9
-        color: Qt.rgba(1, 1, 1, 0.12)
+        // 0.12 was 1.4:1 against the card; 0.22 makes the empty rail readable.
+        color: Qt.rgba(1, 1, 1, 0.22)
         gradient: slider.trackGradient
     }
     // The accent, or the sunset gradient laid along the whole track.

@@ -409,7 +409,8 @@ ColumnLayout {
             // how the accumulation behaves, not whether it runs.
             visible: editor.layerData.temporal
             label: qsTr("抗闪烁档位")
-            hint: qsTr("静态最稳、光流为默认、低频保留高频细节")
+            hint: (editor.layerData.correctionEnabled ?? false) ? qsTr("画面调控已接管时域稳定；关闭调控后恢复此设置")
+                                                               : qsTr("静态最稳、光流为默认、低频保留高频细节")
             VSelect {
                 objectName: "nr-antiflicker"
                 enabled: !(editor.layerData.correctionEnabled ?? false)

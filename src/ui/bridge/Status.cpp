@@ -160,6 +160,9 @@ QVariantList QmlPlayerBridge::stageTimings() const {
         item["ms"] = ms;
         item["p95"] = measured && sample.p95 ? *sample.p95 : 0.0;
         item["measured"] = measured;
+        // XeSS generates its frames inside the SDK, where the graph's FG query
+        // cannot time them: say so instead of a bare "unmeasured".
+        item["sdk"] = r.stage == Stage::FgBatch && fgBackendName() == QLatin1String("xess");
         item["samples"] = measured ? QVariant::fromValue<qulonglong>(sample.samples) : QVariant::fromValue<qulonglong>(0);
         item["domain"] = QStringLiteral("GPU timestamp P95");
         item["color"] = QString::fromUtf8(r.color);

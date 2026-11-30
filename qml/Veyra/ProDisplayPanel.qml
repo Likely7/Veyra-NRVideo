@@ -812,11 +812,13 @@ ColumnLayout {
         }
         VRow {
             label: qsTr("晚点 P95")
-            value: veyra.lateP95Ms.toFixed(2) + " ms"
+            // Both start at 0 with no flag of their own: without measured
+            // submissions "0.00 ms" read as a perfect result.
+            value: veyra.submitFpsKnown ? veyra.lateP95Ms.toFixed(2) + " ms" : qsTr("未测量")
         }
         VRow {
             label: qsTr("调度等待 P95")
-            value: veyra.scheduleP95Ms.toFixed(2) + " ms"
+            value: veyra.submitFpsKnown ? veyra.scheduleP95Ms.toFixed(2) + " ms" : qsTr("未测量")
         }
     }
 }

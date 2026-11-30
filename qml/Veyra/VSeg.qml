@@ -39,6 +39,11 @@ Rectangle {
         height: 24
         radius: 7
         color: Theme.card3
+        // The drop shadow below is not drawn with software rendering (the
+        // default), and card3 alone is 1.02:1 against the group: an outline
+        // keeps the chosen option visible either way.
+        border.width: 1
+        border.color: Theme.stroke2
         Behavior on x { NumberAnimation { duration: Theme.d(500); easing.bezierCurve: Theme.spring } }
         Behavior on width { NumberAnimation { duration: Theme.d(500); easing.bezierCurve: Theme.spring } }
         // box-shadow 0 1px 0 rgba(255,255,255,.06) inset: the lit top edge.

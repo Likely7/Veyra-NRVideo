@@ -37,7 +37,9 @@ ColumnLayout {
             onToggled: checked => veyra.variableRefresh = checked
         }
     }
-    NvidiaVrrProfileRow { backend: presentationRows.profileTools }
+    // The NVIDIA driver profile only exists on an NVIDIA GPU (the check below is
+    // the primary-GPU vendor); on AMD or Intel its 检查 could only fail.
+    NvidiaVrrProfileRow { backend: veyra.nvidiaLowLatencyAvailable === true ? presentationRows.profileTools : null }
     VRow {
         label: qsTr("输出上限")
         enabled: !veyra.presentationOwned
