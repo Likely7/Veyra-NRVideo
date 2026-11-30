@@ -9660,6 +9660,19 @@
    "ru": "Отключите захват перед настройкой драйвера"
   },
   {
+   "zh": "先添加一台主机",
+   "src": "qml/PcSourceDialog.qml",
+   "zh-TW": "先新增一台主機",
+   "en": "Add a host first",
+   "ja": "先にホストを追加してください",
+   "ko": "먼저 호스트를 추가하세요",
+   "es": "Añade primero un equipo",
+   "fr": "Ajoutez d'abord un hôte",
+   "de": "Zuerst einen Host hinzufügen",
+   "pt-BR": "Adicione um host primeiro",
+   "ru": "Сначала добавьте хост"
+  },
+  {
    "zh": "先选对采集格式",
    "src": "qml/CaptureGuideDialog.qml",
    "zh-TW": "先選對擷取格式",
@@ -9686,6 +9699,19 @@
    "ru": "Сначала выберите цель захвата"
   },
   {
+   "zh": "先选择一台主机",
+   "src": "qml/XboxSourceDialog.qml",
+   "zh-TW": "先選擇一台主機",
+   "en": "Choose a console first",
+   "ja": "先に本体を選んでください",
+   "ko": "먼저 본체를 선택하세요",
+   "es": "Elige primero una consola",
+   "fr": "Choisissez d'abord une console",
+   "de": "Zuerst eine Konsole wählen",
+   "pt-BR": "Escolha um console primeiro",
+   "ru": "Сначала выберите консоль"
+  },
+  {
    "zh": "先选择分辨率，再选择该分辨率支持的帧率和像素格式",
    "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "先選擇解析度，再選擇該解析度支援的幀率和像素格式",
@@ -9697,6 +9723,32 @@
    "de": "Wählen Sie zuerst eine Auflösung, dann eine Bildrate und ein Pixelformat, das bei dieser Auflösung unterstützt wird.",
    "pt-BR": "Escolha uma resolução primeiro, depois uma taxa de quadros e um formato de pixel suportados nessa resolução.",
    "ru": "Сначала выберите разрешение, затем частоту кадров и формат пикселей, поддерживаемый этим разрешением."
+  },
+  {
+   "zh": "先选择要启动的应用",
+   "src": "qml/PcSourceDialog.qml",
+   "zh-TW": "先選擇要啟動的應用",
+   "en": "Choose an app to start first",
+   "ja": "先に起動するアプリを選んでください",
+   "ko": "먼저 시작할 앱을 선택하세요",
+   "es": "Elige primero la aplicación que quieres iniciar",
+   "fr": "Choisissez d'abord l'application à lancer",
+   "de": "Zuerst die zu startende App wählen",
+   "pt-BR": "Escolha primeiro o app a iniciar",
+   "ru": "Сначала выберите приложение для запуска"
+  },
+  {
+   "zh": "先配对所选主机",
+   "src": "qml/PcSourceDialog.qml",
+   "zh-TW": "先配對所選主機",
+   "en": "Pair the selected host first",
+   "ja": "先に選択したホストをペアリングしてください",
+   "ko": "먼저 선택한 호스트를 페어링하세요",
+   "es": "Empareja primero el equipo elegido",
+   "fr": "Appairez d'abord l'hôte choisi",
+   "de": "Zuerst den gewählten Host koppeln",
+   "pt-BR": "Pareie primeiro o host escolhido",
+   "ru": "Сначала выполните сопряжение с выбранным хостом"
   },
   {
    "zh": "光流",
@@ -11414,6 +11466,19 @@
    "de": "Löschen",
    "pt-BR": "Excluir",
    "ru": "Удалить"
+  },
+  {
+   "zh": "删除%1？",
+   "src": "qml/VConfirm.qml",
+   "zh-TW": "刪除%1？",
+   "en": "Delete %1?",
+   "ja": "%1 を削除しますか？",
+   "ko": "%1을(를) 삭제할까요?",
+   "es": "¿Eliminar %1?",
+   "fr": "Supprimer %1 ?",
+   "de": "%1 löschen?",
+   "pt-BR": "Excluir %1?",
+   "ru": "Удалить «%1»?"
   },
   {
    "zh": "删除「",
@@ -18891,6 +18956,19 @@
    "ru": "Прежняя привязка %1 перенесена сюда."
   },
   {
+   "zh": "已展开",
+   "src": "qml/VSubGroup.qml",
+   "zh-TW": "已展開",
+   "en": "Expanded",
+   "ja": "展開",
+   "ko": "펼쳐짐",
+   "es": "Desplegado",
+   "fr": "Développé",
+   "de": "Ausgeklappt",
+   "pt-BR": "Expandido",
+   "ru": "Развёрнуто"
+  },
+  {
    "zh": "已开启",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "已開啟",
@@ -19006,6 +19084,19 @@
    "de": "Fertig",
    "pt-BR": "Concluído",
    "ru": "Завершено"
+  },
+  {
+   "zh": "已收起",
+   "src": "qml/VSubGroup.qml",
+   "zh-TW": "已收合",
+   "en": "Collapsed",
+   "ja": "折りたたみ",
+   "ko": "접힘",
+   "es": "Plegado",
+   "fr": "Replié",
+   "de": "Eingeklappt",
+   "pt-BR": "Recolhido",
+   "ru": "Свёрнуто"
   },
   {
    "zh": "已暂停",
@@ -21101,6 +21192,19 @@
    "ru": "Это устройство не может запускать выбранное NR. Выберите NR время выполнения, поддерживаемое этим GPU."
   },
   {
+   "zh": "当前调整会被覆盖，无法撤销。",
+   "src": "qml/VConfirm.qml",
+   "zh-TW": "目前的調整會被覆蓋，無法復原。",
+   "en": "Your current adjustments will be replaced. This cannot be undone.",
+   "ja": "現在の調整は上書きされます。元に戻せません。",
+   "ko": "현재 조정값이 덮어써집니다. 되돌릴 수 없습니다.",
+   "es": "Se sustituirán tus ajustes actuales. No se puede deshacer.",
+   "fr": "Vos réglages actuels seront remplacés. Action irréversible.",
+   "de": "Ihre aktuellen Anpassungen werden ersetzt. Nicht rückgängig zu machen.",
+   "pt-BR": "Seus ajustes atuais serão substituídos. Não pode ser desfeito.",
+   "ru": "Текущие настройки будут заменены. Отменить нельзя."
+  },
+  {
    "zh": "当前软件包未包含去隔行组件",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "目前軟體包未包含去隔行元件",
@@ -21868,6 +21972,19 @@
    "ru": "Восстановить стандартные кнопки для режима «%1»?"
   },
   {
+   "zh": "恢复%1的默认参数？",
+   "src": "qml/VConfirm.qml",
+   "zh-TW": "恢復%1的預設參數？",
+   "en": "Restore the defaults of %1?",
+   "ja": "%1 を既定値に戻しますか？",
+   "ko": "%1을(를) 기본값으로 되돌릴까요?",
+   "es": "¿Restablecer los valores predeterminados de %1?",
+   "fr": "Rétablir les valeurs par défaut de %1 ?",
+   "de": "Standardwerte für %1 wiederherstellen?",
+   "pt-BR": "Restaurar os padrões de %1?",
+   "ru": "Сбросить «%1» к значениям по умолчанию?"
+  },
+  {
    "zh": "恢复中",
    "src": "src/ui/bridge/Status.cpp",
    "zh-TW": "恢復中",
@@ -22152,6 +22269,19 @@
    "de": "Alle Erweiterungen ausgeschaltet",
    "pt-BR": "Todas as melhorias desligadas",
    "ru": "Все улучшения отключены"
+  },
+  {
+   "zh": "所选主机不在线",
+   "src": "qml/PcSourceDialog.qml",
+   "zh-TW": "所選主機不在線",
+   "en": "The selected host is offline",
+   "ja": "選択したホストはオフラインです",
+   "ko": "선택한 호스트가 오프라인입니다",
+   "es": "El equipo elegido no está en línea",
+   "fr": "L'hôte choisi est hors ligne",
+   "de": "Der gewählte Host ist offline",
+   "pt-BR": "O host escolhido está offline",
+   "ru": "Выбранный хост не в сети"
   },
   {
    "zh": "所选文件的音轨与内嵌字幕",

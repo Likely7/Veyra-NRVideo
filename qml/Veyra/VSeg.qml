@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Effects
+import "Keyboard.js" as K
 Rectangle {
     id: seg
     property var options: []      // [{ id, label }]
@@ -101,8 +102,35 @@ Rectangle {
                     }
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
-                TapHandler { enabled: parent.enabled; gesturePolicy: TapHandler.WithinBounds; onTapped: seg.picked(modelData.id) }
+                TapHandler { enabled: parent.enabled; gesturePolicy: TapHandler.WithinBounds; longPressThreshold: 0; onTapped: seg.picked(modelData.id) }
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: modelData.label
+                Accessible.checkable: true
+                Accessible.checked: seg.current === modelData.id
+                Accessible.onPressAction: if (enabled) seg.picked(modelData.id)
             }
         }
     }
+
+    // Keyboard: Tab reaches the group, Left/Right pick the neighbouring enabled
+    // option (the window's seek shortcuts wait while it has focus).
+    function step(direction) {
+        const n = options.length
+        if (n === 0) return
+        let i = currentIndex < 0 ? (direction > 0 ? -1 : n) : currentIndex
+        for (let k = 0; k < n; ++k) {
+            i += direction
+            if (i < 0 || i >= n) return
+            if (options[i].disabled !== true) { picked(options[i].id); return }
+        }
+    }
+    activeFocusOnTab: enabled
+    Accessible.role: Accessible.Grouping
+    Accessible.name: K.rowLabel(seg)
+    Keys.onShortcutOverride: event => {
+        if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) event.accepted = true
+    }
+    Keys.onLeftPressed: seg.step(-1)
+    Keys.onRightPressed: seg.step(1)
+    VFocusRing {}
 }

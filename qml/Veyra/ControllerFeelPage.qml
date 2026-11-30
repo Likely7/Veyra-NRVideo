@@ -60,16 +60,8 @@ ColumnLayout {
         Accessible.role: Accessible.CheckBox
         Accessible.name: label
         Accessible.checked: checked
-        Accessible.onPressAction: if (enabled) toggled(!checked)
         border.width: activeFocus ? 2 : 0
         border.color: Theme.t1
-        Keys.onPressed: event => {
-            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)
-                    && !event.isAutoRepeat) {
-                control.toggled(!control.checked)
-                event.accepted = true
-            }
-        }
     }
 
     component ToggleRow: VRow {
@@ -89,21 +81,6 @@ ColumnLayout {
         id: section
         Layout.fillWidth: true
         instantExpansion: true
-        activeFocusOnTab: enabled
-        Accessible.role: Accessible.Button
-        Accessible.name: label
-        Accessible.checkable: true
-        Accessible.checked: expanded
-        Accessible.onPressAction: if (enabled) expanded = !expanded
-        border.width: activeFocus ? 1 : 0
-        border.color: Theme.accent
-        Keys.onPressed: event => {
-            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)
-                    && !event.isAutoRepeat) {
-                section.expanded = !section.expanded
-                event.accepted = true
-            }
-        }
     }
 
     component FeelSelect: Basic.ComboBox {

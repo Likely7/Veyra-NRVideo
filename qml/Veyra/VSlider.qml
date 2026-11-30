@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Keyboard.js" as K
 Item {
     id: slider
     property real value: 0
@@ -86,6 +87,9 @@ Item {
         // Snap to the step grid so 0.1 steps do not drift into 0.30000000000000004.
         commitValue(Math.round(next / keyStep) * keyStep)
     }
+    Accessible.role: Accessible.Slider
+    Accessible.name: K.rowLabel(slider)
+    Accessible.description: String(Number(value.toFixed(3)))
     Keys.onShortcutOverride: event => {
         if (event.key === Qt.Key_Left || event.key === Qt.Key_Right || event.key === Qt.Key_Up
             || event.key === Qt.Key_Down || event.key === Qt.Key_Escape

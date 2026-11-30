@@ -13,12 +13,15 @@ DialogLayer {
     sub: chooseForCapture ? qsTr("选择用于采集卡手柄控制的 Xbox 主机")
         : qsTr("串流你自己的 Xbox 主机 · 非官方实验功能 · 增强与调色沿用软件自己的处理链")
     dialogWidth: 680
+    // Shown under the header (DialogLayer), always in view.
+    status: xbDialog.st.status || ""
+    statusBusy: xbDialog.st.busy === true
     readonly property var xb: veyra.xbox
     readonly property var st: xb ? xb.state : ({})
     readonly property var list: xb ? xb.consoles : []
     actions: chooseForCapture ? [
         { label: st.busy ? qsTr("取消操作") : qsTr("返回") },
-        ...(st.signedIn ? [{ label: qsTr("使用此主机"), primary: true }] : [])
+        ...(st.signedIn ? [{ label: qsTr("使用此主机"), primary: true, enabled: canStart }] : [])
     ] : st.streaming ? [
         { label: qsTr("关闭") },
         { label: qsTr("断开"), primary: true }
@@ -26,14 +29,16 @@ DialogLayer {
         { label: st.busy ? qsTr("取消操作") : qsTr("关闭") }
     ] : [
         { label: st.busy ? qsTr("取消操作") : qsTr("关闭") },
-        { label: qsTr("开始串流"), primary: true, icon: "play" }
+        { label: qsTr("开始串流"), primary: true, icon: "play", enabled: canStart }
     ]
+    readonly property bool canStart: !!st.signedIn && !st.busy && (st.selected || "").length > 0
+    foot: st.streaming || st.busy || canStart || !st.signedIn ? "" : qsTr("先选择一台主机")
     onActionTriggered: label => {
         if (label === qsTr("断开")) { veyra.xboxDisconnect(); dialogHost.close(); return }
         if (label === qsTr("取消操作")) { xb.cancel(); return }
         if (chooseForCapture && label === qsTr("返回")) { dialogHost.open("capture"); return }
         if (label === qsTr("关闭")) { dialogHost.close(); return }
-        if (st.signedIn && !st.busy && (st.selected || "").length > 0) {
+        if (canStart) {
             if (chooseForCapture) selectForCapture()
             else xb.connectStream()
         }
@@ -188,5 +193,4 @@ DialogLayer {
             }
         }
     }
-    DialogNote { objectName: "xbox-status"; visible: (xbDialog.st.status || "").length > 0; text: (xbDialog.st.busy ? qsTr("处理中 · ") : "") + (xbDialog.st.status || "") }
 }

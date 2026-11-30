@@ -1459,6 +1459,9 @@ VPage {
                     Item {
                         id: keyCatcher
                         focus: false
+                        // While capturing, the pressed key is the new binding: the
+                        // window's shortcuts (Space, B, Ctrl+E…) must not fire on it.
+                        Keys.onShortcutOverride: event => event.accepted = root.capturingKey !== ""
                         Keys.onPressed: event => {
                             if (root.capturingKey === "") return
                             event.accepted = true

@@ -271,9 +271,6 @@ ColumnLayout {
         Accessible.role: Accessible.CheckBox
         Accessible.name: label
         Accessible.checked: checked
-        Accessible.onToggleAction: toggled(!checked)
-        Keys.onReturnPressed: toggled(!checked)
-        Keys.onSpacePressed: toggled(!checked)
     }
 
     component PanelText: Text {
@@ -684,12 +681,6 @@ ColumnLayout {
         compactHeader: true
         title: qsTr("为什么还在收 720p 画面？")
         glyph: "gamepad"
-        activeFocusOnTab: visible
-        Accessible.role: Accessible.Button
-        Accessible.name: title
-        Accessible.onPressAction: open = !open
-        Keys.onReturnPressed: open = !open
-        Keys.onSpacePressed: open = !open
 
         PanelText {
             text: page.xbox ? qsTr("Xbox 的 720p 保活画面收到即丢弃，采集卡负责实际画面和声音。")
