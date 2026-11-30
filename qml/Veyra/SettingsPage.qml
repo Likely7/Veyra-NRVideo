@@ -1095,7 +1095,7 @@ VPage {
                                   ? (!veyra.softwareUiActive
                                      ? qsTr("显卡绘制：动画更顺，带阴影与模糊；占用显存和 GPU，可能与小飞机等监控软件冲突")
                                      : veyra.obsGameCaptureActive
-                                       ? qsTr("OBS 游戏采集兼容开启时，界面始终软件绘制")
+                                       ? qsTr("直播 / OBS 兼容生效时，界面始终软件绘制")
                                        : veyra.overlayCompatActive
                                          ? qsTr("本次检测到监控软件，仍用软件绘制（监控软件兼容：自动）")
                                          : qsTr("重启后生效"))
@@ -1128,16 +1128,39 @@ VPage {
                             }
                         }
                         VRow {
-                            label: qsTr("OBS 游戏采集兼容")
-                            hint: (!!veyra.preferences.obsGameCapture !== veyra.obsGameCaptureActive)
-                                  ? qsTr("重启后生效")
-                                  : qsTr("仅采集视频；界面软件绘制，部分阴影与模糊简化")
-                            VSwitch {
-                                objectName: "set-obs-game-capture"
-                                checked: !!veyra.preferences.obsGameCapture
-                                onToggled: v => {
-                                    if (veyra.setPreference("obsGameCapture", v)
-                                            && v !== veyra.obsGameCaptureActive)
+                            // O1 (deep-perf 2026-11-30): 直播 / OBS 兼容, replacing the on/off
+                            // "OBS 游戏采集兼容" (its saved value still selects 开). In effect when
+                            // on, or on 自动 while OBS runs: GPU priority at most High (Realtime
+                            // starved other programs, OBS included), the interface drawn in
+                            // software (decided at start), and a hint when the output rate is
+                            // not a whole multiple of a 60 fps canvas.
+                            id: obsCompatRow
+                            readonly property string mode: {
+                                const m = veyra.preferences.obsCompat || ""
+                                return m === "auto" || m === "on" || m === "off" ? m
+                                     : (veyra.preferences.obsGameCapture === true ? "on"
+                                        : veyra.preferences.obsGameCapture === false ? "off" : "auto")
+                            }
+                            label: qsTr("直播 / OBS 兼容")
+                            hint: mode === "off"
+                                  ? qsTr("不做直播适配；GPU 优先级为“实时”时，OBS 合成和编码可能掉帧")
+                                  : veyra.obsCompatActive
+                                    ? (veyra.softwareUiActive
+                                        ? qsTr("生效中：GPU 优先级最高用“高”，界面软件绘制。OBS 可用游戏采集或 Veyra 虚拟摄像机；窗口采集选 Windows 图形捕获，会带上菜单和提示。")
+                                        : qsTr("GPU 优先级最高用“高”。重启 Veyra 后界面将使用软件绘制。"))
+                                    : mode === "auto"
+                                      ? qsTr("检测到 OBS 运行时自动生效：GPU 优先级最高用“高”，界面软件绘制")
+                                      : qsTr("始终生效：GPU 优先级最高用“高”，界面软件绘制")
+                            VSeg {
+                                objectName: "set-obs-compat"
+                                options: [{ id: "auto", label: qsTr("自动") }, { id: "on", label: qsTr("开") }, { id: "off", label: qsTr("关闭", "off") }]
+                                current: obsCompatRow.mode
+                                onPicked: id => {
+                                    // The interface renderer is chosen at start: offer a restart when
+                                    // this choice would change it now (GPU drawing chosen).
+                                    if (veyra.setPreference("obsCompat", id)
+                                            && veyra.preferences.uiRenderer === "gpu"
+                                            && veyra.obsCompatActive !== veyra.obsGameCaptureActive)
                                         obsRestart.open()
                                 }
                             }
@@ -1155,7 +1178,7 @@ VPage {
                             readonly property bool gpuChosen: veyra.preferences.uiRenderer === "gpu"
                             label: qsTr("监控软件兼容")
                             hint: veyra.obsGameCaptureActive
-                                  ? qsTr("OBS 游戏采集兼容已让界面软件绘制，小飞机 OSD 只显示在视频上")
+                                  ? qsTr("直播 / OBS 兼容已让界面软件绘制，小飞机 OSD 只显示在视频上")
                                   : !gpuChosen
                                   ? qsTr("只在“界面绘制”选 GPU 时起作用；软件绘制时小飞机 OSD 只显示在视频上")
                                   : (automatic !== veyra.overlayCompatActive && (veyra.overlayCompatActive || veyra.presentationOverlayRunning()))

@@ -114,8 +114,14 @@ class AutoRealtimeGate {
 public:
     static constexpr int64_t kConfirm100ns=2*GpuOverloadGuard::kSecond100ns,kDrop100ns=GpuOverloadGuard::kSecond100ns;
     void reset(){since_=0;confirmed_=false;}
-    // true when confirmed() changed.
-    bool update(int64_t now,int compositionMode){
+    // Explicit occlusion is known before the DXGI report. Restore High
+    // immediately and require a fresh direct-presentation confirmation.
+    bool update(int64_t now,int compositionMode,bool occluded=false){
+        if(occluded||latchedHigh()){
+            const bool changed=confirmed_;
+            reset();
+            return changed;
+        }
         const bool direct=compositionMode!=0&&compositionMode!=3;
         if(direct==confirmed_){since_=0;return false;}
         if(!since_)since_=now;
@@ -124,8 +130,15 @@ public:
         return true;
     }
     bool confirmed()const{return confirmed_;}
+    bool latchedHigh()const{return scanoutTrips_>=2;}
+    // Count only slow-scanout guards that actually ran at Realtime.
+    bool reportSlowScanout(){
+        if(latchedHigh())return false;
+        return ++scanoutTrips_==2;
+    }
 private:
     int64_t since_=0;
     bool confirmed_=false;
+    unsigned scanoutTrips_=0;
 };
 }

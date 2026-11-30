@@ -276,6 +276,8 @@ class QmlPlayerBridge : public QObject {
     // The interface scale chosen for the next start (0 = follow Windows).
     Q_PROPERTY(int uiScaleActive READ uiScaleActive CONSTANT)
     Q_PROPERTY(bool obsGameCaptureActive READ obsGameCaptureActive CONSTANT)
+    // O1: 直播 / OBS 兼容 in effect now (on, or auto with OBS running).
+    Q_PROPERTY(bool obsCompatActive READ obsCompatActive NOTIFY preferencesChanged)
     // This run draws the interface in software because RivaTuner (RTSS) was running at start
     // (设置 → 监控软件兼容, main.cpp): its OSD then sits on the video only.
     Q_PROPERTY(bool overlayCompatActive READ overlayCompatActive CONSTANT)
@@ -958,6 +960,7 @@ public:
     Q_INVOKABLE void resetShortcuts();
     int uiScaleActive() const;
     bool obsGameCaptureActive() const;
+    bool obsCompatActive() const;
     bool overlayCompatActive() const;
     bool softwareUiActive() const;
     // RivaTuner Statistics Server is running now (gfx::rivaTunerRunning).
@@ -1727,6 +1730,8 @@ private:
     // 抖音直播伴侣 running (gfx/PresentationHooks.h): Realtime GPU priority is capped at
     // High while it runs and restored when it exits; 监控软件兼容 "off" leaves it alone.
     void updateLiveCompanionCompat();
+    // O1: applies the GPU priority cap for Douyin live companion and OBS together.
+    void applyCoRunningCap();
     // The settings the UI is showing: the facade's pending copy, which the
     // engine has been asked to apply. Every settings property reads this, so
     // they can never disagree with each other.

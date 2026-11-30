@@ -1,5 +1,6 @@
 // QML bridge: Preferences responsibilities.
 #include "../QmlPlayerBridge_p.h"
+#include "veyra/ui/InterfaceRenderer.h"
 #include "../LoginStartup.h"
 #include <QColor>
 #include <QWindow>
@@ -199,9 +200,10 @@ QString QmlPlayerBridge::gpuPriorityStatus() const {
     if(status.state==gfx::GpuPriorityState::Pending)return automatic?tr("自动（窗口高 · 全屏实时），创建显卡会话后生效"):tr("创建显卡会话后生效");
     if(status.state==gfx::GpuPriorityState::Unavailable)return tr("系统不支持调整 GPU 优先级");
     if(status.state==gfx::GpuPriorityState::Rejected)return tr("系统未接受设置，当前：%1").arg(status.actual<0?tr("未知"):name(status.actual));
+    if(status.capped&&impl_->obsCompatCap)return tr("已生效：%1（直播 / OBS 兼容已限制实时优先级）").arg(name(status.actual));
     if(status.overloadCapped&&status.actual>=0&&status.actual<5)return tr("已生效：%1（显卡满载或上屏等待变长，已从“实时”临时退回，恢复正常 10 秒后再用实时）").arg(name(status.actual));
     if(status.capped)return tr("已生效：%1（抖音直播伴侣运行中，暂不使用实时）").arg(name(status.actual));
-    if(automatic&&impl_->presentation.fullscreen&&status.autoHeld)return tr("自动 · 当前全屏（%1，确认画面不经系统合成后再用实时）").arg(name(status.actual));
+    if(automatic&&impl_->presentation.fullscreen&&status.autoHeld)return tr("自动 · 当前全屏（%1，当前画面未满足实时条件）").arg(name(status.actual));
     if(automatic&&impl_->presentation.fullscreen)return tr("自动 · 当前全屏（%1）").arg(name(status.actual));
     if(automatic)return tr("自动 · 已生效：%1").arg(name(status.actual));
     return tr("已生效：%1").arg(name(status.actual));
@@ -422,6 +424,11 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         bool ok = false; const int n = value.toInt(&ok);
         if (!ok || (n != 0 && n != 100 && n != 125 && n != 150)) return false;
         stored = n;
+    } else if (key == QLatin1String("obsCompat")) {
+        // 设置 → 直播 / OBS 兼容 (O1); also read by main.cpp before Qt starts.
+        const QString v = value.toString();
+        if (v != QLatin1String("auto") && v != QLatin1String("on") && v != QLatin1String("off")) return false;
+        stored = v;
     } else if (key == QLatin1String("overlayCompat")) {
         // 设置 → 监控软件兼容; read by main.cpp before Qt starts.
         const QString v = value.toString();
@@ -540,6 +547,7 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
                                 value==QLatin1String("high")?gfx::GpuPriority::High:automaticGpuPriority(impl_->presentation.fullscreen),!explicitClass);
     }
     if(key==QLatin1String("overlayCompat"))updateLiveCompanionCompat();
+    if(key==QLatin1String("obsCompat"))applyCoRunningCap();
     if(key==QLatin1String("fullscreenMemoryProtection")){impl_->engine.setFullscreenMemoryProtection(impl_->prefBool("fullscreenMemoryProtection",false));emit mediaStateChanged();emit snapshotChanged();}
     if(key==QLatin1String("fullscreenFrameStats")||key==QLatin1String("fullscreenFrameStatsCorner")){
         const auto corner=impl_->prefs.value(QStringLiteral("fullscreenFrameStatsCorner"),1).toInt();
@@ -761,6 +769,31 @@ void QmlPlayerBridge::resetShortcuts() {
     emit preferencesChanged();
 }
 bool QmlPlayerBridge::obsGameCaptureActive() const { return qApp && qApp->property("veyraObsGameCapture").toBool(); }
+bool QmlPlayerBridge::obsCompatActive() const { return impl_->obsCompatCap; }
+// O1 (deep-perf 2026-11-30). Measured 2026-11-29: with the GPU fully loaded, Veyra at the
+// Realtime class held other programs at 13-17 fps where High left them at 290-320; OBS
+// composes and encodes on the same GPU, so while streaming Veyra stays at High at most.
+// The cap is shared with the Douyin live companion rule (setGpuPriorityCap).
+void QmlPlayerBridge::applyCoRunningCap() {
+    const auto raw = impl_->prefString("obsCompat").toStdString();
+    const auto legacy = impl_->prefs.value(QStringLiteral("obsGameCapture"));
+    const auto mode = obsCompatibilityMode(raw, legacy.isValid()?std::optional(legacy.toBool()):std::nullopt);
+    const bool obs = obsCompatibilityEnabled(mode,impl_->obsRunning);
+    const bool cap = impl_->liveCompanionCap || obs;
+    if (cap != impl_->coRunningCapApplied) {
+        impl_->coRunningCapApplied = cap;
+        gfx::setGpuPriorityCap(cap ? gfx::GpuPriority::High : gfx::GpuPriority::Realtime);
+    }
+    if(obs==impl_->obsCompatCap)return;
+    impl_->obsCompatCap=obs;
+    impl_->obsJudderSamples=0;
+    impl_->obsJudderHintShown=false;
+    veyra::log::info("gpu-priority",std::format("OBS compatibility active={} mode={} obsRunning={} cap={}",
+        obs,int(mode),impl_->obsRunning,cap?"High":"none"));
+    if(obs&&gfx::gpuPriorityStatus().requested==gfx::GpuPriority::Realtime)
+        emit notice(tr("直播 / OBS 兼容：GPU 优先级最高用“高”，不用“实时”，避免 OBS 合成和编码掉帧"),false);
+    emit preferencesChanged();
+}
 bool QmlPlayerBridge::overlayCompatActive() const { return qApp && qApp->property("veyraOverlayCompat").toBool(); }
 bool QmlPlayerBridge::softwareUiActive() const { return qApp && qApp->property("veyraSoftwareUi").toBool(); }
 bool QmlPlayerBridge::rivaTunerRunning() const { return gfx::rivaTunerRunning(); }
@@ -777,7 +810,7 @@ void QmlPlayerBridge::updateLiveCompanionCompat() {
                          && gfx::douyinLiveCompanionRunning();
     if (running == impl_->liveCompanionCap) return;
     impl_->liveCompanionCap = running;
-    gfx::setGpuPriorityCap(running ? gfx::GpuPriority::High : gfx::GpuPriority::Realtime);
+    applyCoRunningCap();
     const auto status = gfx::gpuPriorityStatus();
     veyra::log::warn("overlay-hooks", std::format("Douyin live companion {}: GPU priority cap={} requested={} actual={}",
         running ? "running" : "gone", running ? "high" : "none", int(status.requested), status.actual));

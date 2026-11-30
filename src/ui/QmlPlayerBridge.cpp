@@ -152,7 +152,9 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     });
     capabilityTimer->start(2000);
     applyPreference(QStringLiteral("gpuPriority"));
+    impl_->obsRunning=qApp&&qApp->property("veyraObsAtStartup").toBool();
     updateLiveCompanionCompat();
+    applyCoRunningCap();
     applyPreference(QStringLiteral("prewarmEnhancement"));
     impl_->engine.setFullscreenMemoryProtection(impl_->prefBool("fullscreenMemoryProtection",false));
     applyPreference(QStringLiteral("fullscreenFrameStats"));
@@ -842,9 +844,29 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                     const bool douyinActive = automatic && !ignoreDouyin && scan.douyin;
                     if (douyinActive != self->impl_->liveCompanionCap) {
                         self->impl_->liveCompanionCap = douyinActive;
-                        gfx::setGpuPriorityCap(douyinActive ? gfx::GpuPriority::High : gfx::GpuPriority::Realtime);
                         veyra::log::info("gpu-priority", std::format("Douyin live companion running={} cap={}", douyinActive, douyinActive ? "High" : "none"));
                         emit self->preferencesChanged();
+                    }
+                    static const bool ignoreObs = GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_OBS", nullptr, 0) != 0;
+                    const bool wasObsCompatible=self->impl_->obsCompatCap;
+                    self->impl_->obsRunning = scan.obs && !ignoreObs;
+                    self->applyCoRunningCap();
+                    if(!wasObsCompatible&&self->impl_->obsCompatCap&&needGpuUiCheck)
+                        emit self->notice(tr("检测到 OBS。GPU 优先级已限制为“高”，重启 Veyra 后界面将使用软件绘制。"),false);
+                    // O1e: OBS takes the newest frame at its canvas rate (usually 60); an output
+                    // rate that is not a whole multiple or divisor of 60 (90 = 30 fps x 3) is
+                    // shown unevenly in the stream. Said once while compatibility is in effect.
+                    if (self->impl_->obsCompatCap && !self->impl_->obsJudderHintShown) {
+                        const double fps = self->submitFps();
+                        const double up = fps / 60.0, down = fps > 0 ? 60.0 / fps : 0.0;
+                        const bool uneven=self->impl_->snapshot.transport==engine::TransportState::Playing&&fps>=20&&
+                            std::abs(up-std::round(up))>.05&&std::abs(down-std::round(down))>.05;
+                        self->impl_->obsJudderSamples=uneven?self->impl_->obsJudderSamples+1:0;
+                        if (self->impl_->obsJudderSamples>=2) {
+                            self->impl_->obsJudderHintShown = true;
+                            veyra::log::info("gpu-priority", std::format("streaming hint: output {:.1f} fps is not a whole multiple of a 60 fps canvas", fps));
+                            emit self->notice(tr("直播时画面输出 %1 帧，与 OBS 常用的 60 帧画布不成整数倍。请将输出帧率与画布匹配，或用 Veyra 虚拟摄像机按 OBS 帧率取帧").arg(qRound(fps)), false);
+                        }
                     }
                 }, Qt::QueuedConnection);
             }).detach();

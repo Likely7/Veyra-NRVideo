@@ -681,7 +681,9 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     // preference file is read here, from the same data directory the bridge uses.
     // "Auto" leaves Qt following the Windows display scale.
     int uiScale = saved.value(QStringLiteral("uiScale")).toInt();
-    const bool obsGameCapture = obsGameCaptureArg || saved.value(QStringLiteral("obsGameCapture")).toBool();
+    const auto legacyObs = saved.value(QStringLiteral("obsGameCapture"));
+    const auto obsMode = veyra::ui::obsCompatibilityMode(saved.value(QStringLiteral("obsCompat")).toString().toStdString(),
+        legacyObs.isBool()?std::optional(legacyObs.toBool()):std::nullopt);
     const bool overlayCompatAuto = saved.value(QStringLiteral("overlayCompat")).toString() != QStringLiteral("off");
     const bool gpuUiChosen = saved.value(QStringLiteral("uiRenderer")).toString() == QStringLiteral("gpu");
     if (uiScale == 100 || uiScale == 125 || uiScale == 150) {
@@ -715,6 +717,8 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     const bool nvidiaOverlay = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_NVIDIA_OVERLAY", nullptr, 0) && overlays.nvidiaOverlay;
     const bool gamePP = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_GAMEPP", nullptr, 0) && overlays.gamePP;
     const bool douyin = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_DOUYIN", nullptr, 0) && overlays.douyin;
+    const bool obsAtStart = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_OBS", nullptr, 0) && overlays.obs;
+    const bool obsGameCapture = obsGameCaptureArg || veyra::ui::obsCompatibilityEnabled(obsMode,obsAtStart);
     // 设置 → 界面绘制 (software unless GPU is chosen) together with the compatibility
     // rules above, which are unchanged: veyra/ui/InterfaceRenderer.h.
     const auto renderer = veyra::ui::decideInterfaceRenderer({gpuUiChosen, obsGameCapture, overlayCompatAuto,
@@ -797,6 +801,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     app.setProperty("veyraLogFile", QString::fromStdWString(logPath.wstring()));
     app.setProperty("veyraUiScale", uiScale);
     app.setProperty("veyraObsGameCapture", obsGameCapture);
+    app.setProperty("veyraObsAtStartup", obsAtStart);
     app.setProperty("veyraOverlayCompat", overlayCompat);
     app.setProperty("veyraSoftwareUi", softwareUi);
     app.setProperty("veyraUiRendererForced", forcedRenderer[0] != 0);

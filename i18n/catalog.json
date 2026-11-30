@@ -3043,6 +3043,19 @@
    "ru": "Приоритет GPU"
   },
   {
+   "zh": "GPU 优先级最高用“高”。重启 Veyra 后界面将使用软件绘制。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "GPU 優先順序最高為「高」。重新啟動 Veyra 後，介面將使用軟體繪製。",
+   "en": "GPU priority is capped at High. Restart Veyra to switch the interface to software rendering.",
+   "ja": "GPU 優先度は「高」が上限です。Veyra を再起動すると、UI がソフトウェア描画に切り替わります。",
+   "ko": "GPU 우선순위가 높음으로 제한됩니다. Veyra를 다시 시작하면 인터페이스가 소프트웨어 렌더링으로 전환됩니다.",
+   "es": "La prioridad de la GPU se limita a Alta. Reinicia Veyra para renderizar la interfaz por software.",
+   "fr": "La priorité GPU est limitée à Élevée. Redémarrez Veyra pour passer au rendu logiciel de l’interface.",
+   "de": "Die GPU-Priorität ist auf Hoch begrenzt. Starten Sie Veyra für die Softwaredarstellung der Oberfläche neu.",
+   "pt-BR": "A prioridade da GPU foi limitada a Alta. Reinicie o Veyra para renderizar a interface por software.",
+   "ru": "Приоритет GPU ограничен уровнем «Высокий». Перезапустите Veyra, чтобы включить программную отрисовку интерфейса."
+  },
+  {
    "zh": "GPU 光流",
    "src": "src/ui/bridge/Status.cpp",
    "zh-TW": "GPU 光流",
@@ -4445,45 +4458,6 @@
    "de": "Treiberbasierte NVIDIA KI-Interpolation – nicht mit der internen Frame-Generation kombinieren",
    "pt-BR": "Interpolação IA no driver NVIDIA — não combine com a geração de quadros do app",
    "ru": "Драйверная ИИ-интерполяция NVIDIA — не совмещайте со встроенной генерацией кадров"
-  },
-  {
-   "zh": "OBS 游戏采集兼容",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "OBS 遊戲擷取相容",
-   "en": "OBS Game Capture compatibility",
-   "ja": "OBS ゲームキャプチャ互換",
-   "ko": "OBS 게임 캡처 호환성",
-   "es": "Compatibilidad con OBS Game Capture",
-   "fr": "Compatibilité OBS Capture de jeu",
-   "de": "Kompatibilität mit OBS-Spielaufnahme",
-   "pt-BR": "Compatibilidade com Captura de jogo do OBS",
-   "ru": "Совместимость с захватом игры OBS"
-  },
-  {
-   "zh": "OBS 游戏采集兼容已让界面软件绘制，小飞机 OSD 只显示在视频上",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "OBS 遊戲擷取相容已讓介面軟體繪製，小飛機 OSD 只顯示在影片上",
-   "en": "OBS game capture compatibility already draws the interface in software; the RTSS OSD shows on the video only",
-   "ja": "OBS ゲームキャプチャ互換でインターフェースはソフトウェア描画です。RTSS の OSD は映像にだけ表示されます",
-   "ko": "OBS 게임 캡처 호환 모드에서는 화면을 소프트웨어로 그립니다. RTSS OSD는 영상 위에만 표시됩니다.",
-   "es": "OBS compatibilidad de captura de juego ya dibuja la interfaz en software; el RTSS OSD muestra en el vídeo solamente",
-   "fr": "OBS la compatibilité de capture de jeu dessine déjà l'interface dans le logiciel; le RTSS OSD affiche sur la vidéo seulement",
-   "de": "OBS Spiel-Capture-Kompatibilität zeichnet bereits die Schnittstelle in der Software; die RTSS OSD zeigt nur auf dem Video",
-   "pt-BR": "OBS compatibilidade de captura de jogo já desenha a interface em software; o RTSS OSD mostra apenas no vídeo",
-   "ru": "OBS совместимость захвата игры уже рисует интерфейс в программном обеспечении; RTSS OSD показывает только на видео"
-  },
-  {
-   "zh": "OBS 游戏采集兼容开启时，界面始终软件绘制",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "OBS 遊戲擷取相容開啟時，介面一律以軟體繪製",
-   "en": "With OBS game capture compatibility on, the interface is always drawn in software",
-   "ja": "OBS ゲームキャプチャ互換がオンの間、インターフェースは常にソフトウェア描画です",
-   "ko": "OBS 게임 캡처 호환 모드를 켜면 화면은 항상 소프트웨어로 그려집니다.",
-   "es": "Con OBS compatibilidad de captura de juego en, la interfaz siempre se dibuja en software",
-   "fr": "Avec OBS compatibilité de capture de jeu sur, l'interface est toujours dessiné dans le logiciel",
-   "de": "Mit OBS Spiel-Capture-Kompatibilität wird die Schnittstelle immer in Software gezeichnet",
-   "pt-BR": "Com OBS compatibilidade de captura de jogo em, a interface é sempre desenhada em software",
-   "ru": "С OBS совместимостью захвата игры интерфейс всегда рисуется в программном обеспечении."
   },
   {
    "zh": "OpenAI Whisper · MIT · 建议性能较强的 CPU",
@@ -7619,6 +7593,19 @@
    "ru": "Не сохранять"
   },
   {
+   "zh": "不做直播适配；GPU 优先级为“实时”时，OBS 合成和编码可能掉帧",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "不做直播調整；GPU 優先級為「即時」時，OBS 合成與編碼可能掉幀",
+   "en": "No streaming adjustments; with GPU priority at Realtime, OBS compositing and encoding may drop frames",
+   "ja": "配信向けの調整はしません。GPU 優先度が「リアルタイム」のとき、OBS の合成とエンコードでフレーム落ちすることがあります",
+   "ko": "방송용 조정을 하지 않습니다. GPU 우선순위가 실시간이면 OBS 합성과 인코딩에서 프레임이 떨어질 수 있습니다",
+   "es": "Sin ajustes para transmisión; con la prioridad de GPU en Tiempo real, la composición y la codificación de OBS pueden perder fotogramas",
+   "fr": "Aucun réglage pour la diffusion ; avec la priorité GPU en Temps réel, la composition et l’encodage d’OBS peuvent perdre des images",
+   "de": "Keine Streaming-Anpassungen; bei GPU-Priorität „Echtzeit“ können OBS-Komposition und -Encoding Frames verlieren",
+   "pt-BR": "Sem ajustes para transmissão; com a prioridade da GPU em Tempo real, a composição e a codificação do OBS podem perder quadros",
+   "ru": "Без настроек для стриминга; при приоритете GPU «Реальное время» композиция и кодирование OBS могут терять кадры"
+  },
+  {
    "zh": "不可用",
    "src": "src/ui/bridge/RemotePlay.cpp",
    "zh-TW": "不可用",
@@ -9489,19 +9476,6 @@
    "de": "Nur ansehen",
    "pt-BR": "Só visualizar",
    "ru": "Только просмотр"
-  },
-  {
-   "zh": "仅采集视频；界面软件绘制，部分阴影与模糊简化",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "僅擷取影片；介面以軟體繪製，部分陰影與模糊簡化",
-   "en": "Captures video only; software UI with simpler shadows and blur",
-   "ja": "映像のみキャプチャ。UI はソフトウェア描画になり、一部の影・ぼかしを簡略化",
-   "ko": "영상만 캡처합니다. 화면은 소프트웨어로 그려 그림자와 흐림 효과가 단순해집니다.",
-   "es": "Captura sólo video; software UI con sombras más simples y borroso",
-   "fr": "Captures vidéo seulement; interface utilisateur logicielle avec ombres plus simples et flou",
-   "de": "Erfasst nur Video; Software-Benutzeroberfläche mit einfacheren Schatten und Unschärfen",
-   "pt-BR": "Captura apenas vídeo; UI de software com sombras e borrão mais simples",
-   "ru": "Захват только видео; программный интерфейс с более простыми тенями и размытием"
   },
   {
    "zh": "从下面的列表中选择要控制的 Xbox。",
@@ -17370,6 +17344,19 @@
    "ru": "Показывать всегда"
   },
   {
+   "zh": "始终生效：GPU 优先级最高用“高”，界面软件绘制",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "一律生效：GPU 優先級最高用「高」，介面以軟體繪製",
+   "en": "Always in effect: GPU priority at most High, interface drawn in software",
+   "ja": "常に有効：GPU 優先度は最高でも「高」、インターフェースはソフトウェア描画です",
+   "ko": "항상 적용: GPU 우선순위는 최대 높음, 인터페이스는 소프트웨어로 그립니다",
+   "es": "Siempre activa: prioridad de GPU como máximo Alta e interfaz dibujada por software",
+   "fr": "Toujours active : priorité GPU au plus Élevé, interface dessinée en logiciel",
+   "de": "Immer aktiv: GPU-Priorität höchstens „Hoch“, Oberfläche per Software gezeichnet",
+   "pt-BR": "Sempre ativa: prioridade da GPU no máximo Alta, interface desenhada por software",
+   "ru": "Действует всегда: приоритет GPU не выше «Высокое», интерфейс рисуется программно"
+  },
+  {
    "zh": "媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)",
    "src": "src/ui/bridge/Playback.cpp",
    "zh-TW": "媒體檔案 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.jpg *.jpeg *.png *.bmp *.webp);;所有檔案 (*)",
@@ -20943,6 +20930,19 @@
    "de": "Aktiv: %1 (GPU voll ausgelastet oder Bilder warten länger auf die Anzeige; Echtzeit vorübergehend verlassen, kehrt nach 10 s Normalbetrieb zurück)",
    "pt-BR": "Ativo: %1 (GPU no limite ou quadros demorando mais para chegar à tela; saiu do tempo real temporariamente e volta após 10 s normais)",
    "ru": "Действует: %1 (видеокарта загружена полностью или кадры дольше ждут вывода на экран; режим реального времени временно снят и вернётся через 10 с нормальной работы)"
+  },
+  {
+   "zh": "已生效：%1（直播 / OBS 兼容已限制实时优先级）",
+   "src": "src/ui/bridge/Preferences.cpp",
+   "zh-TW": "已生效：%1（直播 / OBS 相容已限制即時優先順序）",
+   "en": "Active: %1 (Streaming / OBS compatibility caps Realtime priority)",
+   "ja": "適用中：%1（配信 / OBS 互換性によりリアルタイム優先度を制限）",
+   "ko": "적용됨: %1(방송 / OBS 호환 모드가 실시간 우선순위를 제한함)",
+   "es": "Activo: %1 (la compatibilidad con OBS limita la prioridad en tiempo real)",
+   "fr": "Actif : %1 (la compatibilité OBS limite la priorité temps réel)",
+   "de": "Aktiv: %1 (OBS-Kompatibilität begrenzt die Echtzeitpriorität)",
+   "pt-BR": "Ativa: %1 (a compatibilidade com o OBS limita a prioridade em tempo real)",
+   "ru": "Действует: %1 (совместимость с OBS ограничивает приоритет реального времени)"
   },
   {
    "zh": "已登录",
@@ -31800,6 +31800,32 @@
    "ru": "Захват OBS и RivaTuner (RTSS) вводятся в Veyra. Их конфликты крючкования по умолчанию, поэтому захват игры OBS может не получить изображения (истинное для любой программы D3D12). Добавьте veyra_qml_ui.exe в RTSS и нажмите «Использовать Microsoft Detours API-подключение» в своих настройках или используйте захват окна в OBS (Windows 10 1903 +)"
   },
   {
+   "zh": "检测到 OBS 运行时自动生效：GPU 优先级最高用“高”，界面软件绘制",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "偵測到 OBS 執行時自動生效：GPU 優先級最高用「高」，介面以軟體繪製",
+   "en": "Takes effect while OBS is running: GPU priority at most High, interface drawn in software",
+   "ja": "OBS の実行中に自動で有効になります：GPU 優先度は最高でも「高」、インターフェースはソフトウェア描画です",
+   "ko": "OBS가 실행 중이면 자동으로 적용됩니다: GPU 우선순위는 최대 높음, 인터페이스는 소프트웨어로 그립니다",
+   "es": "Se activa mientras OBS está en ejecución: prioridad de GPU como máximo Alta e interfaz dibujada por software",
+   "fr": "S’active tant qu’OBS est en cours d’exécution : priorité GPU au plus Élevé, interface dessinée en logiciel",
+   "de": "Wird aktiv, solange OBS läuft: GPU-Priorität höchstens „Hoch“, Oberfläche per Software gezeichnet",
+   "pt-BR": "Ativa enquanto o OBS estiver em execução: prioridade da GPU no máximo Alta, interface desenhada por software",
+   "ru": "Включается, пока запущен OBS: приоритет GPU не выше «Высокое», интерфейс рисуется программно"
+  },
+  {
+   "zh": "检测到 OBS。GPU 优先级已限制为“高”，重启 Veyra 后界面将使用软件绘制。",
+   "src": "src/ui/QmlPlayerBridge.cpp",
+   "zh-TW": "偵測到 OBS。GPU 優先順序已限制為「高」，重新啟動 Veyra 後，介面將使用軟體繪製。",
+   "en": "OBS detected. GPU priority is capped at High. Restart Veyra to switch the interface to software rendering.",
+   "ja": "OBS を検出しました。GPU 優先度は「高」が上限です。Veyra を再起動すると、UI がソフトウェア描画に切り替わります。",
+   "ko": "OBS를 감지했습니다. GPU 우선순위가 높음으로 제한됩니다. Veyra를 다시 시작하면 인터페이스가 소프트웨어 렌더링으로 전환됩니다.",
+   "es": "Se detectó OBS. La prioridad de la GPU se limita a Alta. Reinicia Veyra para renderizar la interfaz por software.",
+   "fr": "OBS détecté. La priorité GPU est limitée à Élevée. Redémarrez Veyra pour activer le rendu logiciel de l’interface.",
+   "de": "OBS erkannt. Die GPU-Priorität ist auf Hoch begrenzt. Starten Sie Veyra für die Softwaredarstellung der Oberfläche neu.",
+   "pt-BR": "OBS detectado. A prioridade da GPU foi limitada a Alta. Reinicie o Veyra para renderizar a interface por software.",
+   "ru": "Обнаружен OBS. Приоритет GPU ограничен уровнем «Высокий». Перезапустите Veyra, чтобы включить программную отрисовку интерфейса."
+  },
+  {
    "zh": "检测到 RTSS 屏显服务",
    "src": "qml/Main.qml",
    "zh-TW": "偵測到 RTSS 螢幕顯示服務",
@@ -35388,6 +35414,19 @@
    "ru": "Активно"
   },
   {
+   "zh": "生效中：GPU 优先级最高用“高”，界面软件绘制。OBS 可用游戏采集或 Veyra 虚拟摄像机；窗口采集选 Windows 图形捕获，会带上菜单和提示。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "生效中。GPU 優先順序最高為「高」，介面使用軟體繪製。OBS 可用遊戲擷取或 Veyra 虛擬攝影機。使用視窗擷取時，選 Windows 圖形擷取，畫面會包含選單和提示。",
+   "en": "Active. GPU priority is capped at High and the interface uses software rendering. Use Game Capture or the Veyra Virtual Camera in OBS. For Window Capture, choose Windows Graphics Capture, which includes menus and prompts.",
+   "ja": "有効。GPU 優先度の上限は「高」で、UI はソフトウェア描画です。OBS ではゲームキャプチャまたは Veyra 仮想カメラを使用できます。ウィンドウキャプチャでは、メニューや通知を含む Windows Graphics Capture を選択してください。",
+   "ko": "활성 상태입니다. GPU 우선순위는 높음으로 제한되며 인터페이스는 소프트웨어로 렌더링됩니다. OBS에서 게임 캡처 또는 Veyra 가상 카메라를 사용하세요. 창 캡처는 메뉴와 알림이 포함되는 Windows 그래픽 캡처를 선택하세요.",
+   "es": "Activo. La prioridad de la GPU se limita a Alta y la interfaz se renderiza por software. Usa Captura de juego o la cámara virtual de Veyra en OBS. Para capturar la ventana, elige Captura de gráficos de Windows, que incluye menús y avisos.",
+   "fr": "Actif. La priorité GPU est limitée à Élevée et l’interface utilise le rendu logiciel. Dans OBS, utilisez Capture de jeu ou la caméra virtuelle Veyra. Pour la capture de fenêtre, choisissez la méthode Windows qui inclut les menus et les messages.",
+   "de": "Aktiv. Die GPU-Priorität ist auf Hoch begrenzt. Die Oberfläche wird per Software gerendert. Nutzen Sie in OBS die Spielaufnahme oder die virtuelle Veyra-Kamera. Wählen Sie für die Fensteraufnahme Windows Graphics Capture, das Menüs und Hinweise erfasst.",
+   "pt-BR": "Ativo. A prioridade da GPU foi limitada a Alta e a interface é renderizada por software. Use Captura de jogo ou a câmera virtual do Veyra no OBS. Na captura de janela, escolha Captura de gráficos do Windows, que inclui menus e avisos.",
+   "ru": "Активно. Приоритет GPU ограничен уровнем «Высокий», интерфейс отрисовывается программно. В OBS используйте захват игры или виртуальную камеру Veyra. Для захвата окна выберите Windows Graphics Capture, который захватывает меню и уведомления."
+  },
+  {
    "zh": "生效中：NVIDIA DLSS 帧生成性能模式（测试版）",
    "src": "src/ui/bridge/FrameGeneration.cpp",
    "zh-TW": "生效中：NVIDIA DLSS 幀生成效能模式（測試版）",
@@ -36662,6 +36701,58 @@
    "ru": "Прямой эфир"
   },
   {
+   "zh": "直播 / OBS 兼容",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "直播 / OBS 相容",
+   "en": "Live streaming / OBS compatibility",
+   "ja": "配信 / OBS 互換",
+   "ko": "방송 / OBS 호환",
+   "es": "Compatibilidad con transmisión / OBS",
+   "fr": "Compatibilité diffusion / OBS",
+   "de": "Streaming-/OBS-Kompatibilität",
+   "pt-BR": "Compatibilidade com transmissão / OBS",
+   "ru": "Совместимость со стримингом / OBS"
+  },
+  {
+   "zh": "直播 / OBS 兼容已让界面软件绘制，小飞机 OSD 只显示在视频上",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "直播 / OBS 相容已讓介面以軟體繪製，小飛機 OSD 只顯示在影片上",
+   "en": "Live streaming / OBS compatibility draws the interface in software; the RivaTuner OSD only shows on the video",
+   "ja": "配信 / OBS 互換によりインターフェースはソフトウェア描画です。RivaTuner の OSD は映像上にだけ表示されます",
+   "ko": "방송 / OBS 호환으로 인터페이스를 소프트웨어로 그립니다. RivaTuner OSD는 영상 위에만 표시됩니다",
+   "es": "La compatibilidad con transmisión / OBS dibuja la interfaz por software; el OSD de RivaTuner solo aparece sobre el vídeo",
+   "fr": "La compatibilité diffusion / OBS dessine l’interface en logiciel ; l’OSD de RivaTuner ne s’affiche que sur la vidéo",
+   "de": "Die Streaming-/OBS-Kompatibilität zeichnet die Oberfläche per Software; das RivaTuner-OSD erscheint nur auf dem Video",
+   "pt-BR": "A compatibilidade com transmissão / OBS desenha a interface por software; o OSD do RivaTuner aparece só no vídeo",
+   "ru": "Совместимость со стримингом / OBS рисует интерфейс программно; OSD RivaTuner видно только поверх видео"
+  },
+  {
+   "zh": "直播 / OBS 兼容生效时，界面始终软件绘制",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "直播 / OBS 相容生效時，介面一律以軟體繪製",
+   "en": "While live streaming / OBS compatibility is in effect, the interface is always drawn in software",
+   "ja": "配信 / OBS 互換が有効な間、インターフェースは常にソフトウェア描画です",
+   "ko": "방송 / OBS 호환이 적용되는 동안 인터페이스는 항상 소프트웨어로 그립니다",
+   "es": "Mientras la compatibilidad con transmisión / OBS está activa, la interfaz siempre se dibuja por software",
+   "fr": "Tant que la compatibilité diffusion / OBS est active, l’interface est toujours dessinée en logiciel",
+   "de": "Solange die Streaming-/OBS-Kompatibilität aktiv ist, wird die Oberfläche immer per Software gezeichnet",
+   "pt-BR": "Enquanto a compatibilidade com transmissão / OBS estiver ativa, a interface é sempre desenhada por software",
+   "ru": "Пока действует совместимость со стримингом / OBS, интерфейс всегда рисуется программно"
+  },
+  {
+   "zh": "直播 / OBS 兼容：GPU 优先级最高用“高”，不用“实时”，避免 OBS 合成和编码掉帧",
+   "src": "src/ui/bridge/Preferences.cpp",
+   "zh-TW": "直播 / OBS 相容：GPU 優先級最高用「高」，不用「即時」，避免 OBS 合成與編碼掉幀",
+   "en": "Live streaming / OBS compatibility: GPU priority stays at High at most instead of Realtime, so OBS compositing and encoding do not drop frames",
+   "ja": "配信 / OBS 互換：OBS の合成とエンコードでフレームが落ちないよう、GPU 優先度は「リアルタイム」ではなく最高でも「高」にします",
+   "ko": "방송 / OBS 호환: OBS 합성과 인코딩에서 프레임이 떨어지지 않도록 GPU 우선순위를 실시간 대신 최대 높음으로 둡니다",
+   "es": "Compatibilidad con transmisión / OBS: la prioridad de GPU se queda como máximo en Alta en lugar de Tiempo real, para que la composición y la codificación de OBS no pierdan fotogramas",
+   "fr": "Compatibilité diffusion / OBS : la priorité GPU reste au plus à Élevé au lieu de Temps réel, pour que la composition et l’encodage d’OBS ne perdent pas d’images",
+   "de": "Streaming-/OBS-Kompatibilität: Die GPU-Priorität bleibt höchstens bei „Hoch“ statt „Echtzeit“, damit OBS-Komposition und -Encoding keine Frames verlieren",
+   "pt-BR": "Compatibilidade com transmissão / OBS: a prioridade da GPU fica no máximo em Alta em vez de Tempo real, para que a composição e a codificação do OBS não percam quadros",
+   "ru": "Совместимость со стримингом / OBS: приоритет GPU не выше «Высокое» вместо «Реальное время», чтобы композиция и кодирование OBS не теряли кадры"
+  },
+  {
    "zh": "直播伴侣.exe",
    "src": "src/ui/PerfDiagnosticsSystem.cpp",
    "zh-TW": "直播伴侣.exe",
@@ -36699,6 +36790,19 @@
    "de": "Aktiviere fürs Streaming die virtuelle Veyra-Kamera. Füge in OBS ein Videoaufnahmegerät hinzu und wähle Veyra Virtual Camera.",
    "pt-BR": "Para transmitir, ative a câmera virtual do Veyra, adicione um dispositivo de captura de vídeo no OBS e selecione Veyra Virtual Camera.",
    "ru": "Для трансляции включите виртуальную камеру Veyra. В OBS добавьте устройство захвата видео и выберите Veyra Virtual Camera."
+  },
+  {
+   "zh": "直播时画面输出 %1 帧，与 OBS 常用的 60 帧画布不成整数倍。请将输出帧率与画布匹配，或用 Veyra 虚拟摄像机按 OBS 帧率取帧",
+   "src": "src/ui/QmlPlayerBridge.cpp",
+   "zh-TW": "直播時畫面輸出 %1 幀，與 OBS 常用的 60 幀畫布不成整數倍。請將輸出幀率與畫布配對，或用 Veyra 虛擬攝影機按 OBS 幀率取幀",
+   "en": "The %1 fps output is not an even multiple or divisor of a typical 60 fps OBS canvas. Match the output to the canvas or use Veyra Virtual Camera to sample at the OBS frame rate.",
+   "ja": "出力の %1 fps は一般的な OBS の 60 fps キャンバスと整数比で合いません。出力をキャンバスに合わせるか、Veyra 仮想カメラで OBS のフレームレートに合わせてください。",
+   "ko": "출력 %1fps는 일반적인 OBS의 60fps 캔버스와 정수비로 맞지 않습니다. 캔버스에 출력 프레임률을 맞추거나 Veyra 가상 카메라를 사용해 OBS의 프레임률로 캡처하세요.",
+   "es": "La salida de %1 fps no tiene una relación entera con un lienzo típico de 60 fps de OBS. Ajusta la salida al lienzo o usa la cámara virtual de Veyra al ritmo de OBS.",
+   "fr": "La sortie à %1 i/s ne correspond pas à un rapport entier avec un canevas OBS typique de 60 i/s. Alignez la sortie sur le canevas ou utilisez la caméra virtuelle Veyra au rythme d’OBS.",
+   "de": "Die Ausgabe mit %1 fps steht nicht in einem ganzzahligen Verhältnis zu einer typischen OBS-Leinwand mit 60 fps. Passe die Ausgabe an die Leinwand an oder nutze die virtuelle Veyra-Kamera mit der OBS-Bildrate.",
+   "pt-BR": "A saída de %1 fps não tem relação inteira com uma tela típica de 60 fps do OBS. Ajuste a saída à tela ou use a câmera virtual do Veyra na taxa de quadros do OBS.",
+   "ru": "Частота вывода %1 кадр/с не образует целого отношения с типичным холстом OBS в 60 кадр/с. Согласуйте частоту с холстом или используйте виртуальную камеру Veyra с частотой OBS."
   },
   {
    "zh": "直播时移",
@@ -39301,17 +39405,17 @@
    "ru": "Авто · Полный экран (%1)"
   },
   {
-   "zh": "自动 · 当前全屏（%1，确认画面不经系统合成后再用实时）",
+   "zh": "自动 · 当前全屏（%1，当前画面未满足实时条件）",
    "src": "src/ui/bridge/Preferences.cpp",
-   "zh-TW": "自動 · 目前全螢幕（%1，確認畫面不經系統合成後再用即時）",
-   "en": "Auto · fullscreen now (%1; Realtime once the picture is confirmed to bypass Windows composition)",
-   "ja": "自動 · 現在全画面（%1。画面が Windows の合成を経由しないと確認できてからリアルタイムを使用）",
-   "ko": "자동 · 현재 전체 화면(%1, 화면이 Windows 합성을 거치지 않는 것이 확인되면 실시간 사용)",
-   "es": "Automático · pantalla completa ahora (%1; tiempo real cuando se confirme que la imagen no pasa por la composición de Windows)",
-   "fr": "Auto · plein écran actuellement (%1 ; temps réel une fois confirmé que l’image ne passe pas par la composition de Windows)",
-   "de": "Automatisch · derzeit Vollbild (%1; Echtzeit, sobald bestätigt ist, dass das Bild nicht von Windows zusammengesetzt wird)",
-   "pt-BR": "Automático · tela cheia agora (%1; tempo real quando for confirmado que a imagem não passa pela composição do Windows)",
-   "ru": "Авто · сейчас во весь экран (%1; реальное время — после подтверждения, что изображение не проходит через композицию Windows)"
+   "zh-TW": "自動 · 目前全螢幕（%1，目前畫面未符合即時條件）",
+   "en": "Auto · Fullscreen (%1, Realtime conditions not met)",
+   "ja": "自動 · 全画面（%1、リアルタイムの条件を満たしていません）",
+   "ko": "자동 · 전체 화면(%1, 실시간 적용 조건 미충족)",
+   "es": "Automático · Pantalla completa (%1, no se cumplen los requisitos del modo en tiempo real)",
+   "fr": "Auto · Plein écran (%1, conditions du mode temps réel non remplies)",
+   "de": "Auto · Vollbild (%1, Voraussetzungen für Echtzeit nicht erfüllt)",
+   "pt-BR": "Automático · Tela cheia (%1, requisitos de tempo real não atendidos)",
+   "ru": "Авто · Полный экран (%1, условия для реального времени не выполнены)"
   },
   {
    "zh": "自动 · 恒定质量",

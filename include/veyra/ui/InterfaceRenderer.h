@@ -1,6 +1,20 @@
 #pragma once
+#include <optional>
+#include <string_view>
 
 namespace veyra::ui {
+enum class ObsCompatibility { Automatic, On, Off };
+
+constexpr ObsCompatibility obsCompatibilityMode(std::string_view saved, std::optional<bool> legacy) {
+    if(saved=="on")return ObsCompatibility::On;
+    if(saved=="off")return ObsCompatibility::Off;
+    if(saved=="auto"||!legacy)return ObsCompatibility::Automatic;
+    return *legacy?ObsCompatibility::On:ObsCompatibility::Off;
+}
+constexpr bool obsCompatibilityEnabled(ObsCompatibility mode,bool obsRunning) {
+    return mode==ObsCompatibility::On||(mode==ObsCompatibility::Automatic&&obsRunning);
+}
+
 // How the interface draws, decided in main.cpp before Qt starts (2026-10-26,
 // docs/SOFTWARE_UI_DEFAULT_PLAN_2026-10-26.md). Software is the default: the
 // interface then avoids a GPU scene-graph swapchain/device. Video rendering

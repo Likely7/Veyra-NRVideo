@@ -144,6 +144,7 @@ public:
     bool vrrSync()const{return vrrSync_;}
     TearingHint tearingHint()const { return tearingHint_; }
     int displayCompositionMode()const{return displayCompositionMode_;}
+    bool videoWindowOccluded();
     // Present -> scanout P95 of the last ~1 s display sample (VSync and Automatic DXGI
     // presents, at least 10 samples), -1 unknown. For the GPU overload guard (D1).
     double displayScanoutP95Ms()const{return displayScanoutP95Ms_;}
@@ -262,6 +263,8 @@ private:
     PreparedFrame prepared_{};
     uint64_t preblitPrepared_=0,preblitFlips_=0,preblitDiscards_=0;
     bool windowInMotion()const;
+    std::chrono::steady_clock::time_point regionCheckedAt_{};
+    bool windowOccluded_=false;
     bool presentImpl(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly);
     bool preparedStillCurrent();
     bool finishPresent(gfx::D3D12DeviceContext&,gfx::CommandSlotRing& ring,std::chrono::steady_clock::time_point presentStart,double slotWaitStart,

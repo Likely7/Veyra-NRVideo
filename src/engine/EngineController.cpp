@@ -1662,6 +1662,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             GpuOverloadGuard overloadGuard;
             // D1: a confirmation from an earlier session must not carry over (review P1).
             AutoRealtimeGate autoRealtimeGate;
+            const bool priorAutoPolicy=GetEnvironmentVariableW(L"VEYRA_TEST_P3_LEGACY",nullptr,0)!=0;
             gfx::setGpuPriorityAutoRealtime(false);
             OnExit autoRealtimeReset{[]{gfx::setGpuPriorityAutoRealtime(false);}};
             int64_t fgLastFull100ns=0,fgLastStep100ns=0,overloadGuardSteadyFrom=0,fgStepSince100ns=0;
@@ -5150,10 +5151,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         const auto priority=gfx::gpuPriorityStatus();
                         if(priority.automatic&&priority.requested==gfx::GpuPriority::Realtime){
                             const int mode=presenter->displayCompositionMode();
-                            if(autoRealtimeGate.update(now,mode)){
+                            const bool occluded=!priorAutoPolicy&&presenter->videoWindowOccluded();
+                            if(autoRealtimeGate.update(now,mode,occluded)){
                                 gfx::setGpuPriorityAutoRealtime(autoRealtimeGate.confirmed());
-                                veyra::log::info("gpu-priority",std::format("auto realtime {} compositionMode={} (Auto uses Realtime in fullscreen only while frames reach the display without DWM composition; composed flip held Present to scanout at P95 28 ms against 12 ms at High, issue #437)",
-                                    autoRealtimeGate.confirmed()?"confirmed":"held at High",mode));
+                                veyra::log::info("gpu-priority",std::format("auto realtime {} compositionMode={} videoWindowOccluded={} latchedHigh={}",
+                                    autoRealtimeGate.confirmed()?"confirmed":"held at High",mode,occluded,autoRealtimeGate.latchedHigh()));
                             }
                         }else if(autoRealtimeGate.confirmed()){
                             autoRealtimeGate.reset();
@@ -5176,13 +5178,20 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         {const double hz=presenter->displayRefreshHz();in.refreshMs=hz>=1.0?1000.0/hz:0.0;}
                         const int change=overloadGuard.update(in);
                         if(change>0){
+                            const auto priority=gfx::gpuPriorityStatus();
+                            if(!priorAutoPolicy&&priority.automatic&&priority.actual==int(gfx::GpuPriority::Realtime)&&
+                               overloadGuard.reason()==GpuOverloadGuard::Reason::ScanoutWait&&autoRealtimeGate.reportSlowScanout()){
+                                autoRealtimeGate.update(now,0);
+                                gfx::setGpuPriorityAutoRealtime(false);
+                                veyra::log::warn("gpu-priority","auto realtime held at High for the rest of this session after two slow-scanout guards");
+                            }
                             gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::High);
                             veyra::log::warn("gpu-priority",std::format("overload guard engaged reason={} readyP95Ms={:.2f} intervalMs={:.2f} fgSteppedDown={} gpuUtil={:.1f} scanoutP95Ms={:.2f} refreshMs={:.2f} fullscreen={}: the selected Realtime class is held at High (4) until 10 s without overload, so other programs and the desktop keep running",
                                 GpuOverloadGuard::reasonName(overloadGuard.reason()),overloadGuard.lastReadyP95Ms(),in.intervalMs,in.fgSteppedDown,in.gpuUtil,in.scanoutP95Ms,in.refreshMs,presentationEffective.fullscreen));
                         }else if(change<0){
                             gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::Realtime);
-                            veyra::log::info("gpu-priority",std::format("overload guard released after 10 s without overload readyP95Ms={:.2f} intervalMs={:.2f} gpuUtil={:.1f}: Realtime (5) restored",
-                                overloadGuard.lastReadyP95Ms(),in.intervalMs,in.gpuUtil));
+                            veyra::log::info("gpu-priority",std::format("overload guard released after 10 s without overload readyP95Ms={:.2f} intervalMs={:.2f} gpuUtil={:.1f} autoLatchedHigh={}",
+                                overloadGuard.lastReadyP95Ms(),in.intervalMs,in.gpuUtil,autoRealtimeGate.latchedHigh()));
                         }
                     }
                 }

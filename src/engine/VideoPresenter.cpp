@@ -89,6 +89,10 @@ bool VideoPresenter::prepareOpening(gfx::D3D12DeviceContext& ctx,pipeline::Enhan
 
 bool VideoPresenter::open(gfx::D3D12DeviceContext& ctx,HWND window,pipeline::EnhanceGraph& graph,bool captureCompatible,
                           bool mediaClockPaced,std::unique_ptr<PreparedOpening> prepared,HWND temporarySurface) {
+    if(captureCompatible&&!GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_CAPTURE_SWAPCHAIN",nullptr,0)){
+        veyra::log::info("present","legacy capture-compatible swapchain requested by saved settings; using flip-discard");
+        captureCompatible=false;
+    }
     const bool reuse=sink_.swapChain()&&!sink_.xess()&&!graph.xessEnabled()&&window_==window&&
         presentationDevice_==ctx.device()&&presentationFormat_==graph.outputFormat()&&
         captureCompatible_==captureCompatible&&presentationQueue_&&temporarySurface_==temporarySurface;
@@ -258,6 +262,24 @@ bool VideoPresenter::ensureXessUiSurfaces(ID3D12Device* device,D3D12_RESOURCE_DE
     }
     return true;
 }
+bool VideoPresenter::videoWindowOccluded()
+{
+    const auto now=std::chrono::steady_clock::now();
+    if(now-regionCheckedAt_<std::chrono::milliseconds(250))return windowOccluded_;
+    regionCheckedAt_=now;
+    windowOccluded_=false;
+    if(!window_)return false;
+    if(auto region=CreateRectRgn(0,0,0,0)){
+        const auto type=GetWindowRgn(window_,region);
+        RECT bounds{},client{};
+        windowOccluded_=type==COMPLEXREGION||type==NULLREGION||
+            (type==SIMPLEREGION&&GetClientRect(window_,&client)&&
+             GetRgnBox(region,&bounds)==SIMPLEREGION&&!EqualRect(&client,&bounds));
+        DeleteObject(region);
+    }
+    return windowOccluded_;
+}
+
 bool VideoPresenter::windowInMotion()const{
     const HWND root=GetAncestor(window_,GA_ROOT);
     const HWND marked=root&&root!=window_?root:nullptr;
@@ -925,6 +947,7 @@ void VideoPresenter::publishLiveCoverage(const HdrCurveSettings& curve,pipeline:
 
 void VideoPresenter::close(){
     prepared_.valid=false;
+    regionCheckedAt_={};windowOccluded_=false;
     tearingDetector_.resetWindow();scanoutSampleAt_={};observedDisplayGeneration_=0;
     metadataSent_=false;metadataDirty_=false;lastMetadata_={};sourceMetadata_={};metadataAttempt_={};
     hdrPeakInfo_={};
