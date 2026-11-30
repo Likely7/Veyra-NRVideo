@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -20,6 +21,20 @@ namespace veyra::gfx {
 
 #ifdef VEYRA_HAS_FSR
 namespace {
+
+// The version desc must not claim a newer FG API than the selected provider
+// implements: the shipped 4.0.1 provider (SDK 2.3.0 runtime) rejects
+// FFX_FRAMEGENERATION_VERSION 4.0.2 from the SDK 2.4.0 headers with
+// FFX_API_RETURN_ERROR_PARAMETER. Other provider lines keep the header value.
+uint32_t frameGenerationApiVersionFor(std::string_view providerName) {
+    unsigned major = 0, minor = 0, patch = 0;
+    const std::string name(providerName);
+    if (std::sscanf(name.c_str(), "%u.%u.%u", &major, &minor, &patch) != 3 ||
+        major != FFX_FRAMEGENERATION_VERSION_MAJOR)
+        return FFX_FRAMEGENERATION_VERSION;
+    return std::min<uint32_t>(FFX_FRAMEGENERATION_MAKE_VERSION(major, minor, patch),
+                              FFX_FRAMEGENERATION_VERSION);
+}
 
 FfxApiSurfaceFormat surfaceFormatFromDxgi(DXGI_FORMAT format) {
     switch (format) {
@@ -125,11 +140,12 @@ bool FsrFgPresenter::initializeIndependent(ID3D12Device* device, uint32_t width,
         p.failed = true; return false;
     }
     uint64_t selected = 0;
+    std::string_view selectedName;
     const char* family = requireMl ? "4.0." : "3.1.";
     for (size_t i = 0; i < size_t(count); ++i) {
         const std::string_view name = names[i] ? names[i] : "unknown";
         log::info("fsr-fg", std::format("inventory id=0x{:X} name={} request={}", ids[i], name, family));
-        if (!selected && name.find(family) != std::string_view::npos) selected = ids[i];
+        if (!selected && name.find(family) != std::string_view::npos) { selected = ids[i]; selectedName = name; }
     }
     if (!selected) {
         log::error("fsr-fg", std::format("requested FSR {} provider unavailable on this adapter; no version fallback", family));
@@ -140,7 +156,7 @@ bool FsrFgPresenter::initializeIndependent(ID3D12Device* device, uint32_t width,
     overrideVersion.versionId = selected;
     ffxCreateContextDescFrameGenerationVersion apiVersion{};
     apiVersion.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATION_VERSION;
-    apiVersion.version = FFX_FRAMEGENERATION_VERSION;
+    apiVersion.version = frameGenerationApiVersionFor(selectedName);
     apiVersion.header.pNext = &overrideVersion.header;
     ffxCreateBackendDX12Desc backend{};
     backend.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12;
@@ -155,7 +171,7 @@ bool FsrFgPresenter::initializeIndependent(ID3D12Device* device, uint32_t width,
     desc.backBufferFormat = surfaceFormatFromDxgi(format);
     result = p.functions.CreateContext(&p.fgContext, &desc.header, nullptr);
     if (result != FFX_API_RETURN_OK || !p.fgContext) {
-        log::error("fsr-fg", std::format("independent CreateContext id=0x{:X} result={} code=0x{:X}", selected, returnName(result), unsigned(result)));
+        log::error("fsr-fg", std::format("independent CreateContext id=0x{:X} apiVersion=0x{:X} result={} code=0x{:X}", selected, apiVersion.version, returnName(result), unsigned(result)));
         p.failed = true; return false;
     }
     ffxQueryGetProviderVersion actual{};
