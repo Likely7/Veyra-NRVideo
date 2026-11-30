@@ -2103,8 +2103,14 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
         key.device=context_.device();key.dlssgDirectory=dlssgDirectory_;
         key.runtimeDirectory=std::filesystem::absolute(desc_.runtimeAbsPath).lexically_normal().wstring();
         key.nrRuntime=int(engine::currentNrRuntime(desc_.nrRuntime));
-        key.frameGeneration=desc_.enableFg;
-        key.fgBackend=int(desc_.frameGenerationBackend);key.fgMultiplier=desc_.fgMultiplier;
+        // Only DLSS frame generation lives in the NGX core. With any other FG
+        // backend (VFG, FSR, AMD FRC, RIFE, ANR, XeSS) the core is the same for
+        // every multiplier and for FG on/off, so a VFG 3X→4X switch or turning FG
+        // on keeps the core (2026-11-30: −1.9…2.7 s per switch with NR/SR on).
+        static const bool legacyKey=GetEnvironmentVariableW(L"VEYRA_TEST_NGX_CORE_KEY_LEGACY",nullptr,0)!=0;
+        const bool fgInCore=legacyKey||(desc_.enableFg&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss);
+        key.frameGeneration=fgInCore&&desc_.enableFg;
+        key.fgBackend=fgInCore?int(desc_.frameGenerationBackend):0;key.fgMultiplier=fgInCore?desc_.fgMultiplier:1;
         // Patched driver/provider state currently belongs to the graph. Keep
         // its complete init/shutdown contract even when FG is temporarily off.
         const bool enabled=!ngx::FgCompatibilitySession::requested(context_.adapter().vendorId,context_.adapter().deviceId)&&
@@ -4368,6 +4374,15 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         gpuTimer_.mark(list,GpuStage::Sr,true);
         return true;
     };
+    // runSr()'s RTX Video SR branch with its tail, for G1 below: these passes take no
+    // motion input, so they can run while the optical flow is still computing.
+    auto runEarlySr=[&]()->bool{
+        if(!runVideoSr())return false;
+        if (desc_.stageMark) desc_.stageMark("sr");
+        cpuTrace.mark("sr");
+        if(previewCheckpoint&&!reset)previewCheckpoint();
+        return true;
+    };
     // Guidance from original source-space color before SR/NR. Queue waits are GPU-side.
     bool haveFlow = false;
     bool pendingBorderGuardNvof = false;
@@ -4410,6 +4425,75 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.transition(targetList,confTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
         gpuTimer_.mark(targetList,GpuStage::Flow,true);
     };
+    // 4a. One NR layer's linear input and, for NGX, its proxy: one fused dispatch when
+    // the encode pass exists (Wave 9D-F1), else two. Used by the NR loop below and,
+    // for layer 0, by G1 during the NVOF wait.
+    auto recordNrPrep=[&](size_t layerIndex,bool timePrep){
+        auto* layer=nrInstances_[layerIndex].get();
+        const uint32_t sourceW=layer->fullWidth(),sourceH=layer->fullHeight();
+        const uint32_t nrW=layer->width(),nrH=layer->height();
+        if(timePrep)gpuTimer_.mark(list,GpuStage::NrPrep);
+        const UINT layers = UINT(std::max<size_t>(1, nrInstances_.size()));
+        const UINT k = UINT(layerIndex);
+        if (downsampleEncodePass_.pso && !layer->inputIsBorrowed() && layer->proxy()) {
+            tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            tracker_.queueTransition(list, layer->proxy(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            tracker_.flushBarriers(list);
+            recordLanczos2Reduce(list, downsampleEncodePass_, sourceW, sourceH, nrW, nrH,
+                                 desc_.hdrWorking(), k, layers + 2 * k);
+            tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            tracker_.queueTransition(list, layer->proxy(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            tracker_.flushBarriers(list);
+            if(desc_.stageMark)desc_.stageMark("nr-prep-fused");
+        } else {
+            if (layer->inputIsBorrowed()) {
+                tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            } else {
+                tracker_.transition(list, layer->input(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                const UINT layerSlot = 2 * k;
+                recordLanczos2Reduce(list, downsamplePass_, sourceW, sourceH, nrW, nrH,
+                                     desc_.hdrWorking(), layerSlot, 2 * layers + layerSlot);
+                tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            }
+            if (!lmxxfNr_) {
+                tracker_.queueTransition(list, layer->proxy(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                tracker_.flushBarriers(list);
+                const float constants[8] = {1.0f, 1.0f, 1.0f, desc_.hdrWorking() ? 1.0f : 0.0f,
+                                            uintBits(nrW), uintBits(nrH), 0.0f, 0.0f};
+                encPass_.bind(list, constants, gpuHandleOf(encPass_, k).ptr,
+                              gpuHandleOf(encPass_, layers + k).ptr);
+                list->Dispatch((nrW + 15) / 16, (nrH + 15) / 16, 1);
+                tracker_.transition(list, layer->proxy(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                if(desc_.stageMark&&!layer->inputIsBorrowed())desc_.stageMark("nr-prep-split");
+            } else {
+                tracker_.flushBarriers(list);
+            }
+        }
+        if (layerIndex == 0 && desc_.stageMark) desc_.stageMark("encode");
+        cpuTrace.mark("nrPrepare");
+        if(timePrep)gpuTimer_.mark(list,GpuStage::NrPrep,true);
+    };
+    // G1 (deep-perf 2026-11-30). After NVOF execute the direct queue waited on the
+    // NVOF fence before anything else: about 0.6-1 ms idle per frame. Work that never
+    // reads this frame's flow is now recorded and submitted before that wait:
+    // RTX Video SR when it precedes NR (no motion input), and the first NR layer's
+    // preparation when its input is ready by then. Same passes, same inputs; only
+    // list boundaries move. The Flow stage then starts after that work, so it shows
+    // the part of the flow wait that is not hidden. VEYRA_TEST_NVOF_SERIAL=1 keeps the
+    // old order. Not with comparison references, NR reuse (its decision needs flow),
+    // source-size or pre-NR colour passes, split NR, AMD or GPU-DIS flow (same list),
+    // the border-guard-only deferral, or a reset.
+    static const bool nvofSerial=GetEnvironmentVariableW(L"VEYRA_TEST_NVOF_SERIAL",nullptr,0)!=0;
+    const bool earlySrEligible=srEnabled_&&!desc_.nrBeforeSr&&!desc_.splitNrAcrossSr()&&!mixedDualSr(desc_)&&
+        !(nisSr_[1]||amfSr_[1])&&!fsrSrEnabled()&&!xessSrBackend_&&(videoSrBackend_||vfxSrBackend_);
+    const auto* nrLayer0=nrInstances_.empty()?nullptr:nrInstances_.front().get();
+    const bool nrPrepEligible=nrEnabled_&&nrCreated()&&!reusePausedNr&&!nrReusePass_&&nrLayer0&&
+        nrLayer0->enabled&&nrLayer0->created()&&nrLayer0->handle()!=nullptr&&!nrLayer0->amd&&!lmxxfNr_&&
+        nrLayer0->proxy()&&preNrPasses_.empty()&&!desc_.splitNrAcrossSr()&&(interNrPasses_.empty()||interNrPasses_[0].empty())&&
+        (desc_.nrBeforeSr?sourcePostOutput_==nullptr:(earlySrEligible||(!srEnabled_&&workRgba_.Get()==srcRgba_.Get())));
+    const bool nvofOverlap=!nvofSerial&&!amdOf_&&!gpuDis_&&nvof_&&nvof_->initialized()&&prevValid_&&!reset&&
+        !borderGuardFlowOnly&&sourcePostPasses_.empty()&&!retainReferences&&(earlySrEligible||nrPrepEligible);
+    bool srDoneEarly=false,nrPrepDoneEarly=false;
     if (runMotion && (gpuDis_ || amdOf_ || (nvof_ && nvof_->initialized()))) {
         // Ping-pong nvofInA_/nvofInB_ to avoid a full-resolution previous-frame copy every frame.
         auto* prevIn = flowSwap ? nvofInB_.Get() : nvofInA_.Get();
@@ -4441,7 +4525,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         }
         if (prevValid_ && !gpuDis_) {
             if(!amdOf_){
-            if(!borderGuardFlowOnly)gpuTimer_.mark(list,GpuStage::Flow);
+            if(!borderGuardFlowOnly&&!nvofOverlap)gpuTimer_.mark(list,GpuStage::Flow);
             if(!submitGraph(slot))return false;
             cpuTrace.mark("flowPrepare");
             haveFlow=nvof_->execute(ring_->lastSignaledValue(),st,flowSwap);
@@ -4456,12 +4540,26 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     pendingBorderGuardNvofValue=nvof_->nextOutValue()-1;
                 }else{
                     const auto value=nvof_->nextOutValue()-1;
+                    if(nvofOverlap){
+                        // G1: flow-independent work goes ahead of the fence wait.
+                        list=ring_->acquireNext(slot,st);if(!list)return false;
+                        if(earlySrEligible){if(!runEarlySr())return false;srDoneEarly=true;}
+                        if(nrPrepEligible){recordNrPrep(0,true);nrPrepDoneEarly=true;}
+                        gpuTimer_.mark(list,GpuStage::Flow);
+                        if(!submitGraph(slot))return false;
+                        if(++metrics_.nvofOverlapFrames==1)
+                            veyra::log::info("nvof-overlap",std::format("active: during the NVOF wait sr={} nrPrep={} (VEYRA_TEST_NVOF_SERIAL=1 restores the serial order)",
+                                srDoneEarly?"early":"after-flow",nrPrepDoneEarly?"early":"after-flow"));
+                    }
                     const HRESULT hr=ring_->queue()->Wait(nvofOutFence_.Get(),value);
                     if(FAILED(hr)){veyra::log::error("graph",std::format("NVOF output queue wait value={} hr=0x{:X}",value,unsigned(hr)));return false;}
                 }
             }
             list=ring_->acquireNext(slot,st);if(!list)return false;
-            if(!haveFlow&&!borderGuardFlowOnly)gpuTimer_.mark(list,GpuStage::Flow,true);
+            if(!haveFlow&&!borderGuardFlowOnly){
+                if(nvofOverlap)gpuTimer_.mark(list,GpuStage::Flow);
+                gpuTimer_.mark(list,GpuStage::Flow,true);
+            }
             }
             if(haveFlow && !pendingBorderGuardNvof) {
                 if(amdPyr_){
@@ -4844,7 +4942,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         logged=true;
     }
     return true;};
-    if(!desc_.nrBeforeSr&&!runSr())return false;
+    if(!desc_.nrBeforeSr&&!srDoneEarly&&!runSr())return false;
     if(!desc_.splitNrAcrossSr()&&!runBoundaryColor(false))return false;
     if(desc_.nrBeforeSr&&retainReferences){
         tracker_.transition(list,workRgba_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -4968,50 +5066,13 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             }
             const uint32_t nrW=layer->width(),nrH=layer->height();
 
-            // 4a. Prepare the layer's linear input and, for NGX, its proxy: one
-            // fused dispatch when the encode pass exists (Wave 9D-F1), else two.
-            {
+            // 4a. Prepare the layer's input (recordNrPrep). G1 already did layer 0
+            // during the NVOF wait when it could.
+            if(layerIndex==0&&nrPrepDoneEarly)nrPrepTimed=true;
+            else{
                 const bool timePrep=!nrPrepTimed;
-                if(timePrep)gpuTimer_.mark(list,GpuStage::NrPrep);
-                const UINT layers = UINT(std::max<size_t>(1, nrInstances_.size()));
-                const UINT k = UINT(layerIndex);
-                if (downsampleEncodePass_.pso && !layer->inputIsBorrowed() && layer->proxy()) {
-                    tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-                    tracker_.queueTransition(list, layer->proxy(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-                    tracker_.flushBarriers(list);
-                    recordLanczos2Reduce(list, downsampleEncodePass_, sourceW, sourceH, nrW, nrH,
-                                         desc_.hdrWorking(), k, layers + 2 * k);
-                    tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-                    tracker_.queueTransition(list, layer->proxy(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-                    tracker_.flushBarriers(list);
-                    if(desc_.stageMark)desc_.stageMark("nr-prep-fused");
-                } else {
-                    if (layer->inputIsBorrowed()) {
-                        tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-                    } else {
-                        tracker_.transition(list, layer->input(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-                        const UINT layerSlot = 2 * k;
-                        recordLanczos2Reduce(list, downsamplePass_, sourceW, sourceH, nrW, nrH,
-                                             desc_.hdrWorking(), layerSlot, 2 * layers + layerSlot);
-                        tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-                    }
-                    if (!lmxxfNr_) {
-                        tracker_.queueTransition(list, layer->proxy(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-                        tracker_.flushBarriers(list);
-                        const float constants[8] = {1.0f, 1.0f, 1.0f, desc_.hdrWorking() ? 1.0f : 0.0f,
-                                                    uintBits(nrW), uintBits(nrH), 0.0f, 0.0f};
-                        encPass_.bind(list, constants, gpuHandleOf(encPass_, k).ptr,
-                                      gpuHandleOf(encPass_, layers + k).ptr);
-                        list->Dispatch((nrW + 15) / 16, (nrH + 15) / 16, 1);
-                        tracker_.transition(list, layer->proxy(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-                        if(desc_.stageMark&&!layer->inputIsBorrowed())desc_.stageMark("nr-prep-split");
-                    } else {
-                        tracker_.flushBarriers(list);
-                    }
-                }
-                if (layerIndex == 0 && desc_.stageMark) desc_.stageMark("encode");
-                cpuTrace.mark("nrPrepare");
-                if(timePrep){gpuTimer_.mark(list,GpuStage::NrPrep,true);nrPrepTimed=true;}
+                recordNrPrep(layerIndex,timePrep);
+                if(timePrep)nrPrepTimed=true;
             }
 
             if(layer->amd){
@@ -5418,8 +5479,17 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     //     consecutive 4K CUDA kernels onto the GPU queue (preventing DWM starvation).
     std::array<uint64_t, FrameBatch::Capacity> vfgSubTokens{};
     bool vfgPreEnqueued=false;
-    const bool vfgPostOverlap=pendingBorderGuardNvof||hudLock_||desc_.writesProtectedOutput()||exclusionUi_[parity]!=nullptr;
-    const bool vfgOverlap=runFg&&vfgBackend_&&fgCalls>=1&&(vfgPostOverlap||fgCalls>=2);
+    // G6 (deep-perf 2026-11-30): when the border-guard-only flow finish is the only
+    // reason for a list after the Run is enqueued, that list ran inside the Run's
+    // time slices (D3D12 and CUDA share the 3D engine) and made FgBatch longer. Its
+    // result is only read by composeBorderGuard in the first consumer list, so the
+    // queue wait + finish now head that list. VEYRA_TEST_BORDER_NVOF_IN_RUN=1 keeps
+    // the old placement.
+    static const bool borderNvofInRun=GetEnvironmentVariableW(L"VEYRA_TEST_BORDER_NVOF_IN_RUN",nullptr,0)!=0;
+    const bool otherPostOverlap=hudLock_||desc_.writesProtectedOutput()||exclusionUi_[parity]!=nullptr;
+    const bool borderFlowAfterRun=!borderNvofInRun&&pendingBorderGuardNvof&&!otherPostOverlap&&runFg&&vfgBackend_&&fgCalls>=1;
+    const bool vfgPostOverlap=(pendingBorderGuardNvof&&!borderFlowAfterRun)||otherPostOverlap;
+    const bool vfgOverlap=runFg&&vfgBackend_&&fgCalls>=1&&(vfgPostOverlap||borderFlowAfterRun||fgCalls>=2);
     if(vfgOverlap){
         if(!submitGraph(slot))return false;
         if(hudProtect_)hudProtect_->submitted(ring_->lastSignaledValue());
@@ -5539,7 +5609,17 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             }else if(!vfgBackend_->generate(parity,sub,resetFg?2u:outputMultiplier,resetFg,out.fgFast)){
                 failedBackend_=engine::FailedBackend::Fg;return false;
             }
+            if(pendingBorderGuardNvof&&borderFlowAfterRun){
+                // G6: after the Run, ahead of the first consumer's composeBorderGuard.
+                const HRESULT hr=ring_->queue()->Wait(nvofOutFence_.Get(),pendingBorderGuardNvofValue);
+                if(FAILED(hr)){veyra::log::error("graph",std::format("deferred NVOF output queue wait value={} hr=0x{:X}",pendingBorderGuardNvofValue,unsigned(hr)));return false;}
+            }
             auto* flist=ring_->acquireNext(slot,st);if(!flist)return false;
+            if(pendingBorderGuardNvof&&borderFlowAfterRun){
+                finishBorderGuardNvof(flist);pendingBorderGuardNvof=false;
+                if(++metrics_.borderFlowAfterRunFrames==1)
+                    veyra::log::info("border-flow",std::format("border-guard flow finish after the VFG Run (VEYRA_TEST_BORDER_NVOF_IN_RUN=1 restores the in-Run list)"));
+            }
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COPY_DEST);
             if(!vfgBackend_->copyOutput(flist,genFrame_[generatedSlot].Get(),generatedSlot)){failedBackend_=engine::FailedBackend::Fg;return false;}
             if(!resetFg){
@@ -5660,6 +5740,16 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             f.lease=std::make_shared<FrameLease>();f.lease->texture=genFrame_[generatedSlot];f.lease->slot=generatedSlot;f.lease->readyFence=out.genFenceValue;f.lease->readyFenceObject=out.genFenceObject;generatedLeases_[generatedSlot]=f.lease;out.batch.append(std::move(f));
         }
       }
+    }
+    if(pendingBorderGuardNvof){
+        // G6 safety net: no consumer list took the deferred finish. Keep the border
+        // flow history fresh, as the non-VFG path does.
+        const HRESULT hr=ring_->queue()->Wait(nvofOutFence_.Get(),pendingBorderGuardNvofValue);
+        if(FAILED(hr)){veyra::log::error("graph",std::format("deferred NVOF output queue wait value={} hr=0x{:X}",pendingBorderGuardNvofValue,unsigned(hr)));return false;}
+        list=ring_->acquireNext(slot,st);if(!list)return false;
+        finishBorderGuardNvof(list);pendingBorderGuardNvof=false;
+        if(!submitGraph(slot))return false;
+        if(borderGuard_)borderGuard_->submitted(ring_->lastSignaledValue());
     }
     failedBackend_=engine::FailedBackend::None;
     if(runFg)fgHistorySkipped_=false;

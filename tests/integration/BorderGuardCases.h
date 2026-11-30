@@ -201,7 +201,16 @@ static int borderGuardCases(int argc, wchar_t** argv) {
             res.gpuMsP95 = gpuSamples[size_t(0.95 * double(gpuSamples.size() - 1))];
         }
         res.ok = true;
+        // FNV-1a over every evaluated generated frame: lets two runs of the same
+        // scenario (e.g. G6 placement A/B) prove bit-identical output.
+        auto imagesHash = [](const std::vector<sink::RgbaImage>& images) {
+            uint64_t h = 1469598103934665603ull;
+            for (const auto& img : images)
+                for (const uint8_t b : img.pixels) { h ^= b; h *= 1099511628211ull; }
+            return h;
+        };
         std::cout << "BORDER_CASE name=" << name
+                  << " offHash=" << std::hex << imagesHash(offImgs) << " onHash=" << imagesHash(onImgs) << std::dec
                   << " offErr=" << res.offBandErr << " onErr=" << res.onBandErr
                   << " outerOff=" << (outerPx ? offOuterSum / outerPx : 0.0)
                   << " outerOn=" << (outerPx ? onOuterSum / outerPx : 0.0)

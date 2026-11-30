@@ -784,6 +784,10 @@ public:
         uint64_t fgProviderDisabled = 0;
         uint64_t nrMotionFrames = 0, sceneCutCount = 0, resetCount = 0;
         uint64_t nrReuseFrames = 0, nrReuseChainedMotion = 0;
+        // Deep-perf 2026-11-30: frames whose flow-independent work (RTX Video SR before
+        // NR, first NR layer preparation) ran during the NVOF wait (G1), and frames whose
+        // border-guard-only flow finished after the VFG Run instead of inside it (G6).
+        uint64_t nvofOverlapFrames = 0, borderFlowAfterRunFrames = 0;
     };
     const Metrics& metrics() const { return metrics_; }
     const std::string& mvecSource() const { return mvecSource_; }

@@ -6,8 +6,11 @@
 // processing is meant to stay unchanged. Diagnostic tool: readback is allowed
 // here and never happens on the playback path.
 //
-// Usage: veyra_chain_hash_probe --input <clip> --case <name> [--frames N] [--out <json>]
+// Usage: veyra_chain_hash_probe --input <clip> --case <name> [--frames N] [--out <json>] [--no-retain]
+// --no-retain processes without comparison references, as live preview does when
+// comparison is off (the NVOF overlap, G1, only runs then).
 #include <windows.h>
+#include <d3d12sdklayers.h>
 #include <shellapi.h>
 
 #include <cstdio>
@@ -65,6 +68,9 @@ bool configure(const std::string& name, uint32_t w, uint32_t h, pipeline::Enhanc
     auto nr = [&] { gd.enableNr = true; gd.enableNvofStandalone = true; };
     if (name == "passthrough") return true;
     if (name == "nr") { nr(); return true; }
+    // NR at half size: the fused reduce + proxy encode pass (the live default for a
+    // 4K source with a 1080p NR layer), not the borrowed-input encode of "nr".
+    if (name == "nr-half") { nr(); gd.nrWidth = w / 2; gd.nrHeight = h / 2; return true; }
     // Stacked NR layers: the same settings repeated, so the probe exercises the
     // multi-instance path (several Feature-18 handles chained).
     if (name == "nr2" || name == "nr3" || name == "nr4") {
@@ -125,6 +131,8 @@ int main() {
     const auto args = utf8Arguments();
     std::string input, caseName, outPath, dumpDir;
     int frames = 24;
+    bool retainReferences = true;
+    bool debugLayer = false;
     for (size_t i = 1; i < args.size(); ++i) {
         auto next = [&] { return i + 1 < args.size() ? args[++i] : std::string(); };
         if (args[i] == "--input") input = next();
@@ -132,6 +140,8 @@ int main() {
         else if (args[i] == "--frames") frames = std::stoi(next());
         else if (args[i] == "--out") outPath = next();
         else if (args[i] == "--dump-edge") dumpDir = next();
+        else if (args[i] == "--no-retain") retainReferences = false;
+        else if (args[i] == "--debug") debugLayer = true;
         else { std::fprintf(stderr, "unknown arg %s\n", args[i].c_str()); return 2; }
     }
     if (input.empty() || caseName.empty() || frames <= 0) {
@@ -143,6 +153,7 @@ int main() {
     gfx::D3D12DeviceContext ctx;
     gfx::DeviceContextDesc ddesc;
     ddesc.commandSlotCount = 4;
+    ddesc.enableDebugLayer = debugLayer;
     Status st = Status::Ok;
     if (!ctx.initialize(ddesc, st)) { std::fprintf(stderr, "device init failed\n"); return 1; }
     gfx::CommandSlotRing ring;
@@ -179,7 +190,7 @@ int main() {
         const AVFrame* frame = nullptr;
         if (src.read(packet, &frame) != source::SourceReadStatus::Frame || !frame) break;
         pipeline::EnhanceGraph::FrameOutputs out;
-        if (!graph.process(frame, 1000.0 * packet.pts.toDouble(), reset, out, uint64_t(n + 1))) {
+        if (!graph.process(frame, 1000.0 * packet.pts.toDouble(), reset, out, uint64_t(n + 1), nullptr, nullptr, retainReferences)) {
             std::fprintf(stderr, "process failed at frame %d\n", n);
             return 1;
         }
@@ -206,7 +217,27 @@ int main() {
         previousFrame = image.pixels;
     }
     (void)ring.waitIdle();
+    std::fprintf(stderr, "metrics nvofExecute=%llu nvofOverlap=%llu nrEvaluate=%llu srEvaluate=%llu\n",
+        (unsigned long long)graph.metrics().nvofExecuteCount, (unsigned long long)graph.metrics().nvofOverlapFrames,
+        (unsigned long long)graph.metrics().nrEvaluateCount, (unsigned long long)graph.metrics().srEvaluateCount);
     graph.shutdown();
+    if (debugLayer) {
+        // D3D12 debug layer: count stored errors (barrier/state mistakes show here).
+        Microsoft::WRL::ComPtr<ID3D12InfoQueue> info;
+        unsigned errors = 0;
+        if (SUCCEEDED(ctx.device()->QueryInterface(IID_PPV_ARGS(&info))) && info) {
+            for (UINT64 i = 0; i < info->GetNumStoredMessagesAllowedByRetrievalFilter(); ++i) {
+                SIZE_T size = 0; info->GetMessage(i, nullptr, &size);
+                std::vector<uint8_t> data(size); auto* m = reinterpret_cast<D3D12_MESSAGE*>(data.data());
+                if (SUCCEEDED(info->GetMessage(i, m, &size)) && m->Severity <= D3D12_MESSAGE_SEVERITY_ERROR) {
+                    if (errors < 8) std::fprintf(stderr, "debug-layer: %s\n", m->pDescription);
+                    ++errors;
+                }
+            }
+        }
+        std::fprintf(stderr, "debugErrors=%u\n", errors);
+        if (errors) return 4;
+    }
 
     std::string json = std::format("{{\"case\":\"{}\",\"frames\":{},\"source\":\"{}x{}\",\"displayAspect\":{:.4f},\"rotation\":{},\"duration\":{:.3f},\"work\":\"{}x{}\",\"nr\":\"{}x{}\",\"meanFrameDelta\":{:.4f},\"hashes\":[",
                                    caseName, hashes.size(), info.width, info.height, info.displayAspect,

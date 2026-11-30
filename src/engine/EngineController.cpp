@@ -2100,6 +2100,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             };
             auto drainLivePresentation=[&]{cadence.reset();if(liveScheduler){++presentationDrains;liveScheduler->cancel();pollCompletions();pendingCompletions.clear();}pairLatency.reset();contentLagReserve.reset();lastContentLagReserve100ns=0;vblankNudge100ns=0;fullTierCooldownUntil=0;fullTierBackoffShift=0;fullTierProbeCleanSince=0;fullTierProbeActive=false;fullTierProbeDisabled=false;deadlineMargin.reset();fgRejectionHold.reset();};
             const bool preciseDeadlines=GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_DEADLINE_WAIT",nullptr,0)==0;
+            // Files wake on the frame's fence too (capture always has): polling the
+            // readiness at 1 ms slices saw it 0.6–1.0 ms (P50) / 1.3–1.7 ms (P95) late.
+            const bool fileReadyEvent=GetEnvironmentVariableW(L"VEYRA_TEST_FILE_READY_POLL",nullptr,0)==0;
             // A ready frame whose deadline has come goes out before the completion
             // poll: the poll collects GPU timings and FG budget samples, and a frame
             // due meanwhile waited for it (the P99 present interval is the 1% low).
@@ -2145,7 +2148,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(!stop_)deadlineWait.waitForIdleSource(arrivalEvent);
                     return;
                 }
-                const auto readyEvent=isCapture?gpuReadyEvent.handle:nullptr;
+                const auto readyEvent=(isCapture||fileReadyEvent)?gpuReadyEvent.handle:nullptr;
                 const auto capacityEvent=(presenter&&!presenter->presentationReady())?presenter->latencyHandle():nullptr;
                 if(preciseDeadlines&&liveScheduler&&liveScheduler->preciseWake()){
                     deadlineWait.until(due,arrivalEvent,readyEvent,[&]{return stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0;},capacityEvent);
@@ -4613,7 +4616,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     watch->phaseReserve=std::max<int64_t>(0,reserve-contentLag);
                     watch->reflexFrame=currentReflexFrame;
                     pendingCompletions.push_back(watch);
-                    if(isCapture&&gpuReadyEvent.handle)for(unsigned i=0;i<out.batch.count;++i){
+                    if((isCapture||fileReadyEvent)&&gpuReadyEvent.handle)for(unsigned i=0;i<out.batch.count;++i){
                         const auto& lease=out.batch.frames[i].lease;
                         if(lease&&lease->readyFenceObject&&lease->readyFence)lease->readyFenceObject->SetEventOnCompletion(lease->readyFence,gpuReadyEvent.handle);
                     }
@@ -4757,20 +4760,42 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             }
                             if(readiness==PreviewFrameReadiness::Expired){++generatedDropDeadline;++s.dropped;++s.handled;++s.next;s.deadlineStart.reset();s.capacityStart.reset();continue;}
                             if(!s.deadlineStart)s.deadlineStart=Clock::now();
+                            // File presents wake on the high-resolution timer with the 0.2 ms
+                            // spin tail once due within 1 ms, as capture presents do. Measured
+                            // 2026-11-30: the median entry deviation halves (0.27 -> 0.13 ms), but
+                            // the 0-0.5 ms spread stays: the media clock (WASAPI position) itself
+                            // advances in steps of about that size (docs/PERF_DEEP_2026-11-30.md).
+                            static const bool filePreciseWake=GetEnvironmentVariableW(L"VEYRA_TEST_FILE_PRESENT_COARSE",nullptr,0)==0;
+                            // A file pair's frames between A and B are spaced by that pair's own
+                            // span, not by B's duration (B→C): a long sample after B must not push
+                            // the A→B frames late (variable frame rate recordings, 2026-11-30).
+                            static const bool legacyFileCadence=GetEnvironmentVariableW(L"VEYRA_TEST_FILE_CADENCE_PACKET",nullptr,0)!=0;
+                            const auto& pairFrames=batch.batch;
+                            const int64_t fileSpan100ns=!legacyFileCadence&&pairFrames.a100ns>=0&&pairFrames.b100ns>pairFrames.a100ns&&
+                                pairFrames.b100ns-pairFrames.a100ns<10000000?pairFrames.b100ns-pairFrames.a100ns:int64_t(sourceIntervalMs*10000);
                             if(isCapture){if(host100ns()<timeline.deadline(item.pts100ns))return {State::Pending,timeline.deadline(item.pts100ns),timeline.paced()&&!presenter->providerOwnedPresentation()};}
                             else if(!fileAwaitingVideo){
                                 if(audioStarted)audioPipe.videoReady(itemPtsMs);
-                                if(nowMs()+.25<itemPtsMs)return {State::Pending,now+std::min<int64_t>(10000,int64_t((itemPtsMs-nowMs())*10000/playbackRate))};
+                                if(nowMs()+.25<itemPtsMs){
+                                    // Slices of at most 1 ms keep following the audio clock; only
+                                    // the last one, which ends on the frame's time, spins.
+                                    const auto remaining=int64_t((itemPtsMs-nowMs())*10000/playbackRate);
+                                    return {State::Pending,now+std::min<int64_t>(10000,remaining),filePreciseWake&&remaining<=10000};
+                                }
                             }
                             const auto optionalNow=host100ns();
                             if(!isCapture&&!fileAwaitingVideo&&options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)){
-                                const auto interval=std::max<int64_t>(1,int64_t(sourceIntervalMs*10000/playbackRate)/std::max(1u,batch.batch.count));
+                                const auto interval=std::max<int64_t>(1,int64_t(double(fileSpan100ns)/playbackRate)/std::max(1u,batch.batch.count));
                                 const auto due=cadence.due(optionalNow+int64_t((itemPtsMs-nowMs())*10000/playbackRate),interval,20);
-                                if(optionalNow<due)return {State::Pending,due};
+                                if(optionalNow<due){
+                                    // A coarse sleep to 1.5 ms before the floor, then a precise one.
+                                    if(filePreciseWake&&due-optionalNow>20000)return {State::Pending,due-15000};
+                                    return {State::Pending,due,filePreciseWake};
+                                }
                             }
                             int64_t capInterval=0;
                             if(presentationEffective.enabled||presentationEffective.outputRate==OutputRateMode::Custom){
-                                const auto interval=std::max<int64_t>(1,int64_t(sourceIntervalMs*10000/playbackRate)/std::max(1u,batch.batch.count));
+                                const auto interval=std::max<int64_t>(1,(isCapture?int64_t(sourceIntervalMs*10000/playbackRate):int64_t(double(fileSpan100ns)/playbackRate))/std::max(1u,batch.batch.count));
                                 const auto mediaDeadline=isCapture?timeline.cadenceDeadline(item.pts100ns,optionalNow):fileAwaitingVideo?optionalNow:optionalNow+int64_t((itemPtsMs-nowMs())*10000/playbackRate);
                                 // Media time is the deadline. The old "even" mode
                                 // added a spacing floor on top; it measured as a
