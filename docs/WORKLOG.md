@@ -1,5 +1,19 @@
 # 当前工作日志
 
+## 2026-11-30 2.2.3 满载调度回退
+
+用户要求继续处理深度性能验收缺口。原测试版的 4K60 VFG 高档 2X 增加了约 16% 的每源帧 3D 成本，并使并发 D3D11 窗口的低点下降。关闭提前解码、预合成、完成事件和精确唤醒后，GPU 成本接近旧路径。再将预算不足时的 VFG 边缘光流恢复到旧提交顺序，保留有余量时的新路径。修改与动态解码切换回归提交在隔离分支 `2699fc09`。
+
+用 `build.ps1 -Jobs 2` 构建程序及运行契约、送显、硬解、实际播放和边缘修补目标。最终增量构建用时 56 秒。用 `stage_sync.py` 同步便携测试入口。原始日志在 `E:/项目/Veyra/logs/codex-deep-perf-repair-20261130`，逐帧报告在 `E:/项目/Veyra/tests/codex-deep-perf-repair-20261130`，驱动脚本在 `E:/项目/Veyra/tmp/codex-deep-perf-repair-20261130`。
+
+`compare.py accepted-border-4k60` 和 `accepted-border-heartbeat` 各执行三组交替对照。4K60 高档 2X 的每源帧 GPU 3D 时间 13.350 → 13.367 ms，整卡功耗 198.8 → 198.6 W，提交 104.44 → 104.80 fps。并发 D3D11 窗口仍未稳定达到 290 次／秒，DWM 等待完成计数中位保持 320 次／秒。GPU 负担较轻的两条 NR 文件链路保持就绪收益。
+
+`verify_repair.py final-build` 通过。提前解码关闭、开启和途中切换各 53 个像素、PTS 和标记校验点一致。文件过载恢复和 60→约 33 fps 内容采集节拍回放通过。用 `verify_border.py` 验证 VFG 2X、4X 共十个边缘修补用例，两种顺序像素相同。新版运行 `final-72-switches`，完成 72 次混合设置切换，最长无提交 2.785 秒。当前随包 VFG 的高档 effect 不接受公开的 `CudaGraph` selector，实测返回 `-5`。
+
+`stress.py final-soak-30m` 以 4K30、双层 1440p NR 和 VFG 高档 2X 完成六段共 1800 秒。GPU 占用中位为 88%–89%，1758/1784 个采样达到 85%，无零提交采样或引擎错误，退出码为 0。补做带 48 kHz AAC 测试音轨的实际 WASAPI 过载恢复，音频等待计数保持，补帧恢复。以 `stage_sync.py --check` 核对最终暂存一致。4K60 的并发护栏和整体 10% 提升仍未通过。
+
+[满载回退与实测记录](PERF_DEEP_2026-11-30.md) · [原始结果目录](<E:/项目/Veyra/tests/codex-deep-perf-repair-20261130>)
+
 ## 2026-11-30 接续 2.2.3 深度性能
 
 按原深度性能方案第 7 节接续已停止的 AndyGravity 会话。施工分支 `claude/deep-perf-20261130`，接手点 `7ba76d3a`，对照基点 `6d0b9bda`。原工作树和构建目录在 E 盘沿用，交付入口使用单独的本地测试配置。
