@@ -101,7 +101,9 @@ bool Rdna3NrBackend::hipRuntimeAvailable(){
 }
 bool Rdna3NrBackend::open(const std::filesystem::path& p,ID3D12Device* d,ID3D12CommandQueue* q,
                          uint32_t w,uint32_t h,bool smallModel,const std::atomic<bool>* startupCancel){
-    return start(p,d,q,w,h,smallModel,false,kSynchronousStartupMs)&&waitForPreparation(startupCancel);
+    // Export and image starts can be cancelled, so a cold kernel translation
+    // (444 s measured on gfx1101) may run as long as a background one.
+    return start(p,d,q,w,h,smallModel,false,startupCancel?kBackgroundStartupMs:kSynchronousStartupMs)&&waitForPreparation(startupCancel);
 }
 bool Rdna3NrBackend::openAsync(const std::filesystem::path& p,ID3D12Device* d,ID3D12CommandQueue* q,uint32_t w,uint32_t h,bool smallModel){
     return start(p,d,q,w,h,smallModel,false,kBackgroundStartupMs);
