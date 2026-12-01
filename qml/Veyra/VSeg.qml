@@ -11,7 +11,7 @@ Rectangle {
     implicitWidth: segRow.implicitWidth + 6
     implicitHeight: 30
     radius: Theme.rCtl
-    color: Qt.rgba(1, 1, 1, 0.05)
+    color: Theme.tint(0.05)
     border.width: 1
     border.color: Theme.stroke
 
@@ -38,11 +38,14 @@ Rectangle {
         width: seg.currentItem ? seg.currentItem.width : 0
         height: 24
         radius: 7
-        color: Theme.card3
+        color: Theme.light ? Theme.card : Theme.card3
         Behavior on x { NumberAnimation { duration: Theme.d(500); easing.bezierCurve: Theme.spring } }
         Behavior on width { NumberAnimation { duration: Theme.d(500); easing.bezierCurve: Theme.spring } }
+        border.width: Theme.light ? 1 : 0
+        border.color: Theme.stroke
         // box-shadow 0 1px 0 rgba(255,255,255,.06) inset: the lit top edge.
         Rectangle {
+            visible: !Theme.light
             anchors.left: parent.left; anchors.right: parent.right
             anchors.leftMargin: 4; anchors.rightMargin: 4
             height: 1

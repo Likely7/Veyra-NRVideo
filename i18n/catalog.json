@@ -10844,7 +10844,7 @@
   },
   {
    "zh": "全屏",
-   "src": "qml/SettingsPage.qml",
+   "src": "qml/CineBar.qml",
    "zh-TW": "全螢幕",
    "en": "Fullscreen",
    "ja": "全画面",
@@ -12391,6 +12391,19 @@
    "ru": "Переключить ходьбу и вождение"
   },
   {
+   "zh": "切换画质预设",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "切換畫質預設",
+   "en": "Switch quality preset",
+   "ja": "画質プリセットを切替",
+   "ko": "화질 프리셋 전환",
+   "es": "Cambiar preajuste de calidad",
+   "fr": "Changer de préréglage qualité",
+   "de": "Qualitätsprofil wechseln",
+   "pt-BR": "Alternar predefinição de qualidade",
+   "ru": "Переключить пресет качества"
+  },
+  {
    "zh": "列出离散帧率及驱动范围内的候选；设备帧率填 0 时沿用此选择，连接时验证实际值",
    "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "列出離散影格率及驅動範圍內的候選；裝置影格率填 0 時沿用此選擇，連線時驗證實際值",
@@ -12857,6 +12870,19 @@
    "de": "Seite besuchen",
    "pt-BR": "Visitar página",
    "ru": "Открыть страницу"
+  },
+  {
+   "zh": "前进 10 秒",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "前進 10 秒",
+   "en": "Forward 10 s",
+   "ja": "10 秒進む",
+   "ko": "10초 앞으로",
+   "es": "Avanzar 10 s",
+   "fr": "Avancer de 10 s",
+   "de": "10 s vorwärts",
+   "pt-BR": "Avançar 10 s",
+   "ru": "Вперёд на 10 с"
   },
   {
    "zh": "剔除所有效果",
@@ -14393,6 +14419,19 @@
    "ru": "Отмена"
   },
   {
+   "zh": "取消静音",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "取消靜音",
+   "en": "Unmute",
+   "ja": "ミュート解除",
+   "ko": "음소거 해제",
+   "es": "Activar sonido",
+   "fr": "Rétablir le son",
+   "de": "Ton einschalten",
+   "pt-BR": "Ativar som",
+   "ru": "Включить звук"
+  },
+  {
    "zh": "变化容差",
    "src": "qml/NodePage.qml",
    "zh-TW": "變化容差",
@@ -15262,6 +15301,19 @@
    "de": "5 Sekunden zurück / vor",
    "pt-BR": "Voltar / avançar 5 segundos",
    "ru": "Назад / вперёд на 5 секунд"
+  },
+  {
+   "zh": "后退 10 秒",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "後退 10 秒",
+   "en": "Back 10 s",
+   "ja": "10 秒戻る",
+   "ko": "10초 뒤로",
+   "es": "Retroceder 10 s",
+   "fr": "Reculer de 10 s",
+   "de": "10 s zurück",
+   "pt-BR": "Voltar 10 s",
+   "ru": "Назад на 10 с"
   },
   {
    "zh": "向 Xbox 发送键鼠报告。家用串流是否接受取决于主机和游戏，无响应时关闭此项。",
@@ -25066,6 +25118,19 @@
    "ru": "Время открытия истекло"
   },
   {
+   "zh": "打开软件时播放对应配色的开启动画，单击或按任意键可跳过",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "開啟軟體時播放對應配色的開啟動畫，按一下或按任意鍵可略過",
+   "en": "Play the matching startup animation on launch; click or press any key to skip",
+   "ja": "起動時に現在の配色に合わせたアニメーションを再生します（クリックまたは任意のキーでスキップ）",
+   "ko": "실행 시 현재 테마에 맞는 시작 애니메이션을 재생합니다(클릭하거나 아무 키나 눌러 건너뛰기)",
+   "es": "Reproduce la animación de inicio del tema al abrir; haz clic o pulsa cualquier tecla para omitir",
+   "fr": "Joue l'animation de démarrage du thème au lancement ; cliquez ou appuyez sur une touche pour passer",
+   "de": "Spielt beim Start die passende Startanimation ab; zum Überspringen klicken oder beliebige Taste drücken",
+   "pt-BR": "Reproduz a animação inicial do tema ao abrir; clique ou pressione qualquer tecla para pular",
+   "ru": "Воспроизводит стартовую анимацию выбранной темы; нажмите кнопку мыши или любую клавишу, чтобы пропустить"
+  },
+  {
    "zh": "打开采集卡",
    "src": "qml/ControllerConnectionPage.qml",
    "zh-TW": "開啟擷取卡",
@@ -27497,6 +27562,19 @@
    "ru": "Для вращающегося дисплея используйте метод захвата Windows"
   },
   {
+   "zh": "旋转画面 90°",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "旋轉畫面 90°",
+   "en": "Rotate picture 90°",
+   "ja": "画面を 90° 回転",
+   "ko": "화면 90° 회전",
+   "es": "Rotar imagen 90°",
+   "fr": "Pivoter l'image de 90°",
+   "de": "Bild um 90° drehen",
+   "pt-BR": "Girar imagem 90°",
+   "ru": "Повернуть изображение на 90°"
+  },
+  {
    "zh": "旗舰级：4K60 各种格式（PCIe / 20G）",
    "src": "src/ui/bridge/Capture.cpp",
    "zh-TW": "旗艦級：4K60 各種格式（PCIe / 20G）",
@@ -28732,32 +28810,6 @@
    "ru": "градиент заката"
   },
   {
-   "zh": "日落配色下打开软件时播放，单击或按任意键可跳过",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "日落配色下開啟軟體時播放，按一下或按任意鍵可略過",
-   "en": "Plays when Veyra starts in the Dusk color scheme; click or press any key to skip",
-   "ja": "日没の配色で起動したときに再生します。クリックまたは任意のキーでスキップできます",
-   "ko": "노을 테마로 Veyra를 시작할 때 재생합니다. 클릭하거나 아무 키나 누르면 건너뜁니다.",
-   "es": "Juega cuando Veyra comienza en el esquema de color Dusk; haga clic o pulse cualquier tecla para saltar",
-   "fr": "Joue lorsque Veyra commence dans le schéma de couleur Dusk; cliquez ou appuyez sur n'importe quelle clé pour sauter",
-   "de": "Spielt, wenn Veyra im Dusk-Farbschema startet; Klicken oder Drücken einer beliebigen Taste zum Überspringen",
-   "pt-BR": "Toca quando Veyra começa no esquema de cores do crepúsculo; clique ou pressione qualquer tecla para pular",
-   "ru": "Играет, когда Veyra начинается в цветовой схеме Dusk; щелкните или нажмите любой ключ, чтобы пропустить"
-  },
-  {
-   "zh": "日落：深靛紫底、日落渐变强调色；经典：原来的黑灰配色",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "日落：深靛紫底、日落漸層強調色；經典：原來的黑灰配色",
-   "en": "Dusk: deep indigo-violet with a sunset gradient accent; Classic: the original black and grey",
-   "ja": "日没：深い藍紫のベースと夕焼けグラデーションのアクセント。クラシック：従来の黒とグレー",
-   "ko": "노을은 짙은 남보라색 배경에 노을빛 그라데이션 강조색을 사용합니다. 클래식은 기존의 검정·회색 테마입니다.",
-   "es": "Al atardecer: profundo índigo-violeta con un acento gradiente de puesta de sol; Clásico: el negro original y gris",
-   "fr": "Dusk: indigo-violet profond avec un accent dégradé de coucher de soleil; Classic: le noir et gris d'origine",
-   "de": "Dämmerung: tief indigo-violett mit einem Sonnenuntergang Gradient Akzent; Klassisch: das Original schwarz und grau",
-   "pt-BR": "Crepúsculo: índigo-violeta profunda com um acento gradiente do pôr-do-sol; Clássico: o preto e cinzento original",
-   "ru": "Дуск: глубокий индиго-фиолетовый с градиентным акцентом заката; Классический: оригинальный черный и серый"
-  },
-  {
    "zh": "旧版格式列表",
    "src": "qml/CaptureLegacyPicker.qml",
    "zh-TW": "舊版格式清單",
@@ -29861,6 +29913,19 @@
    "de": "Weitere Controller-Einstellungen",
    "pt-BR": "Mais configurações do controle",
    "ru": "Другие настройки геймпада"
+  },
+  {
+   "zh": "更多操作",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "更多操作",
+   "en": "More actions",
+   "ja": "その他の操作",
+   "ko": "더 보기",
+   "es": "Más acciones",
+   "fr": "Plus d'actions",
+   "de": "Weitere Aktionen",
+   "pt-BR": "Mais ações",
+   "ru": "Ещё действия"
   },
   {
    "zh": "更多音频设置…",
@@ -34244,6 +34309,32 @@
    "ru": "Светло-зелёный"
   },
   {
+   "zh": "浅色",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "淺色",
+   "en": "Light",
+   "ja": "ライト",
+   "ko": "라이트",
+   "es": "Claro",
+   "fr": "Clair",
+   "de": "Hell",
+   "pt-BR": "Claro",
+   "ru": "Светлая"
+  },
+  {
+   "zh": "浅色纸白底上的柔和光影与抖动（防色带）",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "淺色紙白底上的柔和光影與抖動（防色帶）",
+   "en": "Soft glow and dithering over the light paper backdrop (prevents banding)",
+   "ja": "ライト背景の柔らかなグラデーションとディザ（バンディング防止）",
+   "ko": "밝은 종이 배경 위의 부드러운 광원과 디더링(밴딩 방지)",
+   "es": "Brillo suave y tramado sobre el fondo claro (evita bandas)",
+   "fr": "Lueur douce et tramage sur le fond clair (évite le banding)",
+   "de": "Sanfter Verlauf und Dithering auf hellem Papierhintergrund (gegen Banding)",
+   "pt-BR": "Gradiente suave com dithering sobre o fundo claro (evita faixas)",
+   "ru": "Мягкий градиент с дизерингом на светлом фоне (без полос)"
+  },
+  {
    "zh": "测游戏死区",
    "src": "qml/ControllerFeelPage.qml",
    "zh-TW": "測遊戲死區",
@@ -35360,6 +35451,19 @@
    "de": "Umgebungskompensation: Fügen Sie einige in einem hellen Raum hinzu; Verwenden Sie keine in einem dunklen Raum",
    "pt-BR": "Compensação ambiente: adicione alguns em uma sala brilhante; não use nenhum em uma sala escura",
    "ru": "Окружающая компенсация: добавьте немного в светлую комнату; не используйте в темной комнате"
+  },
+  {
+   "zh": "琥珀橙",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "琥珀橙",
+   "en": "Amber orange",
+   "ja": "アンバーオレンジ",
+   "ko": "앰버 오렌지",
+   "es": "Naranja ámbar",
+   "fr": "Orange ambre",
+   "de": "Bernsteinorange",
+   "pt-BR": "Laranja âmbar",
+   "ru": "Янтарно-оранжевый"
   },
   {
    "zh": "生成帧被跳过或丢弃（补帧没赶上）",
@@ -36883,6 +36987,19 @@
    "ru": "Прямоугольник "
   },
   {
+   "zh": "石墨黑",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "石墨黑",
+   "en": "Graphite ink",
+   "ja": "グラファイトブラック",
+   "ko": "그래파이트 블랙",
+   "es": "Negro grafito",
+   "fr": "Noir graphite",
+   "de": "Graphitschwarz",
+   "pt-BR": "Preto grafite",
+   "ru": "Графитовый чёрный"
+  },
+  {
    "zh": "码率",
    "src": "qml/PcSourceDialog.qml",
    "zh-TW": "位元率",
@@ -38389,6 +38506,19 @@
    "de": "Klassisch",
    "pt-BR": "Clássico",
    "ru": "Классика"
+  },
+  {
+   "zh": "经典：黑灰暗房配色（默认）；浅色：低眩光纸白配色；日落：深靛紫与日落渐变",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "經典：黑灰暗房配色（預設）；淺色：低眩光紙白配色；日落：深靛紫與日落漸層",
+   "en": "Classic: black-grey studio dark (default); Light: low-glare alabaster paper; Dusk: deep indigo with sunset gradient",
+   "ja": "クラシック：黒グレーのダーク配色（既定）／ライト：低グレアのペーパー配色／夕暮れ：濃藍と夕焼けグラデーション",
+   "ko": "클래식: 블랙-그레이 다크룸(기본값); 라이트: 저눈부심 페이퍼 라이트; 노을: 딥 인디고와 노을 그라데이션",
+   "es": "Clásico: oscuro negro-gris (predeterminado); Claro: papel de bajo deslumbramiento; Atardecer: índigo con degradado cálido",
+   "fr": "Classique : sombre noir-gris (par défaut) ; Clair : papier anti-éblouissement ; Crépuscule : indigo avec dégradé coucher de soleil",
+   "de": "Klassisch: Schwarz-Grau (Standard); Hell: blendfreies Papierweiß; Abendrot: Tiefindigo mit Sonnenuntergangsverlauf",
+   "pt-BR": "Clássico: escuro preto-cinza (padrão); Claro: papel de baixo brilho; Pôr do sol: índigo com gradiente",
+   "ru": "Классическая: тёмная чёрно-серая (по умолчанию); Светлая: мягкая бумажная; Закат: тёмный индиго с градиентом"
   },
   {
    "zh": "继续上次",
@@ -45125,6 +45255,19 @@
    "ru": "Загрузить источник"
   },
   {
+   "zh": "载入片源…",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "載入片源…",
+   "en": "Load source...",
+   "ja": "ソースを開く…",
+   "ko": "소스 불러오기…",
+   "es": "Cargar fuente…",
+   "fr": "Charger une source…",
+   "de": "Quelle laden…",
+   "pt-BR": "Carregar fonte…",
+   "ru": "Открыть источник…"
+  },
+  {
    "zh": "输入",
    "src": "qml/NodePage.qml",
    "zh-TW": "輸入",
@@ -46735,6 +46878,19 @@
    "de": "Nachdem Sie das Gerät angeschlossen haben, schalten Sie die Erweiterung aus, um zuerst das Basisbild zu überprüfen, und schalten Sie dann das ein, was Sie benötigen",
    "pt-BR": "Depois de conectar o dispositivo, desligue o realce para verificar a imagem base primeiro, em seguida, ligue o que você precisa",
    "ru": "После подключения устройства выключите улучшение, чтобы сначала проверить базовое изображение, а затем включите то, что вам нужно."
+  },
+  {
+   "zh": "退出全屏",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "退出全螢幕",
+   "en": "Exit fullscreen",
+   "ja": "フルスクリーンを終了",
+   "ko": "전체 화면 종료",
+   "es": "Salir de pantalla completa",
+   "fr": "Quitter le plein écran",
+   "de": "Vollbild beenden",
+   "pt-BR": "Sair da tela cheia",
+   "ru": "Выйти из полноэкранного режима"
   },
   {
    "zh": "退出引导",
@@ -48544,6 +48700,19 @@
    "ru": "Для консольных игр, заблокированных до 30 FPS, кадры которых приходят неравномерно (17/50 мс в свою очередь), помещает реальные кадры обратно на равномерное расстояние до того, как кадры генерируются; он действует только на то, что он может подтвердить как неравномерная доставка, и показывает кадр не более одного обновления захвата позже · требует автоматического удаления дубликатов · по умолчанию"
   },
   {
+   "zh": "锁定全屏",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "鎖定全螢幕",
+   "en": "Lock fullscreen",
+   "ja": "フルスクリーンをロック",
+   "ko": "전체 화면 잠금",
+   "es": "Bloquear pantalla completa",
+   "fr": "Verrouiller le plein écran",
+   "de": "Vollbild sperren",
+   "pt-BR": "Bloquear tela cheia",
+   "ru": "Заблокировать полноэкранный режим"
+  },
+  {
    "zh": "锁定全屏控制条",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "鎖定全螢幕控制條",
@@ -49169,7 +49338,7 @@
   },
   {
    "zh": "隐藏播放条",
-   "src": "qml/TopDock.qml",
+   "src": "qml/CineBar.qml",
    "zh-TW": "隱藏播放條",
    "en": "Hide playback bar",
    "ja": "再生バーを非表示",
@@ -49179,19 +49348,6 @@
    "de": "Wiedergabeleiste ausblenden",
    "pt-BR": "Ocultar barra de reprodução",
    "ru": "Скрыть панель воспроизведения"
-  },
-  {
-   "zh": "隐藏播放条（顶部胶囊里可重新打开）",
-   "src": "qml/CineBar.qml",
-   "zh-TW": "隱藏播放條（頂部膠囊裡可重新開啟）",
-   "en": "Hide the playback bar (it can be shown again from the dock at the top)",
-   "ja": "再生バーを非表示（上部のドックから再表示できます）",
-   "ko": "재생 막대 숨기기 (위쪽 도구 막대에서 다시 표시)",
-   "es": "Ocultar la barra de reproducción (se puede mostrar de nuevo desde el muelle en la parte superior)",
-   "fr": "Cacher la barre de lecture (elle peut être affichée à nouveau depuis le dock en haut)",
-   "de": "Verstecken Sie die Wiedergabeleiste (sie kann vom Dock oben wieder angezeigt werden)",
-   "pt-BR": "Ocultar a barra de reprodução (ele pode ser mostrado novamente do dock no topo)",
-   "ru": "Скрыть панель воспроизведения (ее можно снова показать с дока вверху)"
   },
   {
    "zh": "隔行",
@@ -50037,6 +50193,19 @@
    "de": "Untertitel oben",
    "pt-BR": "Legendas na parte superior",
    "ru": "Субтитры вверху"
+  },
+  {
+   "zh": "顶部胶囊可重新打开",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "頂部膠囊可重新開啟",
+   "en": "Reopen from the top dock",
+   "ja": "上部ドックから再表示できます",
+   "ko": "상단 독에서 다시 열 수 있습니다",
+   "es": "Se puede volver a abrir desde la barra superior",
+   "fr": "Rouvrir depuis la barre supérieure",
+   "de": "Über die obere Leiste wieder öffnen",
+   "pt-BR": "Reabrir pela barra superior",
+   "ru": "Можно вернуть через верхнюю панель"
   },
   {
    "zh": "顺序播放",

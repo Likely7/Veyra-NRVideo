@@ -113,7 +113,7 @@ Item {
         width: Math.max(1, parent.width - (slider.resettable ? 28 : 0))
         height: 4
         radius: 9
-        color: Qt.rgba(1, 1, 1, 0.12)
+        color: Theme.tint(Theme.light ? 0.14 : 0.12)
         gradient: slider.trackGradient
     }
     // The accent, or the sunset gradient laid along the whole track.
@@ -137,8 +137,8 @@ Item {
         anchors.verticalCenter: track.verticalCenter
         x: track.width * slider.frac - width / 2
         scale: drag.active || hover.hovered ? 1.25 : 1.0
-        border.width: slider.activeFocus ? 2 : 0
-        border.color: Theme.accent
+        border.width: slider.activeFocus ? 2 : (Theme.light ? 1.5 : 0)
+        border.color: slider.activeFocus ? Theme.accent : Theme.tint(0.24)
         Behavior on scale { NumberAnimation { duration: Theme.d(350); easing.bezierCurve: Theme.spring } }
     }
     // Skip MultiEffect instantiation in software UI mode (software backend ignores shader effects).
@@ -278,7 +278,7 @@ Item {
             text: parent.text; color: parent.enabled ? Theme.t2 : Theme.t3
             font.pixelSize: 16; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         }
-        background: Rectangle { radius: 4; color: parent.hovered ? Qt.rgba(1,1,1,0.08) : "transparent" }
+        background: Rectangle { radius: 4; color: parent.hovered ? Theme.tint(0.08) : "transparent" }
         onClicked: {
             // Preserve exact defaultValue including out-of-range sentinels (e.g. skin = -1).
             if (!slider.valueFromModel) slider.value = slider.defaultValue

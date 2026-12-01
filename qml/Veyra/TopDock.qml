@@ -71,7 +71,7 @@ Item {
         width: dockRoot.opened ? 18 : 44
         height: 4
         radius: 4
-        color: Qt.rgba(1, 1, 1, 0.28)
+        color: Theme.tint(0.28)
         opacity: dockRoot.opened ? 0 : 1
         Behavior on width { NumberAnimation { duration: Theme.d(400); easing.bezierCurve: Theme.spring } }
         Behavior on opacity { NumberAnimation { duration: Theme.d(200) } }
@@ -97,9 +97,9 @@ Item {
         implicitWidth: content.implicitWidth + 20
         height: 44
         radius: height / 2
-        color: Theme.shade(0, 0, 0)
+        color: Theme.dockBg
         border.width: 1
-        border.color: Qt.rgba(1, 1, 1, 0.1)
+        border.color: Theme.dockBorder
         // Over the picture on the cinema page: cut out of the video window.
         objectName: "videoCover"
         property real coverRadius: height / 2
@@ -134,7 +134,7 @@ Item {
                 Rectangle {
                     anchors.fill: parent
                     radius: height / 2
-                    color: logoHover.hovered ? Theme.shade(26, 26, 31) : Theme.shade(26, 26, 31, 0)
+                    color: logoHover.hovered ? Theme.dockHover : "transparent"
                     Behavior on color { ColorAnimation { duration: Theme.d(200) } }
                 }
                 Image {
@@ -151,7 +151,7 @@ Item {
             }
 
             // .dock-sep
-            Rectangle { implicitWidth: 1; implicitHeight: 16; color: Qt.rgba(1, 1, 1, 0.14) }
+            Rectangle { implicitWidth: 1; implicitHeight: 16; color: Theme.tint(0.14) }
 
             // .dock-items with the sliding .dock-ind behind the active button.
             Item {
@@ -162,7 +162,7 @@ Item {
                     width: 32
                     height: 30
                     radius: 999
-                    color: Theme.shade(38, 38, 45)
+                    color: Theme.dockInd
                     x: {
                         let idx = 0
                         for (let i = 0; i < dockRoot.items.length; ++i)
@@ -191,8 +191,8 @@ Item {
                                 anchors.centerIn: parent
                                 name: btn.modelData.icon
                                 strokeWidth: 1.7
-                                color: "#FFFFFF"
-                                opacity: dockRoot.currentPage === btn.modelData.id || tip.on ? 1.0 : 0.45
+                                color: Theme.dockFg
+                                opacity: dockRoot.currentPage === btn.modelData.id || tip.on ? 1.0 : (Theme.light ? 0.56 : 0.45)
                                 Behavior on opacity { NumberAnimation { duration: Theme.d(200) } }
                             }
                             // M5: .tip 38px below, opacity .15s, scale .85 -> 1 over .3s
@@ -221,7 +221,7 @@ Item {
                                     id: tipText
                                     anchors.centerIn: parent
                                     text: btn.modelData.tip
-                                    color: "#FFFFFF"
+                                    color: Theme.t1
                                     font.family: Theme.fontUi
                                     font.pixelSize: 11   // 11.5px; pixelSize is an int (fractional sizes: G3)
                                 }
@@ -242,7 +242,7 @@ Item {
                 }
             }
 
-            Rectangle { implicitWidth: 1; implicitHeight: 16; color: Qt.rgba(1, 1, 1, 0.14) }
+            Rectangle { implicitWidth: 1; implicitHeight: 16; color: Theme.tint(0.14) }
 
             // Show / hide the cinema pill (field request 2026-10-01). Only where the pill lives.
             Item {
@@ -255,8 +255,8 @@ Item {
                 VIcon {
                     anchors.centerIn: parent
                     name: dockRoot.pillHidden ? "eye" : "eyeoff"
-                    color: "#FFFFFF"
-                    opacity: pillHover.hovered ? 1.0 : 0.45
+                    color: Theme.dockFg
+                    opacity: pillHover.hovered ? 1.0 : (Theme.light ? 0.56 : 0.45)
                 }
                 Rectangle {
                     objectName: "videoCover"
@@ -277,7 +277,7 @@ Item {
                         id: pillTipText
                         anchors.centerIn: parent
                         text: dockRoot.pillHidden ? qsTr("显示播放条") : qsTr("隐藏播放条")
-                        color: "#FFFFFF"
+                        color: Theme.t1
                         font.family: Theme.fontUi
                         font.pixelSize: 11
                     }
@@ -304,7 +304,7 @@ Item {
                 VDot { anchors.centerIn: parent; off: !veyra.running; warn: veyra.captureRecovering }
             }
 
-            Rectangle { implicitWidth: 1; implicitHeight: 16; color: Qt.rgba(1, 1, 1, 0.14) }
+            Rectangle { implicitWidth: 1; implicitHeight: 16; color: Theme.tint(0.14) }
 
             // Window controls: minimize, maximize/restore, close.
             Repeater {
@@ -324,15 +324,15 @@ Item {
                     Rectangle {
                         anchors.fill: parent
                         radius: height / 2
-                        color: whover.hovered ? (wbtn.modelData.id === "close" ? Qt.rgba(1, 0.365, 0.365, 0.22) : Theme.shade(26, 26, 31)) : "transparent"
+                        color: whover.hovered ? (wbtn.modelData.id === "close" ? Qt.rgba(0.92, 0.25, 0.25, Theme.light ? 0.16 : 0.22) : Theme.dockHover) : "transparent"
                         Behavior on color { ColorAnimation { duration: Theme.d(200) } }
                     }
                     VIcon {
                         anchors.centerIn: parent
                         name: wbtn.modelData.icon
                         size: 13
-                        color: whover.hovered && wbtn.modelData.id === "close" ? "#FF8A8A" : "#FFFFFF"
-                        opacity: whover.hovered ? 1.0 : 0.45
+                        color: whover.hovered && wbtn.modelData.id === "close" ? Theme.err : Theme.dockFg
+                        opacity: whover.hovered ? 1.0 : (Theme.light ? 0.56 : 0.45)
                         Behavior on opacity { NumberAnimation { duration: Theme.d(200) } }
                     }
                     Rectangle {
@@ -357,7 +357,7 @@ Item {
                             id: wtipText
                             anchors.centerIn: parent
                             text: wbtn.modelData.tip
-                            color: "#FFFFFF"
+                            color: Theme.t1
                             font.family: Theme.fontUi
                             font.pixelSize: 11
                         }
