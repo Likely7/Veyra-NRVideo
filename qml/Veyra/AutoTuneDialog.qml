@@ -6,6 +6,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "EffectSupport.js" as Support
 
 DialogLayer {
     id: dlg
@@ -49,6 +50,10 @@ DialogLayer {
     readonly property var caps: veyra.effectCapabilities || ({})
     function capOk(id) { return !!(caps[id] && caps[id].available) }
     function capReason(id) { return caps[id] && caps[id].reason ? caps[id].reason : "" }
+    readonly property bool nrAvailable: Support.available(veyra, "nr-enhance")
+    readonly property string nrBlockedReason: Support.reason(veyra, "nr-enhance") || qsTr("当前显卡或运行包不支持 NR 画面增强")
+    readonly property bool srAvailable: Support.available(veyra, "super-resolution")
+    readonly property string srBlockedReason: Support.reason(veyra, "super-resolution") || qsTr("当前显卡或运行包不支持 AI 超分辨率")
     readonly property bool sourceReady: veyra.running && veyra.hasSource && veyra.sourceKind !== "image"
     readonly property bool liveSource: ["capture", "screen", "ps5", "xbox", "moonlight", "url", "stream"].indexOf(veyra.sourceKind) >= 0
     readonly property bool hdrBlocked: !capOk("hdr") || veyra.displayHdr <= 0
@@ -112,8 +117,8 @@ DialogLayer {
         results = []
         runNote = ""
         veyra.contentRate = contentRateForGame()
-        veyra.nrEnabled = wantNr && capOk("nr")
-        veyra.srEnabled = wantSr && capOk("sr")
+        veyra.nrEnabled = wantNr && nrAvailable
+        veyra.srEnabled = wantSr && srAvailable
         veyra.videoHdr = wantVideoHdr && !hdrBlocked
         veyra.antiAliasEnabled = wantAa
         veyra.vfgAutoRegulate = false
@@ -203,8 +208,8 @@ DialogLayer {
     }
     function applyResult(r) {
         veyra.contentRate = contentRateForGame()
-        veyra.nrEnabled = wantNr && capOk("nr")
-        veyra.srEnabled = wantSr && capOk("sr")
+        veyra.nrEnabled = wantNr && nrAvailable
+        veyra.srEnabled = wantSr && srAvailable
         veyra.videoHdr = wantVideoHdr && !hdrBlocked
         veyra.antiAliasEnabled = wantAa
         veyra.vfgAutoRegulate = false
@@ -279,23 +284,23 @@ DialogLayer {
         DialogGroup {
             VRow {
                 label: qsTr("NR 画面增强")
-                hint: dlg.capOk("nr") ? qsTr("用你现在的 NR 层设置一起测") : dlg.capReason("nr")
-                VSwitch { objectName: "autotune-nr"; checked: dlg.wantNr && dlg.capOk("nr"); enabled: dlg.capOk("nr"); onToggled: dlg.wantNr = checked }
+                hint: dlg.nrAvailable ? qsTr("用你现在的 NR 层设置一起测") : dlg.nrBlockedReason
+                VSwitch { objectName: "autotune-nr"; checked: dlg.wantNr && dlg.nrAvailable; enabled: dlg.nrAvailable; onToggled: on => dlg.wantNr = on }
             }
             VRow {
                 label: qsTr("RTX 视频 HDR")
                 hint: dlg.hdrBlocked ? dlg.hdrBlockedReason : qsTr("把 SDR 画面转成 HDR")
-                VSwitch { objectName: "autotune-video-hdr"; checked: dlg.wantVideoHdr && !dlg.hdrBlocked; enabled: !dlg.hdrBlocked; onToggled: dlg.wantVideoHdr = checked }
+                VSwitch { objectName: "autotune-video-hdr"; checked: dlg.wantVideoHdr && !dlg.hdrBlocked; enabled: !dlg.hdrBlocked; onToggled: on => dlg.wantVideoHdr = on }
             }
             VRow {
                 label: qsTr("AI 超分辨率")
-                hint: dlg.capOk("sr") ? qsTr("用你现在的超分设置一起测") : dlg.capReason("sr")
-                VSwitch { objectName: "autotune-sr"; checked: dlg.wantSr && dlg.capOk("sr"); enabled: dlg.capOk("sr"); onToggled: dlg.wantSr = checked }
+                hint: dlg.srAvailable ? qsTr("用你现在的超分设置一起测") : dlg.srBlockedReason
+                VSwitch { objectName: "autotune-sr"; checked: dlg.wantSr && dlg.srAvailable; enabled: dlg.srAvailable; onToggled: on => dlg.wantSr = on }
             }
             VRow {
                 label: qsTr("抗锯齿")
                 hint: qsTr("PS5 / Xbox 主机游戏不建议开：主机自带抗锯齿，叠加会发糊，还多占显卡")
-                VSwitch { objectName: "autotune-aa"; checked: dlg.wantAa; onToggled: dlg.wantAa = checked }
+                VSwitch { objectName: "autotune-aa"; checked: dlg.wantAa; onToggled: on => dlg.wantAa = on }
             }
         }
         DialogSection { text: qsTr("测试时长") }

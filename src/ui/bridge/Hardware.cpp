@@ -159,9 +159,12 @@ static QVariantMap scanEffectCapabilities() {
     add("amdfrc", H::AmdFrc, gfx::AmfFrcBackend::runtimeInstalled(), QObject::tr("需要 AMD 显卡（驱动自带 AMF 运行库）"));
     const bool rifeHardware = ui::hardwareSupports(H::CrossVendor, gpu);
     const bool rifeRuntime = gfx::RifeDmlBackend::runtimeInstalled();
+    const bool rifeDownloadable = !rifeRuntime && rifeHardware && gfx::RifeDmlBackend::compiledIn();
     out["rife"] = QVariantMap{{"available", rifeHardware && rifeRuntime},
+        {"downloadable", rifeDownloadable},
         {"reason", !rifeHardware ? QObject::tr("需要支持 DirectX 12 的硬件显卡") :
-                   !rifeRuntime ? QObject::tr("需要 runtime/rife 中的 ONNX Runtime、DirectML 和 RIFE 模型") : QString{}}};
+                   !gfx::RifeDmlBackend::compiledIn() ? QObject::tr("当前构建未启用 ONNX Runtime DirectML 支持") :
+                   !rifeRuntime ? QObject::tr("点击自动下载 ONNX Runtime DirectML 与 RIFE 模型") : QString{}}};
     add("hdr", H::Nvidia, exists(nr / "nvngx_truehdr.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
     add("flow0", H::Nvidia, true, QObject::tr("需要 NVIDIA RTX 显卡及 NVOF 驱动"));
     add("flow1", H::CrossVendor, true, QObject::tr("需要支持 DirectX 12 的硬件显卡"));

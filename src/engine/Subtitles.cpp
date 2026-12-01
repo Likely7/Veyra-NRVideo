@@ -53,6 +53,15 @@ std::string utf8(const std::wstring& s){
     return r;
 }
 
+std::wstring decodeWithCodePage(const char* data,size_t length,UINT codePage,DWORD flags){
+    if(!data||length==0)return {};
+    const int n=MultiByteToWideChar(codePage,flags,data,int(length),nullptr,0);
+    if(n<=0)return {};
+    std::wstring r(size_t(n),L'\0');
+    if(MultiByteToWideChar(codePage,flags,data,int(length),r.data(),n)<=0)return {};
+    return r;
+}
+
 bool readTextFile(const std::wstring& path,std::wstring& out){
     std::ifstream in(std::filesystem::path(path),std::ios::binary);
     if(!in)return false;
@@ -65,12 +74,33 @@ bool readTextFile(const std::wstring& path,std::wstring& out){
     if(!in)return false;
     if(data.size()>2&&uint8_t(data[0])==0xFF&&uint8_t(data[1])==0xFE){
         out.clear();out.reserve(data.size()/2);
-        for(size_t i=2;i+1<data.size();i+=2)out.push_back(wchar_t(uint8_t(data[i])|uint8_t(data[i+1])<<8));
+        for(size_t i=2;i+1<data.size();i+=2)out.push_back(wchar_t(uint8_t(data[i])|(uint8_t(data[i+1])<<8)));
+        return true;
+    }
+    if(data.size()>2&&uint8_t(data[0])==0xFE&&uint8_t(data[1])==0xFF){
+        out.clear();out.reserve(data.size()/2);
+        for(size_t i=2;i+1<data.size();i+=2)out.push_back(wchar_t((uint8_t(data[i])<<8)|uint8_t(data[i+1])));
         return true;
     }
     const char* start=data.data();size_t length=data.size();
-    if(length>=3&&uint8_t(start[0])==0xEF&&uint8_t(start[1])==0xBB&&uint8_t(start[2])==0xBF){start+=3;length-=3;}
-    out=wide(std::string(start,length));
+    bool utf8Bom=false;
+    if(length>=3&&uint8_t(start[0])==0xEF&&uint8_t(start[1])==0xBB&&uint8_t(start[2])==0xBF){
+        start+=3;length-=3;utf8Bom=true;
+    }
+    if(length==0)return false;
+    // Try strict UTF-8 first, then legacy East-Asian subtitle codepages (GB18030/GBK, Big5, Shift-JIS)
+    // and finally the system ANSI code page so non-UTF-8 SRT/ASS/SSA files never load as empty/garbled.
+    out=decodeWithCodePage(start,length,CP_UTF8,MB_ERR_INVALID_CHARS);
+    if(!out.empty())return true;
+    if(utf8Bom){
+        out=decodeWithCodePage(start,length,CP_UTF8,0);
+        if(!out.empty())return true;
+    }
+    for(const UINT cp:{UINT(54936),UINT(950),UINT(932)}){
+        out=decodeWithCodePage(start,length,cp,MB_ERR_INVALID_CHARS);
+        if(!out.empty())return true;
+    }
+    out=decodeWithCodePage(start,length,CP_ACP,0);
     return !out.empty();
 }
 
@@ -173,7 +203,21 @@ SubtitleTrack parseAss(const std::wstring& data,const std::wstring& name,bool ss
     std::map<std::wstring,int> styleIndex;
     std::wistringstream lines(data);std::wstring line;
     enum class Section {None,Script,Styles,Events} section=Section::None;
+    bool ssaV4=ssa;
     std::vector<std::wstring> styleFields,eventFields;
+    auto mapSsaAlignment=[](int value){
+        switch(value){
+        case 1: return 1; case 2: return 2; case 3: return 3;
+        case 5: return 7; case 6: return 8; case 7: return 9;
+        case 9: return 4; case 10: return 5; case 11: return 6;
+        default: return 2;
+        }
+    };
+    auto normalizeStyleKey=[](std::wstring key){
+        key=trim(std::move(key));
+        if(!key.empty()&&key.front()==L'*')key.erase(key.begin());
+        return lower(std::move(key));
+    };
     // Format lines list every field; value lines keep commas inside the last
     // field (ASS dialogue text is allowed to contain commas).
     auto split=[&](const std::wstring& source,const std::vector<std::wstring>& fields,std::vector<std::wstring>& out){
@@ -193,28 +237,33 @@ SubtitleTrack parseAss(const std::wstring& data,const std::wstring& name,bool ss
         if(line.empty())continue;
         if(line.front()==L'['){
             const auto marker=lower(line);
-            section=marker.find(L"[script info]")!=std::wstring::npos?Section::Script
-                   :marker.find(L"[v4+ styles]")!=std::wstring::npos?Section::Styles
-                   :marker.find(L"[v4 styles]")!=std::wstring::npos?Section::Styles
-                   :marker.find(L"[events]")!=std::wstring::npos?Section::Events:Section::None;
+            if(marker.find(L"[script info]")!=std::wstring::npos){section=Section::Script;}
+            else if(marker.find(L"[v4+ styles]")!=std::wstring::npos){section=Section::Styles;ssaV4=false;}
+            else if(marker.find(L"[v4 styles]")!=std::wstring::npos){section=Section::Styles;ssaV4=true;}
+            else if(marker.find(L"[events]")!=std::wstring::npos){section=Section::Events;}
+            else{section=Section::None;}
             continue;
         }
         if(section==Section::Script){
             const auto colon=line.find(L':');
             if(colon==std::wstring::npos)continue;
-            const auto key=trim(line.substr(0,colon));
+            const auto key=lower(trim(line.substr(0,colon)));
             const auto value=trim(line.substr(colon+1));
-            if(key==L"PlayResX")track.scriptWidth=std::max(1.0,wcstod(value.c_str(),nullptr));
-            else if(key==L"PlayResY")track.scriptHeight=std::max(1.0,wcstod(value.c_str(),nullptr));
+            if(key==L"playresx")track.scriptWidth=std::max(1.0,wcstod(value.c_str(),nullptr));
+            else if(key==L"playresy")track.scriptHeight=std::max(1.0,wcstod(value.c_str(),nullptr));
             continue;
         }
         if(section==Section::Styles){
             const auto colon=line.find(L':');
             if(colon==std::wstring::npos)continue;
-            const auto kind=trim(line.substr(0,colon));
+            const auto kind=lower(trim(line.substr(0,colon)));
             const auto rest=line.substr(colon+1);
-            if(kind==L"Format"){split(rest,{},styleFields);continue;}
-            if(kind!=L"Style")continue;
+            if(kind==L"format"){
+                split(rest,{},styleFields);
+                for(auto& f:styleFields)f=lower(std::move(f));
+                continue;
+            }
+            if(kind!=L"style")continue;
             std::vector<std::wstring> values;
             if(styleFields.size()<4||!split(rest,styleFields,values))continue;
             SubtitleStyle style;style.font=L"Microsoft YaHei UI";
@@ -222,20 +271,26 @@ SubtitleTrack parseAss(const std::wstring& data,const std::wstring& name,bool ss
                 for(size_t i=0;i<styleFields.size()&&i<values.size();++i)if(styleFields[i]==key)return values[i];
                 return {};
             };
-            const auto styleName=field(L"Name");
-            if(auto font=field(L"Fontname");!font.empty())style.font=font;
-            if(auto size=field(L"Fontsize");!size.empty())style.size=wcstod(size.c_str(),nullptr);
-            style.primary=assColor(field(L"PrimaryColour"),style.primary);
-            style.outline=assColor(field(L"OutlineColour"),style.outline);
-            style.back=assColor(field(L"BackColour"),style.back);
-            if(auto width=field(L"Outline");!width.empty())style.outlineWidth=wcstod(width.c_str(),nullptr);
-            if(auto shadow=field(L"Shadow");!shadow.empty())style.shadow=wcstod(shadow.c_str(),nullptr);
-            if(auto align=field(L"Alignment");!align.empty()){const int value=_wtoi(align.c_str());style.alignment=value>0?value:2;}
-            if(auto bold=field(L"Bold");!bold.empty())style.bold=_wtoi(bold.c_str())!=0;
-            if(auto italic=field(L"Italic");!italic.empty())style.italic=_wtoi(italic.c_str())!=0;
-            if(auto margin=field(L"MarginL");!margin.empty())style.marginL=wcstod(margin.c_str(),nullptr);
-            if(auto margin=field(L"MarginR");!margin.empty())style.marginR=wcstod(margin.c_str(),nullptr);
-            if(auto margin=field(L"MarginV");!margin.empty())style.marginV=wcstod(margin.c_str(),nullptr);
+            const auto styleName=normalizeStyleKey(field(L"name"));
+            if(auto font=field(L"fontname");!font.empty())style.font=font;
+            if(auto size=field(L"fontsize");!size.empty())style.size=wcstod(size.c_str(),nullptr);
+            style.primary=assColor(field(L"primarycolour"),style.primary);
+            auto outlineRaw=field(L"outlinecolour");
+            if(outlineRaw.empty())outlineRaw=field(L"tertiarycolour");
+            if(outlineRaw.empty())outlineRaw=field(L"backcolour");
+            style.outline=assColor(outlineRaw,style.outline);
+            style.back=assColor(field(L"backcolour"),style.back);
+            if(auto width=field(L"outline");!width.empty())style.outlineWidth=wcstod(width.c_str(),nullptr);
+            if(auto shadow=field(L"shadow");!shadow.empty())style.shadow=wcstod(shadow.c_str(),nullptr);
+            if(auto align=field(L"alignment");!align.empty()){
+                const int value=_wtoi(align.c_str());
+                style.alignment=ssaV4?mapSsaAlignment(value):(value>=1&&value<=9?value:2);
+            }
+            if(auto bold=field(L"bold");!bold.empty())style.bold=_wtoi(bold.c_str())!=0;
+            if(auto italic=field(L"italic");!italic.empty())style.italic=_wtoi(italic.c_str())!=0;
+            if(auto margin=field(L"marginl");!margin.empty())style.marginL=wcstod(margin.c_str(),nullptr);
+            if(auto margin=field(L"marginr");!margin.empty())style.marginR=wcstod(margin.c_str(),nullptr);
+            if(auto margin=field(L"marginv");!margin.empty())style.marginV=wcstod(margin.c_str(),nullptr);
             styleIndex[styleName]=int(track.styles.size());
             track.styles.push_back(std::move(style));
             continue;
@@ -243,11 +298,15 @@ SubtitleTrack parseAss(const std::wstring& data,const std::wstring& name,bool ss
         if(section==Section::Events){
             const auto colon=line.find(L':');
             if(colon==std::wstring::npos)continue;
-            const auto kind=trim(line.substr(0,colon));
+            const auto kind=lower(trim(line.substr(0,colon)));
             const auto rest=line.substr(colon+1);
-            if(kind==L"Format"){split(rest,{},eventFields);continue;}
-            if(kind!=L"Dialogue"&&kind!=L"Comment")continue;
-            if(kind==L"Comment")continue;
+            if(kind==L"format"){
+                split(rest,{},eventFields);
+                for(auto& f:eventFields)f=lower(std::move(f));
+                continue;
+            }
+            if(kind!=L"dialogue"&&kind!=L"comment")continue;
+            if(kind==L"comment")continue;
             std::vector<std::wstring> values;
             if(eventFields.size()<4||!split(rest,eventFields,values))continue;
             auto field=[&](const wchar_t* key)->std::wstring{
@@ -255,11 +314,11 @@ SubtitleTrack parseAss(const std::wstring& data,const std::wstring& name,bool ss
                 return {};
             };
             SubtitleCue cue;
-            if(!parseClock(trim(field(L"Start")),cue.begin)||!parseClock(trim(field(L"End")),cue.end))continue;
-            const auto styleName=field(L"Style");
+            if(!parseClock(trim(field(L"start")),cue.begin)||!parseClock(trim(field(L"end")),cue.end))continue;
+            const auto styleName=normalizeStyleKey(field(L"style"));
             const auto found=styleIndex.find(styleName);
             cue.style=found!=styleIndex.end()?found->second:0;
-            const auto text=field(L"Text");
+            const auto text=field(L"text");
             cue.text=cleanAssText(text,cue.alignOverride,cue.posX,cue.posY);
             if(cue.end>cue.begin&&!cue.text.empty()&&track.cues.size()<kMaxCues)track.cues.push_back(std::move(cue));
         }
@@ -853,6 +912,7 @@ struct SubtitleLoader::Impl {
     std::mutex mutex;
     std::condition_variable_any wake;
     std::wstring pending;
+    std::wstring pendingSidecarHint;
     uint64_t generation=0;
     bool requested=false;
     bool pendingExternal=false;
@@ -864,7 +924,9 @@ struct SubtitleLoader::Impl {
         while(!shutdown.stop_requested()){
             std::unique_lock lock(mutex);
             if(!wake.wait(lock,shutdown,[&]{return requested;}))break;
-            const auto path=std::move(pending);const auto id=generation;const auto stop=cancel.get_token();
+            const auto path=std::move(pending);
+            const auto sidecarHint=std::move(pendingSidecarHint);
+            const auto id=generation;const auto stop=cancel.get_token();
             const bool externalFile=pendingExternal;requested=false;
             const auto readGate=gate;
             lock.unlock();
@@ -874,21 +936,84 @@ struct SubtitleLoader::Impl {
             };
             try{
                 std::vector<SubtitleTrack> external;
-                if(path.empty()||path.starts_with(L"capture:")||path.starts_with(L"capture2:")||path.starts_with(L"remoteplay:")||path.starts_with(L"moonlight:")||path.starts_with(L"xbox:")||path.starts_with(L"screen:")){publish({},true);continue;}
+                if((path.empty()&&sidecarHint.empty())||path.starts_with(L"capture:")||path.starts_with(L"capture2:")||path.starts_with(L"remoteplay:")||path.starts_with(L"moonlight:")||path.starts_with(L"xbox:")||path.starts_with(L"screen:")){publish({},true);continue;}
                 if(externalFile){
                     auto tracks=loadExternalSubtitleTracks(path,stop,[&](const auto& listing){publish(listing,false);});
                     publish(std::move(tracks),true);continue;
                 }
-                const bool http=media::httpMediaInput(path);
-                if(!http)for(const wchar_t* extension:{L".srt",L".ass",L".ssa",L".vtt",L".sup",L".pgs",L".idx",L".sub",L".smi",L".sami",L".mpl",L".sbv",L".stl"}){
-                    if(stop.stop_requested())break;
-                    auto candidate=std::filesystem::path(path);candidate.replace_extension(extension);
-                    std::error_code ec;if(!std::filesystem::exists(candidate,ec))continue;
-                    auto tracks=loadExternalSubtitleTracks(candidate.wstring(),stop);
-                    if(std::none_of(tracks.begin(),tracks.end(),[](const auto& t){return t.usable();}))continue;
-                    external=std::move(tracks);break;
+                const bool http=!path.empty()&&media::httpMediaInput(path);
+                const std::wstring sidecarBase=!sidecarHint.empty()?sidecarHint:(!http?path:std::wstring{});
+                if(!sidecarBase.empty()){
+                    static const std::array<const wchar_t*,13> kSubExts{
+                        L".srt",L".ass",L".ssa",L".vtt",L".sup",L".pgs",L".idx",L".sub",
+                        L".smi",L".sami",L".mpl",L".sbv",L".stl"
+                    };
+                    auto isSubExt=[](const std::wstring& ext){
+                        return std::any_of(kSubExts.begin(),kSubExts.end(),[&](const wchar_t* e){return ext==e;});
+                    };
+                    auto extRank=[](const std::wstring& ext)->int{
+                        for(size_t k=0;k<kSubExts.size();++k)if(ext==kSubExts[k])return int(k);
+                        return 99;
+                    };
+                    auto hasChineseTag=[](const std::wstring& tag){
+                        for(const wchar_t* tok:{L"zh",L"chs",L"cht",L"sc",L"tc",L"cn",L"chi",L"zho",L"gb",L"big5",L"简",L"繁",L"中"})
+                            if(tag.find(tok)!=std::wstring::npos)return true;
+                        return false;
+                    };
+                    struct Candidate { int tier=2; int extOrder=99; std::wstring key; std::filesystem::path file; };
+                    std::vector<Candidate> candidates;
+                    const std::filesystem::path basePath(sidecarBase);
+                    const std::wstring baseStem=lower(basePath.stem().wstring());
+                    const std::filesystem::path parentDir=basePath.parent_path();
+                    std::error_code ec;
+                    if(!baseStem.empty()&&std::filesystem::is_directory(parentDir,ec)){
+                        for(const auto& entry:std::filesystem::directory_iterator(parentDir,std::filesystem::directory_options::skip_permission_denied,ec)){
+                            if(stop.stop_requested())break;
+                            if(!entry.is_regular_file(ec))continue;
+                            const auto filePath=entry.path();
+                            const auto ext=lower(filePath.extension().wstring());
+                            if(!isSubExt(ext))continue;
+                            const auto candStem=lower(filePath.stem().wstring());
+                            if(candStem.size()<baseStem.size())continue;
+                            if(candStem.compare(0,baseStem.size(),baseStem)!=0)continue;
+                            int tier=2;
+                            if(candStem.size()==baseStem.size()){
+                                tier=0;
+                            }else{
+                                const wchar_t sep=candStem[baseStem.size()];
+                                if(sep!=L'.'&&sep!=L'_'&&sep!=L'-'&&sep!=L' ')continue;
+                                const auto tag=candStem.substr(baseStem.size()+1);
+                                tier=hasChineseTag(tag)?1:2;
+                            }
+                            candidates.push_back(Candidate{tier,extRank(ext),candStem+ext,filePath});
+                        }
+                    }
+                    std::sort(candidates.begin(),candidates.end(),[](const Candidate& a,const Candidate& b){
+                        if(a.tier!=b.tier)return a.tier<b.tier;
+                        if(a.extOrder!=b.extOrder)return a.extOrder<b.extOrder;
+                        return a.key<b.key;
+                    });
+                    // Avoid loading the binary .sub companion when the matching .idx is already queued.
+                    std::vector<std::wstring> idxStems;
+                    for(const auto& c:candidates)if(lower(c.file.extension().wstring())==L".idx")idxStems.push_back(lower(c.file.stem().wstring()));
+                    constexpr size_t kMaxAutoSidecars=12;
+                    size_t loadedSidecars=0;
+                    for(const auto& c:candidates){
+                        if(stop.stop_requested()||loadedSidecars>=kMaxAutoSidecars)break;
+                        const auto ext=lower(c.file.extension().wstring());
+                        if(ext==L".sub"&&std::find(idxStems.begin(),idxStems.end(),lower(c.file.stem().wstring()))!=idxStems.end())continue;
+                        auto tracks=loadExternalSubtitleTracks(c.file.wstring(),stop);
+                        bool addedAny=false;
+                        for(auto& t:tracks){
+                            if(!t.usable())continue;
+                            external.push_back(std::move(t));
+                            addedAny=true;
+                        }
+                        if(addedAny)++loadedSidecars;
+                    }
                 }
-                if(!external.empty())publish(external,false);
+                if(!external.empty())publish(external,path.empty());
+                if(path.empty()){if(external.empty())publish({},true);continue;}
                 // A file on a server that playback is reading too: deferred and paced (#48 C5).
                 const std::atomic<bool>* serverGate=readGate&&(http||serverFilePath(path))?readGate.get():nullptr;
                 auto embedded=loadEmbeddedSubtitleTracks(path,stop,[&](const auto& tracks){auto listing=external;listing.insert(listing.end(),tracks.begin(),tracks.end());publish(std::move(listing),false);},serverGate);
@@ -902,11 +1027,11 @@ struct SubtitleLoader::Impl {
 SubtitleLoader::SubtitleLoader():p_(std::make_unique<Impl>()){}
 SubtitleLoader::~SubtitleLoader()=default;
 void SubtitleLoader::setReadGate(std::shared_ptr<const std::atomic<bool>> gate){std::lock_guard lock(p_->mutex);p_->gate=std::move(gate);}
-uint64_t SubtitleLoader::request(std::wstring path){return request(std::move(path),false);}
-uint64_t SubtitleLoader::requestFile(std::wstring path){return request(std::move(path),true);}
-uint64_t SubtitleLoader::request(std::wstring path,bool external){
+uint64_t SubtitleLoader::request(std::wstring path,std::wstring sidecarHint){return request(std::move(path),false,std::move(sidecarHint));}
+uint64_t SubtitleLoader::requestFile(std::wstring path){return request(std::move(path),true,{});}
+uint64_t SubtitleLoader::request(std::wstring path,bool external,std::wstring sidecarHint){
     std::lock_guard lock(p_->mutex);p_->cancel.request_stop();p_->cancel=std::stop_source{};
-    p_->pending=std::move(path);p_->pendingExternal=external;p_->requested=true;p_->ready.reset();++p_->generation;p_->wake.notify_all();return p_->generation;
+    p_->pending=std::move(path);p_->pendingSidecarHint=std::move(sidecarHint);p_->pendingExternal=external;p_->requested=true;p_->ready.reset();++p_->generation;p_->wake.notify_all();return p_->generation;
 }
 std::optional<SubtitleLoader::Result> SubtitleLoader::poll(){std::lock_guard lock(p_->mutex);auto result=std::move(p_->ready);p_->ready.reset();return result;}
 

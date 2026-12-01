@@ -2,6 +2,8 @@
 #include "../QmlPlayerBridge_p.h"
 #include "../LiveTranslation.h"
 
+#include <QCollator>
+#include <QRegularExpression>
 #include <regex>
 #include "veyra/pipeline/NrReuse.h"
 #include "veyra/ui/NetworkHistory.h"
@@ -187,7 +189,7 @@ void QmlPlayerBridge::openFileDialog() {
     veyra::log::info("qml-file", "openFileDialog entered");
     const QString path = QFileDialog::getOpenFileName(
         nullptr, tr("打开视频或图片"), QString(),
-        tr("媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)"));
+        tr("媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)"));
     veyra::log::info("qml-file", path.isEmpty() ? "openFileDialog cancelled" : "openFileDialog selected file");
     if (!path.isEmpty()) openPath(path);
 }
@@ -195,9 +197,62 @@ int QmlPlayerBridge::thumbnailGeneration() const { return impl_->thumbnailGenera
 
 QObject* QmlPlayerBridge::playlist() const { return impl_->playlist; }
 void QmlPlayerBridge::showPlaylist() { emit playlistRequested(); }
+bool QmlPlayerBridge::playAdjacentTrack(int delta) {
+    if (delta == 0) return false;
+    const int dir = delta > 0 ? 1 : -1;
+    // Prefer the active playlist when it has multiple tracks.
+    if (impl_->playlist && impl_->playlist->count() > 1 && impl_->playlist->currentIndex() >= 0) {
+        if (dir > 0 ? impl_->playlist->next() : impl_->playlist->previous()) return true;
+        emit notice(dir > 0 ? tr("已是播放列表最后一项") : tr("已是播放列表第一项"), false);
+        return false;
+    }
+    // Single-file playback: naturally step through sibling media in the same folder.
+    const QString currentPath = impl_->playlistPath;
+    if (currentPath.isEmpty()) return false;
+    const QFileInfo currentInfo(currentPath);
+    if (!currentInfo.isFile()) return false;
+    static const QSet<QString> imageExts{"jpg", "jpeg", "png", "bmp", "webp"};
+    const bool currentIsImage = imageExts.contains(currentInfo.suffix().toLower());
+    const QDir dirObj = currentInfo.absoluteDir();
+    QFileInfoList entries = dirObj.entryInfoList(QDir::Files | QDir::Readable, QDir::NoSort);
+    QFileInfoList siblings;
+    siblings.reserve(entries.size());
+    for (const auto& info : entries) {
+        if (!PlaylistModel::supported(info.absoluteFilePath())) continue;
+        const bool itemIsImage = imageExts.contains(info.suffix().toLower());
+        if (itemIsImage != currentIsImage) continue;
+        siblings.push_back(info);
+    }
+    if (siblings.size() <= 1) {
+        emit notice(tr("当前文件夹没有更多可切换的媒体文件"), false);
+        return false;
+    }
+    QCollator collator;
+    collator.setNumericMode(true);
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    std::sort(siblings.begin(), siblings.end(), [&](const QFileInfo& a, const QFileInfo& b) {
+        return collator.compare(a.fileName(), b.fileName()) < 0;
+    });
+    const QString currentKey = QDir::cleanPath(currentInfo.absoluteFilePath()).toCaseFolded();
+    int currentIdx = -1;
+    for (int k = 0; k < siblings.size(); ++k) {
+        if (QDir::cleanPath(siblings[k].absoluteFilePath()).toCaseFolded() == currentKey) {
+            currentIdx = k;
+            break;
+        }
+    }
+    if (currentIdx < 0) return false;
+    const int targetIdx = currentIdx + dir;
+    if (targetIdx < 0 || targetIdx >= siblings.size()) {
+        emit notice(dir > 0 ? tr("已是当前文件夹最后一集") : tr("已是当前文件夹第一集"), false);
+        return false;
+    }
+    openPath(QDir::toNativeSeparators(siblings[targetIdx].absoluteFilePath()));
+    return true;
+}
 void QmlPlayerBridge::addPlaylistFilesDialog() {
     const auto paths = QFileDialog::getOpenFileNames(nullptr, tr("添加文件到播放列表"), {},
-        tr("媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)"));
+        tr("媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)"));
     if (!paths.isEmpty()) { impl_->playlist->addPaths(paths); emit playlistRequested(); }
 }
 void QmlPlayerBridge::addPlaylistFolderDialog() {
@@ -277,15 +332,55 @@ void QmlPlayerBridge::openPath(const QString& path) { openPath(path, false); }
 
 void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
     if (path.isEmpty() || !acceptSourceRequest(startupFullscreen)) return;
-    const std::wstring wide = wideOf(path);
-    const bool network=media::networkMediaInput(wide);
+    QString openTarget = path;
+    std::wstring sidecarHint;
+    QString strmDisplayName;
+    bool network = media::networkMediaInput(wideOf(openTarget));
     if (!network && QFileInfo(path).isDir()) {
         impl_->playlist->addPaths({path}); emit playlistRequested(); return;
     }
+    // Resolve .strm pointer files (Kodi/Emby/Jellyfin/CloudDrive style) while keeping
+    // the local .strm folder as sidecar subtitle & sibling episode context.
+    if (!network && QFileInfo(path).suffix().compare(QLatin1String("strm"), Qt::CaseInsensitive) == 0) {
+        QFile strmFile(path);
+        if (!strmFile.open(QIODevice::ReadOnly)) {
+            emit notice(tr("无法读取 STRM 文件：%1").arg(QFileInfo(path).fileName()), true);
+            return;
+        }
+        const QByteArray raw = strmFile.read(16384);
+        QString content = QString::fromUtf8(raw);
+        if (content.startsWith(QChar(0xFEFF))) content.remove(0, 1);
+        QString resolved;
+        for (const QString& rawLine : content.split(QRegularExpression(QStringLiteral("\\r?\\n")))) {
+            const QString line = rawLine.trimmed();
+            if (line.isEmpty() || line.startsWith(u'#')) continue;
+            resolved = line;
+            break;
+        }
+        if (resolved.isEmpty()) {
+            emit notice(tr("STRM 文件为空或未包含有效播放地址"), true);
+            return;
+        }
+        sidecarHint = wideOf(path);
+        strmDisplayName = QFileInfo(path).completeBaseName();
+        if (media::networkMediaInput(wideOf(resolved))) {
+            openTarget = resolved;
+            network = true;
+        } else {
+            QFileInfo targetInfo(resolved);
+            openTarget = targetInfo.isRelative()
+                ? QDir::toNativeSeparators(QDir(QFileInfo(path).absolutePath()).filePath(resolved))
+                : QDir::toNativeSeparators(resolved);
+            network = media::networkMediaInput(wideOf(openTarget));
+        }
+        veyra::log::info("ui-strm", std::format("resolved strm={} network={}", QFileInfo(path).fileName().toStdString(), network ? 1 : 0));
+    }
+    const std::wstring wide = wideOf(openTarget);
+    const bool fromLocalStrm = !sidecarHint.empty();
     impl_->screenCropPreview = false;
     endExclusionMove(false);
     impl_->exclusionSelected=-1;
-    if (!network&&PlaylistModel::supported(path) && !impl_->playlist->containsPath(path)) impl_->playlist->addPaths({path});
+    if ((!network || fromLocalStrm) && PlaylistModel::supported(path) && !impl_->playlist->containsPath(path)) impl_->playlist->addPaths({path});
     impl_->playlistPath = path;
     impl_->playlist->setPlayback(path, QStringLiteral("opening"));
     rememberPosition(true);
@@ -300,12 +395,15 @@ void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
     impl_->sourceLabel = wide;
     impl_->liveKind.clear();
     impl_->liveLabel.clear();
-    if(network){impl_->liveKind=QStringLiteral("url");impl_->liveLabel=QUrl(path).host();}
+    if(network){
+        impl_->liveKind=QStringLiteral("url");
+        impl_->liveLabel=!strmDisplayName.isEmpty() ? strmDisplayName : QUrl(openTarget).host();
+    }
     ++impl_->thumbnailGeneration;
-    emit thumbnailSourceChanged(network?QString():path);
+    emit thumbnailSourceChanged(network?QString():openTarget);
     emit thumbnailGenerationChanged();
-    if (!network) {
-        impl_->facade.noteRecentFile(wide);
+    if (!network || fromLocalStrm) {
+        impl_->facade.noteRecentFile(wideOf(path));
         emit recentFilesChanged();
     }
     // Switch to a page with a video area, then settle the native window's
@@ -314,7 +412,7 @@ void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
     // 1x1 swapchain.
     if (impl_->currentPage.isEmpty() || impl_->currentPage == QLatin1String("home"))
         emit navigate(QStringLiteral("pro"));
-    if(!network)rememberSource(QStringLiteral("file"), path);
+    if(!network || fromLocalStrm)rememberSource(QStringLiteral("file"), path);
     if (impl_->preOpen) impl_->preOpen();
     auto options = impl_->options;
     options.softwareDecode = impl_->prefString("decode") == QLatin1String("software");
@@ -330,11 +428,11 @@ void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
     bindOpeningSession(startupFullscreen);
     impl_->playlistSession = impl_->openingSessionId;
     impl_->resumeSession = 0;
-    if (!network && (impl_->prefBool("rememberPosition", true) || impl_->prefBool("autoResume", false))) {
+    if ((!network || fromLocalStrm) && (impl_->prefBool("rememberPosition", true) || impl_->prefBool("autoResume", false))) {
         const auto saved = impl_->prefs.value("positions").toMap().value(path).toMap();
         if (!saved.isEmpty()) { impl_->resumeSession = impl_->openingSessionId; impl_->resumeAt = saved.value("at").toDouble(); }
     }
-    refreshSubtitles(network ? std::wstring{} : wide);
+    refreshSubtitles(network ? std::wstring{} : wide, sidecarHint);
 }
 
 bool QmlPlayerBridge::deinterlaceAvailable() const { return media::FFmpegDeinterlacer::available(); }

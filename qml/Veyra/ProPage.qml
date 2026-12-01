@@ -25,6 +25,7 @@ VPage {
     signal requestGuide()
     signal requestDiagnostics()
     signal requestSettingsSection(string sec)
+    signal requestNrTuning(int nodeIndex, string initialTab)
     property bool controllerPanelAvailable: false
     property bool controllerPanelOpen: false
     signal requestControllerPanel()
@@ -237,6 +238,7 @@ VPage {
             onDuplicateRequested: i => card.duplicateRequested(i)
             onRemoveRequested: i => card.removeRequested(i)
             onOrderEdited: e => card.orderEdited(e)
+            onOpenTuningRequested: (i, tab) => root.requestNrTuning(i, tab)
         }
     }
 
@@ -776,6 +778,14 @@ VPage {
                 height: 34
                 spacing: 10
                 Item {
+                    visible: veyra.timelineSeekable && !veyra.liveTimeshift.available
+                    implicitWidth: 22; implicitHeight: 28
+                    VIcon { anchors.centerIn: parent; name: "skipback"; size: 13; color: prevHover.hovered ? Theme.t1 : Theme.t2 }
+                    HoverHandler { id: prevHover; cursorShape: Qt.PointingHandCursor }
+                    ToolTip.visible: prevHover.hovered; ToolTip.text: qsTr("上一集"); ToolTip.delay: 350
+                    TapHandler { onTapped: veyra.playAdjacentTrack(-1) }
+                }
+                Item {
                     implicitWidth: 28; implicitHeight: 28
                     VIcon {
                         anchors.centerIn: parent
@@ -784,6 +794,14 @@ VPage {
                     }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: veyra.togglePlayPause() }
+                }
+                Item {
+                    visible: veyra.timelineSeekable && !veyra.liveTimeshift.available
+                    implicitWidth: 22; implicitHeight: 28
+                    VIcon { anchors.centerIn: parent; name: "skipfwd"; size: 13; color: nextHover.hovered ? Theme.t1 : Theme.t2 }
+                    HoverHandler { id: nextHover; cursorShape: Qt.PointingHandCursor }
+                    ToolTip.visible: nextHover.hovered; ToolTip.text: qsTr("下一集"); ToolTip.delay: 350
+                    TapHandler { onTapped: veyra.playAdjacentTrack(1) }
                 }
                 Text {
                     text: veyra.positionText
@@ -2030,10 +2048,18 @@ VPage {
                                      : qsTr(" · 已关闭"))
                             switchObjectName: "list-fg-enabled"
                             switchAvailable: Support.available(veyra, "frame-generation")
-                            headerActions: VTag {
-                                visible: veyra.running === true && veyra.applying !== true && veyra.fgEnabled === true && veyra.fgActive === false
-                                text: qsTr("未生效")
-                                kind: "warn"
+                            headerActions: Row {
+                                spacing: 4
+                                VTag {
+                                    visible: (veyra.fgEffectiveBadge || "").length > 0
+                                    text: veyra.fgEffectiveBadge || ""
+                                    kind: "warn"
+                                }
+                                VTag {
+                                    visible: veyra.running === true && veyra.applying !== true && veyra.fgEnabled === true && veyra.fgActive === false
+                                    text: qsTr("未生效")
+                                    kind: "warn"
+                                }
                             }
                             on: veyra.fgEnabled
                             onToggled: on => veyra.fgEnabled = on
@@ -2105,6 +2131,43 @@ VPage {
                                     options: [{id:"0",label:qsTr("低")},{id:"1",label:qsTr("中")},{id:"2",label:qsTr("高")},{id:"3",label:qsTr("高+中")},{id:"4",label:qsTr("高+低")},{id:"5",label:qsTr("中+低")}]
                                     value: options[veyra.vfgQuality].label
                                     onPicked: id => veyra.vfgQuality = Number(id)
+                                }
+                            }
+                            Rectangle {
+                                objectName: "list-fg-effective-banner"
+                                visible: (veyra.fgEffectiveBadge || "").length > 0
+                                Layout.fillWidth: true
+                                Layout.topMargin: 4
+                                Layout.bottomMargin: 4
+                                implicitHeight: fgEffCol.implicitHeight + 16
+                                radius: Theme.rCtl
+                                color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.13 : 0.14)
+                                border.width: 1
+                                border.color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.40 : 0.42)
+                                ColumnLayout {
+                                    id: fgEffCol
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    spacing: 3
+                                    RowLayout {
+                                        spacing: 6
+                                        VIcon { name: "alert"; size: 13; color: Theme.warn }
+                                        Text {
+                                            text: veyra.fgEffectiveBadge || ""
+                                            color: Theme.warn
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: Theme.fsBody
+                                            font.weight: Font.DemiBold
+                                        }
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.WordWrap
+                                        text: veyra.fgEffectiveDetail || ""
+                                        color: Theme.t2
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: Theme.fsSmall
+                                    }
                                 }
                             }
                             VRow {

@@ -86,6 +86,10 @@ constexpr bool validVfgHighFlowResolution(uint32_t r){return r==540||r==480||r==
 constexpr bool vfgMixedQuality(uint32_t quality){return quality>=3&&quality<kVfgQualityCount;}
 constexpr uint32_t vfgPrimaryMode(uint32_t quality){return quality<3?quality:quality==5?1u:2u;}
 constexpr uint32_t vfgSecondaryMode(uint32_t quality){return quality==3?1u:quality==4||quality==5?0u:vfgPrimaryMode(quality);}
+// The faster VFG quality tier used when VFG auto-regulate or budget fast-fallback engages.
+constexpr uint32_t vfgFastFallbackQuality(uint32_t quality){
+    return vfgMixedQuality(quality)?vfgSecondaryMode(quality):(quality>0?quality-1u:0u);
+}
 // The subframe of a multiplier-M group that uses the first model: t=1/2 for
 // even M, the one just after the middle for odd M (2X: its only subframe).
 constexpr uint32_t vfgPrimarySubframe(uint32_t multiplier){return (multiplier+1)/2;}
@@ -828,9 +832,14 @@ struct EnhancementSettings {
            video.residual.correction.usesHistory()==target.residual.correction.usesHistory()){
             video.residual=target.residual;
         }
+        // Live per-frame NGX NR scalar/style/skin/mask parameters never require
+        // a graph rebuild; only `performance` chooses the create-time model binary.
+        if(video.model.performance==target.model.performance)video.model=target.model;
         // NR fine-tune values are composite-shader constants: never a rebuild.
         video.residual.fineTune=target.residual.fineTune;
         for(size_t i=0;i<video.nrLayers.size();++i){
+            if(video.nrLayers[i].model.performance==target.nrLayers[i].model.performance)
+                video.nrLayers[i].model=target.nrLayers[i].model;
             video.nrLayers[i].residual.fineTune=target.nrLayers[i].residual.fineTune;
             if(video.nrLayers[i].residualStack&&target.nrLayers[i].residualStack){
                 video.nrLayers[i].stackStrength=target.nrLayers[i].stackStrength;
@@ -889,7 +898,7 @@ struct EnhancementSettings {
         if(model.skin!=-1&&!range(model.skin,2))return "skin parameter out of range";
         if(model.style<0||model.style>2||model.autoMask<0||model.autoMask>1||model.uiCorrection<0||model.uiCorrection>1)return "invalid experimental parameter";
         if(!range(residual.total,5)||!residual.correction.valid()||!residual.fineTune.valid())return "NR residual/correction parameter out of range";
-        for(float v:{residual.darken,residual.brighten,residual.color,residual.luminance})if(!range(v,2))return "residual parameter out of range";
+        for(float v:{residual.darken,residual.brighten,residual.color,residual.luminance})if(!range(v,3.5f))return "residual parameter out of range";
         if(nrLayerCount>nrLayers.size())return "too many NR instances";
         bool earlierNrInference=false;
         for(uint32_t i=0;i<nrLayerCount;++i){
@@ -904,7 +913,7 @@ struct EnhancementSettings {
                n.model.uiCorrection<0||n.model.uiCorrection>1)return "invalid NR layer experimental parameter";
             if(!range(n.residual.total,5)||!n.residual.correction.valid()||!n.residual.fineTune.valid())return "NR layer residual/correction parameter out of range";
             for(float v:{n.residual.darken,n.residual.brighten,n.residual.color,n.residual.luminance})
-                if(!range(v,2))return "NR layer residual parameter out of range";
+                if(!range(v,3.5f))return "NR layer residual parameter out of range";
             if(!validNrRuntime(n.runtime))
                 return "invalid NR layer runtime";
             if(n.enabled&&!n.residualStack&&(n.runtime!=nrRuntime||n.lowLatencyPairing!=lowLatency))

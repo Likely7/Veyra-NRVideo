@@ -22,6 +22,7 @@ public:
     bool until(int64_t deadline,HANDLE wakeEvent,HANDLE secondEvent,Cancel&& cancelled,HANDLE thirdEvent=nullptr){
         // Win10/11 high-res waitable timer wakes within ~0.18 ms; keeping the
         // busy-spin tail at 0.20 ms cuts high-refresh spin CPU & laptop heat without late wakes.
+        thirdEventWoke_=false;
         constexpr int64_t tail100ns=2000;
         auto remaining=deadline-now100ns();
         if(remaining<=0||cancelled())return false;
@@ -37,12 +38,16 @@ public:
                 if(cancelled())return false;
                 if(wakeEvent&&WaitForSingleObject(wakeEvent,0)==WAIT_OBJECT_0)return true;
                 if(secondEvent&&WaitForSingleObject(secondEvent,0)==WAIT_OBJECT_0)return false;
-                if(thirdEvent&&WaitForSingleObject(thirdEvent,0)==WAIT_OBJECT_0)return false;
+                if(thirdEvent&&WaitForSingleObject(thirdEvent,0)==WAIT_OBJECT_0){thirdEventWoke_=true;return false;}
             }
             YieldProcessor();
         }
         return false;
     }
+    // True when the most recent until()/slice() consumed thirdEvent (e.g., DXGI's
+    // frame-latency waitable semaphore). Callers MUST forward this to PresentSink
+    // so capacityAcquired_ tracks the decremented semaphore count.
+    bool thirdEventWoke() const { return thirdEventWoke_; }
     // Waits for the timer or, when supplied, an external event (capture
     // sample arrival). Returns true when the event fired first.
     // A second/third event (GPU fence / DXGI capacity) also ends the wait; only
@@ -54,31 +59,34 @@ public:
     // frame wakes immediately, and the timer bounds time spent waiting for control.
     bool waitForIdleSource(HANDLE sourceEvent){
         if(!sourceEvent)return slice();
-        if(!timer_){eventWoke_=WaitForSingleObject(sourceEvent,1)==WAIT_OBJECT_0;return eventWoke_;}
+        if(!timer_){thirdEventWoke_=false;eventWoke_=WaitForSingleObject(sourceEvent,1)==WAIT_OBJECT_0;return eventWoke_;}
         return timerWait(4.0,sourceEvent,nullptr,nullptr);
     }
 private:
     bool timerWait(double milliseconds,HANDLE wakeEvent,HANDLE secondEvent,HANDLE thirdEvent){
         eventWoke_=false;
+        thirdEventWoke_=false;
         if(!timer_){Sleep(1);return false;}
         LARGE_INTEGER due;due.QuadPart=-std::max<LONGLONG>(1,static_cast<LONGLONG>(milliseconds*10000));
         if(!SetWaitableTimer(timer_,&due,0,nullptr,nullptr,FALSE)){log::error("scheduler","SetWaitableTimer error="+std::to_string(GetLastError()));return false;}
         HANDLE handles[4]{};
         DWORD count=0;
         DWORD wakeIndex=UINT_MAX;
+        DWORD thirdIndex=UINT_MAX;
         if(wakeEvent){wakeIndex=count;handles[count++]=wakeEvent;}
         if(secondEvent)handles[count++]=secondEvent;
-        if(thirdEvent)handles[count++]=thirdEvent;
+        if(thirdEvent){thirdIndex=count;handles[count++]=thirdEvent;}
         const DWORD timerIndex=count;
         handles[count++]=timer_;
         const auto result=count==1?WaitForSingleObject(timer_,10):WaitForMultipleObjects(count,handles,FALSE,10);
         if(result>=WAIT_OBJECT_0&&result<WAIT_OBJECT_0+timerIndex){
             eventWoke_=true;
+            if(thirdIndex!=UINT_MAX&&result==WAIT_OBJECT_0+thirdIndex)thirdEventWoke_=true;
             return result==WAIT_OBJECT_0+wakeIndex;
         }
         if(result!=WAIT_OBJECT_0+timerIndex)log::warn("scheduler","wait result="+std::to_string(result));
         return false;
     }
-    HANDLE timer_=nullptr;bool eventWoke_=false;
+    HANDLE timer_=nullptr;bool eventWoke_=false;bool thirdEventWoke_=false;
 };
 }

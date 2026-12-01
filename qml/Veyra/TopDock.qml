@@ -109,6 +109,17 @@ Item {
             NumberAnimation { duration: Theme.d(550); easing.bezierCurve: Theme.spring }
         }
 
+        // Shield underlying controls (e.g. ProPage list/node toggle when the window
+        // is narrow) from receiving clicks or wheel events that hit the dock capsule.
+        MouseArea {
+            id: barBlocker
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            hoverEnabled: true
+            onPressed: mouse => mouse.accepted = true
+            onWheel: wheel => wheel.accepted = true
+            onDoubleClicked: dockRoot.requestMaximize()
+        }
         HoverHandler {
             id: barHover
             onHoveredChanged: if (hovered) dockRoot.open(); else retract.restart()
@@ -117,6 +128,7 @@ Item {
         DragHandler {
             objectName: "dock-move"
             target: null
+            grabPermissions: PointerHandler.CanTakeOverFromAnything
             onActiveChanged: if (active) dockRoot.requestMove()
         }
 
@@ -147,6 +159,7 @@ Item {
                 HoverHandler { id: logoHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler {
                     id: logoTap
+                    gesturePolicy: TapHandler.WithinBounds
                     onTapped: dockRoot.requestPage("home")
                 }
             }
@@ -237,7 +250,7 @@ Item {
                                 width: 6; height: 6; radius: 3
                             }
                             HoverHandler { id: btnHover; cursorShape: Qt.PointingHandCursor }
-                            TapHandler { id: btnTap; onTapped: dockRoot.requestPage(btn.modelData.id) }
+                            TapHandler { id: btnTap; gesturePolicy: TapHandler.WithinBounds; onTapped: dockRoot.requestPage(btn.modelData.id) }
                         }
                     }
                 }
@@ -284,7 +297,7 @@ Item {
                     }
                 }
                 HoverHandler { id: pillHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { id: pillTap; onTapped: dockRoot.requestTogglePill() }
+                TapHandler { id: pillTap; gesturePolicy: TapHandler.WithinBounds; onTapped: dockRoot.requestTogglePill() }
             }
 
             ControllerPanelButton {
@@ -367,6 +380,7 @@ Item {
                     HoverHandler { id: whover; cursorShape: Qt.PointingHandCursor }
                     TapHandler {
                         id: wtap
+                        gesturePolicy: TapHandler.WithinBounds
                         onTapped: {
                             if (wbtn.modelData.id === "min") dockRoot.requestMinimize()
                             else if (wbtn.modelData.id === "max") dockRoot.requestMaximize()

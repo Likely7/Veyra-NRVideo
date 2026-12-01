@@ -1408,15 +1408,31 @@ VPage {
                         Repeater {
                             model: [
                                 { id: "playPause", a: qsTr("播放 / 暂停") },
+                                { id: "seekBack", a: qsTr("后退 5 秒") },
+                                { id: "seekForward", a: qsTr("前进 5 秒") },
+                                { id: "prevTrack", a: qsTr("上一集 / 上一个文件") },
+                                { id: "nextTrack", a: qsTr("下一集 / 下一个文件") },
+                                { id: "volumeUp", a: qsTr("提高音量") },
+                                { id: "volumeDown", a: qsTr("降低音量") },
+                                { id: "mute", a: qsTr("静音 / 取消静音") },
                                 { id: "fullscreen", a: qsTr("全屏"), note: qsTr("F11 / Alt+Enter 也可以") },
                                 { id: "lock", a: qsTr("锁定全屏控制条") },
                                 { id: "hold", a: qsTr("按住查看原画") },
+                                { id: "rotateVideo", a: qsTr("画面顺时针旋转 90°") },
                                 { id: "screenshot", a: qsTr("截图") },
                                 { id: "record", a: qsTr("开始 / 停止录制") },
                                 { id: "replay", a: qsTr("保存即时回放"), note: qsTr("需先在「设置 → 录制与摄像机」开启即时回放") },
                                 { id: "fullscreenStats", a: qsTr("显示 / 隐藏全屏帧率") },
                                 { id: "playlist", a: qsTr("播放列表") },
-                                { id: "toggleMode", a: qsTr("切换极简 / 专业") }
+                                { id: "toggleMode", a: qsTr("切换极简 / 专业") },
+                                { id: "openFile", a: qsTr("打开本地文件") },
+                                { id: "openUrl", a: qsTr("打开网络地址") },
+                                { id: "exportPage", a: qsTr("进入导出页") },
+                                { id: "subtitleToggle", a: qsTr("字幕开关") },
+                                { id: "subtitleCyclePrimary", a: qsTr("切换主字幕轨") },
+                                { id: "subtitleCycleSecondary", a: qsTr("切换副字幕轨") },
+                                { id: "subtitleDelayBack", a: qsTr("字幕提前 50 ms") },
+                                { id: "subtitleDelayForward", a: qsTr("字幕延后 50 ms") }
                             ]
                             delegate: VRow {
                                 id: keyRow
@@ -1455,16 +1471,13 @@ VPage {
                             model: [
                                 { a: qsTr("全屏快速调参面板"), k: "Home" },
                                 { a: qsTr("切换全屏"), k: qsTr("双击画面 / F11 / Alt+Enter") },
-                                { a: qsTr("后退 / 前进 5 秒"), k: "← / →" },
+                                { a: qsTr("窗口拖动"), k: qsTr("窗口化下左键按住画面拖动") },
                                 { a: qsTr("播放 / 暂停（播放文件时）"), k: qsTr("单击画面") },
-                                { a: qsTr("音量增减"), k: "↑ / ↓" },
-                                { a: qsTr("打开文件 / 网络地址 / 导出页"), k: "Ctrl+O / Ctrl+U / Ctrl+E" },
+                                { a: qsTr("字幕延时 ±1 秒"), k: "Shift+Z / Shift+X" },
                                 { a: qsTr("手柄映射侧边面板"), k: "Ctrl+Alt+F1" },
                                 { a: qsTr("键鼠映射速查表 / 释放键鼠"), k: "F2 / F1" },
                                 { a: qsTr("性能诊断卡顿打点（记录中）"), k: "Ctrl+Alt+M" },
                                 { a: qsTr("串流状态浮层"), k: "Ctrl+Alt+Shift+S" },
-                                { a: qsTr("字幕开关 / 主轨 / 副轨"), k: "B / T / Y" },
-                                { a: qsTr("字幕延时 50 ms（Shift = 1 s）"), k: "Z / X" },
                             ]
                             delegate: VRow {
                                 required property var modelData
@@ -1491,11 +1504,12 @@ VPage {
                             if (event.modifiers & Qt.ShiftModifier) parts.push("Shift")
                             const names = { [Qt.Key_Space]: "Space", [Qt.Key_Tab]: "Tab", [Qt.Key_Return]: "Return", [Qt.Key_Enter]: "Enter",
                                             [Qt.Key_Backspace]: "Backspace", [Qt.Key_Delete]: "Del", [Qt.Key_Home]: "Home", [Qt.Key_End]: "End",
-                                            [Qt.Key_PageUp]: "PgUp", [Qt.Key_PageDown]: "PgDown", [Qt.Key_Insert]: "Ins" }
+                                            [Qt.Key_PageUp]: "PgUp", [Qt.Key_PageDown]: "PgDown", [Qt.Key_Insert]: "Ins",
+                                            [Qt.Key_Left]: "Left", [Qt.Key_Right]: "Right", [Qt.Key_Up]: "Up", [Qt.Key_Down]: "Down" }
                             let name = names[event.key]
                             if (!name && event.key >= Qt.Key_F1 && event.key <= Qt.Key_F24) name = "F" + (event.key - Qt.Key_F1 + 1)
-                            if (!name && event.text && event.text.trim().length === 1) name = event.text.toUpperCase()
-                            if (!name && event.key >= 0x20 && event.key < 0x7F) name = String.fromCharCode(event.key)
+                            if (!name && event.key >= 0x21 && event.key < 0x7F) name = String.fromCharCode(event.key)
+                            if (!name && event.text && event.text.trim().length === 1 && event.text.charCodeAt(0) >= 0x21) name = event.text.toUpperCase()
                             if (!name) return
                             parts.push(name)
                             if (veyra.setShortcut(root.capturingKey, parts.join("+"))) root.capturingKey = ""
@@ -1528,11 +1542,13 @@ VPage {
                                 id: componentRow
                                 required property var modelData
                                 readonly property bool anr: modelData.id === "anr"
-                                readonly property var download: veyra.anrDownload || ({})
-                                readonly property bool downloading: anr && !!download.active
-                                readonly property var capability: (veyra.effectCapabilities || {}).anr || ({})
+                                readonly property bool rife: modelData.id === "rife"
+                                readonly property var download: anr ? (veyra.anrDownload || ({})) : rife ? (veyra.rifeDownload || ({})) : ({})
+                                readonly property bool downloading: (anr || rife) && !!download.active
+                                readonly property var capability: anr ? ((veyra.effectCapabilities || {}).anr || ({}))
+                                                                : rife ? ((veyra.effectCapabilities || {}).rife || ({})) : ({})
                                 readonly property bool updateAvailable: anr && !!capability.updateAvailable
-                                readonly property bool downloadable: anr && (!!capability.downloadable || updateAvailable)
+                                readonly property bool downloadable: (anr || rife) && (!!capability.downloadable || updateAvailable)
                                 label: modelData.name
                                 hint: downloading ? download.status : modelData.detail
                                 value: downloading ? download.percent + "%" : ""
@@ -1541,8 +1557,13 @@ VPage {
                                     text: componentRow.downloading ? qsTr("取消")
                                           : componentRow.updateAvailable ? qsTr("更新组件") : qsTr("下载并启用")
                                     onClicked: {
-                                        if (componentRow.downloading) veyra.cancelAnrDownload()
-                                        else veyra.downloadAnr()
+                                        if (componentRow.anr) {
+                                            if (componentRow.downloading) veyra.cancelAnrDownload()
+                                            else veyra.downloadAnr()
+                                        } else if (componentRow.rife) {
+                                            if (componentRow.downloading) veyra.cancelRifeDownload()
+                                            else veyra.downloadRife()
+                                        }
                                     }
                                 }
                                 VTag {

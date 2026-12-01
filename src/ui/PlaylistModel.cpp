@@ -96,7 +96,8 @@ void PlaylistModel::noteNetworkAddress(const ProtectedNetworkAddress& address) {
 bool PlaylistModel::supported(const QString& path) {
     static const QSet<QString> suffixes{
         "mp4", "mkv", "mov", "avi", "webm", "ts", "m2ts", "mts", "m4v", "wmv",
-        "mpg", "mpeg", "vob", "flv", "ogv", "asf", "3gp", "jpg", "jpeg", "png", "bmp", "webp"
+        "mpg", "mpeg", "vob", "flv", "ogv", "asf", "3gp", "strm",
+        "jpg", "jpeg", "png", "bmp", "webp"
     };
     return suffixes.contains(QFileInfo(path).suffix().toLower());
 }

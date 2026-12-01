@@ -13,6 +13,7 @@
 #include <cstring>
 #include <filesystem>
 #include <format>
+#include <initializer_list>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
@@ -27,11 +28,39 @@ namespace veyra::gfx {
 using Microsoft::WRL::ComPtr;
 
 namespace {
-std::filesystem::path runtimeDirectory() {
+std::filesystem::path manualUserDirectory() {
+    return runtime::userDataDirectory() / L"components" / L"rife";
+}
+std::filesystem::path appRuntimeDirectory() {
+    return runtime::applicationRoot() / L"runtime" / L"rife";
+}
+std::filesystem::path findFile(std::initializer_list<std::filesystem::path> candidates) {
     std::error_code ec;
-    const auto userRife = runtime::userDataDirectory() / "components" / "rife";
-    if (std::filesystem::exists(userRife / "onnxruntime.dll", ec)) return userRife;
-    return runtime::applicationRoot() / "runtime" / "rife";
+    for (const auto& p : candidates)
+        if (std::filesystem::is_regular_file(p, ec)) return p;
+    return {};
+}
+std::filesystem::path findDirectMlDll() {
+    const auto dl = manualUserDirectory();
+    const auto app = appRuntimeDirectory();
+    return findFile({dl / L"dml-1.15.4" / L"DirectML.dll", dl / L"DirectML.dll", app / L"DirectML.dll"});
+}
+std::filesystem::path findOrtDll() {
+    const auto dl = manualUserDirectory();
+    const auto app = appRuntimeDirectory();
+    return findFile({dl / L"ort-1.24.4" / L"onnxruntime.dll", dl / L"onnxruntime.dll", app / L"onnxruntime.dll"});
+}
+std::filesystem::path findModelFile(const std::string& name) {
+    const auto dl = manualUserDirectory();
+    const auto app = appRuntimeDirectory();
+    const std::string sub = name == "rife_v4.22_lite" ? "rife-v4.22_lite" : "rife-v4.26";
+    return findFile({
+        dl / (name + "_fp16.onnx"),
+        app / (name + "_fp16.onnx"),
+        dl / sub / (name + ".onnx"),
+        dl / (name + ".onnx"),
+        app / (name + ".onnx"),
+    });
 }
 // 2X takes the full RIFE 4.26; 3X the lite 4.22, which leaves more of the
 // 33 ms of a 30 fps pair for the rest of the graph (RX 9070 XT, 2026-11-22:
@@ -51,7 +80,15 @@ std::string selectedModel(unsigned multiplier) {
 uint32_t padded(uint32_t v) { return (v + 63u) / 64u * 64u; }
 }
 
+std::filesystem::path RifeDmlBackend::downloadRoot() { return manualUserDirectory(); }
+std::filesystem::path RifeDmlBackend::runtimeDirectory() {
+    const auto ort = findOrtDll();
+    if (!ort.empty()) return ort.parent_path();
+    return appRuntimeDirectory();
+}
+
 #ifdef VEYRA_HAS_RIFE_DML
+bool RifeDmlBackend::compiledIn() { return true; }
 namespace {
 struct Runtime {
     const OrtApi* api = nullptr;
@@ -62,26 +99,33 @@ struct Runtime {
 };
 const Runtime& runtime() {
     static Runtime r;
-    static std::once_flag once;
-    std::call_once(once, [] {
-        const auto dir = runtimeDirectory();
-        // DirectML first, from runtime\rife by absolute path: onnxruntime.dll then
-        // binds the already loaded module, never the older System32 DirectML.dll.
-        HMODULE directMl = LoadLibraryExW((dir / L"DirectML.dll").c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-        HMODULE ort = directMl ? LoadLibraryExW((dir / L"onnxruntime.dll").c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32) : nullptr;
-        if (!directMl || !ort) { r.error = std::format("runtime\\rife DLLs not loaded err={}", GetLastError()); return; }
-        r.createDevice = reinterpret_cast<decltype(&DMLCreateDevice)>(GetProcAddress(directMl, "DMLCreateDevice"));
-        auto base = reinterpret_cast<const OrtApiBase*(ORT_API_CALL*)()>(GetProcAddress(ort, "OrtGetApiBase"));
-        r.api = base ? base()->GetApi(ORT_API_VERSION) : nullptr;
-        if (!r.createDevice || !r.api) { r.error = "DMLCreateDevice / OrtGetApiBase missing or ONNX Runtime too old"; r.api = nullptr; return; }
-        if (auto* s = r.api->GetExecutionProviderApi("DML", ORT_API_VERSION, reinterpret_cast<const void**>(&r.dml))) {
-            r.error = r.api->GetErrorMessage(s); r.api->ReleaseStatus(s); r.api = nullptr; return;
-        }
-        if (auto* s = r.api->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "veyra-rife", &r.env)) {
-            r.error = r.api->GetErrorMessage(s); r.api->ReleaseStatus(s); r.api = nullptr; return;
-        }
-        log::info("rife", std::format("runtime loaded dir={} ort={}", veyra::runtime::pathUtf8(dir), base()->GetVersionString()));
-    });
+    static std::mutex mutex;
+    std::lock_guard lock(mutex);
+    if (r.api) return r;
+    r.error.clear();
+    const auto dmlPath = findDirectMlDll();
+    const auto ortPath = findOrtDll();
+    if (dmlPath.empty() || ortPath.empty()) {
+        r.error = "RIFE DirectML / ONNX Runtime DLLs not installed";
+        return r;
+    }
+    // DirectML first by absolute path: onnxruntime.dll then binds the already
+    // loaded module, never the older System32 DirectML.dll.
+    HMODULE directMl = LoadLibraryExW(dmlPath.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+    HMODULE ort = directMl ? LoadLibraryExW(ortPath.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32) : nullptr;
+    if (!directMl || !ort) { r.error = std::format("RIFE DLLs not loaded err={}", GetLastError()); return r; }
+    r.createDevice = reinterpret_cast<decltype(&DMLCreateDevice)>(GetProcAddress(directMl, "DMLCreateDevice"));
+    auto base = reinterpret_cast<const OrtApiBase*(ORT_API_CALL*)()>(GetProcAddress(ort, "OrtGetApiBase"));
+    r.api = base ? base()->GetApi(ORT_API_VERSION) : nullptr;
+    if (!r.createDevice || !r.api) { r.error = "DMLCreateDevice / OrtGetApiBase missing or ONNX Runtime too old"; r.api = nullptr; return r; }
+    if (auto* s = r.api->GetExecutionProviderApi("DML", ORT_API_VERSION, reinterpret_cast<const void**>(&r.dml))) {
+        r.error = r.api->GetErrorMessage(s); r.api->ReleaseStatus(s); r.api = nullptr; return r;
+    }
+    if (auto* s = r.api->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "veyra-rife", &r.env)) {
+        r.error = r.api->GetErrorMessage(s); r.api->ReleaseStatus(s); r.api = nullptr; return r;
+    }
+    log::info("rife", std::format("runtime loaded dml={} ort={} ver={}",
+        veyra::runtime::pathUtf8(dmlPath), veyra::runtime::pathUtf8(ortPath), base()->GetVersionString()));
     return r;
 }
 }
@@ -101,7 +145,8 @@ struct RifeDmlBackend::Impl {
     // for k = 1..multiplier-1, then 1/2 at 3X for pairs the owner reduces to 2X.
     struct Tensor { ComPtr<ID3D12Resource> buffer; void* allocation = nullptr; OrtValue* value = nullptr; };
     std::array<Tensor, 2> planes;
-    std::vector<Tensor> times, outputs;
+    std::vector<Tensor> times, outputs, joinedInputs;
+    bool singleJoinedInput = false;
     // bindings[current * steps + step]: img0 = planes[1-current], img1 = planes[current].
     std::vector<OrtIoBinding*> bindings;
     ComPtr<ID3D12Resource> input;   // copy of the colour frame (SRV for the pack pass)
@@ -178,6 +223,32 @@ struct RifeDmlBackend::Impl {
         pass.bind(list, reinterpret_cast<const float*>(constants), srv.ptr, uav.ptr);
         list->Dispatch((w + 15) / 16, (h + 15) / 16, 1);
     }
+    void copyJoinedInput(ID3D12GraphicsCommandList* list, unsigned cur, unsigned slot) const {
+        if (!singleJoinedInput) return;
+        const uint64_t planeBytes = uint64_t(pw) * ph * 4;
+        const uint64_t rgbBytes = 3 * planeBytes;
+        ID3D12Resource* dst = joinedInputs[cur * steps() + slot].buffer.Get();
+        ID3D12Resource* img0 = planes[1 - cur].buffer.Get();
+        ID3D12Resource* img1 = planes[cur].buffer.Get();
+        ID3D12Resource* tm = times[slot].buffer.Get();
+        D3D12_RESOURCE_BARRIER pre[4]{};
+        auto mk = [](ID3D12Resource* r, D3D12_RESOURCE_STATES a, D3D12_RESOURCE_STATES b) {
+            D3D12_RESOURCE_BARRIER x{};
+            x.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            x.Transition = {r, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, a, b};
+            return x;
+        };
+        pre[0] = mk(img0, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        pre[1] = mk(img1, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        pre[2] = mk(tm, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        pre[3] = mk(dst, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_DEST);
+        list->ResourceBarrier(4, pre);
+        list->CopyBufferRegion(dst, 0, img0, 0, rgbBytes);
+        list->CopyBufferRegion(dst, rgbBytes, img1, 0, rgbBytes);
+        list->CopyBufferRegion(dst, rgbBytes * 2, tm, 0, planeBytes);
+        for (auto& b : pre) std::swap(b.Transition.StateBefore, b.Transition.StateAfter);
+        list->ResourceBarrier(4, pre);
+    }
 };
 
 // Pack heap: [0] input SRV, [1..2] planes UAV, [3] null SRV, [4..] time UAVs.
@@ -186,10 +257,8 @@ RifeDmlBackend::RifeDmlBackend() : p_(std::make_unique<Impl>()) {}
 RifeDmlBackend::~RifeDmlBackend() { shutdown(); }
 
 bool RifeDmlBackend::runtimeInstalled() {
-    const auto dir = runtimeDirectory();
-    std::error_code ec;
-    return std::filesystem::exists(dir / L"onnxruntime.dll", ec) && std::filesystem::exists(dir / L"DirectML.dll", ec) &&
-           std::filesystem::exists(dir / (defaultModel(2) + "_fp16.onnx"), ec) && std::filesystem::exists(dir / (defaultModel(3) + "_fp16.onnx"), ec);
+    return !findOrtDll().empty() && !findDirectMlDll().empty() &&
+           !findModelFile(defaultModel(2)).empty() && !findModelFile(defaultModel(3)).empty();
 }
 
 bool RifeDmlBackend::initialize(ID3D12Device* device, ID3D12CommandQueue* queue, uint32_t width, uint32_t height, DXGI_FORMAT format, unsigned multiplier) {
@@ -201,13 +270,15 @@ bool RifeDmlBackend::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
     if (multiplier < 2 || multiplier > 3) { log::error("rife", std::format("multiplier {} not supported (2X or 3X)", multiplier)); return false; }
     p.device = device; p.width = width; p.height = height; p.pw = padded(width); p.ph = padded(height);
     p.multiplier = multiplier; p.format = format; p.model = selectedModel(multiplier);
-    const auto modelPath = runtimeDirectory() / (p.model + "_fp16.onnx");
+    const auto modelPath = findModelFile(p.model);
+    if (modelPath.empty()) { log::error("rife", "RIFE model file missing: " + p.model); return false; }
     if (FAILED(p.rt->createDevice(device, DML_CREATE_DEVICE_FLAG_NONE, IID_PPV_ARGS(&p.dmlDevice)))) { log::error("rife", "DMLCreateDevice failed"); return false; }
     const auto* api = p.rt->api;
     if (!p.check(api->CreateSessionOptions(&p.options), "CreateSessionOptions") ||
         !p.check(api->DisableMemPattern(p.options), "DisableMemPattern") ||
         !p.check(api->SetSessionExecutionMode(p.options, ORT_SEQUENTIAL), "SetSessionExecutionMode") ||
         !p.check(api->SetSessionGraphOptimizationLevel(p.options, ORT_ENABLE_ALL), "SetSessionGraphOptimizationLevel") ||
+        !p.check(api->AddFreeDimensionOverrideByName(p.options, "batch", 1), "batch override") ||
         !p.check(api->AddFreeDimensionOverrideByName(p.options, "height", int64_t(p.ph)), "height override") ||
         !p.check(api->AddFreeDimensionOverrideByName(p.options, "width", int64_t(p.pw)), "width override") ||
         // The graph's own queue: ONNX Runtime records and submits there, so queue
@@ -217,21 +288,48 @@ bool RifeDmlBackend::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
     const auto started = std::chrono::steady_clock::now();
     if (!p.check(api->CreateSession(p.rt->env, modelPath.c_str(), p.options, &p.session), "CreateSession")) return false;
     const double sessionMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+    size_t inputCount = 3;
+    if (!p.check(api->SessionGetInputCount(p.session, &inputCount), "SessionGetInputCount")) return false;
+    p.singleJoinedInput = (inputCount == 1);
+    std::string inputName = "input", outputName = "output";
+    OrtAllocator* defaultAlloc = nullptr;
+    if (p.singleJoinedInput && p.check(api->GetAllocatorWithDefaultOptions(&defaultAlloc), "GetAllocator")) {
+        char* inStr = nullptr;
+        if (auto* st = api->SessionGetInputName(p.session, 0, defaultAlloc, &inStr); !st && inStr) {
+            inputName = inStr;
+            defaultAlloc->Free(defaultAlloc, inStr);
+        } else if (st) api->ReleaseStatus(st);
+        char* outStr = nullptr;
+        if (auto* st = api->SessionGetOutputName(p.session, 0, defaultAlloc, &outStr); !st && outStr) {
+            outputName = outStr;
+            defaultAlloc->Free(defaultAlloc, outStr);
+        } else if (st) api->ReleaseStatus(st);
+    }
     if (!p.check(api->CreateMemoryInfo("DML", OrtDeviceAllocator, 0, OrtMemTypeDefault, &p.memory), "CreateMemoryInfo")) return false;
     for (auto& t : p.planes) if (!p.makeTensor(t, 3)) return false;
     p.times.resize(p.steps()); p.outputs.resize(p.steps());
     for (auto& t : p.times) if (!p.makeTensor(t, 1)) return false;
     for (auto& t : p.outputs) if (!p.makeTensor(t, 3)) return false;
+    if (p.singleJoinedInput) {
+        p.joinedInputs.resize(2 * p.steps());
+        for (auto& t : p.joinedInputs) if (!p.makeTensor(t, 7)) return false;
+    }
     for (unsigned cur = 0; cur < 2; ++cur)
         for (unsigned s = 0; s < p.steps(); ++s) {
             OrtIoBinding* b = nullptr;
             if (!p.check(api->CreateIoBinding(p.session, &b), "CreateIoBinding")) return false;
             p.bindings.push_back(b);
-            if (!p.check(api->BindInput(b, "img0", p.planes[1 - cur].value), "BindInput img0") ||
-                !p.check(api->BindInput(b, "img1", p.planes[cur].value), "BindInput img1") ||
-                !p.check(api->BindInput(b, "timestep", p.times[s].value), "BindInput timestep") ||
-                !p.check(api->BindOutput(b, "output", p.outputs[s].value), "BindOutput"))
-                return false;
+            if (p.singleJoinedInput) {
+                if (!p.check(api->BindInput(b, inputName.c_str(), p.joinedInputs[cur * p.steps() + s].value), "BindInput input") ||
+                    !p.check(api->BindOutput(b, outputName.c_str(), p.outputs[s].value), "BindOutput"))
+                    return false;
+            } else {
+                if (!p.check(api->BindInput(b, "img0", p.planes[1 - cur].value), "BindInput img0") ||
+                    !p.check(api->BindInput(b, "img1", p.planes[cur].value), "BindInput img1") ||
+                    !p.check(api->BindInput(b, "timestep", p.times[s].value), "BindInput timestep") ||
+                    !p.check(api->BindOutput(b, "output", p.outputs[s].value), "BindOutput"))
+                    return false;
+            }
         }
     p.input = pipeline::makeTexture(device, width, height, format, false);
     if (!p.input) return false;
@@ -318,6 +416,9 @@ bool RifeDmlBackend::capture(ID3D12GraphicsCommandList* list, ID3D12Resource* co
         }
         p.timesFilled = true;
     }
+    if (p.singleJoinedInput && p.haveFrame) {
+        for (unsigned s = 0; s < p.steps(); ++s) p.copyJoinedInput(list, next, s);
+    }
     // Shot change between the previous and this frame, directly from packed inputTex (coalesced 2D box average).
     Impl::transition(list, p.cut.Get(), p.cutState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     // Median best-match error above 0.07: continuous 30 fps GTA pairs stay below
@@ -355,6 +456,7 @@ bool RifeDmlBackend::setTimestep(ID3D12GraphicsCommandList* list, unsigned slot,
     uav.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
     uav.UAV.pResource = p.times[slot].buffer.Get();
     list->ResourceBarrier(1, &uav);
+    if (p.singleJoinedInput && p.havePrevious) p.copyJoinedInput(list, p.current, slot);
     p.timesFilled = false;
     return true;
 }
@@ -419,6 +521,7 @@ void RifeDmlBackend::shutdown() {
     for (auto& t : p.planes) p.release(t);
     for (auto& t : p.times) p.release(t);
     for (auto& t : p.outputs) p.release(t);
+    for (auto& t : p.joinedInputs) p.release(t);
     if (p.session) api->ReleaseSession(p.session);
     if (p.options) api->ReleaseSessionOptions(p.options);
     if (p.memory) api->ReleaseMemoryInfo(p.memory);
@@ -427,6 +530,7 @@ void RifeDmlBackend::shutdown() {
     p.rt = rt;
 }
 #else
+bool RifeDmlBackend::compiledIn() { return false; }
 struct RifeDmlBackend::Impl { std::string model; };
 RifeDmlBackend::RifeDmlBackend() : p_(std::make_unique<Impl>()) {}
 RifeDmlBackend::~RifeDmlBackend() = default;

@@ -92,6 +92,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int vfgHighFlowResolution READ vfgHighFlowResolution WRITE setVfgHighFlowResolution NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList fgBackendChoices READ fgBackendChoices NOTIFY effectCapabilitiesChanged)
     Q_PROPERTY(QVariantMap anrDownload READ anrDownload NOTIFY anrDownloadChanged)
+    Q_PROPERTY(QVariantMap rifeDownload READ rifeDownload NOTIFY rifeDownloadChanged)
     Q_PROPERTY(QString fgProviderText READ fgProviderText NOTIFY fgChoicesChanged)
     Q_PROPERTY(int fgMaxMultiplier READ fgMaxMultiplier NOTIFY mediaStateChanged)
     Q_PROPERTY(bool fgEnabled READ fgEnabled WRITE setFgEnabled NOTIFY chainChanged)
@@ -487,6 +488,9 @@ class QmlPlayerBridge : public QObject {
     // Live FG output hint ("当前帧率…超出屏幕刷新率，建议降至…"), empty when the
     // output fits; a suggestion only, the multiplier is never changed.
     Q_PROPERTY(QString fgDisplayHint READ fgDisplayHint NOTIFY perfChanged)
+    // Effective FG tier/multiplier when auto step-down or VFG auto-regulate is active.
+    Q_PROPERTY(QString fgEffectiveBadge READ fgEffectiveBadge NOTIFY perfChanged)
+    Q_PROPERTY(QString fgEffectiveDetail READ fgEffectiveDetail NOTIFY perfChanged)
     Q_PROPERTY(bool fgOverBudget READ fgOverBudget NOTIFY perfChanged)
     Q_PROPERTY(QString fgDowngradeLabel READ fgDowngradeLabel NOTIFY perfChanged)
     Q_PROPERTY(QVariantList scenarioPresets READ scenarioPresets NOTIFY effectCapabilitiesChanged)
@@ -720,6 +724,7 @@ class QmlPlayerBridge : public QObject {
 public:
     QObject* playlist() const;
     Q_INVOKABLE void showPlaylist();
+    Q_INVOKABLE bool playAdjacentTrack(int delta);
     Q_INVOKABLE void addPlaylistFilesDialog();
     Q_INVOKABLE void addPlaylistFolderDialog();
     Q_INVOKABLE void openDroppedUrls(const QList<QUrl>& urls);
@@ -779,6 +784,9 @@ public:
     QVariantMap anrDownload() const;
     Q_INVOKABLE void downloadAnr();
     Q_INVOKABLE void cancelAnrDownload();
+    QVariantMap rifeDownload() const;
+    Q_INVOKABLE void downloadRife();
+    Q_INVOKABLE void cancelRifeDownload();
     QString submitFpsLabel() const;
     bool captureHalfRateSuggested() const;
     QVariantList fgMultiplierChoices() const;
@@ -1326,6 +1334,8 @@ public:
     bool displayChecking() const;
     Q_INVOKABLE void recheckDisplay();
     QString fgDisplayHint() const;
+    QString fgEffectiveBadge() const;
+    QString fgEffectiveDetail() const;
     bool fgOverBudget() const;
     QString fgDowngradeLabel() const;
     Q_INVOKABLE bool applyFgDowngrade();
@@ -1425,6 +1435,7 @@ public:
     Q_INVOKABLE QVariantList nrModelLabAxes(int index, int model) const;
     Q_INVOKABLE bool setNrModelLabEnabled(int index, int model, bool enabled);
     Q_INVOKABLE bool setNrModelLabAxis(int index, int model, int id, double value);
+    Q_INVOKABLE bool setNrModelLabAxesBatch(int index, int model, const QVariantList& edits);
     Q_INVOKABLE bool resetNrModelLab(int index, int model, int group);
     Q_INVOKABLE bool undoNrModelLab(int index, int model);
     Q_INVOKABLE bool copyNrModelLabRecipe(int index, int model);
@@ -1707,6 +1718,7 @@ signals:
     void snapshotChanged();
     void componentListChanged();
     void anrDownloadChanged();
+    void rifeDownloadChanged();
     void perfChanged();
     void protectionDrawChanged();
     void presentationChanged();
@@ -1810,8 +1822,8 @@ private:
     // Hold-to-compare key (press/release), handled for the whole application.
     bool eventFilter(QObject* watched, QEvent* event) override;
     void rememberPosition(bool flush);
-    void refreshSubtitles(const std::wstring& media);
-    void requestSubtitleScan(const std::wstring& path);
+    void refreshSubtitles(const std::wstring& media, const std::wstring& sidecarHint = {});
+    void requestSubtitleScan(const std::wstring& path, const std::wstring& sidecarHint = {});
     void tickSubtitles();
     void tickImageBatch();
     void tickCapture();

@@ -191,6 +191,12 @@ QtObject {
     function resetPreviewView() {}
     function openAudioDialog() {}
     function openSubtitleDialog() {}
+    function playAdjacentTrack(delta) { return false }
+    property string fgEffectiveBadge: ""
+    property string fgEffectiveDetail: ""
+    property var rifeDownload: ({ready: false, downloading: false, progress: 0, status: ""})
+    function downloadRife() {}
+    function cancelRifeDownload() {}
 })qml", QUrl());
         auto* model = snapshot.create(engine->rootContext());
         if (!model) qFatal("Cannot create explicit component snapshot: %s", qPrintable(snapshot.errorString()));
@@ -210,6 +216,8 @@ QtObject {
             QStringLiteral("qml/Veyra/ExportPage.qml"))), "VeyraTest", 1, 0, "ExportPage");
         qmlRegisterType(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).filePath(
             QStringLiteral("qml/Veyra/NvidiaLowLatencyEditor.qml"))), "VeyraTest", 1, 0, "NvidiaLowLatencyEditor");
+        qmlRegisterType(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).filePath(
+            QStringLiteral("qml/Veyra/TopDock.qml"))), "VeyraTest", 1, 0, "TopDock");
     }
 };
 

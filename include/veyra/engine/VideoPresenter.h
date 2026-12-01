@@ -83,6 +83,7 @@ public:
     const pipeline::DoviFrameInfo& frameDovi() const {return latestDovi_;}
     PresentationSettings configurePresentation(gfx::D3D12DeviceContext&,PresentationSettings,bool fg,std::wstring& status);
     bool presentationReady(){return sink_.presentationReady();}
+    void markPresentationReady(){sink_.markPresentationReady();}
     HANDLE latencyHandle()const{return sink_.latencyHandle();}
     gfx::PresentSink::RefreshGrid refreshGrid()const{return sink_.refreshGrid();}
     bool waitPresentationReady(unsigned ms){return sink_.waitPresentationReady(ms);}
@@ -315,5 +316,6 @@ private:
     int frameStatsCorner_=-1;
     bool xessFrameStatsFailed_=false;
     bool highQualityScaling_=true;
+    std::array<ID3D12Resource*,4> boundComparisonRefs_{};
 };
 }

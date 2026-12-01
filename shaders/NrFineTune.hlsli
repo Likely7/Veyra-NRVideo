@@ -78,16 +78,20 @@ float3 NrShapeLook(float3 original, float3 candidate, bool hdr, int2 center, int
         // raw NR never cancels out an existing center-pixel protection.
         const float reference = abs(preShapeDelta) > unit * 1e-6 ? deltaY / preShapeDelta : 0;
         const float sampleScale = sampleGain * clamp(reference, 0, 4);
-        const int radius = int(round(fineRadius));
+        // Scale spatial band separation proportionally above 720p so 1080p/1440p/4K
+        // have consistent macro-tone and clarity separation (<=720p stays exact 1x).
+        const float resScale = max(1.0, float(last.y + 1) / 720.0);
+        const int nearStep = max(1, int(round(resScale)));
+        const int broadStep = max(2, int(round(2.0 * fineRadius * resScale)));
         shapedY = deltaY * fineTexture;
         [branch] if (nearGain != 0 || removeHalo) {
-            nearRing = NrSampleLookRing(center, last, 1, baseY, deltaY, sampleScale, unit, stacked, removeHalo);
+            nearRing = NrSampleLookRing(center, last, nearStep, baseY, deltaY, sampleScale, unit, stacked, removeHalo);
             shapedY += nearGain * nearRing.delta;
             minSource = nearRing.minSource;
             maxSource = nearRing.maxSource;
         }
         [branch] if (broadGain != 0 || removeHalo) {
-            broadRing = NrSampleLookRing(center, last, 2 * radius, baseY, deltaY, sampleScale, unit, stacked, removeHalo);
+            broadRing = NrSampleLookRing(center, last, broadStep, baseY, deltaY, sampleScale, unit, stacked, removeHalo);
             lowDelta = broadRing.delta;
             shapedY += broadGain * lowDelta;
             minSource = min(minSource, broadRing.minSource);

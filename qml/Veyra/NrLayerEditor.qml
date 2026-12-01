@@ -21,10 +21,10 @@ ColumnLayout {
     readonly property bool residualWeb: usesWeb("nrResidualView")
     readonly property bool correctionWeb: usesWeb("nrCorrectionView")
     readonly property var inferenceResidualSpecs: [{key:"total",label:qsTr("总增强力度"),hint:qsTr("整体倍率；觉得 AI 改得太重或太轻时微调，默认 1.00"),min:0,max:5,defaultValue:1},
-               {key:"darken",label:qsTr("暗部对比力度"),hint:qsTr("控制 AI 让暗处更深邃的程度；觉得画面太黑可调低"),min:0,max:2,defaultValue:1},
-               {key:"brighten",label:qsTr("亮部提亮力度"),hint:qsTr("控制 AI 提亮高光与细节的程度；0 取消这部分提亮"),min:0,max:2,defaultValue:1},
-               {key:"color",label:qsTr("色彩增艳力度"),hint:qsTr("控制 AI 增加色彩饱和的程度；觉得太艳或偏色可调低"),min:0,max:2,defaultValue:1},
-               {key:"luminance",label:qsTr("明暗层次力度"),hint:qsTr("控制 AI 增强明暗立体感的程度；0 保持原明暗"),min:0,max:2,defaultValue:1}]
+               {key:"darken",label:qsTr("暗部对比力度"),hint:qsTr("控制 AI 让暗处更深邃的程度；觉得画面太黑可调低"),min:0,max:3.5,defaultValue:1},
+               {key:"brighten",label:qsTr("亮部提亮力度"),hint:qsTr("控制 AI 提亮高光与细节的程度；0 取消这部分提亮"),min:0,max:3.5,defaultValue:1},
+               {key:"color",label:qsTr("色彩增艳力度"),hint:qsTr("控制 AI 增加色彩饱和的程度；觉得太艳或偏色可调低"),min:0,max:3.5,defaultValue:1},
+               {key:"luminance",label:qsTr("明暗层次力度"),hint:qsTr("控制 AI 增强明暗立体感的程度；0 保持原明暗"),min:0,max:3.5,defaultValue:1}]
     readonly property var residualSpecs: residualStack ? [
         {key:"stackStrength",label:qsTr("叠加强度"),hint:qsTr("0 旁路这一层，1 完整叠加"),min:0,max:1,defaultValue:1},
         ...inferenceResidualSpecs.slice(1,4),
@@ -44,6 +44,7 @@ ColumnLayout {
     signal duplicateRequested(int nodeIndex)
     signal removeRequested(int nodeIndex)
     signal orderEdited(bool enabled)
+    signal openTuningRequested(int nodeIndex, string initialTab)
     readonly property bool amdNr: layerData.runtime === 4
     readonly property string amdRuntimeLabel: {
         const choices = veyra.nrRuntimeChoices || []
@@ -257,6 +258,15 @@ ColumnLayout {
         color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11
         wrapMode: Text.WordWrap
     }
+    VButton {
+        objectName: "nr-open-tuning-window"
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        primary: true
+        iconName: "sparkles"
+        text: qsTr("打开独立精调工作台（推荐）")
+        onClicked: editor.openTuningRequested(editor.layerData.index, "core")
+    }
     NrValueRow {
         visible: !editor.residualStack
         spec: ({key:"intensity",label:qsTr("模型强度"),min:0,max:1})
@@ -288,17 +298,18 @@ ColumnLayout {
             }
         }
         VRow {
-            label: qsTr("肤质调整（实验）")
+            label: qsTr("人像肤质精修")
+            hint: editor.layerData.skin >= 0 ? qsTr("已自动联动智能遮罩，实时生效") : qsTr("关闭时交由模型自动处理")
             VSelect {
                 objectName: "nr-skin-mode"
                 value: editor.layerData.skin < 0 ? qsTr("自动") : qsTr("自定义")
-                options: [{id:"-1",label:qsTr("自动")},{id:"0",label:qsTr("自定义")}]
+                options: [{id:"-1",label:qsTr("自动")},{id:"1",label:qsTr("自定义")}]
                 onPicked: id => editor.edited(editor.layerData.index,"skin",Number(id))
             }
         }
         NrValueRow {
             visible: editor.layerData.skin >= 0
-            spec: ({key:"skin",label:qsTr("肤质数值"),min:0,max:2})
+            spec: ({key:"skin",label:qsTr("肤质质感强度"),min:0,max:2,defaultValue:1})
             amount: Math.max(0,editor.layerData.skin)
             onEdited: amount => editor.edited(editor.layerData.index,"skin",amount)
         }
@@ -484,7 +495,7 @@ ColumnLayout {
         objectName: "nr-model-lab-group"
         Layout.fillWidth: true
         visible: (editor.layerData.labModel ?? 0) > 0
-        label: qsTr("模型实验室 · %1").arg(editor.layerData.labModel === 1 ? "A" : "B")
+        label: qsTr("神经权重工坊 · %1").arg(editor.layerData.labModel === 1 ? "A" : "B")
         count: editor.layerData.labModel === 1 ? 168 : 86
         Loader {
             active: labGroup.expanded && labGroup.visible
@@ -593,7 +604,7 @@ ColumnLayout {
                     model: {
                         const query = axisSearch.text.trim().toLowerCase()
                         return labPage.axes.filter(axis => query.length > 0 ?
-                            String(axis.id).includes(query) || axis.label.toLowerCase().includes(query) || axis.key.toLowerCase().includes(query) :
+                            String(axis.id).includes(query) || axis.label.toLowerCase().includes(query) || (axis.rawLabel || "").toLowerCase().includes(query) || axis.key.toLowerCase().includes(query) :
                             labPage.group === -1 || (labPage.group === -2 ? labPage.favorites.includes(axis.id) : axis.group === labPage.group))
                     }
                     delegate: NrValueRow {

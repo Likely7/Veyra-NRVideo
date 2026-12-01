@@ -200,8 +200,9 @@ struct PlayerSnapshot {
     // effective 2 = stepped down to 2X, 1 = generation skipped, == requested = same
     // multiplier on a faster model. fullMs is the last measured full group (base + FG GPU
     // time), budgetMs the source interval it has to fit; -1 when unknown.
-    bool fgStepDownActive=false,fgStepDownFasterModel=false;
+    bool fgStepDownActive=false,fgStepDownFasterModel=false,fgStepDownMixed=false,fgStepDownAutoRegulate=false;
     unsigned fgStepDownRequested=0,fgStepDownEffective=0;
+    int fgStepDownEffectiveVfgQuality=-1;
     double fgStepDownFullMs=-1,fgStepDownBudgetMs=-1;
     // Frame pacing repair (FramePacingRepair.h): kept frames seen and re-timed.
     uint64_t pacingFrames=0,pacingRepaired=0;

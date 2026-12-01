@@ -21,6 +21,7 @@ VPage {
     signal requestDialog(string key)
     signal requestInspector(int nodeIndex, string nodeType)
     signal requestFullscreen()
+    signal requestNrTuning(int nodeIndex, string initialTab)
 
     // Fullscreen quick-adjust (Home, Main.qml): only the canvas is shown, as a
     // panel along the bottom of the picture, cut out of the native video window.
@@ -1517,6 +1518,7 @@ VPage {
                 layerData: card.nr || ({index: card.node.index, sizePolicy: 0, intensity: 0, tone: 0, structure: 0, skin: -1, style: 0, autoMask: false, uiCorrection: false, total: 0, darken: 0, brighten: 0, color: 0, luminance: 0, temporal: false})
                 layerCount: veyra.nrLayers.length
                 onEdited: (i, k, v) => veyra.setNrLayerParameter(i, k, v)
+                onOpenTuningRequested: (i, tab) => root.requestNrTuning(i, tab)
             }
         }
         Component {
@@ -1720,6 +1722,43 @@ VPage {
                         options: [{id:"0",label:qsTr("低")},{id:"1",label:qsTr("中")},{id:"2",label:qsTr("高")},{id:"3",label:qsTr("高+中")},{id:"4",label:qsTr("高+低")},{id:"5",label:qsTr("中+低")}]
                         value: options[veyra.vfgQuality].label
                         onPicked: id => veyra.vfgQuality = Number(id)
+                    }
+                }
+                Rectangle {
+                    objectName: "node-fg-effective-banner"
+                    visible: (veyra.fgEffectiveBadge || "").length > 0
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    Layout.bottomMargin: 4
+                    implicitHeight: nodeFgEffCol.implicitHeight + 16
+                    radius: Theme.rCtl
+                    color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.13 : 0.14)
+                    border.width: 1
+                    border.color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.40 : 0.42)
+                    ColumnLayout {
+                        id: nodeFgEffCol
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 3
+                        RowLayout {
+                            spacing: 6
+                            VIcon { name: "alert"; size: 13; color: Theme.warn }
+                            Text {
+                                text: veyra.fgEffectiveBadge || ""
+                                color: Theme.warn
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fsBody
+                                font.weight: Font.DemiBold
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: veyra.fgEffectiveDetail || ""
+                            color: Theme.t2
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsSmall
+                        }
                     }
                 }
                 VRow {

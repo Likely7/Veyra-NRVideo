@@ -1773,8 +1773,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             const bool priorAutoPolicy=GetEnvironmentVariableW(L"VEYRA_TEST_P3_LEGACY",nullptr,0)!=0;
             gfx::setGpuPriorityAutoRealtime(false);
             OnExit autoRealtimeReset{[]{gfx::setGpuPriorityAutoRealtime(false);}};
-            int64_t fgLastFull100ns=0,fgLastStep100ns=0,overloadGuardSteadyFrom=0,fgStepSince100ns=0;
-            unsigned fgStepEffective=0;bool fgStepFaster=false,fgStepLogged=false;
+            int64_t fgLastFull100ns=0,fgLastStep100ns=0,fgLastBudgetStep100ns=0,overloadGuardSteadyFrom=0,fgStepSince100ns=0;
+            unsigned fgStepEffective=0;bool fgStepFaster=false,fgStepMixed=false,fgStepAutoRegOnly=false,fgStepLogged=false;
             uint64_t overloadGuardRevision=UINT64_MAX;double overloadGuardIntervalMs=0;
             gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::Realtime);
             OnExit releaseOverloadCap{[]{gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::Realtime);}};
@@ -2272,9 +2272,18 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 const auto readyEvent=(isCapture||(fileReadyEvent&&fileGpuHeadroom))?gpuReadyEvent.handle:nullptr;
                 const auto capacityEvent=(presenter&&!presenter->presentationReady())?presenter->latencyHandle():nullptr;
-                if(preciseDeadlines&&liveScheduler&&liveScheduler->preciseWake()){
+                const auto waitNow=host100ns();
+                // Only use DeadlineWait::until() when the deadline is still in the future;
+                // an already-overdue frame waiting on GPU/DXGI capacity must sleep on its
+                // handles instead of returning immediately in a 100% CPU busy loop.
+                if(preciseDeadlines&&liveScheduler&&liveScheduler->preciseWake()&&due>waitNow){
                     deadlineWait.until(due,arrivalEvent,readyEvent,[&]{return stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0;},capacityEvent);
-                }else deadlineWait.slice(due>host100ns()?std::min(1.0,double(due-host100ns())/10000):1.0,arrivalEvent,readyEvent,capacityEvent);
+                }else deadlineWait.slice(due>waitNow?std::min(1.0,double(due-waitNow)/10000):1.0,arrivalEvent,readyEvent,capacityEvent);
+                // Critical: DXGI's frame-latency waitable object is a semaphore whose
+                // count is decremented whenever WaitForMultipleObjects/WaitForSingleObject
+                // succeeds on it. Tell PresentSink immediately so capacityAcquired_ stays
+                // in sync; otherwise presentationReady() stays false forever (VFG hang).
+                if(capacityEvent&&deadlineWait.thirdEventWoke())presenter->markPresentationReady();
             };
             // No full advanceLive here: it collects the graph's timing queries
             // and can apply presentation settings. Only older leased outputs
@@ -3092,8 +3101,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // Init can waste work and extend the upcoming cold restart.
                         if(supersedeRebuilds&&!reused&&!completingSupersededSettings&&!changesCoreKey)graph->setSupersededCheck([this,revision=requested.revision]{
                             std::lock_guard lock(mutex_);return desired_.revision!=revision;});
-                        accepted=reused?(graph->applySettings(requested)&&openPreparedPresenter(next)):
-                            initializePreview(nextDesc,next,preserveWorkingFg,preserveWorkingNr);
+                        // Cold RTX 50-series PTX JIT (e.g. first-run nvngx_vsr.dll) can block
+                        // CreateFeature synchronously for 14-16 s; grant a bounded 35 s init
+                        // grace so the 8 s hang watchdog does not misreport it as a deadlock.
+                        {
+                            EngineWatchdog::ScopedGrace initGrace(watchdog_.get(), 35000, "graph-rebuild");
+                            accepted=reused?(graph->applySettings(requested)&&openPreparedPresenter(next)):
+                                initializePreview(nextDesc,next,preserveWorkingFg,preserveWorkingNr);
+                        }
                         const bool superseded=!accepted&&!reused&&graph->supersededAbort();
                         graph->setSupersededCheck({});
                         markResetStage(diagnostics::ResetStage::Create);
@@ -3112,6 +3127,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             if(!presenter->prepareGraphChange()){status(L"设置恢复呈现排空失败，已停止",true);break;}
                             graph->shutdown();recentGraphCache.evict("build-rollback");
                             graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,&coreCache);graphBytes=0;
+                            EngineWatchdog::ScopedGrace rollbackGrace(watchdog_.get(), 35000, "graph-rollback");
                             if(!gpu->configureQueue(gd,!isCapture&&!isImage)||!graph->initialize(gd,&stop_)||!openPreparedPresenter(options)){if(!stop_)status(L"设置失败且旧资源恢复失败，已停止",true);break;}
                         }
                     }else if(accepted)accepted=graph->applySettings(requested);
@@ -3553,7 +3569,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     graph->shutdown();recentGraphCache.evict(networkHdrChanged?"source-color":"source-resize");
                     graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,captureStarting?nullptr:&coreCache);graphBytes=0;out={};hasOutput=false;
                     deferredAmdObject=!prepareAmdObject(gd);
-                    if(!graph->initialize(gd,&stop_)||!openPreparedPresenter(options)){if(!stop_)status(L"串流尺寸切换失败",true);break;}
+                    {
+                        EngineWatchdog::ScopedGrace resizeGrace(watchdog_.get(), 35000, "graph-resize");
+                        if(!graph->initialize(gd,&stop_)||!openPreparedPresenter(options)){if(!stop_)status(L"串流尺寸切换失败",true);break;}
+                    }
                     if(networkHdrChanged)log::info("display-color",std::format("network color change frame={} transfer={} hdrInput={} hdrOutput={}",
                         pkt.sequence,int(resizeSourceColor.transfer),gd.hdrInput,gd.hdrOutput));
                     reset=true;pendingResetCause=networkHdrChanged?pipeline::ResetReason::SourceSwitch:pipeline::ResetReason::Resize;
@@ -3701,7 +3720,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     presenter->close();
                     if(step==2){graph->shutdown();graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,&coreCache);graphBytes=0;out={};hasOutput=false;}
                     if(step==1&&testLeakReleases)testLeak.clear();
-                    if((step==2&&!graph->initialize(gd,&stop_))||!openPreparedPresenter(options,step==2)){if(!stop_)status(L"显存回收后重建失败，请重新打开片源",true);break;}
+                    {
+                        EngineWatchdog::ScopedGrace vramGrace(watchdog_.get(), 35000, "graph-vram-recover");
+                        if((step==2&&!graph->initialize(gd,&stop_))||!openPreparedPresenter(options,step==2)){if(!stop_)status(L"显存回收后重建失败，请重新打开片源",true);break;}
+                    }
                     reset=true;pendingResetCause=pipeline::ResetReason::Resize;
                     vramRecoverDone=step;vramRecoverCheckAt=Clock::now()+std::chrono::seconds(3);
                 }
@@ -4621,7 +4643,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             {std::lock_guard lock(mutex_);reduced.revision=++nextRevision_;}
                             options=PlayerOptions::from(reduced,options.nodeOrder,&options);
                             describeStages(stageRequest(options),options.snapshot(),gd);
-                            if(!initializePreview(gd,options)){if(!stop_)status(L"增强故障后的基础图重建失败",true);break;}
+                            {
+                                EngineWatchdog::ScopedGrace recoveryGrace(watchdog_.get(), 35000, "graph-recovery");
+                                if(!initializePreview(gd,options)){if(!stop_)status(L"增强故障后的基础图重建失败",true);break;}
+                            }
                             publishFrameGenerationCapabilities();
                             const bool mlToFsr3=failedComponent==FailedBackend::Fg&&attempted.frameGenerationBackend==FrameGenerationBackend::Fsr4&&
                                 options.settings.frameGenerationBackend==FrameGenerationBackend::Fsr;
@@ -4641,7 +4666,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         out={};graph->shutdown();recentGraphCache.evict("process-rollback");
                         graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,&coreCache);graphBytes=0;options=PlayerOptions::from(previous,previousOrder);
                         gd=previousDesc;
-                        if(graph->initialize(gd,&stop_)&&openPreparedPresenter(options)&&graph->process(frame,pts,true,out,pkt.sequence,&pkt.colorInfo,&pkt.hardwareSurface,comparisonMode_!=0,{},0,false,{},pkt.doviEl,&pkt.doviP7)){
+                        bool rolledBack=false;
+                        {
+                            EngineWatchdog::ScopedGrace rollbackGrace(watchdog_.get(), 35000, "graph-rollback");
+                            rolledBack=graph->initialize(gd,&stop_)&&openPreparedPresenter(options)&&graph->process(frame,pts,true,out,pkt.sequence,&pkt.colorInfo,&pkt.hardwareSurface,comparisonMode_!=0,{},0,false,{},pkt.doviEl,&pkt.doviP7);
+                        }
+                        if(rolledBack){
                             publishFrameGenerationCapabilities();
                             finishReset(diagnostics::ResetOutcome::RolledBack);
                             std::lock_guard lock(mutex_);if(desired_.revision==requested.revision)desiredNodeOrder_=previousOrder;desired_.rejectVideoRequest(requested,previous);snapshot_.desired=desired_;snapshot_.rejectedRevision=requested.revision;snapshot_.applying=desired_!=previous;snapshot_.status=L"参数执行失败，已整套回滚";transaction=false;
@@ -4753,17 +4783,23 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 frameFlow->cpu(diagnostics::CpuStage::SlotWait,processSlotWaitMs,host100ns());
                 frameFlow->update([&](auto& m){m.latest.frame=out.batch.identity;m.latest.batchId=out.batch.batchId;m.latest.readyFence=std::max(out.videoFenceValue,out.genFenceValue);m.counters.sourceAccepted+=!rereadCached;++m.counters.realSubmitted;m.counters.previewSkippedBeforeGraph+=previewSkippedSinceSubmit;m.counters.fgCandidate+=out.fgCandidates;m.counters.fgEvaluated+=out.fgEvaluated;m.counters.fgSkippedForReset+=out.fgSkippedForReset;m.counters.fgSkippedBeforeEval+=out.fgSkippedBeforeEval;m.counters.fgReduced+=uint64_t(out.fgReduced);if(out.fgSkippedBeforeEval||out.fgBudgetSeed||out.fgFastForBudget)m.lastFgRejected100ns=host100ns();if(!out.hasGenerated)m.counters.fgWarmup+=out.fgEvaluated;});
                 if(options.fg&&out.fgCandidates>0){
-                    // Did the latest FG decision step down or skip for budget? Feeds the overload
-                    // guard (P0-1) and the step-down notice the user sees (P0-2).
+                    // Did the latest FG decision step down, switch to a faster/mixed VFG model,
+                    // or skip for budget? Feeds the overload guard (P0-1) and the explicit
+                    // effective-tier annotation the user sees under the FG controls.
                     const auto stepNow=host100ns();
                     const bool skipped=out.fgSkippedBeforeEval>0||out.fgBudgetSeed;
-                    if(skipped||out.fgFastForBudget||out.fgReduced){
+                    const bool budgetStepped=skipped||out.fgFastForBudget||out.fgReduced;
+                    const bool modelStepped=out.fgFast||out.fgMixedFallback;
+                    if(budgetStepped||modelStepped){
                         if(!fgStepSince100ns)fgStepSince100ns=stepNow;
                         fgLastStep100ns=stepNow;
+                        if(budgetStepped)fgLastBudgetStep100ns=stepNow;
                         // A reduced 3X/4X group also counts its dropped subframes as skipped.
                         fgStepEffective=out.fgReduced?2u:skipped?1u:std::max(2u,previewFgMultiplier);
-                        fgStepFaster=out.fgFastForBudget||(out.fgReduced&&out.fgFast);
-                    }else if(out.fgEvaluated>0){fgLastFull100ns=stepNow;fgStepSince100ns=0;}
+                        fgStepMixed=out.fgMixedFallback&&!out.fgReduced;
+                        fgStepFaster=(out.fgFastForBudget&&!fgStepMixed)||out.fgFast||(out.fgReduced&&out.fgFast);
+                        fgStepAutoRegOnly=!budgetStepped&&out.fgFast;
+                    }else if(out.fgEvaluated>0){fgLastFull100ns=stepNow;fgStepSince100ns=0;fgStepMixed=false;fgStepFaster=false;fgStepAutoRegOnly=false;}
                 }
                 previewSkippedSinceSubmit=0;
                 if(transaction||frames==0){
@@ -5382,7 +5418,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(options.settings.revision!=overloadGuardRevision){
                         overloadGuardRevision=options.settings.revision;
                         overloadGuardSteadyFrom=now+2*GpuOverloadGuard::kSecond100ns;
-                        fgLastFull100ns=fgLastStep100ns=fgStepSince100ns=0;fgStepLogged=false;
+                        fgLastFull100ns=fgLastStep100ns=fgLastBudgetStep100ns=fgStepSince100ns=0;fgStepLogged=false;
+                        fgStepFaster=fgStepMixed=fgStepAutoRegOnly=false;
                     }
                     {
                         const auto priority=gfx::gpuPriorityStatus();
@@ -5408,7 +5445,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }else{
                         GpuOverloadGuard::Input in;
                         in.now=now;in.intervalMs=overloadGuardIntervalMs;
-                        in.fgSteppedDown=options.fg&&fgLastStep100ns>fgLastFull100ns&&now-fgLastStep100ns<5000000;
+                        in.fgSteppedDown=options.fg&&fgLastBudgetStep100ns>fgLastFull100ns&&now-fgLastBudgetStep100ns<5000000;
                         in.gpuUtil=gpuUtilization_.load(std::memory_order_relaxed);
                         in.steady=!isImage&&!paused_&&seekSeconds_<0&&now>=overloadGuardSteadyFrom;
                         in.scanoutP95Ms=presenter->displayScanoutP95Ms();
@@ -5506,9 +5543,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(measuredPlaybackSpeed>=0.0)snapshot_.playbackSpeed=measuredPlaybackSpeed;
                     snapshot_.previewSkipped=measured.flow.counters.previewSkippedBeforeGraph;
                     snapshot_.fgBudgetLimited=measured.flow.lastFgRejected100ns>0&&now100Snapshot-measured.flow.lastFgRejected100ns<10000000;
-                    // P0-2: what the user must be told when the requested multiplier/tier does not run.
+                    // P0-2 + explicit effective-tier indicator: report exact running tier & multiplier.
+                    const int fgStepEffectiveVfg=(options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&fgStepActive)
+                        ?(fgStepMixed?3:(fgStepFaster?int(vfgFastFallbackQuality(options.settings.vfgQuality)):int(options.settings.vfgQuality)))
+                        :-1;
                     snapshot_.fgStepDownActive=fgStepActive;snapshot_.fgStepDownRequested=options.fgMultiplier;
                     snapshot_.fgStepDownEffective=fgStepEffective;snapshot_.fgStepDownFasterModel=fgStepFaster;
+                    snapshot_.fgStepDownMixed=fgStepActive&&fgStepMixed;
+                    snapshot_.fgStepDownAutoRegulate=fgStepActive&&fgStepAutoRegOnly;
+                    snapshot_.fgStepDownEffectiveVfgQuality=fgStepEffectiveVfg;
                     snapshot_.fgStepDownFullMs=fgStepActive?fgStepFullMs:-1;snapshot_.fgStepDownBudgetMs=fgStepActive?overloadGuardIntervalMs:-1;
                     snapshot_.xessGenerationSuppressed=graph->xessEnabled()&&presenter->xessGenerationSuppressed();
                     // Reuse the existing snapshot lock, rather than locking once

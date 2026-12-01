@@ -176,6 +176,7 @@ struct EngineWatchdog::State {
     std::atomic<uint64_t> session{0};
     std::atomic<CaptureDriverStage> captureStage{CaptureDriverStage::None};
     std::atomic<bool> armed{false}, reporting{false};
+    std::atomic<uint64_t> reportThresholdMs{kReportMs};
     std::atomic<const char*> stage{nullptr};
     std::atomic<DWORD> ownerId{0};
     std::mutex mutex;
@@ -254,7 +255,8 @@ struct EngineWatchdog::State {
                 }
                 continue;
             }
-            if (!active || stalled < kReportMs) continue;
+            const uint64_t threshold = captureDriver ? kReportMs : reportThresholdMs.load(std::memory_order_acquire);
+            if (!active || stalled < threshold) continue;
             DWORD id = 0;
             const HANDLE thread = duplicateOwner(id);
             first.count = 0;
@@ -345,6 +347,21 @@ void EngineWatchdog::setCaptureDriverStage(CaptureDriverStage phase) {
 }
 
 void EngineWatchdog::disarm() { state_->armed.store(false, std::memory_order_release); }
+void EngineWatchdog::setReportThresholdMs(uint64_t ms) {
+    state_->reportThresholdMs.store(ms ? ms : kReportMs, std::memory_order_release);
+}
+EngineWatchdog::ScopedGrace::ScopedGrace(EngineWatchdog* wd, uint64_t thresholdMs, const char* label)
+    : watchdog(wd) {
+    if (!watchdog) return;
+    if (label) watchdog->stage()->store(label, std::memory_order_relaxed);
+    watchdog->beat();
+    watchdog->setReportThresholdMs(thresholdMs);
+}
+EngineWatchdog::ScopedGrace::~ScopedGrace() {
+    if (!watchdog) return;
+    watchdog->setReportThresholdMs(0);
+    watchdog->beat();
+}
 std::atomic<const char*>* EngineWatchdog::stage() { return &state_->stage; }
 bool EngineWatchdog::hung() const { return state_->reporting.load(); }
 

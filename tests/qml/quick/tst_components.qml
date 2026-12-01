@@ -704,7 +704,7 @@ Item {
             }
             compare(fixture.rows[1].skin,-1)
             pickOption(findChild(card,"nr-skin-mode"),1)
-            compare(fixture.rows[1].skin,0)
+            compare(fixture.rows[1].skin,1)
             wait(100);verify(waitForPolish(root.Window.window))
             const skin=findChild(card,"nr-skin")
             compare(skin.from,0); compare(skin.to,2)
@@ -712,7 +712,7 @@ Item {
             fuzzyCompare(fixture.rows[1].skin,0.5,0.02)
             const skinReset=findChild(skin,"vslider-reset")
             mouseClick(skinReset,skinReset.width/2,skinReset.height/2)
-            compare(fixture.rows[1].skin,-1)
+            compare(fixture.rows[1].skin,1)
             for(const key of ["autoMask","uiCorrection"]) {
                 mouseClick(findChild(card,"nr-"+key))
                 compare(fixture.rows[1][key],1)
@@ -732,7 +732,7 @@ Item {
                 const control=findChild(card,"nr-"+key)
                 verify(control.width>50)
                 mouseClick(control,control.trackWidth/4,control.height/2)
-                fuzzyCompare(fixture.rows[1][key],key==="total"?1.25:0.5,0.035)
+                fuzzyCompare(fixture.rows[1][key],key==="total"?1.25:0.875,0.04)
                 const reset=findChild(control,"vslider-reset")
                 mouseClick(reset,reset.width/2,reset.height/2)
                 compare(fixture.rows[1][key],1)

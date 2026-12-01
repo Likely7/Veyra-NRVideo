@@ -94,10 +94,11 @@ QVariantList QmlPlayerBridge::readComponentList() const {
     wchar_t systemDirectory[MAX_PATH]{};GetSystemDirectoryW(systemDirectory,MAX_PATH);
     out<<QVariantMap{{"name",QStringLiteral("AMD FRC (AMF)")},{"detail",QString::fromWCharArray(systemDirectory)+QStringLiteral("\\amfrt64.dll")},
         {"loaded",gfx::AmfFrcBackend::runtimeInstalled()}};
-    // RIFE: ONNX Runtime + DirectML and the models, placed by the user (docs/RIFE_DIRECTML.md).
-    out<<QVariantMap{{"name",QStringLiteral("RIFE (ONNX Runtime DirectML)")},
-        {"detail",QString::fromStdWString((runtime::applicationRoot()/L"runtime"/L"rife").wstring())},
-        {"loaded",gfx::RifeDmlBackend::runtimeInstalled()},{"experimental",true}};
+    // RIFE: ONNX Runtime + DirectML and RIFE models (on-demand download or runtime/rife).
+    const bool rifeInstalled = gfx::RifeDmlBackend::runtimeInstalled();
+    out<<QVariantMap{{"id",QStringLiteral("rife")},{"name",QStringLiteral("RIFE (ONNX Runtime DirectML)")},
+        {"detail",QString::fromStdWString((rifeInstalled ? gfx::RifeDmlBackend::runtimeDirectory() : gfx::RifeDmlBackend::downloadRoot()).wstring())},
+        {"loaded",rifeInstalled},{"experimental",true}};
     const auto vfgDirectory=pipeline::VfgBackend::runtimeDirectory(runtime::localRuntimeDirectory().wstring());
     const bool vfgAvailable=pipeline::VfgBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring());
     out<<QVariantMap{{"name",QStringLiteral("NVIDIA VFG")},{"detail",QString::fromStdWString(vfgDirectory)},
@@ -715,9 +716,18 @@ void QmlPlayerBridge::refreshAudioDevices() {
 namespace {
 const QVariantMap& shortcutDefaults() {
     // Screenshot was Ctrl+S before 2026-10-27; saved custom keys are kept.
-    static const QVariantMap d{{"playPause", "Space"}, {"fullscreen", "F"}, {"lock", "Ctrl+L"},
-                               {"hold", "V"}, {"screenshot", "F7"}, {"record", "F8"}, {"replay", "F9"},
-                               {"fullscreenStats", "F10"}, {"playlist", "Ctrl+P"}, {"toggleMode", "Tab"}};
+    static const QVariantMap d{
+        {"playPause", "Space"}, {"fullscreen", "F"}, {"lock", "Ctrl+L"},
+        {"hold", "V"}, {"screenshot", "F7"}, {"record", "F8"}, {"replay", "F9"},
+        {"fullscreenStats", "F10"}, {"playlist", "Ctrl+P"}, {"toggleMode", "Tab"},
+        {"seekBack", "Left"}, {"seekForward", "Right"},
+        {"volumeUp", "Up"}, {"volumeDown", "Down"}, {"mute", "M"},
+        {"prevTrack", "PgUp"}, {"nextTrack", "PgDown"},
+        {"rotateVideo", "Ctrl+R"},
+        {"subtitleToggle", "B"}, {"subtitleDelayBack", "Z"}, {"subtitleDelayForward", "X"},
+        {"subtitleCyclePrimary", "T"}, {"subtitleCycleSecondary", "Y"},
+        {"openFile", "Ctrl+O"}, {"openUrl", "Ctrl+U"}, {"exportPage", "Ctrl+E"}
+    };
     return d;
 }
 }
@@ -755,8 +765,7 @@ bool QmlPlayerBridge::setShortcut(const QString& action, const QString& sequence
     if (seq.isEmpty() || seq.count() != 1) { emit notice(tr("无效的按键"), true); return false; }
     const QString text = seq.toString(QKeySequence::PortableText);
     // Keys the shell already owns cannot be taken over.
-    static const QStringList reserved{"Esc", "F11", "Home", "Left", "Right", "Up", "Down", "Ctrl+O", "Ctrl+E",
-                                      "B", "Z", "X", "T", "Y", "Shift+Z", "Shift+X", "Alt+Return"};
+    static const QStringList reserved{"Esc", "F11", "Home", "Shift+Z", "Shift+X", "Alt+Return"};
     if (reserved.contains(text)) { emit notice(tr("%1 已被固定功能占用").arg(text), true); return false; }
     const auto current = shortcuts();
     for (auto it = current.begin(); it != current.end(); ++it)

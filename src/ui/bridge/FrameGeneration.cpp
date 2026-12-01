@@ -31,11 +31,16 @@ QVariantList QmlPlayerBridge::fgBackendChoices() const {
     const auto caps = effectCapabilities();
     for (auto& choice : choices) {
         auto row = choice.toMap();
-        const auto cap = caps.value(row.value("id").toString()).toMap();
+        const auto id = row.value("id").toString();
+        const auto cap = caps.value(id).toMap();
         const bool downloadable = cap.value("downloadable").toBool();
         row["download"] = downloadable;
         row["disabled"] = !cap.value("available").toBool() && !downloadable;
-        row["note"] = downloadable ? tr("点击从 Apex Compute 下载并启用（约 4.1 MB）") : cap.value("reason");
+        row["note"] = downloadable
+            ? (id == QLatin1String("rife")
+                ? tr("点击自动下载 ONNX Runtime DirectML 与 RIFE 模型并启用（约 250 MB）")
+                : tr("点击从 Apex Compute 下载并启用（约 4.1 MB）"))
+            : cap.value("reason");
         choice = row;
     }
     return choices;
@@ -83,7 +88,11 @@ int xessCeiling(const engine::PlayerSnapshot& s) {
 void QmlPlayerBridge::setFgBackendName(const QString& value) {
     if(value!=QLatin1String("anr")&&value!=QLatin1String("dlss")&&value!=QLatin1String("xess")&&value!=QLatin1String("fsr3")&&value!=QLatin1String("fsr4")&&value!=QLatin1String("vfg")&&value!=QLatin1String("amdfrc")&&value!=QLatin1String("rife")){emit notice(tr("未知补帧后端"),true);return;}
     const auto availability = effectCapabilities().value(value).toMap();
-    if (availability.value("downloadable").toBool()) { downloadAnr(); return; }
+    if (availability.value("downloadable").toBool()) {
+        if (value == QLatin1String("rife")) downloadRife();
+        else downloadAnr();
+        return;
+    }
     if (!availability.value("available").toBool()) { emit notice(availability.value("reason").toString(), true); emit settingsChanged(); return; }
     auto s = settings();
     const auto want = value == QLatin1String("anr") ? engine::FrameGenerationBackend::Anr
@@ -532,6 +541,8 @@ QString QmlPlayerBridge::vrrHintText(int level) const {
     }
 }
 QString QmlPlayerBridge::fgDisplayHint() const { return impl_->fgDisplayHint; }
+QString QmlPlayerBridge::fgEffectiveBadge() const { return impl_->fgEffectiveBadge; }
+QString QmlPlayerBridge::fgEffectiveDetail() const { return impl_->fgEffectiveDetail; }
 bool QmlPlayerBridge::fgOverBudget() const {
     const auto& s = impl_->snapshot;
     return s.running && !s.image && s.applied.multiplier > 1 &&

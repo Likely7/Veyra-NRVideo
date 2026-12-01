@@ -39,6 +39,11 @@ Rectangle {
     property real lastNonZeroVolume: 1.0
     function finishEditing() { volumeSlider.closeEditor(true) }
     function toggleMute() {
+        if (veyra.muted) {
+            veyra.muted = false
+            if (veyra.volume <= 0.005) veyra.volume = Math.max(0.1, lastNonZeroVolume)
+            return
+        }
         if (veyra.volume > 0.005) {
             lastNonZeroVolume = veyra.volume
             veyra.volume = 0
@@ -376,10 +381,19 @@ Rectangle {
             Layout.fillHeight: true
             spacing: bar.compact ? 6 : 10
 
-            // --- Left zone: Play/Pause, ±10s, Volume ---
+            // --- Left zone: Prev/Play/Next, ±10s, Volume (never widens seek rail) ---
             RowLayout {
                 Layout.alignment: Qt.AlignVCenter
-                spacing: 4
+                spacing: 3
+
+                BarIconBtn {
+                    objectName: "cine-prev"
+                    visible: bar.hasTimeline && !bar.narrowWorkspace && !veyra.liveTimeshift.available
+                    implicitWidth: 24; implicitHeight: 24; iconSize: 13
+                    glyph: "skipback"
+                    tip: qsTr("上一集")
+                    onTapped: veyra.playAdjacentTrack(-1)
+                }
 
                 // Primary 32px circular play/pause button
                 Item {
@@ -405,13 +419,22 @@ Rectangle {
                 }
 
                 BarIconBtn {
-                    visible: bar.hasTimeline && !bar.narrowWorkspace
+                    objectName: "cine-next"
+                    visible: bar.hasTimeline && !bar.narrowWorkspace && !veyra.liveTimeshift.available
+                    implicitWidth: 24; implicitHeight: 24; iconSize: 13
+                    glyph: "skipfwd"
+                    tip: qsTr("下一集")
+                    onTapped: veyra.playAdjacentTrack(1)
+                }
+
+                BarIconBtn {
+                    visible: bar.hasTimeline && !bar.compact && !bar.narrowWorkspace
                     glyph: "back10"
                     tip: qsTr("后退 10 秒")
                     onTapped: veyra.seekBy(-10)
                 }
                 BarIconBtn {
-                    visible: bar.hasTimeline && !bar.narrowWorkspace
+                    visible: bar.hasTimeline && !bar.compact && !bar.narrowWorkspace
                     glyph: "fwd10"
                     tip: qsTr("前进 10 秒")
                     onTapped: veyra.seekBy(10)
@@ -463,9 +486,9 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 4
                         BarIconBtn {
-                            glyph: veyra.volume <= 0.005 ? "volx" : "vol"
-                            tip: veyra.volume <= 0.005 ? qsTr("取消静音") : qsTr("静音")
-                            active: veyra.volume <= 0.005
+                            glyph: (veyra.muted || veyra.volume <= 0.005) ? "volx" : "vol"
+                            tip: (veyra.muted || veyra.volume <= 0.005) ? qsTr("取消静音") : qsTr("静音")
+                            active: veyra.muted || veyra.volume <= 0.005
                             onTapped: bar.toggleMute()
                         }
                         VSlider {

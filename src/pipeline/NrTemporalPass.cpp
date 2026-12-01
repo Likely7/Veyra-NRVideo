@@ -89,7 +89,7 @@ void NrTemporalPass::run(ID3D12GraphicsCommandList* list,StateTracker& tracker,b
         tracker.flushBarriers(list);
         const float rc[8]={std::bit_cast<float>(width_),std::bit_cast<float>(height_),
                            std::bit_cast<float>(lowWidth_),std::bit_cast<float>(lowHeight_),
-                           0.f,protection.enabled?1.f:0.f,0.f,0.f};
+                           std::bit_cast<float>(hdr?1u:0u),protection.enabled?1.f:0.f,0.f,0.f};
         reducePass_.bind(list,rc,gpuHandleOf(reducePass_,0).ptr,gpuHandleOf(reducePass_,3).ptr);
         list->Dispatch((lowWidth_+7)/8,(lowHeight_+7)/8,1);
         for(auto* r:{lowResidual_.Get(),lowGuide_.Get()})tracker.queueTransition(list,r,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);

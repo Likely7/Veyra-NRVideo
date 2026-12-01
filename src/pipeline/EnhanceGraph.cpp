@@ -5437,7 +5437,23 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 pb.setF32(p::kLocalToneStrength, model.tone);
                 pb.setF32(p::kLocalStructureStrength, model.structure);
                 pb.setF32(p::kSkinStructureStrength, model.skin);
-                pb.setI32(p::kUseAutoMask, model.autoMask);
+                // nvngx_dlssnr.dll ignores SkinStructureStrength (and skin/mask weight
+                // axes) unless DLSSNR.UseAutoMask is enabled. Engage auto-mask
+                // automatically whenever skin control is active or skin/mask axes are tuned.
+                bool labNeedsMask = false;
+                if (nrModelLabInstalled_) {
+                    const auto labM = engine::nrLabModel(desc_.nrRuntime, layer->model);
+                    if (labM) {
+                        for (const auto& entry : desc_.nrModelLab.active(*labM)) {
+                            if (entry.id == 156 || entry.id == 157 || entry.id == 448 || entry.id == 449) {
+                                labNeedsMask = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                const int32_t effectiveAutoMask = (model.autoMask != 0 || model.skin >= 0.0f || labNeedsMask) ? 1 : 0;
+                pb.setI32(p::kUseAutoMask, effectiveAutoMask);
                 pb.setI32(p::kUICorrection, model.uiCorrection);
                 if (desc_.nrParameterProbe) desc_.nrParameterProbe(layer->parameters(), layer->proxy(), layer->neural(), nrW, nrH);
                 static bool injectedFailureConsumed = false;
@@ -6261,23 +6277,26 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
         for(unsigned i=0;i<engine::kMaxNrInstances;++i)residualEdit.nrLayers[i].residual=s.nrLayers[i].residual;
         pausedNrResidualOnly_=residualEdit==s;
     }
-    // Pure presentation/output-only uniform updates (HDR curve, Dolby Vision L1 follow,
-    // FSR RCAS sharpness, NR hold strength/tolerance) do not alter NR inference outputs;
-    // keep NR reuse and temporal history intact so dragging those sliders never hitches.
-    const bool nrInputsChanged =
+    // Separate true upstream/model changes (which alter nvngx_dlssnr.dll inputs)
+    // from pure post-NR composite uniform edits (residual/fineTune/protection),
+    // so dragging post-NR sliders never resets DLSSNR temporal history on the active layer.
+    const bool upstreamChanged =
         !(s.color == desc_.color) ||
         s.videoDenoise != desc_.videoDenoise ||
-        s.model != desc_.model ||
-        s.residual != desc_.residual ||
-        s.protection != desc_.protection ||
-        nextNr.nrLayersModel != desc_.nrLayersModel ||
-        nextNr.nrLayersResidual != desc_.nrLayersResidual ||
-        nextNr.nrResidualStacks != desc_.nrResidualStacks ||
-        nextNr.nrLayersProtection != desc_.nrLayersProtection ||
         nextNr.antiAlias != desc_.antiAlias ||
         nextNr.beauty != desc_.beauty ||
         nextNr.beautyDetection != desc_.beautyDetection;
-    if(!pausedNrResidualOnly_&&nrInputsChanged)pausedNrCacheValid_=false;
+    const bool nrModelChanged =
+        s.model != desc_.model ||
+        nextNr.nrLayersModel != desc_.nrLayersModel;
+    const bool nrPostChanged =
+        s.residual != desc_.residual ||
+        s.protection != desc_.protection ||
+        nextNr.nrLayersResidual != desc_.nrLayersResidual ||
+        nextNr.nrResidualStacks != desc_.nrResidualStacks ||
+        nextNr.nrLayersProtection != desc_.nrLayersProtection;
+    const bool nrInputsChanged = upstreamChanged || nrModelChanged || nrPostChanged;
+    if(!pausedNrResidualOnly_&&(upstreamChanged||nrModelChanged))pausedNrCacheValid_=false;
     lastAppliedSettings_=s;
     desc_.videoHdr=s.videoHdr;
     // The static HDR output tuning is live - the present blit reads the curve and
@@ -6329,21 +6348,35 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
             veyra::log::info("nr-reuse",std::format("live mode={} level={}",int(desc_.nrReuse),nrReuseScheduler_.level()));
         }
     }
-    // Reset NR reuse and per-layer temporal history only when NR inputs or NR
-    // parameters actually changed (not on pure HDR curve / sharpness / hold edits).
-    if(nrInputsChanged){nrReuseScheduler_.reset();nrReuseKeyValid_=false;}
+    // Reset NR reuse and per-layer temporal history only when an upstream stage
+    // or a layer's own model/upstream residual changed; pure post-NR composite
+    // slider drags on the tail layer stay smooth without DLSSNR.Reset=1.
+    if(upstreamChanged||nrModelChanged){nrReuseScheduler_.reset();nrReuseKeyValid_=false;}
+    const auto oldLayersModel=desc_.nrLayersModel;
+    const auto oldLayersResidual=desc_.nrLayersResidual;
+    const auto oldLayersProtection=desc_.nrLayersProtection;
     desc_.nrLayersModel=std::move(nextNr.nrLayersModel);
     desc_.nrLayersResidual=std::move(nextNr.nrLayersResidual);
     if(s.nr)desc_.nrResidualStacks=std::move(nextNr.nrResidualStacks);
     desc_.nrLayersTemporal=std::move(nextNr.nrLayersTemporal);
     desc_.nrLayersAntiFlicker=std::move(nextNr.nrLayersAntiFlicker);
     desc_.nrLayersProtection=std::move(nextNr.nrLayersProtection);
+    bool earlierLayerOutputChanged=upstreamChanged;
     for(size_t i=0;i<nrInstances_.size();++i){
         auto& layer=*nrInstances_[i];
+        const auto nextModel=i<desc_.nrLayersModel.size()?desc_.nrLayersModel[i]:s.model;
+        const auto prevModel=i<oldLayersModel.size()?oldLayersModel[i]:layer.model;
+        const auto nextResidual=i<desc_.nrLayersResidual.size()?desc_.nrLayersResidual[i]:s.residual;
+        const auto prevResidual=i<oldLayersResidual.size()?oldLayersResidual[i]:layer.residualSettings;
+        const auto nextProtection=i<desc_.nrLayersProtection.size()?desc_.nrLayersProtection[i]:s.protection;
+        const auto prevProtection=i<oldLayersProtection.size()?oldLayersProtection[i]:layer.protection;
+        const bool styleOrMaskChanged=nextModel.style!=prevModel.style||nextModel.autoMask!=prevModel.autoMask||nextModel.uiCorrection!=prevModel.uiCorrection;
+        const bool thisModelChanged=!(nextModel==prevModel);
+        const bool thisPostChanged=!(nextResidual==prevResidual)||!(nextProtection==prevProtection);
         if(s.nr){
-            layer.model=i<desc_.nrLayersModel.size()?desc_.nrLayersModel[i]:s.model;
-            layer.residualSettings=i<desc_.nrLayersResidual.size()?desc_.nrLayersResidual[i]:s.residual;
-            if(nrInputsChanged){
+            layer.model=nextModel;
+            layer.residualSettings=nextResidual;
+            if(thisModelChanged||thisPostChanged){
                 const auto& correction=layer.residualSettings.correction;
                 veyra::log::info("nr-correction",std::format("live revision={} layer={} gain={} mode={} temporal={} style={} amount={} manual={}/{}/{}/{}/{}/{}/{}/{}/{}",
                     s.revision,i+1,layer.residualSettings.total,correction.enabled?(correction.automatic?"auto":"manual"):"off",
@@ -6351,15 +6384,13 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
                     correction.hue,correction.chroma,correction.highlight,correction.compression,correction.stability,
                     correction.neutral,correction.colorKeep,correction.lumaKeep,correction.shadow));
             }
-            layer.protection=i<desc_.nrLayersProtection.size()?desc_.nrLayersProtection[i]:s.protection;
+            layer.protection=nextProtection;
         }
-        if(nrInputsChanged){
+        if(earlierLayerOutputChanged||styleOrMaskChanged){
             layer.temporal().reset();
-            // Reset this feature and its downstream consumers after input/parameter
-            // changes, not just the final temporal filter. Rejected settings above
-            // leave both the parameters and the history untouched.
             ++layer.inputRevision;
         }
+        if(thisModelChanged||thisPostChanged)earlierLayerOutputChanged=true;
     }
     desc_.fgMultiplier=std::max(2u,s.multiplier);
     const bool temporalMotion=s.usesNrTemporal();

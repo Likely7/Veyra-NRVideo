@@ -59,6 +59,7 @@ struct Line {
     Gdiplus::RectF bounds{};
     engine::SubtitleStyle style;
     double shadowOffset=0;
+    float heightScale=1.0f;
     bool liveGroup=false;
     bool positioned=false;
     float positionX=0,positionY=0;
@@ -171,13 +172,18 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
             FontFamily* use=requested.IsAvailable()?&requested:&fallbackFamily;
             if(!requested.IsAvailable())entry.style.font=L"Microsoft YaHei UI";
             StringFormat format;
-            format.SetAlignment(StringAlignmentNear);
+            format.SetAlignment(entry.liveGroup?StringAlignmentNear:horizontalOf(entry.style.alignment));
             format.SetLineAlignment(StringAlignmentNear);
             format.SetFormatFlags(StringFormatFlagsNoClip|StringFormatFlagsMeasureTrailingSpaces);
             auto text=line.text;
             const bool positioned=line.posX>=0&&line.posY>=0;
             const float availableWidth=entry.liveGroup?liveArea.Width:positioned?layoutWidth:std::max(1.0f,layoutWidth-float(dip(h,std::max(0.0,line.style.marginL)+std::max(0.0,line.style.marginR))));
-            float fontPixels=float(dip(h,logicalSize));
+            // Scale regular subtitle size proportionally with viewport height (720p logical baseline)
+            // so fullscreen 1080p/1440p/4K playback keeps readable subtitles without shrinking.
+            const double refHeight=std::max(1.0,double(dip(h,720)));
+            const float heightScale=(!entry.liveGroup&&!line.liveCaption)?float(std::clamp(double(height)/refHeight,0.72,3.0)):1.0f;
+            entry.heightScale=heightScale;
+            float fontPixels=float(dip(h,logicalSize))*heightScale;
             // Measure the complete cue without a height cap. A two-screen
             // rectangle can silently omit the end of a long cue before fitting.
             auto measure=[&](float size){Font font(use,size,toFontStyle(line.style.bold,line.style.italic),UnitPixel);RectF bounds;
@@ -294,7 +300,7 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
                 SolidBrush back(Color::MakeARGB(byte((style.back>>24)&0xFF),byte((style.back>>16)&0xFF),byte((style.back>>8)&0xFF),byte(style.back&0xFF)));
                 graphics.FillRectangle(&back,box);
             }
-            const float shadow=float(dip(h,entry.shadowOffset));
+            const float shadow=float(dip(h,entry.shadowOffset))*entry.heightScale;
             if(shadow>0.5f){
                 GraphicsPath shadowPath;
                 shadowPath.AddPath(entry.path.get(),FALSE);
@@ -306,7 +312,7 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
             }
             if(view.outline){
                 Pen outline(Color::MakeARGB(byte((style.outline>>24)&0xFF),byte((style.outline>>16)&0xFF),byte((style.outline>>8)&0xFF),byte(style.outline&0xFF)),
-                            float(dip(h,style.outlineWidth>0?style.outlineWidth:2.4)));
+                            float(dip(h,style.outlineWidth>0?style.outlineWidth:2.4))*entry.heightScale);
                 outline.SetLineJoin(LineJoinRound);
                 graphics.DrawPath(&outline,entry.path.get());
             }

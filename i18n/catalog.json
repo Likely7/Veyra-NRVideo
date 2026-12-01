@@ -638,6 +638,19 @@
    "ru": " · По умолчанию драйвер"
   },
   {
+   "zh": " · 鼠标按住直接涂抹曲线",
+   "src": "qml/NrBlockEqMatrix.qml",
+   "zh-TW": " · 滑鼠按住直接塗抹曲線",
+   "en": " · Drag to paint the curve",
+   "ja": " · ドラッグして曲線を描く",
+   "ko": " · 드래그하여 곡선 그리기",
+   "es": " · Arrastra para pintar la curva",
+   "fr": " · Glissez pour dessiner la courbe",
+   "de": " · Ziehen zum Zeichnen der Kurve",
+   "pt-BR": " · Arraste para desenhar a curva",
+   "ru": " · Зажмите и проведите кривую"
+  },
+  {
    "zh": " → SDR色调映射",
    "src": "src/engine/EngineController.cpp",
    "zh-TW": " → SDR色調映射",
@@ -883,6 +896,19 @@
    "de": " Einträge",
    "pt-BR": " itens",
    "ru": " элементов"
+  },
+  {
+   "zh": "%1 %2X 已触发 VFG 自动调控，%3",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "%1 %2X 已觸發 VFG 自動調控，%3",
+   "en": "%1 %2X triggered VFG auto-regulation: %3",
+   "ja": "%1 %2X で VFG 自動制御が作動しました：%3",
+   "ko": "%1 %2X에서 VFG 자동 조절이 작동했습니다: %3",
+   "es": "%1 %2X activó la autorregulación VFG: %3",
+   "fr": "%1 %2X a déclenché l'autorégulation VFG : %3",
+   "de": "%1 %2X hat die VFG-Automatik ausgelöst: %3",
+   "pt-BR": "%1 %2X ativou a autorregulação VFG: %3",
+   "ru": "%1 %2X активировал авторегулировку VFG: %3"
   },
   {
    "zh": "%1 %2X 每对约 %3 ms，超出 %4 ms 预算，%5",
@@ -1262,6 +1288,19 @@
    "ru": "0 = использовать выбранный формат; устройство, которое возвращает другую частоту кадров, сообщает об ошибке вместо того, чтобы кадры сбрасывались бесшумно"
   },
   {
+   "zh": "0 不限制",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "0 不限制",
+   "en": "0 = Unlimited",
+   "ja": "0 は制限なし",
+   "ko": "0 = 제한 없음",
+   "es": "0 = Sin límite",
+   "fr": "0 = Illimité",
+   "de": "0 = Unbegrenzt",
+   "pt-BR": "0 = Sem limite",
+   "ru": "0 = Без ограничения"
+  },
+  {
    "zh": "0 保留原始变化；1 按当前风格完整纠偏",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "0 保留原始變化；1 按目前風格完整糾偏",
@@ -1273,6 +1312,19 @@
    "de": "0 behält rohe Änderungen; 1 wendet die vollständige Korrektur dieses Stils an",
    "pt-BR": "0 mantém alterações brutas; 1 aplica a correção completa deste estilo",
    "ru": "0 сохраняет необработанные изменения; 1 применяет полную коррекцию этого стиля"
+  },
+  {
+   "zh": "0 旁路此层，1 完整叠加",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "0 旁路此層，1 完整疊加",
+   "en": "0 bypasses this layer, 1 applies full stack",
+   "ja": "0 でこの層をバイパス、1 で完全適用",
+   "ko": "0은 이 레이어 우회, 1은 전체 중첩",
+   "es": "0 omite esta capa, 1 aplica la superposición completa",
+   "fr": "0 contourne cette couche, 1 applique la pile complète",
+   "de": "0 umgeht diese Ebene, 1 wendet sie vollständig an",
+   "pt-BR": "0 ignora esta camada, 1 aplica empilhamento total",
+   "ru": "0 — обход слоя, 1 — полное наложение"
   },
   {
    "zh": "0 旁路这一层，1 完整叠加",
@@ -1299,6 +1351,32 @@
    "de": "1 Min.",
    "pt-BR": "1 min",
    "ru": "1 мин"
+  },
+  {
+   "zh": "1.00 为完全保留原图亮度",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "1.00 為完全保留原圖亮度",
+   "en": "1.00 preserves original luminance completely",
+   "ja": "1.00 で元の輝度を完全に保持",
+   "ko": "1.00은 원본 휘도를 완전히 유지",
+   "es": "1.00 conserva por completo la luminancia original",
+   "fr": "1.00 conserve totalement la luminance d'origine",
+   "de": "1.00 erhält die ursprüngliche Helligkeit vollständig",
+   "pt-BR": "1.00 preserva totalmente a luminância original",
+   "ru": "1.00 полностью сохраняет исходную яркость"
+  },
+  {
+   "zh": "1.00 为完全保留原图色相与饱和度",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "1.00 為完全保留原圖色相與飽和度",
+   "en": "1.00 preserves original hue and saturation completely",
+   "ja": "1.00 で元の色相と彩度を完全に保持",
+   "ko": "1.00은 원본 색상과 채도를 완전히 유지",
+   "es": "1.00 conserva por completo el tono y la saturación originales",
+   "fr": "1.00 conserve totalement la teinte et la saturation d'origine",
+   "de": "1.00 erhält Farbton und Sättigung vollständig",
+   "pt-BR": "1.00 preserva totalmente matiz e saturação originais",
+   "ru": "1.00 полностью сохраняет исходный оттенок и насыщенность"
   },
   {
    "zh": "10 位 4:2:0 · 这四种里，采集原生 HDR10 要选 P010。",
@@ -1507,6 +1585,19 @@
    "de": "21:9 Füllen",
    "pt-BR": "21:9 Preencher",
    "ru": "21:9 Заполнить"
+  },
+  {
+   "zh": "2D 质感触控板",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "2D 質感觸控板",
+   "en": "2D Texture Sculpt Pad",
+   "ja": "2D 質感タッチパッド",
+   "ko": "2D 질감 스컬프트 패드",
+   "es": "Panel táctil 2D de textura",
+   "fr": "Pavé tactile 2D de texture",
+   "de": "2D-Textur-Touchpad",
+   "pt-BR": "Painel tátil 2D de textura",
+   "ru": "2D-панель пластики текстуры"
   },
   {
    "zh": "2K 轻载超分 + 性能模型 + 2X 省载补帧 + 省性能送显",
@@ -1912,6 +2003,19 @@
    "ru": "Экономия ИИ-улучшения (повтор кадров)"
   },
   {
+   "zh": "AI 模型强度",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "AI 模型強度",
+   "en": "AI Model Strength",
+   "ja": "AI モデル強度",
+   "ko": "AI 모델 강도",
+   "es": "Intensidad del modelo IA",
+   "fr": "Intensité du modèle IA",
+   "de": "KI-Modellstärke",
+   "pt-BR": "Intensidade do modelo IA",
+   "ru": "Сила ИИ-модели"
+  },
+  {
    "zh": "AI 画质增强（NR）",
    "src": "qml/ProPage.qml",
    "zh-TW": "AI 畫質增強（NR）",
@@ -2053,6 +2157,19 @@
    "de": "AMD NR hat ein maximales 1080p Pixel Budget",
    "pt-BR": "AMD NR tem um orçamento máximo de 1080p pixels",
    "ru": "AMD NR имеет максимальный бюджет 1080p пикселей"
+  },
+  {
+   "zh": "AMD NR 管线",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "AMD NR 管線",
+   "en": "AMD NR Pipeline",
+   "ja": "AMD NR パイプライン",
+   "ko": "AMD NR 파이프라인",
+   "es": "Canalización AMD NR",
+   "fr": "Pipeline AMD NR",
+   "de": "AMD-NR-Pipeline",
+   "pt-BR": "Pipeline AMD NR",
+   "ru": "Конвейер AMD NR"
   },
   {
    "zh": "AMD NR 预览与视频导出最高按内部 1080p 处理，视频保持输出尺寸；图片导出仍需符合模型尺寸预算。",
@@ -4032,7 +4149,7 @@
   },
   {
    "zh": "NR 层 ",
-   "src": "qml/ProPage.qml",
+   "src": "qml/NrTuningWindow.qml",
    "zh-TW": "NR 層 ",
    "en": "NR layer ",
    "ja": "NR 層 ",
@@ -4211,6 +4328,19 @@
    "de": "Die Einstellungen für die NR-Bildfeinabstimmung liegen außerhalb des gültigen Bereichs",
    "pt-BR": "Os ajustes finos de imagem de NR estão fora do intervalo",
    "ru": "Параметры тонкой настройки изображения NR выходят за допустимый диапазон"
+  },
+  {
+   "zh": "NR 画质精调工作台",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "NR 畫質精調工作台",
+   "en": "NR Tuning Studio",
+   "ja": "NR 画質調整スタジオ",
+   "ko": "NR 화질 정밀 스튜디오",
+   "es": "Estudio de ajuste NR",
+   "fr": "Studio d'ajustement NR",
+   "de": "NR-Feintuning-Studio",
+   "pt-BR": "Estúdio de ajuste NR",
+   "ru": "Студия тонкой настройки NR"
   },
   {
    "zh": "NR 画面增强",
@@ -5227,6 +5357,19 @@
    "ru": "Не удалось запустить RIFE. Нужны компоненты из runtime/rife и вывод SDR. Генерация кадров отключена. Подробности в журнале."
   },
   {
+   "zh": "RIFE 补帧组件与模型已就绪",
+   "src": "src/ui/bridge/RifeDownload.cpp",
+   "zh-TW": "RIFE 補幀元件與模型已就緒",
+   "en": "RIFE frame generation runtime and models are ready",
+   "ja": "RIFE フレーム補間コンポーネントとモデルの準備完了",
+   "ko": "RIFE 프레임 보간 구성 요소와 모델이 준비되었습니다",
+   "es": "El entorno y los modelos RIFE están listos",
+   "fr": "Le runtime et les modèles RIFE sont prêts",
+   "de": "RIFE-Laufzeit und -Modelle sind bereit",
+   "pt-BR": "Runtime e modelos RIFE prontos",
+   "ru": "Компоненты и модели RIFE готовы"
+  },
+  {
    "zh": "RIFE（AI 视频补帧 · 2X / 3X）",
    "src": "src/ui/bridge/FrameGeneration.cpp",
    "zh-TW": "RIFE（AI 影片補幀 · 2X / 3X）",
@@ -5550,6 +5693,19 @@
    "de": "SMAA: genauere Kanten, hält mehr Details",
    "pt-BR": "SMAA: bordas mais precisas, mantém mais detalhes",
    "ru": "SMAA: более точные края, держит больше деталей"
+  },
+  {
+   "zh": "STRM 文件为空或未包含有效播放地址",
+   "src": "src/ui/bridge/Playback.cpp",
+   "zh-TW": "STRM 檔案為空或未包含有效播放位址",
+   "en": "STRM file is empty or contains no valid media URL",
+   "ja": "STRM ファイルが空か有効な再生アドレスが含まれていません",
+   "ko": "STRM 파일이 비어 있거나 유효한 재생 주소가 없습니다",
+   "es": "El archivo STRM está vacío o no contiene una dirección válida",
+   "fr": "Le fichier STRM est vide ou ne contient aucune adresse valide",
+   "de": "Die STRM-Datei ist leer oder enthält keine gültige Adresse",
+   "pt-BR": "O arquivo STRM está vazio ou sem endereço válido",
+   "ru": "Файл STRM пуст или не содержит допустимого адреса"
   },
   {
    "zh": "Sunshine 主机",
@@ -7385,6 +7541,32 @@
    "ru": "Предыдущая запись все еще сохраняется; попробуйте еще раз в ближайшее время."
   },
   {
+   "zh": "上一集",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "上一集",
+   "en": "Previous Episode",
+   "ja": "前のエピソード",
+   "ko": "이전 화",
+   "es": "Episodio anterior",
+   "fr": "Épisode précédent",
+   "de": "Vorherige Folge",
+   "pt-BR": "Episódio anterior",
+   "ru": "Предыдущая серия"
+  },
+  {
+   "zh": "上一集 / 上一个文件",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "上一集 / 上一個檔案",
+   "en": "Previous Episode / File",
+   "ja": "前のエピソード / ファイル",
+   "ko": "이전 화 / 이전 파일",
+   "es": "Episodio / archivo anterior",
+   "fr": "Épisode / fichier précédent",
+   "de": "Vorherige Folge / Datei",
+   "pt-BR": "Episódio / arquivo anterior",
+   "ru": "Предыдущая серия / файл"
+  },
+  {
    "zh": "上一项",
    "src": "qml/PlaylistWindow.qml",
    "zh-TW": "上一項",
@@ -7591,6 +7773,32 @@
    "de": "Weiter",
    "pt-BR": "Próximo",
    "ru": "Далее"
+  },
+  {
+   "zh": "下一集",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "下一集",
+   "en": "Next Episode",
+   "ja": "次のエピソード",
+   "ko": "다음 화",
+   "es": "Siguiente episodio",
+   "fr": "Épisode suivant",
+   "de": "Nächste Folge",
+   "pt-BR": "Próximo episódio",
+   "ru": "Следующая серия"
+  },
+  {
+   "zh": "下一集 / 下一个文件",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "下一集 / 下一個檔案",
+   "en": "Next Episode / File",
+   "ja": "次のエピソード / ファイル",
+   "ko": "다음 화 / 다음 파일",
+   "es": "Siguiente episodio / archivo",
+   "fr": "Épisode / fichier suivant",
+   "de": "Nächste Folge / Datei",
+   "pt-BR": "Próximo episódio / arquivo",
+   "ru": "Следующая серия / файл"
   },
   {
    "zh": "下一项",
@@ -7838,6 +8046,32 @@
    "de": "Nicht unterstützt",
    "pt-BR": "Não compatível",
    "ru": "Не поддерживается"
+  },
+  {
+   "zh": "不支持的 NR 模型型号",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "不支援的 NR 模型型號",
+   "en": "Unsupported NR model variant",
+   "ja": "未対応の NR モデル種別です",
+   "ko": "지원하지 않는 NR 모델 유형입니다",
+   "es": "Variante de modelo NR no compatible",
+   "fr": "Variante de modèle NR non prise en charge",
+   "de": "Nicht unterstützter NR-Modelltyp",
+   "pt-BR": "Variante de modelo NR não suportada",
+   "ru": "Неподдерживаемая версия модели NR"
+  },
+  {
+   "zh": "不支持的权重配方版本",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "不支援的權重配方版本",
+   "en": "Unsupported weight recipe version",
+   "ja": "未対応のウェイトレシピ形式です",
+   "ko": "지원하지 않는 가중치 레시피 버전입니다",
+   "es": "Versión de receta de pesos no compatible",
+   "fr": "Version de recette de poids non prise en charge",
+   "de": "Nicht unterstützte Gewichtsrezept-Version",
+   "pt-BR": "Versão de receita de pesos não suportada",
+   "ru": "Неподдерживаемая версия рецепта весов"
   },
   {
    "zh": "不是 8 位配对码",
@@ -8204,6 +8438,32 @@
    "ru": "Пользователи в материковом Китае"
   },
   {
+   "zh": "中层全局聚焦权重",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "中層全域聚焦權重",
+   "en": "Mid-Layer Global Attention Weight",
+   "ja": "中間層グローバル注視重み",
+   "ko": "중간층 전역 집중 가중치",
+   "es": "Peso de atención global media",
+   "fr": "Poids d'attention globale intermédiaire",
+   "de": "Mittelschicht-Globalfokus-Gewicht",
+   "pt-BR": "Peso de atenção global intermediário",
+   "ru": "Вес глобального фокуса средних слоёв"
+  },
+  {
+   "zh": "中层结构",
+   "src": "qml/NrBlockEqMatrix.qml",
+   "zh-TW": "中層結構",
+   "en": "Mid Structure",
+   "ja": "中間構造",
+   "ko": "중간 구조",
+   "es": "Estructura media",
+   "fr": "Structure moyenne",
+   "de": "Mittlere Struktur",
+   "pt-BR": "Estrutura média",
+   "ru": "Средняя структура"
+  },
+  {
    "zh": "中延迟",
    "src": "include/veyra/source/CaptureFormatRank.h",
    "zh-TW": "中延遲",
@@ -8228,6 +8488,45 @@
    "de": "Form in der Mitte erhalten",
    "pt-BR": "Preservar forma no centro",
    "ru": "Сохранение пропорций в центре"
+  },
+  {
+   "zh": "中段神经块",
+   "src": "qml/NrBlockEqMatrix.qml",
+   "zh-TW": "中段神經塊",
+   "en": "Mid Neural Blocks",
+   "ja": "中段ニューラルブロック",
+   "ko": "중단 신경 블록",
+   "es": "Bloques neuronales medios",
+   "fr": "Blocs neuronaux moyens",
+   "de": "Mittlere Neural-Blöcke",
+   "pt-BR": "Blocos neurais médios",
+   "ru": "Средние нейроблоки"
+  },
+  {
+   "zh": "中浅 128 通道直通",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "中淺 128 通道直通",
+   "en": "Shallow-Mid 128ch Skip Gain",
+   "ja": "浅中層 128ch スキップゲイン",
+   "ko": "중하층 128채널 스킵 게인",
+   "es": "Ganancia directa 128ch media-baja",
+   "fr": "Gain direct 128 canaux bas-moyen",
+   "de": "Flach-Mittel 128K-Durchlass",
+   "pt-BR": "Ganho direto 128ch raso-médio",
+   "ru": "Прямой проход 128 каналов"
+  },
+  {
+   "zh": "中深 256 通道直通",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "中深 256 通道直通",
+   "en": "Mid-Deep 256ch Skip Gain",
+   "ja": "中深層 256ch スキップゲイン",
+   "ko": "중심층 256채널 스킵 게인",
+   "es": "Ganancia directa 256ch media-alta",
+   "fr": "Gain direct 256 canaux moyen-profond",
+   "de": "Mittel-Tief 256K-Durchlass",
+   "pt-BR": "Ganho direto 256ch médio-profundo",
+   "ru": "Прямой проход 256 каналов"
   },
   {
    "zh": "中灰",
@@ -8319,6 +8618,19 @@
    "de": "Änderung der Mitteltöne",
    "pt-BR": "Alteração nos tons médios",
    "ru": "Изменение средних тонов"
+  },
+  {
+   "zh": "中间调立体感",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "中間調立體感",
+   "en": "Midtone Dimensionality",
+   "ja": "中間調の立体感",
+   "ko": "중간 톤 입체감",
+   "es": "Volumen en medios tonos",
+   "fr": "Relief des tons moyens",
+   "de": "Mitteltöne-Plastizität",
+   "pt-BR": "Volume de meios-tons",
+   "ru": "Объём полутонов"
   },
   {
    "zh": "串流中断，正在重新连接（{}/3）…",
@@ -9335,6 +9647,19 @@
    "ru": "Яркость мин."
   },
   {
+   "zh": "亮度倾向矢量",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "亮度傾向向量",
+   "en": "Luminance Bias Vector",
+   "ja": "輝度バイアスベクトル",
+   "ko": "휘도 편향 벡터",
+   "es": "Vector de sesgo de luminancia",
+   "fr": "Vecteur de biais de luminance",
+   "de": "Luminanz-Neigungsvektor",
+   "pt-BR": "Vetor de viés de luminância",
+   "ru": "Вектор смещения яркости"
+  },
+  {
    "zh": "亮度分布均衡",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "亮度分布均衡",
@@ -9387,6 +9712,19 @@
    "ru": "Подавление светлых ореолов"
   },
   {
+   "zh": "亮边光晕收敛",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "亮邊光暈收斂",
+   "en": "Bright Halo Suppression",
+   "ja": "明部エッジハロー抑制",
+   "ko": "밝은 경계 후광 억제",
+   "es": "Supresión de halo brillante",
+   "fr": "Réduction du halo lumineux",
+   "de": "Helle-Kanten-Halo-Dämpfung",
+   "pt-BR": "Supressão de halo claro",
+   "ru": "Подавление светлого ореола"
+  },
+  {
    "zh": "亮部提亮力度",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "亮部提亮力度",
@@ -9398,6 +9736,32 @@
    "de": "Lichter-Anhebung",
    "pt-BR": "Realce de altas luzes",
    "ru": "Усиление светлых участков"
+  },
+  {
+   "zh": "人像肤质灵敏度",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "人像膚質靈敏度",
+   "en": "Skin Texture Sensitivity",
+   "ja": "肌の質感感度",
+   "ko": "인물 피부 질감 감도",
+   "es": "Sensibilidad de textura de piel",
+   "fr": "Sensibilité de texture de peau",
+   "de": "Hauttextur-Empfindlichkeit",
+   "pt-BR": "Sensibilidade de textura da pele",
+   "ru": "Чувствительность фактуры кожи"
+  },
+  {
+   "zh": "人像肤质精修",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "人像膚質精修",
+   "en": "Portrait Skin Refinement",
+   "ja": "ポートレート肌質調整",
+   "ko": "인물 피부 질감 보정",
+   "es": "Ajuste fino de piel",
+   "fr": "Affinage de la texture de peau",
+   "de": "Porträt-Hautverfeinerung",
+   "pt-BR": "Refino de textura de pele",
+   "ru": "Тонкая проработка кожи"
   },
   {
    "zh": "人物边缘防重影（边缘神盾）",
@@ -9634,6 +9998,19 @@
    "ru": "Только кожа: волосы и фон сохраняют эффект"
   },
   {
+   "zh": "仅看已改 (%1)",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "僅看已改 (%1)",
+   "en": "Modified Only (%1)",
+   "ja": "変更済みのみ (%1)",
+   "ko": "변경됨만 보기 (%1)",
+   "es": "Solo modificados (%1)",
+   "fr": "Modifiés uniquement (%1)",
+   "de": "Nur geänderte (%1)",
+   "pt-BR": "Apenas modificados (%1)",
+   "ru": "Только изменённые (%1)"
+  },
+  {
    "zh": "仅美乐威 Pro Capture（PCIe 内置卡）可用；USB Capture 系列不支持",
    "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "僅美樂威 Pro Capture（PCIe 內建卡）可用；USB Capture 系列不支援",
@@ -9738,6 +10115,19 @@
    "ru": "Работа допустила ошибку и остановилась; см. Диагностика"
   },
   {
+   "zh": "优先叠加边缘与纹理",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "優先疊加邊緣與紋理",
+   "en": "Prioritize stacking edges and fine textures",
+   "ja": "エッジとテクスチャを優先して重ね掛け",
+   "ko": "윤곽선과 질감을 우선적으로 중첩",
+   "es": "Prioriza superponer bordes y texturas",
+   "fr": "Superpose en priorité les contours et textures",
+   "de": "Stapelt bevorzugt Kanten und feine Texturen",
+   "pt-BR": "Prioriza empilhar bordas e texturas",
+   "ru": "Приоритет наложения краёв и текстур"
+  },
+  {
    "zh": "优先叠加边缘和纹理",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "優先疊加邊緣和紋理",
@@ -9814,6 +10204,19 @@
    "de": "Gesichter darunter zählen nicht; heben Sie es, wenn andere Dinge für Gesichter genommen werden",
    "pt-BR": "Rostos abaixo não contam; levante-os quando outras coisas são tomadas para rostos",
    "ru": "Лица под ним не считаются; поднимите его, когда другие вещи принимаются за лица."
+  },
+  {
+   "zh": "低值更柔和细腻，1.00 标准，高值保留更多皮肤微纹理",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "低值更柔和細膩，1.00 標準，高值保留更多皮膚微紋理",
+   "en": "Lower is smoother, 1.00 is standard, higher keeps more skin micro-texture",
+   "ja": "低いほど滑らか、1.00 が標準、高いほど肌の微細な質感を残します",
+   "ko": "낮을수록 부드럽고, 1.00이 표준, 높을수록 피부 미세 질감을 유지합니다",
+   "es": "Valores bajos suavizan, 1.00 es estándar, altos preservan más microtextura",
+   "fr": "Plus bas est plus doux, 1.00 standard, plus haut conserve le grain de peau",
+   "de": "Niedriger ist weicher, 1.00 Standard, höher erhält mehr Hautstruktur",
+   "pt-BR": "Menor é mais suave, 1.00 padrão, maior preserva microtextura da pele",
+   "ru": "Ниже — мягче, 1.00 — стандарт, выше — больше микротекстуры кожи"
   },
   {
    "zh": "低延迟",
@@ -9957,6 +10360,19 @@
    "de": "Residualebene mit geringem Rechenaufwand",
    "pt-BR": "Camada residual de baixo custo",
    "ru": "Остаточный слой с низкой нагрузкой"
+  },
+  {
+   "zh": "低成本残差层 · 复用上游 NR 变化",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "低成本殘差層 · 重用上游 NR 變化",
+   "en": "Low-cost residual layer · reuses upstream NR delta",
+   "ja": "低負荷残差レイヤー · 上流 NR の差分を再利用",
+   "ko": "저비용 잔차 레이어 · 상위 NR 변화량 재사용",
+   "es": "Capa residual ligera · reutiliza el cambio NR anterior",
+   "fr": "Couche résiduelle légère · réutilise le delta NR amont",
+   "de": "Leichte Residual-Ebene · nutzt vorgelagertes NR-Delta",
+   "pt-BR": "Camada residual leve · reutiliza o delta NR anterior",
+   "ru": "Лёгкий остаточный слой · переиспользует дельту NR"
   },
   {
    "zh": "低死区 FPS",
@@ -10401,6 +10817,19 @@
    "ru": "Сила восстановления"
   },
   {
+   "zh": "保护游戏 HUD 与细小字幕边缘清晰度",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "保護遊戲 HUD 與細小字幕邊緣清晰度",
+   "en": "Protect game HUD and fine subtitle edge sharpness",
+   "ja": "ゲーム HUD や小さな字幕の輪郭を保護",
+   "ko": "게임 HUD와 작은 자막 가장자리 선명도 보호",
+   "es": "Protege la nitidez del HUD y subtítulos pequeños",
+   "fr": "Protège la netteté du HUD et des sous-titres fins",
+   "de": "Schützt Spiel-HUD und feine Untertitelkanten",
+   "pt-BR": "Protege a nitidez do HUD e de legendas finas",
+   "ru": "Защита чёткости игрового HUD и мелких субтитров"
+  },
+  {
    "zh": "保护范围",
    "src": "qml/BeautyEditor.qml",
    "zh-TW": "保護範圍",
@@ -10529,6 +10958,19 @@
    "de": "Textur erhalten (weniger Unschärfe)",
    "pt-BR": "Preservar texturas (menos borrado)",
    "ru": "Сохранять текстуры (меньше мыла)"
+  },
+  {
+   "zh": "保真上限约束",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "保真上限約束",
+   "en": "Fidelity Clamp Guard",
+   "ja": "忠実度上限クランプ",
+   "ko": "충실도 상한 제한",
+   "es": "Límite de fidelidad",
+   "fr": "Plafond de fidélité",
+   "de": "Treue-Obergrenze",
+   "pt-BR": "Limite de fidelidade",
+   "ru": "Ограничение искажений"
   },
   {
    "zh": "信号",
@@ -10908,6 +11350,32 @@
    "ru": "Сначала выберите разрешение, затем частоту кадров и формат пикселей, поддерживаемый этим разрешением."
   },
   {
+   "zh": "光影与细节",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "光影與細節",
+   "en": "Lighting & Detail",
+   "ja": "光影とディテール",
+   "ko": "조명 및 디테일",
+   "es": "Luz y detalle",
+   "fr": "Lumière et détails",
+   "de": "Licht & Details",
+   "pt-BR": "Luz e detalhes",
+   "ru": "Свет и детали"
+  },
+  {
+   "zh": "光影与色度",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "光影與色度",
+   "en": "Lighting & Chroma",
+   "ja": "光影と彩度",
+   "ko": "조명 및 채도",
+   "es": "Luz y croma",
+   "fr": "Lumière et chroma",
+   "de": "Licht & Chroma",
+   "pt-BR": "Luz e croma",
+   "ru": "Свет и цветность"
+  },
+  {
    "zh": "光流",
    "src": "qml/NodePage.qml",
    "zh-TW": "光流",
@@ -10984,6 +11452,32 @@
    "de": "Einstiegsklasse: bis 1080p60 / 2K30 (z. B. MS2131)",
    "pt-BR": "Classe de entrada: até 1080p60 / 2K30 (ex.: MS2131)",
    "ru": "Начальный класс: до 1080p60 / 2K30 (например, MS2131)"
+  },
+  {
+   "zh": "全分辨率低频光影增益",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "全解析度低頻光影增益",
+   "en": "Full-Res Low-Frequency Lighting Gain",
+   "ja": "フル解像度低周波光影ゲイン",
+   "ko": "전체 해상도 저주파 조명 게인",
+   "es": "Ganancia de luz de baja frecuencia a resolución completa",
+   "fr": "Gain lumineux basse fréquence pleine résolution",
+   "de": "Vollauflösungs-Niederfrequenz-Lichtgewinn",
+   "pt-BR": "Ganho de luz de baixa frequência em resolução total",
+   "ru": "Усиление низкочастотного света в полном разрешении"
+  },
+  {
+   "zh": "全分辨率原画直通增益",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "全解析度原畫直通增益",
+   "en": "Full-Res Original Skip Gain",
+   "ja": "フル解像度原画スキップゲイン",
+   "ko": "전체 해상도 원본 직통 게인",
+   "es": "Ganancia directa original a resolución completa",
+   "fr": "Gain direct original pleine résolution",
+   "de": "Vollauflösungs-Original-Durchlass",
+   "pt-BR": "Ganho direto original em resolução total",
+   "ru": "Прямой проход оригинала в полном разрешении"
   },
   {
    "zh": "全局",
@@ -11168,6 +11662,19 @@
    "ru": "Исключение эффекта места после эффектов изображения и до генерации кадра."
   },
   {
+   "zh": "全画面光影协同聚焦",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "全畫面光影協同聚焦",
+   "en": "Global Frame Lighting Focus",
+   "ja": "全画面光影協調注視",
+   "ko": "전체 화면 조명 협동 집중",
+   "es": "Enfoque global de iluminación",
+   "fr": "Focus lumineux global",
+   "de": "Globaler Licht-Fokus",
+   "pt-BR": "Foco global de iluminação",
+   "ru": "Глобальный фокус света кадра"
+  },
+  {
    "zh": "全部",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "全部",
@@ -11181,6 +11688,19 @@
    "ru": "Все"
   },
   {
+   "zh": "全部参数列表",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "全部參數列表",
+   "en": "Full Parameter List",
+   "ja": "全パラメータ一覧",
+   "ko": "전체 매개변수 목록",
+   "es": "Lista completa de parámetros",
+   "fr": "Liste complète des paramètres",
+   "de": "Alle Parameter",
+   "pt-BR": "Lista completa de parâmetros",
+   "ru": "Полный список параметров"
+  },
+  {
    "zh": "全部显卡",
    "src": "qml/ProPerfOrbs.qml",
    "zh-TW": "全部顯示卡",
@@ -11192,6 +11712,19 @@
    "de": "Alle GPUs",
    "pt-BR": "Todas as GPUs",
    "ru": "Все GPU"
+  },
+  {
+   "zh": "全部核心 (35)",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "全部核心 (35)",
+   "en": "All Core (35)",
+   "ja": "コア全体 (35)",
+   "ko": "전체 핵심 (35)",
+   "es": "Todo lo esencial (35)",
+   "fr": "Tout le cœur (35)",
+   "de": "Alle Kernparameter (35)",
+   "pt-BR": "Todos os principais (35)",
+   "ru": "Все ключевые (35)"
   },
   {
    "zh": "全部肤色",
@@ -11270,6 +11803,19 @@
    "de": "Geteilt von der gesamten Kette; Anti-Flicker braucht noch optischen Fluss, wenn auf",
    "pt-BR": "Compartilhado por toda a cadeia; anti-flicker ainda precisa de fluxo óptico quando ligado",
    "ru": "Общий для всей цепи; анти-флеер все еще нуждается в оптическом потоке при включении"
+  },
+  {
+   "zh": "共 %1 个神经块",
+   "src": "qml/NrBlockEqMatrix.qml",
+   "zh-TW": "共 %1 個神經塊",
+   "en": "%1 neural blocks",
+   "ja": "全 %1 ニューラルブロック",
+   "ko": "총 %1개 신경 블록",
+   "es": "%1 bloques neuronales",
+   "fr": "%1 blocs neuronaux",
+   "de": "%1 Neural-Blöcke",
+   "pt-BR": "%1 blocos neurais",
+   "ru": "Всего нейроблоков: %1"
   },
   {
    "zh": "关",
@@ -11403,6 +11949,19 @@
    "ru": "Закройте её или добавьте veyra_qml_ui.exe в список исключений."
   },
   {
+   "zh": "关闭工作台",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "關閉工作台",
+   "en": "Close Studio",
+   "ja": "スタジオを閉じる",
+   "ko": "스튜디오 닫기",
+   "es": "Cerrar estudio",
+   "fr": "Fermer le studio",
+   "de": "Studio schließen",
+   "pt-BR": "Fechar estúdio",
+   "ru": "Закрыть студию"
+  },
+  {
    "zh": "关闭弹性与转场",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "關閉彈性與轉場",
@@ -11440,6 +11999,32 @@
    "de": "Wenn der Host ausgeschaltet ist, behält er seine eigene Auflösung und skaliert das Bild selbst",
    "pt-BR": "Quando desligado, o anfitrião mantém sua própria resolução e escala a imagem em si",
    "ru": "Когда выключен, хозяин сохраняет свое собственное разрешение и масштабирует саму картину."
+  },
+  {
+   "zh": "关闭时交由模型自动处理",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "關閉時交由模型自動處理",
+   "en": "Handled automatically by the model when off",
+   "ja": "オフ時はモデルが自動で処理します",
+   "ko": "꺼지면 모델이 자동으로 처리합니다",
+   "es": "El modelo lo gestiona automáticamente al desactivarlo",
+   "fr": "Géré automatiquement par le modèle si désactivé",
+   "de": "Bei Aus übernimmt das Modell automatisch",
+   "pt-BR": "Gerenciado automaticamente pelo modelo quando desligado",
+   "ru": "При отключении управляется моделью автоматически"
+  },
+  {
+   "zh": "关闭时交由模型自动处理；开启后可精细控制人物皮肤质感",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "關閉時交由模型自動處理；開啟後可精細控制人物皮膚質感",
+   "en": "Automatic when off; turn on to fine-tune portrait skin texture",
+   "ja": "オフ時は自動処理。オンにすると人物の肌質を細かく調整できます",
+   "ko": "꺼지면 자동 처리되며, 켜면 인물 피부 질감을 세밀하게 조절할 수 있습니다",
+   "es": "Automático al desactivar; actívalo para ajustar la textura de piel",
+   "fr": "Automatique si désactivé ; activez pour affiner la texture de peau",
+   "de": "Bei Aus automatisch; aktiviert zur Feinabstimmung der Hauttextur",
+   "pt-BR": "Automático quando desligado; ative para ajustar a textura da pele",
+   "ru": "Автоматически при выкл.; включите для тонкой настройки фактуры кожи"
   },
   {
    "zh": "关闭时增强、补帧和导出用性能最强的显卡",
@@ -12027,6 +12612,19 @@
    "ru": "Уменьшить глубину очереди обработки"
   },
   {
+   "zh": "减少暗处压死，保留阴影细节",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "減少暗處壓死，保留陰影細節",
+   "en": "Prevent crushed blacks and retain shadow detail",
+   "ja": "黒潰れを抑えて暗部のディテールを残します",
+   "ko": "암부 뭉개짐을 줄이고 그림자 디테일을 유지합니다",
+   "es": "Evita negros aplastados y conserva detalle en sombras",
+   "fr": "Évite les noirs bouchés et conserve les détails sombres",
+   "de": "Verhindert absaufendes Schwarz und erhält Schattendetails",
+   "pt-BR": "Evita pretos esmagados e preserva detalhes nas sombras",
+   "ru": "Снижает провалы в чёрный и сохраняет детали в тенях"
+  },
+  {
    "zh": "减少暗处被压得太黑，保留暗部细节",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "減少暗處被壓得太黑，保留暗部細節",
@@ -12038,6 +12636,19 @@
    "de": "Verhindert absaufende Schatten und bewahrt dunkle Details",
    "pt-BR": "Evita sombras esmagadas e preserva detalhes escuros",
    "ru": "Предотвращает провал в чёрный и сохраняет детали в тенях"
+  },
+  {
+   "zh": "减轻播放时的细微闪烁",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "減輕播放時的細微閃爍",
+   "en": "Reduce subtle temporal flicker during playback",
+   "ja": "再生中の細かなちらつきを抑えます",
+   "ko": "재생 중 미세한 깜박임을 줄입니다",
+   "es": "Reduce el parpadeo sutil durante la reproducción",
+   "fr": "Réduit le léger scintillement pendant la lecture",
+   "de": "Verringert leichtes Flimmern bei der Wiedergabe",
+   "pt-BR": "Reduz cintilação sutil durante a reprodução",
+   "ru": "Уменьшает лёгкое мерцание при воспроизведении"
   },
   {
    "zh": "减轻树叶、栅栏、文字的细微抖动（需光流）",
@@ -12077,6 +12688,19 @@
    "de": "Etwas ging schief: %1",
    "pt-BR": "Algo correu mal. %1",
    "ru": "Что-то пошло не так: %1"
+  },
+  {
+   "zh": "分区光影与分频微调",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "分區光影與分頻微調",
+   "en": "Zonal Tone & Multi-Band Detail",
+   "ja": "帯域別光影・ディテール微調整",
+   "ko": "영역별 조명 및 대역 미세 조정",
+   "es": "Tono por zonas y detalle multibanda",
+   "fr": "Tonalité par zones et détails multibandes",
+   "de": "Zonen-Licht & Mehrband-Feintuning",
+   "pt-BR": "Tom por zonas e detalhes multibanda",
+   "ru": "Зональный свет и частотная настройка"
   },
   {
    "zh": "分块位置",
@@ -12430,6 +13054,19 @@
    "ru": "Переключение, ждём стабилизации картинки…"
   },
   {
+   "zh": "切换主字幕轨",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "切換主字幕軌",
+   "en": "Cycle Primary Subtitle Track",
+   "ja": "主字幕トラックを切替",
+   "ko": "주 자막 트랙 전환",
+   "es": "Cambiar pista de subtítulos principal",
+   "fr": "Changer la piste de sous-titres principale",
+   "de": "Haupt-Untertitelspur wechseln",
+   "pt-BR": "Alternar faixa de legenda principal",
+   "ru": "Переключить основную дорожку субтитров"
+  },
+  {
    "zh": "切换会重建处理链，画面可能停顿几百毫秒。",
    "src": "qml/NodePage.qml",
    "zh-TW": "切換會重建處理鏈，畫面可能停頓幾百毫秒。",
@@ -12495,6 +13132,19 @@
    "ru": "Перейти в режим узлов?"
   },
   {
+   "zh": "切换副字幕轨",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "切換副字幕軌",
+   "en": "Cycle Secondary Subtitle Track",
+   "ja": "副字幕トラックを切替",
+   "ko": "보조 자막 트랙 전환",
+   "es": "Cambiar pista de subtítulos secundaria",
+   "fr": "Changer la piste de sous-titres secondaire",
+   "de": "Zweite Untertitelspur wechseln",
+   "pt-BR": "Alternar faixa de legenda secundária",
+   "ru": "Переключить вторую дорожку субтитров"
+  },
+  {
    "zh": "切换回列表模式？",
    "src": "qml/NodePage.qml",
    "zh-TW": "切換回列表模式？",
@@ -12519,6 +13169,19 @@
    "de": "Minimal / Pro umschalten",
    "pt-BR": "Alternar Mínimo / Pro",
    "ru": "Переключить Минимальный / Pro"
+  },
+  {
+   "zh": "切换模型原生风格倾向（0 自然写实 · 1 影院立体 · 2 通透鲜活）",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "切換模型原生風格傾向（0 自然寫實 · 1 影院立體 · 2 通透鮮活）",
+   "en": "Switch native model style bias (0 Natural · 1 Cinematic · 2 Vivid)",
+   "ja": "モデル本来のスタイル傾向を切替（0 ナチュラル · 1 シネマ · 2 鮮やか）",
+   "ko": "모델 고유 스타일 성향 전환 (0 자연 사실 · 1 시네마 입체 · 2 선명 생동)",
+   "es": "Cambia la tendencia nativa del modelo (0 Natural · 1 Cine · 2 Vívido)",
+   "fr": "Change le style natif du modèle (0 Naturel · 1 Cinéma · 2 Vif)",
+   "de": "Nativen Modellstil wechseln (0 Natürlich · 1 Kino · 2 Lebendig)",
+   "pt-BR": "Alterna estilo nativo do modelo (0 Natural · 1 Cinema · 2 Vívido)",
+   "ru": "Переключить стиль модели (0 Естественный · 1 Кино · 2 Яркий)"
   },
   {
    "zh": "切换模式",
@@ -13041,6 +13704,19 @@
    "ru": "Открыть страницу"
   },
   {
+   "zh": "前段神经块",
+   "src": "qml/NrBlockEqMatrix.qml",
+   "zh-TW": "前段神經塊",
+   "en": "Early Neural Blocks",
+   "ja": "前段ニューラルブロック",
+   "ko": "전단 신경 블록",
+   "es": "Bloques neuronales iniciales",
+   "fr": "Blocs neuronaux initiaux",
+   "de": "Frühe Neural-Blöcke",
+   "pt-BR": "Blocos neurais iniciais",
+   "ru": "Ранние нейроблоки"
+  },
+  {
    "zh": "前进 10 秒",
    "src": "qml/CineBar.qml",
    "zh-TW": "前進 10 秒",
@@ -13054,6 +13730,19 @@
    "ru": "Вперёд на 10 с"
   },
   {
+   "zh": "前进 5 秒",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "前進 5 秒",
+   "en": "Seek Forward 5 s",
+   "ja": "5 秒進む",
+   "ko": "5초 앞으로",
+   "es": "Avanzar 5 s",
+   "fr": "Avancer de 5 s",
+   "de": "5 s vorwärts",
+   "pt-BR": "Avançar 5 s",
+   "ru": "Вперёд на 5 с"
+  },
+  {
    "zh": "剔除所有效果",
    "src": "qml/HudProtectControl.qml",
    "zh-TW": "排除所有效果",
@@ -13065,6 +13754,19 @@
    "de": "Von allen Effekten ausnehmen",
    "pt-BR": "Excluir de todos os efeitos",
    "ru": "Исключить из всех эффектов"
+  },
+  {
+   "zh": "剪贴板或配方内容为空",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "剪貼簿或配方內容為空",
+   "en": "Clipboard or recipe content is empty",
+   "ja": "クリップボードまたはレシピが空です",
+   "ko": "클립보드 또는 레시피 내용이 비어 있습니다",
+   "es": "El portapapeles o la receta está vacía",
+   "fr": "Le presse-papiers ou la recette est vide",
+   "de": "Zwischenablage oder Rezept ist leer",
+   "pt-BR": "Área de transferência ou receita vazia",
+   "ru": "Буфер обмена или рецепт пуст"
   },
   {
    "zh": "剪辑入点已超过源视频时长",
@@ -13665,6 +14367,19 @@
    "ru": "Удалить камеру"
   },
   {
+   "zh": "历史帧回写增益",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "歷史幀回寫增益",
+   "en": "Temporal Feedback Gain",
+   "ja": "履歴フレームフィードバックゲイン",
+   "ko": "이전 프레임 피드백 게인",
+   "es": "Ganancia de realimentación temporal",
+   "fr": "Gain de rétroaction temporelle",
+   "de": "Zeitliche Rückkopplung",
+   "pt-BR": "Ganho de realimentação temporal",
+   "ru": "Усиление обратной связи кадров"
+  },
+  {
    "zh": "历史拒绝",
    "src": "qml/AntiAliasEditor.qml",
    "zh-TW": "歷史拒絕",
@@ -13691,6 +14406,19 @@
    "ru": "Вес истории"
   },
   {
+   "zh": "压低过强的明暗与色彩变化",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "壓低過強的明暗與色彩變化",
+   "en": "Tame overly strong brightness and color shifts",
+   "ja": "強すぎる明暗や色彩の変化を抑えます",
+   "ko": "과도한 명암 및 색상 변화를 억제합니다",
+   "es": "Modera cambios excesivos de luz y color",
+   "fr": "Atténue les variations excessives de lumière et couleur",
+   "de": "Dämpft zu starke Helligkeits- und Farbänderungen",
+   "pt-BR": "Modera mudanças excessivas de luz e cor",
+   "ru": "Смягчает чрезмерные перепады яркости и цвета"
+  },
+  {
    "zh": "压低过强的明暗和色彩变化",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "壓低過強的明暗和色彩變化",
@@ -13715,6 +14443,19 @@
    "de": "Lichter schützen",
    "pt-BR": "Proteger realces",
    "ru": "Защищать света"
+  },
+  {
+   "zh": "压暗安全上限（档）",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "壓暗安全上限（檔）",
+   "en": "Darken Safety Ceiling (EV)",
+   "ja": "暗化セーフティ上限 (EV)",
+   "ko": "암화 안전 상한 (스톱)",
+   "es": "Límite de oscurecimiento (EV)",
+   "fr": "Plafond d'assombrissement (IL)",
+   "de": "Abdunklungs-Obergrenze (EV)",
+   "pt-BR": "Limite seguro de escurecimento (EV)",
+   "ru": "Предел затемнения (EV)"
   },
   {
    "zh": "原图亮度保留",
@@ -13938,6 +14679,19 @@
    "ru": "Оригинальное восстановление + естественное сглаживание"
   },
   {
+   "zh": "原画信号输入权重",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "原畫訊號輸入權重",
+   "en": "Source Signal Input Weight",
+   "ja": "原画信号入力重み",
+   "ko": "원본 신호 입력 가중치",
+   "es": "Peso de entrada de señal original",
+   "fr": "Poids d'entrée du signal source",
+   "de": "Eingangsgewicht Originalsignal",
+   "pt-BR": "Peso de entrada do sinal original",
+   "ru": "Вес входного сигнала оригинала"
+  },
+  {
    "zh": "原画预览 · 正在准备增强",
    "src": "src/engine/EngineController.cpp",
    "zh-TW": "原畫預覽 · 正在準備增強",
@@ -13949,6 +14703,32 @@
    "de": "Originalbild · Verbesserungen werden vorbereitet",
    "pt-BR": "Imagem original · Preparando aprimoramentos",
    "ru": "Исходное изображение · Подготовка улучшений"
+  },
+  {
+   "zh": "原设 %1 · %2X 每对约 %3 ms（超出 %4 ms 预算），已自动降档至 %5；画面观感与果冻表现以当前生效档位为准",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "原設 %1 · %2X 每對約 %3 ms（超出 %4 ms 預算），已自動降檔至 %5；畫面觀感與果凍表現以目前生效檔位為準",
+   "en": "Requested %1 · %2X took ~%3 ms/pair (budget %4 ms), stepped down to %5; visual quality and artifacts reflect the active tier",
+   "ja": "設定 %1 · %2X は 1 ペア約 %3 ms（予算 %4 ms 超過）のため %5 へ自動低下しました。画質や揺らぎは現在の適用設定が基準です",
+   "ko": "설정된 %1 · %2X가 페어당 약 %3 ms(예산 %4 ms 초과)로 %5로 자동 하향되었습니다. 화질과 젤로 현상은 현재 적용 단계 기준입니다",
+   "es": "%1 · %2X tardó ~%3 ms/par (límite %4 ms) y bajó a %5; la calidad y el efecto gelatina corresponden al modo activo",
+   "fr": "%1 · %2X prenait ~%3 ms/paire (budget %4 ms), abaissé à %5 ; le rendu reflète le mode actif",
+   "de": "%1 · %2X brauchte ~%3 ms/Paar (Budget %4 ms) und wurde auf %5 gesenkt; Bildwirkung entspricht der aktiven Stufe",
+   "pt-BR": "%1 · %2X levou ~%3 ms/par (limite %4 ms) e caiu para %5; a qualidade visual reflete o nível ativo",
+   "ru": "%1 · %2X занял ~%3 мс/пару (бюджет %4 мс) и снижен до %5; качество и артефакты соответствуют активному режиму"
+  },
+  {
+   "zh": "原设 %1 · %2X 超出当前显卡余量，已自动降档至 %3；画面观感与果冻表现以当前生效档位为准",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "原設 %1 · %2X 超出目前顯示卡餘量，已自動降檔至 %3；畫面觀感與果凍表現以目前生效檔位為準",
+   "en": "Requested %1 · %2X exceeded GPU headroom and stepped down to %3; visual quality and artifacts reflect the active tier",
+   "ja": "設定 %1 · %2X が GPU 余力を超えたため %3 へ自動低下しました。画質や揺らぎは現在の適用設定が基準です",
+   "ko": "설정된 %1 · %2X가 GPU 여유를 초과하여 %3로 자동 하향되었습니다. 화질과 젤로 현상은 현재 적용 단계 기준입니다",
+   "es": "%1 · %2X superó el margen de la GPU y bajó a %3; la calidad visual corresponde al modo activo",
+   "fr": "%1 · %2X dépasse la marge GPU et est passé à %3 ; le rendu reflète le mode actif",
+   "de": "%1 · %2X überschritt die GPU-Reserve und wurde auf %3 gesenkt; Bildwirkung entspricht der aktiven Stufe",
+   "pt-BR": "%1 · %2X excedeu a folga da GPU e caiu para %3; a qualidade visual reflete o nível ativo",
+   "ru": "%1 · %2X превысил запас GPU и снижен до %3; качество и артефакты соответствуют активному режиму"
   },
   {
    "zh": "去 2% 边",
@@ -14599,6 +15379,19 @@
    "de": "Abbrechen",
    "pt-BR": "Cancelar",
    "ru": "Отмена"
+  },
+  {
+   "zh": "取消置顶",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "取消置頂",
+   "en": "Unpin Window",
+   "ja": "最前面表示を解除",
+   "ko": "항상 위 해제",
+   "es": "Desfijar ventana",
+   "fr": "Détacher du premier plan",
+   "de": "Nicht mehr im Vordergrund",
+   "pt-BR": "Desafixar janela",
+   "ru": "Открепить поверх окон"
   },
   {
    "zh": "取消静音",
@@ -15446,6 +16239,19 @@
    "ru": "Вперед контроллер в фоновом режиме"
   },
   {
+   "zh": "后段神经块",
+   "src": "qml/NrBlockEqMatrix.qml",
+   "zh-TW": "後段神經塊",
+   "en": "Deep Neural Blocks",
+   "ja": "後段ニューラルブロック",
+   "ko": "후단 신경 블록",
+   "es": "Bloques neuronales profundos",
+   "fr": "Blocs neuronaux profonds",
+   "de": "Tiefe Neural-Blöcke",
+   "pt-BR": "Blocos neurais profundos",
+   "ru": "Глубокие нейроблоки"
+  },
+  {
    "zh": "后端切换失败，已恢复上一套参数",
    "src": "src/engine/EngineController.cpp",
    "zh-TW": "後端切換失敗，已恢復上一套參數",
@@ -15472,19 +16278,6 @@
    "ru": "Предупреждение: %1"
   },
   {
-   "zh": "后退 / 前进 5 秒",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "後退 / 前進 5 秒",
-   "en": "Back / forward 5 seconds",
-   "ja": "5 秒戻る / 進む",
-   "ko": "뒤로/앞으로 5초",
-   "es": "Atrás / adelante 5 segundos",
-   "fr": "Reculer / avancer de 5 secondes",
-   "de": "5 Sekunden zurück / vor",
-   "pt-BR": "Voltar / avançar 5 segundos",
-   "ru": "Назад / вперёд на 5 секунд"
-  },
-  {
    "zh": "后退 10 秒",
    "src": "qml/CineBar.qml",
    "zh-TW": "後退 10 秒",
@@ -15496,6 +16289,19 @@
    "de": "10 s zurück",
    "pt-BR": "Voltar 10 s",
    "ru": "Назад на 10 с"
+  },
+  {
+   "zh": "后退 5 秒",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "後退 5 秒",
+   "en": "Seek Back 5 s",
+   "ja": "5 秒戻る",
+   "ko": "5초 뒤로",
+   "es": "Retroceder 5 s",
+   "fr": "Reculer de 5 s",
+   "de": "5 s zurück",
+   "pt-BR": "Voltar 5 s",
+   "ru": "Назад на 5 с"
   },
   {
    "zh": "向 Xbox 发送键鼠报告。家用串流是否接受取决于主机和游戏，无响应时关闭此项。",
@@ -15732,6 +16538,19 @@
    "ru": "Включенные NR слои должны использовать одно и то же время выполнения и NR / SR порядок"
   },
   {
+   "zh": "启用神经权重定制（同型号 NR 层共享）",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "啟用神經權重客製化（同型號 NR 層共用）",
+   "en": "Enable Neural Weight Customization (shared across same-model NR layers)",
+   "ja": "ニューラルウェイト調整を有効化（同モデル NR 層で共有）",
+   "ko": "신경 가중치 사용자 지정 사용 (동일 모델 NR 레이어 공유)",
+   "es": "Activar ajuste de pesos neuronales (compartido por capas del mismo modelo)",
+   "fr": "Activer les poids neuronaux personnalisés (partagés par modèle NR)",
+   "de": "Neuronale Gewichtsanpassung aktivieren (pro NR-Modell geteilt)",
+   "pt-BR": "Ativar ajuste de pesos neurais (compartilhado por camadas do mesmo modelo)",
+   "ru": "Включить настройку нейровесов (общая для слоёв одной модели NR)"
+  },
+  {
    "zh": "呈现",
    "src": "src/ui/bridge/Status.cpp",
    "zh-TW": "呈現",
@@ -15771,6 +16590,19 @@
    "ru": "Ожидание слота команд"
   },
   {
+   "zh": "响应强度",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "響應強度",
+   "en": "Response Gain",
+   "ja": "応答強度",
+   "ko": "응답 강도",
+   "es": "Intensidad de respuesta",
+   "fr": "Gain de réponse",
+   "de": "Antwortstärke",
+   "pt-BR": "Intensidade de resposta",
+   "ru": "Сила отклика"
+  },
+  {
    "zh": "唤醒",
    "src": "qml/ControllerConnectionPage.qml",
    "zh-TW": "喚醒",
@@ -15795,6 +16627,19 @@
    "de": "Wake failed ({}); stellen Sie sicher, dass der PS5 im Ruhemodus ist, nicht ausgeschaltet.",
    "pt-BR": "O wake falhou ({}); certifique-se de que o PS5 está em modo de repouso, não desligado.",
    "ru": "Проснуться не удалось ({}); убедитесь, что PS5 находится в режиме покоя, а не выключен."
+  },
+  {
+   "zh": "噪声特征输入权重",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "雜訊特徵輸入權重",
+   "en": "Noise Feature Input Weight",
+   "ja": "ノイズ特徴入力重み",
+   "ko": "노이즈 특징 입력 가중치",
+   "es": "Peso de entrada de características de ruido",
+   "fr": "Poids d'entrée des caractéristiques de bruit",
+   "de": "Rauschmerkmal-Eingangsgewicht",
+   "pt-BR": "Peso de entrada de características de ruído",
+   "ru": "Вес входных признаков шума"
   },
   {
    "zh": "四分之一",
@@ -16369,6 +17214,19 @@
    "ru": "Выполняется после восстановления оригинала"
   },
   {
+   "zh": "在塑形后自动约束偏色、过曝、死黑与闪烁",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "在塑形後自動約束偏色、過曝、死黑與閃爍",
+   "en": "Automatically guard against color shift, clipping, crushed blacks, and flicker after sculpting",
+   "ja": "調整後の色転び・白飛び・黒潰れ・ちらつきを自動で抑えます",
+   "ko": "조정 후 색 틀어짐, 하이라이트 날림, 암부 뭉개짐, 깜박임을 자동 억제",
+   "es": "Protege automáticamente contra desvío de color, recorte, negros aplastados y parpadeo",
+   "fr": "Limite automatiquement dérive chromatique, écrêtage, noirs bouchés et scintillement",
+   "de": "Schützt automatisch vor Farbstich, Clipping, absaufendem Schwarz und Flimmern",
+   "pt-BR": "Protege automaticamente contra desvio de cor, estouro, pretos esmagados e cintilação",
+   "ru": "Автоматически сдерживает сдвиг цвета, пересветы, провалы и мерцание"
+  },
+  {
    "zh": "在手机或浏览器打开 ",
    "src": "qml/XboxSourceDialog.qml",
    "zh-TW": "在手機或瀏覽器開啟 ",
@@ -16588,6 +17446,45 @@
    "de": "Ausgewogene Niedriglatenz: Standardempfehlung für extrem niedrige Latenz und stabile Bildausgabe",
    "pt-BR": "Baixa latência equilibrada: padrão recomendado equilibrando latência ultrabaixa e estabilidade",
    "ru": "Сбалансированная низкая задержка: рекомендуемый режим, сочетающий минимальную задержку и плавность"
+  },
+  {
+   "zh": "块响应强度",
+   "src": "qml/NrBlockEqMatrix.qml",
+   "zh-TW": "塊響應強度",
+   "en": "Block Response Strength",
+   "ja": "ブロック応答強度",
+   "ko": "블록 응답 강도",
+   "es": "Intensidad de respuesta por bloque",
+   "fr": "Intensité de réponse par bloc",
+   "de": "Block-Antwortstärke",
+   "pt-BR": "Intensidade de resposta do bloco",
+   "ru": "Сила отклика блока"
+  },
+  {
+   "zh": "块活跃温度",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "塊活躍溫度",
+   "en": "Block Activation Temperature",
+   "ja": "ブロック活性温度",
+   "ko": "블록 활성 온도",
+   "es": "Temperatura de activación por bloque",
+   "fr": "Température d'activation par bloc",
+   "de": "Block-Aktivierungstemperatur",
+   "pt-BR": "Temperatura de ativação do bloco",
+   "ru": "Температура активности блока"
+  },
+  {
+   "zh": "块空间位置权重",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "塊空間位置權重",
+   "en": "Block Spatial Position Weight",
+   "ja": "ブロック空間位置重み",
+   "ko": "블록 공간 위치 가중치",
+   "es": "Peso espacial por bloque",
+   "fr": "Poids spatial par bloc",
+   "de": "Block-Raumpositionsgewicht",
+   "pt-BR": "Peso espacial do bloco",
+   "ru": "Вес пространственной позиции блока"
   },
   {
    "zh": "垂直位置",
@@ -17539,6 +18436,19 @@
    "ru": "Превью большого изображения не удалось инициализировать"
   },
   {
+   "zh": "大面体块光影",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "大面體塊光影",
+   "en": "Broad Form Shading",
+   "ja": "広域ボリューム陰影",
+   "ko": "광역 볼륨 명암",
+   "es": "Sombreado de gran volumen",
+   "fr": "Modelé lumineux large",
+   "de": "Großflächige Lichtmodellierung",
+   "pt-BR": "Sombreamento de grande volume",
+   "ru": "Крупный светотеневой объём"
+  },
+  {
    "zh": "失败 · 点击重试",
    "src": "qml/ExportPage.qml",
    "zh-TW": "失敗 · 點擊重試",
@@ -17643,30 +18553,30 @@
    "ru": "Действует всегда: приоритет GPU не выше «Высокое», интерфейс рисуется программно"
   },
   {
-   "zh": "媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)",
+   "zh": "媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)",
    "src": "src/ui/bridge/Playback.cpp",
-   "zh-TW": "媒體檔案 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.jpg *.jpeg *.png *.bmp *.webp);;所有檔案 (*)",
-   "en": "Media files (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.jpg *.jpeg *.png *.bmp *.webp);;All files (*)",
-   "ja": "メディアファイル (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.jpg *.jpeg *.png *.bmp *.webp);;すべてのファイル (*)",
-   "ko": "미디어 파일(*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.jpg *.jpeg *.png *.bmp *.webp);;모든 파일(*)",
-   "es": "Archivos multimedia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.jpg *.jpeg *.png *.bmp *.webp);;Todos los archivos (*)",
-   "fr": "Fichiers multimédias (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.jpg *.jpeg *.png *.bmp *.webp);Tous les fichiers (*)",
-   "de": "Mediendateien (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.jpg *.jpeg *.png *.bmp *.webp);;Alle Dateien (*)",
-   "pt-BR": "Arquivos de mídia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.jpg *.jpeg *.png *.bmp *.webp);; Todos os arquivos (*)",
-   "ru": "Медиафайлы (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.jpg *.jpeg *.png *.bmp *.webp); все файлы (*)"
+   "zh-TW": "媒體檔案 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有檔案 (*)",
+   "en": "Media Files (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;All Files (*)",
+   "ja": "メディアファイル (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;すべてのファイル (*)",
+   "ko": "미디어 파일 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;모든 파일 (*)",
+   "es": "Archivos multimedia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Todos los archivos (*)",
+   "fr": "Fichiers multimédias (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Tous les fichiers (*)",
+   "de": "Mediendateien (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Alle Dateien (*)",
+   "pt-BR": "Arquivos de mídia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Todos os arquivos (*)",
+   "ru": "Медиафайлы (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Все файлы (*)"
   },
   {
-   "zh": "媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)",
+   "zh": "媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)",
    "src": "src/ui/bridge/Playback.cpp",
-   "zh-TW": "媒體檔案 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.jpg *.jpeg *.png *.bmp *.webp);;所有檔案 (*)",
-   "en": "Media files (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.jpg *.jpeg *.png *.bmp *.webp);;All files (*)",
-   "ja": "メディアファイル (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.jpg *.jpeg *.png *.bmp *.webp);;すべてのファイル (*)",
-   "ko": "미디어 파일(*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.jpg *.jpeg *.png *.bmp *.webp);;모든 파일(*)",
-   "es": "Archivos de medios (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.m4v *.wmv *.mpg *.mpg *.vob *.flv *.ogv *.asf *.3gp *.jpg *.jpeg *.png *.bmp*; files*);",
-   "fr": "Fichiers multimédias (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.jpg *.jpeg *.png *.bmp *.webp);Tous les fichiers (*)",
-   "de": "Mediendateien (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.ogv *.asf *.3gp *.jpg *.jpeg *.png *.bmp *.webp);;Alle Dateien (*)",
-   "pt-BR": "Arquivos de mídia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.jpg *.jpeg *.png *.bmp *.webp);;Todos os arquivos (*)",
-   "ru": "Медиафайлы (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.jpg *.jpeg *.png *.bmp *.webp); Все файлы (*)"
+   "zh-TW": "媒體檔案 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有檔案 (*)",
+   "en": "Media Files (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;All Files (*)",
+   "ja": "メディアファイル (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;すべてのファイル (*)",
+   "ko": "미디어 파일 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;모든 파일 (*)",
+   "es": "Archivos multimedia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Todos los archivos (*)",
+   "fr": "Fichiers multimédias (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Tous les fichiers (*)",
+   "de": "Mediendateien (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Alle Dateien (*)",
+   "pt-BR": "Arquivos de mídia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Todos os arquivos (*)",
+   "ru": "Медиафайлы (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Все файлы (*)"
   },
   {
    "zh": "字体",
@@ -17812,6 +18722,19 @@
    "ru": "Субтитры будут загружаться после буферизации видео"
   },
   {
+   "zh": "字幕延后 50 ms",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "字幕延後 50 ms",
+   "en": "Delay Subtitles +50 ms",
+   "ja": "字幕を 50 ms 遅らせる",
+   "ko": "자막 50 ms 늦추기",
+   "es": "Retrasar subtítulos 50 ms",
+   "fr": "Retarder les sous-titres de 50 ms",
+   "de": "Untertitel +50 ms verzögern",
+   "pt-BR": "Atrasar legendas em 50 ms",
+   "ru": "Задержать субтитры на 50 мс"
+  },
+  {
    "zh": "字幕延时 %1 ms",
    "src": "src/ui/bridge/Subtitles.cpp",
    "zh-TW": "字幕延時 %1 ms",
@@ -17825,30 +18748,43 @@
    "ru": "Задержка субтитров %1ms"
   },
   {
-   "zh": "字幕延时 50 ms（Shift = 1 s）",
+   "zh": "字幕延时 ±1 秒",
    "src": "qml/SettingsPage.qml",
-   "zh-TW": "字幕延時 50 ms（Shift = 1 s）",
-   "en": "Subtitle delay 50 ms (Shift = 1 s)",
-   "ja": "字幕の遅延 50 ms（Shift = 1 s）",
-   "ko": "자막 50ms 늦게 (Shift: 1초)",
-   "es": "Subtítulo de demora 50 ms (Shift = 1 s)",
-   "fr": "Délai de sous-titrage 50 ms (Shift = 1 s)",
-   "de": "Untertitelverzögerung 50 ms (Shift = 1 s)",
-   "pt-BR": "Atraso da legenda 50 ms (Shift = 1 s)",
-   "ru": "Задержка субтитров 50 ms (Shift = 1 с)"
+   "zh-TW": "字幕延時 ±1 秒",
+   "en": "Subtitle Delay ±1 s",
+   "ja": "字幕タイミング ±1 秒",
+   "ko": "자막 지연 ±1초",
+   "es": "Retardo de subtítulos ±1 s",
+   "fr": "Décalage sous-titres ±1 s",
+   "de": "Untertitel-Versatz ±1 s",
+   "pt-BR": "Atraso de legendas ±1 s",
+   "ru": "Сдвиг субтитров ±1 с"
   },
   {
-   "zh": "字幕开关 / 主轨 / 副轨",
+   "zh": "字幕开关",
    "src": "qml/SettingsPage.qml",
-   "zh-TW": "字幕開關 / 主軌 / 副軌",
-   "en": "Subtitles on/off / main track / secondary track",
-   "ja": "字幕のオン/オフ / メイン / サブ",
-   "ko": "자막 켜기·끄기 / 기본·보조 트랙",
-   "es": "Subtítulos on/off / pista principal / pista secundaria",
-   "fr": "Sous-titres on/off / piste principale / piste secondaire",
-   "de": "Untertitel On/Off / Main Track / Secondary Track",
-   "pt-BR": "Legendas on/off / main track / secundary track",
-   "ru": "Субтитры on/off/ main track/secondary track"
+   "zh-TW": "字幕開關",
+   "en": "Toggle Subtitles",
+   "ja": "字幕オン / オフ",
+   "ko": "자막 켜기 / 끄기",
+   "es": "Activar / desactivar subtítulos",
+   "fr": "Afficher / masquer les sous-titres",
+   "de": "Untertitel ein / aus",
+   "pt-BR": "Alternar legendas",
+   "ru": "Вкл / выкл субтитры"
+  },
+  {
+   "zh": "字幕提前 50 ms",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "字幕提前 50 ms",
+   "en": "Advance Subtitles -50 ms",
+   "ja": "字幕を 50 ms 早める",
+   "ko": "자막 50 ms 앞당기기",
+   "es": "Adelantar subtítulos 50 ms",
+   "fr": "Avancer les sous-titres de 50 ms",
+   "de": "Untertitel -50 ms vorziehen",
+   "pt-BR": "Adiantar legendas em 50 ms",
+   "ru": "Ускорить субтитры на 50 мс"
   },
   {
    "zh": "字幕数据解码失败（请查看日志）",
@@ -18748,6 +19684,19 @@
    "ru": "Импорт .vpcolor…"
   },
   {
+   "zh": "导入 Veyra 权重配方请选择当前槽位",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "匯入 Veyra 權重配方請選擇目前槽位",
+   "en": "Select the current slot to import a Veyra weight recipe",
+   "ja": "Veyra ウェイトレシピを読み込むには現在のスロットを選んでください",
+   "ko": "Veyra 가중치 레시피를 가져오려면 현재 슬롯을 선택하세요",
+   "es": "Selecciona la ranura actual para importar una receta de Veyra",
+   "fr": "Sélectionnez l'emplacement actuel pour importer une recette Veyra",
+   "de": "Wählen Sie den aktuellen Slot für ein Veyra-Gewichtsrezept",
+   "pt-BR": "Selecione o slot atual para importar uma receita Veyra",
+   "ru": "Выберите текущий слот для импорта рецепта Veyra"
+  },
+  {
    "zh": "导入失败：%1",
    "src": "src/ui/bridge/Preferences.cpp",
    "zh-TW": "匯入失敗：%1",
@@ -19565,6 +20514,19 @@
    "de": "Lokale Kontraständerung",
    "pt-BR": "Alteração de contraste local",
    "ru": "Изменение локального контраста"
+  },
+  {
+   "zh": "局部微反差",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "局部微反差",
+   "en": "Local Micro-Contrast",
+   "ja": "局所マイクロコントラスト",
+   "ko": "국소 마이크로 대비",
+   "es": "Microcontraste local",
+   "fr": "Micro-contraste local",
+   "de": "Lokaler Mikrokontrast",
+   "pt-BR": "Microcontraste local",
+   "ru": "Локальный микроконтраст"
   },
   {
    "zh": "局部明暗",
@@ -21036,6 +21998,58 @@
    "ru": "Завершено"
   },
   {
+   "zh": "已是当前文件夹最后一集",
+   "src": "src/ui/bridge/Playback.cpp",
+   "zh-TW": "已是當前資料夾最後一集",
+   "en": "Already at the last file in this folder",
+   "ja": "このフォルダの最後のファイルです",
+   "ko": "현재 폴더의 마지막 파일입니다",
+   "es": "Ya estás en el último archivo de esta carpeta",
+   "fr": "Déjà au dernier fichier de ce dossier",
+   "de": "Bereits bei der letzten Datei in diesem Ordner",
+   "pt-BR": "Já está no último arquivo desta pasta",
+   "ru": "Это последний файл в текущей папке"
+  },
+  {
+   "zh": "已是当前文件夹第一集",
+   "src": "src/ui/bridge/Playback.cpp",
+   "zh-TW": "已是當前資料夾第一集",
+   "en": "Already at the first file in this folder",
+   "ja": "このフォルダの最初のファイルです",
+   "ko": "현재 폴더의 첫 번째 파일입니다",
+   "es": "Ya estás en el primer archivo de esta carpeta",
+   "fr": "Déjà au premier fichier de ce dossier",
+   "de": "Bereits bei der ersten Datei in diesem Ordner",
+   "pt-BR": "Já está no primeiro arquivo desta pasta",
+   "ru": "Это первый файл в текущей папке"
+  },
+  {
+   "zh": "已是播放列表最后一项",
+   "src": "src/ui/bridge/Playback.cpp",
+   "zh-TW": "已是播放清單最後一項",
+   "en": "Already at the end of the playlist",
+   "ja": "プレイリストの最後の項目です",
+   "ko": "재생 목록의 마지막 항목입니다",
+   "es": "Ya estás al final de la lista de reproducción",
+   "fr": "Déjà à la fin de la liste de lecture",
+   "de": "Bereits am Ende der Wiedergabeliste",
+   "pt-BR": "Já está no final da lista de reprodução",
+   "ru": "Это последний элемент списка воспроизведения"
+  },
+  {
+   "zh": "已是播放列表第一项",
+   "src": "src/ui/bridge/Playback.cpp",
+   "zh-TW": "已是播放清單第一項",
+   "en": "Already at the start of the playlist",
+   "ja": "プレイリストの最初の項目です",
+   "ko": "재생 목록의 첫 번째 항목입니다",
+   "es": "Ya estás al inicio de la lista de reproducción",
+   "fr": "Déjà au début de la liste de lecture",
+   "de": "Bereits am Anfang der Wiedergabeliste",
+   "pt-BR": "Já está no início da lista de reprodução",
+   "ru": "Это первый элемент списка воспроизведения"
+  },
+  {
    "zh": "已暂停",
    "src": "qml/PlaylistWindow.qml",
    "zh-TW": "已暫停",
@@ -21361,6 +22375,19 @@
    "ru": "Поверх окон"
   },
   {
+   "zh": "已自动改用 %1",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "已自動改用 %1",
+   "en": "Switched automatically to %1",
+   "ja": "自動で %1 に切り替えました",
+   "ko": "자동으로 %1(으)로 전환되었습니다",
+   "es": "Cambiado automáticamente a %1",
+   "fr": "Basculé automatiquement sur %1",
+   "de": "Automatisch auf %1 umgestellt",
+   "pt-BR": "Alterado automaticamente para %1",
+   "ru": "Автоматически переключено на %1"
+  },
+  {
    "zh": "已自动改用 %1X",
    "src": "src/ui/bridge/Status.cpp",
    "zh-TW": "已自動改用 %1X",
@@ -21385,6 +22412,32 @@
    "de": "automatisch auf ein schnelleres Modell umgestellt",
    "pt-BR": "mudou automaticamente para um modelo mais rápido",
    "ru": "автоматически выбрана более быстрая модель"
+  },
+  {
+   "zh": "已自动联动智能遮罩（UseAutoMask=1），实时作用于人物皮肤结构",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "已自動聯動智慧遮罩（UseAutoMask=1），即時作用於人物皮膚結構",
+   "en": "Smart Mask (UseAutoMask=1) linked automatically; active on skin structure in real time",
+   "ja": "スマートマスク（UseAutoMask=1）と自動連動し、人物の肌構造にリアルタイム適用されます",
+   "ko": "스마트 마스크(UseAutoMask=1)가 자동 연동되어 피부 구조에 실시간 적용됩니다",
+   "es": "Máscara inteligente (UseAutoMask=1) enlazada automáticamente en tiempo real",
+   "fr": "Masque intelligent (UseAutoMask=1) lié automatiquement en temps réel sur la peau",
+   "de": "Smart-Maske (UseAutoMask=1) automatisch gekoppelt; wirkt in Echtzeit auf Hautstrukturen",
+   "pt-BR": "Máscara inteligente (UseAutoMask=1) vinculada automaticamente em tempo real na pele",
+   "ru": "Умная маска (UseAutoMask=1) связана автоматически и работает в реальном времени"
+  },
+  {
+   "zh": "已自动联动智能遮罩，实时生效",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "已自動聯動智慧遮罩，即時生效",
+   "en": "Smart Mask linked automatically · live",
+   "ja": "スマートマスク自動連動 · リアルタイム適用",
+   "ko": "스마트 마스크 자동 연동 · 실시간 적용",
+   "es": "Máscara inteligente vinculada · en vivo",
+   "fr": "Masque intelligent lié · temps réel",
+   "de": "Smart-Maske gekoppelt · Echtzeit",
+   "pt-BR": "Máscara inteligente vinculada · em tempo real",
+   "ru": "Умная маска связана · в реальном времени"
   },
   {
    "zh": "已解锁全屏",
@@ -22113,6 +23166,19 @@
    "de": "Der Autor hat immer für die Entwicklung und den Test von Hardware aus eigener Tasche bezahlt. Wenn Veyra Ihnen hilft, überlegen Sie, dem Autor einen Kaffee zu kaufen: Ihre Unterstützung ist es, die die Updates immer weiter bringt.",
    "pt-BR": "O autor sempre pagou pelo desenvolvimento e teste de hardware do bolso. Se Veyra o ajudar, considere comprar um café ao autor: seu suporte é o que mantém as atualizações chegando.",
    "ru": "Автор всегда платил за разработку и тестирование аппаратного обеспечения из своего кармана. Если Veyra поможет вам, подумайте о том, чтобы купить автору кофе: ваша поддержка - это то, что поддерживает обновления."
+  },
+  {
+   "zh": "开启人像肤质精修时已自动生效；也可单独开启供背景/前景识别",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "開啟人像膚質精修時已自動生效；也可單獨開啟供背景/前景識別",
+   "en": "Automatically enabled with Portrait Skin Refinement; can also be enabled standalone for foreground/background separation",
+   "ja": "ポートレート肌質調整オン時は自動で有効になります。前景・背景識別に単独使用も可能です",
+   "ko": "인물 피부 보정을 켜면 자동 활성화되며, 전경/배경 인식용으로 단독 사용도 가능합니다",
+   "es": "Se activa automáticamente con el ajuste de piel; también útil para separar fondo y sujeto",
+   "fr": "Actif automatiquement avec l'affinage de peau ; utilisable seul pour séparer avant-plan et arrière-plan",
+   "de": "Bei Hautverfeinerung automatisch aktiv; auch separat zur Vorder-/Hintergrunderkennung nutzbar",
+   "pt-BR": "Ativo automaticamente com o refino de pele; também pode ser usado para separar fundo/primeiro plano",
+   "ru": "Включается автоматически с проработкой кожи; также работает отдельно для выделения плана"
   },
   {
    "zh": "开启使用轻量 Small 模型，更省显卡、帧率更稳；关闭使用原版高精度模型。",
@@ -22882,6 +23948,32 @@
    "ru": "Сильная резкость"
   },
   {
+   "zh": "归位",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "歸位",
+   "en": "Center",
+   "ja": "リセット",
+   "ko": "초기화",
+   "es": "Centrar",
+   "fr": "Centrer",
+   "de": "Zurücksetzen",
+   "pt-BR": "Centralizar",
+   "ru": "Сброс"
+  },
+  {
+   "zh": "归零本组",
+   "src": "qml/NrBlockEqMatrix.qml",
+   "zh-TW": "歸零本組",
+   "en": "Zero Group",
+   "ja": "グループをゼロ化",
+   "ko": "그룹 초기화",
+   "es": "Poner grupo a cero",
+   "fr": "Réinitialiser le groupe",
+   "de": "Gruppe nullen",
+   "pt-BR": "Zerar grupo",
+   "ru": "Сбросить группу"
+  },
+  {
    "zh": "当前 DLSS 补帧运行库要求至少 {}.{:02} 驱动（NGX 能力查询）",
    "src": "src/pipeline/EnhanceGraph.cpp",
    "zh-TW": "當前 DLSS 補幀執行庫要求至少 {}.{:02} 驅動（NGX 能力查詢）",
@@ -23025,6 +24117,19 @@
    "ru": "В этом пакете отсутствуют компоненты среды выполнения для этой функции"
   },
   {
+   "zh": "当前实际运行 %1（原设 %2 · %3X 来不及赶上刷新率，已由 VFG 自动调控切至更轻档位防掉帧；画质与果冻表现以当前生效档位为准）",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "目前實際運行 %1（原設 %2 · %3X 來不及趕上更新率，已由 VFG 自動調控切至更輕檔位防掉幀；畫質與果凍表現以目前生效檔位為準）",
+   "en": "Running %1 (requested %2 · %3X couldn't keep up with refresh rate; VFG auto-regulation stepped down to prevent drops; visual quality and artifacts reflect the active tier)",
+   "ja": "現在 %1 で動作中（設定 %2 · %3X がリフレッシュレートに間に合わないため、VFG 自動制御が軽量段へ切替えました。画質と揺らぎは現在の適用段が基準です）",
+   "ko": "현재 %1로 실행 중 (설정 %2 · %3X가 주사율을 따라가지 못해 VFG 자동 조절이 가벼운 단계로 전환했습니다. 화질과 젤로 현상은 현재 적용 단계 기준입니다)",
+   "es": "Ejecutando %1 (%2 · %3X no alcanzó la frecuencia y VFG bajó a un nivel más ligero para evitar caídas; la calidad corresponde al modo activo)",
+   "fr": "Actuellement en %1 (%2 · %3X trop lourd pour la fréquence, VFG a basculé vers un palier plus léger ; le rendu reflète le mode actif)",
+   "de": "Aktiv läuft %1 (%2 · %3X verfehlte die Bildrate, VFG-Automatik schaltete auf eine leichtere Stufe; Bildwirkung entspricht der aktiven Stufe)",
+   "pt-BR": "Executando %1 (%2 · %3X não acompanhou a taxa e o VFG reduziu o nível para evitar quedas; a qualidade reflete o modo ativo)",
+   "ru": "Фактически работает %1 (задано %2 · %3X — VFG авторегулировка снизила профиль для плавности; качество соответствует активному профилю)"
+  },
+  {
    "zh": "当前导出设备不能执行所选补帧后端，未替换后端或降低倍率",
    "src": "src/engine/VideoExportJob.cpp",
    "zh-TW": "目前匯出裝置無法執行所選補幀後端，未替換後端或降低倍率",
@@ -23142,6 +24247,32 @@
    "ru": "Текущие настройки воспроизведения"
   },
   {
+   "zh": "当前效果链中没有 NR 画质增强层，请先在主界面添加一层 NR。",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "目前效果鏈中沒有 NR 畫質增強層，請先在主介面新增一層 NR。",
+   "en": "No NR enhancement layer in the current chain. Add an NR layer on the main page first.",
+   "ja": "現在のエフェクトチェーンに NR レイヤーがありません。先にメイン画面で NR 層を追加してください。",
+   "ko": "현재 효과 체인에 NR 레이어가 없습니다. 먼저 메인 화면에서 NR 레이어를 추가하세요.",
+   "es": "No hay ninguna capa NR en la cadena actual. Añade una capa NR primero en la página principal.",
+   "fr": "Aucune couche NR dans la chaîne actuelle. Ajoutez d'abord une couche NR sur l'écran principal.",
+   "de": "Keine NR-Ebene in der aktuellen Kette. Bitte fügen Sie zuerst auf der Hauptseite eine NR-Ebene hinzu.",
+   "pt-BR": "Nenhuma camada NR na cadeia atual. Adicione uma camada NR primeiro na tela principal.",
+   "ru": "В текущей цепочке нет слоя NR. Сначала добавьте слой NR на главном экране."
+  },
+  {
+   "zh": "当前文件夹没有更多可切换的媒体文件",
+   "src": "src/ui/bridge/Playback.cpp",
+   "zh-TW": "當前資料夾沒有更多可切換的媒體檔案",
+   "en": "No other media files to switch to in this folder",
+   "ja": "このフォルダに切り替え可能なメディアファイルが他にありません",
+   "ko": "현재 폴더에 전환할 다른 미디어 파일이 없습니다",
+   "es": "No hay más archivos multimedia en esta carpeta",
+   "fr": "Aucun autre fichier multimédia dans ce dossier",
+   "de": "Keine weiteren Mediendateien in diesem Ordner",
+   "pt-BR": "Não há outros arquivos de mídia nesta pasta",
+   "ru": "В текущей папке нет других медиафайлов"
+  },
+  {
    "zh": "当前旁路。将此层放到同一段的真实 NR 层之后。",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "目前會略過這一層。請將這一層放在同一段的 NR 推論層之後。",
@@ -23220,6 +24351,32 @@
    "ru": "При средней настройке VFG на этом адаптере и драйвере произошла ошибка доступа к памяти. Выбрано низкое качество."
   },
   {
+   "zh": "当前显卡或运行包不支持 AI 超分辨率",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "目前顯示卡或運行包不支援 AI 超解析度",
+   "en": "AI Super Resolution is not supported by this GPU or package",
+   "ja": "この GPU またはパッケージでは AI 超解像に対応していません",
+   "ko": "현재 GPU 또는 패키지에서 AI 초해상도를 지원하지 않습니다",
+   "es": "Esta GPU o paquete no admite superresolución IA",
+   "fr": "Ce GPU ou pack ne prend pas en charge la super-résolution IA",
+   "de": "Diese GPU oder dieses Paket unterstützt keine KI-Super-Resolution",
+   "pt-BR": "Esta GPU ou pacote não suporta Super Resolução IA",
+   "ru": "Текущая видеокарта или сборка не поддерживает ИИ-масштабирование"
+  },
+  {
+   "zh": "当前显卡或运行包不支持 NR 画面增强",
+   "src": "qml/AutoTuneDialog.qml",
+   "zh-TW": "目前顯示卡或運行包不支援 NR 畫面增強",
+   "en": "NR Enhancement is not supported by this GPU or package",
+   "ja": "この GPU またはパッケージでは NR 画質強化に対応していません",
+   "ko": "현재 GPU 또는 패키지에서 NR 화질 강화를 지원하지 않습니다",
+   "es": "Esta GPU o paquete no admite mejora NR",
+   "fr": "Ce GPU ou pack ne prend pas en charge l'amélioration NR",
+   "de": "Diese GPU oder dieses Paket unterstützt keine NR-Verbesserung",
+   "pt-BR": "Esta GPU ou pacote não suporta melhoria NR",
+   "ru": "Текущая видеокарта или сборка не поддерживает улучшение NR"
+  },
+  {
    "zh": "当前显示器",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "目前顯示器",
@@ -23244,6 +24401,19 @@
    "de": "Bis zu {}X frame generation wird jetzt unterstützt; angewendet als {}X",
    "pt-BR": "Até {} A geração de quadros X é suportada agora; aplicada como {} X",
    "ru": "До {} Генерация кадров X поддерживается сейчас; применяется как {} X"
+  },
+  {
+   "zh": "当前构建未启用 ONNX Runtime DirectML 支持",
+   "src": "src/ui/bridge/Hardware.cpp",
+   "zh-TW": "目前建置未啟用 ONNX Runtime DirectML 支援",
+   "en": "This build does not include ONNX Runtime DirectML support",
+   "ja": "このビルドでは ONNX Runtime DirectML が有効になっていません",
+   "ko": "이 빌드에는 ONNX Runtime DirectML 지원이 포함되어 있지 않습니다",
+   "es": "Esta compilación no incluye soporte para ONNX Runtime DirectML",
+   "fr": "Cette version n'inclut pas le support ONNX Runtime DirectML",
+   "de": "Dieser Build enthält keine ONNX-Runtime-DirectML-Unterstützung",
+   "pt-BR": "Esta compilação não inclui suporte a ONNX Runtime DirectML",
+   "ru": "В этой сборке отключена поддержка ONNX Runtime DirectML"
   },
   {
    "zh": "当前每秒送显 %1 帧、显卡占用 %2%。高质量送显缩放每送显一帧都要算一次，可在 显示 → 送显画面缩放 改为「省性能」。",
@@ -23335,6 +24505,19 @@
    "de": "Empfehlung für diese Quelle",
    "pt-BR": "Recomendação para esta fonte",
    "ru": "Рекомендация для этого источника"
+  },
+  {
+   "zh": "当前生效：%1",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "目前生效：%1",
+   "en": "Active: %1",
+   "ja": "現在適用：%1",
+   "ko": "현재 적용: %1",
+   "es": "Activo: %1",
+   "fr": "Actif : %1",
+   "de": "Aktiv: %1",
+   "pt-BR": "Ativo: %1",
+   "ru": "Активно: %1"
   },
   {
    "zh": "当前生效：整档预设「%1」",
@@ -23439,6 +24622,19 @@
    "de": "Dieses Paket enthält nicht das Deinterlacing-Modul",
    "pt-BR": "Este pacote não inclui o módulo de desentrelaçamento",
    "ru": "Этот пакет не включает модуль деинтерлейсинга"
+  },
+  {
+   "zh": "当前配方",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "目前配方",
+   "en": "Current Recipe",
+   "ja": "現在のレシピ",
+   "ko": "현재 레시피",
+   "es": "Receta actual",
+   "fr": "Recette actuelle",
+   "de": "Aktuelles Rezept",
+   "pt-BR": "Receita atual",
+   "ru": "Текущий рецепт"
   },
   {
    "zh": "当前配置无法单独修改",
@@ -23907,6 +25103,45 @@
    "de": "Farbrauschen",
    "pt-BR": "Ruído de crominância",
    "ru": "Цветовой шум"
+  },
+  {
+   "zh": "影调反差偏移",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "影調反差偏移",
+   "en": "Tone Contrast Offset",
+   "ja": "トーンコントラストオフセット",
+   "ko": "톤 대비 오프셋",
+   "es": "Desplazamiento de contraste tonal",
+   "fr": "Décalage de contraste tonal",
+   "de": "Tonwertkontrast-Versatz",
+   "pt-BR": "Deslocamento de contraste tonal",
+   "ru": "Смещение тонального контраста"
+  },
+  {
+   "zh": "影调响应灵敏度",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "影調響應靈敏度",
+   "en": "Tone Response Sensitivity",
+   "ja": "トーン応答感度",
+   "ko": "톤 응답 감도",
+   "es": "Sensibilidad de respuesta tonal",
+   "fr": "Sensibilité de réponse tonale",
+   "de": "Tonwert-Empfindlichkeit",
+   "pt-BR": "Sensibilidade de resposta tonal",
+   "ru": "Чувствительность тонального отклика"
+  },
+  {
+   "zh": "影院立体",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "影院立體",
+   "en": "Cinematic",
+   "ja": "シネマ立体",
+   "ko": "시네마 입체",
+   "es": "Cinematográfico",
+   "fr": "Cinéma",
+   "de": "Kino",
+   "pt-BR": "Cinema",
+   "ru": "Кино"
   },
   {
    "zh": "往返 ",
@@ -24663,6 +25898,19 @@
    "ru": "Аудиодорожки и встроенные субтитры выбранного файла"
   },
   {
+   "zh": "所选旧版配置槽位为空",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "所選舊版設定槽位為空",
+   "en": "The selected legacy profile slot is empty",
+   "ja": "選択した旧形式プロファイルスロットは空です",
+   "ko": "선택한 구버전 프로필 슬롯이 비어 있습니다",
+   "es": "La ranura de perfil heredado seleccionada está vacía",
+   "fr": "L'emplacement de profil hérité sélectionné est vide",
+   "de": "Der gewählte Legacy-Profilslot ist leer",
+   "pt-BR": "O slot de perfil legado selecionado está vazio",
+   "ru": "Выбранный слот старого профиля пуст"
+  },
+  {
    "zh": "所选显示器未连接，将使用当前显示器。",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "所選顯示器未連線，將使用目前顯示器。",
@@ -24871,6 +26119,19 @@
    "ru": "Ручная установка"
   },
   {
+   "zh": "手动强制智能遮罩",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "手動強制智慧遮罩",
+   "en": "Force Smart Mask Manually",
+   "ja": "スマートマスクを手動強制",
+   "ko": "스마트 마스크 수동 강제",
+   "es": "Forzar máscara inteligente manualmente",
+   "fr": "Forcer le masque intelligent",
+   "de": "Smart-Maske manuell erzwingen",
+   "pt-BR": "Forçar máscara inteligente manualmente",
+   "ru": "Принудительная умная маска"
+  },
+  {
    "zh": "手动比例以最高 1080p 预算内的输入为基准；适用于预览与视频导出，输出尺寸不变。",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "手動比例以最高 1080p 預算內的輸入為基準；適用於預覽與影片匯出，輸出尺寸不變。",
@@ -24908,6 +26169,19 @@
    "de": "Manuell hinzufügen",
    "pt-BR": "Adicionar manualmente",
    "ru": "Добавить вручную"
+  },
+  {
+   "zh": "手动精调",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "手動精調",
+   "en": "Manual Fine-Tune",
+   "ja": "手動微調整",
+   "ko": "수동 정밀 조정",
+   "es": "Ajuste manual",
+   "fr": "Réglage manuel",
+   "de": "Manuell",
+   "pt-BR": "Ajuste manual",
+   "ru": "Вручную"
   },
   {
    "zh": "手动选择最多 64 条；保留全部不限制轨道数量",
@@ -25222,19 +26496,6 @@
    "ru": "Открыть отчёт"
   },
   {
-   "zh": "打开文件 / 网络地址 / 导出页",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "開啟檔案 / 網路位址 / 匯出頁",
-   "en": "Open File / Network URL / Export Page",
-   "ja": "ファイルを開く / ネットワーク URL / 書き出し",
-   "ko": "파일 열기 / 네트워크 주소 / 내보내기",
-   "es": "Abrir archivo / URL de red / Exportar",
-   "fr": "Ouvrir fichier / URL réseau / Exportation",
-   "de": "Datei öffnen / Netzwerk-URL / Exportseite",
-   "pt-BR": "Abrir arquivo / URL de rede / Exportar",
-   "ru": "Открыть файл / URL / Экспорт"
-  },
-  {
    "zh": "打开文件…",
    "src": "qml/MinimalPage.qml",
    "zh-TW": "開啟檔案…",
@@ -25287,6 +26548,19 @@
    "ru": "Страница при запуске"
   },
   {
+   "zh": "打开本地文件",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "開啟本機檔案",
+   "en": "Open Local File",
+   "ja": "ローカルファイルを開く",
+   "ko": "로컬 파일 열기",
+   "es": "Abrir archivo local",
+   "fr": "Ouvrir un fichier local",
+   "de": "Lokale Datei öffnen",
+   "pt-BR": "Abrir arquivo local",
+   "ru": "Открыть локальный файл"
+  },
+  {
    "zh": "打开源轨道",
    "src": "src/engine/ExportStreams.cpp",
    "zh-TW": "開啟源軌道",
@@ -25313,6 +26587,19 @@
    "ru": "Выберите один раз, когда фильм открывается; запоминаемые настройки фильма имеют приоритет"
   },
   {
+   "zh": "打开独立精调工作台（推荐）",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "開啟獨立精調工作台（推薦）",
+   "en": "Open Standalone NR Tuning Studio (Recommended)",
+   "ja": "独立 NR 精調スタジオを開く（推奨）",
+   "ko": "독립 NR 정밀 스튜디오 열기 (권장)",
+   "es": "Abrir estudio independiente NR (Recomendado)",
+   "fr": "Ouvrir le studio d'ajustement NR (Recommandé)",
+   "de": "Eigenständiges NR-Studio öffnen (Empfohlen)",
+   "pt-BR": "Abrir estúdio independente NR (Recomendado)",
+   "ru": "Открыть отдельную студию NR (рекомендуется)"
+  },
+  {
    "zh": "打开目录",
    "src": "qml/LiveTranslationDialog.qml",
    "zh-TW": "開啟目錄",
@@ -25337,6 +26624,19 @@
    "de": "Windows-Liveuntertitel öffnen",
    "pt-BR": "Abrir legendas do Windows",
    "ru": "Открыть субтитры Windows"
+  },
+  {
+   "zh": "打开网络地址",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "開啟網路位址",
+   "en": "Open Network URL",
+   "ja": "ネットワーク URL を開く",
+   "ko": "네트워크 주소 열기",
+   "es": "Abrir dirección de red",
+   "fr": "Ouvrir une adresse réseau",
+   "de": "Netzwerkadresse öffnen",
+   "pt-BR": "Abrir endereço de rede",
+   "ru": "Открыть сетевой адрес"
   },
   {
    "zh": "打开美乐威采集通道失败",
@@ -25781,6 +27081,19 @@
    "ru": "Сглаживающий пример {}: DLAA не работает ({}); картина проходит без изменений."
   },
   {
+   "zh": "护栏模式",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "護欄模式",
+   "en": "Guard Mode",
+   "ja": "ガードモード",
+   "ko": "가드 모드",
+   "es": "Modo de protección",
+   "fr": "Mode de garde",
+   "de": "Schutzmodus",
+   "pt-BR": "Modo de proteção",
+   "ru": "Режим защиты"
+  },
+  {
    "zh": "抬升范围 (nit)",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "抬升範圍 (nit)",
@@ -25976,6 +27289,19 @@
    "ru": "Удерживайте V, чтобы увидеть оригинал"
   },
   {
+   "zh": "按住对比原画",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "按住對比原畫",
+   "en": "Hold to Compare Original",
+   "ja": "長押しで原画比較",
+   "ko": "길게 눌러 원본 비교",
+   "es": "Mantener para comparar original",
+   "fr": "Maintenir pour comparer l'original",
+   "de": "Halten für Originalvergleich",
+   "pt-BR": "Segure para comparar original",
+   "ru": "Удерживайте для сравнения с оригиналом"
+  },
+  {
    "zh": "按住查看原图，松开恢复增强画面",
    "src": "qml/ColourPanel.qml",
    "zh-TW": "按住查看原圖，鬆開恢復增強畫面",
@@ -26039,6 +27365,19 @@
    "de": "Pro Anzeige merken",
    "pt-BR": "Lembrar por tela",
    "ru": "Запоминать для каждого экрана"
+  },
+  {
+   "zh": "按暗/中/高三区与大面/局部/精细三频段精细塑形（4K 自动等比放大半径）",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "按暗/中/高三區與大面/局部/精細三頻段精細塑形（4K 自動等比放大半徑）",
+   "en": "Sculpt across shadow/mid/highlight zones and broad/local/fine bands (auto-scaled radius at 4K)",
+   "ja": "暗部・中間・高輝度の3帯域と広域・局所・微細の3周波数帯で精密調整（4K で半径を自動スケーリング）",
+   "ko": "암부/중간/고광 3영역과 광역/국소/미세 3대역 정밀 조정 (4K에서 반경 자동 비례 확대)",
+   "es": "Modela sombras/medios/luces y bandas amplia/local/fina (radio escalado automáticamente en 4K)",
+   "fr": "Sculptez par zones sombres/moyennes/claires et bandes large/locale/fine (rayon adapté en 4K)",
+   "de": "Formung nach Tiefen/Mitten/Lichtern und Grob/Lokal/Fein-Bändern (Radius bei 4K automatisch skaliert)",
+   "pt-BR": "Ajuste por sombras/médios/altas luzes e faixas ampla/local/fina (raio escalado em 4K)",
+   "ru": "Настройка по теням/полутонам/светам и 3 частотным полосам (автомасштаб радиуса в 4K)"
   },
   {
    "zh": "按片源自动记住预设",
@@ -26262,6 +27601,32 @@
    "ru": "Окно приёма: %1 пакетов"
   },
   {
+   "zh": "控制 AI 加深暗部的程度",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "控制 AI 加深暗部的程度",
+   "en": "Control how much AI deepens shadows",
+   "ja": "AI による暗部の引き締め具合を調整",
+   "ko": "AI가 암부를 깊게 만드는 정도를 조절",
+   "es": "Controla cuánto profundiza la IA las sombras",
+   "fr": "Contrôle l'approfondissement des ombres par l'IA",
+   "de": "Steuert, wie stark die KI Schatten vertieft",
+   "pt-BR": "Controla o quanto a IA aprofunda as sombras",
+   "ru": "Управляет глубиной затемнения теней ИИ"
+  },
+  {
+   "zh": "控制 AI 增加色彩饱和的程度",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "控制 AI 增加色彩飽和的程度",
+   "en": "Control how much AI boosts color saturation",
+   "ja": "AI による彩度強調の度合いを調整",
+   "ko": "AI가 채도를 높이는 정도를 조절",
+   "es": "Controla cuánto aumenta la IA la saturación",
+   "fr": "Contrôle l'augmentation de la saturation par l'IA",
+   "de": "Steuert die Farbsättigungs-Verstärkung der KI",
+   "pt-BR": "Controla o quanto a IA aumenta a saturação",
+   "ru": "Управляет усилением насыщенности ИИ"
+  },
+  {
    "zh": "控制 AI 增加色彩饱和的程度；觉得太艳或偏色可调低",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "控制 AI 增加色彩飽和的程度；覺得太豔或偏色可調低",
@@ -26273,6 +27638,19 @@
    "de": "Steuert die KI-Farbsättigung; bei zu grellen Farben verringern",
    "pt-BR": "Controla quanta saturação a IA adiciona; reduza se ficar exagerado",
    "ru": "Управляет усилением насыщенности ИИ; уменьшите, если цвета слишком резкие"
+  },
+  {
+   "zh": "控制 AI 增强明暗立体感的程度",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "控制 AI 增強明暗立體感的程度",
+   "en": "Control how much AI enhances tonal depth",
+   "ja": "AI による明暗の立体感強調を調整",
+   "ko": "AI가 명암 입체감을 강화하는 정도를 조절",
+   "es": "Controla cuánto realza la IA la profundidad tonal",
+   "fr": "Contrôle le renforcement du relief lumineux par l'IA",
+   "de": "Steuert die Kontrast- und Tiefenverstärkung der KI",
+   "pt-BR": "Controla o quanto a IA realça a profundidade tonal",
+   "ru": "Управляет усилением светотеневого объёма ИИ"
   },
   {
    "zh": "控制 AI 增强明暗立体感的程度；0 保持原明暗",
@@ -26288,6 +27666,32 @@
    "ru": "Управляет усилением контрастности ИИ; 0 — исходная яркость"
   },
   {
+   "zh": "控制 AI 增强色彩饱和的程度",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "控制 AI 增強色彩飽和的程度",
+   "en": "Control how much AI enriches color saturation",
+   "ja": "AI による色彩の鮮やかさ強調を調整",
+   "ko": "AI가 색상 채도를 강화하는 정도를 조절",
+   "es": "Controla cuánto enriquece la IA la saturación de color",
+   "fr": "Contrôle l'enrichissement des couleurs par l'IA",
+   "de": "Steuert die Farbsättigungs-Anhebung durch KI",
+   "pt-BR": "Controla o quanto a IA enriquece a saturação de cor",
+   "ru": "Управляет степенью насыщения цветов ИИ"
+  },
+  {
+   "zh": "控制 AI 提亮高光与细节的程度",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "控制 AI 提亮高光與細節的程度",
+   "en": "Control how much AI lifts highlights and detail",
+   "ja": "AI によるハイライトと細部の持ち上げ具合を調整",
+   "ko": "AI가 하이라이트와 디테일을 밝히는 정도를 조절",
+   "es": "Controla cuánto realza la IA luces y detalles",
+   "fr": "Contrôle l'éclaircissement des hautes lumières et détails",
+   "de": "Steuert, wie stark die KI Lichter und Details anhebt",
+   "pt-BR": "Controla o quanto a IA realça altas luzes e detalhes",
+   "ru": "Управляет усилением светов и деталей ИИ"
+  },
+  {
    "zh": "控制 AI 提亮高光与细节的程度；0 取消这部分提亮",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "控制 AI 提亮高光與細節的程度；0 取消這部分提亮",
@@ -26299,6 +27703,19 @@
    "de": "Steuert die KI-Aufhellung von Lichtern und Details; 0 deaktiviert sie",
    "pt-BR": "Controla quanto a IA clareia luzes e detalhes; 0 desativa",
    "ru": "Управляет осветлением светов и деталей ИИ; 0 — без осветления"
+  },
+  {
+   "zh": "控制 AI 让暗处更深邃的程度",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "控制 AI 讓暗處更深邃的程度",
+   "en": "Control how much AI deepens dark regions",
+   "ja": "AI が暗部をより深める度合いを調整",
+   "ko": "AI가 어두운 영역을 더 깊게 만드는 정도를 조절",
+   "es": "Controla cuánto intensifica la IA las zonas oscuras",
+   "fr": "Contrôle l'intensité des zones sombres par l'IA",
+   "de": "Steuert, wie tief die KI dunkle Bereiche zeichnet",
+   "pt-BR": "Controla o quanto a IA aprofunda áreas escuras",
+   "ru": "Управляет выразительностью тёмных участков ИИ"
   },
   {
    "zh": "控制 AI 让暗处更深邃的程度；觉得画面太黑可调低",
@@ -26483,6 +27900,19 @@
    "ru": "Частота отправки кадров близка к нижней границе VRR в %1 Гц. При рывках в полноэкранном режиме попробуйте VSync с отключённой VRR."
   },
   {
+   "zh": "提亮安全上限（档）",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "提亮安全上限（檔）",
+   "en": "Brighten Safety Ceiling (EV)",
+   "ja": "明化セーフティ上限 (EV)",
+   "ko": "밝기 안전 상한 (스톱)",
+   "es": "Límite de aclarado (EV)",
+   "fr": "Plafond d'éclaircissement (IL)",
+   "de": "Aufhellungs-Obergrenze (EV)",
+   "pt-BR": "Limite seguro de clareamento (EV)",
+   "ru": "Предел осветления (EV)"
+  },
+  {
    "zh": "提亮暗部与中间调，保留高光峰值。",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "提亮暗部與中間調，保留高光峰值。",
@@ -26561,6 +27991,19 @@
    "ru": "Повышает внутреннее разрешение оценки движения уровня «Средний» (по умолчанию 540p): 720p/864p заметно убирает размытие листвы и текста при низкой нагрузке; 1080p лучше для плавных сцен и может сужать диапазон при сверхбыстрых разворотах (RTX 30 / 40 / 50)"
   },
   {
+   "zh": "提高音量",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "提高音量",
+   "en": "Volume Up",
+   "ja": "音量を上げる",
+   "ko": "볼륨 높이기",
+   "es": "Subir volumen",
+   "fr": "Augmenter le volume",
+   "de": "Lauter",
+   "pt-BR": "Aumentar volume",
+   "ru": "Громче"
+  },
+  {
    "zh": "插入端点无效",
    "src": "src/engine/EffectChain.cpp",
    "zh-TW": "插入端點無效",
@@ -26572,6 +28015,19 @@
    "de": "Ungültige Einführstelle",
    "pt-BR": "Ponto de inserção inválido",
    "ru": "Недействительный пункт введения"
+  },
+  {
+   "zh": "搜索中文名称、英文键名或编号…",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "搜尋中文名稱、英文鍵名或編號…",
+   "en": "Search Chinese name, key name, or ID…",
+   "ja": "名称・英語キー・番号で検索…",
+   "ko": "이름, 영문 키 또는 번호 검색…",
+   "es": "Buscar por nombre, clave o número…",
+   "fr": "Rechercher par nom, clé ou numéro…",
+   "de": "Nach Name, Schlüssel oder Nummer suchen…",
+   "pt-BR": "Pesquisar por nome, chave ou número…",
+   "ru": "Поиск по названию, ключу или номеру…"
   },
   {
    "zh": "搜索列表中的文件名…",
@@ -27393,6 +28849,32 @@
    "ru": "Общая яркость"
   },
   {
+   "zh": "整体倍率（最高 5.00）；默认 1.00",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "整體倍率（最高 5.00）；預設 1.00",
+   "en": "Overall multiplier (max 5.00); default 1.00",
+   "ja": "全体倍率（最大 5.00）、既定 1.00",
+   "ko": "전체 배율 (최대 5.00), 기본 1.00",
+   "es": "Multiplicador global (máx. 5.00); por defecto 1.00",
+   "fr": "Multiplicateur global (max 5.00) ; défaut 1.00",
+   "de": "Gesamtfaktor (max. 5.00); Standard 1.00",
+   "pt-BR": "Multiplicador geral (máx. 5.00); padrão 1.00",
+   "ru": "Общий множитель (макс. 5.00); по умолчанию 1.00"
+  },
+  {
+   "zh": "整体倍率（最高 5.00，实时生效不卡顿）",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "整體倍率（最高 5.00，即時生效不卡頓）",
+   "en": "Overall multiplier (max 5.00, instant without stutter)",
+   "ja": "全体倍率（最大 5.00・リアルタイム反映）",
+   "ko": "전체 배율 (최대 5.00, 끊김 없이 실시간 반영)",
+   "es": "Multiplicador global (máx. 5.00, inmediato sin tirones)",
+   "fr": "Multiplicateur global (max 5.00, instantané sans saccade)",
+   "de": "Gesamtfaktor (max. 5.00, ruckelfrei in Echtzeit)",
+   "pt-BR": "Multiplicador geral (máx. 5.00, instantâneo sem travar)",
+   "ru": "Общий множитель (макс. 5.00, мгновенно без рывков)"
+  },
+  {
    "zh": "整体倍率；觉得 AI 改得太重或太轻时微调，默认 1.00",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "整體倍率；覺得 AI 改得太重或太輕時微調，預設 1.00",
@@ -27989,6 +29471,19 @@
    "de": "Ungültige Taste",
    "pt-BR": "Tecla inválida",
    "ru": "Неверная клавиша"
+  },
+  {
+   "zh": "无效的旧版配置槽位编号",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "無效的舊版設定槽位編號",
+   "en": "Invalid legacy profile slot number",
+   "ja": "旧形式プロファイルスロット番号が無効です",
+   "ko": "유효하지 않은 구버전 프로필 슬롯 번호입니다",
+   "es": "Número de ranura de perfil heredado no válido",
+   "fr": "Numéro d'emplacement de profil hérité invalide",
+   "de": "Ungültige Legacy-Profilslot-Nummer",
+   "pt-BR": "Número de slot de perfil legado inválido",
+   "ru": "Неверный номер слота старого профиля"
   },
   {
    "zh": "无效编辑模式",
@@ -28966,6 +30461,19 @@
    "ru": "Не может читать NVIDIA профили драйвера. Проверьте, поддерживают ли эту функцию GPU и драйвер."
   },
   {
+   "zh": "无法读取 STRM 文件：%1",
+   "src": "src/ui/bridge/Playback.cpp",
+   "zh-TW": "無法讀取 STRM 檔案：%1",
+   "en": "Unable to read STRM file: %1",
+   "ja": "STRM ファイルを読み込めません：%1",
+   "ko": "STRM 파일을 읽을 수 없습니다: %1",
+   "es": "No se puede leer el archivo STRM: %1",
+   "fr": "Impossible de lire le fichier STRM : %1",
+   "de": "STRM-Datei konnte nicht gelesen werden: %1",
+   "pt-BR": "Não foi possível ler o arquivo STRM: %1",
+   "ru": "Не удалось прочитать файл STRM: %1"
+  },
+  {
    "zh": "无法读取媒体信息",
    "src": "src/engine/Subtitles.cpp",
    "zh-TW": "無法讀取媒體資訊",
@@ -29200,6 +30708,45 @@
    "ru": "Старый выбор формата"
   },
   {
+   "zh": "旧版配置仅支持模型 A（关闭性能优先模型）",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "舊版設定僅支援模型 A（關閉效能優先模型）",
+   "en": "Legacy profiles only support Model A (turn off Performance-First Model)",
+   "ja": "旧形式設定はモデル A のみ対応（パフォーマンス優先モデルをオフ）",
+   "ko": "구버전 프로필은 모델 A만 지원합니다 (성능 우선 모델 끄기)",
+   "es": "Los perfiles heredados solo admiten el Modelo A (desactiva modo rendimiento)",
+   "fr": "Les profils hérités ne prennent en charge que le Modèle A",
+   "de": "Legacy-Profile unterstützen nur Modell A (Leistungsmodell aus)",
+   "pt-BR": "Perfis legados suportam apenas o Modelo A (desative o modo desempenho)",
+   "ru": "Старые профили поддерживают только Модель A (отключите режим производительности)"
+  },
+  {
+   "zh": "旧版配置槽位标记无效或重复",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "舊版設定槽位標記無效或重複",
+   "en": "Invalid or duplicate legacy profile slot tag",
+   "ja": "旧形式プロファイルのスロット指定が無効または重複しています",
+   "ko": "구버전 프로필 슬롯 표시가 잘못되었거나 중복되었습니다",
+   "es": "Etiqueta de ranura heredada no válida o duplicada",
+   "fr": "Balise d'emplacement hérité invalide ou en double",
+   "de": "Ungültige oder doppelte Legacy-Slot-Markierung",
+   "pt-BR": "Marca de slot legado inválida ou duplicada",
+   "ru": "Неверная или дублирующаяся метка слота старого профиля"
+  },
+  {
+   "zh": "旧版配置的启用标记无效或重复",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "舊版設定的啟用標記無效或重複",
+   "en": "Invalid or duplicate legacy profile enable flag",
+   "ja": "旧形式設定の有効化フラグが無効または重複しています",
+   "ko": "구버전 프로필의 활성화 표시가 잘못되었거나 중복되었습니다",
+   "es": "Indicador de activación heredado no válido o duplicado",
+   "fr": "Drapeau d'activation hérité invalide ou en double",
+   "de": "Ungültiges oder doppeltes Legacy-Aktivierungsflag",
+   "pt-BR": "Sinalizador de ativação legado inválido ou duplicado",
+   "ru": "Неверный или дублирующийся флаг включения старого профиля"
+  },
+  {
    "zh": "旧的 Veyra（PID %1）仍未退出，Windows 可能还在等待设备操作结束。如果使用 USB 采集卡，请重新插拔后再打开。问题仍在时请重启电脑。",
    "src": "apps/veyra-qml/main.cpp",
    "zh-TW": "舊的 Veyra（PID %1）仍未結束，Windows 可能還在等待裝置作業完成。如果使用 USB 擷取卡，請重新插拔後再開啟。問題仍然存在時，請重新啟動電腦。",
@@ -29224,6 +30771,19 @@
    "de": "Alter Algorithmus (Kompatibilität)",
    "pt-BR": "Algoritmo antigo (compatibilidade)",
    "ru": "Прежний алгоритм (совместимость)"
+  },
+  {
+   "zh": "时域历史输入权重",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "時域歷史輸入權重",
+   "en": "Temporal History Input Weight",
+   "ja": "時系列履歴入力重み",
+   "ko": "시간적 이력 입력 가중치",
+   "es": "Peso de entrada de historial temporal",
+   "fr": "Poids d'entrée d'historique temporel",
+   "de": "Zeitverlauf-Eingangsgewicht",
+   "pt-BR": "Peso de entrada do histórico temporal",
+   "ru": "Вес входной временной истории"
   },
   {
    "zh": "时域抗闪稳定",
@@ -29876,6 +31436,19 @@
    "ru": "Умное усиление (сильнее от мерцания)"
   },
   {
+   "zh": "智能护栏力度",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "智慧護欄力度",
+   "en": "Smart Guard Strength",
+   "ja": "スマートガード強度",
+   "ko": "스마트 가드 강도",
+   "es": "Intensidad de protección inteligente",
+   "fr": "Force de garde intelligente",
+   "de": "Smart-Schutzstärke",
+   "pt-BR": "Intensidade da proteção inteligente",
+   "ru": "Сила умной защиты"
+  },
+  {
    "zh": "智能暗部码率分配",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "智慧暗部碼率分配",
@@ -29887,6 +31460,19 @@
    "de": "Smarte Bitrate für dunkle Bereiche",
    "pt-BR": "Bitrate inteligente em cenas escuras",
    "ru": "Умный битрейт для тёмных сцен"
+  },
+  {
+   "zh": "智能自动",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "智慧自動",
+   "en": "Smart Auto",
+   "ja": "スマート自動",
+   "ko": "스마트 자동",
+   "es": "Automático inteligente",
+   "fr": "Auto intelligent",
+   "de": "Smart-Auto",
+   "pt-BR": "Auto inteligente",
+   "ru": "Умный авто"
   },
   {
    "zh": "智能超分",
@@ -29941,6 +31527,19 @@
    "ru": "Умное слежение (по умолч.)"
   },
   {
+   "zh": "智能遮罩灵敏度",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "智慧遮罩靈敏度",
+   "en": "Smart Mask Sensitivity",
+   "ja": "スマートマスク感度",
+   "ko": "스마트 마스크 감도",
+   "es": "Sensibilidad de máscara inteligente",
+   "fr": "Sensibilité du masque intelligent",
+   "de": "Smart-Masken-Empfindlichkeit",
+   "pt-BR": "Sensibilidade da máscara inteligente",
+   "ru": "Чувствительность умной маски"
+  },
+  {
    "zh": "暂不支持此字幕格式",
    "src": "src/engine/Subtitles.cpp",
    "zh-TW": "暫不支援此字幕格式",
@@ -29965,6 +31564,19 @@
    "de": "Export pausieren",
    "pt-BR": "Pausar exportação",
    "ru": "Приостановить экспорт"
+  },
+  {
+   "zh": "暂停补帧",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "暫停補幀",
+   "en": "FG Paused",
+   "ja": "補間一時停止",
+   "ko": "보간 일시 정지",
+   "es": "FG en pausa",
+   "fr": "FG en pause",
+   "de": "FG pausiert",
+   "pt-BR": "FG pausado",
+   "ru": "FG на паузе"
   },
   {
    "zh": "暂无本节点计时",
@@ -30069,6 +31681,32 @@
    "de": "Dunkle Halos unterdrücken",
    "pt-BR": "Supressão de halos escuros",
    "ru": "Подавление тёмных ореолов"
+  },
+  {
+   "zh": "暗边光晕收敛",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "暗邊光暈收斂",
+   "en": "Dark Halo Suppression",
+   "ja": "暗部エッジハロー抑制",
+   "ko": "어두운 경계 후광 억제",
+   "es": "Supresión de halo oscuro",
+   "fr": "Réduction du halo sombre",
+   "de": "Dunkle-Kanten-Halo-Dämpfung",
+   "pt-BR": "Supressão de halo escuro",
+   "ru": "Подавление тёмного ореола"
+  },
+  {
+   "zh": "暗部区域响应",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "暗部區域響應",
+   "en": "Shadow Region Response",
+   "ja": "暗部エリア応答",
+   "ko": "암부 영역 응답",
+   "es": "Respuesta en sombras",
+   "fr": "Réponse des ombres",
+   "de": "Schattenbereich-Antwort",
+   "pt-BR": "Resposta nas sombras",
+   "ru": "Отклик в тенях"
   },
   {
    "zh": "暗部对比力度",
@@ -30825,6 +32463,19 @@
    "ru": "Анализатор (veyra_frame_analyzer.exe) не найден; будут сохранены только исходные данные."
   },
   {
+   "zh": "未找到受支持的旧版权重参数",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "未找到受支援的舊版權重參數",
+   "en": "No supported legacy weight parameters found",
+   "ja": "対応する旧形式ウェイトパラメータが見つかりません",
+   "ko": "지원되는 구버전 가중치 매개변수를 찾지 못했습니다",
+   "es": "No se encontraron parámetros de peso heredados compatibles",
+   "fr": "Aucun paramètre de poids hérité compatible trouvé",
+   "de": "Keine unterstützten Legacy-Gewichtsparameter gefunden",
+   "pt-BR": "Nenhum parâmetro de peso legado compatível encontrado",
+   "ru": "Поддерживаемые параметры старых весов не найдены"
+  },
+  {
    "zh": "未找到可捕获的窗口或显示器",
    "src": "qml/ScreenSourceDialog.qml",
    "zh-TW": "未找到可擷取的視窗或顯示器",
@@ -31553,6 +33204,19 @@
    "ru": "Это программное обеспечение бесплатное и с открытым исходным кодом. Если это поможет вам, вы можете"
   },
   {
+   "zh": "权重配方内容不完整",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "權重配方內容不完整",
+   "en": "Weight recipe content is incomplete",
+   "ja": "ウェイトレシピの内容が不完全です",
+   "ko": "가중치 레시피 내용이 불완전합니다",
+   "es": "El contenido de la receta de pesos está incompleto",
+   "fr": "Le contenu de la recette de poids est incomplet",
+   "de": "Das Gewichtsrezept ist unvollständig",
+   "pt-BR": "O conteúdo da receita de pesos está incompleto",
+   "ru": "Содержимое рецепта весов неполное"
+  },
+  {
    "zh": "权重配方导入失败：%1",
    "src": "src/ui/bridge/Chain.cpp",
    "zh-TW": "權重配方匯入失敗：%1",
@@ -31564,6 +33228,32 @@
    "de": "Das Gewichtsrezept konnte nicht importiert werden: %1",
    "pt-BR": "Não foi possível importar a receita de pesos: %1",
    "ru": "Не удалось импортировать рецепт весов: %1"
+  },
+  {
+   "zh": "权重配方过大或包含非法字符",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "權重配方過大或包含非法字元",
+   "en": "Weight recipe is too large or contains invalid characters",
+   "ja": "ウェイトレシピが大きすぎるか不正な文字が含まれています",
+   "ko": "가중치 레시피가 너무 크거나 잘못된 문자가 포함되어 있습니다",
+   "es": "La receta es demasiado grande o contiene caracteres no válidos",
+   "fr": "La recette est trop volumineuse ou contient des caractères invalides",
+   "de": "Das Gewichtsrezept ist zu groß oder enthält ungültige Zeichen",
+   "pt-BR": "A receita é grande demais ou contém caracteres inválidos",
+   "ru": "Рецепт весов слишком велик или содержит недопустимые символы"
+  },
+  {
+   "zh": "权重项数值无效或超出范围：%1",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "權重項數值無效或超出範圍：%1",
+   "en": "Invalid or out-of-range weight value: %1",
+   "ja": "ウェイト値が無効または範囲外です：%1",
+   "ko": "가중치 값이 잘못되었거나 범위를 벗어났습니다: %1",
+   "es": "Valor de peso no válido o fuera de rango: %1",
+   "fr": "Valeur de poids invalide ou hors plage : %1",
+   "de": "Ungültiger oder außerhalb des Bereichs liegender Gewichtswert: %1",
+   "pt-BR": "Valor de peso inválido ou fora do intervalo: %1",
+   "ru": "Неверное или выходящее за пределы значение веса: %1"
   },
   {
    "zh": "杜比视界 / HDR10+ 设置",
@@ -31629,6 +33319,19 @@
    "de": "Loslassen, um zurückzugehen",
    "pt-BR": "Solte para voltar",
    "ru": "Отпустите, чтобы вернуться"
+  },
+  {
+   "zh": "松开控件后自动重建权重并生效",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "放開控制項後自動重建權重並生效",
+   "en": "Rebuilds weights automatically on release",
+   "ja": "離すと自動でウェイトを再構築して適用します",
+   "ko": "컨트롤을 놓으면 자동으로 가중치를 재구성해 적용합니다",
+   "es": "Reconstruye y aplica los pesos al soltar",
+   "fr": "Reconstruit et applique les poids au relâchement",
+   "de": "Erstellt und wendet Gewichte beim Loslassen an",
+   "pt-BR": "Reconstrói e aplica os pesos ao soltar",
+   "ru": "Автоматически пересобирает и применяет веса при отпускании"
   },
   {
    "zh": "极简",
@@ -31707,6 +33410,19 @@
    "de": "Ultraviolett",
    "pt-BR": "Ultra",
    "ru": "Ультра"
+  },
+  {
+   "zh": "柔和 / 轻影调",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "柔和 / 輕影調",
+   "en": "Soft / Light Tone",
+   "ja": "ソフト / 軽トーン",
+   "ko": "부드러움 / 약한 톤",
+   "es": "Suave / Tono ligero",
+   "fr": "Doux / Ton léger",
+   "de": "Weich / Leichter Ton",
+   "pt-BR": "Suave / Tom leve",
+   "ru": "Мягко / лёгкий тон"
   },
   {
    "zh": "查找",
@@ -31915,6 +33631,32 @@
    "de": "Stil",
    "pt-BR": "Estilo",
    "ru": "Стиль"
+  },
+  {
+   "zh": "核心主控权重",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "核心主控權重",
+   "en": "Core Master Weights",
+   "ja": "コア主制御ウェイト",
+   "ko": "핵심 마스터 가중치",
+   "es": "Pesos maestros principales",
+   "fr": "Poids maîtres principaux",
+   "de": "Kern-Mastergewichte",
+   "pt-BR": "Pesos mestres principais",
+   "ru": "Ключевые основные веса"
+  },
+  {
+   "zh": "核心塑形",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "核心塑形",
+   "en": "Core Sculpt",
+   "ja": "コア調整",
+   "ko": "핵심 조형",
+   "es": "Esculpido principal",
+   "fr": "Sculpture principale",
+   "de": "Kern-Formung",
+   "pt-BR": "Modelagem principal",
+   "ru": "Базовая пластика"
   },
   {
    "zh": "格式与画面",
@@ -32385,6 +34127,19 @@
    "ru": "Выход полный экран, если обнаружен аномальный рост; выключен по умолчанию"
   },
   {
+   "zh": "模型 %1 · %2",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "模型 %1 · %2",
+   "en": "Model %1 · %2",
+   "ja": "モデル %1 · %2",
+   "ko": "모델 %1 · %2",
+   "es": "Modelo %1 · %2",
+   "fr": "Modèle %1 · %2",
+   "de": "Modell %1 · %2",
+   "pt-BR": "Modelo %1 · %2",
+   "ru": "Модель %1 · %2"
+  },
+  {
    "zh": "模型下载失败，请检查网络后重试",
    "src": "src/ui/TranslationAssets.cpp",
    "zh-TW": "模型下載失敗，請檢查網路後重試",
@@ -32422,19 +34177,6 @@
    "de": "Modellparameter",
    "pt-BR": "Parâmetros do modelo",
    "ru": "Параметры модели"
-  },
-  {
-   "zh": "模型实验室 · %1",
-   "src": "qml/NrLayerEditor.qml",
-   "zh-TW": "模型實驗室 · %1",
-   "en": "Model Lab · %1",
-   "ja": "モデルラボ · %1",
-   "ko": "모델 랩 · %1",
-   "es": "Laboratorio de modelos · %1",
-   "fr": "Labo de modèles · %1",
-   "de": "Modelllabor · %1",
-   "pt-BR": "Laboratório de modelos · %1",
-   "ru": "Лаборатория моделей · %1"
   },
   {
    "zh": "模型强度",
@@ -32682,6 +34424,19 @@
    "de": "Horizontale und vertikale Achse koppeln",
    "pt-BR": "Vincular os eixos horizontal e vertical",
    "ru": "Связать горизонтальную и вертикальную оси"
+  },
+  {
+   "zh": "横轴：局部结构 · 纵轴：局部明暗",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "橫軸：局部結構 · 縱軸：局部明暗",
+   "en": "X: Local Structure · Y: Local Tone",
+   "ja": "横軸：局所構造 · 縦軸：局所明暗",
+   "ko": "가로축: 국소 구조 · 세로축: 국소 명암",
+   "es": "Eje X: Estructura local · Eje Y: Tono local",
+   "fr": "Axe X : Structure locale · Axe Y : Tonalité locale",
+   "de": "X-Achse: Lokale Struktur · Y-Achse: Lokale Helligkeit",
+   "pt-BR": "Eixo X: Estrutura local · Eixo Y: Tom local",
+   "ru": "Ось X: Локальная структура · Ось Y: Локальный тон"
   },
   {
    "zh": "橙色",
@@ -34140,6 +35895,19 @@
    "ru": "Остаток"
   },
   {
+   "zh": "残差层 ",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "殘差層 ",
+   "en": "Residual Layer ",
+   "ja": "残差層 ",
+   "ko": "잔차 레이어 ",
+   "es": "Capa residual ",
+   "fr": "Couche résiduelle ",
+   "de": "Residual-Ebene ",
+   "pt-BR": "Camada residual ",
+   "ru": "Остаточный слой "
+  },
+  {
    "zh": "残差层前需要已启用的真实 NR 层",
    "src": "src/engine/EffectChain.cpp",
    "zh-TW": "殘差層前必須有已啟用的 NR 推論層",
@@ -34647,6 +36415,19 @@
    "ru": "Механизм внимания"
   },
   {
+   "zh": "注意力聚焦",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "注意力聚焦",
+   "en": "Attention Focus",
+   "ja": "アテンション注視",
+   "ko": "어텐션 집중",
+   "es": "Enfoque de atención",
+   "fr": "Focalisation d'attention",
+   "de": "Aufmerksamkeitsfokus",
+   "pt-BR": "Foco de atenção",
+   "ru": "Фокус внимания"
+  },
+  {
    "zh": "洋红",
    "src": "qml/ColourMixer.qml",
    "zh-TW": "洋紅",
@@ -34660,6 +36441,19 @@
    "ru": "Пурпурный"
   },
   {
+   "zh": "活跃温度",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "活躍溫度",
+   "en": "Active Temperature",
+   "ja": "活性温度",
+   "ko": "활성 온도",
+   "es": "Temperatura activa",
+   "fr": "Température active",
+   "de": "Aktiv-Temperatur",
+   "pt-BR": "Temperatura ativa",
+   "ru": "Температура активности"
+  },
+  {
    "zh": "流畅",
    "src": "src/engine/PresetLibrary.cpp",
    "zh-TW": "流暢",
@@ -34671,6 +36465,32 @@
    "de": "glatt",
    "pt-BR": "Suave",
    "ru": "гладкий"
+  },
+  {
+   "zh": "浅层 64 通道直通",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "淺層 64 通道直通",
+   "en": "Shallow 64ch Skip Gain",
+   "ja": "浅層 64ch スキップゲイン",
+   "ko": "얕은 64채널 스킵 게인",
+   "es": "Ganancia directa 64ch superficial",
+   "fr": "Gain direct 64 canaux superficiel",
+   "de": "Flacher 64K-Durchlass",
+   "pt-BR": "Ganho direto 64ch raso",
+   "ru": "Прямой проход 64 каналов"
+  },
+  {
+   "zh": "浅层质感",
+   "src": "qml/NrBlockEqMatrix.qml",
+   "zh-TW": "淺層質感",
+   "en": "Shallow Texture",
+   "ja": "浅層テクスチャ",
+   "ko": "얕은 질감",
+   "es": "Textura superficial",
+   "fr": "Texture superficielle",
+   "de": "Flache Textur",
+   "pt-BR": "Textura rasa",
+   "ru": "Поверхностная фактура"
   },
   {
    "zh": "浅绿色",
@@ -34775,6 +36595,71 @@
    "de": "Eingabelatenz messen",
    "pt-BR": "Medir latência de entrada",
    "ru": "Измерить задержку ввода"
+  },
+  {
+   "zh": "深层 512 通道直通",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "深層 512 通道直通",
+   "en": "Deep 512ch Skip Gain",
+   "ja": "深層 512ch スキップゲイン",
+   "ko": "심층 512채널 스킵 게인",
+   "es": "Ganancia directa 512ch profunda",
+   "fr": "Gain direct 512 canaux profond",
+   "de": "Tiefer 512K-Durchlass",
+   "pt-BR": "Ganho direto 512ch profundo",
+   "ru": "Прямой проход 512 каналов"
+  },
+  {
+   "zh": "深层光影",
+   "src": "qml/NrBlockEqMatrix.qml",
+   "zh-TW": "深層光影",
+   "en": "Deep Lighting",
+   "ja": "深層光影",
+   "ko": "심층 조명",
+   "es": "Iluminación profunda",
+   "fr": "Lumière profonde",
+   "de": "Tiefenlicht",
+   "pt-BR": "Iluminação profunda",
+   "ru": "Глубокий свет"
+  },
+  {
+   "zh": "深层前馈网络增益",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "深層前饋網路增益",
+   "en": "Deep Feed-Forward Gain",
+   "ja": "深層 FFN ゲイン",
+   "ko": "심층 피드포워드 게인",
+   "es": "Ganancia de red directa profunda",
+   "fr": "Gain du réseau avant profond",
+   "de": "Tiefer Feedforward-Gewinn",
+   "pt-BR": "Ganho da rede direta profunda",
+   "ru": "Усиление глубокой прямой сети"
+  },
+  {
+   "zh": "深层注意力残差增益",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "深層注意力殘差增益",
+   "en": "Deep Attention Residual Gain",
+   "ja": "深層アテンション残差ゲイン",
+   "ko": "심층 어텐션 잔차 게인",
+   "es": "Ganancia residual de atención profunda",
+   "fr": "Gain résiduel d'attention profonde",
+   "de": "Tiefer Aufmerksamkeits-Residualgewinn",
+   "pt-BR": "Ganho residual de atenção profunda",
+   "ru": "Остаточное усиление глубокого внимания"
+  },
+  {
+   "zh": "深层语义聚焦权重",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "深層語意聚焦權重",
+   "en": "Deep Semantic Attention Weight",
+   "ja": "深層セマンティック注視重み",
+   "ko": "심층 의미 집중 가중치",
+   "es": "Peso de atención semántica profunda",
+   "fr": "Poids d'attention sémantique profonde",
+   "de": "Tiefes Semantik-Fokusgewicht",
+   "pt-BR": "Peso de atenção semântica profunda",
+   "ru": "Вес глубокого семантического фокуса"
   },
   {
    "zh": "深度（每套 30 秒）",
@@ -35609,6 +37494,32 @@
    "ru": "Нажмите на картинку, чтобы выбрать источник"
   },
   {
+   "zh": "点击自动下载 ONNX Runtime DirectML 与 RIFE 模型",
+   "src": "src/ui/bridge/Hardware.cpp",
+   "zh-TW": "點擊自動下載 ONNX Runtime DirectML 與 RIFE 模型",
+   "en": "Click to auto-download ONNX Runtime DirectML and RIFE models",
+   "ja": "クリックして ONNX Runtime DirectML と RIFE モデルを自動ダウンロード",
+   "ko": "클릭하여 ONNX Runtime DirectML 및 RIFE 모델 자동 다운로드",
+   "es": "Haz clic para descargar automáticamente ONNX Runtime DirectML y RIFE",
+   "fr": "Cliquez pour télécharger automatiquement ONNX Runtime DirectML et RIFE",
+   "de": "Klicken zum automatischen Laden von ONNX Runtime DirectML & RIFE",
+   "pt-BR": "Clique para baixar automaticamente ONNX Runtime DirectML e modelos RIFE",
+   "ru": "Нажмите для автозагрузки ONNX Runtime DirectML и моделей RIFE"
+  },
+  {
+   "zh": "点击自动下载 ONNX Runtime DirectML 与 RIFE 模型并启用（约 250 MB）",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "點擊自動下載 ONNX Runtime DirectML 與 RIFE 模型並啟用（約 250 MB）",
+   "en": "Click to download and enable ONNX Runtime DirectML & RIFE models (~250 MB)",
+   "ja": "クリックして ONNX Runtime DirectML と RIFE モデルを自動ダウンロードして有効化（約 250 MB）",
+   "ko": "클릭하여 ONNX Runtime DirectML 및 RIFE 모델 자동 다운로드 후 사용 (약 250 MB)",
+   "es": "Haz clic para descargar y activar ONNX Runtime DirectML y RIFE (~250 MB)",
+   "fr": "Cliquez pour télécharger et activer ONNX Runtime DirectML et RIFE (~250 Mo)",
+   "de": "Klicken zum Laden und Aktivieren von ONNX Runtime DirectML & RIFE (~250 MB)",
+   "pt-BR": "Clique para baixar e ativar ONNX Runtime DirectML e modelos RIFE (~250 MB)",
+   "ru": "Нажмите, чтобы загрузить и включить ONNX Runtime DirectML и RIFE (~250 МБ)"
+  },
+  {
    "zh": "点左侧文件可重新预览（会和导出抢显卡）",
    "src": "qml/ExportPage.qml",
    "zh-TW": "點左側檔案可重新預覽（會和匯出搶顯示卡）",
@@ -36220,6 +38131,19 @@
    "ru": "Защита от искажений картинки"
   },
   {
+   "zh": "画质防失真护栏",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "畫質防失真護欄",
+   "en": "Image Fidelity Guardrails",
+   "ja": "画質保護ガードレール",
+   "ko": "화질 왜곡 방지 가드",
+   "es": "Protecciones de fidelidad de imagen",
+   "fr": "Garde-fous de fidélité d'image",
+   "de": "Bildtreue-Schutzgrenzen",
+   "pt-BR": "Proteções de fidelidade de imagem",
+   "ru": "Ограничители искажений картинки"
+  },
+  {
    "zh": "画面",
    "src": "qml/ScreenSourceDialog.qml",
    "zh-TW": "畫面",
@@ -36387,6 +38311,19 @@
    "de": "Das Bild spielt im Hauptfenster",
    "pt-BR": "A imagem toca na janela principal",
    "ru": "Картина играет в главном окне"
+  },
+  {
+   "zh": "画面基调预设",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "畫面基調預設",
+   "en": "Visual Tone Preset",
+   "ja": "画面トーンプリセット",
+   "ko": "화면 톤 프리셋",
+   "es": "Preajuste de tono visual",
+   "fr": "Préréglage de tonalité",
+   "de": "Bildton-Voreinstellung",
+   "pt-BR": "Predefinição de tom visual",
+   "ru": "Пресет характера картинки"
   },
   {
    "zh": "画面对比 · 补帧暂停",
@@ -36623,6 +38560,19 @@
    "ru": "Резкость (NVIDIA NIS)"
   },
   {
+   "zh": "画面顺时针旋转 90°",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "畫面順時針旋轉 90°",
+   "en": "Rotate Video 90° Clockwise",
+   "ja": "映像を時計回りに 90° 回転",
+   "ko": "화면 시계 방향 90° 회전",
+   "es": "Rotar vídeo 90° en sentido horario",
+   "fr": "Pivoter la vidéo de 90° (horaire)",
+   "de": "Video um 90° im Uhrzeigersinn drehen",
+   "pt-BR": "Girar vídeo 90° no sentido horário",
+   "ru": "Повернуть видео на 90° по часовой"
+  },
+  {
    "zh": "画面风格（实验）",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "畫面風格（實驗）",
@@ -36660,6 +38610,19 @@
    "de": "UI-Textkorrektur (Experimentell)",
    "pt-BR": "Correção de texto UI (exp.)",
    "ru": "Коррекция текста UI (эксп.)"
+  },
+  {
+   "zh": "界面文字防涂抹",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "介面文字防塗抹",
+   "en": "HUD & Text Anti-Smear",
+   "ja": "UI・文字のにじみ防止",
+   "ko": "UI 및 자막 번짐 방지",
+   "es": "Protección de texto e interfaz",
+   "fr": "Protection texte et interface",
+   "de": "UI- & Text-Schutz",
+   "pt-BR": "Proteção contra borrão de UI/texto",
+   "ru": "Защита текста и интерфейса"
   },
   {
    "zh": "界面状态写入失败",
@@ -37715,6 +39678,84 @@
    "ru": "Область сглаживания"
   },
   {
+   "zh": "神经块 #%1 · 响应强度",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "神經塊 #%1 · 響應強度",
+   "en": "Neural Block #%1 · Response Gain",
+   "ja": "ニューラルブロック #%1 · 応答強度",
+   "ko": "신경 블록 #%1 · 응답 강도",
+   "es": "Bloque neuronal #%1 · Intensidad",
+   "fr": "Bloc neuronal #%1 · Gain de réponse",
+   "de": "Neural-Block #%1 · Antwortstärke",
+   "pt-BR": "Bloco neural #%1 · Intensidade",
+   "ru": "Нейроблок #%1 · Сила отклика"
+  },
+  {
+   "zh": "神经块 #%1 · 活跃温度",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "神經塊 #%1 · 活躍溫度",
+   "en": "Neural Block #%1 · Temperature",
+   "ja": "ニューラルブロック #%1 · 活性温度",
+   "ko": "신경 블록 #%1 · 활성 온도",
+   "es": "Bloque neuronal #%1 · Temperatura",
+   "fr": "Bloc neuronal #%1 · Température",
+   "de": "Neural-Block #%1 · Temperatur",
+   "pt-BR": "Bloco neural #%1 · Temperatura",
+   "ru": "Нейроблок #%1 · Температура"
+  },
+  {
+   "zh": "神经块 #%1 · 空间位置权重",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "神經塊 #%1 · 空間位置權重",
+   "en": "Neural Block #%1 · Spatial Position",
+   "ja": "ニューラルブロック #%1 · 空間位置重み",
+   "ko": "신경 블록 #%1 · 공간 위치 가중치",
+   "es": "Bloque neuronal #%1 · Posición espacial",
+   "fr": "Bloc neuronal #%1 · Position spatiale",
+   "de": "Neural-Block #%1 · Raumposition",
+   "pt-BR": "Bloco neural #%1 · Posição espacial",
+   "ru": "Нейроблок #%1 · Пространственная позиция"
+  },
+  {
+   "zh": "神经块 EQ 矩阵",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "神經塊 EQ 矩陣",
+   "en": "Neural Block EQ Matrix",
+   "ja": "ニューラルブロック EQ マトリクス",
+   "ko": "신경 블록 EQ 매트릭스",
+   "es": "Matriz EQ de bloques neuronales",
+   "fr": "Matrice EQ de blocs neuronaux",
+   "de": "Neural-Block-EQ-Matrix",
+   "pt-BR": "Matriz EQ de blocos neurais",
+   "ru": "EQ-матрица нейроблоков"
+  },
+  {
+   "zh": "神经权重工坊 · %1",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "神經權重工坊 · %1",
+   "en": "Neural Weight Studio · %1",
+   "ja": "ニューラルウェイト工房 · %1",
+   "ko": "신경 가중치 공방 · %1",
+   "es": "Taller de pesos neuronales · %1",
+   "fr": "Atelier de poids neuronaux · %1",
+   "de": "Neural-Gewichts-Werkstatt · %1",
+   "pt-BR": "Oficina de pesos neurais · %1",
+   "ru": "Мастерская нейровесов · %1"
+  },
+  {
+   "zh": "神经网络内部干预深度（0.00 ~ 1.00）",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "神經網路內部干預深度（0.00 ~ 1.00）",
+   "en": "Internal neural network intervention depth (0.00 ~ 1.00)",
+   "ja": "ニューラルネット内部への介入度（0.00 ～ 1.00）",
+   "ko": "신경망 내부 개입 강도 (0.00 ~ 1.00)",
+   "es": "Profundidad de intervención neuronal interna (0.00 ~ 1.00)",
+   "fr": "Profondeur d'intervention neuronale interne (0.00 ~ 1.00)",
+   "de": "Interne Eingriffstiefe des neuronalen Netzes (0.00 ~ 1.00)",
+   "pt-BR": "Profundidade de intervenção neural interna (0.00 ~ 1.00)",
+   "ru": "Глубина внутреннего вмешательства нейросети (0.00 ~ 1.00)"
+  },
+  {
    "zh": "离开 Veyra 后，实体手柄仍会控制主机。",
    "src": "qml/ControllerConnectionPage.qml",
    "zh-TW": "切換離開 Veyra 後，實體手把仍會控制主機。",
@@ -37871,6 +39912,32 @@
    "ru": "Пробел"
   },
   {
+   "zh": "空间位置权重",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "空間位置權重",
+   "en": "Spatial Position Weight",
+   "ja": "空間位置重み",
+   "ko": "공간 위치 가중치",
+   "es": "Peso de posición espacial",
+   "fr": "Poids de position spatiale",
+   "de": "Raumpositionsgewicht",
+   "pt-BR": "Peso de posição espacial",
+   "ru": "Вес пространственной позиции"
+  },
+  {
+   "zh": "空间分离半径",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "空間分離半徑",
+   "en": "Spatial Separation Radius",
+   "ja": "空間分離半径",
+   "ko": "공간 분리 반경",
+   "es": "Radio de separación espacial",
+   "fr": "Rayon de séparation spatiale",
+   "de": "Räumlicher Trennradius",
+   "pt-BR": "Raio de separação espacial",
+   "ru": "Радиус пространственного разделения"
+  },
+  {
    "zh": "窗口",
    "src": "qml/ScreenSourceDialog.qml",
    "zh-TW": "視窗",
@@ -37882,6 +39949,19 @@
    "de": "Fenster",
    "pt-BR": "Janela",
    "ru": "Окно"
+  },
+  {
+   "zh": "窗口化下左键按住画面拖动",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "視窗化下左鍵按住畫面拖曳",
+   "en": "Hold left-click on video to drag window",
+   "ja": "ウィンドウ時に画面を左ドラッグで移動",
+   "ko": "창 모드에서 화면을 왼쪽 클릭해 드래그",
+   "es": "Arrastra el vídeo con clic izquierdo en modo ventana",
+   "fr": "Maintenez clic gauche sur la vidéo pour déplacer la fenêtre",
+   "de": "Im Fenstermodus Video mit linker Taste ziehen",
+   "pt-BR": "Arraste o vídeo com botão esquerdo no modo janela",
+   "ru": "Зажмите ЛКМ на видео для перетаскивания окна"
   },
   {
    "zh": "窗口只能用 Windows Graphics Capture",
@@ -37962,6 +40042,19 @@
    "ru": "Окно или экран"
   },
   {
+   "zh": "窗口拖动",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "視窗拖曳",
+   "en": "Window Drag",
+   "ja": "ウィンドウ移動",
+   "ko": "창 드래그 이동",
+   "es": "Arrastre de ventana",
+   "fr": "Déplacement de fenêtre",
+   "de": "Fenster ziehen",
+   "pt-BR": "Arrastar janela",
+   "ru": "Перетаскивание окна"
+  },
+  {
    "zh": "窗口比片源宽时，让边缘承担更多横向拉伸。",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "視窗比片源寬時，將更多橫向拉伸分配到邊緣。",
@@ -37973,6 +40066,19 @@
    "de": "Ist das Fenster breiter als die Quelle, werden die Ränder stärker gedehnt als die Mitte.",
    "pt-BR": "Quando a janela é mais larga que a fonte, as bordas são esticadas mais do que o centro.",
    "ru": "Если окно шире источника, края растягиваются сильнее центра."
+  },
+  {
+   "zh": "窗口置顶",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "視窗置頂",
+   "en": "Pin on Top",
+   "ja": "常に最前面に表示",
+   "ko": "항상 위에 고정",
+   "es": "Fijar siempre encima",
+   "fr": "Épingler au premier plan",
+   "de": "Immer im Vordergrund",
+   "pt-BR": "Fixar no topo",
+   "ru": "Поверх всех окон"
   },
   {
    "zh": "立体声",
@@ -38340,7 +40446,7 @@
   },
   {
    "zh": "简",
-   "src": "src/ui/bridge/Subtitles.cpp",
+   "src": "src/engine/Subtitles.cpp",
    "zh-TW": "簡",
    "en": "简",
    "ja": "简",
@@ -38480,6 +40586,19 @@
    "de": "Fein",
    "pt-BR": "Fino",
    "ru": "Точно"
+  },
+  {
+   "zh": "精细材质纹理",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "精細材質紋理",
+   "en": "Fine Material Texture",
+   "ja": "微細マテリアル質感",
+   "ko": "미세 재질 질감",
+   "es": "Textura fina de material",
+   "fr": "Texture fine de matériau",
+   "de": "Feine Materialtextur",
+   "pt-BR": "Textura fina de material",
+   "ru": "Тонкая текстура материалов"
   },
   {
    "zh": "精细：按位置还原色度，放大用双三次；不是 AI 超分",
@@ -38743,7 +40862,7 @@
   },
   {
    "zh": "繁",
-   "src": "src/ui/bridge/Subtitles.cpp",
+   "src": "src/engine/Subtitles.cpp",
    "zh-TW": "繁",
    "en": "繁",
    "ja": "繁",
@@ -39002,6 +41121,32 @@
    "ru": "Классическая: тёмная чёрно-серая (по умолчанию); Светлая: мягкая бумажная; Закат: тёмный индиго с градиентом"
   },
   {
+   "zh": "结构响应灵敏度",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "結構響應靈敏度",
+   "en": "Structure Response Sensitivity",
+   "ja": "構造応答感度",
+   "ko": "구조 응답 감도",
+   "es": "Sensibilidad de estructura",
+   "fr": "Sensibilité de structure",
+   "de": "Struktur-Empfindlichkeit",
+   "pt-BR": "Sensibilidade de estrutura",
+   "ru": "Чувствительность отклика структуры"
+  },
+  {
+   "zh": "结构纹理偏移",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "結構紋理偏移",
+   "en": "Structure Texture Offset",
+   "ja": "構造テクスチャオフセット",
+   "ko": "구조 질감 오프셋",
+   "es": "Desplazamiento de textura estructural",
+   "fr": "Décalage de texture structurelle",
+   "de": "Strukturtextur-Versatz",
+   "pt-BR": "Deslocamento de textura estrutural",
+   "ru": "Смещение текстуры структуры"
+  },
+  {
    "zh": "继续上次",
    "src": "qml/HomePage.qml",
    "zh-TW": "繼續上次",
@@ -39106,6 +41251,19 @@
    "ru": "Буферизация"
   },
   {
+   "zh": "缓和局部过强的明暗与颜色跳变",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "緩和局部過強的明暗與顏色跳變",
+   "en": "Soften abrupt local brightness and color jumps",
+   "ja": "局所的に強すぎる明暗や色の段差を和らげます",
+   "ko": "국소적으로 과도한 명암 및 색상 변화를 완화합니다",
+   "es": "Suaviza saltos bruscos de brillo y color locales",
+   "fr": "Adoucit les transitions locales trop brusques de lumière et couleur",
+   "de": "Mildert abrupte lokale Helligkeits- und Farbsprünge",
+   "pt-BR": "Suaviza saltos bruscos locais de brilho e cor",
+   "ru": "Сглаживает резкие локальные скачки яркости и цвета"
+  },
+  {
    "zh": "编码",
    "src": "qml/PcSourceDialog.qml",
    "zh-TW": "編碼",
@@ -39156,6 +41314,32 @@
    "de": "Der Encoder gab eine unbekannte Rahmennummer zurück",
    "pt-BR": "O codificador devolveu um número de quadro desconhecido",
    "ru": "Кодер вернул неизвестное число кадра"
+  },
+  {
+   "zh": "编码浅层纹理聚焦",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "編碼淺層紋理聚焦",
+   "en": "Encoder Shallow Texture Focus",
+   "ja": "エンコーダ浅層テクスチャ注視",
+   "ko": "인코더 얕은 질감 집중",
+   "es": "Enfoque de textura superficial del codificador",
+   "fr": "Focus texture superficielle encodeur",
+   "de": "Encoder-Fokus flache Textur",
+   "pt-BR": "Foco de textura rasa do codificador",
+   "ru": "Фокус поверхностной текстуры энкодера"
+  },
+  {
+   "zh": "编码深层轮廓聚焦",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "編碼深層輪廓聚焦",
+   "en": "Encoder Deep Contour Focus",
+   "ja": "エンコーダ深層輪郭注視",
+   "ko": "인코더 심층 윤곽 집중",
+   "es": "Enfoque de contorno profundo del codificador",
+   "fr": "Focus contour profond encodeur",
+   "de": "Encoder-Fokus tiefe Kontur",
+   "pt-BR": "Foco de contorno profundo do codificador",
+   "ru": "Фокус глубоких контуров энкодера"
   },
   {
    "zh": "编辑",
@@ -39717,30 +41901,17 @@
    "ru": "Диапазон кожи · расширенные"
   },
   {
-   "zh": "肤质数值",
+   "zh": "肤质质感强度",
    "src": "qml/NrLayerEditor.qml",
-   "zh-TW": "膚質數值",
-   "en": "Skin value",
-   "ja": "肌の値",
-   "ko": "피부 질감 값",
-   "es": "Valor de piel",
-   "fr": "Valeur de peau",
-   "de": "Hautwert",
-   "pt-BR": "Valor da pele",
-   "ru": "Значение кожи"
-  },
-  {
-   "zh": "肤质调整（实验）",
-   "src": "qml/NrLayerEditor.qml",
-   "zh-TW": "膚質調整（實驗）",
-   "en": "Skin Smoothing (Experimental)",
-   "ja": "肌質感調整（実験的）",
-   "ko": "피부 질감 조정 (실험적)",
-   "es": "Ajuste de piel (experimental)",
-   "fr": "Ajustement peau (expérimental)",
-   "de": "Hautanpassung (Experimentell)",
-   "pt-BR": "Ajuste de pele (experimental)",
-   "ru": "Тон кожи (эксп.)"
+   "zh-TW": "膚質質感強度",
+   "en": "Skin Texture Strength",
+   "ja": "肌質テクスチャ強度",
+   "ko": "피부 질감 강도",
+   "es": "Intensidad de textura de piel",
+   "fr": "Intensité de texture de peau",
+   "de": "Hauttextur-Stärke",
+   "pt-BR": "Intensidade da textura da pele",
+   "ru": "Сила фактуры кожи"
   },
   {
    "zh": "背景条",
@@ -40640,6 +42811,19 @@
    "ru": "Обычай: отрегулирован с помощью ползунок ниже."
   },
   {
+   "zh": "自然写实",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "自然寫實",
+   "en": "Natural",
+   "ja": "ナチュラル",
+   "ko": "자연 사실",
+   "es": "Natural",
+   "fr": "Naturel",
+   "de": "Natürlich",
+   "pt-BR": "Natural",
+   "ru": "Естественный"
+  },
+  {
    "zh": "自然磨皮",
    "src": "qml/BeautyEditor.qml",
    "zh-TW": "自然磨皮",
@@ -40744,6 +42928,19 @@
    "ru": "Выберите хотя бы один элемент"
   },
   {
+   "zh": "色度倾向矢量",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "色度傾向向量",
+   "en": "Chroma Bias Vector",
+   "ja": "クロマバイアスベクトル",
+   "ko": "채도 편향 벡터",
+   "es": "Vector de sesgo cromático",
+   "fr": "Vecteur de biais chromatique",
+   "de": "Chroma-Neigungsvektor",
+   "pt-BR": "Vetor de viés cromático",
+   "ru": "Вектор смещения цветности"
+  },
+  {
    "zh": "色度变化上限",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "色度變化上限",
@@ -40755,6 +42952,19 @@
    "de": "Grenze für Chromaveränderungen",
    "pt-BR": "Limite de alteração de croma",
    "ru": "Предел изменения цветности"
+  },
+  {
+   "zh": "色度安全上限",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "色度安全上限",
+   "en": "Chroma Safety Ceiling",
+   "ja": "彩度セーフティ上限",
+   "ko": "채도 안전 상한",
+   "es": "Límite seguro de croma",
+   "fr": "Plafond de sécurité chroma",
+   "de": "Chroma-Obergrenze",
+   "pt-BR": "Limite seguro de croma",
+   "ru": "Предел безопасности цветности"
   },
   {
    "zh": "色彩",
@@ -40794,6 +43004,19 @@
    "de": "Farblebendigkeit",
    "pt-BR": "Vivacidade de cor",
    "ru": "Насыщенность цвета"
+  },
+  {
+   "zh": "色彩输出主增益",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "色彩輸出主增益",
+   "en": "Master Color Output Gain",
+   "ja": "カラー出力マスターゲイン",
+   "ko": "색상 출력 마스터 게인",
+   "es": "Ganancia maestra de salida de color",
+   "fr": "Gain principal de sortie couleur",
+   "de": "Haupt-Farbausgangsgewinn",
+   "pt-BR": "Ganho principal de saída de cor",
+   "ru": "Основное усиление цвета на выходе"
   },
   {
    "zh": "色彩预设原子保存失败，原文件未替换",
@@ -40989,6 +43212,19 @@
    "de": "Farbtonbereich",
    "pt-BR": "Faixa de matiz",
    "ru": "Диапазон оттенка"
+  },
+  {
+   "zh": "色相鲜活度",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "色相鮮活度",
+   "en": "Hue Vibrance",
+   "ja": "色相の鮮やかさ",
+   "ko": "색상 생동감",
+   "es": "Vivacidad de tono",
+   "fr": "Éclat de teinte",
+   "de": "Farbton-Lebendigkeit",
+   "pt-BR": "Vivacidade de matiz",
+   "ru": "Живость оттенка"
   },
   {
    "zh": "色调",
@@ -42538,6 +44774,45 @@
    "ru": "Декодирование и вывод"
   },
   {
+   "zh": "解码中频体块聚焦",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "解碼中頻體塊聚焦",
+   "en": "Decoder Mid-Freq Form Focus",
+   "ja": "デコーダ中周波ブロック注視",
+   "ko": "디코더 중주파 볼륨 집중",
+   "es": "Enfoque de volumen medio del decodificador",
+   "fr": "Focus volume moyen décodeur",
+   "de": "Decoder-Fokus Mittelfrequenz-Form",
+   "pt-BR": "Foco de forma média do decodificador",
+   "ru": "Фокус среднечастотного объёма декодера"
+  },
+  {
+   "zh": "解码入口特征聚焦",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "解碼入口特徵聚焦",
+   "en": "Decoder Entry Feature Focus",
+   "ja": "デコーダ入口特徴注視",
+   "ko": "디코더 진입 특징 집중",
+   "es": "Enfoque de entrada del decodificador",
+   "fr": "Focus caractéristiques d'entrée décodeur",
+   "de": "Decoder-Eingangsmerkmalsfokus",
+   "pt-BR": "Foco de entrada do decodificador",
+   "ru": "Фокус входных признаков декодера"
+  },
+  {
+   "zh": "解码大面光影聚焦",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "解碼大面光影聚焦",
+   "en": "Decoder Broad Lighting Focus",
+   "ja": "デコーダ広域光影注視",
+   "ko": "디코더 광역 조명 집중",
+   "es": "Enfoque de iluminación amplia del decodificador",
+   "fr": "Focus lumière large décodeur",
+   "de": "Decoder-Fokus Großflächenlicht",
+   "pt-BR": "Foco de iluminação ampla do decodificador",
+   "ru": "Фокус крупного света декодера"
+  },
+  {
    "zh": "解码字幕",
    "src": "src/engine/ExportStreams.cpp",
    "zh-TW": "解碼字幕",
@@ -42562,6 +44837,45 @@
    "de": "Dekodierung, Netzwerkpuffer, Preset-Speicher je Quelle und Screenshot-Ordner.",
    "pt-BR": "Decodificação, buffer de rede, memória de predefinições por fonte e pasta de capturas.",
    "ru": "Декодирование, буфер сети, память пресетов по источнику и папка скриншотов."
+  },
+  {
+   "zh": "解码细微材质聚焦",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "解碼細微材質聚焦",
+   "en": "Decoder Fine Material Focus",
+   "ja": "デコーダ微細材質注視",
+   "ko": "디코더 미세 재질 집중",
+   "es": "Enfoque de material fino del decodificador",
+   "fr": "Focus matière fine décodeur",
+   "de": "Decoder-Fokus feines Material",
+   "pt-BR": "Foco de material fino do decodificador",
+   "ru": "Фокус тонких материалов декодера"
+  },
+  {
+   "zh": "解码跳跃连接总增益",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "解碼跳躍連接總增益",
+   "en": "Decoder Skip-Connection Master Gain",
+   "ja": "デコーダスキップ接続総合ゲイン",
+   "ko": "디코더 스킵 연결 총 게인",
+   "es": "Ganancia total de conexiones de salto",
+   "fr": "Gain global des connexions de saut",
+   "de": "Decoder-Skip-Verbindung Gesamtgewinn",
+   "pt-BR": "Ganho total de conexões de salto",
+   "ru": "Общее усиление skip-связей декодера"
+  },
+  {
+   "zh": "解码还原",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "解碼還原",
+   "en": "Decoder Reconstruction",
+   "ja": "デコーダ復元",
+   "ko": "디코더 복원",
+   "es": "Reconstrucción del decodificador",
+   "fr": "Reconstruction décodeur",
+   "de": "Decoder-Rekonstruktion",
+   "pt-BR": "Reconstrução do decodificador",
+   "ru": "Восстановление декодера"
   },
   {
    "zh": "触及硬上限 %1% · 高光压缩区 %2% · 暗部提升区 %3%",
@@ -45775,6 +48089,19 @@
    "ru": "Слабый"
   },
   {
+   "zh": "载入当前风格的推荐护栏值",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "載入目前風格的推薦護欄值",
+   "en": "Load recommended guard values for current style",
+   "ja": "現在のスタイルに推奨されるガード値を読み込みます",
+   "ko": "현재 스타일의 권장 가드 값을 불러옵니다",
+   "es": "Carga valores recomendados para el estilo actual",
+   "fr": "Charge les valeurs recommandées pour le style actuel",
+   "de": "Lädt empfohlene Schutzwerte für den aktuellen Stil",
+   "pt-BR": "Carrega os valores recomendados para o estilo atual",
+   "ru": "Загрузить рекомендуемые защитные значения для стиля"
+  },
+  {
    "zh": "载入片源",
    "src": "qml/CineBar.qml",
    "zh-TW": "載入片源",
@@ -45851,6 +48178,19 @@
    "de": "Eingabe und Verlauf",
    "pt-BR": "Entrada e histórico",
    "ru": "Входные данные и история"
+  },
+  {
+   "zh": "输入与肤质遮罩",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "輸入與膚質遮罩",
+   "en": "Input & Skin Mask",
+   "ja": "入力・肌質マスク",
+   "ko": "입력 및 피부 마스크",
+   "es": "Entrada y máscara de piel",
+   "fr": "Entrée et masque de peau",
+   "de": "Eingang & Hautmaske",
+   "pt-BR": "Entrada e máscara de pele",
+   "ru": "Вход и маска кожи"
   },
   {
    "zh": "输入原画",
@@ -46633,6 +48973,19 @@
    "ru": "Сбросить"
   },
   {
+   "zh": "还原全部",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "還原全部",
+   "en": "Reset All",
+   "ja": "すべてリセット",
+   "ko": "모두 초기화",
+   "es": "Restablecer todo",
+   "fr": "Tout réinitialiser",
+   "de": "Alle zurücksetzen",
+   "pt-BR": "Redefinir tudo",
+   "ru": "Сбросить всё"
+  },
+  {
    "zh": "还原通道",
    "src": "qml/ColourCurve.qml",
    "zh-TW": "還原通道",
@@ -47099,6 +49452,19 @@
    "de": "Genaue Werte für die drei Grundkontrollen: Schatten, Helligkeitsausgleich und Lichtschutz. Gesamtstärke und Display-Peak sind bereits direkte Kontrollen.",
    "pt-BR": "Valores exatos para os três controles básicos: sombras, equilíbrio de brilho e proteção de realce. A força global e o pico de exibição já são controles diretos.",
    "ru": "Точные значения для трех основных элементов управления: тени, баланс яркости и защита подсветки. Общая прочность и пик дисплея уже являются прямым управлением."
+  },
+  {
+   "zh": "进入导出页",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "進入匯出頁",
+   "en": "Open Export Page",
+   "ja": "書き出しページを開く",
+   "ko": "내보내기 페이지 열기",
+   "es": "Abrir página de exportación",
+   "fr": "Ouvrir la page d'exportation",
+   "de": "Exportseite öffnen",
+   "pt-BR": "Abrir página de exportação",
+   "ru": "Открыть страницу экспорта"
   },
   {
    "zh": "进出载具切换延时",
@@ -47894,6 +50260,19 @@
    "ru": "Универсальная ИИ-интерполяция (2X / 3X) на любом DX12 GPU; чистая картинка, но выше нагрузка и задержка"
   },
   {
+   "zh": "通透鲜活",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "通透鮮活",
+   "en": "Vivid",
+   "ja": "クリア・鮮活",
+   "ko": "선명 생동",
+   "es": "Vívido",
+   "fr": "Vif",
+   "de": "Lebendig",
+   "pt-BR": "Vívido",
+   "ru": "Яркий"
+  },
+  {
    "zh": "部分 Intel 核显花屏时可尝试。关闭软件解码后重新连接生效。",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "部分 Intel 內顯畫面異常時可試用。關閉軟體解碼並重新連線後生效。",
@@ -48102,6 +50481,32 @@
    "ru": "Сопрячь (первый раз)"
   },
   {
+   "zh": "配方中存在重复权重项：%1",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "配方中存在重複權重項：%1",
+   "en": "Duplicate weight entry in recipe: %1",
+   "ja": "レシピに重複したウェイト項目があります：%1",
+   "ko": "레시피에 중복된 가중치 항목이 있습니다: %1",
+   "es": "Entrada de peso duplicada en la receta: %1",
+   "fr": "Entrée de poids en double dans la recette : %1",
+   "de": "Doppelter Gewichtseintrag im Rezept: %1",
+   "pt-BR": "Entrada de peso duplicada na receita: %1",
+   "ru": "Повторяющийся параметр веса в рецепте: %1"
+  },
+  {
+   "zh": "配方包含未知参数或属于其他模型型号的参数",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "配方包含未知參數或屬於其他模型型號的參數",
+   "en": "Recipe contains unknown parameters or parameters for another model",
+   "ja": "レシピに未知のパラメータ、または別モデルのパラメータが含まれています",
+   "ko": "레시피에 알 수 없거나 다른 모델용 매개변수가 포함되어 있습니다",
+   "es": "La receta contiene parámetros desconocidos o de otro modelo",
+   "fr": "La recette contient des paramètres inconnus ou d'un autre modèle",
+   "de": "Das Rezept enthält unbekannte oder modellfremde Parameter",
+   "pt-BR": "A receita contém parâmetros desconhecidos ou de outro modelo",
+   "ru": "Рецепт содержит неизвестные параметры или параметры другой модели"
+  },
+  {
    "zh": "配方已保存，等待此模型运行",
    "src": "src/ui/bridge/Chain.cpp",
    "zh-TW": "配方已儲存，等待此模型執行",
@@ -48113,6 +50518,45 @@
    "de": "Rezept gespeichert. Die Ausführung dieses Modells steht aus.",
    "pt-BR": "Receita salva. Aguardando a execução deste modelo.",
    "ru": "Рецепт сохранён. Ожидание запуска этой модели."
+  },
+  {
+   "zh": "配方的参数数量字段无效或重复",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "配方的參數數量欄位無效或重複",
+   "en": "Invalid or duplicate parameter count field in recipe",
+   "ja": "レシピのパラメータ数フィールドが無効または重複しています",
+   "ko": "레시피의 매개변수 개수 필드가 잘못되었거나 중복되었습니다",
+   "es": "Campo de recuento de parámetros no válido o duplicado",
+   "fr": "Champ de nombre de paramètres invalide ou en double",
+   "de": "Ungültiges oder doppeltes Parameteranzahl-Feld",
+   "pt-BR": "Campo de contagem de parâmetros inválido ou duplicado",
+   "ru": "Неверное или дублирующееся поле числа параметров рецепта"
+  },
+  {
+   "zh": "配方的启用状态无效或重复",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "配方的啟用狀態無效或重複",
+   "en": "Invalid or duplicate enable state in recipe",
+   "ja": "レシピの有効状態が無効または重複しています",
+   "ko": "레시피의 활성화 상태가 잘못되었거나 중복되었습니다",
+   "es": "Estado de activación no válido o duplicado en la receta",
+   "fr": "État d'activation invalide ou en double dans la recette",
+   "de": "Ungültiger oder doppelter Aktivierungsstatus im Rezept",
+   "pt-BR": "Estado de ativação inválido ou duplicado na receita",
+   "ru": "Неверное или дублирующееся состояние включения рецепта"
+  },
+  {
+   "zh": "配方的模型型号不匹配或重复声明",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "配方的模型型號不符或重複宣告",
+   "en": "Recipe model variant mismatch or duplicate declaration",
+   "ja": "レシピのモデル種別が一致しないか重複指定されています",
+   "ko": "레시피의 모델 유형이 일치하지 않거나 중복 선언되었습니다",
+   "es": "El modelo de la receta no coincide o está duplicado",
+   "fr": "Modèle de recette incompatible ou déclaré en double",
+   "de": "Modelltyp im Rezept stimmt nicht überein oder ist doppelt",
+   "pt-BR": "Modelo da receita incompatível ou declarado em duplicidade",
+   "ru": "Несовпадение или повторное объявление модели в рецепте"
   },
   {
    "zh": "配置或恢复记录发生变化，已停止本次操作。请重新检查，必要时使用 Profile Inspector 手动处理。",
@@ -49078,7 +51522,7 @@
   },
   {
    "zh": "重置",
-   "src": "qml/ProDisplayPanel.qml",
+   "src": "qml/NrBlockEqMatrix.qml",
    "zh-TW": "重設",
    "en": "Reset",
    "ja": "リセット",
@@ -49088,6 +51532,19 @@
    "de": "Zurücksetzen",
    "pt-BR": "Redefinir",
    "ru": "Сбросить"
+  },
+  {
+   "zh": "重置分频微调",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "重設分頻微調",
+   "en": "Reset Multi-Band Fine-Tune",
+   "ja": "帯域微調整をリセット",
+   "ko": "대역 미세 조정 초기화",
+   "es": "Restablecer ajuste multibanda",
+   "fr": "Réinitialiser le réglage multibande",
+   "de": "Mehrband-Feintuning zurücksetzen",
+   "pt-BR": "Redefinir ajuste multibanda",
+   "ru": "Сбросить частотную настройку"
   },
   {
    "zh": "重置本页",
@@ -49270,6 +51727,19 @@
    "de": "Vollbild-Steuerleiste fixieren",
    "pt-BR": "Fixar a barra de controle em tela cheia",
    "ru": "Закрепить панель управления в полноэкранном режиме"
+  },
+  {
+   "zh": "锐利结构 / 强明暗",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "銳利結構 / 強明暗",
+   "en": "Crisp Structure / Strong Tone",
+   "ja": "シャープ構造 / 強トーン",
+   "ko": "선명한 구조 / 강한 명암",
+   "es": "Estructura nítida / Tono fuerte",
+   "fr": "Structure nette / Ton soutenu",
+   "de": "Scharfe Struktur / Starker Kontrast",
+   "pt-BR": "Estrutura nítida / Tom forte",
+   "ru": "Резкая структура / сильный контраст"
   },
   {
    "zh": "错误",
@@ -49623,6 +52093,32 @@
    "ru": "Защищает небо и фонари от выгорания в белый, сохраняя переходы"
   },
   {
+   "zh": "防止天空灯光发白刺眼",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "防止天空燈光發白刺眼",
+   "en": "Prevent sky and bright lights from clipping to harsh white",
+   "ja": "空や照明の白飛び・ギラつきを防ぎます",
+   "ko": "하늘과 조명이 하얗게 날아가는 현상을 방지합니다",
+   "es": "Evita que el cielo y las luces queden quemados en blanco",
+   "fr": "Évite l'écrêtage blanc du ciel et des lumières vives",
+   "de": "Verhindert überstrahlten Himmel und blendende Lichter",
+   "pt-BR": "Evita que o céu e luzes fiquem estourados em branco",
+   "ru": "Защищает небо и яркие огни от выгорания в белый"
+  },
+  {
+   "zh": "防止白墙、白云和灰色区域染上杂色",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "防止白牆、白雲和灰色區域染上雜色",
+   "en": "Prevent color casts on white walls, clouds, and neutral grays",
+   "ja": "白い壁・雲・グレー領域への色かぶりを防ぎます",
+   "ko": "흰 벽, 구름, 회색 영역에 잡색이 끼는 것을 방지합니다",
+   "es": "Evita tintes no deseados en paredes blancas, nubes y grises",
+   "fr": "Évite les dominantes de couleur sur les blancs et gris neutres",
+   "de": "Verhindert Farbstiche auf weißen Wänden, Wolken und Grautönen",
+   "pt-BR": "Evita desvios de cor em paredes brancas, nuvens e cinzas",
+   "ru": "Защищает белые стены, облака и серые тона от паразитных оттенков"
+  },
+  {
    "zh": "防止白墙、白云和灰色区域被 AI 染上杂色",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "防止白牆、白雲和灰色區域被 AI 染上雜色",
@@ -49634,6 +52130,19 @@
    "de": "Verhindert Farbstiche auf weißen Wänden, Wolken und grauen Flächen",
    "pt-BR": "Evita que paredes brancas, nuvens e cinzas ganhem manchas de cor",
    "ru": "Защищает белые стены, облака и серые участки от посторонних оттенков"
+  },
+  {
+   "zh": "防止肤色或物体偏黄偏红，保留原色相",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "防止膚色或物體偏黃偏紅，保留原色相",
+   "en": "Keep original hue and prevent skin or objects turning yellow/red",
+   "ja": "肌や被写体の黄ばみ・赤みを防ぎ、元の色相を保ちます",
+   "ko": "피부나 사물이 노랗거나 붉게 변하는 것을 막고 원래 색상을 유지합니다",
+   "es": "Evita tonos amarillentos o rojizos en piel y objetos",
+   "fr": "Évite les dérives jaunes ou rouges sur la peau et les objets",
+   "de": "Verhindert Gelb- oder Rotstich bei Haut und Objekten",
+   "pt-BR": "Evita desvio amarelado ou avermelhado na pele e objetos",
+   "ru": "Предотвращает сдвиг кожи и объектов в жёлтый или красный"
   },
   {
    "zh": "防画面闪烁",
@@ -49818,6 +52327,19 @@
    "ru": "Понизьте уровень интерполяции (VFG высокий → средний) или множитель, уберите один слой NR или поставьте внутреннее разрешение 1080p либо «Авто»."
   },
   {
+   "zh": "降低音量",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "降低音量",
+   "en": "Volume Down",
+   "ja": "音量を下げる",
+   "ko": "볼륨 낮추기",
+   "es": "Bajar volumen",
+   "fr": "Baisser le volume",
+   "de": "Leiser",
+   "pt-BR": "Diminuir volume",
+   "ru": "Тише"
+  },
+  {
    "zh": "降噪强度超出范围",
    "src": "src/engine/EffectChain.cpp",
    "zh-TW": "降噪強度超出範圍",
@@ -49829,6 +52351,19 @@
    "de": "Die Entrauschungsstärke liegt außerhalb des gültigen Bereichs",
    "pt-BR": "Intensidade de redução de ruído fora da faixa",
    "ru": "Сила шумоподавления вне допустимого диапазона"
+  },
+  {
+   "zh": "限制过度增艳，保留自然润色",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "限制過度增豔，保留自然潤色",
+   "en": "Limit excessive saturation while keeping natural color lift",
+   "ja": "過度な彩度上昇を抑え、自然な発色を保ちます",
+   "ko": "과도한 채도 상승을 제한하고 자연스러운 색감을 유지합니다",
+   "es": "Limita la saturación excesiva manteniendo color natural",
+   "fr": "Limite la saturation excessive tout en gardant un rendu naturel",
+   "de": "Begrenzt übermäßige Sättigung für natürliche Farben",
+   "pt-BR": "Limita saturação excessiva mantendo cores naturais",
+   "ru": "Сдерживает перенасыщение, сохраняя естественные цвета"
   },
   {
    "zh": "限制过度的色彩增艳，保留自然小幅润色",
@@ -50156,19 +52691,6 @@
    "ru": "Требуется Windows 11 и AMD RX 9000"
   },
   {
-   "zh": "需要 runtime/rife 中的 ONNX Runtime、DirectML 和 RIFE 模型",
-   "src": "src/ui/bridge/Hardware.cpp",
-   "zh-TW": "需要 runtime/rife 中的 ONNX Runtime、DirectML 與 RIFE 模型",
-   "en": "Requires ONNX Runtime, DirectML and a RIFE model in runtime/rife",
-   "ja": "runtime/rife に ONNX Runtime、DirectML、RIFE モデルが必要です",
-   "ko": "runtime/rife에 ONNX Runtime, DirectML 및 RIFE 모델이 필요합니다",
-   "es": "Requiere ONNX Runtime, DirectML y un modelo RIFE en runtime/rife",
-   "fr": "ONNX Runtime, DirectML et un modèle RIFE sont requis dans runtime/rife",
-   "de": "Erfordert ONNX Runtime, DirectML und ein RIFE-Modell in runtime/rife",
-   "pt-BR": "Requer ONNX Runtime, DirectML e um modelo RIFE em runtime/rife",
-   "ru": "Требуются ONNX Runtime, DirectML и модель RIFE в runtime/rife"
-  },
-  {
    "zh": "需要主机显示器开启 HDR，且编码选 HEVC 或 AV1；本机需要硬件解码",
    "src": "qml/PcSourceDialog.qml",
    "zh-TW": "需要主機顯示器開啟 HDR，且編碼選 HEVC 或 AV1；本機需要硬體解碼",
@@ -50312,6 +52834,19 @@
    "ru": "Без звука"
   },
   {
+   "zh": "静音 / 取消静音",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "靜音 / 取消靜音",
+   "en": "Mute / Unmute",
+   "ja": "ミュート切替",
+   "ko": "음소거 / 해제",
+   "es": "Silenciar / activar sonido",
+   "fr": "Couper / rétablir le son",
+   "de": "Stummschalten ein / aus",
+   "pt-BR": "Silenciar / ativar som",
+   "ru": "Выкл / вкл звук"
+  },
+  {
    "zh": "非压缩格式，采集到显示的延迟最低",
    "src": "src/ui/bridge/Capture.cpp",
    "zh-TW": "非壓縮格式，擷取到顯示的延遲最低",
@@ -50453,19 +52988,6 @@
    "de": "Lautstärke",
    "pt-BR": "Volume",
    "ru": "Громкость"
-  },
-  {
-   "zh": "音量增减",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "音量增減",
-   "en": "Volume up / down",
-   "ja": "音量上げ下げ",
-   "ko": "볼륨 조절",
-   "es": "Subir / bajar volumen",
-   "fr": "Augmenter / baisser le volume",
-   "de": "Lautstärke lauter / leiser",
-   "pt-BR": "Aumentar / diminuir volume",
-   "ru": "Громкость +/-"
   },
   {
    "zh": "音频",
@@ -50986,6 +53508,19 @@
    "de": "Presets werden separat gespeichert und beeinflussen sich nicht gegenseitig; eine Anwendung überschreibt nur die geprüften Teile",
    "pt-BR": "As predefinições são gravadas separadamente e não se afectam umas às outras; a aplicação de uma apenas substitui as partes verificadas",
    "ru": "Предустановки сохраняются отдельно и не влияют друг на друга; применение одной только перезаписи проверенных частей"
+  },
+  {
+   "zh": "预设分辨率",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "預設解析度",
+   "en": "Preset Resolution",
+   "ja": "プリセット解像度",
+   "ko": "프리셋 해상도",
+   "es": "Resolución predefinida",
+   "fr": "Résolution prédéfinie",
+   "de": "Preset-Auflösung",
+   "pt-BR": "Resolução predefinida",
+   "ru": "Пресет разрешения"
   },
   {
    "zh": "预设原子保存失败，原文件未替换；临时文件保留",
@@ -51885,6 +54420,19 @@
    "ru": "Пресет: "
   },
   {
+   "zh": "颗粒质感倾向",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "顆粒質感傾向",
+   "en": "Grain Texture Bias",
+   "ja": "粒子感バイアス",
+   "ko": "그레인 질감 성향",
+   "es": "Tendencia de grano",
+   "fr": "Tendance de grain",
+   "de": "Körnungs-Tendenz",
+   "pt-BR": "Tendência de granulação",
+   "ru": "Характер зернистости"
+  },
+  {
    "zh": "颜色",
    "src": "qml/ColourPanel.qml",
    "zh-TW": "顏色",
@@ -51987,6 +54535,32 @@
    "de": "Die Farbvorgabebibliothek kann nicht gelesen werden: %1",
    "pt-BR": "A biblioteca de cores predefinidas não pode ser lida: %1",
    "ru": "Цветную библиотеку нельзя читать: %1"
+  },
+  {
+   "zh": "风格响应灵敏度",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "風格響應靈敏度",
+   "en": "Style Response Sensitivity",
+   "ja": "スタイル応答感度",
+   "ko": "스타일 응답 감도",
+   "es": "Sensibilidad de estilo",
+   "fr": "Sensibilité de style",
+   "de": "Stil-Empfindlichkeit",
+   "pt-BR": "Sensibilidade de estilo",
+   "ru": "Чувствительность отклика стиля"
+  },
+  {
+   "zh": "风格基调偏移",
+   "src": "src/ui/bridge/Chain.cpp",
+   "zh-TW": "風格基調偏移",
+   "en": "Style Tone Offset",
+   "ja": "スタイルトーンオフセット",
+   "ko": "스타일 톤 오프셋",
+   "es": "Desplazamiento de tono de estilo",
+   "fr": "Décalage de tonalité de style",
+   "de": "Stilton-Versatz",
+   "pt-BR": "Deslocamento de tom de estilo",
+   "ru": "Смещение стилевого тона"
   },
   {
    "zh": "饱和度",
@@ -52429,6 +55003,19 @@
    "de": "Lichterschutz",
    "pt-BR": "Proteção de realces",
    "ru": "Защита светов"
+  },
+  {
+   "zh": "高光区域响应",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "高光區域響應",
+   "en": "Highlight Region Response",
+   "ja": "ハイライト領域応答",
+   "ko": "하이라이트 영역 응답",
+   "es": "Respuesta en altas luces",
+   "fr": "Réponse des hautes lumières",
+   "de": "Lichterbereich-Antwort",
+   "pt-BR": "Resposta nas altas luzes",
+   "ru": "Отклик в светах"
   },
   {
    "zh": "高光又亮又多",

@@ -24,13 +24,15 @@ int main(int argc, char** argv) {
     if (rife == choices.cend()) return 1;
     const auto row = rife->toMap();
     const bool disabled = row.value("disabled").toBool();
-    const bool showsPath = row.value("note").toString().contains(QStringLiteral("runtime/rife"));
+    const bool showsDownload = row.value("note").toString().contains(QStringLiteral("RIFE"));
     const auto previous = bridge.fgBackendName();
     QSignalSpy notice(&bridge, &veyra::ui::QmlPlayerBridge::notice);
     bridge.setFgBackendName(QStringLiteral("rife"));
-    const bool rejected = bridge.fgBackendName() == previous && !notice.isEmpty() &&
-        notice.first().at(0).toString().contains(QStringLiteral("runtime/rife"));
-    std::cout << "RIFE_WITHOUT_RUNTIME disabled=" << disabled << " menuPath=" << showsPath
-              << " selectionRejected=" << rejected << '\n';
-    return disabled && showsPath && rejected ? 0 : 1;
+    const auto dlState = bridge.rifeDownload();
+    const bool triggersDownload = dlState.value("active").toBool() || !notice.isEmpty();
+    const bool keptPreviousUntilReady = bridge.fgBackendName() == previous;
+    bridge.cancelRifeDownload();
+    std::cout << "RIFE_WITHOUT_RUNTIME disabled=" << disabled << " showsDownload=" << showsDownload
+              << " triggersDownload=" << triggersDownload << " keptPrevious=" << keptPreviousUntilReady << '\n';
+    return !disabled && showsDownload && triggersDownload && keptPreviousUntilReady ? 0 : 1;
 }

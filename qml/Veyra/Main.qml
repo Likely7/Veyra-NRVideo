@@ -334,6 +334,7 @@ Window {
                 onRequestGuide: dialogs.openCaptureGuide()
                 onRequestDiagnostics: perfDialog.open()
                 onRequestControllerPanel: root.toggleControllerPanel()
+                onRequestNrTuning: (idx, tab) => nrTuningWindow.openLayer(idx, tab)
                 onRequestSettingsSection: sec => {
                     root.settingsSection = sec
                     if (root.settingsPage) root.settingsPage.section = sec
@@ -360,6 +361,7 @@ Window {
                 onRequestFullscreen: root.toggleFullscreen()
                 onRequestPage: p => root.goPage(p)
                 onRequestDialog: key => dialogs.open(key)
+                onRequestNrTuning: (idx, tab) => nrTuningWindow.openLayer(idx, tab)
                 onRequestInspector: (index, type) => {
                     root.pendingProEffect = index
                     root.pendingProTab = type === "color" ? "color" : "quality"
@@ -828,6 +830,29 @@ Window {
         }
         return visit(root.contentItem.parent ? root.contentItem.parent : root.contentItem)
     }
+    // Windowed drag anywhere on the video canvas moves the window (Issue #116),
+    // while keeping single-click pause, double-click fullscreen, split compare,
+    // mask editing, and zoomed panning intact.
+    DragHandler {
+        id: pictureMoveDrag
+        objectName: "picture-move-drag"
+        target: null
+        enabled: !root.fullscreen && !root.maximized && !root.fullLocked && !screenCrop.editing
+                 && dialogs.dialog === "" && !root.ps5InputLocked && !veyra.moonlightCaptured
+                 && (root.page === "min" || root.page === "pro" || root.page === "node")
+                 && veyra.protectionDrawShape.length === 0 && !veyra.exclusionOverlayVisible
+                 && veyra.compareMode !== 2 && Math.abs((veyra.viewZoom || 1.0) - 1.0) < 0.005
+        acceptedButtons: Qt.LeftButton
+        dragThreshold: 6
+        grabPermissions: PointerHandler.TakeOverForbidden
+        onActiveChanged: {
+            if (!active || root.fullscreen || root.maximized) return
+            const pressPt = centroid.pressPosition
+            if (root.overVideoCover(pressPt) || !root.pictureContains(pressPt)) return
+            pictureTap.pressOnPicture = false
+            root.startSystemMove()
+        }
+    }
     TapHandler {
         id: pictureTap
         // Scaled game input deliberately catches mouse events instead of
@@ -1057,6 +1082,18 @@ Window {
         onAddFolder: veyra.addPlaylistFolderDialog()
         onClearRecentFiles: veyra.clearRecentFiles()
     }
+    NrTuningWindow {
+        id: nrTuningWindow
+        owner: root
+        pinned: veyra.preferences.nrStudioPinned === true
+        savedWidth: Number(veyra.preferences.nrStudioWidth || 900)
+        savedHeight: Number(veyra.preferences.nrStudioHeight || 680)
+        onPinnedToggled: on => veyra.setPreference("nrStudioPinned", on)
+        onSizeSaved: (w, h) => {
+            veyra.setPreference("nrStudioWidth", w)
+            veyra.setPreference("nrStudioHeight", h)
+        }
+    }
     FullscreenBar {
         id: fullBar
         owner: root
@@ -1097,24 +1134,25 @@ Window {
     }
     // Subtitles keep clear of the slim floating island when visible.
     Binding { target: veyra; property: "subtitleBottomInset"; value: fullBar.shown ? (fullBar.barHeight + (root.fullscreen ? 24 : 18)) : 0 }
+    readonly property bool capturingShortcut: !!root.settingsPage && root.settingsPage.visible && root.settingsPage.capturingKey !== ""
     readonly property bool playlistActionEnabled: !root.fullLocked && !root.onboardingActive
         && !root.ps5InputLocked && !veyra.moonlightCaptured && !screenCrop.editing && dialogs.dialog === ""
-        && (!root.settingsPage || !root.settingsPage.visible || root.settingsPage.capturingKey === "")
+        && !root.capturingShortcut
     // Rebindable (设置 → 快捷键); the hold-to-compare key is handled by the bridge's
     // application event filter because it needs the key release too.
-    Shortcut { sequence: veyra.shortcuts.playPause; enabled: !screenCrop.editing; onActivated: veyra.togglePlayPause() }
-    Shortcut { sequence: veyra.shortcuts.fullscreen; onActivated: root.toggleFullscreen() }
+    Shortcut { sequence: veyra.shortcuts.playPause; enabled: !screenCrop.editing && !root.capturingShortcut; onActivated: veyra.togglePlayPause() }
+    Shortcut { sequence: veyra.shortcuts.fullscreen; enabled: !root.capturingShortcut; onActivated: root.toggleFullscreen() }
     Shortcut {
         sequence: veyra.shortcuts.fullscreenStats
-        enabled: root.fullscreen && dialogs.dialog === "" && !screenCrop.editing
+        enabled: root.fullscreen && dialogs.dialog === "" && !screenCrop.editing && !root.capturingShortcut
         onActivated: veyra.setPreference("fullscreenFrameStats", !veyra.preferences.fullscreenFrameStats)
     }
-    Shortcut { sequence: veyra.shortcuts.screenshot; onActivated: veyra.takeScreenshot() }
-    Shortcut { sequence: veyra.shortcuts.record; autoRepeat: false; onActivated: veyra.toggleRecording("shortcut") } // a held key must not toggle at the repeat rate
-    Shortcut { sequence: veyra.shortcuts.replay; autoRepeat: false; onActivated: veyra.saveReplay("shortcut") }
+    Shortcut { sequence: veyra.shortcuts.screenshot; enabled: !root.capturingShortcut; onActivated: veyra.takeScreenshot() }
+    Shortcut { sequence: veyra.shortcuts.record; autoRepeat: false; enabled: !root.capturingShortcut; onActivated: veyra.toggleRecording("shortcut") } // a held key must not toggle at the repeat rate
+    Shortcut { sequence: veyra.shortcuts.replay; autoRepeat: false; enabled: !root.capturingShortcut; onActivated: veyra.saveReplay("shortcut") }
     Shortcut {
         sequence: veyra.shortcuts.toggleMode
-        enabled: dialogs.dialog === ""
+        enabled: dialogs.dialog === "" && !root.capturingShortcut
         onActivated: root.goPage(root.page === "min" ? "pro" : "min")
     }
     Shortcut { sequences: ["F11", "Alt+Return", "Alt+Enter"]; onActivated: root.toggleFullscreen() }
@@ -1139,14 +1177,18 @@ Window {
                  (root.page === "min" || root.page === "pro" || root.page === "node")
         onActivated: root.toggleQuickPanel()
     }
-    // 5 s steps (field request 2026-10-02).
-    Shortcut { sequence: "Left"; onActivated: veyra.seekBy(-5) }
-    Shortcut { sequence: "Right"; onActivated: veyra.seekBy(5) }
-    Shortcut { sequence: "Up"; enabled: !dialogs.captureGuideOpen; onActivated: veyra.volume = Math.min(veyra.maximumVolume, veyra.volume + 0.05) }
-    Shortcut { sequence: "Down"; enabled: !dialogs.captureGuideOpen; onActivated: veyra.volume = Math.max(0, veyra.volume - 0.05) }
-    Shortcut { sequence: "Ctrl+O"; onActivated: veyra.openFileDialog() }
-    Shortcut { sequence: "Ctrl+U"; onActivated: veyra.openNetworkDialog() }
-    Shortcut { sequence: "Ctrl+E"; onActivated: root.page = "exp" }
+    // Rebindable playback, volume, episode, rotation, open & subtitle shortcuts (Issue #116).
+    Shortcut { sequence: veyra.shortcuts.seekBack || ""; enabled: !screenCrop.editing && dialogs.dialog === "" && !root.capturingShortcut; onActivated: veyra.seekBy(-5) }
+    Shortcut { sequence: veyra.shortcuts.seekForward || ""; enabled: !screenCrop.editing && dialogs.dialog === "" && !root.capturingShortcut; onActivated: veyra.seekBy(5) }
+    Shortcut { sequence: veyra.shortcuts.volumeUp || ""; enabled: !dialogs.captureGuideOpen && dialogs.dialog === "" && !root.capturingShortcut; onActivated: veyra.volume = Math.min(veyra.maximumVolume, veyra.volume + 0.05) }
+    Shortcut { sequence: veyra.shortcuts.volumeDown || ""; enabled: !dialogs.captureGuideOpen && dialogs.dialog === "" && !root.capturingShortcut; onActivated: veyra.volume = Math.max(0, veyra.volume - 0.05) }
+    Shortcut { sequence: veyra.shortcuts.mute || ""; enabled: !screenCrop.editing && dialogs.dialog === "" && !root.capturingShortcut; onActivated: veyra.muted = !veyra.muted }
+    Shortcut { sequence: veyra.shortcuts.prevTrack || ""; autoRepeat: false; enabled: root.playlistActionEnabled; onActivated: veyra.playAdjacentTrack(-1) }
+    Shortcut { sequence: veyra.shortcuts.nextTrack || ""; autoRepeat: false; enabled: root.playlistActionEnabled; onActivated: veyra.playAdjacentTrack(1) }
+    Shortcut { sequence: veyra.shortcuts.rotateVideo || ""; autoRepeat: false; enabled: !screenCrop.editing && dialogs.dialog === "" && !root.capturingShortcut; onActivated: veyra.rotatePictureClockwise() }
+    Shortcut { sequence: veyra.shortcuts.openFile || ""; enabled: !root.capturingShortcut; onActivated: veyra.openFileDialog() }
+    Shortcut { sequence: veyra.shortcuts.openUrl || ""; enabled: !root.capturingShortcut; onActivated: veyra.openNetworkDialog() }
+    Shortcut { sequence: veyra.shortcuts.exportPage || ""; enabled: !root.capturingShortcut; onActivated: root.page = "exp" }
     Shortcut {
         objectName: "open-playlist-shortcut"
         sequence: veyra.shortcuts.playlist
@@ -1156,18 +1198,17 @@ Window {
     }
     Shortcut {
         sequence: veyra.shortcuts.lock
-        enabled: root.fullscreen
+        enabled: root.fullscreen && !root.capturingShortcut
         onActivated: root.toggleLock()
     }
-    // Subtitle keys, as in 1.4.4: B on/off, Z/X -/+50 ms (Shift: 1 s), T/Y cycle
-    // the primary/secondary track.
-    Shortcut { sequence: "B"; onActivated: veyra.toggleSubtitles() }
-    Shortcut { sequence: "Z"; onActivated: veyra.nudgeSubtitle(-50) }
-    Shortcut { sequence: "Shift+Z"; onActivated: veyra.nudgeSubtitle(-1000) }
-    Shortcut { sequence: "X"; onActivated: veyra.nudgeSubtitle(50) }
-    Shortcut { sequence: "Shift+X"; onActivated: veyra.nudgeSubtitle(1000) }
-    Shortcut { sequence: "T"; onActivated: veyra.cycleSubtitle(false) }
-    Shortcut { sequence: "Y"; onActivated: veyra.cycleSubtitle(true) }
+    // Subtitle keys: rebindable B/Z/X/T/Y + fixed Shift+Z/Shift+X coarse ±1 s nudge.
+    Shortcut { sequence: veyra.shortcuts.subtitleToggle || ""; enabled: !root.capturingShortcut; onActivated: veyra.toggleSubtitles() }
+    Shortcut { sequence: veyra.shortcuts.subtitleDelayBack || ""; enabled: !root.capturingShortcut; onActivated: veyra.nudgeSubtitle(-50) }
+    Shortcut { sequence: "Shift+Z"; enabled: !root.capturingShortcut; onActivated: veyra.nudgeSubtitle(-1000) }
+    Shortcut { sequence: veyra.shortcuts.subtitleDelayForward || ""; enabled: !root.capturingShortcut; onActivated: veyra.nudgeSubtitle(50) }
+    Shortcut { sequence: "Shift+X"; enabled: !root.capturingShortcut; onActivated: veyra.nudgeSubtitle(1000) }
+    Shortcut { sequence: veyra.shortcuts.subtitleCyclePrimary || ""; enabled: !root.capturingShortcut; onActivated: veyra.cycleSubtitle(false) }
+    Shortcut { sequence: veyra.shortcuts.subtitleCycleSecondary || ""; enabled: !root.capturingShortcut; onActivated: veyra.cycleSubtitle(true) }
 
     // Toasts: a refused edit, a finished export, a failed open.
     UpdateBanner {

@@ -407,6 +407,7 @@ struct QmlPlayerBridge::Impl {
     bool screenTextOn = false;
     engine::ScreenTextOptions screenTextOptions;
     std::wstring subMedia;
+    std::wstring subSidecarHint;
     std::atomic<bool> subAligning{false}, subAlignReady{false};
     std::atomic<int> subAlignOffset{0};
     std::mutex subAlignMutex;
@@ -498,6 +499,8 @@ struct QmlPlayerBridge::Impl {
     QVariantList componentList; bool componentListRead = false;
     ModelAssets* anrInstaller = nullptr; // QObject child of the bridge.
     bool anrInstallCancelled = false;
+    ModelAssets* rifeInstaller = nullptr; // QObject child of the bridge.
+    bool rifeInstallCancelled = false;
     bool liveCompanionCap = false;   // updateLiveCompanionCompat
     // O1 (deep-perf 2026-11-30): 直播 / OBS 兼容. obsRunning from the periodic process scan;
     // obsCompatCap while it is in effect; the GPU priority cap is the OR with the Douyin rule.
@@ -621,6 +624,8 @@ struct QmlPlayerBridge::Impl {
     // FG output hint for the 倍率 row; 可变刷新 level (gfx::vrrLevel) of the
     // presenting monitor, or of the main window's monitor while idle.
     QString fgDisplayHint;
+    QString fgEffectiveBadge;
+    QString fgEffectiveDetail;
     int vrrState=0;
     // The shown monitor's Windows HDR (-1 unknown) and refresh rate.
     int displayHdr=-1;double displayRefreshHz=0;

@@ -151,6 +151,9 @@ public:
     // ms=0. True when not pacing.
     bool waitPresentationReady(unsigned ms);
     bool presentationReady(){return waitPresentationReady(0);}
+    // Record that an external WaitForMultipleObjects/WaitForSingleObject on
+    // latencyHandle() succeeded and consumed the DXGI waitable semaphore count.
+    void markPresentationReady(){if(pacing_&&latencyHandle_)capacityAcquired_=true;}
     bool pacingActive()const{return pacing_;}
 
     void resize(uint32_t width, uint32_t height);

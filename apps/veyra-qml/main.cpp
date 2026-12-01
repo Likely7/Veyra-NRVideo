@@ -592,6 +592,47 @@ LONG WINAPI crashFilter(EXCEPTION_POINTERS* info) {
     veyra::Logger::instance().flush();
     return EXCEPTION_CONTINUE_SEARCH;
 }
+
+void logFatalCrt(const char* kind) {
+    void* frames[32]{};
+    const USHORT count = CaptureStackBackTrace(0, 32, frames, nullptr);
+    std::string trace;
+    for (USHORT k = 0; k < count; ++k) {
+        const auto frame = reinterpret_cast<uintptr_t>(frames[k]);
+        if (!trace.empty()) trace += ' ';
+        HMODULE frameModule = nullptr;
+        wchar_t framePath[MAX_PATH]{};
+        const bool named = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                                  GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                              reinterpret_cast<LPCWSTR>(frames[k]), &frameModule)
+            && GetModuleFileNameW(frameModule, framePath, MAX_PATH);
+        if (named) {
+            trace += std::format("{}+0x{:X}",
+                veyra::runtime::pathUtf8(std::filesystem::path(framePath).filename()),
+                frame - reinterpret_cast<uintptr_t>(frameModule));
+        } else {
+            trace += std::format("0x{:X}", frame);
+        }
+    }
+    veyra::log::error("crash", std::format("fatal runtime abort kind={} thread={} stack(module offsets): {}",
+        kind, GetCurrentThreadId(), trace));
+    veyra::Logger::instance().flush();
+}
+
+void fatalTerminateHandler() {
+    logFatalCrt("std::terminate");
+    std::abort();
+}
+
+void __cdecl fatalPurecallHandler() {
+    logFatalCrt("purecall");
+    std::abort();
+}
+
+void __cdecl fatalInvalidParameterHandler(const wchar_t*, const wchar_t*, const wchar_t*, unsigned int, uintptr_t) {
+    logFatalCrt("invalid_parameter");
+    std::abort();
+}
 } // namespace
 
 static int runApplication(int argc, char** argv, QString& restartProgram, QStringList& restartArgs) {
@@ -723,6 +764,9 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     g_crashDumpDirectory = logPath.parent_path().wstring();
     veyra::engine::EngineWatchdog::setDumpDirectory(g_crashDumpDirectory);
     SetUnhandledExceptionFilter(crashFilter);
+    std::set_terminate(fatalTerminateHandler);
+    _set_purecall_handler(fatalPurecallHandler);
+    _set_invalid_parameter_handler(fatalInvalidParameterHandler);
     logStartupStage(startupOrigin, "log-ready");
 
     // Interface scale (设置 → 界面缩放) has to be fixed before Qt starts, so the
