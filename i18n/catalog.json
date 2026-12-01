@@ -2133,6 +2133,32 @@
    "ru": "Быстрый режим оптического потока AMD"
   },
   {
+   "zh": "AMD 前景稳流",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "AMD 前景穩流",
+   "en": "AMD foreground stabilization",
+   "ja": "AMD 前景の安定化",
+   "ko": "AMD 전경 안정화",
+   "es": "Estabilización del primer plano AMD",
+   "fr": "Stabilisation du premier plan AMD",
+   "de": "AMD-Vordergrundstabilisierung",
+   "pt-BR": "Estabilização de primeiro plano AMD",
+   "ru": "Стабилизация переднего плана AMD"
+  },
+  {
+   "zh": "AMD 前景稳流已选用光流",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "AMD 前景穩流已選用光流",
+   "en": "AMD foreground stabilization selects optical flow",
+   "ja": "AMD 前景の安定化でオプティカルフローを使用",
+   "ko": "AMD 전경 안정화가 광학 흐름을 사용합니다",
+   "es": "La estabilización del primer plano AMD usa flujo óptico",
+   "fr": "La stabilisation du premier plan AMD utilise le flux optique",
+   "de": "Die AMD-Vordergrundstabilisierung nutzt optischen Fluss",
+   "pt-BR": "A estabilização de primeiro plano AMD usa fluxo óptico",
+   "ru": "Стабилизация переднего плана AMD использует оптический поток"
+  },
+  {
    "zh": "AMD 性能档（宽高减半）",
    "src": "qml/NodePage.qml",
    "zh-TW": "AMD 性能檔（寬高減半）",
@@ -22425,6 +22451,19 @@
    "de": "Engine-Warteschlange (CPU-Verarbeitung zu spät)",
    "pt-BR": "Fila do motor (processamento na CPU atrasado)",
    "ru": "Очередь движка (обработка на CPU опоздала)"
+  },
+  {
+   "zh": "引擎未接受 AMD 前景稳流设置，原设置保留",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "引擎未接受 AMD 前景穩流設定，保留原設定",
+   "en": "The engine rejected the AMD foreground stabilization setting and kept the previous value",
+   "ja": "AMD 前景の安定化の設定がエンジンに拒否されたため、以前の設定を保持しました",
+   "ko": "엔진이 AMD 전경 안정화 설정을 거부해 기존 설정을 유지했습니다",
+   "es": "El motor rechazó el ajuste de estabilización del primer plano AMD y conservó el valor anterior",
+   "fr": "Le moteur a refusé le réglage de stabilisation du premier plan AMD et conservé la valeur précédente",
+   "de": "Die Engine hat die Einstellung für die AMD-Vordergrundstabilisierung abgelehnt. Der bisherige Wert bleibt erhalten",
+   "pt-BR": "O mecanismo rejeitou a configuração de estabilização de primeiro plano AMD e manteve o valor anterior",
+   "ru": "Движок отклонил настройку стабилизации переднего плана AMD и сохранил прежнее значение"
   },
   {
    "zh": "引擎未接受 AMD 性能档，原设置保留",
@@ -47229,6 +47268,19 @@
    "de": "Nachdem Sie das Gerät angeschlossen haben, schalten Sie die Erweiterung aus, um zuerst das Basisbild zu überprüfen, und schalten Sie dann das ein, was Sie benötigen",
    "pt-BR": "Depois de conectar o dispositivo, desligue o realce para verificar a imagem base primeiro, em seguida, ligue o que você precisa",
    "ru": "После подключения устройства выключите улучшение, чтобы сначала проверить базовое изображение, а затем включите то, что вам нужно."
+  },
+  {
+   "zh": "追踪人物、载具等前景并平滑背景，减少补帧时的轮廓闪烁。仅在支持外部光流的补帧模式下生效，增加 GPU 开销。",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "追蹤人物、載具等前景並平滑背景，減少補幀時的輪廓閃爍。僅在支援外部光流的補幀模式下生效，增加 GPU 負荷。",
+   "en": "Tracks foreground objects such as people and vehicles and smooths the background to reduce flicker along edges in generated frames. Uses more GPU time and requires a frame generation mode that accepts external optical flow.",
+   "ja": "人物や車両などの前景を追跡し、背景を滑らかにして生成フレームの輪郭のちらつきを抑えます。外部オプティカルフロー対応のフレーム生成モードでのみ有効で、GPU 負荷が増えます。",
+   "ko": "인물과 차량 등의 전경을 추적하고 배경을 부드럽게 처리해 생성 프레임에서 윤곽선이 깜빡이는 현상을 줄입니다. 외부 광학 흐름을 지원하는 프레임 생성 모드에서만 작동하며 GPU 사용량이 늘어납니다.",
+   "es": "Sigue objetos en primer plano, como personas y vehículos, y suaviza el fondo para reducir el parpadeo en los bordes de los fotogramas generados. Aumenta la carga de la GPU y requiere un modo de generación que admita flujo óptico externo.",
+   "fr": "Suit les éléments au premier plan, comme les personnes et les véhicules, et lisse l’arrière-plan pour limiter le scintillement des contours dans les images générées. Augmente la charge du GPU et nécessite un mode compatible avec un flux optique externe.",
+   "de": "Verfolgt Vordergrundobjekte wie Personen und Fahrzeuge und glättet den Hintergrund, um flackernde Konturen in erzeugten Bildern zu reduzieren. Erhöht die GPU-Last und setzt einen Modus mit Unterstützung für externen optischen Fluss voraus.",
+   "pt-BR": "Rastreia objetos em primeiro plano, como pessoas e veículos, e suaviza o fundo para reduzir a cintilação nos contornos dos quadros gerados. Aumenta a carga da GPU e exige um modo de geração que aceite fluxo óptico externo.",
+   "ru": "Отслеживает людей, транспорт и другие объекты переднего плана, а также сглаживает фон, уменьшая мерцание контуров в сгенерированных кадрах. Повышает нагрузку на GPU и требует режима генерации с поддержкой внешнего оптического потока."
   },
   {
    "zh": "退出引导",

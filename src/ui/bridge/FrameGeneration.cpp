@@ -235,7 +235,10 @@ void QmlPlayerBridge::setLatencyProfile(int value){
 // --- design gap A1-A5: flow, cadence, presentation ----------------------------
 int QmlPlayerBridge::hdrOutputMode()const{return int(settings().hdrOutputMode);}
 void QmlPlayerBridge::setHdrOutputMode(int value){if(value<0||value>1)return;auto s=settings();if(int(s.hdrOutputMode)==value)return;s.hdrOutputMode=engine::HdrOutputMode(value);if(impl_->commit(std::move(s)))emit settingsChanged();}
-int QmlPlayerBridge::fgMotionSource()const{return engine::motionUsesFlow(settings().fgMotion,settings().frameGenerationBackend)?1:0;}
+int QmlPlayerBridge::fgMotionSource() const {
+    const auto s = settings();
+    return engine::motionUsesFlow(s.effectiveFgMotion(), s.frameGenerationBackend) ? 1 : 0;
+}
 void QmlPlayerBridge::setFgMotionSource(int value){if(value<0||value>1)return;auto s=settings();s.fgMotion=engine::MotionSource(value);if(impl_->commit(std::move(s)))emit settingsChanged();}
 int QmlPlayerBridge::srMotionSource()const{return engine::motionUsesFlow(settings().srMotion)?1:0;}
 void QmlPlayerBridge::setSrMotionSource(int value){if(value<0||value>1)return;auto s=settings();s.srMotion=engine::MotionSource(value);if(impl_->commit(std::move(s)))emit settingsChanged();}
@@ -280,6 +283,20 @@ void QmlPlayerBridge::setAmdFlowPyramid(bool value) {
     if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受 AMD 纹理稳流设置，原设置保留"), true); return; }
     impl_->prefs[QStringLiteral("amdFlowPyramid")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "AMD flow pyramid preference not saved");
+    emit settingsChanged();
+}
+bool QmlPlayerBridge::amdFlowObject() const { return settings().amdFlowObject; }
+bool QmlPlayerBridge::amdFlowObjectForcesMotion() const { return settings().usesAmdObjectFlow(); }
+void QmlPlayerBridge::setAmdFlowObject(bool value) {
+    auto s = settings();
+    if (s.amdFlowObject == value) return;
+    s.amdFlowObject = value;
+    if (!impl_->commit(std::move(s))) {
+        emit notice(tr("引擎未接受 AMD 前景稳流设置，原设置保留"), true);
+        return;
+    }
+    impl_->prefs[QStringLiteral("amdFlowObject")] = value;
+    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "AMD object motion preference not saved");
     emit settingsChanged();
 }
 bool QmlPlayerBridge::edgeAegis() const { return settings().fgMotionRefine; }

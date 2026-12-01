@@ -1442,6 +1442,22 @@ validates malformed cube LUTs, clears failed LUT selections, samples LUT texel
 centres and preserves premultiplied transparency. OBS's public colour-filter
 shader was consulted for the alpha contract; no OBS DLL is bundled here.
 
+## AMD foreground motion for frame generation (Issue #391)
+
+Motion search, per-tile planes, thin-foreground tracking and frame-generation
+guidance adapted from elefterian's GPL-3.0 contribution to
+[Issue #391](https://github.com/Likely7/Veyra-NRVideo/issues/391#issuecomment-7304612187).
+The source archive identifies its revision as `veyra-amd-222-object-8`
+(`32bd05cbbfbe2454e6bc5a488d5e147394e0d90e`), based on Veyra `v2.2.2`
+(`52481824`). The GPL-3.0 license is in [LICENSE](LICENSE).
+
+| Source | Veyra adaptation |
+| --- | --- |
+| AmdWinSearch, AmdFlowFinal, AmdPlaneFit and AmdPlaneExpand | The `AmdObject` shader variants retain the newer search and fitting code for foreground mode. The existing shader targets still serve the building stabilisation switch. |
+| AmdThinGrow and AmdMotionBlur | The accepted foreground-tracking, confidence, fill and masked background smoothing shaders are used with the values from the author's object launcher. |
+| AmdXessDepth | The XeSS presenter reads each frame's mask and confidence through its own graph slot and builds depth at the reduced motion extent. Transformed views and history resets use flat depth. |
+| AmdFlowPyramid and EnhanceGraph | Veyra's saved opt-in controls setup and reuse. Both graph creation and live settings use the same effective motion source. Failed optional setup keeps the existing FidelityFX flow available. |
+
 ## PS5 mouse-to-stick speed-dependent gain
 
 The slow/fast gain interpolation in `include/veyra/remoteplay/MouseStick.h`

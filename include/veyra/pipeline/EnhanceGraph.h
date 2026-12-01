@@ -197,6 +197,11 @@ struct EnhanceGraphDesc {
     engine::OpticalFlowBackend opticalFlowBackend=engine::OpticalFlowBackend::Nvidia;
     bool amdFlowHalfResolution=false;
     bool amdFlowPyramid=false;
+    bool amdFlowObject=false;
+    // Live preview prepares the expensive object shader before replacing a graph.
+    // The offline graph can still compile it synchronously without this contract.
+    bool amdObjectShaderRequired=false;
+    std::shared_ptr<const ComputePass> amdObjectShader;
     uint32_t nvidiaFlowGrid=engine::kDefaultNvidiaFlowGrid;
     // XeSS motion refinement with the optical-flow source (UI "边缘神盾"): FlowRefine/
     // FlowFill plus NVOF forward-backward or FidelityFX FlowClaim. Off: validated flow.
@@ -932,6 +937,11 @@ public:
     uint32_t fgMultiplier() const { return desc_.fgMultiplier; }
     ID3D12Resource* presentMotion(uint32_t slot) const { return presentMotion_[slot%2].Get(); }
     ID3D12Resource* presentDepth() const { return depthTex_.Get(); }
+    bool amdObjectFlowActive() const;
+    ID3D12Resource* amdObjectMask(uint32_t slot) const { return amdObjectMask_[slot%2].Get(); }
+    ID3D12Resource* amdObjectConfidence(uint32_t slot) const { return amdObjectConfidence_[slot%2].Get(); }
+    uint32_t amdObjectFlowWidth() const { return nvofW_; }
+    uint32_t amdObjectFlowHeight() const { return nvofH_; }
     bool presentMotionValid(uint32_t slot) const { return presentMotionValid_[slot%2]; }
     uint64_t motionPreviousSource(uint32_t slot) const { return motionPreviousSource_[slot%2]; }
     uint64_t lastNvofSignal() const;
@@ -1042,6 +1052,7 @@ private:
     bool ensureComparisonReferences();
     bool prepareNvofGrid();
     bool initNvof();
+    bool createFgMotionResources();
     Extent firstSrMotionExtent() const;
     bool initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel);
     bool initFsrSr();
@@ -1144,6 +1155,8 @@ private:
     // that adds or removes a layer is detected as a rebuild.
     uint32_t nrLayerCount_=1;
     ComPtr<ID3D12Resource> presentMotion_[2];
+    std::array<ComPtr<ID3D12Resource>,2> amdObjectMask_;
+    std::array<ComPtr<ID3D12Resource>,2> amdObjectConfidence_;
     bool presentMotionValid_[2]={};
     // FG motion with the optical-flow source (XeSS present path, and graph DLSS/FSR/ANR since
     // 2026-11-13): per-pixel refined NVOF or FidelityFX vectors with disocclusion fill

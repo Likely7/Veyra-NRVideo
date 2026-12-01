@@ -597,6 +597,8 @@ struct EnhancementSettings {
     // UI "建筑/周期纹理稳流": phase-correlation pyramid + affine planes over AMD
     // FidelityFX optical flow (Issue #391). Global preference, default off.
     bool amdFlowPyramid=false;
+    // Issue #391 object mode adds foreground-aware motion to AMD FidelityFX FG.
+    bool amdFlowObject=false;
     uint32_t nvidiaFlowGrid=kDefaultNvidiaFlowGrid;
     // UI "边缘神盾": refined optical-flow motion for frame generation (edge refinement and
     // the uncovered-background fill): DLSS, FSR and ANR, and XeSS with the optical-flow
@@ -731,16 +733,19 @@ struct EnhancementSettings {
         // Flow is shared. Turning off one effect does not make it inactive
         // while another consumer still needs it (VFG has its own flow, except
         // when screen-edge repair is enabled for in-graph FG).
+        active.amdFlowObject = usesAmdObjectFlow();
+        if (active.amdFlowObject) active.fgMotion = effectiveFgMotion();
+        const bool fgFlowUsed = multiplier > 1 && motionUsesFlow(active.fgMotion, frameGenerationBackend);
         const bool borderGuardUsed=multiplier>1&&!presentSinkFrameGeneration(frameGenerationBackend)&&fgBorderGuard;
         const bool flowUsed=usesDlaa()||(nr&&(motionUsesFlow(nrMotion)||usesNrTemporal()))||
             (sr&&temporalSr()&&motionUsesFlow(srMotion))||
-            (multiplier>1&&motionUsesFlow(fgMotion,frameGenerationBackend))||
+            fgFlowUsed||
             borderGuardUsed;
         if(!flowUsed){active.flow=defaults.flow;active.opticalFlowBackend=defaults.opticalFlowBackend;active.amdFlowHalfResolution=defaults.amdFlowHalfResolution;active.amdFlowPyramid=defaults.amdFlowPyramid;}
         if(!flowUsed||opticalFlowBackend!=OpticalFlowBackend::Nvidia)active.nvidiaFlowGrid=defaults.nvidiaFlowGrid;
         // Every frame generation that takes its motion from optical flow reads the refined
         // vectors (DLSS, FSR, ANR; XeSS only with the optical-flow source; never VFG).
-        if(!(multiplier>1&&motionUsesFlow(fgMotion,frameGenerationBackend)))
+        if(!fgFlowUsed)
             active.fgMotionRefine=defaults.fgMotionRefine;
         if(!(multiplier>1&&!presentSinkFrameGeneration(frameGenerationBackend))){
             active.fgBorderGuard=defaults.fgBorderGuard;
@@ -758,6 +763,13 @@ struct EnhancementSettings {
         if(multiplier<=1&&!hudAllEffects)active.subtitleHold=false;
         if(multiplier<=1&&!hudAllEffects)active.hudProtect=defaults.hudProtect;
         return active;
+    }
+    bool usesAmdObjectFlow() const {
+        return amdFlowObject && multiplier > 1 && opticalFlowBackend == OpticalFlowBackend::AmdFidelityFx &&
+            motionUsesFlow(MotionSource::OpticalFlow, frameGenerationBackend);
+    }
+    MotionSource effectiveFgMotion() const {
+        return usesAmdObjectFlow() ? MotionSource::OpticalFlow : fgMotion;
     }
     bool sameActiveVideoParameters(const EnhancementSettings& other) const {
         auto active=activeVideoSettings();const auto target=other.activeVideoSettings();

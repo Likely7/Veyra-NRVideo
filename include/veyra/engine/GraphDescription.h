@@ -205,7 +205,9 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.vfgQuality=settings.vfgQuality;
     desc.vfgFlowResolution=settings.vfgFlowResolution;
     desc.vfgHighFlowResolution=settings.vfgHighFlowResolution;
-    desc.fgMotion=settings.fgMotion;desc.srMotion=settings.srMotion;desc.nrMotion=settings.nrMotion;
+    desc.amdFlowObject = desc.enableFg && desc.fgMultiplier > 1 && settings.usesAmdObjectFlow();
+    desc.fgMotion = desc.amdFlowObject ? settings.effectiveFgMotion() : settings.fgMotion;
+    desc.srMotion=settings.srMotion;desc.nrMotion=settings.nrMotion;
     desc.color=settings.color;
     desc.additionalColors=settings.additionalColors;
     desc.additionalColorCount=settings.additionalColorCount;

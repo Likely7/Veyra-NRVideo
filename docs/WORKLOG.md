@@ -1,5 +1,19 @@
 # 当前工作日志
 
+## 2026-12-01 AMD 前景稳流（Issue #391）
+
+从本地 2.2.3 主线 `6d0b9bda` 建立 `codex/issue391-amd-object-20261201`。将 elefterian 的 GPL-3.0 `veyra-amd-222-object-8`（`32bd05cbbfbe2454e6bc5a488d5e147394e0d90e`）接入独立的「AMD 前景稳流」开关。列表和节点模式共享同一偏好，初始关闭，关闭后恢复原补帧运动选项。正常模式沿用原 AMD 着色器。前景模式使用作者的轨迹记忆、置信度、对象遮罩和背景平滑，XeSS 使用四分之一尺寸的运动场，变换视图和历史重置时使用平面深度。普通调色值按同一有效运动来源就地更新。前景图初始化失败或尺寸不支持时使用已有 AMD 光流。来源和修改见 [第三方说明](../THIRD_PARTY_NOTICES.md)。
+
+在 E 盘独立工作树以 MSVC、Qt 6.8.3 和 Ninja 二并发构建 `veyra_qml_ui`、`veyra_xess_motion_quality_tests`、`veyra_amf_frc_tests`、`veyra_effect_chain_tests`、`veyra_qml_quick_tests` 和 `veyra_ui_i18n_tests`。首次构建发现无 NVIDIA Optical Flow SDK 时占位实现缺少 `prepare`，补齐后单独无 SDK 编译、链接和运行检查通过。MSVC 长命令的中文路径通过本任务的 UTF-16 响应文件包装处理。 [构建、SDK 和翻译日志](<E:/项目/Veyra/logs/codex-issue391-amd-object-20261201>)
+
+AMD Radeon 核显上的 `veyra_xess_motion_quality_tests <outdir> object-flow amd` 通过。覆盖默认路线、1080p 实际对象遮罩和有界运动场、720p 兼容回退、实时调色及历史重置，D3D12 调试层报告 0 错误。实际程序复测 1440p XeSS 的 640×360 运动与前景深度，1080p FSR 3.1.6 的共同运动场，以及 720p、900p 回退。真实应用配置探针三次启动的 11 项检查通过，涵盖默认关闭、列表和节点联动、关闭后恢复零运动、重启保存开关。 [图形测试](<E:/项目/Veyra/logs/codex-issue391-amd-object-20261201/amd-headless-contract-final.log>) · [实际播放](<E:/项目/Veyra/tests/codex-issue391-amd-object-20261201/app-probe/amd-app-pass2/summary.json>) · [界面回执](<E:/项目/Veyra/logs/codex-issue391-amd-object-20261201/amd-object-ui-20261201-021947/receipt.json>)
+
+首次同步开启时，AMD 驱动编译着色器约 19.9 秒并触发看门狗。改为后台预编译，着色器准备妥当前保留当前播放，完成后使用同设备的 PSO 建图，各图保留各自描述符。冷复验使用同一 HLSL 另编的未缓存测试 DXIL，后台编译约 20.25 秒，其间记录 238 次软件 Present，最长间隔 164.011 ms，随后启用前景模式，未触发看门狗。试用目录仍使用原优化编译的产品着色器。 [冷启动对照](<E:/项目/Veyra/tests/codex-issue391-amd-object-20261201/app-probe/cold-first-o1/cold-toggle/result.json>) · [本地试用](<E:/项目/Veyra/tests/codex-issue391-amd-object-20261201/Try-Veyra-AMD-Object.cmd>)
+
+使用另外两个未缓存的 DXIL 变体复测。后台开始 768 ms 后关闭开关，期间有 10 次软件提交，最长间隔 118.699 ms，随后在编译完成前正常退出。配置保存为开时，后台编译约 25.07 秒，期间记录 243 次软件提交，最长间隔 384.459 ms（含首开），完成后自动启用。正式 O3 试用版复测默认关闭时没有启动后台编译，暖缓存全屏开启后约 314 ms 生效。EffectChain 614 项通过，九种语言无缺译。实机范围为本机 AMD 核显，RX 9070 XT 的 4K 实际游戏画质和稳态性能留待该硬件验证。 [中途关闭与退出](<E:/项目/Veyra/tests/codex-issue391-amd-object-20261201/app-probe/cold-cancel-o2/cold-cancel/result.json>) · [保存开启后冷启动](<E:/项目/Veyra/tests/codex-issue391-amd-object-20261201/app-probe/cold-saved-o1strict/cold-saved/result.json>) · [正式着色器复验](<E:/项目/Veyra/tests/codex-issue391-amd-object-20261201/app-probe/final-warm-smoke/summary.json>)
+
+Qt Quick 完整离屏实跑为 309 通过、1 失败、1 跳过。失败的是统计读数动画的计时用例。单测重跑 1 过 1 失败，未接入本功能的对照构建三次为 1 过 2 失败，组件与用例都和本地 main 一致。 [全量结果](<E:/项目/Veyra/logs/codex-issue391-amd-object-20261201/qml-quick-final.txt>) · [旧版复现](<E:/项目/Veyra/logs/codex-issue391-amd-object-20261201/qml-telemetry-baseline-2.txt>)
+
 ## 2026-11-30 2.2.3 满载调度回退
 
 用户要求继续处理深度性能验收缺口。原测试版的 4K60 VFG 高档 2X 增加了约 16% 的每源帧 3D 成本，并使并发 D3D11 窗口的低点下降。关闭提前解码、预合成、完成事件和精确唤醒后，GPU 成本接近旧路径。再将预算不足时的 VFG 边缘光流恢复到旧提交顺序，保留有余量时的新路径。修改与动态解码切换回归提交在隔离分支 `2699fc09`。
