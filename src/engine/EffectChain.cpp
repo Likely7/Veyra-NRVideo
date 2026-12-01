@@ -864,6 +864,7 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if (previous.opticalFlowBackend != next.opticalFlowBackend) return true;
     if (previous.amdFlowHalfResolution != next.amdFlowHalfResolution) return true;
     if (previous.amdFlowPyramid != next.amdFlowPyramid) return true;
+    if (previous.amdFlowObject != next.amdFlowObject) return true;
     if (previous.nvidiaFlowGrid != next.nvidiaFlowGrid) return true;
     if (previous.fgMotionRefine != next.fgMotionRefine) return true;
     if (previous.fgBorderGuard != next.fgBorderGuard) return true;

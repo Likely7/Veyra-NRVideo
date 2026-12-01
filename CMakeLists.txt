@@ -657,6 +657,13 @@ veyra_add_compute_shader(veyra_shader_amd_win_search AmdWinSearch)
 veyra_add_compute_shader(veyra_shader_amd_flow_final AmdFlowFinal)
 veyra_add_compute_shader(veyra_shader_amd_plane_fit AmdPlaneFit)
 veyra_add_compute_shader(veyra_shader_amd_plane_expand AmdPlaneExpand)
+veyra_add_compute_shader(veyra_shader_amd_object_win_search AmdObjectWinSearch)
+veyra_add_compute_shader(veyra_shader_amd_object_flow_final AmdObjectFlowFinal)
+veyra_add_compute_shader(veyra_shader_amd_object_plane_fit AmdObjectPlaneFit)
+veyra_add_compute_shader(veyra_shader_amd_object_plane_expand AmdObjectPlaneExpand)
+veyra_add_compute_shader(veyra_shader_amd_thin_grow AmdThinGrow)
+veyra_add_compute_shader(veyra_shader_amd_motion_blur AmdMotionBlur)
+veyra_add_compute_shader(veyra_shader_amd_xess_depth AmdXessDepth)
 add_dependencies(veyra_pipeline veyra_shader_aa_luma veyra_shader_aa_fxaa3 veyra_shader_aa_fxaa4 veyra_shader_aa_fxaa5
   veyra_shader_aa_smaa_edges veyra_shader_aa_smaa_weights_low veyra_shader_aa_smaa_weights_medium
   veyra_shader_aa_smaa_weights_high veyra_shader_aa_smaa_weights_ultra veyra_shader_aa_smaa_blend veyra_shader_aa_temporal
@@ -771,7 +778,10 @@ if(TARGET veyra_ngx AND TARGET veyra_nvof AND VEYRA_FFMPEG_ROOT)
     veyra_shader_hdr_amd_nr_encode veyra_shader_hdr_amd_nr_restore
     veyra_shader_nv12_upload veyra_shader_nvof_densify veyra_shader_packed_capture veyra_shader_p210_input veyra_shader_y210_input
     veyra_shader_amd_pyr_luma veyra_shader_amd_pyr_down veyra_shader_amd_phase_fft veyra_shader_amd_phase_cross
-    veyra_shader_amd_phase_argmax veyra_shader_amd_win_search veyra_shader_amd_flow_final veyra_shader_amd_plane_fit veyra_shader_amd_plane_expand)
+    veyra_shader_amd_phase_argmax veyra_shader_amd_win_search veyra_shader_amd_flow_final veyra_shader_amd_plane_fit veyra_shader_amd_plane_expand
+    veyra_shader_amd_object_win_search veyra_shader_amd_object_flow_final
+    veyra_shader_amd_object_plane_fit veyra_shader_amd_object_plane_expand
+    veyra_shader_amd_thin_grow veyra_shader_amd_motion_blur veyra_shader_amd_xess_depth)
 endif()
 
 # ---------------------------------------------------------------------------

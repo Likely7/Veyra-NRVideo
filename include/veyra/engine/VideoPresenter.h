@@ -35,6 +35,8 @@ public:
         pipeline::GraphicsPass blit;
         pipeline::ComputePass motion;
         std::array<Microsoft::WRL::ComPtr<ID3D12Resource>,2> motionTextures;
+        pipeline::ComputePass amdObjectDepth;
+        std::array<Microsoft::WRL::ComPtr<ID3D12Resource>,2> amdObjectDepthTextures;
         std::unique_ptr<gfx::XessPresenter> xess;
     };
     // CPU/driver pipeline creation only. The rendering owner still opens and
@@ -178,6 +180,9 @@ private:
     bool adaptivePassesAttempted_=false;
     pipeline::ComputePass presentMotionPass_;
     std::array<Microsoft::WRL::ComPtr<ID3D12Resource>,2> presentMotion_;
+    pipeline::ComputePass amdObjectDepthPass_;
+    std::array<Microsoft::WRL::ComPtr<ID3D12Resource>,2> amdObjectDepth_;
+    int amdObjectDepthView_=-1;
     PreviewView previousXessView_{};
     unsigned previousXessWidth_=0,previousXessHeight_=0;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> rtvs_;

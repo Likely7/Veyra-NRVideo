@@ -10,13 +10,18 @@ namespace veyra::ngx {
 
 NvOfSession::~NvOfSession() { shutdown(); }
 
-bool NvOfSession::initialize(ID3D12Device*, ID3D12Resource*, ID3D12Resource*,
-                             ID3D12Resource*, ID3D12Resource*, const Desc&,
-                             Status& status)
+bool NvOfSession::prepare(ID3D12Device*, uint32_t, uint32_t, uint32_t, Status& status, bool)
 {
     log::error("nvof-session", "NVIDIA Optical Flow SDK not compiled into this build");
     status = Status::LoadLibraryFailure;
     return false;
+}
+
+bool NvOfSession::initialize(ID3D12Device* device, ID3D12Resource*, ID3D12Resource*,
+                             ID3D12Resource*, ID3D12Resource*, const Desc& desc,
+                             Status& status)
+{
+    return prepare(device, desc.width, desc.height, desc.gridSize, status);
 }
 
 bool NvOfSession::execute(uint64_t, Status& status, bool)

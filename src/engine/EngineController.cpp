@@ -45,6 +45,7 @@
 #endif
 #include "veyra/pipeline/CaptureUploadFrame.h"
 #include "veyra/pipeline/EnhanceGraph.h"
+#include "veyra/pipeline/AmdFlowPyramid.h"
 #include "veyra/pipeline/ResetCoordinator.h"
 #include "veyra/gfx/XessMfgUnlock.h"
 #include "veyra/ngx/AmpereMfgUnlock.h"
@@ -71,6 +72,7 @@
 #include <filesystem>
 #include <format>
 #include <limits>
+#include <new>
 #include <cmath>
 #include <deque>
 #include <algorithm>
@@ -84,6 +86,64 @@ namespace {
 double elapsedMs(Clock::time_point from){return std::chrono::duration<double,std::milli>(Clock::now()-from).count();}
 int64_t monotonic100ns(){return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count()/100;}
 struct OnExit {std::function<void()> action;~OnExit(){action();}};
+// Preparing one immutable PSO on a worker keeps the AMD driver compiler off
+// the video owner. The callback holds the device until compilation returns,
+// even if a session stops or switches away. A new request can reuse that job.
+class AmdObjectShaderJob {
+public:
+    enum class State { Pending, Ready, Failed };
+    static std::shared_ptr<AmdObjectShaderJob> start(ID3D12Device* device) {
+        static std::mutex lock;
+        static std::weak_ptr<AmdObjectShaderJob> previous;
+        std::lock_guard guard(lock);
+        if(auto existing=previous.lock()){
+            if(existing->device_.Get()==device)return existing;
+            if(existing->state()==State::Pending)return {};
+        }
+        auto job=std::make_shared<AmdObjectShaderJob>();
+        job->device_=device;
+        previous=job;
+        auto* context=new(std::nothrow) std::shared_ptr<AmdObjectShaderJob>(job);
+        if(!context||!TrySubmitThreadpoolCallback(&complete,context,nullptr)){
+            delete context;
+            job->state_.store(State::Failed,std::memory_order_release);
+            veyra::log::warn("amd-object-flow","could not start shader preparation");
+        }
+        return job;
+    }
+    bool owns(ID3D12Device* device) const { return device_.Get()==device; }
+    State state() const { return state_.load(std::memory_order_acquire); }
+    const pipeline::ComputePass& shader() const { return shader_; }
+
+private:
+    static void CALLBACK complete(PTP_CALLBACK_INSTANCE,void* context) noexcept {
+        std::unique_ptr<std::shared_ptr<AmdObjectShaderJob>> owner(
+            static_cast<std::shared_ptr<AmdObjectShaderJob>*>(context));
+        auto& job=**owner;
+        bool ready=false;
+        try{
+            veyra::log::info("amd-object-flow","background AmdThinGrow compile started");
+            ready=pipeline::AmdFlowPyramid::prepareObjectShader(job.device_.Get(),job.shader_);
+        }catch(...){
+            // Playback can keep using the previous AMD field.
+        }
+        job.state_.store(ready?State::Ready:State::Failed,std::memory_order_release);
+    }
+
+    Microsoft::WRL::ComPtr<ID3D12Device> device_;
+    pipeline::ComputePass shader_;
+    std::atomic<State> state_{State::Pending};
+};
+
+bool needsAmdObjectShader(const pipeline::EnhanceGraphDesc& desc) {
+    if(!desc.amdFlowObject||desc.noFeatures||desc.stillImage||
+       desc.opticalFlowBackend!=OpticalFlowBackend::AmdFidelityFx)return false;
+    const uint32_t divisor=desc.amdFlowHalfResolution&&!desc.borderGuardOwnHalfFlow?2:1;
+    const uint32_t width=desc.flowWidth?desc.flowWidth:desc.sourceWidth;
+    const uint32_t height=desc.flowHeight?desc.flowHeight:desc.sourceHeight;
+    return pipeline::AmdFlowPyramid::supportsObjectExtent(width/divisor,height/divisor);
+}
+
 bool usesVfgMedium(const EnhancementSettings& s) {
     return s.frameGenerationBackend==FrameGenerationBackend::Vfg&&s.multiplier>1&&
         (vfgPrimaryMode(s.vfgQuality)==1||(vfgMixedQuality(s.vfgQuality)&&vfgSecondaryMode(s.vfgQuality)==1)||
@@ -1131,6 +1191,21 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                               std::move(prepared),provisionalCaptureSurface)&&
                     !stop_&&(!createViews||graph->createViews());
             };
+            std::shared_ptr<AmdObjectShaderJob> amdObjectJob;
+            bool deferredAmdObject=false;
+            const auto prepareAmdObject=[&](pipeline::EnhanceGraphDesc& desc){
+                desc.amdObjectShaderRequired=needsAmdObjectShader(desc);
+                desc.amdObjectShader.reset();
+                if(!desc.amdObjectShaderRequired)return true;
+                if(amdObjectJob&&!amdObjectJob->owns(ctx.device()))amdObjectJob.reset();
+                if(!amdObjectJob)amdObjectJob=AmdObjectShaderJob::start(ctx.device());
+                if(!amdObjectJob)return false;
+                const auto state=amdObjectJob->state();
+                if(state==AmdObjectShaderJob::State::Pending)return false;
+                if(state==AmdObjectShaderJob::State::Ready)
+                    desc.amdObjectShader=std::shared_ptr<const pipeline::ComputePass>(amdObjectJob,&amdObjectJob->shader());
+                return true;
+            };
             auto initializePreview=[&](pipeline::EnhanceGraphDesc& desc,PlayerOptions& selected,bool preserveWorkingFg=false,bool preserveWorkingNr=false){
                 backendRecoveryWarning.clear();
                 auto supported=selected.snapshot();
@@ -1189,6 +1264,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,&coreCache);
                     }
                     uint64_t buildBudget=0,buildUsage=0;const bool measuredBefore=ctx.videoMemoryInfo(buildBudget,buildUsage);
+                    deferredAmdObject=!prepareAmdObject(desc);
                     const bool adopted=gpu->adopt(selected.snapshot(),desc);
                     if(!adopted&&!gpu->configureQueue(desc,!isCapture&&!isImage))return false;
                     bool opened=adopted||graph->initialize(desc,&stop_);
@@ -2809,6 +2885,38 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(!coalesceLogged){coalesceLogged=true;veyra::log::info("settings","coalescing a burst of graph changes (within 400 ms of the last one); old settings keep running until it pauses for 80 ms, at most 300 ms");}
                     }
                 }
+                // A saved-on file can open using regular AMD flow while the
+                // shader compiles. Promote it through the normal settings
+                // transaction after the job finishes, if still requested.
+                if(deferredAmdObject){
+                    if(!requested.usesAmdObjectFlow())deferredAmdObject=false;
+                    else {
+                        auto completed=gd;
+                        if(prepareAmdObject(completed)){
+                            deferredAmdObject=false;
+                            if(completed.amdObjectShader){
+                                std::lock_guard lock(mutex_);
+                                if(desired_.revision==requested.revision&&desired_.revision==previous.revision){
+                                    desired_.revision=++nextRevision_;
+                                    requested=desired_;
+                                    snapshot_.desired=desired_;
+                                    snapshot_.applying=true;
+                                }
+                            }
+                        }
+                    }
+                }
+                // Check before draining queues or holding audio. Closing or
+                // turning off stays responsive while a cold PSO is compiling.
+                if(requested.revision!=previous.revision&&requested.usesAmdObjectFlow()){
+                    auto pending=gd;
+                    auto pendingOptions=PlayerOptions::from(requested,requestedOrder,&options);
+                    describeStages(stageRequest(pendingOptions),pendingOptions.snapshot(),pending);
+                    if(!prepareAmdObject(pending)){
+                        requested=previous;
+                        requestedOrder=previousOrder;
+                    }
+                }
                 if(requested.revision!=previous.revision){
                     settingsChangeAt=Clock::now();coalesceSince={};coalesceLogged=false;
                     holdFileAudio();
@@ -2842,6 +2950,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     auto next=PlayerOptions::from(requested,requestedOrder,&options);auto nextDesc=gd;
                     const bool nvidiaAdapter=ctx.adapter().isNvidia;
                     describeStages(stageRequest(next),next.snapshot(),nextDesc);
+                    const bool waitingForAmdObject=!prepareAmdObject(nextDesc);
                     nextDesc.hdrOutput=requested.useHdrPreview(nextDesc.hdrInput,displayHdrActive());
                     // Rebuild decision.
                     //  - requiresGraphRebuild(): everything derivable from the
@@ -2856,7 +2965,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     //    extents come from the resolution plan, and a non-NVIDIA
                     //    adapter resolves requested effects differently than the
                     //    settings record.
-                    bool rebuild=engine::requiresGraphRebuild(previous,requested)||previousOrder!=requestedOrder;
+                    bool rebuild=engine::requiresGraphRebuild(previous,requested)||previousOrder!=requestedOrder||
+                        (nextDesc.amdObjectShader&&!gd.amdObjectShader&&!graph->amdObjectFlowActive());
                     if(gd.hdrOutput!=nextDesc.hdrOutput||
                        (!nvidiaAdapter&&nvidiaOnlyStagesRequested(next.nr,next.sr,next.fg,next.settings,amdNrAdapter))||
                        gd.enableNr!=nextDesc.enableNr||gd.enableFg!=nextDesc.enableFg||
@@ -2910,6 +3020,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             if(!gpu->configureQueue(gd,!isCapture&&!isImage)||!graph->initialize(gd,&stop_)||!openPreparedPresenter(options)){if(!stop_)status(L"设置失败且旧资源恢复失败，已停止",true);break;}
                         }
                     }else if(accepted)accepted=graph->applySettings(requested);
+                    if(accepted&&waitingForAmdObject)deferredAmdObject=true;
                     if(rebuild)publishFrameGenerationCapabilities();
                     if(accepted){
                         if(xessPresentationRecovery){backendRecoveryWarning=L"XeSS 呈现失败，已关闭补帧并恢复播放；错误码见日志";xessPresentationRecovery=false;}
@@ -3337,6 +3448,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(!presenter->prepareGraphChange()){status(L"输入尺寸切换呈现排空失败",true);break;}
                     graph->shutdown();recentGraphCache.evict(networkHdrChanged?"source-color":"source-resize");
                     graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,captureStarting?nullptr:&coreCache);graphBytes=0;out={};hasOutput=false;
+                    deferredAmdObject=!prepareAmdObject(gd);
                     if(!graph->initialize(gd,&stop_)||!openPreparedPresenter(options)){if(!stop_)status(L"串流尺寸切换失败",true);break;}
                     if(networkHdrChanged)log::info("display-color",std::format("network color change frame={} transfer={} hdrInput={} hdrOutput={}",
                         pkt.sequence,int(resizeSourceColor.transfer),gd.hdrInput,gd.hdrOutput));

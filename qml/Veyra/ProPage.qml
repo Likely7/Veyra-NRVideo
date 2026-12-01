@@ -2052,8 +2052,15 @@ VPage {
                             VRow {
                                 label: qsTr("补帧运动来源")
                                 visible: veyra.fgBackendName !== "vfg"
-                                hint: qsTr("XeSS 默认零运动；FSR 仍有自身的光流计算")
-                                VSeg { objectName: "list-fg-motion"; options: [{id:"0",label:qsTr("零运动")},{id:"1",label:qsTr("光流")}]; current: String(veyra.fgMotionSource); onPicked: id => veyra.fgMotionSource = Number(id) }
+                                hint: veyra.amdFlowObjectForcesMotion ? qsTr("AMD 前景稳流已选用光流") :
+                                    qsTr("XeSS 默认零运动；FSR 仍有自身的光流计算")
+                                VSeg {
+                                    objectName: "list-fg-motion"
+                                    enabled: !veyra.amdFlowObjectForcesMotion
+                                    options: [{id:"0",label:qsTr("零运动")},{id:"1",label:qsTr("光流")}]
+                                    current: String(veyra.fgMotionSource)
+                                    onPicked: id => veyra.fgMotionSource = Number(id)
+                                }
                             }
                             VRow {
                                 label: qsTr("倍率")
@@ -2159,7 +2166,7 @@ VPage {
                                 Layout.fillWidth: true
                                 Layout.topMargin: 6
                                 label: qsTr("运动追踪（光流）与边缘保护")
-                                count: veyra.opticalFlowChoice === 1 ? 5 : 4
+                                count: veyra.opticalFlowChoice === 1 ? 7 : 4
                                 expanded: true
                                 VRow {
                                     label: qsTr("光流算法")
@@ -2198,6 +2205,16 @@ VPage {
                                         objectName: "list-amd-flow-pyramid"
                                         checked: veyra.amdFlowPyramid
                                         onToggled: checked => veyra.amdFlowPyramid = checked
+                                    }
+                                }
+                                VRow {
+                                    label: qsTr("AMD 前景稳流")
+                                    hint: qsTr("追踪人物、载具等前景并平滑背景，减少补帧时的轮廓闪烁。仅在支持外部光流的补帧模式下生效，增加 GPU 开销。")
+                                    visible: veyra.opticalFlowChoice === 1
+                                    VSwitch {
+                                        objectName: "list-amd-flow-object"
+                                        checked: veyra.amdFlowObject
+                                        onToggled: checked => veyra.amdFlowObject = checked
                                     }
                                 }
                                 VRow {

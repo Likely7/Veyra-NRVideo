@@ -758,6 +758,12 @@ VPage {
                             NodeLabel { Layout.fillWidth: true; text: qsTr("建筑/周期纹理稳流") }
                             VSwitch { objectName: "node-amd-flow-pyramid"; checked: veyra.amdFlowPyramid; onToggled: checked => veyra.amdFlowPyramid = checked }
                         }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: veyra.opticalFlowChoice === 1
+                            NodeLabel { Layout.fillWidth: true; text: qsTr("AMD 前景稳流") }
+                            VSwitch { objectName: "node-amd-flow-object"; checked: veyra.amdFlowObject; onToggled: checked => veyra.amdFlowObject = checked }
+                        }
                         DedupModeRow { backend: veyra; namePrefix: "node"; showHelp: false }
                         Text {
                             Layout.fillWidth: true
@@ -1739,8 +1745,15 @@ VPage {
                 VRow {
                     label: qsTr("补帧运动来源")
                     visible: veyra.fgBackendName !== "vfg"
-                    hint: qsTr("XeSS 默认零运动；FSR 仍有自身的光流计算")
-                    VSeg { objectName: "node-fg-motion"; options: [{id:"0",label:qsTr("零运动")},{id:"1",label:qsTr("光流")}]; current: String(veyra.fgMotionSource); onPicked: id => veyra.fgMotionSource = Number(id) }
+                    hint: veyra.amdFlowObjectForcesMotion ? qsTr("AMD 前景稳流已选用光流") :
+                        qsTr("XeSS 默认零运动；FSR 仍有自身的光流计算")
+                    VSeg {
+                        objectName: "node-fg-motion"
+                        enabled: !veyra.amdFlowObjectForcesMotion
+                        options: [{id:"0",label:qsTr("零运动")},{id:"1",label:qsTr("光流")}]
+                        current: String(veyra.fgMotionSource)
+                        onPicked: id => veyra.fgMotionSource = Number(id)
+                    }
                 }
                 VRow {
                     label: qsTr("文件播放：严格补帧节奏")

@@ -313,6 +313,10 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const bool on = p.value(QStringLiteral("amdFlowPyramid")).toBool();
             if (s.amdFlowPyramid != on) { s.amdFlowPyramid = on; changed = true; }
         }
+        if (p.contains(QStringLiteral("amdFlowObject"))) {
+            const bool on = p.value(QStringLiteral("amdFlowObject")).toBool();
+            if (s.amdFlowObject != on) { s.amdFlowObject = on; changed = true; }
+        }
         if (p.contains(QStringLiteral("dlssgPerformance"))) {
             const bool on = p.value(QStringLiteral("dlssgPerformance")).toBool();
             if (s.dlssgLite != on) { s.dlssgLite = on; changed = true; }

@@ -2326,6 +2326,62 @@ int main() {
         describeStages(amdReq,p1,amdDesc);
         check(amdDesc.amdFlowPyramid,"AmdFlowPyramid: flows through describeStages into EnhanceGraphDesc");
     }
+    {
+        EnhancementSettings stock;
+        stock.frameGenerationBackend = FrameGenerationBackend::XeSS;
+        stock.opticalFlowBackend = OpticalFlowBackend::AmdFidelityFx;
+        stock.fgMotion = MotionSource::Zero;
+        stock.multiplier = 2;
+
+        StageRequest request;
+        request.width = 1920;
+        request.height = 1080;
+        request.fg = true;
+        request.fgMultiplier = 2;
+        request.amdAdapter = true;
+        veyra::pipeline::EnhanceGraphDesc desc;
+        describeStages(request, stock, desc);
+        check(!stock.amdFlowObject && !desc.amdFlowObject && !desc.fgUsesFlow(),
+              "AMD object flow: defaults off and preserves XeSS zero motion");
+
+        auto selected = stock;
+        selected.amdFlowObject = true;
+        describeStages(request, selected, desc);
+        check(desc.amdFlowObject && desc.fgUsesFlow() && selected.fgMotion == MotionSource::Zero &&
+                  !selected.amdFlowPyramid,
+              "AMD object flow: selects optical flow without changing the saved motion or pyramid choices");
+        check(requiresGraphRebuild(stock, selected) && requiresGraphRebuild(selected, stock),
+              "AMD object flow: toggling the active mode rebuilds the graph");
+
+        auto edit = selected;
+        edit.fgMotion = MotionSource::OpticalFlow;
+        check(!requiresGraphRebuild(selected, edit),
+              "AMD object flow: equivalent effective motion avoids a rebuild");
+
+        request.fg = false;
+        describeStages(request, selected, desc);
+        check(!desc.amdFlowObject && !desc.fgUsesFlow(),
+              "AMD object flow: no effect when the graph does not enable frame generation");
+
+        request.fg = true;
+        auto unassisted = selected;
+        unassisted.frameGenerationBackend = FrameGenerationBackend::AmdFrc;
+        describeStages(request, unassisted, desc);
+        check(!desc.amdFlowObject && !desc.fgUsesFlow(),
+              "AMD object flow: leaves self-guided frame generation unchanged");
+
+        auto inactive = selected;
+        inactive.multiplier = 1;
+        check(!inactive.activeVideoSettings().amdFlowObject,
+              "AMD object flow: no active video setting when frame generation is disabled");
+
+        auto otherFlow = selected;
+        otherFlow.opticalFlowBackend = OpticalFlowBackend::Nvidia;
+        request.nvidiaAdapter = true;
+        describeStages(request, otherFlow, desc);
+        check(!desc.amdFlowObject && !desc.fgUsesFlow(),
+              "AMD object flow: leaves other optical-flow backends on the saved motion choice");
+    }
     std::printf(failures ? "effect chain: %d FAILURES\n" : "effect chain: all checks passed\n", failures);
     return failures ? 1 : 0;
 }
