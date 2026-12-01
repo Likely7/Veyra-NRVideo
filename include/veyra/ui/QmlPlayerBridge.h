@@ -506,6 +506,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool edgeAegis READ edgeAegis WRITE setEdgeAegis NOTIFY settingsChanged)
     // 画面边缘修补: post-FG border splat repair (EnhancementSettings::fgBorderGuard).
     Q_PROPERTY(bool edgeRepair READ edgeRepair WRITE setEdgeRepair NOTIFY settingsChanged)
+    // 补帧防闪烁: post-FG detail anti-flicker (EnhancementSettings::fgAntiFlicker).
+    Q_PROPERTY(bool fgAntiFlicker READ fgAntiFlicker WRITE setFgAntiFlicker NOTIFY settingsChanged)
     // DLSS 性能模式: NVIDIA's DLSS-G performance mode (EnhancementSettings::dlssgLite);
     // available when the package carries its runtime (runtime/experimental/dlssg-lite).
     Q_PROPERTY(bool dlssgLite READ dlssgLite WRITE setDlssgLite NOTIFY settingsChanged)
@@ -1281,6 +1283,8 @@ public:
     void setEdgeAegis(bool value);
     bool edgeRepair() const;
     void setEdgeRepair(bool value);
+    bool fgAntiFlicker() const;
+    void setFgAntiFlicker(bool value);
     bool dlssgLite() const;
     void setDlssgLite(bool value);
     bool vfgAutoRegulate() const;

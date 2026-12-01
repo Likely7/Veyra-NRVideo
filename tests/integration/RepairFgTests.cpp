@@ -148,9 +148,11 @@ static bool readImage(veyra::gfx::D3D12DeviceContext& ctx,veyra::gfx::CommandSlo
 #include "HudProtectCases.h"
 #include "HudFilmCases.h"
 #include "BorderGuardCases.h"
+#include "FgAntiFlickerCases.h"
 int wmain(int argc,wchar_t** argv){
     const std::wstring modeWide=argc>1?argv[1]:L"off";
     const std::string mode(modeWide.begin(),modeWide.end());
+    if(mode.starts_with("antiflicker"))return antiFlickerCases(argc,argv);
     if(mode.starts_with("border"))return borderGuardCases(argc,argv);
     if(mode.starts_with("exclusion"))return effectExclusionCases(argc,argv);
     if(mode.starts_with("hud-film"))return hudFilmCases(argc,argv);

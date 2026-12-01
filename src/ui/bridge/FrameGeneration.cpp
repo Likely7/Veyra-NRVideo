@@ -302,6 +302,16 @@ void QmlPlayerBridge::setEdgeRepair(bool value) {
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "screen-edge repair not saved");
     emit settingsChanged();
 }
+bool QmlPlayerBridge::fgAntiFlicker() const { return settings().fgAntiFlicker; }
+void QmlPlayerBridge::setFgAntiFlicker(bool value) {
+    auto s = settings();
+    if (s.fgAntiFlicker == value) return;
+    s.fgAntiFlicker = value;
+    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受补帧防闪烁，原设置保留"), true); return; }
+    impl_->prefs[QStringLiteral("fgAntiFlicker")] = value;
+    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "FG anti-flicker preference not saved");
+    emit settingsChanged();
+}
 bool QmlPlayerBridge::dlssgLite() const { return settings().dlssgLite; }
 void QmlPlayerBridge::setDlssgLite(bool value) {
     auto s = settings();

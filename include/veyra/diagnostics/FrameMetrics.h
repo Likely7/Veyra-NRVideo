@@ -16,7 +16,7 @@ enum class GpuStage { Color, Sr, Flow, Nr, Residual, Fg1, Fg2, Fg3, Fg4, Fg5, Fg
     BorderGuard1, BorderGuard2, BorderGuard3, BorderGuard4, BorderGuard5, BorderGuard6, BorderGuard7,
     // First executing NR layer's input preparation (reduce + proxy encode), recorded
     // before the Nr mark. Trace only: not part of enhancementProcessingMs.
-    NrPrep, Count };
+    NrPrep, FgAntiFlicker, Count };
 static_assert(unsigned(GpuStage::Fg5)-unsigned(GpuStage::Fg1)==4);
 static_assert(unsigned(GpuStage::FgBatch)>unsigned(GpuStage::Fg7));
 static_assert(unsigned(GpuStage::Count)<=64,"GpuTimer keeps one mask bit per stage");

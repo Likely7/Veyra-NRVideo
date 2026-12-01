@@ -701,7 +701,7 @@ constexpr std::array gpuTraceStageNames{
     "BeautyNode4","BeautyNode5","BeautyDetect","HudMask","HudRepair","HudMotion",
     "HudCompose1","HudCompose2","HudCompose3","HudCompose4","HudCompose5","HudCompose6","HudCompose7",
     "BorderGuard1","BorderGuard2","BorderGuard3","BorderGuard4","BorderGuard5","BorderGuard6","BorderGuard7",
-    "NrPrep"
+    "NrPrep","FgAntiFlicker"
 };
 static_assert(gpuTraceStageNames.size()==size_t(diagnostics::GpuStage::Count));
 const char* frameTraceKind(pipeline::FrameKind kind){

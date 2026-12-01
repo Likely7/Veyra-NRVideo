@@ -872,6 +872,7 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if (previous.nvidiaFlowGrid != next.nvidiaFlowGrid) return true;
     if (previous.fgMotionRefine != next.fgMotionRefine) return true;
     if (previous.fgBorderGuard != next.fgBorderGuard) return true;
+    if (previous.fgAntiFlicker != next.fgAntiFlicker) return true;
     if (previous.dlssgLite != next.dlssgLite) return true;
     if (previous.vfgAutoRegulate != next.vfgAutoRegulate) return true;
     if (previous.hudAllEffects != next.hudAllEffects || previous.subtitleHold != next.subtitleHold) return true;

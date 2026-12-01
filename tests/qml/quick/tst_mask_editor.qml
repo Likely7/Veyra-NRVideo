@@ -15,6 +15,7 @@ Item {
         property bool hudAllEffects: false
         property bool hudLock: false
         property bool dynamicHud: false
+        property bool fgAntiFlicker: false
         property string fgBackendName: "vfg"
         property var edits: []
         function patch(all, fields) {
@@ -128,6 +129,24 @@ Item {
             compare(backend.exclusionState.selected,3)
             compare(backend.exclusionOverlayVisible,true)
             compare(backend.exclusionState.enabled,true)
+        }
+        function test_fg_protection_group_and_anti_flicker_switch() {
+            backend.fgBackendName="vfg"
+            backend.fgAntiFlicker=false
+            const control=createTemporaryObject(protectionControl,fixture)
+            verify(control)
+            compare(control.label,"补帧保护")
+            const sw=findChild(control,"fixture-hud-fg-anti-flicker")
+            verify(sw)
+            compare(sw.checked,false)
+            compare(sw.enabled,true)
+            mouseClick(sw)
+            tryCompare(backend,"fgAntiFlicker",true)
+            compare(sw.checked,true)
+            backend.fgBackendName="xess"
+            tryCompare(sw,"enabled",false)
+            backend.fgBackendName="vfg"
+            backend.fgAntiFlicker=false
         }
     }
 }

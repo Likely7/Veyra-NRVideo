@@ -83,6 +83,7 @@ class NvOfSession;
 namespace veyra::pipeline {
 struct CaptureUploadFrame;
 class BorderGuard;
+class FgAntiFlicker;
 class HudProtect;
 struct ColorDescription;
 // Decoded-surface view for the D3D11VA ingress (defined in FramePacket.h).
@@ -203,6 +204,9 @@ struct EnhanceGraphDesc {
     // Post-FG screen-edge repair (UI "画面边缘修补"): forward-splats single-frame edge
     // content along the four border bands for in-graph FG backends (unsupported on XeSS). Default OFF.
     bool fgBorderGuard=false;
+    // Post-FG detail anti-flicker (UI "补帧防闪烁"): motion-gated anti-ringing sharpness
+    // restoration + linear-light luminance conservation for in-graph FG backends (unsupported on XeSS).
+    bool fgAntiFlicker=false;
     bool borderGuardOwnHalfFlow=false;
     // DLSS-G performance mode (ngx/DlssgLite.h): DLSS frame generation only.
     bool dlssgLite=false;
@@ -1390,6 +1394,10 @@ private:
     bool initBorderGuard();
     void composeBorderGuard(ID3D12GraphicsCommandList*,unsigned generatedSlot,unsigned parity,unsigned subframe,unsigned multiplier,
                             ID3D12Resource* predicationBuffer=nullptr,UINT64 predicationOffset=0,ID3D12Resource* disableFlag=nullptr);
+    std::unique_ptr<FgAntiFlicker> fgAntiFlicker_;
+    bool initFgAntiFlicker();
+    void composeFgAntiFlicker(ID3D12GraphicsCommandList*,unsigned generatedSlot,unsigned parity,unsigned subframe,unsigned multiplier,
+                              ID3D12Resource* predicationBuffer=nullptr,UINT64 predicationOffset=0,ID3D12Resource* disableFlag=nullptr);
     void composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity,bool useNewerHud);
     std::unique_ptr<gfx::FsrSrBackend> fsrSrBackend_;
     // Double SR first passes on DLSS SR / FSR (the final pass keeps the members above).

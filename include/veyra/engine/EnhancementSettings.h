@@ -608,6 +608,10 @@ struct EnhancementSettings {
     // RIFE). Present-sink XeSS FG is not supported. Global shell preference, default on.
     // Default OFF (2026-11-30): opt-in toggle so users without edge-panning artifacts pay zero overhead.
     bool fgBorderGuard=false;
+    // UI "补帧防闪烁": suppresses 30 Hz moving-detail brightness and sharpness pumping
+    // caused by nonlinear (sRGB / ST.2084 PQ) interpolation on generated frames across all
+    // in-graph FG backends. Present-sink XeSS FG is not supported. Global preference, default off.
+    bool fgAntiFlicker=false;
     // UI "DLSS 性能模式": NVIDIA's DLSS-G performance mode (ngx/DlssgLite.h),
     // DLSS frame generation only. A global control kept in shell preferences.
     bool dlssgLite=false;
@@ -738,8 +742,10 @@ struct EnhancementSettings {
         // vectors (DLSS, FSR, ANR; XeSS only with the optical-flow source; never VFG).
         if(!(multiplier>1&&motionUsesFlow(fgMotion,frameGenerationBackend)))
             active.fgMotionRefine=defaults.fgMotionRefine;
-        if(!(multiplier>1&&!presentSinkFrameGeneration(frameGenerationBackend)))
+        if(!(multiplier>1&&!presentSinkFrameGeneration(frameGenerationBackend))){
             active.fgBorderGuard=defaults.fgBorderGuard;
+            active.fgAntiFlicker=defaults.fgAntiFlicker;
+        }
         if(!(multiplier>1&&frameGenerationBackend==FrameGenerationBackend::Dlss))active.dlssgLite=defaults.dlssgLite;
         if(!(multiplier>1&&frameGenerationBackend==FrameGenerationBackend::Vfg))active.vfgAutoRegulate=defaults.vfgAutoRegulate;
         if(!(multiplier>2))active.fgAdaptive=defaults.fgAdaptive;

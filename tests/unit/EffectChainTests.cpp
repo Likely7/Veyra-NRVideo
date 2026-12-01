@@ -2325,6 +2325,20 @@ int main() {
         veyra::pipeline::EnhanceGraphDesc amdDesc;
         describeStages(amdReq,p1,amdDesc);
         check(amdDesc.amdFlowPyramid,"AmdFlowPyramid: flows through describeStages into EnhanceGraphDesc");
+        // FgAntiFlicker rebuild contract + zero extra optical flow requirement + XeSS canonicalization
+        EnhancementSettings af0;af0.nr=false;af0.sr=false;af0.multiplier=2;af0.frameGenerationBackend=FrameGenerationBackend::Vfg;
+        af0.fgBorderGuard=false;af0.fgAntiFlicker=false;
+        auto af1=af0;af1.fgAntiFlicker=true;
+        check(requiresGraphRebuild(af0,af1),"FgAntiFlicker: toggling fgAntiFlicker triggers graph rebuild");
+        check(af1.activeVideoSettings().fgAntiFlicker,"FgAntiFlicker: active for in-graph VFG");
+        auto afXess=af1;afXess.frameGenerationBackend=FrameGenerationBackend::XeSS;
+        check(!afXess.activeVideoSettings().fgAntiFlicker,"FgAntiFlicker: inactive on present-sink XeSS");
+        auto afOff=af1;afOff.multiplier=1;
+        check(!afOff.activeVideoSettings().fgAntiFlicker,"FgAntiFlicker: inactive when FG multiplier is 1");
+        StageRequest afReq;afReq.width=1920;afReq.height=1080;afReq.fg=true;afReq.fgMultiplier=2;afReq.nvidiaAdapter=true;
+        veyra::pipeline::EnhanceGraphDesc afDesc;
+        describeStages(afReq,af1,afDesc);
+        check(afDesc.fgAntiFlicker&&!afDesc.borderGuardOwnHalfFlow,"FgAntiFlicker: propagates into EnhanceGraphDesc without forcing optical flow");
     }
     {
         EnhancementSettings s;
