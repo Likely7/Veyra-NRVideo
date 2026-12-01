@@ -416,7 +416,6 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset) {
         holes << QRect(0, 0, rPx, 0);
         holeNames << c.name;
     }
-    }
     // cineIn rides along as a marker entry so one cache covers both, and the last
     // entry keeps its steadiness on a scene that renders without moving either.
     const int insetBand = int(std::round(inset * h));
