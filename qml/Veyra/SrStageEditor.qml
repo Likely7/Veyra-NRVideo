@@ -15,6 +15,60 @@ ColumnLayout {
     readonly property bool smartSrSupported: veyra.srAlgorithmOf(veyra.videoSrQuality) === "rtx" && srAvailable
     readonly property bool manual: veyra.srPrescale >= 150 && veyra.srPrescale <= 190
     readonly property var targets: [{id:"1",label:"2K"},{id:"2",label:"4K"},{id:"4",label:"5K"},{id:"5",label:"6K"},{id:"6",label:"7K"},{id:"3",label:"8K"}]
+    // SR-3: Explicit notice when SR is on for a 4K source with no enlargement,
+    // with one-click Smart SR and 1:1 AI Deblur actions.
+    Rectangle {
+        objectName: editor.namePrefix + "-sr-unscaled-4k-banner"
+        visible: veyra.srUnscaled4kNotice === true
+        Layout.fillWidth: true
+        implicitHeight: noticeCol.implicitHeight + 16
+        radius: Theme.rCtl
+        color: Theme.warnGlow
+        border.width: 1
+        border.color: Theme.warn
+        ColumnLayout {
+            id: noticeCol
+            anchors.fill: parent
+            anchors.margins: 8
+            spacing: 6
+            Text {
+                text: qsTr("当前源已是 4K，未放大")
+                color: Theme.warn
+                font.family: Theme.fontUi
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            Text {
+                text: qsTr("游戏机 4K 画面常由 1080p/1440p 放大输出，可一键开启智能超分先还原再超分；若希望同分辨率去糊锐化，可切换 1:1 AI 去模糊，或调高目标尺寸至 5K–8K。")
+                color: Theme.t1
+                font.family: Theme.fontUi
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: 6
+                VButton {
+                    objectName: editor.namePrefix + "-sr-oneclick-smart"
+                    visible: Support.available(veyra, "sr2")
+                    primary: true
+                    fontSize: 11
+                    text: qsTr("一键开启智能超分")
+                    onClicked: veyra.enableSmartSrOneClick()
+                }
+                VButton {
+                    objectName: editor.namePrefix + "-sr-oneclick-deblur"
+                    visible: Support.available(veyra, "sr13")
+                    fontSize: 11
+                    text: qsTr("切换 1:1 AI 去模糊")
+                    onClicked: veyra.enableDeblurSrOneClick()
+                }
+            }
+        }
+    }
     VRow {
         label: qsTr("目标尺寸")
         hint: qsTr("基础超分的尺寸；设置缩回时为中间尺寸。")

@@ -70,6 +70,7 @@ std::string PresetStore::serialize()const{
         const auto& s=p.settings;
         if(s.nvidiaFlowGrid!=kDefaultNvidiaFlowGrid||s.nrModelLab!=NrModelLabSettings{}||
            s.residual.fineTune!=NrFineTuneSettings{}||s.color.afterNr||
+           deblurVideoSr(s.videoSrQuality)||deblurVideoSr(s.dualSrQuality)||
            std::any_of(s.additionalColors.begin(),s.additionalColors.begin()+s.additionalColorCount,
                [](const auto& grade){return grade.afterNr;}))return true;
         return std::any_of(s.nrLayers.begin(),s.nrLayers.begin()+s.nrLayerCount,

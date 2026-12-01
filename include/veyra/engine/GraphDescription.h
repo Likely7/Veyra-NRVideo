@@ -183,8 +183,8 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         srOutput==pipeline::SrOutput::Target;
     desc.smartSrBlocked=smartSrAsked&&smartSrBlocked(chain,request.nodeOrder!=nullptr,desc.enableNr,lowLatency);
     const bool smartSr=smartSrAsked&&!desc.smartSrBlocked;
-    const bool nativeVideoRestore=srRequested&&!request.stillImage&&smartSr&&request.nvidiaAdapter&&
-        ngxVideoSr(settings.videoSrQuality);
+    const bool nativeVideoRestore=srRequested&&!request.stillImage&&request.nvidiaAdapter&&
+        ((smartSr&&ngxVideoSr(settings.videoSrQuality))||deblurVideoSr(settings.videoSrQuality));
     desc.enableSr=(plan.srApplied||nativeVideoRestore)&&videoSrRunsOn(settings.videoSrQuality,request.nvidiaAdapter,request.amdAdapter);
     desc.smartSr=smartSr&&desc.enableSr;
     desc.smartSrNativeCopy=desc.smartSr&&!plan.srApplied;

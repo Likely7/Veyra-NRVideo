@@ -44,14 +44,14 @@ int wmain(int argc,wchar_t** argv){
     if(argc!=2||!std::filesystem::path(argv[1]).is_absolute())return 2;
     const std::filesystem::path root=argv[1];if(!std::filesystem::create_directories(root))return 2;
 
-    // Stored values: 0 DLSS, 5 FSR, and the three RTX Video SR families.
+    // Stored values: 0 DLSS, 5 FSR, and the four RTX Video SR families (standard 1..4, deblur 12..15, high bitrate 16..19, streaming 21/23).
     for(uint32_t q=0;q<40;++q){
-        const bool rtx=(q>=1&&q<=4)||(q>=16&&q<=19)||q==21||q==23;
+        const bool rtx=(q>=1&&q<=4)||(q>=12&&q<=15)||(q>=16&&q<=19)||q==21||q==23;
         check(rtxVideoSr(q)==rtx,"RTX Video SR family values");
         check(validVideoSrQuality(q)==(rtx||q==0||q==kVideoSrFsr||q==24||q==25||q==26||q==kVideoSrXess),"stored SR quality table");
         EnhancementSettings s;s.sr=true;s.videoSrQuality=q;
         check(s.validate().empty()==validVideoSrQuality(q),"validation accepts exactly the stored SR qualities");
-        check(ngxVideoSr(q)==(q>=1&&q<=4)&&vfxVideoSr(q)==(rtx&&q>4),"standard runs on NGX, the others on Video Effects");
+        check(ngxVideoSr(q)==(q>=1&&q<=4)&&deblurVideoSr(q)==(q>=12&&q<=15)&&vfxVideoSr(q)==(rtx&&q>=16),"standard runs on NGX, deblur 12..15 on NGX 1.8.3, high bitrate/streaming >=16");
     }
     check(vfxVideoSrNeedsAmpere(21)&&vfxVideoSrNeedsAmpere(23)&&!vfxVideoSrNeedsAmpere(16)&&!vfxVideoSrNeedsAmpere(19)&&!vfxVideoSrNeedsAmpere(4),
           "only the streaming family needs Ampere");
@@ -85,9 +85,10 @@ int wmain(int argc,wchar_t** argv){
     // Family + tier <-> stored value.
     for(uint32_t tier=1;tier<=4;++tier){
         check(videoSrQualityFor(VideoSrFamily::Standard,tier)==tier,"standard tiers are 1..4");
+        check(videoSrQualityFor(VideoSrFamily::Deblur,tier)==11+tier,"deblur tiers are 12..15");
         check(videoSrQualityFor(VideoSrFamily::HighBitrate,tier)==15+tier,"high bitrate tiers are 16..19");
         check(videoSrQualityFor(VideoSrFamily::Streaming,tier)==(tier<=2?21u:23u),"streaming has medium and ultra only");
-        for(auto family:{VideoSrFamily::Standard,VideoSrFamily::HighBitrate}){
+        for(auto family:{VideoSrFamily::Standard,VideoSrFamily::Deblur,VideoSrFamily::HighBitrate}){
             const auto q=videoSrQualityFor(family,tier);
             check(videoSrFamily(q)==family&&videoSrTier(q)==tier,"family and tier round trip");
         }
@@ -102,7 +103,7 @@ int wmain(int argc,wchar_t** argv){
         check(s.validate().empty(),"high bitrate base with a streaming second pass");
         auto active=s.activeVideoSettings();
         check(active.dualSrEnabled&&active.dualSrQuality==23&&active.srPrescale==SrPrescale::P1080,"double SR stays active on high bitrate");
-        for(uint32_t bad2:{6u,15u,20u,22u,28u}){auto bad=s;bad.dualSrQuality=bad2;check(!bad.validate().empty(),"second SR must be a stored SR value");}
+        for(uint32_t bad2:{6u,11u,20u,22u,28u}){auto bad=s;bad.dualSrQuality=bad2;check(!bad.validate().empty(),"second SR must be a stored SR value");}
         for(uint32_t good2:{0u,kVideoSrFsr,kVideoSrNis,kVideoSrAmf10,kVideoSrAmf11,kVideoSrXess}){auto good=s;good.dualSrQuality=good2;check(good.validate().empty(),"temporal and spatial SR are valid second passes");}
         s.videoSrQuality=4;s.dualSrQuality=17;check(s.validate().empty()&&s.activeVideoSettings().dualSrEnabled,"standard base with a high bitrate second pass");
         s.videoSrQuality=0;check(s.activeVideoSettings().dualSrEnabled,"a DLSS SR base runs double SR");
@@ -151,7 +152,9 @@ int wmain(int argc,wchar_t** argv){
         check(sd.enableSr&&!sd.dualSr&&sd.srOutputWidth==3840&&sd.workWidth==2560&&sd.workHeight==1440,"high bitrate supersample: SR to 4K, shrink to 1440p");
         EnhancementSettings same;same.sr=true;same.srTarget=SrTarget::Uhd4K;same.videoSrQuality=19;
         check(!describe(same,3840,2160).enableSr,"Video Effects families do not run at the target size");
-        same.videoSrQuality=4;check(describe(same,3840,2160).enableSr,"standard family restores at the target size");
+        same.videoSrQuality=4;check(!describe(same,3840,2160).enableSr,"standard family bypasses 1:1 without Smart SR (#357)");
+        same.smartSr=true;check(describe(same,3840,2160).enableSr,"standard family runs at 1:1 when Smart SR is enabled");
+        same.smartSr=false;same.videoSrQuality=13;check(describe(same,3840,2160).enableSr,"1:1 AI Deblur family runs at the target size");
     }
 
     EnhancementSettings vsr;vsr.sr=true;vsr.videoSrQuality=23;vsr.srTarget=SrTarget::Qhd;

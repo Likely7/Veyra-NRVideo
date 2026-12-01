@@ -57,6 +57,15 @@ QString QmlPlayerBridge::srStageSummary() const {
     if (plan.base != plan.srOutput) parts << size(plan.base);
     return parts.join(QStringLiteral(" → "));
 }
+bool QmlPlayerBridge::srUnscaled4kNotice() const {
+    const auto& s = impl_->snapshot;
+    const auto& plan = s.metrics.resolution;
+    if (!s.running || s.image || s.applying || !plan.output.valid() || plan.settingsRevision != s.applied.revision)
+        return false;
+    return s.applied.sr && !plan.srApplied && !s.smartSrActive &&
+        !engine::deblurVideoSr(s.applied.videoSrQuality) &&
+        plan.source.width >= 3840 && plan.source.height >= 2160;
+}
 QString QmlPlayerBridge::srStageNote() const {
     const auto& s = impl_->snapshot;
     const auto& plan = s.metrics.resolution;
@@ -69,11 +78,15 @@ QString QmlPlayerBridge::srStageNote() const {
         notes << tr("Intel XeSS 超分当前仅用于视频播放");
     if (plan.srPrescaleIneffective) notes << tr("第二次超分未执行：再次降低后的尺寸须小于基础超分结果及第二次目标。");
     if (plan.srOutputIneffective) notes << tr("超分后缩回未生效：超分须先放大画面，且缩回尺寸要小于超分结果。");
-    // Only the standard family restores a source already at the target size.
-    if (s.applied.sr && engine::vfxVideoSr(s.applied.videoSrQuality) && !plan.srApplied)
-        notes << tr("高码率和流媒体只做放大：片源已达到目标尺寸，所以没有运行；同尺寸修复请用标准。");
-    if (s.applied.sr && engine::spatialVideoSr(s.applied.videoSrQuality) && !plan.srApplied)
-        notes << tr("片源已达到目标尺寸。调高目标尺寸可启用此算法。");
+    if (s.applied.sr && engine::deblurVideoSr(s.applied.videoSrQuality) && !plan.srApplied && s.srActive)
+        notes << tr("1:1 AI 去模糊运行中（同分辨率清晰度修复）");
+    // Only show generic size hints when the dedicated 4K unscaled banner is not active.
+    if (!srUnscaled4kNotice()) {
+        if (s.applied.sr && engine::vfxVideoSr(s.applied.videoSrQuality) && !plan.srApplied)
+            notes << tr("高码率和强锐化只做放大：片源已达到目标尺寸，所以没有运行；同分辨率修复请切换 1:1 AI 去模糊。");
+        if (s.applied.sr && engine::spatialVideoSr(s.applied.videoSrQuality) && !plan.srApplied)
+            notes << tr("片源已达到目标尺寸。调高目标尺寸可启用此算法。");
+    }
     return notes.join(QStringLiteral("；"));
 }
 

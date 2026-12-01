@@ -1630,7 +1630,7 @@ VPage {
                             switchAvailable: Support.available(veyra, "sr")
                             headerActions: VTag {
                                 visible: veyra.running === true && veyra.applying !== true && veyra.srEnabled === true && veyra.srActive === false
-                                text: qsTr("直通未生效")
+                                text: veyra.srUnscaled4kNotice === true ? qsTr("当前源已是 4K，未放大") : qsTr("直通未生效")
                                 kind: "warn"
                             }
                             summary: !switchAvailable ? Support.reason(veyra, "sr") : (veyra.srEnabled ? (veyra.srBackendChoices?.find(o => o.id === veyra.srAlgorithmOf(veyra.videoSrQuality))?.label || qsTr("RTX 视频超分")) : qsTr("已关闭"))

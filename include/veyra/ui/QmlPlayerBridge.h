@@ -63,6 +63,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QString outputSummary READ outputSummary NOTIFY mediaStateChanged)
     Q_PROPERTY(QString srStageSummary READ srStageSummary NOTIFY mediaStateChanged)
     Q_PROPERTY(QString srStageNote READ srStageNote NOTIFY mediaStateChanged)
+    // True when SR is enabled on a >=4K video source without enlargement, Smart SR, or 1:1 Deblur.
+    Q_PROPERTY(bool srUnscaled4kNotice READ srUnscaled4kNotice NOTIFY mediaStateChanged)
     // Smart SR: what the running graph detected (empty when it does not run).
     Q_PROPERTY(QString smartSrStatus READ smartSrStatus NOTIFY mediaStateChanged)
     // The running graph detects render extents: list-mode anti-aliasing is behind SR.
@@ -735,6 +737,7 @@ public:
     QString outputSummary() const;
     QString srStageSummary() const;
     QString srStageNote() const;
+    bool srUnscaled4kNotice() const;
     QString smartSrStatus() const;
     bool smartSrRunning() const;
     double queuedFrames() const;
@@ -1212,6 +1215,8 @@ public:
     void setSrOutput(int value);
     bool smartSr() const;
     void setSmartSr(bool enabled);
+    Q_INVOKABLE void enableSmartSrOneClick();
+    Q_INVOKABLE void enableDeblurSrOneClick();
     bool protectionEnabled() const;
     void setProtectionEnabled(bool value);
     QVariantMap protectionState() const;

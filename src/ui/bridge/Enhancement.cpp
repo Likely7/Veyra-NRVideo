@@ -84,15 +84,16 @@ void QmlPlayerBridge::setDualSrQuality(int quality){
     auto s=settings();if(int(s.dualSrQuality)==quality)return;
     s.dualSrQuality=uint32_t(quality);if(impl_->commit(s))emit settingsChanged();
 }
-// Algorithm ids of the SR lists: "rtx" standard, "rtx-hb" high bitrate and
-// "rtx-st" streaming RTX Video SR (each with tiers 1 low .. 4 ultra); DLSS SR
-// and FSR keep their numeric ids.
+// Algorithm ids of the SR lists: "rtx" standard, "rtx-hb" high bitrate,
+// "rtx-st" streaming and "rtx-db" 1:1 AI deblur (each with tiers 1 low .. 4 ultra);
+// DLSS SR and FSR keep their numeric ids.
 QString QmlPlayerBridge::srAlgorithmOf(int quality) const {
     if(quality>=0)quality=int(engine::currentVideoSrQuality(unsigned(quality)));
     if(quality<0||!engine::rtxVideoSr(unsigned(quality)))return QString::number(quality);
     switch(engine::videoSrFamily(unsigned(quality))){
     case engine::VideoSrFamily::HighBitrate:return QStringLiteral("rtx-hb");
     case engine::VideoSrFamily::Streaming:return QStringLiteral("rtx-st");
+    case engine::VideoSrFamily::Deblur:return QStringLiteral("rtx-db");
     default:return QStringLiteral("rtx");
     }
 }
@@ -104,7 +105,8 @@ int QmlPlayerBridge::srTierOf(int quality) const {
 int QmlPlayerBridge::srQualityFor(const QString& algorithm,int tier) const {
     const auto family=algorithm==QLatin1String("rtx")?std::optional(engine::VideoSrFamily::Standard):
         algorithm==QLatin1String("rtx-hb")?std::optional(engine::VideoSrFamily::HighBitrate):
-        algorithm==QLatin1String("rtx-st")?std::optional(engine::VideoSrFamily::Streaming):std::nullopt;
+        algorithm==QLatin1String("rtx-st")?std::optional(engine::VideoSrFamily::Streaming):
+        algorithm==QLatin1String("rtx-db")?std::optional(engine::VideoSrFamily::Deblur):std::nullopt;
     if(family)return int(engine::videoSrQualityFor(*family,tier>=1&&tier<=4?unsigned(tier):engine::kDefaultVideoSrQuality));
     bool ok=false;const int value=algorithm.toInt(&ok);
     return ok&&value>=0&&engine::validVideoSrQuality(unsigned(value))?int(engine::currentVideoSrQuality(unsigned(value))):-1;
@@ -124,7 +126,7 @@ QString QmlPlayerBridge::srQualityLabel(int quality,bool withFamily) const {
     const QString tier=tiers[engine::videoSrTier(unsigned(quality))-1];
     if(!withFamily)return tier;
     const auto family=engine::videoSrFamily(unsigned(quality));
-    return (family==engine::VideoSrFamily::HighBitrate?tr("高码率"):family==engine::VideoSrFamily::Streaming?tr("流媒体"):tr("标准"))+QLatin1Char(' ')+tier;
+    return (family==engine::VideoSrFamily::HighBitrate?tr("高码率"):family==engine::VideoSrFamily::Streaming?tr("强锐化"):family==engine::VideoSrFamily::Deblur?tr("去模糊"):tr("标准"))+QLatin1Char(' ')+tier;
 }
 int QmlPlayerBridge::srOutput() const { return int(settings().srOutput); }
 bool QmlPlayerBridge::smartSr() const { return settings().smartSr; }
@@ -135,6 +137,49 @@ void QmlPlayerBridge::setSmartSr(bool enabled) {
     if (enabled && !engine::ngxVideoSr(s.videoSrQuality)) { emit notice(tr("智能超分目前仅支持 RTX 视频超分（标准）"), true); return; }
     s.smartSr = enabled;
     if (impl_->commit(s)) emit settingsChanged();
+}
+void QmlPlayerBridge::enableSmartSrOneClick() {
+    auto s = settings();
+    const uint32_t tier = engine::rtxVideoSr(s.videoSrQuality) ? engine::videoSrTier(s.videoSrQuality) : engine::kDefaultVideoSrQuality;
+    const uint32_t q = engine::videoSrQualityFor(engine::VideoSrFamily::Standard, tier);
+    const auto cap = effectCapabilities().value("sr" + QString::number(q)).toMap();
+    if (!cap.value("available").toBool()) { emit notice(cap.value("reason").toString(), true); return; }
+    bool hasNode = false;
+    for (uint32_t i = 0; i < impl_->chain.nodeCount; ++i) {
+        if (impl_->chain.nodes[i].type == engine::EffectType::SuperResolution) {
+            impl_->chain.nodes[i].enabled = true;
+            hasNode = true;
+            break;
+        }
+    }
+    if (!hasNode) { emit notice(tr("请先添加超分节点"), true); return; }
+    s.sr = true;
+    s.videoSrQuality = q;
+    s.dualSrEnabled = false;
+    s.srOutput = pipeline::SrOutput::Target;
+    s.smartSr = true;
+    if (impl_->commit(s)) { emit chainChanged(); emit settingsChanged(); }
+}
+void QmlPlayerBridge::enableDeblurSrOneClick() {
+    auto s = settings();
+    const uint32_t tier = engine::rtxVideoSr(s.videoSrQuality) ? engine::videoSrTier(s.videoSrQuality) : engine::kDefaultVideoSrQuality;
+    const uint32_t q = engine::videoSrQualityFor(engine::VideoSrFamily::Deblur, tier);
+    const auto cap = effectCapabilities().value("sr" + QString::number(q)).toMap();
+    if (!cap.value("available").toBool()) { emit notice(cap.value("reason").toString(), true); return; }
+    bool hasNode = false;
+    for (uint32_t i = 0; i < impl_->chain.nodeCount; ++i) {
+        if (impl_->chain.nodes[i].type == engine::EffectType::SuperResolution) {
+            impl_->chain.nodes[i].enabled = true;
+            hasNode = true;
+            break;
+        }
+    }
+    if (!hasNode) { emit notice(tr("请先添加超分节点"), true); return; }
+    s.sr = true;
+    s.videoSrQuality = q;
+    s.dualSrEnabled = false;
+    s.smartSr = false;
+    if (impl_->commit(s)) { emit chainChanged(); emit settingsChanged(); }
 }
 // The double SR reduction works with every SR backend; the supersample shrink
 // runs on RTX Video SR (every family) only.

@@ -29,7 +29,8 @@ bool hasNrLayerEditing(const EffectChain& chain) {
     });
 }
 bool hasNrEditingGlobals(const ChainGlobalSettings& config) {
-    return config.nrModelLab != NrModelLabSettings{} || config.nvidiaFlowGrid != kDefaultNvidiaFlowGrid;
+    return config.nrModelLab != NrModelLabSettings{} || config.nvidiaFlowGrid != kDefaultNvidiaFlowGrid ||
+        deblurVideoSr(config.videoSrQuality) || deblurVideoSr(config.dualSrQuality);
 }
 bool hasNrEditing(const ChainConfiguration& config) {
     return hasNrEditingGlobals(config) || hasNrLayerEditing(config.chain) ||

@@ -150,6 +150,7 @@ QtObject {
     property real viewPanX: 0.5
     property real viewPanY: 0.5
     property bool srActive: false
+    property bool srUnscaled4kNotice: false
     property bool nrActive: false
     property bool fgActive: false
     property bool applying: false
@@ -181,6 +182,8 @@ QtObject {
         return true
     }
     function applyFgDowngrade() { return true }
+    function enableSmartSrOneClick() {}
+    function enableDeblurSrOneClick() {}
     function applyScenarioPreset(id) { return true }
     function applyQuickCropPreset(id) {}
     function resetPreviewView() {}

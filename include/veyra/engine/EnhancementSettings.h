@@ -106,21 +106,24 @@ inline constexpr uint32_t kVideoSrXess=27; // ID 6 remains reserved for the reti
 // Fresh SR selections use RTX Video SR medium; explicit saved selections retain
 // their numeric IDs. The UI seeds FSR separately on AMD/Intel adapters.
 inline constexpr uint32_t kDefaultVideoSrQuality=2;
-// RTX Video SR comes in three model families, each chosen by tier (1 low,
+// RTX Video SR comes in four model families, each chosen by tier (1 low,
 // 2 medium, 3 high, 4 ultra). Stored values keep the SDK numbers:
 // - standard 1..4: RTX Video SDK through NGX, trained on compressed video;
+// - deblur 12..15: RTX Video SDK 1.8.3.0 1:1 AI deblur / sharpening (runs at
+//   same resolution even when source == target, e.g. 4K -> 4K);
 // - high bitrate 16..19 and streaming 21/23 (medium/ultra only, Ampere or
-//   newer): NVIDIA Video Effects VideoSuperRes. High bitrate skips the
-//   compression clean-up to keep clean detail; streaming cleans hardest.
+//   newer): NVIDIA VSR 1.8.3.0 native D3D12 (or legacy Video Effects fallback).
+//   High bitrate skips compression clean-up to keep clean detail; streaming
+//   cleans and sharpens hardest.
 // Every family runs the supersample shrink; double SR takes every SR backend
-// (DLSS SR and FSR too, 2026-11-08). Only the standard family restores a source
-// already at the target size.
-enum class VideoSrFamily : uint32_t { Standard = 0, HighBitrate = 1, Streaming = 2 };
-inline constexpr uint32_t kVideoSrFamilyCount=3;
+// (DLSS SR and FSR too, 2026-11-08). Deblur 12..15 runs 1:1 at the target size.
+enum class VideoSrFamily : uint32_t { Standard = 0, HighBitrate = 1, Streaming = 2, Deblur = 3 };
+inline constexpr uint32_t kVideoSrFamilyCount=4;
 constexpr bool ngxVideoSr(uint32_t q){return q>=1&&q<=4;}
+constexpr bool deblurVideoSr(uint32_t q){return q>=12&&q<=15;}
 constexpr bool vfxVideoSr(uint32_t q){return (q>=16&&q<=19)||q==21||q==23;}
 constexpr bool vfxVideoSrNeedsAmpere(uint32_t q){return q==21||q==23;}
-constexpr bool rtxVideoSr(uint32_t q){return ngxVideoSr(q)||vfxVideoSr(q);}
+constexpr bool rtxVideoSr(uint32_t q){return ngxVideoSr(q)||deblurVideoSr(q)||vfxVideoSr(q);}
 // Keep the experimental preset ID readable. The D3D12 provider currently
 // uses the verified VideoSR 1.0 path for both stored AMD IDs.
 constexpr uint32_t currentVideoSrQuality(uint32_t quality) {
@@ -129,7 +132,7 @@ constexpr uint32_t currentVideoSrQuality(uint32_t quality) {
 constexpr bool amdVideoSr(uint32_t q){return q==kVideoSrAmf10||q==kVideoSrAmf11;}
 constexpr bool spatialVideoSr(uint32_t q){return q==kVideoSrNis||amdVideoSr(q);}
 constexpr bool lowResolutionMotionSr(uint32_t q){return q==kVideoSrFsr||q==kVideoSrXess;}
-constexpr bool validVideoSrQuality(uint32_t q){return q<=kVideoSrFsr||vfxVideoSr(q)||spatialVideoSr(q)||q==kVideoSrXess;}
+constexpr bool validVideoSrQuality(uint32_t q){return q<=kVideoSrFsr||deblurVideoSr(q)||vfxVideoSr(q)||spatialVideoSr(q)||q==kVideoSrXess;}
 constexpr bool videoSrAvailableForSource(uint32_t q,bool stillImage,bool liveSource){
     return q!=kVideoSrXess||(!stillImage&&!liveSource);
 }
@@ -140,14 +143,15 @@ constexpr bool videoSrRunsOn(uint32_t q,bool nvidia,bool amd){
 // Temporal SR reads the configured SR motion source.
 constexpr bool temporalVideoSr(uint32_t q){return q==0||lowResolutionMotionSr(q);}
 inline constexpr uint32_t kVfxVideoSrQualities[]={16,17,18,19,21,23};
+inline constexpr uint32_t kDeblurVideoSrQualities[]={12,13,14,15};
 constexpr VideoSrFamily videoSrFamily(uint32_t q){
-    return q>=16&&q<=19?VideoSrFamily::HighBitrate:q==21||q==23?VideoSrFamily::Streaming:VideoSrFamily::Standard;
+    return deblurVideoSr(q)?VideoSrFamily::Deblur:q>=16&&q<=19?VideoSrFamily::HighBitrate:q==21||q==23?VideoSrFamily::Streaming:VideoSrFamily::Standard;
 }
-constexpr uint32_t videoSrTier(uint32_t q){return q>=16&&q<=19?q-15:q==21?2u:q==23?4u:q;}
+constexpr uint32_t videoSrTier(uint32_t q){return deblurVideoSr(q)?q-11u:q>=16&&q<=19?q-15:q==21?2u:q==23?4u:q;}
 // Streaming has no low or high tier: low and medium give medium, high and ultra give ultra.
 constexpr uint32_t videoSrQualityFor(VideoSrFamily family,uint32_t tier){
     tier=tier<1?1u:tier>4?4u:tier;
-    return family==VideoSrFamily::HighBitrate?15u+tier:family==VideoSrFamily::Streaming?(tier<=2?21u:23u):tier;
+    return family==VideoSrFamily::Deblur?11u+tier:family==VideoSrFamily::HighBitrate?15u+tier:family==VideoSrFamily::Streaming?(tier<=2?21u:23u):tier;
 }
 // DLSS SR model (videoSrQuality 0 only): 0 = DLSS 4 transformer (preset K,
 // what DLSS SR always used here), 1 = DLSS 4.5 second-generation transformer
