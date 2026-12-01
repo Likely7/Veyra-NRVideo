@@ -1431,6 +1431,19 @@
    "ru": "16:9 Заполнить"
   },
   {
+   "zh": "1:1 AI 去模糊运行中（同分辨率清晰度修复）",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "1:1 AI 去模糊執行中（同解析度清晰度修復）",
+   "en": "1:1 AI Deblur active (same-resolution clarity restoration)",
+   "ja": "1:1 AI デブラー実行中（同解像度の鮮明化修復）",
+   "ko": "1:1 AI 디블러 실행 중(동일 해상도 선명도 복원)",
+   "es": "Desenfoque IA 1:1 activo (restauración de nitidez a la misma resolución)",
+   "fr": "Défloutage IA 1:1 actif (restauration de netteté à résolution identique)",
+   "de": "1:1 KI-Entschärfung aktiv (Schärfewiederherstellung bei gleicher Auflösung)",
+   "pt-BR": "Desfoque IA 1:1 ativo (restauração de nitidez na mesma resolução)",
+   "ru": "ИИ-деблюр 1:1 активен (восстановление чёткости в том же разрешении)"
+  },
+  {
    "zh": "2 分钟",
    "src": "qml/NetworkSourceDialog.qml",
    "zh-TW": "2 分鐘",
@@ -5292,6 +5305,32 @@
    "ru": "RTX Video Super Resolution"
   },
   {
+   "zh": "RTX 视频超分 · 1:1 AI 去模糊",
+   "src": "src/ui/bridge/Hardware.cpp",
+   "zh-TW": "RTX 影片超解析 · 1:1 AI 去模糊",
+   "en": "RTX Video SR · 1:1 AI Deblur",
+   "ja": "RTX ビデオ超解像 · 1:1 AI デブラー",
+   "ko": "RTX 비디오 초해상도 · 1:1 AI 디블러",
+   "es": "RTX Video SR · Desenfoque IA 1:1",
+   "fr": "RTX Video SR · Défloutage IA 1:1",
+   "de": "RTX Video SR · 1:1 KI-Entschärfung",
+   "pt-BR": "RTX Video SR · Desfoque IA 1:1",
+   "ru": "RTX Video SR · ИИ-деблюр 1:1"
+  },
+  {
+   "zh": "RTX 视频超分 · 强锐化（流媒体）",
+   "src": "src/ui/bridge/Hardware.cpp",
+   "zh-TW": "RTX 影片超解析 · 強銳化（串流）",
+   "en": "RTX Video SR · Sharp (Streaming)",
+   "ja": "RTX ビデオ超解像 · 強シャープ（ストリーミング）",
+   "ko": "RTX 비디오 초해상도 · 강한 선명화(스트리밍)",
+   "es": "RTX Video SR · Nitidez intensa (Streaming)",
+   "fr": "RTX Video SR · Netteté renforcée (Streaming)",
+   "de": "RTX Video SR · Starke Schärfung (Streaming)",
+   "pt-BR": "RTX Video SR · Nitidez intensa (Streaming)",
+   "ru": "RTX Video SR · Сильная резкость (Стриминг)"
+  },
+  {
    "zh": "RTX 视频超分 · 标准",
    "src": "src/ui/bridge/Hardware.cpp",
    "zh-TW": "RTX 影片超解析 · 標準",
@@ -5303,19 +5342,6 @@
    "de": "RTX Video SR · Standard",
    "pt-BR": "RTX Video SR · Padrão",
    "ru": "RTX Video SR · Стандарт"
-  },
-  {
-   "zh": "RTX 视频超分 · 流媒体",
-   "src": "src/ui/bridge/Hardware.cpp",
-   "zh-TW": "RTX 影片超解析 · 流媒體",
-   "en": "RTX Video SR · Streaming",
-   "ja": "RTX 超解像 · ストリーミング",
-   "ko": "RTX 비디오 SR · 스트리밍",
-   "es": "RTX Video SR · Streaming",
-   "fr": "RTX Vidéo SR · Streaming",
-   "de": "RTX Video SR · Streaming",
-   "pt-BR": "RTX Video SR · Streaming",
-   "ru": "RTX Video SR · Стриминг"
   },
   {
    "zh": "RTX 视频超分 · 高码率",
@@ -7097,6 +7123,19 @@
    "de": "Ein-Klick-Rucklerdiagnose, GPU-Priorität, Ausgabeskalierung und Vollbild-FPS. Standardwerte passen für fast alle PCs.",
    "pt-BR": "Diagnóstico de travamentos em um clique, prioridade de GPU, escala de exibição e FPS em tela cheia. Os padrões servem para a maioria dos PCs.",
    "ru": "Диагностика фризов в один клик, приоритет GPU, масштабирование вывода и FPS на весь экран. Настройки по умолчанию подходят для большинства ПК."
+  },
+  {
+   "zh": "一键开启智能超分",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "一鍵開啟智慧超解析",
+   "en": "Enable Smart SR",
+   "ja": "スマート超解像をオンにする",
+   "ko": "스마트 초해상도 원클릭 켜기",
+   "es": "Activar SR inteligente",
+   "fr": "Activer le SR intelligent",
+   "de": "Smart SR aktivieren",
+   "pt-BR": "Ativar SR inteligente",
+   "ru": "Включить умный SR"
   },
   {
    "zh": "一键性能诊断（卡顿自动体检）",
@@ -12339,6 +12378,19 @@
    "ru": "Переключатель"
   },
   {
+   "zh": "切换 1:1 AI 去模糊",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "切換 1:1 AI 去模糊",
+   "en": "Switch to 1:1 AI Deblur",
+   "ja": "1:1 AI デブラーに切り替え",
+   "ko": "1:1 AI 디블러로 전환",
+   "es": "Cambiar a Desenfoque IA 1:1",
+   "fr": "Passer au Défloutage IA 1:1",
+   "de": "Auf 1:1 KI-Entschärfung wechseln",
+   "pt-BR": "Alternar para Desfoque IA 1:1",
+   "ru": "Переключить на ИИ-деблюр 1:1"
+  },
+  {
    "zh": "切换中，等画面稳定…",
    "src": "qml/AutoTuneDialog.qml",
    "zh-TW": "切換中，等畫面穩定…",
@@ -13897,6 +13949,19 @@
    "de": "Dunst entfernen",
    "pt-BR": "Remover névoa",
    "ru": "Удаление дымки"
+  },
+  {
+   "zh": "去模糊",
+   "src": "src/ui/bridge/Enhancement.cpp",
+   "zh-TW": "去模糊",
+   "en": "Deblur",
+   "ja": "デブラー",
+   "ko": "디블러",
+   "es": "Desenfoque",
+   "fr": "Défloutage",
+   "de": "Entschärfung",
+   "pt-BR": "Desfoque",
+   "ru": "Деблюр"
   },
   {
    "zh": "去重关闭",
@@ -22700,6 +22765,19 @@
    "ru": "Цвет акцента"
   },
   {
+   "zh": "强锐化",
+   "src": "src/ui/bridge/Enhancement.cpp",
+   "zh-TW": "強銳化",
+   "en": "Sharp",
+   "ja": "強シャープ",
+   "ko": "강한 선명화",
+   "es": "Nitidez intensa",
+   "fr": "Netteté renforcée",
+   "de": "Starke Schärfung",
+   "pt-BR": "Nitidez intensa",
+   "ru": "Сильная резкость"
+  },
+  {
    "zh": "当前 DLSS 补帧运行库要求至少 {}.{:02} 驱动（NGX 能力查询）",
    "src": "src/pipeline/EnhanceGraph.cpp",
    "zh-TW": "當前 DLSS 補幀執行庫要求至少 {}.{:02} 驅動（NGX 能力查詢）",
@@ -23075,6 +23153,19 @@
    "de": "Es werden %1 Bilder pro Sekunde ausgegeben, die GPU ist zu %2 % ausgelastet. Die hochwertige Ausgabe-Skalierung wird für jedes ausgegebene Bild berechnet; unter Anzeige → Ausgabe-Skalierung kann „Leistung“ gewählt werden.",
    "pt-BR": "%1 quadros por segundo estão sendo apresentados e a GPU está em %2%. A escala de exibição de alta qualidade é calculada em cada quadro apresentado; você pode mudar Tela → Escala de exibição para \"Rápido\".",
    "ru": "Выводится %1 кадров в секунду, видеокарта загружена на %2%. Качественное масштабирование вывода считается для каждого выводимого кадра; в разделе «Экран → Масштабирование вывода» можно выбрать «Быстрый»."
+  },
+  {
+   "zh": "当前源已是 4K，未放大",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "目前來源已是 4K，未放大",
+   "en": "Source is already 4K — no upscaling applied",
+   "ja": "現在のソースはすでに 4K のため拡大されていません",
+   "ko": "현재 소스가 이미 4K이므로 업스케일이 적용되지 않았습니다",
+   "es": "La fuente ya es 4K: no se está escalando",
+   "fr": "La source est déjà en 4K : aucune mise à l'échelle appliquée",
+   "de": "Quelle ist bereits 4K – keine Hochskalierung aktiv",
+   "pt-BR": "A fonte já está em 4K — sem ampliação",
+   "ru": "Источник уже в 4K — масштабирование не применяется"
   },
   {
    "zh": "当前源没有可选音轨。",
@@ -26078,6 +26169,32 @@
    "de": "Steuert die KI-Schattenvertiefung; verringern, wenn das Bild zu dunkel wirkt",
    "pt-BR": "Controla quanto a IA aprofunda sombras; reduza se ficar muito escuro",
    "ru": "Управляет затемнением теней ИИ; уменьшите, если картинка слишком тёмная"
+  },
+  {
+   "zh": "控制 NVIDIA NIS 空间超分锐化强度（默认 25%）；实时生效且不增加显卡耗时。",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "控制 NVIDIA NIS 空間超解析銳化強度（預設 25%）；即時生效且不增加顯示卡耗時。",
+   "en": "Adjusts NVIDIA NIS spatial upscaling sharpness (default 25%); updates live with zero extra GPU cost.",
+   "ja": "NVIDIA NIS 空間超解像のシャープ強度を調整します（既定 25%）。再構築なしで即時反映され、GPU 負荷は増えません。",
+   "ko": "NVIDIA NIS 공간 초해상도 선명화 강도를 조절합니다(기본 25%). 재구성 없이 즉시 반영되며 GPU 비용이 늘지 않습니다.",
+   "es": "Ajusta la nitidez del escalado espacial NVIDIA NIS (predeterminado 25 %); se aplica al instante sin coste adicional de GPU.",
+   "fr": "Règle la netteté de la mise à l'échelle spatiale NVIDIA NIS (25 % par défaut) ; effet immédiat sans surcoût GPU.",
+   "de": "Steuert die Schärfe der räumlichen NVIDIA-NIS-Skalierung (Standard 25 %); wirkt sofort ohne zusätzliche GPU-Last.",
+   "pt-BR": "Ajusta a nitidez do upscaling espacial NVIDIA NIS (padrão 25%); aplica ao vivo sem custo extra de GPU.",
+   "ru": "Регулирует резкость пространственного масштабирования NVIDIA NIS (по умолчанию 25 %); применяется мгновенно без дополнительной нагрузки на GPU."
+  },
+  {
+   "zh": "控制 RTX VSR 1.8.3 模型融合强度（默认 100%）；觉得边缘过锐或有油画感时可适当调低，实时生效无需重建。",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "控制 RTX VSR 1.8.3 模型融合強度（預設 100%）；覺得邊緣過銳或有油畫感時可適度調低，即時生效無須重建。",
+   "en": "Controls RTX VSR 1.8.3 model blend strength (default 100%); lower if edges look overly sharp or painterly. Updates live without rebuild.",
+   "ja": "RTX VSR 1.8.3 モデルの適用強度を調整します（既定 100%）。輪郭が強すぎる場合や塗り絵感が気になる場合に下げてください（即時反映）。",
+   "ko": "RTX VSR 1.8.3 모델 혼합 강도를 조절합니다(기본 100%). 윤곽이 너무 날카롭거나 유화 느낌이 날 때 낮추세요. 재구성 없이 즉시 반영됩니다.",
+   "es": "Controla la intensidad de mezcla del modelo RTX VSR 1.8.3 (predeterminado 100 %); redúcela si los bordes parecen excesivos. Se aplica al instante.",
+   "fr": "Contrôle l'intensité du modèle RTX VSR 1.8.3 (100 % par défaut) ; baissez-la si les contours paraissent trop marqués. Effet immédiat sans reconstruction.",
+   "de": "Steuert die Mischstärke des RTX-VSR-1.8.3-Modells (Standard 100 %); bei überschärften Kanten verringern. Wirkt sofort ohne Neuaufbau.",
+   "pt-BR": "Controla a intensidade de mistura do modelo RTX VSR 1.8.3 (padrão 100%); reduza se as bordas ficarem excessivamente nítidas. Atualiza ao vivo.",
+   "ru": "Регулирует силу модели RTX VSR 1.8.3 (по умолчанию 100 %); снизьте при избыточной резкости или эффекте «масла». Применяется мгновенно без пересборки."
   },
   {
    "zh": "推满后最多补足 150 ms 的转动量，停手后镜头可能继续转动。",
@@ -34400,19 +34517,6 @@
    "ru": "Пурпурный"
   },
   {
-   "zh": "流媒体",
-   "src": "src/ui/bridge/Enhancement.cpp",
-   "zh-TW": "流媒體",
-   "en": "Streaming",
-   "ja": "ストリーミング",
-   "ko": "스트리밍",
-   "es": "Streaming",
-   "fr": "Streaming",
-   "de": "Streaming",
-   "pt-BR": "Streaming",
-   "ru": "Трансляция"
-  },
-  {
    "zh": "流畅",
    "src": "src/engine/PresetLibrary.cpp",
    "zh-TW": "流暢",
@@ -34892,6 +34996,19 @@
    "de": "Eigene Bildrate des Spiels",
    "pt-BR": "Taxa de quadros do próprio jogo",
    "ru": "Собственная частота кадров игры"
+  },
+  {
+   "zh": "游戏机 4K 画面常由 1080p/1440p 放大输出，可一键开启智能超分先还原再超分；若希望同分辨率去糊锐化，可切换 1:1 AI 去模糊，或调高目标尺寸至 5K–8K。",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "遊戲機 4K 畫面常由 1080p/1440p 放大輸出，可一鍵開啟智慧超解析先還原再超解析；若希望同解析度去糊銳化，可切換 1:1 AI 去模糊，或調高目標尺寸至 5K–8K。",
+   "en": "Console 4K output is often upscaled from 1080p/1440p—enable Smart SR in one click to descale and re-upscale cleanly, switch to 1:1 AI Deblur for same-resolution sharpening, or raise target size to 5K–8K.",
+   "ja": "ゲーム機の 4K 出力は 1080p/1440p からの拡大であることが多いため、スマート超解像をオンにすると本来の解像度に復元してから超解像できます。同解像度のまま鮮明化したい場合は 1:1 AI デブラーに切り替えるか、目標サイズを 5K–8K に上げてください。",
+   "ko": "콘솔 4K 출력은 1080p/1440p에서 확대된 경우가 많습니다. 스마트 초해상도를 원클릭으로 켜서 복원 후 다시 초해상도 처리하거나, 동일 해상도 선명화를 위해 1:1 AI 디블러로 전환하거나 목표 크기를 5K–8K로 높이세요.",
+   "es": "La salida 4K de consolas suele estar escalada desde 1080p/1440p: activa SR inteligente en un clic para restaurar y reescalar, cambia a Desenfoque IA 1:1 para mejorar nitidez a la misma resolución o sube el objetivo a 5K–8K.",
+   "fr": "La sortie 4K des consoles provient souvent d'un rendu 1080p/1440p : activez le SR intelligent en un clic pour désescalader puis agrandir proprement, passez au Défloutage IA 1:1 à résolution identique ou montez la cible en 5K–8K.",
+   "de": "4K-Konsolensignale stammen oft aus 1080p/1440p: Aktivieren Sie Smart SR mit einem Klick zum Zurückrechnen und Hochskalieren, wechseln Sie für gleiche Auflösung auf 1:1 KI-Entschärfung oder erhöhen Sie das Ziel auf 5K–8K.",
+   "pt-BR": "A saída 4K de consoles geralmente vem de 1080p/1440p: ative o SR inteligente em um clique para restaurar e reampliar, alterne para Desfoque IA 1:1 na mesma resolução ou eleve o alvo para 5K–8K.",
+   "ru": "4K-вывод консолей часто масштабирован из 1080p/1440p: включите умный SR в один клик для точного восстановления и перемасштабирования, переключитесь на ИИ-деблюр 1:1 в том же разрешении или поднимите целевой размер до 5K–8K."
   },
   {
    "zh": "游戏机常把 1080p、1440p 的画面放大成 4K 输出。开启后自动检测实际渲染分辨率，精确还原后再超分；原生画面照常处理。用于实时视频，支持 SDR 与 HDR10。列表模式的抗锯齿会移到超分之后执行。",
@@ -36309,6 +36426,19 @@
    "de": "Schärfung (FSR integriert)",
    "pt-BR": "Nitidez (FSR integrado)",
    "ru": "Резкость (встроенная FSR)"
+  },
+  {
+   "zh": "画面锐化（NVIDIA NIS）",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "畫面銳化（NVIDIA NIS）",
+   "en": "Sharpening (NVIDIA NIS)",
+   "ja": "シャープ化（NVIDIA NIS）",
+   "ko": "화면 선명화(NVIDIA NIS)",
+   "es": "Nitidez (NVIDIA NIS)",
+   "fr": "Netteté (NVIDIA NIS)",
+   "de": "Schärfung (NVIDIA NIS)",
+   "pt-BR": "Nitidez (NVIDIA NIS)",
+   "ru": "Резкость (NVIDIA NIS)"
   },
   {
    "zh": "画面风格（实验）",
@@ -44657,6 +44787,19 @@
    "ru": "Сократить после SR В настоящее время поддерживается RTX Видео SR Только"
   },
   {
+   "zh": "超分强度（RTX VSR）",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "超解析強度（RTX VSR）",
+   "en": "Upscale strength (RTX VSR)",
+   "ja": "超解像強度（RTX VSR）",
+   "ko": "초해상도 강도(RTX VSR)",
+   "es": "Intensidad de superresolución (RTX VSR)",
+   "fr": "Intensité super-résolution (RTX VSR)",
+   "de": "Super-Resolution-Stärke (RTX VSR)",
+   "pt-BR": "Intensidade de super-resolução (RTX VSR)",
+   "ru": "Сила апскейла (RTX VSR)"
+  },
+  {
    "zh": "超分算法",
    "src": "qml/NodePage.qml",
    "zh-TW": "超解析演算法",
@@ -52132,17 +52275,17 @@
    "ru": "Высокий битрейт"
   },
   {
-   "zh": "高码率和流媒体只做放大：片源已达到目标尺寸，所以没有运行；同尺寸修复请用标准。",
+   "zh": "高码率和强锐化只做放大：片源已达到目标尺寸，所以没有运行；同分辨率修复请切换 1:1 AI 去模糊。",
    "src": "src/ui/bridge/Status.cpp",
-   "zh-TW": "高位元率和流媒體只做放大：片源已達到目標尺寸，所以沒有執行；同尺寸修復請用標準。",
-   "en": "High bitrate and Streaming only upscale. The source already reaches the target size, so they did not run; use Standard to restore at the same size.",
-   "ja": "高ビットレートとストリーミングは拡大専用です。ソースがすでに目標サイズのため実行されませんでした。同じサイズでの修復には標準を使ってください。",
-   "ko": "높은 비트레이트와 스트리밍 전용 고품질 방식입니다. 원본이 이미 목표 크기여서 적용하지 않았습니다. 같은 크기로 보정하려면 표준을 선택하세요.",
-   "es": "Alta bitrate y Streaming sólo a escala. La fuente ya alcanza el tamaño del objetivo, por lo que no funcionaron; use Standard para restaurar al mismo tamaño.",
-   "fr": "Débit élevé et Streaming seulement haut de gamme. La source atteint déjà la taille cible, donc ils n'ont pas exécuté; utiliser Standard pour restaurer à la même taille.",
-   "de": "Hohe Bitrate und Streaming nur gehoben. Die Quelle erreicht bereits die Zielgröße, so dass sie nicht ausgeführt wurden; Verwenden Sie Standard, um die gleiche Größe wiederherzustellen.",
-   "pt-BR": "Alta taxa de bits e Streaming apenas upscale. A fonte já atinge o tamanho do alvo, então eles não rodaram; use Standard para restaurar no mesmo tamanho.",
-   "ru": "Высокий битрейт и потоковая передача только высококлассная. Источник уже достигает целевого размера, поэтому они не запускались; используйте Standard для восстановления при том же размере."
+   "zh-TW": "高碼率與強銳化只做放大：片源已達目標尺寸，因此未執行；同解析度修復請切換 1:1 AI 去模糊。",
+   "en": "High bitrate and Sharp modes only upscale: the source already matches the target size, so SR is bypassed. Switch to 1:1 AI Deblur for same-resolution restoration.",
+   "ja": "高ビットレートと強シャープは拡大専用のため、ソースが目標サイズに達している場合は実行されません。同解像度での修復は 1:1 AI デブラーに切り替えてください。",
+   "ko": "고비트레이트와 강한 선명화는 확대 전용이므로 소스가 이미 목표 크기에 도달하면 실행되지 않습니다. 동일 해상도 복원은 1:1 AI 디블러로 전환하세요.",
+   "es": "Los modos Alto bitrate y Nitidez intensa solo amplían: la fuente ya alcanza el tamaño objetivo y no se ejecutan. Cambia a Desenfoque IA 1:1 para mejorar a la misma resolución.",
+   "fr": "Les modes Haut débit et Netteté renforcée agrandissent uniquement : la source atteint déjà la taille cible. Passez au Défloutage IA 1:1 pour une restauration à résolution identique.",
+   "de": "Die Modi Hohe Bitrate und Starke Schärfung skalieren nur hoch: Die Quelle entspricht bereits der Zielgröße. Für gleiche Auflösung bitte auf 1:1 KI-Entschärfung wechseln.",
+   "pt-BR": "Os modos Alta taxa de bits e Nitidez intensa apenas ampliam: a fonte já atingiu o tamanho alvo. Alterne para Desfoque IA 1:1 para restauração na mesma resolução.",
+   "ru": "Режимы «Высокий битрейт» и «Сильная резкость» выполняют только увеличение: источник уже соответствует целевому размеру. Для улучшения в том же разрешении переключитесь на ИИ-деблюр 1:1."
   },
   {
    "zh": "高精度浮点",
