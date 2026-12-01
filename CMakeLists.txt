@@ -139,6 +139,14 @@ add_executable(veyra_logger_tests tests/unit/LoggerTests.cpp)
 target_compile_features(veyra_logger_tests PRIVATE cxx_std_20)
 target_link_libraries(veyra_logger_tests PRIVATE veyra_base)
 
+# EDID peak luminance parsing. DXGI reports MaxLuminance as a full-scale fill while
+# HDR is on, so the panel's own CTA-861 declaration is the only truthful source.
+# Pure byte parsing: no Windows API, so the samples are real exported EDIDs.
+add_executable(veyra_edid_peak_tests tests/unit/EdidPeakTests.cpp)
+target_compile_features(veyra_edid_peak_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_edid_peak_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(veyra_edid_peak_tests PRIVATE /utf-8)
+
 add_executable(veyra_instance_recovery_tests tests/unit/InstanceRecoveryTests.cpp)
 target_compile_features(veyra_instance_recovery_tests PRIVATE cxx_std_20)
 target_link_libraries(veyra_instance_recovery_tests PRIVATE veyra_base user32)
@@ -190,6 +198,7 @@ add_library(veyra_gfx STATIC
   src/gfx/D3D12DeviceContext.cpp
   src/gfx/CommandSlotRing.cpp
   src/gfx/PresentSink.cpp
+  src/gfx/EdidSource.cpp
   src/gfx/XessPresenter.cpp
   src/gfx/XessMfgUnlock.cpp
   src/gfx/XessPacing.cpp

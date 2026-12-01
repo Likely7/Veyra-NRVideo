@@ -1,5 +1,7 @@
 #include "veyra/gfx/PresentSink.h"
 #include "veyra/gfx/PresentationHooks.h"
+#include "veyra/gfx/EdidPeak.h"
+#include "veyra/gfx/EdidSource.h"
 
 #include <windows.h>
 #include <d3d12sdklayers.h>
@@ -43,6 +45,63 @@ PresentSink::DisplayPeakInfo peakOf(const DXGI_OUTPUT_DESC1& desc){
     info.plausible=info.valid&&!(info.peakNits>=4000&&info.minNits<0.01);
     return info;
 }
+
+// 2026-12-01: prefer the panel's own EDID declaration over DXGI.
+//
+// DXGI's MaxLuminance is unusable while HDR is on: the driver ignores the EDID and
+// fills full scale. Measured on this machine - XGIMI TV and LG TV (HDR on) both
+// answered 10000/10000 with a 0.0000 black, while the one HDR-off display answered
+// 270/270/0.5, i.e. its real capabilities. WinRT's
+// DisplayMonitor.MaxLuminanceInNits() is no help either: all three displays returned
+// 0. The CTA-861 "Desired Content Max Lum" field is then the only truthful number,
+// and for the XGIMI it is 446 nit.
+//
+// Order: EDID declaration → DXGI when it looks real (< 4000) → nothing, so the
+// caller's own default applies.
+void applyEdidPeak(HMONITOR monitor, PresentSink::DisplayPeakInfo& info){
+    const auto edid = readMonitorEdid(monitor);
+    if(edid.empty())return;
+    const auto parsed = parseEdidPeak(edid.data(), edid.size());
+    std::copy(std::begin(parsed.manufacturer), std::end(parsed.manufacturer), info.edidManufacturer);
+    std::copy(std::begin(parsed.modelName), std::end(parsed.modelName), info.edidModel);
+    // The code word can encode up to ~12 k nit; clamp to what a curve can use.
+    if(parsed.hasDesiredContentMax&&parsed.peakNits>=100&&parsed.peakNits<=10000){
+        info.peakNits=parsed.peakNits;
+        info.peakSource=PresentSink::DisplayPeakInfo::PeakSource::EdidDeclared;
+        info.valid=true;
+        // An EDID declaration is a real statement about the panel, so it is not the
+        // "full-scale placeholder" case `plausible` exists to reject.
+        info.plausible=true;
+        // 2026-12-01: the sustained full-frame level stays 0, on purpose.
+        //
+        // DXGI's MaxFullFrameLuminance is the same 10000 fill as MaxLuminance while
+        // HDR is on, so it carries no information. The HDR Static Metadata block can
+        // declare its own "Desired Content Max Frame-Average Lum", but only when SMD
+        // bit1 is set - and none of the displays on this machine set it:
+        //   XGIMI  `06 07 01 65 00 35`  SMD=0x01 -> peak only, the trailing `00 35`
+        //                                are outside what SMD declares and decode to
+        //                                50 nit, i.e. not filled in;
+        //   LG     `06 0D 01`           SMD=0x01 -> claims a peak but the block ends
+        //                                before the byte, so there is no value at all.
+        // Reporting 0 is therefore the honest answer, and the UI labels it as such.
+        // Do NOT invent a ratio here: an earlier attempt used 0.8x the peak, which
+        // would have shown a number the panel never claimed.
+        info.fullFrameNits=0;
+        return;
+    }
+    // No declaration: fall back to DXGI only when it does not look like a fill.
+    if(info.valid&&info.plausible&&info.peakNits<4000){
+        info.peakSource=PresentSink::DisplayPeakInfo::PeakSource::DxgiReported;
+        return;
+    }
+    // Full-scale fill (10000) or nothing usable: report no peak so the caller's
+    // default (1000 nits, the HDR10 mastering reference) applies.
+    info.peakNits=0;
+    info.fullFrameNits=0;
+    info.valid=false;
+    info.plausible=false;
+    info.peakSource=PresentSink::DisplayPeakInfo::PeakSource::None;
+}
 }
 
 std::optional<bool> PresentSink::queryHdrDisplayActive(HWND window,HMONITOR* queriedMonitor,DisplayPeakInfo* peak){
@@ -80,7 +139,13 @@ std::optional<bool> PresentSink::queryHdrDisplayActive(HWND window,HMONITOR* que
             DXGI_OUTPUT_DESC1 desc{};hr=advanced->GetDesc1(&desc);
             if(FAILED(hr)){log::warn("display-color",std::format("GetDesc1 query failed hr=0x{:X}",unsigned(hr)));return std::nullopt;}
             if(desc.Monitor!=monitor)return std::nullopt;
-            if(peak)*peak=peakOf(desc);
+            if(peak){
+                *peak=peakOf(desc);
+                // The EDID read is independent of what DXGI reported: it must run
+                // even when peakOf() rejected MaxLuminance outright (below 100 or
+                // not finite), because that is exactly when the declaration matters.
+                applyEdidPeak(monitor,*peak);
+            }
             return desc.ColorSpace==DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
         }
     }

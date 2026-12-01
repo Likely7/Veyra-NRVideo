@@ -18,6 +18,12 @@ struct DisplayColorState {
     unsigned peakNits=0,fullFrameNits=0;
     double minNits=0;
     bool peakPlausible=false;
+    // 2026-12-01: where peakNits came from, so the UI can say so instead of showing a
+    // bare number the user cannot judge. See gfx::PresentSink::DisplayPeakInfo.
+    //   0 = nothing usable, 1 = EDID declaration, 2 = DXGI reported
+    uint8_t peakSource=0;
+    // EDID vendor/model, to tell displays apart when several are attached.
+    std::string edidName;
 };
 // Refresh rate, NVIDIA variable-refresh and HDR state of one monitor.
 struct DisplayState {

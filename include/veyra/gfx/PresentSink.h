@@ -40,6 +40,22 @@ public:
         // Almost every display answers 10000/0.000 here, and scaling a curve against
         // that number pushes its highlight start out of reach of real content.
         bool plausible = false;
+        // 2026-12-01: where `peakNits` came from.
+        //
+        // DXGI's MaxLuminance is unusable in HDR mode - the driver ignores the EDID
+        // declaration and fills full scale (measured: two HDR-on displays both
+        // answered 10000/10000/0.0, the one HDR-off display answered 270/270/0.5).
+        // So the EDID's CTA-861 "Desired Content Max Lum" is preferred whenever the
+        // panel declares one; see veyra/gfx/EdidPeak.h.
+        enum class PeakSource : uint8_t {
+            None = 0,        // nothing usable; caller falls back to its own default
+            EdidDeclared,    // EDID HDR Static Metadata block, Desired Content Max Lum
+            DxgiReported,    // DXGI_OUTPUT_DESC1.MaxLuminance, judged trustworthy
+        };
+        PeakSource peakSource = PeakSource::None;
+        // Vendor/model from the EDID, for telling multiple displays apart in logs.
+        char edidManufacturer[4] = {0, 0, 0, 0};
+        char edidModel[14] = {0};
     };
     static bool hdrDisplayActive(HWND);
     // The factory is cached process-wide; DXGI factories detect display
