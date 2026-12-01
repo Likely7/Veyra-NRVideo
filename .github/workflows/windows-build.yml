@@ -177,13 +177,15 @@ jobs:
           $savedPath = $env:PATH
           try {
             $env:PATH = "$env:QT_ROOT_DIR\bin;$env:SystemRoot\System32;$env:SystemRoot"
+            # Leave d3dcompiler_47 and DXC to System32: Qt's d3dcompiler_47 is 6.3.9600, without cs_5_1 (#436).
             & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --qmldir qml --no-translations `
+              --no-system-d3d-compiler --no-system-dxc-compiler `
               --skip-plugin-types qmltooling,generic "$stage\veyra_qml_ui.exe"
             if ($LASTEXITCODE -ne 0) { throw "windeployqt failed with exit code $LASTEXITCODE" }
           } finally {
             $env:PATH = $savedPath
           }
-          foreach ($forbidden in 'dxcompiler.dll', 'dxil.dll') {
+          foreach ($forbidden in 'dxcompiler.dll', 'dxil.dll', 'd3dcompiler_47.dll') {
             if (Test-Path -LiteralPath (Join-Path $stage $forbidden)) {
               throw "Forbidden third-party/compiler DLL deployed into CI stage: $forbidden"
             }
