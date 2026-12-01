@@ -199,6 +199,8 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.videoSrQuality=currentVideoSrQuality(settings.videoSrQuality);
     desc.dlssSrModel=settings.dlssSrModel;
     desc.fsrSrSharpness=float(settings.fsrSrSharpness)*0.01f;
+    desc.vsrStrength=float(settings.vsrStrength)*0.01f;
+    desc.nisSharpness=float(settings.nisSharpness)*0.01f;
     desc.frameGenerationBackend=settings.frameGenerationBackend;
     desc.vfgQuality=settings.vfgQuality;
     desc.vfgFlowResolution=settings.vfgFlowResolution;

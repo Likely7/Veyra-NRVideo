@@ -912,6 +912,8 @@ bool QmlPlayerBridge::resetNode(uint id) {
         impl_->draftGlobals.videoSrQuality = defaults.videoSrQuality;
         impl_->draftGlobals.dlssSrModel = defaults.dlssSrModel;
         impl_->draftGlobals.fsrSrSharpness=defaults.fsrSrSharpness;
+        impl_->draftGlobals.vsrStrength=defaults.vsrStrength;
+        impl_->draftGlobals.nisSharpness=defaults.nisSharpness;
         impl_->draftGlobals.srPrescale = defaults.srPrescale;
         impl_->draftGlobals.srOutput = defaults.srOutput;
         impl_->draftGlobals.smartSr = defaults.smartSr;

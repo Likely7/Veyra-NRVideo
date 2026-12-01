@@ -151,6 +151,8 @@ QtObject {
     property real viewPanY: 0.5
     property bool srActive: false
     property bool srUnscaled4kNotice: false
+    property int vsrStrength: 100
+    property int nisSharpness: 25
     property bool nrActive: false
     property bool fgActive: false
     property bool applying: false

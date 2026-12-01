@@ -518,6 +518,8 @@ struct EnhancementSettings {
     uint32_t videoSrQuality=kDefaultVideoSrQuality; // 0 DLSS SR; 5 FSR; RTX Video SR family/tier values (videoSrFamily)
     uint32_t dlssSrModel=0;    // DLSS SR only; see kDlssSrModelCount
     uint32_t fsrSrSharpness=0;  // Percentage for the final FSR pass, 0 disables RCAS.
+    uint32_t vsrStrength=100;   // Percentage [0..100] -> VSR.ModelStrength [0.0..1.0] (nvngx_vsr 1.8.3.0).
+    uint32_t nisSharpness=25;   // Percentage [0..100] -> NVIDIA NIS sharpness [0.0..1.0] (default 25 = 0.25).
     // Base SR uses srTarget; the optional second SR has its own target/quality.
     // srPrescale now lowers the first AI result only when dualSrEnabled.
     // srOutput shrinks a single RTX Video SR result (supersampling); double SR
@@ -681,6 +683,10 @@ struct EnhancementSettings {
         if(!usesDlaa()&&(!sr||(videoSrQuality!=0&&!(dualSrEnabled&&dualSrQuality==0))))active.dlssSrModel=defaults.dlssSrModel;
         if(!sr||(videoSrQuality!=kVideoSrFsr&&!(dualSrEnabled&&dualSrQuality==kVideoSrFsr)))
             active.fsrSrSharpness=0;
+        if(!sr||(!rtxVideoSr(videoSrQuality)&&!(dualSrEnabled&&rtxVideoSr(dualSrQuality))))
+            active.vsrStrength=defaults.vsrStrength;
+        if(!sr||(videoSrQuality!=kVideoSrNis&&!(dualSrEnabled&&dualSrQuality==kVideoSrNis)))
+            active.nisSharpness=defaults.nisSharpness;
         if(!sr||!dualSrEnabled){
             active.srPrescale=defaults.srPrescale;
             active.dualSrEnabled=false;active.dualSrTarget=defaults.dualSrTarget;active.dualSrQuality=defaults.dualSrQuality;
@@ -794,6 +800,8 @@ struct EnhancementSettings {
         video.doviFollow=target.doviFollow;
         video.doviFollowAverage=target.doviFollowAverage;
         video.fsrSrSharpness=target.fsrSrSharpness;
+        video.vsrStrength=target.vsrStrength;
+        video.nisSharpness=target.nisSharpness;
         if((video.nrHoldStrength>0.0f)==(target.nrHoldStrength>0.0f)){
             video.nrHoldStrength=target.nrHoldStrength;
             video.nrHoldTolerance=target.nrHoldTolerance;
@@ -901,6 +909,8 @@ struct EnhancementSettings {
         if(!validVideoSrQuality(videoSrQuality))return "invalid video SR quality";
         if(dlssSrModel>=kDlssSrModelCount)return "invalid DLSS SR model";
         if(fsrSrSharpness>100)return "invalid FSR sharpness";
+        if(vsrStrength>100)return "invalid VSR strength";
+        if(nisSharpness>100)return "invalid NIS sharpness";
         if(!pipeline::validSrTarget(srTarget))return "invalid SR target";
         if(!pipeline::validSrPrescale(srPrescale))return "invalid SR prescale";
         if(!pipeline::validSrOutput(srOutput))return "invalid SR output";

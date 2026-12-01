@@ -1897,7 +1897,7 @@ bool EnhanceGraph::initSpatialSr()
     const auto create = [&](unsigned index, uint32_t quality, Extent input, Extent output) {
         if (quality == engine::kVideoSrNis) {
             nisSr_[index] = std::make_unique<NisScaler>();
-            return nisSr_[index]->initialize(context_.device(), *ring_, input, output, desc_.hdrWorking());
+            return nisSr_[index]->initialize(context_.device(), *ring_, input, output, desc_.hdrWorking(), desc_.nisSharpness);
         }
         if (engine::amdVideoSr(quality)) {
             if (context_.adapter().vendorId != 0x1002) {
@@ -4397,7 +4397,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 tracker_.flushBarriers(list);
             }else{
                 auto* first=firstVideoSrBackend_?firstVideoSrBackend_.get():videoSrBackend_.get();
-                if(!first||!first->evaluate(list,firstSrInput_.Get(),firstSrOutput_.Get(),desc_.videoSrQuality)){failedBackend_=engine::FailedBackend::Sr;return false;}
+                if(!first||!first->evaluate(list,firstSrInput_.Get(),firstSrOutput_.Get(),desc_.videoSrQuality,0,0,desc_.vsrStrength)){failedBackend_=engine::FailedBackend::Sr;return false;}
             }
             tracker_.queueTransition(list,firstSrOutput_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             tracker_.queueTransition(list,firstSrLinear_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -4521,7 +4521,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.flushBarriers(list);
         if(vfxSrBackend_){if(!runVfx(*vfxSrBackend_,videoSrInput_.Get(),videoSrOutput_.Get()))return false;}
         else if(!videoSrBackend_->evaluate(list,videoSrInput_.Get(),videoSrOutput_.Get(),desc_.dualSr?desc_.dualSrQuality:desc_.videoSrQuality,
-                                           smartSrAuto_?inW:0,smartSrAuto_?inH:0)){failedBackend_=engine::FailedBackend::Sr;return false;}
+                                           smartSrAuto_?inW:0,smartSrAuto_?inH:0,desc_.vsrStrength)){failedBackend_=engine::FailedBackend::Sr;return false;}
         tracker_.queueTransition(list,videoSrOutput_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         tracker_.queueTransition(list,workRgba_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         if((srResolveActive()||desc_.hdrWorking())&&!hdrVideoSrPq10_)tracker_.queueTransition(list,videoSrInput_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -6183,6 +6183,9 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
     for(size_t i=0;i<antiAliasPasses_.size();++i)if(antiAliasPasses_[i])antiAliasPasses_[i]->refresh(desc_.antiAlias[i]);
     desc_.videoDenoise=s.videoDenoise;
     desc_.fsrSrSharpness=float(s.fsrSrSharpness)*0.01f;
+    desc_.vsrStrength=float(s.vsrStrength)*0.01f;
+    desc_.nisSharpness=float(s.nisSharpness)*0.01f;
+    for(auto& nis:nisSr_)if(nis)nis->setSharpness(desc_.nisSharpness);
     desc_.beauty=nextNr.beauty;desc_.beautyDetection=nextNr.beautyDetection;
     for(size_t i=0;i<beautyPasses_.size();++i)if(beautyPasses_[i])beautyPasses_[i]->refresh(desc_.beauty[i]);
     if(faceTracker_)faceTracker_->configure(desc_.beautyDetection,beautyMinConfidence());

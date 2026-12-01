@@ -367,7 +367,9 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         // Instant replay (#103): seconds the buffer keeps.
         {"replaySeconds", {15, 600}},
         {"vfgFlowResolution", {540, 1080}},
-        {"vfgHighFlowResolution", {384, 540}}};
+        {"vfgHighFlowResolution", {384, 540}},
+        {"vsrStrength", {0, 100}},
+        {"nisSharpness", {0, 100}}};
     static const QStringList flags{"recordHevc", "recordCfr", "recordAudio", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "prewarmNgxCore", "processAtDisplaySize", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",

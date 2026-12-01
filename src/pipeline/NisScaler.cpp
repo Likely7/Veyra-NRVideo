@@ -24,14 +24,15 @@ Extent NisScaler::inputExtent(Extent input, Extent output) {
             std::clamp(input.height, (output.height + 1) / 2, output.height)};
 }
 
-bool NisScaler::initialize(ID3D12Device* device, gfx::CommandSlotRing& ring, Extent source, Extent output, bool hdr) {
+bool NisScaler::initialize(ID3D12Device* device, gfx::CommandSlotRing& ring, Extent source, Extent output, bool hdr, float sharpness) {
     device_ = device;
     source_ = source;
     output_ = output;
     input_ = inputExtent(source_, output_);
     hdr_ = hdr;
+    sharpness_ = std::clamp(sharpness, 0.0f, 1.0f);
     NISConfig config{};
-    if (!NVScalerUpdateConfig(config, kSharpness, 0, 0, input_.width, input_.height, input_.width, input_.height,
+    if (!NVScalerUpdateConfig(config, sharpness_, 0, 0, input_.width, input_.height, input_.width, input_.height,
                              0, 0, output_.width, output_.height, output_.width, output_.height,
                              hdr_ ? NISHDRMode::Linear : NISHDRMode::None)) return false;
     static_assert(offsetof(NISConfig, reserved1) + sizeof(float) == sizeof(constants_));
@@ -66,7 +67,19 @@ bool NisScaler::initialize(ID3D12Device* device, gfx::CommandSlotRing& ring, Ext
     }
     log::info("nis", std::format("ready {}x{} (filter input {}x{}) -> {}x{} {} {} sharpness={:.2f}",
         source_.width, source_.height, input_.width, input_.height, output_.width, output_.height,
-        hdr_ ? "linear HDR" : "SDR", fp16 ? "FP16" : "FP32", kSharpness));
+        hdr_ ? "linear HDR" : "SDR", fp16 ? "FP16" : "FP32", sharpness_));
+    return true;
+}
+
+bool NisScaler::setSharpness(float sharpness) {
+    const float clamped = std::clamp(sharpness, 0.0f, 1.0f);
+    if (std::abs(clamped - sharpness_) < 1e-4f) return true;
+    NISConfig config{};
+    if (!NVScalerUpdateConfig(config, clamped, 0, 0, input_.width, input_.height, input_.width, input_.height,
+                             0, 0, output_.width, output_.height, output_.width, output_.height,
+                             hdr_ ? NISHDRMode::Linear : NISHDRMode::None)) return false;
+    sharpness_ = clamped;
+    std::memcpy(constants_.data(), &config, sizeof(constants_));
     return true;
 }
 

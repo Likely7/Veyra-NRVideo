@@ -35,6 +35,28 @@ void QmlPlayerBridge::setFsrSrSharpness(int value) {
     s.fsrSrSharpness=unsigned(value);
     if(impl_->commit(s))emit settingsChanged();
 }
+int QmlPlayerBridge::vsrStrength() const { return int(settings().vsrStrength); }
+void QmlPlayerBridge::setVsrStrength(int value) {
+    if (value < 0 || value > 100) return;
+    auto s = settings();
+    if (s.vsrStrength == unsigned(value)) return;
+    s.vsrStrength = unsigned(value);
+    if (!impl_->commit(s)) return;
+    impl_->prefs[QStringLiteral("vsrStrength")] = value;
+    if (impl_->prefsSaveTimer) impl_->prefsSaveTimer->start(); else (void)impl_->savePrefs();
+    emit settingsChanged();
+}
+int QmlPlayerBridge::nisSharpness() const { return int(settings().nisSharpness); }
+void QmlPlayerBridge::setNisSharpness(int value) {
+    if (value < 0 || value > 100) return;
+    auto s = settings();
+    if (s.nisSharpness == unsigned(value)) return;
+    s.nisSharpness = unsigned(value);
+    if (!impl_->commit(s)) return;
+    impl_->prefs[QStringLiteral("nisSharpness")] = value;
+    if (impl_->prefsSaveTimer) impl_->prefsSaveTimer->start(); else (void)impl_->savePrefs();
+    emit settingsChanged();
+}
 QVariantList QmlPlayerBridge::dlssSrModelChoices() const {
     return {QVariantMap{{"id", "0"}, {"label", tr("DLSS 4 · 经典稳定版（K · 省显卡）")}},
             QVariantMap{{"id", "1"}, {"label", tr("DLSS 4.5 · 新一代高清版（M · 鬼影更少）")}},

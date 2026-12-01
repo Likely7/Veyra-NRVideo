@@ -230,6 +230,8 @@ struct ChainGlobalSettings {
     uint32_t videoSrQuality = kDefaultVideoSrQuality;
     uint32_t dlssSrModel = 0;   // EnhancementSettings::dlssSrModel
     uint32_t fsrSrSharpness = 0; // EnhancementSettings::fsrSrSharpness
+    uint32_t vsrStrength = 100;  // EnhancementSettings::vsrStrength
+    uint32_t nisSharpness = 25;  // EnhancementSettings::nisSharpness
     pipeline::SrPrescale srPrescale = pipeline::SrPrescale::Off;   // EnhancementSettings::srPrescale
     pipeline::SrOutput srOutput = pipeline::SrOutput::Target;      // EnhancementSettings::srOutput
     bool smartSr = false;                                           // EnhancementSettings::smartSr

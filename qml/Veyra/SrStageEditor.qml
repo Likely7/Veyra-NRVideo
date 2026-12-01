@@ -12,6 +12,7 @@ ColumnLayout {
     readonly property bool supported: veyra.srAlgorithmOf(veyra.videoSrQuality).startsWith("rtx") && srAvailable
     readonly property bool secondRtx: veyra.srAlgorithmOf(veyra.dualSrQuality).startsWith("rtx")
     readonly property bool finalFsr: veyra.srAlgorithmOf(veyra.dualSrEnabled ? veyra.dualSrQuality : veyra.videoSrQuality) === "5"
+    readonly property bool usesNis: veyra.videoSrQuality === 24 || (veyra.dualSrEnabled && veyra.dualSrQuality === 24)
     readonly property bool smartSrSupported: veyra.srAlgorithmOf(veyra.videoSrQuality) === "rtx" && srAvailable
     readonly property bool manual: veyra.srPrescale >= 150 && veyra.srPrescale <= 190
     readonly property var targets: [{id:"1",label:"2K"},{id:"2",label:"4K"},{id:"4",label:"5K"},{id:"5",label:"6K"},{id:"6",label:"7K"},{id:"3",label:"8K"}]
@@ -187,6 +188,36 @@ ColumnLayout {
                 current: String(veyra.srTierOf(veyra.dualSrQuality))
                 onPicked: id => veyra.dualSrQuality = veyra.srQualityFor(veyra.srAlgorithmOf(veyra.dualSrQuality), Number(id))
             }
+        }
+    }
+    VRow {
+        visible: editor.supported || (veyra.dualSrEnabled && editor.secondRtx)
+        enabled: editor.srAvailable
+        opacity: enabled ? 1 : 0.4
+        label: qsTr("超分强度（RTX VSR）")
+        hint: qsTr("控制 RTX VSR 1.8.3 模型融合强度（默认 100%）；觉得边缘过锐或有油画感时可适当调低，实时生效无需重建。")
+        value: Math.round(vsrStr.displayedValue) + "%"
+        VSlider {
+            id: vsrStr
+            objectName: editor.namePrefix + "-vsr-strength"
+            from: 0; to: 100; stepSize: 5; live: false; valueFromModel: true
+            value: veyra.vsrStrength
+            onMoved: value => veyra.vsrStrength = Math.round(value)
+        }
+    }
+    VRow {
+        visible: editor.usesNis
+        enabled: Support.available(veyra, "sr24")
+        opacity: enabled ? 1 : 0.4
+        label: qsTr("画面锐化（NVIDIA NIS）")
+        hint: qsTr("控制 NVIDIA NIS 空间超分锐化强度（默认 25%）；实时生效且不增加显卡耗时。")
+        value: Math.round(nisSharp.displayedValue) + "%"
+        VSlider {
+            id: nisSharp
+            objectName: editor.namePrefix + "-nis-sharpness"
+            from: 0; to: 100; stepSize: 5; live: false; valueFromModel: true
+            value: veyra.nisSharpness
+            onMoved: value => veyra.nisSharpness = Math.round(value)
         }
     }
     VRow {
