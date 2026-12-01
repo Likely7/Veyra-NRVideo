@@ -463,10 +463,35 @@ void QmlPlayerBridge::logUi(const QString& channel, const QString& text) {
     const std::string c = channel.toStdString();
     veyra::log::info(c.c_str(), text.toStdString());
 }
-void QmlPlayerBridge::setWindowMask(QObject* window, const QRectF& rect) {
+namespace {
+QRegion roundedRectRegion(const QRect& rect, int radius) {
+    if (rect.isEmpty()) return {};
+    const int r = std::min({std::max(0, radius), rect.width() / 2, rect.height() / 2});
+    if (r <= 0) return QRegion(rect);
+    QRegion region;
+    if (rect.height() > 2 * r)
+        region += QRect(rect.left(), rect.top() + r, rect.width(), rect.height() - 2 * r);
+    const double rf = double(r);
+    for (int i = 0; i < r; ++i) {
+        const double dy = rf - (double(i) + 0.5);
+        const double hx = std::sqrt(std::max(0.0, rf * rf - dy * dy));
+        const int inset = std::max(0, int(std::ceil(rf - hx - 0.35)));
+        const int w = rect.width() - 2 * inset;
+        if (w <= 0) continue;
+        region += QRect(rect.left() + inset, rect.top() + i, w, 1);
+        region += QRect(rect.left() + inset, rect.bottom() - i, w, 1);
+    }
+    return region;
+}
+} // namespace
+
+void QmlPlayerBridge::setWindowMask(QObject* window, const QRectF& rect, qreal radius, const QRectF& extraRect) {
     auto* w = qobject_cast<QWindow*>(window);
     if (!w) return;
-    w->setMask(QRegion(rect.toAlignedRect()));
+    QRegion region = roundedRectRegion(rect.toAlignedRect(), int(std::lround(std::max(0.0, double(radius)))));
+    const QRect extra = extraRect.toAlignedRect();
+    if (!extra.isEmpty()) region += extra;
+    w->setMask(region);
 }
 void QmlPlayerBridge::holdOriginal(bool held) {
     // Releasing the key returns to whatever the 显示 page chose (off or split).

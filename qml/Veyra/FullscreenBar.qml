@@ -93,17 +93,26 @@ Window {
     property real fade: shown ? 1 : 0
     Behavior on fade { NumberAnimation { duration: Theme.d(190); easing.type: Easing.OutCubic } }
     visible: shown || fade > 0.01
-    onVisibleChanged: veyra.logUi("ui-fullscreen", "control window visible=" + visible)
+    onVisibleChanged: {
+        if (visible) syncWindowMask()
+        veyra.logUi("ui-fullscreen", "control window visible=" + visible)
+    }
 
-    // Keep the native input/render mask tight around the bar, expanding smoothly
-    // for hover tips, thumbnail peek previews, and open upward menus.
+    // Keep the native input/render mask tightly rounded around the pill so corners
+    // never show dark outer triangles in GPU mode or window capture, while adding
+    // headroom strictly above y=menuRoom for hover tips, thumbnail peeks, and menus.
     readonly property int tipRoom: 52
-    readonly property rect hitRect: menuOpen ? Qt.rect(0, 0, width, height)
-                                             : bar.seekPreviewOpen ? Qt.rect(0, menuRoom - 128, width, barHeight + 128)
-                                             : bar.hovered ? Qt.rect(0, menuRoom - tipRoom, width, barHeight + tipRoom)
-                                             : Qt.rect(0, menuRoom, width, barHeight)
-    onHitRectChanged: veyra.setWindowMask(win, hitRect)
-    Component.onCompleted: veyra.setWindowMask(win, hitRect)
+    readonly property rect barMaskRect: Qt.rect(0, menuRoom, width, barHeight)
+    readonly property rect extraMaskRect: menuOpen ? Qt.rect(0, 0, width, menuRoom)
+                                        : bar.seekPreviewOpen ? Qt.rect(0, menuRoom - 128, width, 128)
+                                        : bar.hovered ? Qt.rect(0, menuRoom - tipRoom, width, tipRoom)
+                                        : Qt.rect(0, 0, 0, 0)
+    function syncWindowMask() {
+        veyra.setWindowMask(win, barMaskRect, bar.radius, extraMaskRect)
+    }
+    onBarMaskRectChanged: syncWindowMask()
+    onExtraMaskRectChanged: syncWindowMask()
+    Component.onCompleted: syncWindowMask()
 
     CineBar {
         id: bar
@@ -111,6 +120,7 @@ Window {
         y: win.menuRoom
         width: win.width
         height: win.barHeight
+        onRadiusChanged: win.syncWindowMask()
         fullscreen: !win.cinema
         hasTimeline: win.hasTimeline
         menuBottomLimit: win.menuRoom - 12

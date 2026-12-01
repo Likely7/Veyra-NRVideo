@@ -58,6 +58,7 @@ Rectangle {
 
     implicitHeight: hasTimeline ? 64 : 48
     radius: hasTimeline ? 18 : 24
+    antialiasing: true
     color: Theme.barBg
     border.width: 1
     border.color: Theme.barBorder
@@ -239,7 +240,7 @@ Rectangle {
                     radius: 10
                     color: "#0A0A0D"
                     border.width: 1
-                    border.color: Theme.barBorder
+                    border.color: Qt.rgba(1, 1, 1, 0.14)
                     clip: true
                     x: Math.max(0, Math.min(parent.width - width,
                                             seekArea.hoverFrac * seekArea.width - width / 2))

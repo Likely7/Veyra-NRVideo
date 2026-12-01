@@ -59,17 +59,21 @@ QtObject {
 
     // --- top dock & floating playback bar tokens ----------------------------
     readonly property color dockBg: light ? "#FCFDFF" : shade(0, 0, 0)
-    readonly property color dockBorder: light ? Qt.rgba(0.059, 0.090, 0.165, 0.13) : Qt.rgba(1, 1, 1, 0.1)
+    readonly property color dockBorder: light ? "#D7DEE9" : Qt.rgba(1, 1, 1, 0.1)
     readonly property color dockInd: light ? "#E4E8F1" : shade(38, 38, 45)
     readonly property color dockHover: light ? Qt.rgba(0.059, 0.090, 0.165, 0.07) : shade(26, 26, 31)
     readonly property color dockFg: light ? "#14171F" : "#FFFFFF"
 
-    readonly property color barBg: light ? Qt.rgba(0.973, 0.980, 0.992, 0.92)
-                                 : dusk ? Qt.rgba(0.090, 0.078, 0.153, 0.88)
-                                        : Qt.rgba(0.078, 0.078, 0.094, 0.88)
-    readonly property color barBorder: light ? Qt.rgba(0.059, 0.090, 0.165, 0.14)
-                                     : dusk ? Qt.rgba(0.90, 0.85, 1.0, 0.14)
-                                            : Qt.rgba(1, 1, 1, 0.11)
+    // Bar borders are pre-blended to high opacity against barBg because QML
+    // Rectangle draws its border directly over the transparent window surface
+    // rather than compositing over its fill (low-alpha dark borders produce a
+    // dark halo around the outer perimeter).
+    readonly property color barBg: light ? Qt.rgba(0.969, 0.976, 0.988, 0.96)
+                                 : dusk ? Qt.rgba(0.094, 0.082, 0.157, 0.92)
+                                        : Qt.rgba(0.082, 0.084, 0.102, 0.92)
+    readonly property color barBorder: light ? Qt.rgba(0.835, 0.863, 0.906, 0.96)
+                                     : dusk ? Qt.rgba(0.28, 0.25, 0.36, 0.94)
+                                            : Qt.rgba(0.22, 0.23, 0.27, 0.94)
     readonly property color barPlayBg: light ? "#161922" : "#FFFFFF"
     readonly property color barPlayFg: light ? "#FFFFFF" : "#0A0A0C"
     readonly property color seekFill: light ? accent : "#FFFFFF"
