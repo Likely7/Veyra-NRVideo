@@ -415,9 +415,9 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         if (!ok || !(qFuzzyCompare(v, 1.0) || qFuzzyCompare(v, 0.1) || qFuzzyCompare(v, 0.01))) return false;
         stored = v;
     } else if (key == QLatin1String("palette")) {
-        // 设置 → 外观 → 界面配色 (Theme.qml): 日落 or the original 经典 palette.
+        // 设置 → 外观 → 界面配色 (Theme.qml): classic (default), light, or dusk.
         const QString v = value.toString();
-        if (v != QLatin1String("dusk") && v != QLatin1String("classic")) return false;
+        if (v != QLatin1String("classic") && v != QLatin1String("light") && v != QLatin1String("dusk")) return false;
         stored = v;
     } else if (key == QLatin1String("accent")) {
         const QString v = value.toString();

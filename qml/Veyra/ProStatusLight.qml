@@ -12,8 +12,8 @@ RowLayout {
     readonly property string summary: veyra.runStatus + (action.length > 0 ? " · " + action : "")
     readonly property string description: summary + (veyra.runStatusDetail.length > 0 ? " · " + veyra.runStatusDetail : "")
     readonly property color tone: veyra.runStatusLevel === "ok" ? Theme.ok
-                                : veyra.runStatusLevel === "warn" ? "#F2B941"
-                                : veyra.runStatusLevel === "err" ? Theme.err : Qt.rgba(1, 1, 1, 0.3)
+                                : veyra.runStatusLevel === "warn" ? Theme.warn
+                                : veyra.runStatusLevel === "err" ? Theme.err : Theme.tint(0.3)
     Item {
         Layout.fillWidth: true
         Layout.minimumWidth: 32

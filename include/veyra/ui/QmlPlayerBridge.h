@@ -1557,9 +1557,11 @@ public:
     Q_INVOKABLE void openUrl(const QUrl& url);
     // UI events the shell logs (fullscreen, lock) under the given channel.
     Q_INVOKABLE void logUi(const QString& channel, const QString& text);
-    // Limits a window's pointer input to a rectangle (QWindow::setMask); the
-    // fullscreen bar window uses it so only its pill takes the pointer.
-    Q_INVOKABLE void setWindowMask(QObject* window, const QRectF& rect);
+    // Limits a window's pointer input and clip region (QWindow::setMask); the
+    // fullscreen/minimal floating bar uses a rounded base pill plus optional
+    // headroom above it for hover tooltips, thumbnail peeks, or open menus.
+    Q_INVOKABLE void setWindowMask(QObject* window, const QRectF& rect, qreal radius = 0.0,
+                                   const QRectF& extraRect = QRectF());
     Q_INVOKABLE void stepFrame(int direction);
     Q_INVOKABLE bool takeScreenshot();
     // Recording: the 3 second countdown lives in the interface, the engine

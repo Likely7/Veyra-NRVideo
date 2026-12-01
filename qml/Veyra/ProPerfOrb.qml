@@ -16,8 +16,8 @@ Item {
     // Compact (the node page's 40px bar): no label under the ring; the
     // tooltip names the orb instead.
     property bool showLabel: true
-    readonly property color tone: !known ? Qt.rgba(1, 1, 1, 0.25)
-                                : fraction < 0.7 ? Theme.ok : fraction < 1.0 ? "#F2B941" : Theme.err
+    readonly property color tone: !known ? Theme.tint(0.25)
+                                : fraction < 0.7 ? Theme.ok : fraction < 1.0 ? Theme.warn : Theme.err
     implicitWidth: Math.max(size, labelText.implicitWidth)
     implicitHeight: showLabel ? size + 4 + labelText.implicitHeight : size
     // The ring is only a few dozen pixels across. Sub-percent changes do
@@ -41,6 +41,7 @@ Item {
     }
     // Lightweight dual-stroke halo replaces expensive CPU shadowBlur=8 on Canvas.
     readonly property real glowPad: 4
+    Connections { target: Theme; function onPaletteNameChanged() { if (orb.visible) ring.requestPaint() } }
     Canvas {
         id: ring
         width: orb.size + orb.glowPad * 2; height: width
@@ -49,7 +50,7 @@ Item {
             const c = getContext("2d"); c.reset()
             const r = orb.size / 2 - 4, cx = width / 2, cy = height / 2
             c.lineWidth = 5; c.lineCap = "round"
-            c.strokeStyle = Qt.rgba(1, 1, 1, 0.08)
+            c.strokeStyle = Theme.tint(Theme.light ? 0.11 : 0.08)
             c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke()
             if (orb.shown > 0.001) {
                 const startA = -Math.PI / 2, endA = startA + Math.PI * 2 * orb.shown

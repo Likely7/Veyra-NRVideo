@@ -75,7 +75,7 @@ Window {
     }
     Binding { target: Theme; property: "reduced"; value: veyra.reducedMotion || root.test.reducedMotion === true }
     Binding { target: Theme; property: "accentName"; value: veyra.preferences.accent || "orange" }
-    Binding { target: Theme; property: "paletteName"; value: veyra.preferences.palette || "dusk" }
+    Binding { target: Theme; property: "paletteName"; value: veyra.preferences.palette || "classic" }
     Binding { target: Theme; property: "backdropLevel"; value: veyra.preferences.backdrop !== undefined ? veyra.preferences.backdrop : 1 }
 
     // Cinema geometry: the main window ends at the picture. The independent pill
@@ -87,13 +87,10 @@ Window {
     onReportedAspectChanged: if (reportedAspect < 0.2) fitToFilm(16 / 9)
     property string lastPage: "home"
     property real heightBeforeCinema: 0
-    // The tallest picture that still fits on the screen with the pill (46px) under
-    // it. A portrait video or a captured portrait window used to make the window
-    // taller than the screen (field report 2026-10-01).
-    // The screen under the window's top centre (Screen.desktopAvailable* is the whole
-    // virtual desktop, wrong on multi-monitor setups).
+    // The floating playback bar now sits inside the picture's bottom edge in 极简 mode,
+    // matching fullscreen with zero overhang below the window.
     readonly property rect screenArea: veyra.screenAvailableAt(root.x + root.width / 2, root.y + 20)
-    readonly property real maxPictureHeight: Math.max(200, root.screenArea.height - 46 - 16)
+    readonly property real maxPictureHeight: Math.max(200, root.screenArea.height - 16)
     readonly property real pictureHeight: Math.min(Math.round(width / filmAspect), maxPictureHeight)
     // The width a tall film took away, given back when a wider film fits again.
     property real widthBeforeNarrow: 0
@@ -115,11 +112,10 @@ Window {
         height = Math.round(pictureHeight)
         keepPillOnScreen()
     }
-    // The pill hangs 46px below the picture: lift the window if that leaves the screen.
     function keepPillOnScreen() {
         const a = root.screenArea
         const bottom = a.y + a.height
-        if (y + pictureHeight + 46 + 8 > bottom) y = Math.max(a.y, bottom - pictureHeight - 46 - 8)
+        if (y + pictureHeight + 8 > bottom) y = Math.max(a.y, bottom - pictureHeight - 8)
     }
     // .vy.cine transition: height .7s var(--spring-soft)
     Behavior on height {
@@ -171,6 +167,7 @@ Window {
         else if (page === "min") { if (!wasCinema) heightBeforeCinema = height; fitToFilm(filmAspect) }
         else if (wasCinema && heightBeforeCinema >= 400) height = heightBeforeCinema
         else if (height < 600) height = 800
+        if (page === "min") { cineControls = true; cineHide.restart() }
         // core.js app.go: the old page sinks (.22s) and the new one shows 150 ms
         // later with its [data-in] items rising. Reduced motion shows it at once.
         const prev = shownPage
@@ -673,15 +670,24 @@ Window {
     // top-level window (FullscreenBar.qml), because the native video window draws
     // above everything in this one.
     property bool fullControls: true
+    property bool cineControls: true
     // Also consumed by the native video HWND: a QML cursor alone cannot hide
     // the class cursor of the foreign child window under a stationary pointer.
     readonly property bool fullscreenCursorHidden: fullscreen && (!fullControls || fullLocked)
         && !quickPanelShown && dialogs.dialog === ""
     function pointerActivity() {
-        if (!fullscreen || fullLocked || root.test.fullBar === "hidden") return
-        if (root.test.fullDebug === true) veyra.logUi("ui-fullscreen-debug", "pointer activity")
-        if (!fullControls) { fullControls = true; veyra.logUi("ui-fullscreen", "controls shown by pointer") }
-        fullHide.restart()
+        if (fullscreen) {
+            if (fullLocked || root.test.fullBar === "hidden") return
+            if (root.test.fullDebug === true) veyra.logUi("ui-fullscreen-debug", "pointer activity")
+            if (!fullControls) { fullControls = true; veyra.logUi("ui-fullscreen", "controls shown by pointer") }
+            fullHide.restart()
+            return
+        }
+        if (cinema && root.test.fullBar !== "hidden") {
+            cineLeaveHide.stop()
+            if (!cineControls) cineControls = true
+            cineHide.restart()
+        }
     }
     Timer {
         id: fullHide
@@ -693,6 +699,24 @@ Window {
             veyra.logUi("ui-fullscreen", "controls hidden; video and subtitles only")
         }
     }
+    Timer {
+        id: cineHide
+        interval: 2000
+        onTriggered: {
+            if (!root.cinema || root.fullscreen || !root.cineControls) return
+            if (fullBar.hovered || fullBar.menuOpen || fullBar.interacting || root.test.fullBar === "shown") { restart(); return }
+            root.cineControls = false
+        }
+    }
+    Timer {
+        id: cineLeaveHide
+        interval: 260
+        onTriggered: {
+            if (!root.cinema || root.fullscreen) return
+            if (pointerWatch.hovered || fullBar.hovered || fullBar.menuOpen || fullBar.interacting || root.test.fullBar === "shown") return
+            root.cineControls = false
+        }
+    }
     // Every pointer move over this window (a HoverHandler sees them all, whatever
     // item is under the pointer; the video window passes them through). The cursor
     // hides with the controls, as in AppShell.
@@ -702,6 +726,14 @@ Window {
         // Qt re-sends hover while anything animates under a still pointer; only a
         // real change of position counts as movement.
         property point last: Qt.point(-1, -1)
+        onHoveredChanged: {
+            if (hovered) {
+                cineLeaveHide.stop()
+                root.pointerActivity()
+            } else if (root.cinema && !root.fullscreen) {
+                cineLeaveHide.restart()
+            }
+        }
         onPointChanged: {
             const p = point.scenePosition
             if (Math.abs(p.x - last.x) < 1 && Math.abs(p.y - last.y) < 1) return
@@ -1032,14 +1064,14 @@ Window {
         controllerPanelAvailable: root.controllerEntryAvailable
         controllerPanelOpen: controllerPanel.opened
         onRequestControllerPanel: Qt.callLater(root.toggleControllerPanel)
-        // Windowed cinema: the pill straddles the picture edge (D1). It hides under
-        // an open dialog, which lives in the main window below it.
+        // Windowed cinema: floats 14px inside the picture's bottom edge, matching fullscreen.
         cinema: root.cinema && !root.fullscreen
-        pillTop: (root.maximized ? root.height : root.pictureHeight) - 46
+        pictureBottom: root.maximized ? root.height : root.pictureHeight
         shown: !root.ps5InputLocked && !veyra.moonlightCaptured && !root.onboardingActive && veyra.hasSource && !screenCrop.editing && !root.pillHidden && (root.fullscreen ? root.fullControls && !root.fullLocked
                                                    : root.cinema && root.shownPage === "min"
                                                      && root.leavingPage === "" && dialogs.dialog === ""
-                                                     && root.visibility !== Window.Minimized)
+                                                     && root.visibility !== Window.Minimized
+                                                     && (root.cineControls || fullBar.hovered || fullBar.menuOpen || fullBar.interacting || root.test.fullBar === "shown"))
         onRequestPage: p => { if (root.fullscreen) root.toggleFullscreen(); root.goPage(p) }
         onRequestDialog: k => dialogs.open(k)
         onRequestFullscreen: root.toggleFullscreen()
@@ -1063,9 +1095,8 @@ Window {
         toast.show(fullLocked ? qsTr("已锁定全屏 · Ctrl+L 解锁，Esc 退出全屏") : qsTr("已解锁全屏"), false)
         veyra.logUi("ui-fullscreen", "locked=" + fullLocked + " shortcut=Ctrl+L")
     }
-    // Subtitles keep clear of the control pill: fullscreen bar 24px margin + pill,
-    // windowed cinema pill straddling the picture's bottom edge.
-    Binding { target: veyra; property: "subtitleBottomInset"; value: fullBar.shown ? (root.fullscreen ? 84 : 56) : 0 }
+    // Subtitles keep clear of the slim floating island when visible.
+    Binding { target: veyra; property: "subtitleBottomInset"; value: fullBar.shown ? (fullBar.barHeight + (root.fullscreen ? 24 : 18)) : 0 }
     readonly property bool playlistActionEnabled: !root.fullLocked && !root.onboardingActive
         && !root.ps5InputLocked && !veyra.moonlightCaptured && !screenCrop.editing && dialogs.dialog === ""
         && (!root.settingsPage || !root.settingsPage.visible || root.settingsPage.capturingKey === "")
@@ -1478,31 +1509,71 @@ Window {
         if (!root.fullscreen && !root.maximized && !root.cinema)
             veyra.rememberWindowSize(root.width, root.height)
     }
-    // 日落 startup intro (DuskIntro.qml, 2026-11-15): on a plain start to the home page in the
-    // dusk palette, unless 设置 → 外观 → 启动动画 is off, animations are reduced or a test
-    // switch is set. Its clock starts with the first frame on screen; a page change (a file
-    // from the command line, a resumed source) fades it out at once.
-    Loader {
-        id: introLoader
-        anchors.fill: parent
-        z: 1000
-        active: false
-        sourceComponent: DuskIntro {
+    // Per-palette startup intros: ClassicIntro (~1.52s) / LightIntro (~1.48s) run at a
+    // clean fixed pace independent of startup music; DuskIntro (~3.26s) keeps its music
+    // beat sync. Unloaded cleanly on finish so idle cost stays zero.
+    property string introPalette: "classic"
+    Component {
+        id: classicIntroComp
+        ClassicIntro {
+            skipText: qsTr("单击或按任意键跳过")
+            onFrame: { logoTarget = root.introLogoTarget(); titleTarget = root.introTitleTarget() }
+            onRevealHome: homePage.introHold = false
+            onFinished: root.endIntro()
+        }
+    }
+    Component {
+        id: lightIntroComp
+        LightIntro {
+            skipText: qsTr("单击或按任意键跳过")
+            onFrame: { logoTarget = root.introLogoTarget(); titleTarget = root.introTitleTarget() }
+            onRevealHome: homePage.introHold = false
+            onFinished: root.endIntro()
+        }
+    }
+    Component {
+        id: duskIntroComp
+        DuskIntro {
             skipText: qsTr("单击或按任意键跳过")
             musicClock: () => { const s = vyMusic.position(); return s >= 0 ? s * 1000 : -1 }
             onFrame: target = root.introTarget()
             onRevealHome: homePage.introHold = false
             onFinished: root.endIntro()
         }
-        onLoaded: item.target = root.introTarget()
+    }
+    Loader {
+        id: introLoader
+        anchors.fill: parent
+        z: 1000
+        active: false
+        sourceComponent: root.introPalette === "dusk" ? duskIntroComp
+                       : root.introPalette === "light" ? lightIntroComp
+                       : classicIntroComp
+        onLoaded: {
+            if (root.introPalette === "dusk") {
+                item.target = root.introTarget()
+            } else {
+                item.logoTarget = root.introLogoTarget()
+                item.titleTarget = root.introTitleTarget()
+            }
+        }
     }
     function introTarget() {
         const w = homePage.wordmarkItem
         return w ? w.mapToItem(introLoader, 0, 0, w.width, w.height) : Qt.rect(0, 0, 0, 0)
     }
+    function introLogoTarget() {
+        const w = homePage.classicLogoItem
+        return w ? w.mapToItem(introLoader, 0, 0, w.width, w.height) : Qt.rect(width / 2 - 64, height * 0.22, 128, 85)
+    }
+    function introTitleTarget() {
+        const w = homePage.classicTitleItem
+        return w ? w.mapToItem(introLoader, 0, 0, w.width, w.height) : Qt.rect(width / 2 - 100, height * 0.36, 200, 34)
+    }
     function endIntro() {
         const i = introLoader.item
-        if (i) veyra.logUi("ui-intro", (i.dismissing ? "dismissed" : "finished") + " ms=" + Math.round(i.ms) + " frames=" + i.frames
+        if (i) veyra.logUi("ui-intro", (i.dismissing ? "dismissed" : "finished") + " palette=" + root.introPalette
+                           + " ms=" + Math.round(i.ms) + " frames=" + i.frames
                            + " worstFrameMs=" + Math.round(i.worstFrameMs) + " size=" + root.width + "x" + root.height)
         homePage.introHold = false
         introLoader.active = false
@@ -1514,10 +1585,10 @@ Window {
         function onFrameSwapped() {
             const i = introLoader.item
             if (!i || i.running || i.dismissing || i.ms !== 0) return
-            // The music and the intro start together; the intro then follows the music's clock.
-            i.followMusic = root.musicOn && root.musicSounding
+            // Only the legacy dusk intro beat-syncs to startup music; classic & light run at 1.5 s.
+            i.followMusic = (root.introPalette === "dusk") && root.musicOn && root.musicSounding
             i.start()
-            veyra.logUi("ui-intro", "started music=" + i.followMusic)
+            veyra.logUi("ui-intro", "started palette=" + root.introPalette + " musicSync=" + i.followMusic)
         }
         function onPageChanged() { if (introLoader.item && root.page !== "home") introLoader.item.dismiss() }
     }
@@ -1542,8 +1613,11 @@ Window {
         }
         if (root.test.menu !== undefined) testMenuTimer.start()
         if (root.test.fullBar !== undefined) testFullTimer.start()
-        if ((veyra.preferences.palette || "dusk") !== "classic" && veyra.preferences.introAnimation !== false
+        const activePalette = (veyra.preferences.palette === "light" || veyra.preferences.palette === "dusk")
+                              ? veyra.preferences.palette : "classic"
+        if (veyra.preferences.introAnimation !== false
                 && !veyra.reducedMotion && root.page === "home" && Object.keys(root.test).length === 0) {
+            root.introPalette = activePalette
             homePage.introHold = true
             introLoader.active = true
         }
@@ -1559,7 +1633,13 @@ Window {
         veyra.logUi("ui-music", "stopped for this launch (button)")
     }
     readonly property bool sourceOpen: veyra.hasSource
-    onSourceOpenChanged: if (sourceOpen && typeof vyMusic !== "undefined") vyMusic.pause()
+    onSourceOpenChanged: {
+        if (sourceOpen && typeof vyMusic !== "undefined") vyMusic.pause()
+        if (sourceOpen && root.cinema && !root.fullscreen) {
+            root.cineControls = true
+            cineHide.restart()
+        }
+    }
     // Bottom right of the home page, above the intro too, while the music plays.
     Rectangle {
         id: musicButton
@@ -1572,7 +1652,7 @@ Window {
         height: 34
         radius: 17
         visible: root.musicSounding && !veyra.hasSource
-        color: musicHover.hovered ? Theme.card3 : Qt.rgba(0, 0, 0, 0.28)
+        color: musicHover.hovered ? Theme.card3 : (Theme.light ? Qt.rgba(1, 1, 1, 0.84) : Qt.rgba(0, 0, 0, 0.28))
         border.width: 1
         border.color: Theme.stroke2
         VIcon {

@@ -18,7 +18,7 @@ Rectangle {
     signal typed(string text)
     implicitHeight: 30
     radius: 9
-    color: Qt.rgba(1, 1, 1, 0.04)
+    color: Theme.tint(0.04)
     border.width: 1
     border.color: field.activeFocus ? Theme.accent : Theme.stroke
     TextInput {

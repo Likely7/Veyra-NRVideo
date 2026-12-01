@@ -76,7 +76,7 @@ Item {
                 spacing: 12
                 Rectangle {
                     implicitWidth: 34; implicitHeight: 34; radius: 10
-                    color: Qt.rgba(1, 1, 1, 0.06)
+                    color: Theme.tint(0.06)
                     VIcon { anchors.centerIn: parent; name: box.glyph }
                 }
                 Text {

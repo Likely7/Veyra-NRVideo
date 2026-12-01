@@ -1,15 +1,12 @@
-// G2.5: the fullscreen control bar, in its own top-level window.
+// Unified floating control bar window shared by Fullscreen and Minimal (极简) modes.
 //
-// In fullscreen the picture is the whole screen, and the native D3D12 video window
-// is drawn above everything in the main window's scene. A bar in the main scene
-// would need a hole cut out of the picture; the design (and D1 in the goal plan)
-// puts it in a separate small window instead. It is owned by the main window
-// (always above it, never above other applications), takes keyboard focus only
-// while typing a parameter, and is hidden outright when the controls
-// hide, so a hidden bar composes nothing over the video.
+// Because the native D3D12 video HWND renders above the main window's scene graph,
+// the floating bar lives in a small owned top-level window. When hidden it is set
+// visible=false outright so it never triggers extra composition over fullscreen video.
 //
-// The window is taller than the pill so the preset menu can open upwards inside it;
-// the pointer only hits the pill (or the open menu) because the rest is masked off.
+// Both Fullscreen and Minimal share the exact same slim two-tier island geometry
+// (64px tall with seek rail, 48px tall for live/capture) floating cleanly inside the
+// bottom edge of the picture, eliminating visual fragmentation between the two modes.
 import QtQuick
 import QtQuick.Window
 
@@ -29,27 +26,20 @@ Window {
     property bool controllerPanelAvailable: false
     property bool controllerPanelOpen: false
     signal requestControllerPanel()
-    // Pointer movement over the bar keeps the controls up (the main window cannot
-    // see it here).
+    // Pointer movement over the bar keeps auto-hide controls awake.
     signal activity()
     readonly property bool hovered: bar.hovered
     readonly property bool menuOpen: bar.menuOpen
     readonly property bool editing: bar.editing
     readonly property bool interacting: bar.interacting
-    // G3.2 (D1): the same window carries the cinema pill in windowed 极简 mode, where
-    // it straddles the picture's bottom edge: its top is pillTop (owner-relative),
-    // half over the native video window and half below it. In fullscreen it sits
-    // 24px above the screen edge.
+    // Windowed 极简 mode uses the same floating island positioned 14px inside the
+    // picture's bottom edge (pictureBottom, owner-relative), matching fullscreen's
+    // 20px bottom float.
     property bool cinema: false
-    property real pillTop: 0
+    property real pictureBottom: owner.height
 
     transientParent: owner
-    // Keep the native flags stable: toggling WindowDoesNotAcceptFocus while
-    // visible can discard the software-rendered translucent window contents.
-    // Ordinary clicks hand activation back to the owner; typing keeps it here.
     flags: Qt.Tool | Qt.FramelessWindowHint
-    // Clicking the video or another window must commit, too: the QML input
-    // can retain activeFocus inside a window that no longer has OS focus.
     onActiveChanged: {
         if (!active && editing) bar.finishEditing()
         else if (active && !interacting) Qt.callLater(function() {
@@ -61,83 +51,81 @@ Window {
     })
     onShownChanged: {
         if (!shown && editing) bar.finishEditing()
-        if (shown && cinema) enter()
     }
     color: "transparent"
 
-    // Room for the pill plus the preset menu above it (VMenu is at most 420 tall).
+    // Headroom above the bar for upward VMenu popovers (at most 420px tall).
     readonly property int menuRoom: 440
-    // At least 760: the transport needs the middle column. A portrait film's narrow
-    // window lets the pill reach past the picture's sides.
-    readonly property int workspaceWidth: owner.width - rightInset
-    readonly property bool wideTimeline: !cinema && veyra.timelineSeekable && workspaceWidth - 48 >= 760
-    readonly property int barWidth: wideTimeline ? workspaceWidth - 48
-        : Math.min(860, Math.max(rightInset > 0 ? 1 : 760, workspaceWidth - 48))
+    readonly property int workspaceWidth: Math.max(0, owner.width - rightInset)
+    readonly property bool hasTimeline: veyra.timelineSeekable
+    readonly property int barHeight: hasTimeline ? 64 : 48
+    // Restrained, balanced floating island width:
+    //   Fullscreen seekable: ~54% of viewport, clamped to [640, 960] (never edge-to-edge).
+    //   Fullscreen live:     compact capsule capped at 720px.
+    //   Minimal seekable:    up to 840px with 16px side breathing room inside the picture.
+    //   Minimal live:        up to 680px with 16px side breathing room inside the picture.
+    readonly property int barWidth: {
+        const avail = Math.max(rightInset > 0 ? 1 : 320, workspaceWidth - (cinema ? 32 : 48))
+        if (cinema) {
+            const cap = hasTimeline ? 840 : 680
+            return Math.min(cap, avail)
+        }
+        if (hasTimeline) {
+            const ideal = Math.round(workspaceWidth * 0.54)
+            return Math.min(avail, Math.min(960, Math.max(640, ideal)))
+        }
+        return Math.min(720, avail)
+    }
     width: barWidth
-    height: 92 + menuRoom
-    // Centred; fullscreen: 24px above the screen's bottom edge (the design's 24px
-    // side margin); cinema: .cine-bar top = --pic-h - 46. Kept on the owner's screen.
+    height: barHeight + menuRoom
+
     x: {
         const cx = owner.x + Math.round((workspaceWidth - width) / 2)
         const s = owner.screen
         return s ? Math.max(s.virtualX, Math.min(cx, s.virtualX + s.width - width)) : cx
     }
-    y: cinema ? owner.y + Math.round(pillTop) - menuRoom
-              : owner.y + owner.height - height - 24
-
-    // Hidden outright rather than transparent, so it composes nothing over the video
-    // (the PresentMon comparison in the plan measures exactly this). The fade is
-    // the design's control fade: opacity .2s; the window goes when it finishes.
-    property real fade: shown ? 1 : 0
-    Behavior on fade { NumberAnimation { duration: Theme.d(200) } }
-    visible: shown || fade > 0.01
-    onVisibleChanged: veyra.logUi("ui-fullscreen", "control window visible=" + visible)
-
-    // The seek preview rises above the pill, so its window region must include it.
-    // With the menu open, the whole window takes input to allow outside-click close.
-    // The pill's hover tips open above its buttons; while the pointer is on the pill
-    // a band above it stays in the region, or the mask would cut the tip off and the
-    // picture would show through it (field report 2026-10-02).
-    readonly property int tipRoom: 56
-    readonly property rect hitRect: menuOpen ? Qt.rect(0, 0, width, height)
-                                             : bar.seekPreviewOpen ? Qt.rect(0, menuRoom - 122, width, 214)
-                                             : bar.hovered ? Qt.rect(0, menuRoom - tipRoom, width, 92 + tipRoom)
-                                             : Qt.rect(0, menuRoom, width, 92)
-    onHitRectChanged: veyra.setWindowMask(win, hitRect)
-    Component.onCompleted: veyra.setWindowMask(win, hitRect)
-
-    // barIn (pages.css): from opacity 0, translate 30px, scale .94, .8s --spring
-    // after .12s. Played by enter() when the cinema page shows.
-    property real enterDy: 0
-    property real enterScale: 1
-    property real enterOpacity: 1
-    function enter() { barIn.restart() }
-    // The cinema pill enters with barIn each time it appears (page shown, dialog
-    // closed); the fullscreen one keeps the plain fade and rise.
-    SequentialAnimation {
-        id: barIn
-        ScriptAction { script: { win.enterDy = 30; win.enterScale = 0.94; win.enterOpacity = 0 } }
-        PauseAnimation { duration: Theme.d(120) }
-        ParallelAnimation {
-            NumberAnimation { target: win; property: "enterDy"; to: 0; duration: Theme.d(800); easing.bezierCurve: Theme.spring }
-            NumberAnimation { target: win; property: "enterScale"; to: 1; duration: Theme.d(800); easing.bezierCurve: Theme.spring }
-            NumberAnimation { target: win; property: "enterOpacity"; to: 1; duration: Theme.d(800); easing.bezierCurve: Theme.spring }
-        }
+    y: {
+        const bottomMargin = cinema ? 14 : 20
+        const anchorBottom = cinema ? Math.round(pictureBottom) : owner.height
+        return owner.y + anchorBottom - height - bottomMargin
     }
+
+    property real fade: shown ? 1 : 0
+    Behavior on fade { NumberAnimation { duration: Theme.d(190); easing.type: Easing.OutCubic } }
+    visible: shown || fade > 0.01
+    onVisibleChanged: {
+        if (visible) syncWindowMask()
+        veyra.logUi("ui-fullscreen", "control window visible=" + visible)
+    }
+
+    // Keep the native input/render mask tightly rounded around the pill so corners
+    // never show dark outer triangles in GPU mode or window capture, while adding
+    // headroom strictly above y=menuRoom for hover tips, thumbnail peeks, and menus.
+    readonly property int tipRoom: 52
+    readonly property rect barMaskRect: Qt.rect(0, menuRoom, width, barHeight)
+    readonly property rect extraMaskRect: menuOpen ? Qt.rect(0, 0, width, menuRoom)
+                                        : bar.seekPreviewOpen ? Qt.rect(0, menuRoom - 128, width, 128)
+                                        : bar.hovered ? Qt.rect(0, menuRoom - tipRoom, width, tipRoom)
+                                        : Qt.rect(0, 0, 0, 0)
+    function syncWindowMask() {
+        veyra.setWindowMask(win, barMaskRect, bar.radius, extraMaskRect)
+    }
+    onBarMaskRectChanged: syncWindowMask()
+    onExtraMaskRectChanged: syncWindowMask()
+    Component.onCompleted: syncWindowMask()
 
     CineBar {
         id: bar
         x: 0
         y: win.menuRoom
         width: win.width
-        height: 92
+        height: win.barHeight
+        onRadiusChanged: win.syncWindowMask()
         fullscreen: !win.cinema
-        wideTimeline: win.wideTimeline
-        menuBottomLimit: win.menuRoom - 16
-        opacity: win.fade * win.enterOpacity
-        // barIn-like rise while showing: translate 30px -> 0 with the fade.
-        transform: Translate { y: (win.cinema ? 0 : (1 - win.fade) * 30) + win.enterDy }
-        scale: win.enterScale
+        hasTimeline: win.hasTimeline
+        menuBottomLimit: win.menuRoom - 12
+        opacity: win.fade
+        transform: Translate { y: (1 - win.fade) * 14 }
         onRequestPage: p => win.requestPage(p)
         onRequestDialog: k => win.requestDialog(k)
         onRequestFullscreen: win.requestFullscreen()
@@ -149,7 +137,6 @@ Window {
         controllerPanelOpen: win.controllerPanelOpen
         onRequestControllerPanel: win.requestControllerPanel()
         HoverHandler {
-            // Real movement only: hover repeats while the bar animates.
             property point last: Qt.point(-1, -1)
             onPointChanged: {
                 const p = point.scenePosition

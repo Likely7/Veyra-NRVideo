@@ -105,7 +105,7 @@ VPage {
                     implicitHeight: 36
                     radius: 9
                     color: root.section === modelData.id ? Theme.card3
-                         : navHover.hovered ? Qt.rgba(1, 1, 1, 0.04) : "transparent"
+                         : navHover.hovered ? Theme.tint(0.05) : "transparent"
                     Behavior on color { ColorAnimation { duration: Theme.d(200) } }
                     // .setnav button: icon, 10px, label.
                     RowLayout {
@@ -197,22 +197,26 @@ VPage {
                         }
                     }
                     VGroup {
-                        // 日落 (the default) or the original black-grey 经典 palette.
+                        // 经典 (default), 浅色 (light paper), or 日落 (dusk twilight).
                         VRow {
                             label: qsTr("界面配色")
-                            hint: qsTr("日落：深靛紫底、日落渐变强调色；经典：原来的黑灰配色")
+                            hint: qsTr("经典：黑灰暗房配色（默认）；浅色：低眩光纸白配色；日落：深靛紫与日落渐变")
                             VSeg {
                                 objectName: "set-palette"
-                                options: [{ id: "dusk", label: qsTr("日落") }, { id: "classic", label: qsTr("经典") }]
-                                current: veyra.preferences.palette === "classic" ? "classic" : "dusk"
+                                options: [
+                                    { id: "classic", label: qsTr("经典") },
+                                    { id: "light", label: qsTr("浅色") },
+                                    { id: "dusk", label: qsTr("日落") }
+                                ]
+                                current: (veyra.preferences.palette === "light" || veyra.preferences.palette === "dusk")
+                                         ? veyra.preferences.palette : "classic"
                                 onPicked: id => veyra.setPreference("palette", id)
                             }
                         }
-                        // The dusk palette's intro (DuskIntro.qml); classic has none.
+                        // Each palette has its own startup intro (ClassicIntro / LightIntro / DuskIntro).
                         VRow {
-                            visible: Theme.dusk
                             label: qsTr("启动动画")
-                            hint: qsTr("日落配色下打开软件时播放，单击或按任意键可跳过")
+                            hint: qsTr("打开软件时播放对应配色的开启动画，单击或按任意键可跳过")
                             VSwitch {
                                 objectName: "set-intro"
                                 checked: veyra.preferences.introAnimation !== false
@@ -253,17 +257,15 @@ VPage {
                                 objectName: "set-accent"
                                 spacing: 10
                                 Repeater {
-                                    model: [{ id: "orange", c: "#FF8A3D", tip: qsTr("橙色"), duskTip: qsTr("日落渐变") },
-                                            { id: "white", c: "#F3F3F5", tip: qsTr("白色光晕"), duskTip: qsTr("白色光晕") }]
+                                    model: [{ id: "orange", c: "#FF8A3D", lightC: "#E56717", tip: qsTr("橙色"), lightTip: qsTr("琥珀橙"), duskTip: qsTr("日落渐变") },
+                                            { id: "white", c: "#F3F3F5", lightC: "#1A1E28", tip: qsTr("白色光晕"), lightTip: qsTr("石墨黑"), duskTip: qsTr("白色光晕") }]
                                     delegate: Rectangle {
                                         id: swatch
                                         required property var modelData
                                         readonly property bool on: (veyra.preferences.accent || "orange") === modelData.id
                                         objectName: "set-accent-" + modelData.id
                                         width: 24; height: 24; radius: 12
-                                        // The dusk palette shows what each choice paints: the sunset
-                                        // gradient, or the neon white (the ring stays on top).
-                                        color: Theme.dusk ? "#FFF6FB" : modelData.c
+                                        color: Theme.dusk ? "#FFF6FB" : Theme.light ? modelData.lightC : modelData.c
                                         gradient: Theme.dusk && modelData.id === "orange" ? sunset : undefined
                                         Gradient {
                                             id: sunset
@@ -272,13 +274,13 @@ VPage {
                                             GradientStop { position: 1.0; color: Theme.accentTo }
                                         }
                                         border.width: 2
-                                        border.color: on ? "#FFFFFF" : "transparent"
+                                        border.color: on ? (Theme.light ? Theme.accent : "#FFFFFF") : (Theme.light ? Theme.stroke2 : "transparent")
                                         scale: on ? 1.12 : 1
                                         Behavior on scale { NumberAnimation { duration: Theme.d(400); easing.bezierCurve: Theme.spring } }
                                         HoverHandler { id: swHover; cursorShape: Qt.PointingHandCursor }
                                         TapHandler { onTapped: veyra.setPreference("accent", modelData.id) }
                                         ToolTip.visible: swHover.hovered
-                                        ToolTip.text: Theme.dusk ? modelData.duskTip : modelData.tip
+                                        ToolTip.text: Theme.dusk ? modelData.duskTip : Theme.light ? modelData.lightTip : modelData.tip
                                     }
                                 }
                             }
@@ -303,7 +305,9 @@ VPage {
                         }
                         VRow {
                             label: qsTr("背景渐变强度")
-                            hint: Theme.dusk ? qsTr("日落天空的渐变强度，带抖动防色带") : qsTr("深黑底上的极轻渐变与抖动（防色带）")
+                            hint: Theme.dusk ? qsTr("日落天空的渐变强度，带抖动防色带")
+                                : Theme.light ? qsTr("浅色纸白底上的柔和光影与抖动（防色带）")
+                                : qsTr("深黑底上的极轻渐变与抖动（防色带）")
                             VSeg {
                                 objectName: "set-backdrop"
                                 options: [{ id: "0", label: qsTr("无") }, { id: "1", label: qsTr("轻") }, { id: "2", label: qsTr("中") }]
@@ -1425,7 +1429,7 @@ VPage {
                                     implicitWidth: Math.max(64, keyText.implicitWidth + 20)
                                     implicitHeight: 26
                                     radius: 7
-                                    color: capturing ? Theme.accentSoft : Qt.rgba(1, 1, 1, 0.06)
+                                    color: capturing ? Theme.accentSoft : Theme.tint(0.06)
                                     border.width: 1
                                     border.color: capturing ? Theme.accent : Theme.stroke
                                     Text {
