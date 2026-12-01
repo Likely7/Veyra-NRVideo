@@ -907,8 +907,11 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     const auto vendor=context_.adapter().vendorId;
     vsr183Directory_ = (vendor == 0x10DE) ? resolveVsr183Directory(desc_.runtimeAbsPath) : std::wstring{};
     vsr183Native_ = !vsr183Directory_.empty();
+    static const bool legacyHdrSr = GetEnvironmentVariableW(L"VEYRA_TEST_HDR_SR_LEGACY", nullptr, 0) > 0;
+    hdrVideoSrPq10_ = desc_.hdrWorking() && vsr183Native_ && !legacyHdrSr;
     if (vsr183Native_ && desc.enableSr && engine::rtxVideoSr(finalVideoSrQuality(desc_))) {
-        veyra::log::info("video-sr", std::format("native D3D12 NGX v1.8.3.0 enabled (zero CUDA interop) dir={}", utf8Of(vsr183Directory_)));
+        veyra::log::info("video-sr", std::format("native D3D12 NGX v1.8.3.0 enabled (zero CUDA interop, hdrPq10={}) dir={}",
+            hdrVideoSrPq10_ ? 1 : 0, utf8Of(vsr183Directory_)));
     }
     const bool intelXess=vendor==0x8086&&(xessEnabled()||(desc_.enableSr&&
         (desc_.finalSrQuality()==engine::kVideoSrXess||desc_.firstSrRuns(engine::kVideoSrXess))));
@@ -1224,9 +1227,10 @@ bool EnhanceGraph::createResources()
         videoHdrOutput_=makeTexture(context_.device(),workW_,workH_,DXGI_FORMAT_R16G16B16A16_FLOAT,true);
         if(!videoHdrInput_||!videoHdrOutput_)return false;
     }
-    // RTX Video SR in the final pass (the only pass without double SR) reads and
-    // writes RGBA8.
-    if(srEnabled_&&engine::rtxVideoSr(finalVideoSrQuality(desc_))){videoSrInput_=makeTexture(context_.device(),srInW_,srInH_,DXGI_FORMAT_R8G8B8A8_UNORM,true);videoSrOutput_=makeTexture(context_.device(),srOutW_,srOutH_,DXGI_FORMAT_R8G8B8A8_UNORM,true);if(!videoSrInput_||!videoSrOutput_)return false;}
+    // RTX Video SR reads/writes native 10-bit PQ (R10G10B10A2_UNORM) on HDR with v1.8.3.0,
+    // or RGBA8 on SDR / legacy v1.6.0.0.
+    const DXGI_FORMAT videoSrFmt = hdrVideoSrPq10_ ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
+    if(srEnabled_&&engine::rtxVideoSr(finalVideoSrQuality(desc_))){videoSrInput_=makeTexture(context_.device(),srInW_,srInH_,videoSrFmt,true);videoSrOutput_=makeTexture(context_.device(),srOutW_,srOutH_,videoSrFmt,true);if(!videoSrInput_||!videoSrOutput_)return false;}
     // Three-step SR: the linear SR input after Lanczos-2 AA.
     // Smart SR keeps srIn at the source extent: its render extent is the top-left of these.
     if(srEnabled_&&(srPrescaleActive()||smartSrAuto_)&&!(srPrescaled_=makeTexture(context_.device(),srInW_,srInH_,DXGI_FORMAT_R16G16B16A16_FLOAT,true)))return false;
@@ -1254,8 +1258,8 @@ bool EnhanceGraph::createResources()
             if(!firstSrLinear_)return false;
         }
         if(firstVideoSr){
-            firstSrInput_=makeTexture(context_.device(),srcW_,srcH_,DXGI_FORMAT_R8G8B8A8_UNORM,true);
-            firstSrOutput_=makeTexture(context_.device(),desc_.firstSrWidth,desc_.firstSrHeight,DXGI_FORMAT_R8G8B8A8_UNORM,true);
+            firstSrInput_=makeTexture(context_.device(),srcW_,srcH_,videoSrFmt,true);
+            firstSrOutput_=makeTexture(context_.device(),desc_.firstSrWidth,desc_.firstSrHeight,videoSrFmt,true);
             if(!firstSrInput_||!firstSrOutput_)return false;
         }
         if(engine::lowResolutionMotionSr(desc_.dualSrQuality)&&!(secondSrFlow_=makeTexture(context_.device(),srInW_,srInH_,DXGI_FORMAT_R16G16_FLOAT,true)))return false;
@@ -3177,18 +3181,19 @@ bool EnhanceGraph::createViews()
         stagedSrv(fgFlowFilled_.Get(),DXGI_FORMAT_R16G16_FLOAT,fgFlowAdaptPass_,0);
         makeUav(context_.device(),fgBaseFlow_.Get(),DXGI_FORMAT_R16G16_FLOAT,cpu(fgFlowAdaptPass_,1));
     }
+    const DXGI_FORMAT videoSrFmt = hdrVideoSrPq10_ ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
     if(desc_.hdrWorking()&&videoSrInput_){
         stagedSrv(srcRgba_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,hdrVideoSrPass_,0);
-        stagedSrv(videoSrInput_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,hdrVideoSrPass_,1);
-        stagedSrv(videoSrOutput_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,hdrVideoSrPass_,2);
+        stagedSrv(videoSrInput_.Get(),videoSrFmt,hdrVideoSrPass_,1);
+        stagedSrv(videoSrOutput_.Get(),videoSrFmt,hdrVideoSrPass_,2);
         makeUav(context_.device(),workRgba_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpu(hdrVideoSrPass_,3));
         stagedSrv(srStageInput(),DXGI_FORMAT_R16G16B16A16_FLOAT,hdrVideoSrPass_,4);
-        stagedSrv(videoSrInput_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,hdrVideoSrPass_,5);
-        stagedSrv(videoSrOutput_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,hdrVideoSrPass_,6);
+        stagedSrv(videoSrInput_.Get(),videoSrFmt,hdrVideoSrPass_,5);
+        stagedSrv(videoSrOutput_.Get(),videoSrFmt,hdrVideoSrPass_,6);
         if(srPrescaled_){
             stagedSrv(srPrescaled_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,hdrVideoSrPass_,7);
-            stagedSrv(videoSrInput_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,hdrVideoSrPass_,8);
-            stagedSrv(videoSrOutput_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,hdrVideoSrPass_,9);
+            stagedSrv(videoSrInput_.Get(),videoSrFmt,hdrVideoSrPass_,8);
+            stagedSrv(videoSrOutput_.Get(),videoSrFmt,hdrVideoSrPass_,9);
         }
     }
     // G2b: source stage -> smaller working texture (0 SRV, 1 UAV).
@@ -3225,12 +3230,12 @@ bool EnhanceGraph::createViews()
     if(firstSrInput_){
         stagedSrv(srStageInput(),DXGI_FORMAT_R16G16B16A16_FLOAT,blitPass_,22);
         makeUav(context_.device(),firstSrLinear_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpu(blitPass_,25));
-        makeUav(context_.device(),firstSrInput_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,cpu(blitPass_,23));
-        stagedSrv(firstSrOutput_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,blitPass_,24);
+        makeUav(context_.device(),firstSrInput_.Get(),videoSrFmt,cpu(blitPass_,23));
+        stagedSrv(firstSrOutput_.Get(),videoSrFmt,blitPass_,24);
         if(desc_.hdrWorking()){
             stagedSrv(srStageInput(),DXGI_FORMAT_R16G16B16A16_FLOAT,firstSrRestorePass_,0);
-            stagedSrv(firstSrInput_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,firstSrRestorePass_,1);
-            stagedSrv(firstSrOutput_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,firstSrRestorePass_,2);
+            stagedSrv(firstSrInput_.Get(),videoSrFmt,firstSrRestorePass_,1);
+            stagedSrv(firstSrOutput_.Get(),videoSrFmt,firstSrRestorePass_,2);
             makeUav(context_.device(),firstSrLinear_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpu(firstSrRestorePass_,3));
         }
     }
@@ -3239,8 +3244,8 @@ bool EnhanceGraph::createViews()
         const UINT sets[3]={0,4,7};
         for(size_t i=0;i<3;++i){
             stagedSrv(bases[i],DXGI_FORMAT_R16G16B16A16_FLOAT,srResolvePass_,sets[i]);
-            stagedSrv(videoSrInput_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,srResolvePass_,sets[i]+1);
-            const auto format=srResolveSrgb_?DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:DXGI_FORMAT_R8G8B8A8_UNORM;
+            stagedSrv(videoSrInput_.Get(),videoSrFmt,srResolvePass_,sets[i]+1);
+            const auto format=srResolveSrgb_?DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:videoSrFmt;
             stagedSrv(videoSrOutput_.Get(),format,srResolvePass_,sets[i]+2);
         }
         makeUav(context_.device(),workRgba_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpu(srResolvePass_,3));
@@ -3317,8 +3322,8 @@ bool EnhanceGraph::createViews()
     // 10: genTex SRV        11/12: videoFrame SRV (presents)
     // 13/14: genTex SRV (slot 2)
     // 18: resolved SR input (pre-SR NR/protection/color, or original source)
-    if(videoSrInput_&&viewsUav)makeUav(context_.device(),videoSrInput_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,cpu(blitPass_,16));
-    if(videoSrOutput_&&viewsTex)stagedSrv(videoSrOutput_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,blitPass_,17);
+    if(videoSrInput_&&viewsUav)makeUav(context_.device(),videoSrInput_.Get(),videoSrFmt,cpu(blitPass_,16));
+    if(videoSrOutput_&&viewsTex)stagedSrv(videoSrOutput_.Get(),videoSrFmt,blitPass_,17);
     if (viewsTex) stagedSrv(srStageInput(),DXGI_FORMAT_R16G16B16A16_FLOAT,blitPass_,18);
     if(videoHdrInput_&&viewsUav)makeUav(context_.device(),videoHdrInput_.Get(),DXGI_FORMAT_R8G8B8A8_UNORM,cpu(blitPass_,19));
     if(videoHdrOutput_&&viewsTex)stagedSrv(videoHdrOutput_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,blitPass_,20);
@@ -4374,7 +4379,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             tracker_.queueTransition(list,srStageInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             tracker_.queueTransition(list,firstSrInput_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             tracker_.flushBarriers(list);
-            const float encFirst[8]={uintBits(srcW_),uintBits(srcH_),uintBits(srcW_),uintBits(srcH_),desc_.hdrWorking()?3.f:1.f,0,0,0};
+            const float encFirst[8]={uintBits(srcW_),uintBits(srcH_),uintBits(srcW_),uintBits(srcH_),hdrVideoSrPq10_?2.f:(desc_.hdrWorking()?3.f:1.f),0,0,0};
             blitPass_.bind(list,encFirst,gpuHandleOf(blitPass_,22).ptr,gpuHandleOf(blitPass_,23).ptr);
             list->Dispatch((srcW_+15)/16,(srcH_+15)/16,1);
             tracker_.queueTransition(list,firstSrInput_.Get(),D3D12_RESOURCE_STATE_COMMON);
@@ -4396,10 +4401,10 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             }
             tracker_.queueTransition(list,firstSrOutput_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             tracker_.queueTransition(list,firstSrLinear_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-            if(desc_.hdrWorking())tracker_.queueTransition(list,firstSrInput_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            if(desc_.hdrWorking()&&!hdrVideoSrPq10_)tracker_.queueTransition(list,firstSrInput_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             tracker_.flushBarriers(list);
-            const float decFirst[8]={uintBits(desc_.firstSrWidth),uintBits(desc_.firstSrHeight),uintBits(desc_.firstSrWidth),uintBits(desc_.firstSrHeight),-1,0,0,0};
-            if(desc_.hdrWorking()){
+            const float decFirst[8]={uintBits(desc_.firstSrWidth),uintBits(desc_.firstSrHeight),uintBits(desc_.firstSrWidth),uintBits(desc_.firstSrHeight),hdrVideoSrPq10_?-2.f:-1.f,0,0,0};
+            if(desc_.hdrWorking()&&!hdrVideoSrPq10_){
                 firstSrRestorePass_.bind(list,decFirst,gpuHandleOf(firstSrRestorePass_,0).ptr,gpuHandleOf(firstSrRestorePass_,3).ptr);
             }else blitPass_.bind(list,decFirst,gpuHandleOf(blitPass_,24).ptr,gpuHandleOf(blitPass_,25).ptr);
             list->Dispatch((desc_.firstSrWidth+15)/16,(desc_.firstSrHeight+15)/16,1);
@@ -4508,7 +4513,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         const bool prescaled=srPrescaled_!=nullptr&&(!smartSrAuto_||smartExtent);
         const uint32_t inW=smartExtent?smartSrW_:srInW_,inH=smartExtent?smartSrH_:srInH_;
         tracker_.transition(list,videoSrInput_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        const float enc[8]={uintBits(inW),uintBits(inH),uintBits(inW),uintBits(inH),desc_.hdrWorking()?3.0f:1.0f,0,0,0};
+        const float enc[8]={uintBits(inW),uintBits(inH),uintBits(inW),uintBits(inH),hdrVideoSrPq10_?2.0f:(desc_.hdrWorking()?3.0f:1.0f),0,0,0};
         blitPass_.bind(list,enc,gpuHandleOf(blitPass_,prescaled?21:desc_.nrBeforeSr||sourcePostOutput_?18:0).ptr,gpuHandleOf(blitPass_,16).ptr);
         list->Dispatch((inW+15)/16,(inH+15)/16,1);
         tracker_.queueTransition(list,videoSrInput_.Get(),D3D12_RESOURCE_STATE_COMMON);
@@ -4519,16 +4524,16 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                                            smartSrAuto_?inW:0,smartSrAuto_?inH:0)){failedBackend_=engine::FailedBackend::Sr;return false;}
         tracker_.queueTransition(list,videoSrOutput_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         tracker_.queueTransition(list,workRgba_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        if(srResolveActive()||desc_.hdrWorking())tracker_.queueTransition(list,videoSrInput_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        if((srResolveActive()||desc_.hdrWorking())&&!hdrVideoSrPq10_)tracker_.queueTransition(list,videoSrInput_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         tracker_.flushBarriers(list);
         // HDR restore and the resolve take the base that was encoded.
         const UINT restoreSet=prescaled?7:desc_.nrBeforeSr||sourcePostOutput_?4:0;
         if(srResolveActive()){
             recordLanczos2Reduce(list,srResolvePass_,srOutW_,srOutH_,workW_,workH_,
-                                 desc_.hdrWorking(),restoreSet,3,srResolveSrgb_);
+                                 desc_.hdrWorking(),restoreSet,3,hdrVideoSrPq10_?2u:(srResolveSrgb_?1u:0u));
         }else{
-            const float dec[8]={uintBits(workW_),uintBits(workH_),uintBits(workW_),uintBits(workH_),-1,0,0,0};
-            if(desc_.hdrWorking()){
+            const float dec[8]={uintBits(workW_),uintBits(workH_),uintBits(workW_),uintBits(workH_),hdrVideoSrPq10_?-2.0f:-1.0f,0,0,0};
+            if(desc_.hdrWorking()&&!hdrVideoSrPq10_){
                 // Smart SR: the HDR base and the proxy input hold the render extent only.
                 const float hdrDec[8]={dec[0],dec[1],dec[2],dec[3],dec[4],smartExtent?uintBits(inW):0.0f,smartExtent?uintBits(inH):0.0f,0};
                 hdrVideoSrPass_.bind(list,hdrDec,gpuHandleOf(hdrVideoSrPass_,restoreSet).ptr,gpuHandleOf(hdrVideoSrPass_,3).ptr);
