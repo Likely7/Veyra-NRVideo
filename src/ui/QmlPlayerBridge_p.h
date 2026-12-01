@@ -629,6 +629,7 @@ struct QmlPlayerBridge::Impl {
     int vrrState=0;
     // The shown monitor's Windows HDR (-1 unknown) and refresh rate.
     int displayHdr=-1;double displayRefreshHz=0;
+    bool reportedRifeHdrRestriction=false;
     // 刷新显示器状态: the display generation it asked for, until the shown monitor
     // answers (displayChecking also covers any query in flight).
     bool displayChecking=false,displayRecheckPending=false,displayChanged=false;
@@ -992,6 +993,15 @@ struct QmlPlayerBridge::Impl {
         return fgRollback||nrRollback||nrLabRollback;
     }
 
+    bool rifeHdrPreview(const engine::EnhancementSettings& settings) const {
+        return snapshot.running && !snapshot.image && settings.useHdrPreview(snapshot.sourceHdr, displayHdr > 0);
+    }
+    static constexpr const char* rifeHdrReasonSource =
+        "RIFE 补帧仅支持 SDR 输出。请切换到 SDR 预览后再启用。";
+    static QString rifeHdrReason() {
+        return QmlPlayerBridge::tr(rifeHdrReasonSource);
+    }
+
     // The chain is the source of truth for the stage settings; every commit
     // writes it back over the struct so the two can never disagree.
     bool commit(engine::EnhancementSettings settings) {
@@ -1084,6 +1094,12 @@ struct QmlPlayerBridge::Impl {
         const auto order = engine::runtimeOrder(*projected);
         const bool changed = s != previous || order != engine::runtimeOrder(acceptedChain);
         if (apply && changed) {
+            if (s.frameGenerationBackend == engine::FrameGenerationBackend::Rife && s.multiplier > 1 &&
+                (previous.frameGenerationBackend != s.frameGenerationBackend || previous.multiplier != s.multiplier) &&
+                rifeHdrPreview(s)) {
+                validation = {false, rifeHdrReasonSource};
+                return false;
+            }
             if (const auto reason = unavailableEffects(s); !reason.isEmpty()) {
                 validation = {false, "当前硬件或包不支持所选效果，请查看组件页"};
                 veyra::log::warn("effect-availability", reason.toStdString());

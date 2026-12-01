@@ -497,12 +497,10 @@ void QmlPlayerBridge::updateRunStatus() {
     QString status = tr("待机"), level = QStringLiteral("idle");
     QString action, hint;
     bool secondaryFgWarning = false;
-    // P0-2 + explicit effective-tier badge: whenever the requested FG multiplier
-    // or VFG quality has stepped down / auto-regulated for >= 1 s, tell the user
-    // the EXACT active tier right under the FG dropdown so they never mistake a
-    // downgraded VFG Medium/Mixed/2X frame for VFG High.
+    // Explain a sustained scheduling downgrade and show what reached Present.
     QString fgStepText, fgStepAdvice, fgEffBadge, fgEffDetail;
-    if (s.running && !s.image && s.fgStepDownActive && s.applied.multiplier > 1 && i.compareMode == 0) {
+    if (active && !s.applying && !s.failed && !s.remoteRecovering &&
+        s.fgStepDownActive && s.applied.multiplier > 1 && i.compareMode == 0) {
         static const char* const vfgNames[] = {"低", "中", "高", "高+中", "高+低", "中+低"};
         auto vfgTierName = [&](int q) {
             const int clamped = (q >= 0 && q < int(engine::kVfgQualityCount)) ? q : 2;
@@ -523,39 +521,35 @@ void QmlPlayerBridge::updateRunStatus() {
         }
         const unsigned requested = s.fgStepDownRequested ? s.fgStepDownRequested : s.applied.multiplier;
         const bool isVfg = s.applied.frameGenerationBackend == engine::FrameGenerationBackend::Vfg;
-        const bool modelChanged = isVfg && s.fgStepDownEffectiveVfgQuality >= 0 &&
-                                  s.fgStepDownEffectiveVfgQuality != int(s.applied.vfgQuality);
-        const QString effTier = modelChanged ? vfgTierName(s.fgStepDownEffectiveVfgQuality) : tier;
-        const QString effSpec = s.fgStepDownEffective <= 1
-            ? tr("暂停补帧")
-            : tr("%1 · %2X").arg(effTier).arg(s.fgStepDownEffective);
+        const QString plannedTier = isVfg && s.fgStepDownEffectiveVfgQuality >= 0
+            ? vfgTierName(s.fgStepDownEffectiveVfgQuality) : tier;
         const QString what = s.fgStepDownEffective <= 1 ? tr("补帧已暂时跳过")
-            : modelChanged && s.fgStepDownEffective < requested ? tr("已自动改用 %1").arg(effSpec)
-            : modelChanged ? tr("已自动改用 %1").arg(effTier)
-            : s.fgStepDownEffective < requested ? tr("已自动改用 %1X").arg(s.fgStepDownEffective)
-            : tr("已自动改用更快的模型");
-        fgEffBadge = tr("当前生效：%1").arg(effSpec);
+            : tr("调度采用 %1").arg(tr("%1 · %2X").arg(plannedTier).arg(s.fgStepDownEffective));
+        fgEffBadge = uiText(L"补帧调度降档");
+        if (const auto& group = f.fgPresented) {
+            if (const auto multiplier = group->completeMultiplier()) {
+                const QString submittedTier = group->vfgQuality >= 0 ? vfgTierName(group->vfgQuality) : tier;
+                fgEffBadge = tr("最近一组送显 %1").arg(tr("%1 · %2X").arg(submittedTier).arg(*multiplier));
+            } else if (group->submitted > 0) {
+                fgEffBadge = tr("最近一组送显 %1/%2 张生成帧").arg(group->submitted).arg(group->planned);
+            } else {
+                fgEffBadge = tr("最近一组未送显生成帧");
+            }
+        }
         // Two decimals when one would print the same number for cost and budget.
         const int digits = QString::number(s.fgStepDownFullMs, 'f', 1) == QString::number(s.fgStepDownBudgetMs, 'f', 1) ? 2 : 1;
         if (s.fgStepDownAutoRegulate) {
             fgStepText = tr("%1 %2X 已触发 VFG 自动调控，%3").arg(tier).arg(requested).arg(what);
-            fgEffDetail = tr("当前实际运行 %1（原设 %2 · %3X 来不及赶上刷新率，已由 VFG 自动调控切至更轻档位防掉帧；画质与果冻表现以当前生效档位为准）")
-                              .arg(effSpec, tier).arg(requested);
         } else {
             fgStepText = s.fgStepDownFullMs > 0 && s.fgStepDownBudgetMs > 0
                 ? tr("%1 %2X 每对约 %3 ms，超出 %4 ms 预算，%5").arg(tier).arg(requested)
                       .arg(s.fgStepDownFullMs, 0, 'f', digits).arg(s.fgStepDownBudgetMs, 0, 'f', digits).arg(what)
                 : tr("%1 %2X 超出显卡预算，%3").arg(tier).arg(requested).arg(what);
-            fgEffDetail = s.fgStepDownFullMs > 0 && s.fgStepDownBudgetMs > 0
-                ? tr("原设 %1 · %2X 每对约 %3 ms（超出 %4 ms 预算），已自动降档至 %5；画面观感与果冻表现以当前生效档位为准")
-                      .arg(tier).arg(requested).arg(s.fgStepDownFullMs, 0, 'f', digits)
-                      .arg(s.fgStepDownBudgetMs, 0, 'f', digits).arg(effSpec)
-                : tr("原设 %1 · %2X 超出当前显卡余量，已自动降档至 %3；画面观感与果冻表现以当前生效档位为准")
-                      .arg(tier).arg(requested).arg(effSpec);
         }
         fgStepAdvice = s.applied.fgBorderGuard
             ? tr("想稳定跑满可改用中档或 2X，或降低 NR/超分；画面边缘修补在 4K 下每张生成帧约多 0.5 ms，也可以关掉。")
             : tr("想稳定跑满可改用中档或 2X，或降低 NR/超分。");
+        fgEffDetail = fgStepText + tr("。") + fgStepAdvice;
     }
     if (s.failed) { status = tr("错误"); level = QStringLiteral("err"); }
     else if (s.remoteRecovering) { status = tr("恢复中"); level = QStringLiteral("warn"); }

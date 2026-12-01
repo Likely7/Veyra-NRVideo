@@ -5357,6 +5357,19 @@
    "ru": "Не удалось запустить RIFE. Нужны компоненты из runtime/rife и вывод SDR. Генерация кадров отключена. Подробности в журнале."
   },
   {
+   "zh": "RIFE 补帧仅支持 SDR 输出。请切换到 SDR 预览后再启用。",
+   "src": "src/ui/QmlPlayerBridge_p.h",
+   "zh-TW": "RIFE 補幀僅支援 SDR 輸出。請切換至 SDR 預覽後再啟用。",
+   "en": "RIFE frame generation requires SDR output. Switch the preview to SDR before enabling it.",
+   "ja": "RIFE フレーム生成は SDR 出力に対応しています。有効にする前にプレビューを SDR に切り替えてください。",
+   "ko": "RIFE 프레임 생성은 SDR 출력에서만 지원됩니다. 활성화하기 전에 미리보기를 SDR로 전환하세요.",
+   "es": "La generación de fotogramas RIFE requiere salida SDR. Cambia la vista previa a SDR antes de activarla.",
+   "fr": "La génération d’images RIFE nécessite une sortie SDR. Passez l’aperçu en SDR avant de l’activer.",
+   "de": "Die RIFE-Frame-Generierung erfordert eine SDR-Ausgabe. Wechsle vor der Aktivierung zur SDR-Vorschau.",
+   "pt-BR": "A geração de quadros RIFE exige saída SDR. Mude a prévia para SDR antes de ativá-la.",
+   "ru": "Генерация кадров RIFE требует вывода в SDR. Перед включением переключите предпросмотр в SDR."
+  },
+  {
    "zh": "RIFE 补帧组件与模型已就绪",
    "src": "src/ui/bridge/RifeDownload.cpp",
    "zh-TW": "RIFE 補幀元件與模型已就緒",
@@ -14705,32 +14718,6 @@
    "ru": "Исходное изображение · Подготовка улучшений"
   },
   {
-   "zh": "原设 %1 · %2X 每对约 %3 ms（超出 %4 ms 预算），已自动降档至 %5；画面观感与果冻表现以当前生效档位为准",
-   "src": "src/ui/bridge/Status.cpp",
-   "zh-TW": "原設 %1 · %2X 每對約 %3 ms（超出 %4 ms 預算），已自動降檔至 %5；畫面觀感與果凍表現以目前生效檔位為準",
-   "en": "Requested %1 · %2X took ~%3 ms/pair (budget %4 ms), stepped down to %5; visual quality and artifacts reflect the active tier",
-   "ja": "設定 %1 · %2X は 1 ペア約 %3 ms（予算 %4 ms 超過）のため %5 へ自動低下しました。画質や揺らぎは現在の適用設定が基準です",
-   "ko": "설정된 %1 · %2X가 페어당 약 %3 ms(예산 %4 ms 초과)로 %5로 자동 하향되었습니다. 화질과 젤로 현상은 현재 적용 단계 기준입니다",
-   "es": "%1 · %2X tardó ~%3 ms/par (límite %4 ms) y bajó a %5; la calidad y el efecto gelatina corresponden al modo activo",
-   "fr": "%1 · %2X prenait ~%3 ms/paire (budget %4 ms), abaissé à %5 ; le rendu reflète le mode actif",
-   "de": "%1 · %2X brauchte ~%3 ms/Paar (Budget %4 ms) und wurde auf %5 gesenkt; Bildwirkung entspricht der aktiven Stufe",
-   "pt-BR": "%1 · %2X levou ~%3 ms/par (limite %4 ms) e caiu para %5; a qualidade visual reflete o nível ativo",
-   "ru": "%1 · %2X занял ~%3 мс/пару (бюджет %4 мс) и снижен до %5; качество и артефакты соответствуют активному режиму"
-  },
-  {
-   "zh": "原设 %1 · %2X 超出当前显卡余量，已自动降档至 %3；画面观感与果冻表现以当前生效档位为准",
-   "src": "src/ui/bridge/Status.cpp",
-   "zh-TW": "原設 %1 · %2X 超出目前顯示卡餘量，已自動降檔至 %3；畫面觀感與果凍表現以目前生效檔位為準",
-   "en": "Requested %1 · %2X exceeded GPU headroom and stepped down to %3; visual quality and artifacts reflect the active tier",
-   "ja": "設定 %1 · %2X が GPU 余力を超えたため %3 へ自動低下しました。画質や揺らぎは現在の適用設定が基準です",
-   "ko": "설정된 %1 · %2X가 GPU 여유를 초과하여 %3로 자동 하향되었습니다. 화질과 젤로 현상은 현재 적용 단계 기준입니다",
-   "es": "%1 · %2X superó el margen de la GPU y bajó a %3; la calidad visual corresponde al modo activo",
-   "fr": "%1 · %2X dépasse la marge GPU et est passé à %3 ; le rendu reflète le mode actif",
-   "de": "%1 · %2X überschritt die GPU-Reserve und wurde auf %3 gesenkt; Bildwirkung entspricht der aktiven Stufe",
-   "pt-BR": "%1 · %2X excedeu a folga da GPU e caiu para %3; a qualidade visual reflete o nível ativo",
-   "ru": "%1 · %2X превысил запас GPU и снижен до %3; качество и артефакты соответствуют активному режиму"
-  },
-  {
    "zh": "去 2% 边",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "去 2% 邊",
@@ -22375,45 +22362,6 @@
    "ru": "Поверх окон"
   },
   {
-   "zh": "已自动改用 %1",
-   "src": "src/ui/bridge/Status.cpp",
-   "zh-TW": "已自動改用 %1",
-   "en": "Switched automatically to %1",
-   "ja": "自動で %1 に切り替えました",
-   "ko": "자동으로 %1(으)로 전환되었습니다",
-   "es": "Cambiado automáticamente a %1",
-   "fr": "Basculé automatiquement sur %1",
-   "de": "Automatisch auf %1 umgestellt",
-   "pt-BR": "Alterado automaticamente para %1",
-   "ru": "Автоматически переключено на %1"
-  },
-  {
-   "zh": "已自动改用 %1X",
-   "src": "src/ui/bridge/Status.cpp",
-   "zh-TW": "已自動改用 %1X",
-   "en": "switched to %1X automatically",
-   "ja": "自動で %1X に切り替えました",
-   "ko": "자동으로 %1X로 전환했습니다",
-   "es": "se cambió automáticamente a %1X",
-   "fr": "passage automatique en %1X",
-   "de": "automatisch auf %1X umgestellt",
-   "pt-BR": "mudou automaticamente para %1X",
-   "ru": "автоматически переключено на %1X"
-  },
-  {
-   "zh": "已自动改用更快的模型",
-   "src": "src/ui/bridge/Status.cpp",
-   "zh-TW": "已自動改用更快的模型",
-   "en": "switched to a faster model automatically",
-   "ja": "自動でより高速なモデルに切り替えました",
-   "ko": "자동으로 더 빠른 모델로 전환했습니다",
-   "es": "se cambió automáticamente a un modelo más rápido",
-   "fr": "passage automatique à un modèle plus rapide",
-   "de": "automatisch auf ein schnelleres Modell umgestellt",
-   "pt-BR": "mudou automaticamente para um modelo mais rápido",
-   "ru": "автоматически выбрана более быстрая модель"
-  },
-  {
    "zh": "已自动联动智能遮罩（UseAutoMask=1），实时作用于人物皮肤结构",
    "src": "qml/NrTuningWindow.qml",
    "zh-TW": "已自動聯動智慧遮罩（UseAutoMask=1），即時作用於人物皮膚結構",
@@ -24117,19 +24065,6 @@
    "ru": "В этом пакете отсутствуют компоненты среды выполнения для этой функции"
   },
   {
-   "zh": "当前实际运行 %1（原设 %2 · %3X 来不及赶上刷新率，已由 VFG 自动调控切至更轻档位防掉帧；画质与果冻表现以当前生效档位为准）",
-   "src": "src/ui/bridge/Status.cpp",
-   "zh-TW": "目前實際運行 %1（原設 %2 · %3X 來不及趕上更新率，已由 VFG 自動調控切至更輕檔位防掉幀；畫質與果凍表現以目前生效檔位為準）",
-   "en": "Running %1 (requested %2 · %3X couldn't keep up with refresh rate; VFG auto-regulation stepped down to prevent drops; visual quality and artifacts reflect the active tier)",
-   "ja": "現在 %1 で動作中（設定 %2 · %3X がリフレッシュレートに間に合わないため、VFG 自動制御が軽量段へ切替えました。画質と揺らぎは現在の適用段が基準です）",
-   "ko": "현재 %1로 실행 중 (설정 %2 · %3X가 주사율을 따라가지 못해 VFG 자동 조절이 가벼운 단계로 전환했습니다. 화질과 젤로 현상은 현재 적용 단계 기준입니다)",
-   "es": "Ejecutando %1 (%2 · %3X no alcanzó la frecuencia y VFG bajó a un nivel más ligero para evitar caídas; la calidad corresponde al modo activo)",
-   "fr": "Actuellement en %1 (%2 · %3X trop lourd pour la fréquence, VFG a basculé vers un palier plus léger ; le rendu reflète le mode actif)",
-   "de": "Aktiv läuft %1 (%2 · %3X verfehlte die Bildrate, VFG-Automatik schaltete auf eine leichtere Stufe; Bildwirkung entspricht der aktiven Stufe)",
-   "pt-BR": "Executando %1 (%2 · %3X não acompanhou a taxa e o VFG reduziu o nível para evitar quedas; a qualidade reflete o modo ativo)",
-   "ru": "Фактически работает %1 (задано %2 · %3X — VFG авторегулировка снизила профиль для плавности; качество соответствует активному профилю)"
-  },
-  {
    "zh": "当前导出设备不能执行所选补帧后端，未替换后端或降低倍率",
    "src": "src/engine/VideoExportJob.cpp",
    "zh-TW": "目前匯出裝置無法執行所選補幀後端，未替換後端或降低倍率",
@@ -24505,19 +24440,6 @@
    "de": "Empfehlung für diese Quelle",
    "pt-BR": "Recomendação para esta fonte",
    "ru": "Рекомендация для этого источника"
-  },
-  {
-   "zh": "当前生效：%1",
-   "src": "src/ui/bridge/Status.cpp",
-   "zh-TW": "目前生效：%1",
-   "en": "Active: %1",
-   "ja": "現在適用：%1",
-   "ko": "현재 적용: %1",
-   "es": "Activo: %1",
-   "fr": "Actif : %1",
-   "de": "Aktiv: %1",
-   "pt-BR": "Ativo: %1",
-   "ru": "Активно: %1"
   },
   {
    "zh": "当前生效：整档预设「%1」",
@@ -31566,19 +31488,6 @@
    "ru": "Приостановить экспорт"
   },
   {
-   "zh": "暂停补帧",
-   "src": "src/ui/bridge/Status.cpp",
-   "zh-TW": "暫停補幀",
-   "en": "FG Paused",
-   "ja": "補間一時停止",
-   "ko": "보간 일시 정지",
-   "es": "FG en pausa",
-   "fr": "FG en pause",
-   "de": "FG pausiert",
-   "pt-BR": "FG pausado",
-   "ru": "FG на паузе"
-  },
-  {
    "zh": "暂无本节点计时",
    "src": "qml/NodePage.qml",
    "zh-TW": "暫無本節點計時",
@@ -32201,6 +32110,45 @@
    "de": "Die Bildrate des langsamsten 1% der Sendeintervalle in den letzten 10 s, berechnet auf die gleiche Weise wie Overlays wie RTSS",
    "pt-BR": "A taxa de quadros do 1% mais lento dos intervalos de submissão nos últimos 10 s, calculada da mesma forma que sobreposições como RTSS",
    "ru": "Частота кадров самого медленного 1% интервалов представления за последние 10 с, вычисляется так же, как и наложения, такие как RTSS"
+  },
+  {
+   "zh": "最近一组未送显生成帧",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "最近一組未送顯生成幀",
+   "en": "Last group submitted no generated frames",
+   "ja": "直近のグループでは生成フレームを送出していません",
+   "ko": "최근 그룹에서 생성 프레임을 제출하지 않았습니다",
+   "es": "El último grupo no envió fotogramas generados",
+   "fr": "Le dernier groupe n’a soumis aucune image générée",
+   "de": "Die letzte Gruppe hat keine erzeugten Frames ausgegeben",
+   "pt-BR": "O último grupo não enviou quadros gerados",
+   "ru": "В последней группе сгенерированные кадры не отправлялись"
+  },
+  {
+   "zh": "最近一组送显 %1",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "最近一組送顯 %1",
+   "en": "Last group submitted %1",
+   "ja": "直近の送出グループ %1",
+   "ko": "최근 그룹 제출 %1",
+   "es": "Último grupo enviado %1",
+   "fr": "Dernier groupe soumis %1",
+   "de": "Zuletzt ausgegebene Gruppe %1",
+   "pt-BR": "Último grupo enviado %1",
+   "ru": "Последняя отправленная группа %1"
+  },
+  {
+   "zh": "最近一组送显 %1/%2 张生成帧",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "最近一組送顯 %1/%2 張生成幀",
+   "en": "Last group submitted %1/%2 generated frames",
+   "ja": "直近のグループで %1/%2 枚の生成フレームを送出",
+   "ko": "최근 그룹에서 생성 프레임 %1/%2개 제출",
+   "es": "El último grupo envió %1/%2 fotogramas generados",
+   "fr": "Le dernier groupe a soumis %1/%2 images générées",
+   "de": "Die letzte Gruppe hat %1/%2 erzeugte Frames ausgegeben",
+   "pt-BR": "O último grupo enviou %1/%2 quadros gerados",
+   "ru": "В последней группе отправлено %1/%2 сгенерированных кадров"
   },
   {
    "zh": "最高帧率",
@@ -46969,6 +46917,19 @@
    "de": "Planungswarte P95: %1 ms",
    "pt-BR": "Esperar agendamento P95: %1 ms",
    "ru": "Расписание ожидания P95: %1ms"
+  },
+  {
+   "zh": "调度采用 %1",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "排程採用 %1",
+   "en": "scheduled %1",
+   "ja": "スケジュールに %1 を使用",
+   "ko": "%1로 예약",
+   "es": "se programó %1",
+   "fr": "planification en %1",
+   "de": "%1 eingeplant",
+   "pt-BR": "%1 programado",
+   "ru": "запланировано %1"
   },
   {
    "zh": "调控方式",

@@ -2043,11 +2043,12 @@ VPage {
                             glyph: "layers"
                             hue: "#3DDC84"
                             title: qsTr("AI 补帧")
-                            summary: qsTr("始终在所有画质效果之后") + (veyra.fgEnabled
+                            summary: !switchAvailable ? Support.reason(veyra, "frame-generation") :
+                                     qsTr("始终在所有画质效果之后") + (veyra.fgEnabled
                                      ? " · " + veyra.fgMultiplier + "X " + Support.fgBackendShortLabel(backendOption)
                                      : qsTr(" · 已关闭"))
                             switchObjectName: "list-fg-enabled"
-                            switchAvailable: Support.available(veyra, "frame-generation")
+                            switchAvailable: veyra.fgEnabled || Support.available(veyra, "frame-generation")
                             headerActions: Row {
                                 spacing: 4
                                 VTag {

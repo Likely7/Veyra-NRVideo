@@ -71,7 +71,19 @@ struct FrameFlowCounters {
     uint64_t historyResets=0,captureDropResets=0,settingsResets=0;
     uint32_t commandSlotsInFlight=0,commandSlotHighWater=0,presentationBatchHighWater=0;
 };
+// The last application-owned group whose real frame reached Present.
+struct FgPresentedGroup {
+    int64_t present100ns=0;
+    unsigned planned=0, submitted=0;
+    int vfgQuality=-1;
+
+    std::optional<unsigned> completeMultiplier() const {
+        if(planned>0&&submitted==planned)return submitted+1;
+        return std::nullopt;
+    }
+};
 struct FrameFlowMetrics {
+    std::optional<FgPresentedGroup> fgPresented;
     int64_t lastReady100ns=0,lastPresent100ns=0,lastSubmit100ns=0,lastFgRejected100ns=0;
     FrameFlowIdentity latest;
     FrameFlowCounters counters;

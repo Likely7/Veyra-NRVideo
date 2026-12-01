@@ -1129,6 +1129,28 @@ int main(){
         byStart.snapshot(startMetrics,t);
         check(startMetrics.presentLow1Fps==fullLow,"cheap stats preserve the history used by a full snapshot");
     }
+    {
+        veyra::engine::FrameFlowWindow fgPresentFlow(1,{4,5,6},0);
+        fgPresentFlow.ready(1,true,2,0,1000000);
+        check(!fgPresentFlow.snapshot(1000000).fgPresented,
+            "ready generated frames do not report a presented multiplier");
+        fgPresentFlow.presented(false,10,1100000,0,veyra::diagnostics::FgPresentedGroup{1100000,2,0,3});
+        const auto notPresented=fgPresentFlow.snapshot(1100000).fgPresented;
+        check(notPresented&&notPresented->submitted==0&&!notPresented->completeMultiplier(),
+            "real present with all generated frames discarded reports zero");
+        fgPresentFlow.presented(true,11,1200000);
+        fgPresentFlow.presented(false,12,1300000,0,veyra::diagnostics::FgPresentedGroup{1300000,2,1,3});
+        const auto partlyPresented=fgPresentFlow.snapshot(1300000).fgPresented;
+        check(partlyPresented&&partlyPresented->submitted==1&&!partlyPresented->completeMultiplier(),
+            "partial present does not claim the scheduled multiplier");
+        fgPresentFlow.presented(true,13,1400000);
+        fgPresentFlow.presented(false,14,1500000,0,veyra::diagnostics::FgPresentedGroup{1500000,1,1,1});
+        const auto completelyPresented=fgPresentFlow.snapshot(1500000).fgPresented;
+        check(completelyPresented&&completelyPresented->completeMultiplier()==2&&completelyPresented->vfgQuality==1,
+            "complete reduced VFG group reports the submitted tier and 2X");
+        check(!fgPresentFlow.snapshot(11500000).fgPresented,
+            "a stale group does not continue to advertise a submitted multiplier");
+    }
     {// PictureCompare.h: a new picture stops the comparison early; its reference copy can wait.
         using veyra::pipeline::PictureReference;using veyra::pipeline::PicturePlane;using veyra::pipeline::PictureComponents;
         std::vector<uint8_t> a(3840*64),b(3840*64);

@@ -832,6 +832,12 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     if(const auto error=desc.exclusion.validate();!error.empty()){
         log::error("exclusion",error);return false;
     }
+    if (desc.enableFg && !desc.noFeatures && !desc.stillImage && !desc.ngxCoreOnly &&
+        desc.frameGenerationBackend == engine::FrameGenerationBackend::Rife && desc.hdrOutput) {
+        failedBackend_ = engine::FailedBackend::Fg;
+        log::error("rife", "RIFE requires SDR output; graph rejected before resource allocation");
+        return false;
+    }
     if(desc.compatibilityPreflight&&!desc.compatibilityPreflight(desc,context_)){
         failedBackend_=engine::FailedBackend::Fg;
         veyra::log::error("graph","FG compatibility preflight failed; see fg-probe log");return false;
@@ -1074,10 +1080,8 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
             spatialBytes(desc_.videoSrQuality, {srcW_, srcH_}, {desc_.firstSrWidth, desc_.firstSrHeight}) : 0);
     // Video denoise: one RGBA16F output at the source extent (createVideoDenoise).
     const uint64_t videoDenoiseBytes=desc_.videoDenoiseEnabled?uint64_t(srcW_)*srcH_*8u:0;
-    // RIFE (RifeDmlBackend::initialize): FP32 tensors at the 64-aligned work extent.
-    const uint64_t rifeSteps=desc_.fgMultiplier>2?desc_.fgMultiplier:1u;
-    const uint64_t rifeBytes=fgEnabled_&&rifeEnabled()?
-        uint64_t((workW_+63u)/64u*64u)*((workH_+63u)/64u*64u)*4u*(6u+4u*rifeSteps)+uint64_t(workW_)*workH_*4u:0;
+    const uint64_t rifeBytes=fgEnabled_&&rifeEnabled()&&!desc_.ngxCoreOnly?
+        gfx::RifeDmlBackend::estimatedVramBytes(workW_,workH_,desc_.fgMultiplier):0;
     const uint64_t borderGuardBytes=(fgEnabled_&&!presentSinkFg()&&desc_.fgBorderGuard&&!desc_.stillImage&&!desc_.noFeatures)?
         BorderGuard::estimatedVramBytes(workW_,workH_,outputFormat(),nvofW_,nvofH_):0;
     const uint64_t fgAntiFlickerBytes=(fgEnabled_&&!presentSinkFg()&&desc_.fgAntiFlicker&&!desc_.stillImage&&!desc_.noFeatures)?
@@ -1110,7 +1114,15 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
         const uint64_t required=estimate+sdkReserve;
         const uint64_t available=budget>usage?budget-usage:0;
         veyra::log::info("memory",std::format("admission textures={}MiB sdkReserve={}MiB available={}MiB headroom={}%",estimate>>20,sdkReserve>>20,available>>20,stagedSr?20:0));
-        if(usage>=budget||required>(stagedSr?available*4/5:available)){veyra::log::error("memory","insufficient adapter budget for requested graph and SDK reservation; dimensions unchanged");return false;}
+        const uint64_t limit = stagedSr ? available*4/5 : available;
+        if (usage >= budget || required > limit) {
+            if (rifeBytes && required - rifeBytes <= limit && usage < budget) {
+                failedBackend_ = engine::FailedBackend::Fg;
+                veyra::log::error("rife",std::format("insufficient adapter budget for {}X: RIFE resources require {} MiB",desc_.fgMultiplier,rifeBytes>>20));
+            }
+            veyra::log::error("memory","insufficient adapter budget for requested graph and SDK reservation; dimensions unchanged");
+            return false;
+        }
     }
     Status st = Status::Ok;
 
@@ -6174,7 +6186,7 @@ uint64_t EnhanceGraph::failedNgxResult() const {
     }
 }
 
-bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
+bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const EnhanceGraphDesc* planned){
     if(!s.validate().empty()||s.videoDenoiseEnabled!=desc_.videoDenoiseEnabled)return false;
     const bool nextAmdObject=desc_.enableFg&&desc_.fgMultiplier>1&&s.usesAmdObjectFlow();
     const auto nextFgMotion=nextAmdObject?s.effectiveFgMotion():s.fgMotion;
@@ -6191,7 +6203,10 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
     if(nrInstances_.size()>1&&!preSrProtectionRgba_&&!interNrProtectionRgba_&&s.protection.enabled!=desc_.protection.enabled)return false;
     auto nextNr=desc_;engine::describeNrLayers(s,nextNr);
     if(desc_.enableNr&&nextNr.nrModelLab!=desc_.nrModelLab)return false;
-    if(desc_.enableNr&&!desc_.nrLayersSizePolicy.empty()&&nextNr.nrLayersSizePolicy!=desc_.nrLayersSizePolicy)return false;
+    if(desc_.enableNr&&!desc_.nrLayersSizePolicy.empty()&&nextNr.nrLayersSizePolicy!=desc_.nrLayersSizePolicy){
+        if(!planned||nextNr.nrLayersSizePolicy!=planned->nrLayersSizePolicy||
+           !engine::sameFixedNrAllocation(desc_,*planned))return false;
+    }
     if(desc_.enableNr&&(nextNr.nrTemporal!=desc_.nrTemporal||
        (nextNr.nrTemporal&&nextNr.nrAntiFlicker!=desc_.nrAntiFlicker)))return false;
     if(s.nr&&desc_.enableNr){
@@ -6355,6 +6370,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
     const auto oldLayersModel=desc_.nrLayersModel;
     const auto oldLayersResidual=desc_.nrLayersResidual;
     const auto oldLayersProtection=desc_.nrLayersProtection;
+    if(s.nr)desc_.nrLayersSizePolicy=std::move(nextNr.nrLayersSizePolicy);
     desc_.nrLayersModel=std::move(nextNr.nrLayersModel);
     desc_.nrLayersResidual=std::move(nextNr.nrLayersResidual);
     if(s.nr)desc_.nrResidualStacks=std::move(nextNr.nrResidualStacks);

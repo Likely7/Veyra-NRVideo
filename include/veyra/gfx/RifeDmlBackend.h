@@ -29,6 +29,8 @@ public:
     static bool runtimeInstalled();
     static std::filesystem::path downloadRoot();
     static std::filesystem::path runtimeDirectory();
+    // Graph-owned FP32 tensors and the colour input copy for the chosen model.
+    static uint64_t estimatedVramBytes(uint32_t width, uint32_t height, unsigned multiplier);
     // SDR colour only (R8G8B8A8_UNORM); multiplier 2 or 3.
     bool initialize(ID3D12Device*, ID3D12CommandQueue*, uint32_t width, uint32_t height, DXGI_FORMAT, unsigned multiplier);
     // `color` is in COPY_SOURCE; the list runs on the queue given to initialize().

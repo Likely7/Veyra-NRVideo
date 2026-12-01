@@ -1848,6 +1848,7 @@ private:
                        bool startupFullscreen = false);
 
     friend struct CaptureQueryBridgeTest;
+    friend struct RifeAvailabilityBridgeTest;
     struct Impl;
     std::unique_ptr<Impl> impl_;
     QObject* nvidiaVrrProfile_ = nullptr;

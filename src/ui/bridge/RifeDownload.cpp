@@ -88,7 +88,8 @@ QVariantMap QmlPlayerBridge::rifeDownload() const {
 }
 
 void QmlPlayerBridge::downloadRife() {
-    const auto cap = currentEffectCapabilities(true).value(QStringLiteral("rife")).toMap();
+    (void)currentEffectCapabilities(true);
+    const auto cap = effectCapabilities().value(QStringLiteral("rife")).toMap();
     if (cap.value("available").toBool()) {
         addEffect(QStringLiteral("rife-fg"));
         return;

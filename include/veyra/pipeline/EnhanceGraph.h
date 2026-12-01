@@ -772,7 +772,7 @@ public:
     // Resolve one leased frame without waiting for later MFG subframes.
     // Full-batch consumers (export/file accounting) still use resolveGeneration.
     bool resolveFrame(FrameOutputs& out,uint32_t index);
-    bool applySettings(const engine::EnhancementSettings&);
+    bool applySettings(const engine::EnhancementSettings&, const EnhanceGraphDesc* planned = nullptr);
     bool selectAutoNrLevel(unsigned level);
     bool autoNrPoolReady()const{return nrAutoPoolReady_;}
     unsigned autoNrLevel()const{return nrAutoLevel_;}
