@@ -86,17 +86,31 @@ float uintBits(uint32_t v) { return std::bit_cast<float>(v); }
 // Video Effects VideoSuperRes for high bitrate and streaming.
 // Under double SR (2026-11-08) each pass picks its own backend, so DLSS SR or FSR
 // may sit beside an RTX Video SR pass.
+std::wstring resolveVsr183Directory(const std::wstring& runtimeAbsPath) {
+    static const bool legacyVfx = GetEnvironmentVariableW(L"VEYRA_TEST_VFX_SR_LEGACY", nullptr, 0) > 0;
+    if (legacyVfx || runtimeAbsPath.empty()) return {};
+    const auto dir = VfgBackend::runtimeDirectory(runtimeAbsPath);
+    if (dir.empty()) return {};
+    std::error_code ec;
+    const auto dll = std::filesystem::path(dir) / L"nvngx_vsr.dll";
+    if (!std::filesystem::is_regular_file(dll, ec)) return {};
+    return std::filesystem::absolute(dir, ec).lexically_normal().wstring();
+}
 uint32_t finalVideoSrQuality(const EnhanceGraphDesc& d){return d.finalSrQuality();}
-bool ngxVideoSrPass(const EnhanceGraphDesc& d){
-    return engine::ngxVideoSr(finalVideoSrQuality(d))||(d.dualSr&&engine::ngxVideoSr(d.videoSrQuality));
+bool ngxVideoSrPass(const EnhanceGraphDesc& d, bool vsr183Native = false){
+    const auto isNgx = [vsr183Native](uint32_t q) {
+        return engine::ngxVideoSr(q) || (vsr183Native && engine::vfxVideoSr(q));
+    };
+    return isNgx(finalVideoSrQuality(d)) || (d.dualSr && isNgx(d.videoSrQuality));
 }
 // The Video Effects families only enlarge: a first double SR result at the
 // source size (source already at the base target) is the source itself.
-bool vfxFirstSrPass(const EnhanceGraphDesc& d){
-    return d.dualSr&&engine::vfxVideoSr(d.videoSrQuality)&&d.firstSrEnlarges();
+bool vfxFirstSrPass(const EnhanceGraphDesc& d, bool vsr183Native = false){
+    return !vsr183Native && d.dualSr && engine::vfxVideoSr(d.videoSrQuality) && d.firstSrEnlarges();
 }
-unsigned vfxVideoSrPasses(const EnhanceGraphDesc& d){
-    return unsigned(engine::vfxVideoSr(finalVideoSrQuality(d)))+unsigned(vfxFirstSrPass(d));
+unsigned vfxVideoSrPasses(const EnhanceGraphDesc& d, bool vsr183Native = false){
+    if (vsr183Native) return 0u;
+    return unsigned(engine::vfxVideoSr(finalVideoSrQuality(d))) + unsigned(vfxFirstSrPass(d, false));
 }
 bool temporalSrQuality(uint32_t quality){return engine::temporalVideoSr(quality);}
 bool temporalSrPass(const EnhanceGraphDesc& d){
@@ -891,6 +905,11 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
         if(!desc.enableSr||(!desc.dualSr&&!engine::rtxVideoSr(desc.videoSrQuality))){veyra::log::error("resolution","supersampled SR runs on RTX Video SR only");return false;}
     }
     const auto vendor=context_.adapter().vendorId;
+    vsr183Directory_ = (vendor == 0x10DE) ? resolveVsr183Directory(desc_.runtimeAbsPath) : std::wstring{};
+    vsr183Native_ = !vsr183Directory_.empty();
+    if (vsr183Native_ && desc.enableSr && engine::rtxVideoSr(finalVideoSrQuality(desc_))) {
+        veyra::log::info("video-sr", std::format("native D3D12 NGX v1.8.3.0 enabled (zero CUDA interop) dir={}", utf8Of(vsr183Directory_)));
+    }
     const bool intelXess=vendor==0x8086&&(xessEnabled()||(desc_.enableSr&&
         (desc_.finalSrQuality()==engine::kVideoSrXess||desc_.firstSrRuns(engine::kVideoSrXess))));
     if((vendor==0x1002||intelXess)&&desc_.opticalFlowBackend==engine::OpticalFlowBackend::Nvidia)
@@ -1002,9 +1021,9 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     // Supersampling keeps the larger RGBA8 SR result beside the work textures.
     const uint64_t supersampleBytes=!desc_.dualSr&&srResolveActive()?uint64_t(srOutW_)*srOutH_*4u:0;
     const bool stagedSr=desc_.dualSr||supersampleBytes>0;
-    // Each Video Effects SR pass keeps a shared CUDA input and output buffer.
-    const bool vfxFinal=srEnabled_&&engine::vfxVideoSr(finalVideoSrQuality(desc_));
-    const bool vfxFirst=srEnabled_&&vfxFirstSrPass(desc_);
+    // Each legacy Video Effects SR pass keeps a shared CUDA input and output buffer (0 when native D3D12 NGX 1.8.3.0 handles it).
+    const bool vfxFinal=srEnabled_&&!vsr183Native_&&engine::vfxVideoSr(finalVideoSrQuality(desc_));
+    const bool vfxFirst=srEnabled_&&vfxFirstSrPass(desc_,vsr183Native_);
     const uint64_t vfxSrBytes=(vfxFinal?uint64_t(srInW_)*srInH_*4u+uint64_t(srOutW_)*srOutH_*4u:0)+
         (vfxFirst?uint64_t(srcW_)*srcH_*4u+uint64_t(desc_.firstSrWidth)*desc_.firstSrHeight*4u:0);
     // A bypass still needs its output, but owns neither guidance nor a model.
@@ -1078,7 +1097,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
         const unsigned temporalModels=srEnabled_?unsigned(temporalSrQuality(finalVideoSrQuality(desc_)))+
             unsigned(desc_.firstSrRuns(0))+unsigned(desc_.firstSrRuns(engine::kVideoSrFsr))+
             unsigned(desc_.firstSrRuns(engine::kVideoSrXess)):0u;
-        const uint64_t srModels=std::max(1u,unsigned(vfxFinal)+unsigned(vfxFirst)+unsigned(srEnabled_&&ngxVideoSrPass(desc_))+temporalModels);
+        const uint64_t srModels=std::max(1u,unsigned(vfxFinal)+unsigned(vfxFirst)+unsigned(srEnabled_&&ngxVideoSrPass(desc_,vsr183Native_))+temporalModels);
         const uint64_t stagedReserve=stagedSr?((nrEnabled_?(1024ull<<20):0)+
             (vfg?uint64_t(workW_)*workH_*128u:0)+srModels*(256ull<<20)):0;
         const uint64_t sdkReserve=stagedReserve+dlaaInstances*(256ull<<20);
@@ -2188,7 +2207,7 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     // FSR upscaling is a FidelityFX effect: a session whose only feature is
     // FSR SR must not require (or fail on) the NGX core.
     const bool needNgxCore = (nrEnabled_ && !lmxxfNr_) || (fgEnabled_ && !fsrEnabled() && !vfgBackend_ && !anr && !amfFrc_ && !rife_) || desc_.convertVideoHdr() ||
-        (srEnabled_ && (desc_.finalSrQuality()==0 || desc_.firstSrRuns(0) || ngxVideoSrPass(desc_))) || dlaaRequested();
+        (srEnabled_ && (desc_.finalSrQuality()==0 || desc_.firstSrRuns(0) || ngxVideoSrPass(desc_, vsr183Native_))) || dlaaRequested();
     if (!needNgxCore) {
         veyra::log::info("graph", "NGX core skipped: lmxxf NR / AMD FSR stages use their own runtimes");
     }
@@ -2253,7 +2272,7 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     coreHost_ = std::make_shared<ngx::NgxCoreHost>();
     if(fgCompatibility_&&!fgCompatibility_->beginInitialization())return false;
     const bool initialized=coreHost_->initialize(context_.device(), desc_.runtimeAbsPath.c_str(),
-            projectId.c_str(), engineVersion.c_str(), st, dlssgDirectory_);
+            projectId.c_str(), engineVersion.c_str(), st, dlssgDirectory_, vsr183Directory_);
     const bool initRestored=!fgCompatibility_||fgCompatibility_->endInitialization(initialized);
     if (!initialized || !initRestored) {
         return false;
@@ -2477,8 +2496,8 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     }
     if(desc_.nrAutoPoolLayer&&!createAutoNrPool())return false;
 
-    // Video Effects SR passes run on their own CUDA streams, without an NGX list.
-    if(srEnabled_&&!desc_.noFeatures&&vfxVideoSrPasses(desc_)){
+    // Legacy Video Effects SR passes (CUDA interop) only run when nvngx_vsr 1.8.3.0 native D3D12 is unavailable or disabled.
+    if(srEnabled_&&!desc_.noFeatures&&vfxVideoSrPasses(desc_,vsr183Native_)){
         failedBackend_=engine::FailedBackend::Sr;
         if(engine::vfxVideoSr(finalVideoSrQuality(desc_))){
             vfxSrBackend_=std::make_unique<VfxSrBackend>();
@@ -2487,14 +2506,15 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
                 desc_.dualSr?std::format(" dual reduce={}x{} evaluate={}x{}",srInW_,srInH_,srOutW_,srOutH_):
                 srResolveActive()?std::format(" supersample evaluate={}x{} output={}x{}",srOutW_,srOutH_,workW_,workH_):std::string()));
         }
-        if(vfxFirstSrPass(desc_)){
+        if(vfxFirstSrPass(desc_,vsr183Native_)){
             firstVfxSrBackend_=std::make_unique<VfxSrBackend>();
             if(!firstVfxSrBackend_->initialize(context_,desc_.runtimeAbsPath,srcW_,srcH_,desc_.firstSrWidth,desc_.firstSrHeight,desc_.videoSrQuality))return false;
         }
         failedBackend_=engine::FailedBackend::Infrastructure;
     }
     const bool dlssFinal=desc_.finalSrQuality()==0,dlssFirst=desc_.firstSrRuns(0);
-    if (srEnabled_ && !desc_.noFeatures && (dlssFinal||dlssFirst||ngxVideoSrPass(desc_))) {
+    const auto usesNgxSr=[&](uint32_t q){return engine::ngxVideoSr(q)||(vsr183Native_&&engine::vfxVideoSr(q));};
+    if (srEnabled_ && !desc_.noFeatures && (dlssFinal||dlssFirst||ngxVideoSrPass(desc_,vsr183Native_))) {
         // DLSS SR: the final pass reads the source, or under double SR the reduced
         // first result; a first DLSS pass enlarges the source into the first result.
         ngx::DlssSrBackend::CreateDesc sd{};
@@ -2504,10 +2524,10 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
         ID3D12GraphicsCommandList* list = ring_->acquire(0, st);
         if (list == nullptr) { failedBackend_=engine::FailedBackend::Infrastructure; return false; }
         failedBackend_=engine::FailedBackend::Sr;
-        if(engine::ngxVideoSr(finalVideoSrQuality(desc_))){videoSrBackend_=std::make_unique<ngx::VideoSrBackend>();if(!videoSrBackend_->create(*coreHost_,list,desc_.dualSr?srInW_:0,desc_.dualSr?srInH_:0,desc_.dualSr?srOutW_:0,desc_.dualSr?srOutH_:0))return false;veyra::log::info("video-sr",std::format("selected quality={} input={}x{} output={}x{}{}",desc_.videoSrQuality,srcW_,srcH_,workW_,workH_,
+        if(usesNgxSr(finalVideoSrQuality(desc_))){videoSrBackend_=std::make_unique<ngx::VideoSrBackend>();if(!videoSrBackend_->create(*coreHost_,list,desc_.dualSr?srInW_:0,desc_.dualSr?srInH_:0,desc_.dualSr?srOutW_:0,desc_.dualSr?srOutH_:0))return false;veyra::log::info("video-sr",std::format("selected quality={} runtime={} input={}x{} output={}x{}{}",finalVideoSrQuality(desc_),vsr183Native_?"ngx-d3d12-1.8.3":"ngx-d3d12-1.6",srcW_,srcH_,workW_,workH_,
         desc_.dualSr?std::format(" dual reduce={}x{} evaluate={}x{}",srInW_,srInH_,srOutW_,srOutH_):
         srResolveActive()?std::format(" supersample evaluate={}x{} output={}x{}",srOutW_,srOutH_,workW_,workH_):std::string()));}
-        if(desc_.dualSr&&engine::ngxVideoSr(desc_.videoSrQuality)){firstVideoSrBackend_=std::make_unique<ngx::VideoSrBackend>();if(!firstVideoSrBackend_->create(*coreHost_,list,srcW_,srcH_,desc_.firstSrWidth,desc_.firstSrHeight)){
+        if(desc_.dualSr&&usesNgxSr(desc_.videoSrQuality)){firstVideoSrBackend_=std::make_unique<ngx::VideoSrBackend>();if(!firstVideoSrBackend_->create(*coreHost_,list,srcW_,srcH_,desc_.firstSrWidth,desc_.firstSrHeight)){
                 // A shared create key reuses the final pass's feature; without one there is no fallback.
                 if(!videoSrBackend_||!firstVideoSrBackend_->duplicateCreation())return false;
                 firstVideoSrBackend_.reset();
@@ -4361,8 +4381,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             tracker_.queueTransition(list,firstSrOutput_.Get(),D3D12_RESOURCE_STATE_COMMON);
             tracker_.flushBarriers(list);
             if(firstVfxSrBackend_){if(!runVfx(*firstVfxSrBackend_,firstSrInput_.Get(),firstSrOutput_.Get()))return false;}
-            else if(engine::vfxVideoSr(desc_.videoSrQuality)){
-                // Video Effects families only enlarge; at the source size the first result is the source.
+            else if(engine::vfxVideoSr(desc_.videoSrQuality)&&!desc_.firstSrEnlarges()){
+                // HighBitrate/Streaming families only enlarge; at the source size the first result is the source.
                 tracker_.queueTransition(list,firstSrInput_.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
                 tracker_.queueTransition(list,firstSrOutput_.Get(),D3D12_RESOURCE_STATE_COPY_DEST);
                 tracker_.flushBarriers(list);
@@ -5007,7 +5027,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(quality==0)return first?(firstDlssSrBackend_&&firstDlssSrBackend_->created()):(srBackend_&&srBackend_->created());
         if(quality==engine::kVideoSrFsr)return first?(firstFsrSrBackend_&&firstFsrSrBackend_->created()):(fsrSrBackend_&&fsrSrBackend_->created());
         if(quality==engine::kVideoSrXess)return first?bool(firstXessSrBackend_):bool(xessSrBackend_);
-        if(engine::vfxVideoSr(quality))return first?firstVfxSrBackend_!=nullptr:vfxSrBackend_!=nullptr;
+        if(engine::vfxVideoSr(quality)&&!vsr183Native_)return first?firstVfxSrBackend_!=nullptr:vfxSrBackend_!=nullptr;
         return first?(firstVideoSrBackend_||videoSrBackend_):videoSrBackend_!=nullptr;
     };
     auto runSr=[&]()->bool{

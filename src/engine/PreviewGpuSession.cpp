@@ -87,7 +87,7 @@ bool PreviewGpuSession::prepare(EnhancementSettings settings,unsigned width,unsi
 }
 bool PreviewGpuSession::coreRequestAllowed(const EnhancementSettings& settings){
     return settings.validate().empty()&&
-        (settings.nr||(settings.sr&&ngxVideoSr(settings.videoSrQuality)))&&
+        (settings.nr||(settings.sr&&rtxVideoSr(settings.videoSrQuality)))&&
         !(settings.multiplier>1&&settings.frameGenerationBackend==FrameGenerationBackend::Dlss);
 }
 bool PreviewGpuSession::prepareCore(EnhancementSettings settings,unsigned width,unsigned height){

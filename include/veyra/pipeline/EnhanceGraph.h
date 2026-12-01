@@ -1414,6 +1414,8 @@ private:
     std::wstring driverRequirementNotice_;
     uint32_t dlssgLiteState_ = 0;
     std::wstring dlssgDirectory_;
+    std::wstring vsr183Directory_;
+    bool vsr183Native_ = false;
     uint32_t nrSeh_ = 0;
     // Init1Ext succeeded: Shutdown1 is owed before the snippet DLL is unloaded.
     bool nrSnippetInitialized_ = false;
