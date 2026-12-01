@@ -299,6 +299,7 @@ QVariantMap QmlPlayerBridge::hdrDisplayInfo()const{
     if(window){displays.request(window,"ui");known=displays.state(displays.monitorOf(window));}
     const engine::DisplayColorState c=known?known->color:engine::DisplayColorState{};
     return {{"valid",c.peakValid},{"plausible",c.peakPlausible},{"peakNits",int(c.peakNits)},
+            {"peakSource",int(c.peakSource)},{"edidName",QString::fromStdString(c.edidName)},
             {"fullFrameNits",int(c.fullFrameNits)},{"minNits",c.minNits}};
 }
 bool QmlPlayerBridge::hdrCurve()const{return settings().hdrCurve.enabled;}
@@ -310,7 +311,8 @@ QVariantMap QmlPlayerBridge::hdrCurveParams()const{
     const auto& c=settings().hdrCurve;
     return {{"shadowLiftEv100",int(c.shadowLiftEv100)},{"shadowRangeNits",int(c.shadowRangeNits)},
             {"midGrayNits",int(c.midGrayNits)},{"highlightStartNits",int(c.highlightStartNits)},
-            {"rollOffPercent",int(c.rollOffPercent)},{"peakCapNits",int(c.peakCapNits)}};
+            {"rollOffPercent",int(c.rollOffPercent)},{"peakCapNits",int(c.peakCapNits)},
+            {"rollOffShape",int(c.rollOffShape)}};
 }
 bool QmlPlayerBridge::setHdrCurveParameter(const QString& key,double value){
     if(!std::isfinite(value)||value<-10001||value>10001)return false;
@@ -321,6 +323,7 @@ bool QmlPlayerBridge::setHdrCurveParameter(const QString& key,double value){
     else if(key=="highlightStartNits"){if(v<0||v>2000)return false;s.hdrCurve.highlightStartNits=unsigned(v);}
     else if(key=="rollOffPercent"){if(v<10||v>200)return false;s.hdrCurve.rollOffPercent=unsigned(v);}
     else if(key=="peakCapNits"){if(v<0||v>4000)return false;s.hdrCurve.peakCapNits=unsigned(v);}
+    else if(key=="rollOffShape"){if(v<0||v>1)return false;s.hdrCurve.rollOffShape=unsigned(v);}
     else return false;
     if(!s.hdrCurve.valid())return false;
     return commitHdrTuning(std::move(s));
