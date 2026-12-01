@@ -97,6 +97,7 @@ Item {
         implicitWidth: content.implicitWidth + 20
         height: 44
         radius: height / 2
+        antialiasing: true
         color: Theme.dockBg
         border.width: 1
         border.color: Theme.dockBorder
@@ -192,7 +193,7 @@ Item {
                                 name: btn.modelData.icon
                                 strokeWidth: 1.7
                                 color: Theme.dockFg
-                                opacity: dockRoot.currentPage === btn.modelData.id || tip.on ? 1.0 : (Theme.light ? 0.56 : 0.45)
+                                opacity: dockRoot.currentPage === btn.modelData.id || tip.on ? 1.0 : (Theme.light ? 0.72 : 0.45)
                                 Behavior on opacity { NumberAnimation { duration: Theme.d(200) } }
                             }
                             // M5: .tip 38px below, opacity .15s, scale .85 -> 1 over .3s
@@ -210,7 +211,7 @@ Item {
                                 radius: 7
                                 color: Theme.popover
                                 border.width: 1
-                                border.color: Theme.stroke2
+                                border.color: Theme.light ? Theme.dockBorder : Theme.stroke2
                                 opacity: on ? 1 : 0
                                 visible: opacity > 0
                                 scale: on ? 1 : 0.85
@@ -256,7 +257,7 @@ Item {
                     anchors.centerIn: parent
                     name: dockRoot.pillHidden ? "eye" : "eyeoff"
                     color: Theme.dockFg
-                    opacity: pillHover.hovered ? 1.0 : (Theme.light ? 0.56 : 0.45)
+                    opacity: pillHover.hovered ? 1.0 : (Theme.light ? 0.72 : 0.45)
                 }
                 Rectangle {
                     objectName: "videoCover"
@@ -269,7 +270,7 @@ Item {
                     radius: 7
                     color: Theme.popover
                     border.width: 1
-                    border.color: Theme.stroke2
+                    border.color: Theme.light ? Theme.dockBorder : Theme.stroke2
                     opacity: on ? 1 : 0
                     visible: opacity > 0
                     Behavior on opacity { NumberAnimation { duration: Theme.d(150) } }
@@ -331,8 +332,9 @@ Item {
                         anchors.centerIn: parent
                         name: wbtn.modelData.icon
                         size: 13
+                        strokeWidth: Theme.light ? 1.8 : 1.7
                         color: whover.hovered && wbtn.modelData.id === "close" ? Theme.err : Theme.dockFg
-                        opacity: whover.hovered ? 1.0 : (Theme.light ? 0.56 : 0.45)
+                        opacity: whover.hovered ? 1.0 : (Theme.light ? 0.72 : 0.45)
                         Behavior on opacity { NumberAnimation { duration: Theme.d(200) } }
                     }
                     Rectangle {
@@ -346,7 +348,7 @@ Item {
                         radius: 7
                         color: Theme.popover
                         border.width: 1
-                        border.color: Theme.stroke2
+                        border.color: Theme.light ? Theme.dockBorder : Theme.stroke2
                         opacity: on ? 1 : 0
                         visible: opacity > 0
                         scale: on ? 1 : 0.85

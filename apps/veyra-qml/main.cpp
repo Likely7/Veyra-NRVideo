@@ -319,6 +319,49 @@ void collectCovers(QQuickItem* item, QList<Cover>& out) {
     for (QQuickItem* child : item->childItems()) collectCovers(child, out);
 }
 
+namespace {
+HRGN createExactRoundedRectRgn(int left, int top, int right, int bottom, int radius) {
+    const int pw = right - left;
+    const int ph = bottom - top;
+    if (pw <= 0 || ph <= 0) return CreateRectRgn(0, 0, 0, 0);
+    const int r = std::min({std::max(0, radius), pw / 2, ph / 2});
+    if (r <= 0) return CreateRectRgn(left, top, right, bottom);
+    std::vector<RECT> rects;
+    rects.reserve(size_t(2 * r + 1));
+    const double rf = double(r);
+    auto rowInset = [rf](int i) {
+        const double dy = rf - (double(i) + 0.5);
+        const double hx = std::sqrt(std::max(0.0, rf * rf - dy * dy));
+        // Keep the cutout strictly inside the painted QML rounded rectangle so
+        // the black main-window surface underneath never peeks around the curve.
+        return std::max(0, int(std::ceil(rf - hx - 0.15)));
+    };
+    for (int i = 0; i < r; ++i) {
+        const int inset = rowInset(i);
+        if (left + inset < right - inset)
+            rects.push_back(RECT{left + inset, top + i, right - inset, top + i + 1});
+    }
+    if (ph > 2 * r) rects.push_back(RECT{left, top + r, right, bottom - r});
+    for (int i = r - 1; i >= 0; --i) {
+        const int inset = rowInset(i);
+        if (left + inset < right - inset)
+            rects.push_back(RECT{left + inset, bottom - 1 - i, right - inset, bottom - i});
+    }
+    if (rects.empty()) return CreateRectRgn(0, 0, 0, 0);
+    const size_t dataSize = sizeof(RGNDATAHEADER) + rects.size() * sizeof(RECT);
+    std::vector<unsigned char> buffer(dataSize);
+    auto* data = reinterpret_cast<RGNDATA*>(buffer.data());
+    data->rdh.dwSize = sizeof(RGNDATAHEADER);
+    data->rdh.iType = RDH_RECTANGLES;
+    data->rdh.nCount = DWORD(rects.size());
+    data->rdh.nRgnSize = DWORD(rects.size() * sizeof(RECT));
+    data->rdh.rcBound = RECT{left, top, right, bottom};
+    std::memcpy(data->Buffer, rects.data(), rects.size() * sizeof(RECT));
+    if (HRGN rgn = ExtCreateRegion(nullptr, DWORD(dataSize), data)) return rgn;
+    return CreateRoundRectRgn(left, top, right, bottom, r * 2, r * 2);
+}
+} // namespace
+
 // The video is a native child window, so it is drawn above the whole QML scene
 // (airspace): a menu or a dialog over the picture would sit behind it. Items named
 // "videoCover" (popover panels, the dialog scrim) are cut out of the window's
@@ -346,12 +389,25 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset) {
     static QList<QRect> last;
     // blankVideo() set the region behind this cache's back.
     if (g_videoBlanked) { last.clear(); g_videoBlanked = false; }
-    QList<QRect> holes;       // x, y, w, h; the radius rides along as a fifth rect
+    QList<QRect> holes;       // x, y, w, h; the pixel radius rides along as a paired rect
     for (const Cover& c : covers) {
         const QRectF local = c.rect.translated(-origin);
-        holes << QRect(int(std::floor(local.left() * dpr)), int(std::floor(local.top() * dpr)),
-                       int(std::ceil(local.width() * dpr)) + 1, int(std::ceil(local.height() * dpr)) + 1);
-        holes << QRect(0, 0, int(std::round(c.radius * dpr * 2)), 0);
+        const int rPx = int(std::round(c.radius * dpr));
+        if (rPx > 0) {
+            const int x1 = int(std::round(local.left() * dpr));
+            const int y1 = int(std::round(local.top() * dpr));
+            const int x2 = int(std::round(local.right() * dpr));
+            const int y2 = int(std::round(local.bottom() * dpr));
+            holes << QRect(x1, y1, std::max(0, x2 - x1), std::max(0, y2 - y1));
+            holes << QRect(0, 0, rPx, 0);
+        } else {
+            const int x1 = int(std::floor(local.left() * dpr));
+            const int y1 = int(std::floor(local.top() * dpr));
+            const int x2 = int(std::ceil(local.right() * dpr));
+            const int y2 = int(std::ceil(local.bottom() * dpr));
+            holes << QRect(x1, y1, std::max(0, x2 - x1), std::max(0, y2 - y1));
+            holes << QRect(0, 0, 0, 0);
+        }
     }
     // cineIn rides along as a marker entry so one cache covers both, and the last
     // entry keeps its steadiness on a scene that renders without moving either.
@@ -403,10 +459,11 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset) {
     HRGN region = CreateRectRgn(0, 0, w, h);
     for (qsizetype i = 0; i + 1 < holes.size(); i += 2) {
         const QRect& hole = holes[i];
-        const int d = holes[i + 1].width();
-        HRGN cut = d > 0 ? CreateRoundRectRgn(hole.left(), hole.top(), hole.left() + hole.width() + 1,
-                                              hole.top() + hole.height() + 1, d, d)
-                         : CreateRectRgn(hole.left(), hole.top(), hole.left() + hole.width(), hole.top() + hole.height());
+        const int rPx = holes[i + 1].width();
+        HRGN cut = rPx > 0
+            ? createExactRoundedRectRgn(hole.left(), hole.top(), hole.left() + hole.width(),
+                                        hole.top() + hole.height(), rPx)
+            : CreateRectRgn(hole.left(), hole.top(), hole.left() + hole.width(), hole.top() + hole.height());
         CombineRgn(region, region, cut, RGN_DIFF);
         DeleteObject(cut);
     }
