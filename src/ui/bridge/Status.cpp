@@ -324,8 +324,8 @@ double QmlPlayerBridge::effectiveOutputFps() const { return impl_->effectiveOutp
 double QmlPlayerBridge::outputRateRatio() const { return impl_->rateRatio; }
 
 void QmlPlayerBridge::startGpuSampler() {
-    // Task Manager's source: the "GPU Engine" utilization counters, summed per
-    // engine type across processes, busiest type wins. Sampled once a second on
+    // Task Manager's source and method: the "GPU Engine" utilization counters,
+    // summed per physical engine across processes, busiest engine wins. Sampled once a second on
     // its own thread; -1 means the counters are unavailable.
     auto* impl = impl_.get();
     impl->gpuSampler = std::jthread([impl](std::stop_token stop) {
@@ -345,8 +345,8 @@ void QmlPlayerBridge::startGpuSampler() {
             buffer.resize(bytes);
             auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buffer.data());
             if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &bytes, &count, items) != ERROR_SUCCESS) continue;
-            std::map<std::wstring, double> byType;
-            // Instance names carry the adapter: pid_<n>_luid_0x<high>_0x<low>_phys_..._engtype_<type>.
+            std::map<std::wstring, double> byEngine;
+            // Instance names carry the adapter: pid_<n>_luid_0x<high>_0x<low>_phys_<p>_eng_<e>_engtype_<type>.
             const uint64_t luid = impl->gpuMonitorLuid.load();
             const std::wstring luidKey = luid ? std::format(L"luid_0x{:08x}_0x{:08x}_", uint32_t(luid >> 32), uint32_t(luid)) : std::wstring{};
             for (DWORD i = 0; i < count; ++i) {
@@ -354,11 +354,14 @@ void QmlPlayerBridge::startGpuSampler() {
                 std::wstring name = items[i].szName ? items[i].szName : L"";
                 std::transform(name.begin(), name.end(), name.begin(), [](wchar_t ch) { return wchar_t(towlower(ch)); });
                 if (!luidKey.empty() && name.find(luidKey) == std::wstring::npos) continue;
-                const auto at = name.find(L"engtype_");
-                byType[at == std::wstring::npos ? std::wstring{} : name.substr(at + 8)] += items[i].FmtValue.doubleValue;
+                // Key by engine, not engine type: adding every Copy engine (or every
+                // adapter's 3D engine) together overstated the load (#435).
+                const auto at = name.find(L"_luid_");
+                if (at == std::wstring::npos) continue;
+                byEngine[name.substr(at)] += items[i].FmtValue.doubleValue;
             }
             double busiest = 0;
-            for (const auto& [type, value] : byType) busiest = std::max(busiest, value);
+            for (const auto& [engine, value] : byEngine) busiest = std::max(busiest, value);
             impl->gpuUtil = std::clamp(busiest, 0.0, 100.0);
         }
         PdhCloseQuery(query);
