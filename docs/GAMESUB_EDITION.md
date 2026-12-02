@@ -22,13 +22,9 @@ GameSub 使用现有的原生字幕层和本地音频索引。打开时暂停 Ve
 
 日常用 [GameSub Windows x64](https://github.com/liusihang/Veyra-GameSub/actions/workflows/windows-build.yml) 在 GitHub Actions 构建。可手动运行，`main` 的程序源码改动也会触发。构建成功后，运行页面的 **Artifacts → veyra-gamesub-win64-ci** 提供 Windows 便携 ZIP、SHA-256 和后端自检回执。解压到新目录、放入外部字幕库后直接双击 `veyra_qml_ui.exe`。CI 会检查补帧后端的编译配置、组件文件、RIFE 模型、字幕像素和音频到字幕的冒烟路径；实际显卡、采集卡与游戏画面需要实机验证。
 
-便携 ZIP 随附 FSR 3.1 / FSR 4 ML、XeSS FG 与 RIFE 2×/3× 运行件，来源、文件和散列见 `FRAME-GENERATION.json`，许可证在 `licenses/frame-generation/`。AMD FRC 使用系统显卡驱动；ANR FG 可在应用内从原厂按需安装。CI 编译 NVIDIA DLSS/VFG 后端，NVIDIA 运行件可从 [Veyra 2.2.2 正式 NVIDIA 便携包](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.2) 加入个人副本：
+NVIDIA 便携包内置与 [Veyra v2.2.2 官方 NVIDIA 便携包](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.2) 相同的 DLSS 超分、DLSS 补帧（含 Lite、回退版及兼容内核）、VFG 和 RTX Video Super Resolution / HDR 运行件，无需另装。FSR、XeSS FG 和 RIFE 也随包提供。来源、逐文件 SHA-256 见 `FRAME-GENERATION.json`，原许可在 `licenses/`。
 
-```powershell
-py -3.12 scripts/gamesub/stage_frame_generation.py local-nvidia --stage D:\Veyra-GameSub --donor D:\Downloads\Veyra-2.2.2-NVIDIA-win64-portable.zip
-```
-
-该命令校验官方 ZIP 的 SHA-256，只添加 DLSS 超分、DLSS 补帧和 VFG 所需的文件与许可，保留 CI 的程序、界面、着色器及字幕运行时。各后端的可用性仍取决于显卡、驱动和输出格式。
+如需官方包的两种实验性 NR 降噪配置，请关闭播放器，运行便携包根目录的 **Complete-Official-NVIDIA.cmd**。它只在这次安装时下载官方归档，校验整个归档并原样补齐文件。离线安装时，把原版 `Veyra-2.2.2-NVIDIA-win64-portable.zip` 放在命令文件旁边，或拖到命令文件上即可。已有且不同的 DLL 不会被覆盖。GPU 驱动照常由系统提供；ANR 仍沿用上游的按需安装方式。电台/播客字幕识别不联网。
 
 已有 Windows 构建、但未装入 GameSub 运行时的开发目录，可用 Python 3.12 和 `uv` 单独部署。以下路径是示例；先选一个没有 `GameSub/` 的构建目录：
 

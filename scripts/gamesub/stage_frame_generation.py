@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Stage pinned frame-generation dependencies, without redistributing NVIDIA's donor in CI."""
+"""Stage pinned frame-generation dependencies from their verified release archives."""
 
 import argparse
 import hashlib
@@ -12,7 +12,6 @@ from tempfile import TemporaryDirectory
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
-ROOT = Path(__file__).resolve().parents[2]
 AMD = 'https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/60f4ea81909200d8542eca14dccb2628b763a9a3/'
 INTEL = 'https://raw.githubusercontent.com/intel/xess/8fe81bdbbaf00b3c1b733fd0d830c333dc84e6f0/'
 PRACTICAL = 'https://raw.githubusercontent.com/hzwer/Practical-RIFE/bbfd2ea90910789a860ea3e2b32a240cd577b75e/'
@@ -20,6 +19,7 @@ VSMLRT = 'https://raw.githubusercontent.com/AmusementClub/vs-mlrt/06cee6f29b55f0
 MODEL_RELEASE = 'https://github.com/AmusementClub/vs-mlrt/releases/download/external-models/'
 CUDA_WHEEL = 'https://files.pythonhosted.org/packages/30/a5/a515b7600ad361ea14bfa13fb4d6687abf500adc270f19e89849c0590492/nvidia_cuda_runtime_cu12-12.8.90-py3-none-win_amd64.whl'
 CUDA_SHA256 = 'c0c6027f01505bfed6c3b21ec546f69c687689aad5f1a377554bc6ca4aa993a8'
+NVIDIA_URL = 'https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.2/Veyra-2.2.2-NVIDIA-win64-portable.zip'
 NVIDIA_DONOR = 'f0cc58393401c72718a12c830f6dd60d1d924b937b0463eee1b2a9da3819c037'
 NOTICE = 'licenses/frame-generation/'
 REPORT = 'FRAME-GENERATION.json'
@@ -143,7 +143,7 @@ def stage_public(stage, cache, ort_root, tar):
             member = f'rife_v2/{model}.onnx'
             with (Path(td) / member).open('wb') as out:
                 subprocess.run([tar, '-xOf', str(archive), member], stdout=out, check=True)
-        subprocess.run([sys.executable, str(ROOT / 'tools/rife_models/make_rife_models.py'), td, td], check=True)
+        subprocess.run([sys.executable, str(Path(__file__).resolve().parents[2] / 'tools/rife_models/make_rife_models.py'), td, td], check=True)
         for model, digest in MODELS.items():
             name = model + '_fp16.onnx'
             source = Path(td) / name
@@ -168,11 +168,16 @@ def stage_public(stage, cache, ort_root, tar):
     print(f'Validated {len(receipt)} frame-generation runtime, model and notice files')
 
 
-def stage_local_nvidia(stage, source):
+def stage_local_nvidia(stage, source, full=False):
     require_hash(source, NVIDIA_DONOR)
     report = json.loads((stage / REPORT).read_text(encoding='utf-8'))
     required = {
         'runtime/config/ngx-local.json',
+        'runtime/experimental/nvngx_truehdr.dll',
+        'runtime/experimental/nvngx_vsr.dll',
+        'licenses/NVIDIA_RTX_VIDEO_SDK_LICENSE.pdf',
+        'licenses/NVIDIA_OPTICAL_FLOW_SDK_LICENSE.pdf',
+        'licenses/NVIDIA_NIS_MIT.txt',
         'runtime/experimental/nvngx_dlss.dll',
         'runtime/experimental/nvngx_dlssg.dll',
         'runtime/experimental/dlssg-lite/nvngx_dlssg.dll',
@@ -192,11 +197,17 @@ def stage_local_nvidia(stage, source):
         'licenses/RTX30-Broadcast-FrameGen-MIT.txt',
         'licenses/RTX40MFG_LICENSE.txt',
     }
+    nr = {'runtime/experimental/nr-original/nvngx_dlssnr.dll', 'runtime/experimental/nr-ampere/nvngx_dlssnr.dll'}
+    if full:
+        required |= nr
     prefixes = ('runtime/experimental/dlssg-kernels/', 'licenses/nvidia-vfg/')
     base = 'Veyra-2.2.2-NVIDIA-win64-portable/versions/2.2.2/'
     with ZipFile(source) as archive, TemporaryDirectory(dir=stage.parent) as td:
         names = {i.filename.removeprefix(base): i for i in archive.infolist()
                  if not i.is_dir() and i.filename.startswith(base)}
+        runtime = {n for n in names if n.startswith(('runtime/experimental/', 'runtime/nvidia-vfg/', 'runtime/config/'))}
+        if runtime - (required | nr | {n for n in names if n.startswith(prefixes)}):
+            raise ValueError('The pinned NVIDIA component list is incomplete')
         if not required <= names.keys():
             raise ValueError(f'Official donor is missing: {sorted(required - names.keys())}')
         if not all(any(n.startswith(p) for n in names) for p in prefixes):
@@ -207,10 +218,15 @@ def stage_local_nvidia(stage, source):
             with archive.open(names[rel]) as src, local.open('wb') as out:
                 shutil.copyfileobj(src, out, 1 << 20)
             receipt.append(install(local, stage, rel) | {'source': base + rel})
-    report['bundled'] += ['NVIDIA DLSS Super Resolution / Frame Generation', 'NVIDIA VFG']
+    features = ['NVIDIA DLSS Super Resolution / Frame Generation', 'NVIDIA VFG', 'NVIDIA RTX Video Super Resolution / HDR']
+    if full:
+        features.append('Veyra experimental NR profiles')
+    report['bundled'] = list(dict.fromkeys(report['bundled'] + features))
     report.pop('optional_local', None)
     report['local_vendor_archive_sha256'] = NVIDIA_DONOR
-    report['files'] += receipt
+    by_path = {row['path']:row for row in report['files']}
+    by_path.update({row['path']:row for row in receipt})
+    report['files'] = list(by_path.values())
     write_report(stage, report)
     print(f'Validated {len(receipt)} local NVIDIA files from the unchanged official donor')
 
@@ -226,6 +242,10 @@ def main():
     public.add_argument('--stage', required=True, type=Path)
     public.add_argument('--ort-root', required=True, type=Path)
     public.add_argument('--tar', default='tar')
+    for mode in ('nvidia-release', 'complete-nvidia'):
+        cmd = commands.add_parser(mode)
+        cmd.add_argument('--stage', required=True, type=Path)
+        cmd.add_argument('--donor', type=Path, help='Existing official v2.2.2 NVIDIA ZIP; omit to download from upstream')
     private = commands.add_parser('local-nvidia')
     private.add_argument('--stage', required=True, type=Path)
     private.add_argument('--donor', required=True, type=Path)
@@ -237,8 +257,12 @@ def main():
         parser.error('--stage must contain the built Windows player')
     if args.mode == 'public':
         stage_public(args.stage, args.cache, args.ort_root, args.tar)
+    elif args.donor:
+        stage_local_nvidia(args.stage, args.donor, full=args.mode=='complete-nvidia')
     else:
-        stage_local_nvidia(args.stage, args.donor)
+        with TemporaryDirectory() as td:
+            donor = fetch(Path(td), NVIDIA_URL, NVIDIA_DONOR)
+            stage_local_nvidia(args.stage, donor, full=args.mode=='complete-nvidia')
 
 
 if __name__ == '__main__':

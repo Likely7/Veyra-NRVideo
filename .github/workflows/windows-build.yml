@@ -256,7 +256,7 @@ jobs:
           Supply your separately managed library.sqlite in GameSub\, next to engine.json.
           Enable Radio/podcast subtitles under Settings > Playback, or press Shift+F7.
           FSR, XeSS FG and RIFE 2X/3X are included. See FRAME-GENERATION.json.
-          NVIDIA DLSS/VFG binaries are not redistributed in the CI archive. ANR FG installs from its original vendor on demand. AMD FRC is provided by the GPU driver.
+          NVIDIA DLSS/VFG and RTX Video SR/HDR are included. To match both experimental NR profiles from Veyra, run Complete-Official-NVIDIA.cmd once. ANR FG installs from its original vendor on demand. AMD FRC is provided by the GPU driver.
           '@ | Set-Content -Encoding utf8 "$stage\START-HERE.txt"
           Copy-Item licenses\* "$stage\licenses" -Recurse
           Copy-Item C:\v\installed\x64-windows\share\ffmpeg\copyright "$stage\licenses\FFMPEG-COPYRIGHT.txt"
@@ -270,7 +270,7 @@ jobs:
             msvc = $env:VCToolsVersion; windowsSdk = $env:WindowsSDKVersion; qt = $env:QT_VERSION
             vcpkgCommit = $env:VCPKG_COMMIT; vcpkgPackages = (Get-Content C:\vcpkg-list.txt)
             sdks = (Get-Content C:\sdk-manifest.json -Raw | ConvertFrom-Json)
-            notIncluded = 'GameSub subtitle/fingerprint database, NVIDIA DLSS/VFG and ANR binaries, GPU drivers, BGM, VB-CABLE package'
+            notIncluded = 'GameSub subtitle/fingerprint database, optional upstream experimental NR profiles, ANR binaries, GPU drivers, BGM, VB-CABLE package'
           } | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$stage\BUILD-INFO.json"
           "STAGE=$stage" >> $env:GITHUB_ENV
 
@@ -287,6 +287,9 @@ jobs:
       - name: Stage Windows GameSub runtime and run audio-to-subtitle smoke test
         run: |
           python scripts/gamesub/stage_runtime.py --player-dir $env:STAGE --cache C:\game-sub-runtime-cache --prepare
+          python scripts/gamesub/stage_frame_generation.py nvidia-release --stage "$env:STAGE"
+          Copy-Item scripts/gamesub/stage_frame_generation.py "$env:STAGE/GameSub/"
+          Copy-Item scripts/gamesub/Complete-Official-NVIDIA.cmd "$env:STAGE/"
           $probe = Join-Path $env:RUNNER_TEMP 'gamesub-ci-probe'
           & "$env:STAGE\GameSub\runtime\python.exe" -X utf8 scripts/gamesub/ci_smoke.py --stage $env:STAGE --work $probe
           Copy-Item "$probe\gamesub-smoke.json" C:\out\GameSub-smoke.json
