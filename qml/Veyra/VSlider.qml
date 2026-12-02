@@ -28,8 +28,13 @@ Item {
     // and once more on release, instead of only on release.
     property bool live: true
     property int liveInterval: 40
-    // True while the knob is held (tests read it; the owner may too).
-    readonly property bool dragging: drag.active
+    // True while the knob is held (tests read it; the owner may too). The drag
+    // handler clears it before it commits the released value, so a moved()
+    // handler that reads it sees false for that final commit. A plain binding to
+    // drag.active could still read true there, and the NR lab sent its release
+    // as one more live preview (2026-12-01).
+    readonly property bool dragging: dragState.held
+    QtObject { id: dragState; property bool held: false }
     readonly property bool pressed: drag.active || trackTap.pressed
     Timer {
         id: liveTimer
@@ -209,6 +214,7 @@ Item {
         }
         onActiveTranslationChanged: if (active) updateDragValue()
         onActiveChanged: {
+            dragState.held = active
             if (active) {
                 // The threshold-crossing move may be the only move in a quick
                 // drag. Apply it now, using the value captured at press time.

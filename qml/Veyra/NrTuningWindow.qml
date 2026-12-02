@@ -99,17 +99,17 @@ Window {
                 clip: true
 
                 readonly property var nrLayer: win.activeLayer
-                readonly property bool hasLayer: nrLayer !== null
-                readonly property bool residualStack: hasLayer && (nrLayer.residualStack ?? false)
-                readonly property bool amdNr: hasLayer && (nrLayer.runtime === 4)
-                readonly property int labModel: hasLayer ? (nrLayer.labModel ?? 0) : 0
-                readonly property bool runtimeAvailable: hasLayer && Support.available(veyra, "nr" + nrLayer.runtime)
-                readonly property bool manualSize: hasLayer && (nrLayer.manualSize ?? false)
+                readonly property bool hasLayer: !!nrLayer
+                readonly property bool residualStack: !!nrLayer && (nrLayer.residualStack ?? false)
+                readonly property bool amdNr: !!nrLayer && (nrLayer.runtime === 4)
+                readonly property int labModel: nrLayer ? (nrLayer.labModel ?? 0) : 0
+                readonly property bool runtimeAvailable: !!nrLayer && Support.available(veyra, "nr" + nrLayer.runtime)
+                readonly property bool manualSize: !!nrLayer && (nrLayer.manualSize ?? false)
                 property int lastManualPercent: 100
                 property string autoReason: ""
 
                 function updateAutoReason() {
-                    if (!hasLayer) { autoReason = ""; return }
+                    if (!nrLayer) { autoReason = ""; return }
                     autoReason = veyra.nrAutoSelectionReason(nrLayer.index)
                     if (nrLayer.manualSize) lastManualPercent = nrLayer.sizePercent ?? 100
                 }
@@ -166,7 +166,7 @@ Window {
                 ]
 
                 function editLayer(key, value) {
-                    if (!hasLayer) return
+                    if (!nrLayer) return
                     veyra.setNrLayerParameter(nrLayer.index, key, value)
                 }
 
@@ -244,7 +244,7 @@ Window {
                     return hit || padPlanes[0]
                 }
                 function readLayerVal(key, fallback) {
-                    if (!hasLayer) return fallback
+                    if (!nrLayer) return fallback
                     if (key.startsWith("fine.")) {
                         const sub = key.slice(5)
                         return Number(nrLayer.fineTune?.[sub] ?? fallback)
@@ -252,13 +252,13 @@ Window {
                     return Number(nrLayer[key] ?? fallback)
                 }
                 function writePadKey(key, val) {
-                    if (!hasLayer) return
+                    if (!nrLayer) return
                     if (key.startsWith("fine.") && !(nrLayer.fineTune?.enabled ?? false))
                         editLayer("fine.enabled", 1)
                     editLayer(key, val)
                 }
                 function applyPadAnchor(anchorId) {
-                    if (!hasLayer) return
+                    if (!nrLayer) return
                     if (anchorId === "balanced") {
                         if (!residualStack && !amdNr) { editLayer("structure", 1.0); editLayer("tone", 1.0) }
                         editLayer("darken", 1.0); editLayer("brighten", 1.0)
@@ -287,7 +287,7 @@ Window {
                 property string labStatus: ""
 
                 function refreshLab() {
-                    if (!hasLayer || labModel <= 0) {
+                    if (!nrLayer || labModel <= 0) {
                         labAxes = []
                         labAxisMap = ({})
                         labStatus = ""
@@ -311,8 +311,10 @@ Window {
 
                 readonly property int editedNeuralCount: labModel > 0 ? Neural.countEditedSculpt(labModel, labAxisMap) : 0
 
-                // Translated metadata for the 5 Depth EQ bands
-                readonly property var eqBandsModel: {
+                // Translated layout of the 5 Depth EQ bands. Depends on the model only:
+                // the values live in eqBandValues, so a live preview refresh (every
+                // drag tick re-reads labAxisMap) never rebuilds the faders mid-drag.
+                readonly property var eqBandsSpec: {
                     const raw = Neural.depthBands(labModel)
                     const meta = {
                         shallow: { title: qsTr("浅层微结构"), sub: qsTr("表层锐度与边沿") },
@@ -325,9 +327,15 @@ Window {
                         key: b.key,
                         ids: b.ids,
                         title: meta[b.key].title,
-                        sub: meta[b.key].sub,
-                        value: Neural.readBandValue(b, labAxisMap)
+                        sub: meta[b.key].sub
                     }))
+                }
+                readonly property var eqBandValues: {
+                    const out = {}
+                    const raw = Neural.depthBands(labModel)
+                    for (let i = 0; i < raw.length; ++i)
+                        out[raw[i].key] = Neural.readBandValue(raw[i], labAxisMap)
+                    return out
                 }
 
                 // Translated metadata for the 12 Veyra-original high-impact core controls
@@ -346,7 +354,11 @@ Window {
                     edgeMaskWeight:  { label: qsTr("边缘与遮罩权重"), hint: qsTr("调节模型对轮廓边缘及人像/前景遮罩的敏感度") }
                 })
 
-                function neuralControlsForGroup(grpId) {
+                // Slider rows of one control group. Layout only: each row reads its
+                // value from labAxisMap itself, so refreshing the map after a live
+                // preview commit does not rebuild the rows (that ended every drag
+                // after its first 110 ms update).
+                function neuralSpecsForGroup(grpId) {
                     const all = Neural.coreControlMaps(labModel)
                     const out = []
                     for (let i = 0; i < all.length; ++i) {
@@ -360,22 +372,24 @@ Window {
                             hint: m.hint,
                             min: c.min,
                             max: c.max,
-                            defaultValue: c.neutral,
-                            value: Neural.readControlValue(c, labAxisMap)
+                            defaultValue: c.neutral
                         })
                     }
                     return out
                 }
+                readonly property var neuralBackboneSpecs: neuralSpecsForGroup(0)
+                readonly property var neuralToneSpecs: neuralSpecsForGroup(1)
+                readonly property var neuralStructureSpecs: neuralSpecsForGroup(2)
 
                 function commitNeuralControl(ctrlSpec, val, preview) {
-                    if (!hasLayer || labModel <= 0) return
+                    if (!nrLayer || labModel <= 0) return
                     if (!(nrLayer.labEnabled ?? false))
                         veyra.setNrModelLabEnabled(nrLayer.index, labModel, true)
                     const edits = Neural.buildControlEdits(ctrlSpec, val)
                     if (edits.length > 0) veyra.setNrModelLabAxesBatch(nrLayer.index, labModel, edits, preview === true)
                 }
                 function commitNeuralBand(bandKey, val, preview) {
-                    if (!hasLayer || labModel <= 0) return
+                    if (!nrLayer || labModel <= 0) return
                     if (!(nrLayer.labEnabled ?? false))
                         veyra.setNrModelLabEnabled(nrLayer.index, labModel, true)
                     const band = Neural.depthBands(labModel).find(b => b.key === bandKey)
@@ -384,7 +398,7 @@ Window {
                     if (edits.length > 0) veyra.setNrModelLabAxesBatch(nrLayer.index, labModel, edits, preview === true)
                 }
                 function applyNeuralPreset(presetId) {
-                    if (!hasLayer || labModel <= 0) return
+                    if (!nrLayer || labModel <= 0) return
                     if (presetId === "default") {
                         veyra.resetNrModelLab(nrLayer.index, labModel, -1)
                         return
@@ -1004,9 +1018,12 @@ Window {
 
                                                         MouseArea {
                                                             id: padArea
+                                                            objectName: "nr-studio-pad"
                                                             anchors.fill: parent
                                                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                                                             cursorShape: Qt.CrossCursor
+                                                            // A two-axis drag: keep it from turning into a page scroll.
+                                                            preventStealing: true
                                                             function applyPos(mx, my) {
                                                                 const nx = Math.max(0, Math.min(1, mx / Math.max(1, width)))
                                                                 const ny = Math.max(0, Math.min(1, 1 - my / Math.max(1, height)))
@@ -1576,10 +1593,12 @@ Window {
 
                                         // Hero: 5-Band Neural Depth Equalizer (subtly softened while off, auto-enables on drag)
                                         NrDepthEq {
+                                            objectName: "nr-studio-depth-eq"
                                             Layout.fillWidth: true
                                             opacity: (frame.nrLayer.labEnabled ?? false) ? 1.0 : 0.78
                                             Behavior on opacity { NumberAnimation { duration: Theme.d(180) } }
-                                            bands: frame.eqBandsModel
+                                            bands: frame.eqBandsSpec
+                                            values: frame.eqBandValues
                                             enabledControl: frame.hasLayer && frame.labModel > 0
                                             onBandLiveChanged: (bandKey, val) => frame.commitNeuralBand(bandKey, val, true)
                                             onBandCommitted: (bandKey, val) => frame.commitNeuralBand(bandKey, val, false)
@@ -1600,11 +1619,12 @@ Window {
                                                 title: qsTr("神经主干驱动（3 项）")
                                                 subtitle: qsTr("高影响力全局语义与重绘比例")
                                                 Repeater {
-                                                    model: frame.neuralControlsForGroup(0)
+                                                    model: frame.neuralBackboneSpecs
                                                     delegate: StudioSliderRow {
                                                         required property var modelData
+                                                        objectName: "nr-studio-neural-" + modelData.key
                                                         spec: modelData
-                                                        amount: modelData.value
+                                                        amount: Neural.readControlValue(modelData.spec, frame.labAxisMap)
                                                         live: true
                                                         liveInterval: 110
                                                         decimals: 2
@@ -1618,11 +1638,12 @@ Window {
                                                 title: qsTr("结构、时域与噪点基因（4 项）")
                                                 subtitle: qsTr("原图纹理透传、时域稳定与颗粒感")
                                                 Repeater {
-                                                    model: frame.neuralControlsForGroup(2)
+                                                    model: frame.neuralStructureSpecs
                                                     delegate: StudioSliderRow {
                                                         required property var modelData
+                                                        objectName: "nr-studio-neural-" + modelData.key
                                                         spec: modelData
-                                                        amount: modelData.value
+                                                        amount: Neural.readControlValue(modelData.spec, frame.labAxisMap)
                                                         live: true
                                                         liveInterval: 110
                                                         decimals: 2
@@ -1641,11 +1662,12 @@ Window {
                                                     columnSpacing: 18
                                                     rowSpacing: 6
                                                     Repeater {
-                                                        model: frame.neuralControlsForGroup(1)
+                                                        model: frame.neuralToneSpecs
                                                         delegate: StudioSliderRow {
                                                             required property var modelData
+                                                            objectName: "nr-studio-neural-" + modelData.key
                                                             spec: modelData
-                                                            amount: modelData.value
+                                                            amount: Neural.readControlValue(modelData.spec, frame.labAxisMap)
                                                             live: true
                                                             liveInterval: 110
                                                             decimals: 2

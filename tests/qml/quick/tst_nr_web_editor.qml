@@ -127,6 +127,40 @@ Item {
             search.text=""
             tryCompare(rows,"count",12)
         }
+        // 2026-12-01: each live preview refreshed the rows and released the held slider.
+        function test_model_lab_drag_survives_live_refresh(){
+            veyra.labValues=({})
+            root.params=Object.assign({},root.defaults,{labModel:2})
+            // The fixture window is shorter than the editor: fold the groups above
+            // so the lab rows are inside the window and receive the mouse.
+            for(const name of ["nr-residual-group","nr-correction-group","nr-model-group","nr-experimental-group"])control(list,name).expanded=false
+            const group=control(list,"nr-model-lab-group")
+            group.expanded=true
+            const rows=control(list,"nr-lab-axes")
+            tryCompare(rows,"count",12)
+            const search=control(list,"nr-lab-search")
+            search.text="440"
+            tryCompare(rows,"count",1)
+            tryVerify(() => rows.itemAtIndex(0) !== null)
+            verify(waitForPolish(root.Window.window));wait(50)
+            const row=rows.itemAtIndex(0)
+            const slider=control(row,"nr-lab-440")
+            verify(slider.mapToItem(null,0,slider.height).y<root.Window.height,"lab slider inside the fixture window")
+            veyra.labBatches=[];veyra.labEdit=({})
+            const y=slider.height/2,x0=slider.trackWidth*slider.frac
+            mousePress(slider,x0,y)
+            verify(slider.pressed)
+            for(let i=1;i<=10;++i){mouseMove(slider,x0-i*3,y);wait(40)}
+            const x1=x0-30
+            mouseRelease(slider,x1,y)
+            verify(veyra.labBatches.length>=2,"live previews while dragging: "+veyra.labBatches.length)
+            verify(veyra.labBatches.every(b=>b.preview===true))
+            compare(rows.itemAtIndex(0),row,"a live refresh must not rebuild the row")
+            const expected=slider.from+Math.max(0,Math.min(1,x1/slider.trackWidth))*(slider.to-slider.from)
+            compare(veyra.labEdit.id,440)
+            fuzzyCompare(veyra.labEdit.value,expected,0.03)
+            search.text=""
+        }
         function test_switch_view_during_drag_stops_late_writes(){
             control(list,"nr-residual-view").picked("web");wait(20)
             const p=control(list,"nr-residual-web"),s=control(p,"nr-residual-web-surface"),a=p.pointAt(0,0.5),b=p.pointAt(0,0.8)

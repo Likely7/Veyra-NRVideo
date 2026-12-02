@@ -527,11 +527,10 @@ ColumnLayout {
                     grainFloor:      { label: qsTr("神经噪点容忍度"), hint: qsTr("权衡降噪平滑与颗粒保留") },
                     edgeMaskWeight:  { label: qsTr("边缘与遮罩权重"), hint: qsTr("调节边缘与人像遮罩敏感度") }
                 })
-                property var curatedRows: []
-                function refresh() {
-                    const axes = veyra.nrModelLabAxes(index, model)
-                    axisMap = Neural.indexAxes(axes)
-                    status = veyra.nrModelLabStatus(model)
+                // Row layout only; each row reads its value from axisMap. Rebuilding
+                // the rows on every refresh (each live preview commit refreshes)
+                // released the slider being dragged after its first update.
+                readonly property var curatedRows: {
                     const maps = Neural.coreControlMaps(model)
                     const out = []
                     for (let i = 0; i < maps.length; ++i) {
@@ -545,11 +544,15 @@ ColumnLayout {
                             hint: m.hint,
                             minimum: c.min,
                             maximum: c.max,
-                            neutral: c.neutral,
-                            value: Neural.readControlValue(c, axisMap)
+                            neutral: c.neutral
                         })
                     }
-                    curatedRows = out
+                    return out
+                }
+                function refresh() {
+                    const axes = veyra.nrModelLabAxes(index, model)
+                    axisMap = Neural.indexAxes(axes)
+                    status = veyra.nrModelLabStatus(model)
                 }
                 Component.onCompleted: refresh()
                 onIndexChanged: refresh()
@@ -608,7 +611,7 @@ ColumnLayout {
                         width: axisList.width
                         spec: ({key: "lab-" + modelData.id, label: modelData.label, hint: modelData.hint,
                             min: modelData.minimum, max: modelData.maximum, defaultValue: modelData.neutral})
-                        amount: modelData.value
+                        amount: Neural.readControlValue(modelData.spec, labPage.axisMap)
                         live: true
                         liveInterval: 110
                         decimals: 2

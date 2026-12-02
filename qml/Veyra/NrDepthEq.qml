@@ -5,7 +5,12 @@ import QtQuick.Layouts
 
 Rectangle {
     id: eq
-    property var bands: [] // [{ key, title, sub, value (0.5..1.5), ids }]
+    // Band layout only ({ key, title, sub, ids }). It must not change while a
+    // value changes: the Repeater rebuilds every fader when its model changes,
+    // which would drop a drag in progress (each live preview refreshes values).
+    property var bands: []
+    // Current band values by key (0.5..1.5), kept apart from the layout above.
+    property var values: ({})
     property bool enabledControl: true
     signal bandLiveChanged(string key, double value)
     signal bandCommitted(string key, double value)
@@ -36,8 +41,10 @@ Rectangle {
         }
     }
     function bandVal(b) {
+        if (!b) return 1.0
         if (drafts && drafts.hasOwnProperty(b.key)) return drafts[b.key]
-        return b ? Number(b.value ?? 1.0) : 1.0
+        if (values && values.hasOwnProperty(b.key)) return Number(values[b.key])
+        return Number(b.value ?? 1.0)
     }
     function setDraft(key, val, fireLive) {
         const clamped = Math.max(0.5, Math.min(1.5, Math.round(val * 100) / 100))
@@ -64,6 +71,7 @@ Rectangle {
         curveCanvas.requestPaint()
     }
     onBandsChanged: curveCanvas.requestPaint()
+    onValuesChanged: curveCanvas.requestPaint()
 
     ColumnLayout {
         anchors.fill: parent
@@ -268,9 +276,14 @@ Rectangle {
                         HoverHandler { id: faderHover; cursorShape: Qt.SizeVerCursor; enabled: eq.enabledControl }
                         MouseArea {
                             id: faderDrag
+                            objectName: "nr-depth-eq-fader-" + col.modelData.key
                             anchors.fill: parent
                             enabled: eq.enabledControl
                             cursorShape: Qt.SizeVerCursor
+                            // The faders move vertically inside the studio's vertical
+                            // Flickable: without this the page takes the drag over as
+                            // soon as it passes the drag threshold and scrolls instead.
+                            preventStealing: true
                             function applyY(my) {
                                 const frac = Math.max(0, Math.min(1, (col.botY - my) / Math.max(1, col.botY - col.topY)))
                                 eq.setDraft(col.modelData.key, 0.5 + frac * 1.0, true)
