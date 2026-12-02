@@ -921,12 +921,16 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                 const double previous=lastCallbackTime;
                 if(received){arrivalDeltaMs=std::chrono::duration<double,std::milli>(arrival-latestArrival).count();ptsDeltaMs=(time-previous)*1000;}
                 const bool driverFlag=sample->IsDiscontinuity()==S_OK;
-                const bool driverBreak=driverDiscontinuity.observe(driverFlag,!compressedPath,
-                    sampleTime&&sampleEnd>sampleStart,received>0,time-previous,arrivalDeltaMs/1000,info.averageFps);
+                const bool completeSampleTime=sampleTime&&sampleEnd>sampleStart;
+                const bool mjpegPath=compressedPath&&codec==CaptureCodec::Mjpeg;
+                const bool driverBreak=mjpegPath
+                    ?captureMjpegDriverBreak(driverFlag,completeSampleTime,received>0,time-previous,arrivalDeltaMs/1000,info.averageFps)
+                    :driverDiscontinuity.observe(driverFlag,!compressedPath,
+                        completeSampleTime,received>0,time-previous,arrivalDeltaMs/1000,info.averageFps);
                 if(driverFlag&&!driverBreak){
                     ++suppressedDriverDiscontinuities;
-                    if(suppressedDriverDiscontinuities==1||suppressedDriverDiscontinuities%600==0)
-                        log::warn("capture-driver-flag",std::format("suppressed={} persistent raw-video discontinuity flag with continuous timestamps; ptsDeltaMs={:.4f} arrivalDeltaMs={:.4f}",suppressedDriverDiscontinuities,ptsDeltaMs,arrivalDeltaMs));
+                    if(suppressedDriverDiscontinuities<=4||suppressedDriverDiscontinuities%600==0)
+                        log::warn("capture-driver-flag",std::format("suppressed={} {} discontinuity flag with continuous timestamps; ptsDeltaMs={:.4f} arrivalDeltaMs={:.4f}",suppressedDriverDiscontinuities,mjpegPath?"isolated MJPEG":"persistent raw-video",ptsDeltaMs,arrivalDeltaMs));
                 }
                 // Interframe packet PTS may move backwards in decode order.
                 // Apply cadence checks to decoded output, not B-frame packets.
