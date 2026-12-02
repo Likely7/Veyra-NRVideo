@@ -30,7 +30,7 @@ Window {
     // window opaque as well, including while its first frame is being produced.
     color: typeof vySoftwareUi !== "undefined" && vySoftwareUi ? (cinema ? Theme.videoBlack : Theme.bgOuter) : "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
-    title: "Veyra " + veyra.version
+    title: "Veyra GameSub Edition " + veyra.version
 
     // Page ids match the prototype's PAGES keys so a design screenshot and an
     // app screenshot can be compared under the same name.
@@ -875,6 +875,8 @@ Window {
             if (chord === veyra.shortcuts.screenshot) veyra.takeScreenshot()
             if (chord === veyra.shortcuts.record) veyra.toggleRecording("shortcut")
             if (chord === veyra.shortcuts.replay) veyra.saveReplay("shortcut")
+            if (root.ps5InputLocked && root.playbackShortcutInputAllowed && chord === veyra.shortcuts.toggleGameSub)
+                root.toggleGameSub()
             if (chord === veyra.shortcuts.fullscreenStats && root.fullscreen && dialogs.dialog === "" && !screenCrop.editing)
                 veyra.setPreference("fullscreenFrameStats", !veyra.preferences.fullscreenFrameStats)
         }
@@ -995,9 +997,14 @@ Window {
     // Subtitles keep clear of the control pill: fullscreen bar 24px margin + pill,
     // windowed cinema pill straddling the picture's bottom edge.
     Binding { target: veyra; property: "subtitleBottomInset"; value: fullBar.shown ? (root.fullscreen ? 84 : 56) : 0 }
-    readonly property bool playlistActionEnabled: !root.fullLocked && !root.onboardingActive
-        && !root.ps5InputLocked && !veyra.moonlightCaptured && !screenCrop.editing && dialogs.dialog === ""
+    readonly property bool playbackShortcutInputAllowed: !root.onboardingActive && !screenCrop.editing && dialogs.dialog === ""
         && (!settingsPage.visible || settingsPage.capturingKey === "")
+    readonly property bool playlistActionEnabled: root.playbackShortcutInputAllowed
+        && !root.fullLocked && !root.ps5InputLocked && !veyra.moonlightCaptured
+    function toggleGameSub() {
+        veyra.gameSubEnabled = !veyra.gameSubEnabled
+        toast.show(qsTr("GameSub 游戏字幕") + " · " + (veyra.gameSubEnabled ? qsTr("已开启") : qsTr("已关闭")), false)
+    }
     // Rebindable (设置 → 快捷键); the hold-to-compare key is handled by the bridge's
     // application event filter because it needs the key release too.
     Shortcut { sequence: veyra.shortcuts.playPause; enabled: !screenCrop.editing; onActivated: veyra.togglePlayPause() }
@@ -1010,6 +1017,13 @@ Window {
     Shortcut { sequence: veyra.shortcuts.screenshot; onActivated: veyra.takeScreenshot() }
     Shortcut { sequence: veyra.shortcuts.record; autoRepeat: false; onActivated: veyra.toggleRecording("shortcut") } // a held key must not toggle at the repeat rate
     Shortcut { sequence: veyra.shortcuts.replay; autoRepeat: false; onActivated: veyra.saveReplay("shortcut") }
+    Shortcut {
+        sequence: veyra.shortcuts.toggleGameSub
+        context: Qt.WindowShortcut
+        autoRepeat: false
+        enabled: root.playbackShortcutInputAllowed && !root.ps5InputLocked && !veyra.moonlightCaptured
+        onActivated: root.toggleGameSub()
+    }
     Shortcut {
         sequence: veyra.shortcuts.toggleMode
         enabled: dialogs.dialog === ""
@@ -1371,7 +1385,7 @@ Window {
         function onPageChanged() { if (introLoader.item && root.page !== "home") introLoader.item.dismiss() }
     }
     Component.onCompleted: {
-        veyra.updates.startAutomaticCheck()
+        if (veyra.updates.officialUpdatesEnabled !== false) veyra.updates.startAutomaticCheck()
         applyStartupSize()
         // Open on the configured page: the user's saved preference, or the
         // override a test passes on the command line.

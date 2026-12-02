@@ -83,6 +83,32 @@ int wmain(int argc,wchar_t** argv){
     live.shadowOffset=0.0;
     updateSubtitleOverlay(overlay,{live},view);
     check(pixels==withoutShadow,"zero shadow returns to the same native raster");
+    {
+        // The 16:9 picture occupies y=60..419 in our 640x480 overlay.
+        SubtitleView gs; gs.gameSub=GameSubAppearance{2,false}; gs.liveX=.5; gs.liveY=1;
+        gs.videoWidth=1920; gs.videoHeight=1080;
+        SubtitleLine main,source;
+        main.liveCaption=source.liveCaption=true; source.secondary=true;
+        main.text=L"First caption line\nSecond caption line"; source.text=L"Bilingual source";
+        const auto within=[&](int first,int end) {
+            bool painted=false;
+            for(int y=0;y<imageHeight;++y)for(int x=0;x<imageWidth;++x)
+                if(pixels[size_t(y)*imageWidth+x]>>24) {
+                    if(y<first||y>=end)return false;
+                    painted=true;
+                }
+            return painted;
+        };
+        updateSubtitleOverlay(overlay,{main,source},gs);
+        check(within(211,312),"all lower GameSub ink stays above the game's HUD");
+        const auto onlyGameSub=pixels;
+        gs.outline=false; gs.background=true; gs.fontOverride=L"Courier New"; gs.scale=2; gs.bottomMargin=150;
+        updateSubtitleOverlay(overlay,{main,source},gs);
+        check(pixels==onlyGameSub,"ordinary text styling does not change the GameSub raster");
+        gs.gameSub->top=true; gs.liveY=0;
+        updateSubtitleOverlay(overlay,{main,source},gs);
+        check(within(88,190),"upper bilingual GameSub stays inside the letterboxed picture");
+    }
     RECT rect{0,0,640,480};
     const auto original=signatureOf({red},view,rect);
     auto changes=[&](auto change){auto copy=red;change(copy.style);check(signatureOf({copy},view,rect)!=original,"style mutation invalidates cache");};

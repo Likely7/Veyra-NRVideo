@@ -18,9 +18,9 @@ QVersionNumber versionNumber(const QString& text, bool local) {
     return match.hasMatch() ? QVersionNumber::fromString(match.captured(1)) : QVersionNumber{};
 }
 }
-UpdateChecker::UpdateChecker(QString currentVersion, QObject* parent, QUrl endpoint, int timeoutMs)
+UpdateChecker::UpdateChecker(QString currentVersion, QObject* parent, QUrl endpoint, int timeoutMs, bool officialUpdatesEnabled)
     : QObject(parent), currentVersion_(std::move(currentVersion)), endpoint_(std::move(endpoint)), timeoutMs_(timeoutMs),
-      portable_(currentVersion_) {
+      officialUpdatesEnabled_(officialUpdatesEnabled), portable_(currentVersion_, nullptr, officialUpdatesEnabled) {
     connect(this, &UpdateChecker::releaseChanged, &portable_, [this] { portable_.selectRelease(latestVersion_); });
     connect(&portable_, &PortableUpdate::notice, this, &UpdateChecker::notice);
     deadline_.setSingleShot(true);
@@ -36,7 +36,7 @@ UpdateChecker::~UpdateChecker() {
     }
 }
 void UpdateChecker::startAutomaticCheck() {
-    if (automaticScheduled_ || QCoreApplication::arguments().contains(QStringLiteral("--portable-update-probe"))) return;
+    if (!officialUpdatesEnabled_ || automaticScheduled_ || QCoreApplication::arguments().contains(QStringLiteral("--portable-update-probe"))) return;
     automaticScheduled_ = true;
     QTimer::singleShot(2500, this, [this] {
         // A manual check made during startup already fulfils this run's check.
@@ -48,6 +48,7 @@ void UpdateChecker::setDownloadRoute(veyra::portable::DownloadRoute route) {
     portable_.setDownloadRoute(route);
 }
 void UpdateChecker::check(bool manual) {
+    if (!officialUpdatesEnabled_) return;
     if (checking()) { manual_ = manual_ || manual; return; }
     manual_ = manual;
     request(endpoint_ == veyra::portable::releaseApiUrl() ? veyra::portable::releaseApiUrl(route_) : endpoint_);

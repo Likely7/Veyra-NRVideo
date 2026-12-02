@@ -25,7 +25,7 @@ class PortableUpdate final : public QObject {
     Q_PROPERTY(QString sizeText READ sizeText NOTIFY changed)
     Q_PROPERTY(QString releaseNotes READ releaseNotes NOTIFY changed)
 public:
-    explicit PortableUpdate(const QString& version, QObject* parent = nullptr);
+    explicit PortableUpdate(const QString& version, QObject* parent = nullptr, bool officialUpdatesEnabled = true);
     ~PortableUpdate() override;
 
     bool available() const { return package_.has_value() && !downloading() && !installing_ && !ready_; }

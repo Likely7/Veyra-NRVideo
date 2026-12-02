@@ -1,6 +1,7 @@
 // QML bridge: Core responsibilities.
 #include "QmlPlayerBridge_p.h"
 #include "LiveTranslation.h"
+#include "GameSubController.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/engine/MicrophoneCapture.h"
 #include "veyra/ui/NvidiaVrrProfileController.h"
@@ -66,7 +67,13 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         });
     }
     liveTranslation_ = new LiveTranslation(QString::fromStdWString(impl_->dataDir.wstring()), this);
+    gameSub_ = new GameSubController(this);
+    connect(gameSub_, &GameSubController::changed, this, [this] {
+        drawSubtitleOverlay();
+        emit gameSubChanged();
+    });
     connect(this,&QmlPlayerBridge::mediaOpenRequested,this,[this]{
+        suspendGameSub();
         flushHdrMemory();
         impl_->hdrTitleApplied.clear();
         liveTranslation_->setPlayback(impl_->snapshot.sessionId, false, true);
@@ -77,9 +84,10 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     nvidiaVrrProfile_ = vrrProfile;
     connect(vrrProfile, &NvidiaVrrProfileController::notice, this, &QmlPlayerBridge::notice);
     connect(this, &QmlPlayerBridge::preferencesChanged, vrrProfile, &NvidiaVrrProfileController::changed);
-    auto* checker = new UpdateChecker(version(), this);
+    auto* checker = new UpdateChecker(version(), this, {}, 12000, false);
     updates_ = checker;
     connect(checker, &UpdateChecker::notice, this, &QmlPlayerBridge::notice);
+    veyra::log::info("gamesub", "GameSub Edition i18n sha256=" VEYRA_GAMESUB_CATALOG_SHA256);
     createPerfDiagnostics();
     impl_->playlist = new PlaylistModel(utf8Of((impl_->dataDir / L"playlist.v1.json").wstring()), this);
     connect(impl_->playlist, &PlaylistModel::playRequested, this, [this](const QString& path) {
@@ -94,6 +102,8 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     // The compute GPU decides which effects exist, so it is settled before
     // anything below samples the capabilities or restores the saved chain.
     impl_->loadPrefs();
+    gameSub_->setOffsetMs(gameSubOffsetMs());
+    gameSub_->setAppearance(impl_->gameSubAppearance());
 #if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_MOONLIGHT) || defined(VEYRA_ENABLE_XBOX)
     impl_->streamInput = std::make_unique<ui::StreamInputCapture>(engine,
         QString::fromStdWString((impl_->dataDir / L"ps5-keyboard-map.v1.json").wstring()),
@@ -768,6 +778,9 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
 QObject* QmlPlayerBridge::liveTranslation() const { return liveTranslation_; }
 
 QmlPlayerBridge::~QmlPlayerBridge() {
+    // The child owns the local matcher. Prevent a repaint during bridge teardown.
+    gameSub_->disconnect(this);
+    gameSub_->setEnabled(false);
 #if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_MOONLIGHT)
     impl_->streamInput->releasePs5();
     impl_->streamInput->capture(false);

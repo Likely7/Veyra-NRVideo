@@ -680,6 +680,60 @@ VPage {
                             }
                         }
                         VRow {
+                            label: qsTr("GameSub 游戏字幕")
+                            hint: veyra.gameSubStatus || qsTr("使用本地音频索引匹配游戏字幕")
+                            VSwitch {
+                                objectName: "set-gamesub-subtitles"
+                                checked: veyra.gameSubEnabled === true
+                                onToggled: checked => veyra.gameSubEnabled = checked
+                            }
+                        }
+                        VRow {
+                            label: qsTr("GameSub 字幕时间")
+                            hint: qsTr("正值提前，负值延后")
+                            value: gamesubOffset.displayedValue + " ms"
+                            VSlider {
+                                id: gamesubOffset
+                                objectName: "set-gamesub-offset"
+                                from: -5000; to: 5000; stepSize: 1
+                                value: veyra.gameSubOffsetMs || 0
+                                valueFromModel: true; center: true
+                                resettable: true; defaultValue: 0
+                                live: false
+                                onMoved: ms => veyra.gameSubOffsetMs = Math.round(ms)
+                            }
+                        }
+                        VRow {
+                            label: qsTr("GameSub 字幕显示")
+                            VSelect {
+                                objectName: "set-gamesub-display-mode"
+                                options: [{ id: "0", label: qsTr("中文优先") },
+                                          { id: "1", label: qsTr("仅原文") },
+                                          { id: "2", label: qsTr("双语") }]
+                                value: (options[veyra.gameSubDisplayMode] || options[0]).label
+                                onPicked: id => veyra.gameSubDisplayMode = Number(id)
+                            }
+                        }
+                        VRow {
+                            label: qsTr("GameSub 字幕大小")
+                            VSeg {
+                                objectName: "set-gamesub-size"
+                                options: [{ id: "0", label: qsTr("小") }, { id: "1", label: qsTr("中") }, { id: "2", label: qsTr("大") }]
+                                current: String(veyra.preferences.gameSubSize ?? 1)
+                                onPicked: id => veyra.setPreference("gameSubSize", Number(id))
+                            }
+                        }
+                        VRow {
+                            label: qsTr("GameSub 字幕位置")
+                            hint: qsTr("下方模式为游戏原字幕保留画面底部 30%。")
+                            VSeg {
+                                objectName: "set-gamesub-position"
+                                options: [{ id: "1", label: qsTr("上方") }, { id: "0", label: qsTr("下方") }]
+                                current: String(veyra.preferences.gameSubPosition ?? 0)
+                                onPicked: id => veyra.setPreference("gameSubPosition", Number(id))
+                            }
+                        }
+                        VRow {
                             visible: (veyra.liveTranslation || null) !== null
                             label: qsTr("实时翻译")
                             VButton {
@@ -1401,6 +1455,7 @@ VPage {
                                 { id: "screenshot", a: qsTr("截图") },
                                 { id: "record", a: qsTr("开始 / 停止录制") },
                                 { id: "replay", a: qsTr("保存即时回放"), note: qsTr("需先在「设置 → 播放」开启即时回放") },
+                                { id: "toggleGameSub", a: qsTr("GameSub 游戏字幕") },
                                 { id: "fullscreenStats", a: qsTr("显示 / 隐藏全屏帧率") },
                                 { id: "playlist", a: qsTr("播放列表") },
                                 { id: "toggleMode", a: qsTr("切换极简 / 专业") }
@@ -1459,6 +1514,7 @@ VPage {
                     Item {
                         id: keyCatcher
                         focus: false
+                        Keys.onShortcutOverride: event => { if (root.capturingKey !== "") event.accepted = true }
                         Keys.onPressed: event => {
                             if (root.capturingKey === "") return
                             event.accepted = true
@@ -1551,7 +1607,7 @@ VPage {
                         }
                         ColumnLayout {
                             spacing: 4
-                            VH1 { text: "Veyra" }
+                            VH1 { text: "Veyra GameSub Edition" }
                             Text {
                                 text: qsTr("版本 ") + veyra.version
                                 color: Theme.t2
@@ -1562,6 +1618,7 @@ VPage {
                     }
                     VGroup {
                         VRow {
+                            visible: veyra.updates.officialUpdatesEnabled !== false
                             label: qsTr("下载线路")
                             hint: qsTr("镜像失败时自动改用 GitHub 直连。")
                             VSelect {
@@ -1577,6 +1634,12 @@ VPage {
                             }
                         }
                         VRow {
+                            visible: veyra.updates.officialUpdatesEnabled === false
+                            label: qsTr("检查更新")
+                            hint: qsTr("GameSub 版不使用 Veyra 官方自动更新")
+                        }
+                        VRow {
+                            visible: veyra.updates.officialUpdatesEnabled !== false
                             label: qsTr("检查更新")
                             hint: veyra.updates.latestVersion.length > 0
                                   ? qsTr("发现新版本 %1").arg(veyra.updates.latestVersion)
@@ -1596,8 +1659,9 @@ VPage {
                             }
                         }
                         VRow {
-                            visible: root.portableUpdate.available || root.portableUpdate.downloading
-                                     || root.portableUpdate.installing || root.portableUpdate.ready
+                            visible: veyra.updates.officialUpdatesEnabled !== false &&
+                                     (root.portableUpdate.available || root.portableUpdate.downloading
+                                      || root.portableUpdate.installing || root.portableUpdate.ready)
                             label: qsTr("软件更新 · %1").arg(root.portableUpdate.targetVersion)
                             hint: root.portableUpdate.available ? root.portableUpdate.sizeText : ""
                             VButton {

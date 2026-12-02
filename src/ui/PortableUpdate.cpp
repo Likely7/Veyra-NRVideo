@@ -123,9 +123,9 @@ ArchiveResult fetchArchive(QNetworkAccessManager& network, QUrl url, const Updat
 }
 }
 
-PortableUpdate::PortableUpdate(const QString& version, QObject* parent)
+PortableUpdate::PortableUpdate(const QString& version, QObject* parent, bool officialUpdatesEnabled)
     : QObject(parent), installed_(releaseVersion(version)), key_(updatePublicKey()) {
-    if (!QCoreApplication::arguments().contains(QStringLiteral("--managed-portable"))
+    if (!officialUpdatesEnabled || !QCoreApplication::arguments().contains(QStringLiteral("--managed-portable"))
         || installed_.isEmpty() || key_.size() != 32) return;
     const auto directory = std::filesystem::path(QCoreApplication::applicationDirPath().toStdWString());
     const auto root = rootFromVersionDirectory(directory);
