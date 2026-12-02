@@ -1,5 +1,11 @@
 # 当前工作日志
 
+## 2026-12-02 原生 1:1 去糊与采集恢复 2.2.3 本地包
+
+从 `a5934c85` 重打 NVIDIA 和 AMD 本地测试包。主程序与已实测的 RTX 5070 修复版逐字节一致，三个去糊 QML 和词表与当前源码一致。使用 `tmp/codex-release-223-native-deblur-recovery-20261202/package.py` 的 `stage`、`archive`、`installers` 模式。NVIDIA 两种包各验 1875 文件，AMD 两种包各验 2514 文件，安装器均按 PE 2.2.3.0 离线解包逐文件通过。正式更新信任沿用上批，Loopback 测试模式关闭。四份包和四份对应源码重新计算 SHA-256 均与清单一致。
+
+两份 ZIP 各从解包后的 `Veyra.exe` 启动和退出成功，RTX 5070 原生 VFG 2× 实播已提交生成帧。AMD Radeon 核显的 720p 高档实时验收成功加载 DirectML VFG，2× 阶段生成帧没有在播放期限内送显。同一个 AMD ZIP 的 640×360 2× 导出生成 8 帧，连同 9 帧源画面和 1 帧尾部延长共 18 帧，解码核对为 60 FPS。AMD VFG 四件运行组件、五个 DXIL 与许可证随 AMD 包交付，NVIDIA 包含原生 CUDA 路径。两份包的修复程序与同帧去糊和 4K HDR 文件截图验收使用同一个二进制。原 HWS 4K 实卡无帧的限制仍在上一节。产物与 `SHA256SUMS.txt` 位于 `E:/项目/Veyra/test-packages/codex-release-223-native-deblur-recovery-20261202`，同任务的 `logs` 和 `verify` 保留验收记录。
+
 ## 2026-12-02 截图后采集恢复与原生 1:1 去糊
 
 隔离分支 `codex/screenshot-recovery-deblur-20261202` 基于 `c115e68f`。现场 `field-veyra-qml.log` 记录 05:49:07 请求 4K HDR 截图，05:49:08 保存 JXR 后继续提交约 32 帧。05:49:12 采集回调和一组预览 fence 均经历约 3 秒停顿，D3D12 仍存活、移除码为 0，Windows 无同时间段显卡重置记录。「GPU 已重置」来自自动重连的通用文案。HWS 重连时效果关闭，DirectShow Run 成功但没有视频回调。后续实际恢复至 60 Hz 的设备为 USB3 Video。用户样片第一帧 RTX 5070 硬解完成后约 2.48 秒才完成 q13 效果创建。首个持续停顿的底层原因尚未定位。
