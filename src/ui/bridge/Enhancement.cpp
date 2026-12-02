@@ -243,8 +243,7 @@ QVariantMap QmlPlayerBridge::hdrCurveParams()const{
     const auto& c=settings().hdrCurve;
     return {{"shadowLiftEv100",int(c.shadowLiftEv100)},{"shadowRangeNits",int(c.shadowRangeNits)},
             {"midGrayNits",int(c.midGrayNits)},{"highlightStartNits",int(c.highlightStartNits)},
-            {"rollOffPercent",int(c.rollOffPercent)},{"peakCapNits",int(c.peakCapNits)},
-            {"rollOffShape",int(c.rollOffShape)}};
+            {"rollOffPercent",int(c.rollOffPercent)},{"peakCapNits",int(c.peakCapNits)}};
 }
 bool QmlPlayerBridge::setHdrCurveParameter(const QString& key,double value){
     if(!std::isfinite(value)||value<-10001||value>10001)return false;
@@ -255,7 +254,6 @@ bool QmlPlayerBridge::setHdrCurveParameter(const QString& key,double value){
     else if(key=="highlightStartNits"){if(v<0||v>2000)return false;s.hdrCurve.highlightStartNits=unsigned(v);}
     else if(key=="rollOffPercent"){if(v<10||v>200)return false;s.hdrCurve.rollOffPercent=unsigned(v);}
     else if(key=="peakCapNits"){if(v<0||v>4000)return false;s.hdrCurve.peakCapNits=unsigned(v);}
-    else if(key=="rollOffShape"){if(v<0||v>1)return false;s.hdrCurve.rollOffShape=unsigned(v);}
     else return false;
     if(!s.hdrCurve.valid())return false;
     return commitHdrTuning(std::move(s));

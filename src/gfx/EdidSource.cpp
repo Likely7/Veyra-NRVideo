@@ -1,4 +1,4 @@
-// 按 HMONITOR 读显示器 EDID。见头文件注释。
+// Resolve a display's EDID from its HMONITOR; see the header for the notes.
 #include "veyra/gfx/EdidSource.h"
 
 #include <dxgi1_6.h>
@@ -19,8 +19,9 @@ namespace {
 
 using Microsoft::WRL::ComPtr;
 
-// 把 HMONITOR 映射到 DXGI output 的 GDI 设备名（\\.\DISPLAY1）。
-// 复用 present 路径已经在做的枚举方式，保证和 HDR 查询看到的是同一块屏。
+// Map an HMONITOR to the DXGI output's GDI device name (\\.\DISPLAY1).
+// Reuse the enumeration the present path already does, so this looks at the same
+// panel the HDR query does.
 std::optional<std::wstring> deviceNameOfMonitor(HMONITOR monitor) {
     ComPtr<IDXGIFactory1> factory;
     if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return std::nullopt;
@@ -38,9 +39,9 @@ std::optional<std::wstring> deviceNameOfMonitor(HMONITOR monitor) {
     return std::nullopt;
 }
 
-// 读某个显示器设备实例（DISPLAY\XXX\INSTANCE）的 EDID。
+// Read the EDID of one monitor device instance (DISPLAY\XXX\INSTANCE).
 std::vector<uint8_t> edidOfDevice(HDEVINFO set, SP_DEVINFO_DATA& info) {
-    // DIREG_DEV 打开的是该实例的 Device Parameters 键，EDID 就在那里。
+    // DIREG_DEV opens that instance's Device Parameters key, which holds EDID.
     HKEY key = SetupDiOpenDevRegKey(set, &info, DICS_FLAG_GLOBAL, 0, DIREG_DEV, KEY_READ);
     if (key == INVALID_HANDLE_VALUE) return {};
     DWORD type = 0, size = 0;
@@ -64,7 +65,7 @@ std::vector<uint8_t> readMonitorEdid(HMONITOR monitor) {
     const auto gdiName = deviceNameOfMonitor(monitor);
     if (!gdiName) return {};
 
-    // 从 GDI 设备名找到该输出上挂的显示器，取出它的设备实例 ID。
+    // Find the monitor attached to the GDI device and take its instance id.
     //
     // 2026-12-01: EnumDisplayDevices returns the *device class* path here
     // (MONITOR\XGM0030\{4d36e96e-...}\0006), not the device instance path
