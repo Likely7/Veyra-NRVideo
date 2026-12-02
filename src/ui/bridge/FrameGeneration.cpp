@@ -1,5 +1,6 @@
 // QML bridge: FrameGeneration responsibilities.
 #include "veyra/engine/DisplayFgBudget.h"
+#include "veyra/pipeline/VfgAmdDmlBackend.h"
 #include "../QmlPlayerBridge_p.h"
 
 namespace veyra::ui {
@@ -14,12 +15,14 @@ QString QmlPlayerBridge::fgBackendName() const {
     case engine::FrameGenerationBackend::Anr:return QStringLiteral("anr");
     case engine::FrameGenerationBackend::AmdFrc:return QStringLiteral("amdfrc");
     case engine::FrameGenerationBackend::Rife:return QStringLiteral("rife");
+    case engine::FrameGenerationBackend::AmdVfg:return QStringLiteral("amdvfg");
     }
     return {};
 }
 QVariantList QmlPlayerBridge::fgBackendChoices() const {
     QVariantList choices = {
         QVariantMap{{"id","vfg"},{"label",tr("NVIDIA VFG（推荐 · 画质最佳）")},{"gold",true}},
+        QVariantMap{{"id","amdvfg"},{"label",tr("AMD VFG（DirectML · 高档 · 实验）")},{"gold",primaryGpuVendor()==0x1002}},
         QVariantMap{{"id","dlss"},{"label",tr("DLSS 帧生成")}},
         QVariantMap{{"id","fsr4"},{"label",tr("FSR 4 ML（RX 9000）")}},
         QVariantMap{{"id","fsr3"},{"label",tr("FSR 3.1（通用 · 2X）")}},
@@ -48,6 +51,12 @@ QVariantList QmlPlayerBridge::fgBackendChoices() const {
 QString QmlPlayerBridge::fgProviderText() const {
     if(fgBackendName()==QLatin1String("anr"))return tr("实验性本地补帧（2X～6X），鬼影较多，仅作备选");
     const auto& s=impl_->snapshot;
+    if(fgBackendName()==QLatin1String("amdvfg")){
+        if(primaryGpuVendor()!=0x1002)return tr("AMD VFG 仅限 AMD 显卡使用（NVIDIA 显卡请直接使用原生 NVIDIA VFG，两者严禁混用）");
+        const auto cap=effectCapabilities().value("amdvfg").toMap();
+        if(!cap.value("available").toBool())return cap.value("reason").toString();
+        return tr("AMD 专属 DirectML + HLSL 补帧（VFG 高档模型 · 2X～8X · 支持 SDR/HDR10）；3X 及以上自动复用特征缓存，可原生调节 540p～384p 光流分辨率");
+    }
     if(fgBackendName()==QLatin1String("vfg")){
         if(!vfgHardwarePossible())return tr("VFG 需要 NVIDIA RTX 30 / 40 / 50 系列显卡");
         if(!effectCapabilities().value("vfg").toMap().value("available").toBool())return tr("未找到 VFG 运行组件，请在「设置 → 组件与许可」核对");
@@ -86,7 +95,7 @@ int xessCeiling(const engine::PlayerSnapshot& s) {
     return std::max(cap, seen);
 }
 void QmlPlayerBridge::setFgBackendName(const QString& value) {
-    if(value!=QLatin1String("anr")&&value!=QLatin1String("dlss")&&value!=QLatin1String("xess")&&value!=QLatin1String("fsr3")&&value!=QLatin1String("fsr4")&&value!=QLatin1String("vfg")&&value!=QLatin1String("amdfrc")&&value!=QLatin1String("rife")){emit notice(tr("未知补帧后端"),true);return;}
+    if(value!=QLatin1String("anr")&&value!=QLatin1String("dlss")&&value!=QLatin1String("xess")&&value!=QLatin1String("fsr3")&&value!=QLatin1String("fsr4")&&value!=QLatin1String("vfg")&&value!=QLatin1String("amdvfg")&&value!=QLatin1String("amdfrc")&&value!=QLatin1String("rife")){emit notice(tr("未知补帧后端"),true);return;}
     const auto availability = effectCapabilities().value(value).toMap();
     if (availability.value("downloadable").toBool()) {
         if (value == QLatin1String("rife")) downloadRife();
@@ -100,12 +109,16 @@ void QmlPlayerBridge::setFgBackendName(const QString& value) {
                     : value == QLatin1String("fsr3") ? engine::FrameGenerationBackend::Fsr
                     : value == QLatin1String("fsr4") ? engine::FrameGenerationBackend::Fsr4
                     : value == QLatin1String("vfg") ? engine::FrameGenerationBackend::Vfg
+                    : value == QLatin1String("amdvfg") ? engine::FrameGenerationBackend::AmdVfg
                     : value == QLatin1String("amdfrc") ? engine::FrameGenerationBackend::AmdFrc
                     : value == QLatin1String("rife") ? engine::FrameGenerationBackend::Rife
                     : engine::FrameGenerationBackend::Dlss;
     if (s.frameGenerationBackend == want) return;
     if(want==engine::FrameGenerationBackend::Vfg&&(!vfgHardwarePossible()||!pipeline::VfgBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring()))){
         emit notice(!vfgHardwarePossible()?tr("VFG 需要 NVIDIA RTX 30 / 40 / 50（30 系为实验兼容）"):tr("未找到 VFG 运行组件，请在组件页核对路径"),true);emit settingsChanged();return;
+    }
+    if(want==engine::FrameGenerationBackend::AmdVfg&&(primaryGpuVendor()!=0x1002||!pipeline::VfgAmdDmlBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring()))){
+        emit notice(primaryGpuVendor()!=0x1002?tr("仅限 AMD 显卡（NVIDIA 显卡请直接使用原生 NVIDIA VFG）"):availability.value("reason").toString(),true);emit settingsChanged();return;
     }
     if (want == engine::FrameGenerationBackend::Fsr4 && !fsr4Possible()) {
         // Keep the previous choice; the menu snaps back to it.
@@ -119,7 +132,7 @@ void QmlPlayerBridge::setFgBackendName(const QString& value) {
     auto& chain = impl_->chain;
     const auto beforeMultiplier = chain.fgMultiplier;
     const int cap = want == engine::FrameGenerationBackend::XeSS ? xessCeiling(impl_->snapshot)
-                  : engine::twoXFrameGeneration(want) ? 2 : want==engine::FrameGenerationBackend::Rife ? 3 : want==engine::FrameGenerationBackend::Vfg?8:6;
+                  : engine::twoXFrameGeneration(want) ? 2 : want==engine::FrameGenerationBackend::Rife ? 3 : (want==engine::FrameGenerationBackend::Vfg||want==engine::FrameGenerationBackend::AmdVfg)?8:6;
     chain.fgMultiplier=normalizeFgMultiplier(chain.fgMultiplier,want,uint32_t(cap));
     const bool clamped = chain.fgMultiplier != beforeMultiplier;
     if(!impl_->commit(s)){
@@ -140,7 +153,7 @@ int QmlPlayerBridge::fgMaxMultiplier() const {
     const auto& s = impl_->snapshot;
     if(settings().frameGenerationBackend==engine::FrameGenerationBackend::Anr)
         return s.applied.frameGenerationBackend==engine::FrameGenerationBackend::Anr&&s.fgCapabilityKnown&&s.fgMultiFrameMax>0?std::clamp(s.fgMultiFrameMax+1,2,6):6;
-    if(settings().frameGenerationBackend==engine::FrameGenerationBackend::Vfg)return 8;
+    if(settings().frameGenerationBackend==engine::FrameGenerationBackend::Vfg||settings().frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg)return 8;
     if(engine::twoXFrameGeneration(settings().frameGenerationBackend))return 2;
     if(settings().frameGenerationBackend==engine::FrameGenerationBackend::Rife)return 3;
     if (settings().frameGenerationBackend == engine::FrameGenerationBackend::XeSS)
@@ -157,7 +170,7 @@ QVariantList QmlPlayerBridge::fgMultiplierChoices() const {
                       == engine::FrameGenerationBackend::XeSS;
     const int ceiling = xess ? std::min(fgMaxMultiplier(), 4) : fgMaxMultiplier();
     QVariantList out;
-    const auto choices=settings().frameGenerationBackend==engine::FrameGenerationBackend::Vfg?
+    const auto choices=(settings().frameGenerationBackend==engine::FrameGenerationBackend::Vfg||settings().frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg)?
         std::span<const uint32_t>(engine::kVfgMultiplierChoices):settings().frameGenerationBackend==engine::FrameGenerationBackend::Anr?std::span<const uint32_t>(engine::kAnrMultiplierChoices):std::span<const uint32_t>(engine::kFgMultiplierChoices);
     for (const auto choice : choices) {
         const int m = int(choice);
@@ -552,7 +565,14 @@ QString QmlPlayerBridge::fgDowngradeLabel() const {
     if (!fgOverBudget()) return {};
     const auto s = settings();
     const int mult = fgMultiplier();
-    if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg) {
+    if (s.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg) {
+        if (s.vfgHighFlowResolution > 480) return tr("一键降档：AMD VFG 光流降至 480p");
+        if (mult > 2) {
+            const int next = mult > 6 ? 6 : mult > 4 ? 4 : mult - 1;
+            return tr("一键降档：补帧 %1X → %2X").arg(mult).arg(next);
+        }
+        if (s.vfgHighFlowResolution > 384) return tr("一键降档：AMD VFG 光流降至 384p");
+    } else if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg) {
         if (s.vfgQuality == 2) return mult > 2 ? tr("一键降档：VFG 高 → 混合") : tr("一键降档：VFG 高 → 中");
         if (mult > 2) {
             const int next = mult > 6 ? 6 : mult > 4 ? 4 : mult - 1;
@@ -574,7 +594,24 @@ bool QmlPlayerBridge::applyFgDowngrade() {
     if (!fgOverBudget()) return false;
     const auto s = settings();
     const int mult = fgMultiplier();
-    if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg) {
+    if (s.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg) {
+        if (s.vfgHighFlowResolution > 480) {
+            setVfgHighFlowResolution(480);
+            emit notice(tr("已将 AMD VFG 渲染分辨率降至 480p 以保流畅"), false);
+            return true;
+        }
+        if (mult > 2) {
+            const int next = mult > 6 ? 6 : mult > 4 ? 4 : mult - 1;
+            setFgMultiplier(next);
+            emit notice(tr("已将补帧倍率降至 %1X 以保流畅").arg(next), false);
+            return true;
+        }
+        if (s.vfgHighFlowResolution > 384) {
+            setVfgHighFlowResolution(384);
+            emit notice(tr("已将 AMD VFG 渲染分辨率降至 384p 以保流畅"), false);
+            return true;
+        }
+    } else if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg) {
         if (s.vfgQuality == 2) {
             setVfgQuality(mult > 2 ? 4 : 1);
             emit notice(mult > 2 ? tr("已将 VFG 降为混合档以保流畅") : tr("已将 VFG 降为中档以保流畅"), false);

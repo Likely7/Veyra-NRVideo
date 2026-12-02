@@ -132,7 +132,7 @@ private:
     std::string serialize() const;
     static std::string encodeEntries(const std::vector<PresetEntry>& entries, const std::wstring& defaultName, int minimumVersion = 1);
     void addBuiltins();
-    std::filesystem::path path_,base_,xessSrPath_,fsrRcasPath_,smartSrPath_,nrEditingPath_,legacyNrStackPath_;
+    std::filesystem::path path_,base_,xessSrPath_,fsrRcasPath_,smartSrPath_,nrEditingPath_,legacyNrStackPath_,amdVfgPath_;
     std::vector<PresetEntry> entries_;
     std::wstring defaultName_, error_;
     bool corrupt_ = false;
@@ -151,7 +151,7 @@ private:
     friend class PresetLibrary;
     static std::string encode(const ChainSession&, bool forceNrEditing = false);
     static bool decode(const std::string&, ChainSession&, bool* migrated = nullptr);
-    std::filesystem::path path_,base_,xessSrPath_,fsrRcasPath_,smartSrPath_,nrEditingPath_,legacyNrStackPath_;
+    std::filesystem::path path_,base_,xessSrPath_,fsrRcasPath_,smartSrPath_,nrEditingPath_,legacyNrStackPath_,amdVfgPath_;
     std::wstring error_;
     bool corrupt_ = false;
 };

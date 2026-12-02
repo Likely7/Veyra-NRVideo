@@ -7,6 +7,7 @@
 #include "veyra/ngx/AnrProvider.h"
 #include "veyra/gfx/AmfFrcBackend.h"
 #include "veyra/gfx/RifeDmlBackend.h"
+#include "veyra/pipeline/VfgAmdDmlBackend.h"
 #include "veyra/ui/UpdateChecker.h"
 
 namespace veyra::ui {
@@ -103,6 +104,10 @@ QVariantList QmlPlayerBridge::readComponentList() const {
     const bool vfgAvailable=pipeline::VfgBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring());
     out<<QVariantMap{{"name",QStringLiteral("NVIDIA VFG")},{"detail",QString::fromStdWString(vfgDirectory)},
         {"loaded",vfgAvailable},{"experimental",true}};
+    const auto amdVfgDirectory=pipeline::VfgAmdDmlBackend::runtimeDirectory(runtime::localRuntimeDirectory().wstring());
+    const bool amdVfgAvailable=pipeline::VfgAmdDmlBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring());
+    out<<QVariantMap{{"name",QStringLiteral("AMD VFG (DirectML)")},{"detail",QString::fromStdWString(amdVfgDirectory)},
+        {"loaded",amdVfgAvailable},{"experimental",true}};
     const auto manifest = runtime::localRuntimeDirectory() / L"release-runtime-manifest.json";
     QFile file(QString::fromWCharArray(manifest.c_str()));
     if (!file.open(QIODevice::ReadOnly)) {

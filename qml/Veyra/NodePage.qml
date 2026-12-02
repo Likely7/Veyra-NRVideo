@@ -93,7 +93,7 @@ VPage {
         case "protection": return "#8A8A96"
         case "nr-stabilizer": return "#5DCCA1"
         case "video-hdr": return "#FFB547"
-        case "frame-generation": case "dlss-fg": case "xess-fg": case "fsr3-fg": case "fsr4-fg": case "vfg-fg": case "anr-fg": case "amdfrc-fg": case "rife-fg": return "#3DDC84"
+        case "frame-generation": case "dlss-fg": case "xess-fg": case "fsr3-fg": case "fsr4-fg": case "vfg-fg": case "amdvfg-fg": case "anr-fg": case "amdfrc-fg": case "rife-fg": return "#3DDC84"
         }
         return "#55555C"
     }
@@ -1738,14 +1738,14 @@ VPage {
                     hintColor: veyra.fgDisplayHint.length > 0 ? Theme.warn : Theme.t3
                     VSeg {
                         objectName: "node-fg-multiplier"
-                        visible: veyra.fgBackendName !== "vfg"
+                        visible: veyra.fgBackendName !== "vfg" && veyra.fgBackendName !== "amdvfg"
                         options: veyra.fgMultiplierChoices
                         current: String(veyra.fgMultiplier)
                         onPicked: id => veyra.fgMultiplier = parseInt(id)
                     }
                     VSelect {
                         objectName: "node-vfg-multiplier"
-                        visible: veyra.fgBackendName === "vfg"
+                        visible: veyra.fgBackendName === "vfg" || veyra.fgBackendName === "amdvfg"
                         options: veyra.fgMultiplierChoices
                         value: String(veyra.fgMultiplier) + "X"
                         onPicked: id => veyra.fgMultiplier = Number(id)
@@ -1847,6 +1847,27 @@ VPage {
                     }
                 }
                 VRow {
+                    label: qsTr("AMD VFG 渲染分辨率")
+                    visible: veyra.fgBackendName === "amdvfg"
+                    hint: qsTr("调节 DirectML 内部光流短边（原生支持，无需修改二进制）：540p 为原画质默认；480p/384p 可显著降低显卡负载")
+                    VSelect {
+                        objectName: "node-amd-vfg-flow-resolution"
+                        options: [
+                            {id:"540", label:qsTr("540p（默认）")},
+                            {id:"480", label:qsTr("480p（节能推荐）")},
+                            {id:"448", label:qsTr("448p（省显卡）")},
+                            {id:"416", label:qsTr("416p（轻载）")},
+                            {id:"384", label:qsTr("384p（极速）")}
+                        ]
+                        value: {
+                            const cur = String(veyra.vfgHighFlowResolution)
+                            const hit = options.find(o => o.id === cur)
+                            return hit ? hit.label : options[0].label
+                        }
+                        onPicked: id => veyra.vfgHighFlowResolution = Number(id)
+                    }
+                }
+                VRow {
                     label: qsTr("VFG 自动调控")
                     visible: veyra.fgBackendName === "vfg"
                     enabled: veyra.vfgQuality !== 0 && veyra.fgMultiplier === 2
@@ -1856,7 +1877,7 @@ VPage {
                 }
                 VRow {
                     label: qsTr("自适应倍率")
-                    visible: veyra.fgMultiplier > 2 && (veyra.fgBackendName === "dlss" || veyra.fgBackendName === "anr" || veyra.fgBackendName === "vfg")
+                    visible: veyra.fgMultiplier > 2 && (veyra.fgBackendName === "dlss" || veyra.fgBackendName === "anr" || veyra.fgBackendName === "vfg" || veyra.fgBackendName === "amdvfg")
                     hint: qsTr("把所选倍率当上限，按游戏实时帧率逐对选用最接近目标帧率（输出上限或屏幕刷新率）的倍率，游戏掉帧时输出仍保持平稳；不重建补帧 · 默认关闭")
                     VSwitch { objectName: "node-fg-adaptive"; checked: veyra.fgAdaptive; onToggled: checked => veyra.fgAdaptive = checked }
                 }
@@ -1875,7 +1896,7 @@ VPage {
                 }
                 VRow {
                     label: qsTr("补帧运动来源")
-                    visible: veyra.fgBackendName !== "vfg"
+                    visible: veyra.fgBackendName !== "vfg" && veyra.fgBackendName !== "amdvfg"
                     hint: veyra.amdFlowObjectForcesMotion ? qsTr("AMD 前景稳流已选用光流") :
                         qsTr("XeSS 默认零运动；FSR 仍有自身的光流计算")
                     VSeg {

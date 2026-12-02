@@ -788,7 +788,7 @@ bool ChainConfiguration::valid() const {
             if (!parameters->validate().empty()) return false;
         }
     }
-    if (!validateChain(chain).accepted || chain.fgMultiplier < 2 || chain.fgMultiplier > (fgBackend==FrameGenerationBackend::Vfg?8u:6u) ||
+    if (!validateChain(chain).accepted || chain.fgMultiplier < 2 || chain.fgMultiplier > ((fgBackend==FrameGenerationBackend::Vfg||fgBackend==FrameGenerationBackend::AmdVfg)?8u:6u) ||
         !pipeline::validNrSizePolicy(nrPolicy)) return false;
     const auto& selectable = editor ? editor->nodes : chain;
     const auto selectionOk = [&](int index, EffectType type) {

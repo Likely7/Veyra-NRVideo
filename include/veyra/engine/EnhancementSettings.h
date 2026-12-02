@@ -49,7 +49,9 @@ inline bool validNrReuseMode(NrReuseMode v) {
 // the 3.1 provider. Fsr4 requires a real ML provider, never an auto fallback.
 // AmdFrc: AMD AMF FRC, the video frame interpolation of the AMD driver (gfx::AmfFrcBackend).
 // Rife: RIFE through ONNX Runtime DirectML from runtime/rife (gfx::RifeDmlBackend).
-enum class FrameGenerationBackend { Dlss = 0, XeSS = 1, Fsr = 2, Fsr4 = 3, Vfg = 4, Anr = 5, AmdFrc = 6, Rife = 7 };
+// AmdVfg: AMD-ONLY VFG DirectML + HLSL backend (pipeline::VfgAmdDmlBackend, VendorId == 0x1002).
+//   STRICT SEPARATION: NVIDIA GPUs (0x10DE) MUST stay on native CUDA Vfg = 4 and NEVER mix with AmdVfg = 8.
+enum class FrameGenerationBackend { Dlss = 0, XeSS = 1, Fsr = 2, Fsr4 = 3, Vfg = 4, Anr = 5, AmdFrc = 6, Rife = 7, AmdVfg = 8 };
 constexpr bool fsrFrameGeneration(FrameGenerationBackend backend) {
     return backend == FrameGenerationBackend::Fsr || backend == FrameGenerationBackend::Fsr4;
 }
@@ -57,11 +59,11 @@ constexpr bool fsrFrameGeneration(FrameGenerationBackend backend) {
 constexpr bool twoXFrameGeneration(FrameGenerationBackend backend) {
     return fsrFrameGeneration(backend) || backend == FrameGenerationBackend::AmdFrc;
 }
-// Not NVIDIA-only (AMD FRC runs on AMD GPUs; its own runtime refuses others;
+// Not NVIDIA-only (AMD FRC and AMD VFG run on AMD GPUs only and refuse others;
 // RIFE runs on any DirectML GPU).
 constexpr bool crossVendorFrameGeneration(FrameGenerationBackend backend) {
     return backend == FrameGenerationBackend::Anr || backend == FrameGenerationBackend::XeSS || fsrFrameGeneration(backend) ||
-        backend == FrameGenerationBackend::AmdFrc || backend == FrameGenerationBackend::Rife;
+        backend == FrameGenerationBackend::AmdFrc || backend == FrameGenerationBackend::Rife || backend == FrameGenerationBackend::AmdVfg;
 }
 // Frame generation that runs inside the present sink (external frame
 // interpolation swapchain) instead of the in-graph DLSSG backend.
@@ -220,8 +222,8 @@ enum class AudioSyncMode { Automatic, Manual, Off };
 enum class HdrOutputMode { Hdr10, ScRgb };
 enum class MotionSource { Zero, OpticalFlow, Automatic };
 constexpr bool motionUsesFlow(MotionSource source,FrameGenerationBackend backend=FrameGenerationBackend::Dlss) {
-    // VFG, AMD FRC and RIFE estimate motion themselves from the two pictures.
-    return backend!=FrameGenerationBackend::Vfg&&backend!=FrameGenerationBackend::AmdFrc&&backend!=FrameGenerationBackend::Rife&&
+    // VFG, AMD VFG, AMD FRC and RIFE estimate motion themselves from the two pictures.
+    return backend!=FrameGenerationBackend::Vfg&&backend!=FrameGenerationBackend::AmdVfg&&backend!=FrameGenerationBackend::AmdFrc&&backend!=FrameGenerationBackend::Rife&&
         (source==MotionSource::OpticalFlow||(source==MotionSource::Automatic&&backend!=FrameGenerationBackend::XeSS));
 }
 constexpr std::string_view frameGenerationBackendName(FrameGenerationBackend backend) {
@@ -234,6 +236,7 @@ constexpr std::string_view frameGenerationBackendName(FrameGenerationBackend bac
     case FrameGenerationBackend::Anr: return "ANR-FG";
     case FrameGenerationBackend::AmdFrc: return "AMD-FRC";
     case FrameGenerationBackend::Rife: return "RIFE";
+    case FrameGenerationBackend::AmdVfg: return "AMD-VFG";
     }
     return "unknown";
 }
@@ -709,6 +712,9 @@ struct EnhancementSettings {
             active.frameGenerationBackend=defaults.frameGenerationBackend;active.vfgQuality=defaults.vfgQuality;
             active.vfgFlowResolution=defaults.vfgFlowResolution;active.vfgHighFlowResolution=defaults.vfgHighFlowResolution;
             active.fgMotion=defaults.fgMotion;active.fgStrictAdmission=defaults.fgStrictAdmission;
+        }else if(frameGenerationBackend==FrameGenerationBackend::AmdVfg){
+            active.vfgQuality=defaults.vfgQuality;
+            active.vfgFlowResolution=defaults.vfgFlowResolution;
         }else if(frameGenerationBackend!=FrameGenerationBackend::Vfg){
             active.vfgQuality=defaults.vfgQuality;
             active.vfgFlowResolution=defaults.vfgFlowResolution;active.vfgHighFlowResolution=defaults.vfgHighFlowResolution;
@@ -920,7 +926,7 @@ struct EnhancementSettings {
                 return "active NR layers must share runtime and NR/SR order";
         }
         if(nr&&nrLayerCount&&!activeNrLayerCount())return "enabled NR stack has no active layer";
-        if(frameGenerationBackend<FrameGenerationBackend::Dlss||frameGenerationBackend>FrameGenerationBackend::Rife)return "invalid frame generation backend";
+        if(frameGenerationBackend<FrameGenerationBackend::Dlss||frameGenerationBackend>FrameGenerationBackend::AmdVfg)return "invalid frame generation backend";
         if(vfgQuality>=kVfgQualityCount)return "invalid VFG quality";
         if(!validVfgMediumFlowResolution(vfgFlowResolution))return "invalid VFG flow resolution";
         if(!validVfgHighFlowResolution(vfgHighFlowResolution))return "invalid VFG high flow resolution";
@@ -943,7 +949,7 @@ struct EnhancementSettings {
         if(!pipeline::validSrOutput(srOutput))return "invalid SR output";
         if(!pipeline::validSrTarget(dualSrTarget)||!validVideoSrQuality(dualSrQuality))return "invalid second SR target or quality";
         if(opticalFlowBackend!=OpticalFlowBackend::Nvidia&&opticalFlowBackend!=OpticalFlowBackend::AmdFidelityFx&&opticalFlowBackend!=OpticalFlowBackend::GpuDis)return "invalid optical flow backend";
-        if(multiplier<1||multiplier>(frameGenerationBackend==FrameGenerationBackend::Vfg?8u:6u))return "unsupported multiplier";
+        if(multiplier<1||multiplier>((frameGenerationBackend==FrameGenerationBackend::Vfg||frameGenerationBackend==FrameGenerationBackend::AmdVfg)?8u:6u))return "unsupported multiplier";
         // 0 = auto quality; explicit values are capped at 300 Mbps so a typo
         // cannot ask a driver for a nonsense rate.
         if(exportBitrateMbps>300)return "export bitrate out of range";

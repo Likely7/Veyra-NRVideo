@@ -518,6 +518,7 @@ void QmlPlayerBridge::updateRunStatus() {
         case engine::FrameGenerationBackend::Anr: tier = QStringLiteral("ANR FG"); break;
         case engine::FrameGenerationBackend::AmdFrc: tier = QStringLiteral("AMD FRC"); break;
         case engine::FrameGenerationBackend::Rife: tier = QStringLiteral("RIFE"); break;
+        case engine::FrameGenerationBackend::AmdVfg: tier = QStringLiteral("AMD VFG"); break;
         }
         const unsigned requested = s.fgStepDownRequested ? s.fgStepDownRequested : s.applied.multiplier;
         const bool isVfg = s.applied.frameGenerationBackend == engine::FrameGenerationBackend::Vfg;
@@ -714,6 +715,7 @@ void QmlPlayerBridge::updateRunStatus() {
             case engine::FrameGenerationBackend::Anr: backend = QStringLiteral("ANR FG"); break;
             case engine::FrameGenerationBackend::AmdFrc: backend = QStringLiteral("AMD FRC"); break;
             case engine::FrameGenerationBackend::Rife: backend = QStringLiteral("RIFE"); break;
+            case engine::FrameGenerationBackend::AmdVfg: backend = QStringLiteral("AMD VFG (DirectML)"); break;
             case engine::FrameGenerationBackend::Vfg: backend = QStringLiteral("NVIDIA VFG"); break;
             }
             detail << tr("补帧 %1X · %2").arg(s.applied.multiplier)

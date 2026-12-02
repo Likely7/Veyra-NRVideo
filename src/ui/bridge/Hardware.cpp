@@ -3,6 +3,7 @@
 #include "veyra/pipeline/Rdna3NrBackend.h"
 #include "veyra/pipeline/AmdNrProvider.h"
 #include "veyra/pipeline/VfxSrBackend.h"
+#include "veyra/pipeline/VfgAmdDmlBackend.h"
 #include "veyra/ngx/AnrProvider.h"
 #include "veyra/gfx/AmfFrcBackend.h"
 #include "veyra/gfx/RifeDmlBackend.h"
@@ -151,6 +152,30 @@ static QVariantMap scanEffectCapabilities() {
     out["anr"] = anr;
     add("dlss", H::Nvidia, exists(nr / "nvngx_dlssg.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
     add("vfg", H::Vfg, pipeline::VfgBackend::runtimeAvailable(nr.wstring()), QObject::tr("需要 NVIDIA RTX 30 / 40 / 50（30 系为实验兼容）"));
+    {
+        // STRICT SEPARATION: AMD VFG DirectML is AMD-only (0x1002); NVIDIA GPUs MUST stay on native CUDA VFG.
+        const bool amdVfgHw = ui::hardwareSupports(H::AmdVfg, gpu);
+        const bool amdVfgCompiled = pipeline::VfgAmdDmlBackend::compiledIn();
+        const bool amdVfgDml = pipeline::VfgAmdDmlBackend::dmlRuntimeAvailable();
+        const bool amdVfgModel = pipeline::VfgAmdDmlBackend::modelDllAvailable(nr.wstring());
+        const bool amdVfgShaders = pipeline::VfgAmdDmlBackend::shadersAvailable();
+        const bool amdVfgReady = amdVfgHw && amdVfgCompiled && amdVfgDml && amdVfgModel && amdVfgShaders;
+        QString reason;
+        if (!amdVfgHw) {
+            reason = gpu.vendor == 0x10DE
+                ? QObject::tr("仅限 AMD 显卡（NVIDIA 显卡请直接使用原生 NVIDIA VFG）")
+                : QObject::tr("仅限 AMD 显卡");
+        } else if (!amdVfgCompiled) {
+            reason = QObject::tr("当前构建未启用 ONNX Runtime DirectML 支持");
+        } else if (!amdVfgDml) {
+            reason = QObject::tr("缺少 DirectML / ONNX Runtime 组件（可先下载 RIFE 组件或放入 runtime/amd-vfg）");
+        } else if (!amdVfgModel) {
+            reason = QObject::tr("缺少 nvVFXVideoFrameGeneration.dll（请放入 runtime/amd-vfg 或 runtime/nvidia-vfg）");
+        } else if (!amdVfgShaders) {
+            reason = QObject::tr("当前包缺少此功能的着色器组件");
+        }
+        out["amdvfg"] = QVariantMap{{"available", amdVfgReady}, {"reason", reason}};
+    }
     add("xess", H::CrossVendor, exists(data / "intel/experimental/libxess_fg.dll") && exists(data / "intel/experimental/libxell.dll"), QObject::tr("需要支持 DirectX 12 的硬件显卡"));
     add("fsr3", H::CrossVendor, fsrLoader && exists(fsr / "amd_fidelityfx_framegeneration_dx12.dll"), QObject::tr("需要支持 DirectX 12 的硬件显卡"));
     add("fsr4", H::Fsr4, fsrLoader && exists(fsr / "amd_fidelityfx_framegeneration_dx12.dll"),
@@ -192,6 +217,7 @@ QString fgEffectId(engine::FrameGenerationBackend backend) {
     case engine::FrameGenerationBackend::Anr: return "anr";
     case engine::FrameGenerationBackend::AmdFrc: return "amdfrc";
     case engine::FrameGenerationBackend::Rife: return "rife";
+    case engine::FrameGenerationBackend::AmdVfg: return "amdvfg";
     }
     return {};
 }
@@ -216,7 +242,7 @@ QString disableUnavailableEffects(engine::ChainConfiguration& configuration) {
     const auto caps = currentEffectCapabilities();
     const auto available = [&](const char* id) { return caps.value(id).toMap().value("available").toBool(); };
     const engine::FrameGenerationAvailability fgAvailable{
-        available("dlss"),available("xess"),available("fsr3"),available("fsr4"),available("vfg"),available("anr"),available("amdfrc"),available("rife")};
+        available("dlss"),available("xess"),available("fsr3"),available("fsr4"),available("vfg"),available("anr"),available("amdfrc"),available("rife"),available("amdvfg")};
     QStringList reasons;
     const auto sanitize = [&](engine::EffectChain& chain, engine::ChainGlobalSettings& globals) {
         // Also migrate disabled stages: keeping an unavailable DLSS selection
@@ -300,7 +326,7 @@ QVariantMap QmlPlayerBridge::effectAvailability(const QString& id) const {
         id == "sr" ? "sr" + QString::number(s.videoSrQuality) : id == "video-hdr" ? QString("hdr") :
         id == "frame-generation" ? fgEffectId(s.frameGenerationBackend) :
         id == "dlss-fg" ? QString("dlss") : id == "xess-fg" ? QString("xess") :
-        id == "fsr3-fg" ? QString("fsr3") : id == "fsr4-fg" ? QString("fsr4") : id == "vfg-fg" ? QString("vfg") : id == "anr-fg" ? QString("anr") : id == "amdfrc-fg" ? QString("amdfrc") : id == "rife-fg" ? QString("rife") : id;
+        id == "fsr3-fg" ? QString("fsr3") : id == "fsr4-fg" ? QString("fsr4") : id == "vfg-fg" ? QString("vfg") : id == "amdvfg-fg" ? QString("amdvfg") : id == "anr-fg" ? QString("anr") : id == "amdfrc-fg" ? QString("amdfrc") : id == "rife-fg" ? QString("rife") : id;
     const auto caps = effectCapabilities();
     return caps.contains(key) ? caps.value(key).toMap() : QVariantMap{{"available", true}, {"reason", QString{}}};
 }

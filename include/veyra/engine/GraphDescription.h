@@ -205,9 +205,12 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.enableNvofStandalone=desc.enableNr;
     const bool temporalMotion=settings.usesNrTemporal();
     desc.enableNvofStandalone=desc.enableNr&&(motionUsesFlow(settings.nrMotion)||temporalMotion);
-    desc.enableFg=request.fg&&(request.exportJob
-        ? exportFrameGenerationSupported(settings.frameGenerationBackend,request.nvidiaAdapter)
-        : request.nvidiaAdapter||crossVendorFrameGeneration(settings.frameGenerationBackend));
+    desc.enableFg=request.fg&&(
+        settings.frameGenerationBackend==FrameGenerationBackend::AmdVfg
+            ? request.amdAdapter
+            : (request.exportJob
+                ? exportFrameGenerationSupported(settings.frameGenerationBackend,request.nvidiaAdapter,request.amdAdapter)
+                : request.nvidiaAdapter||crossVendorFrameGeneration(settings.frameGenerationBackend)));
     desc.fgMultiplier=request.fgMultiplier;
     desc.videoSrQuality=currentVideoSrQuality(settings.videoSrQuality);
     desc.dlssSrModel=settings.dlssSrModel;

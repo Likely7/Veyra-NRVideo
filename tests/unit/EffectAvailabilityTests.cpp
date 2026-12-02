@@ -50,7 +50,19 @@ int main() {
     EffectGpu ampereGpu{};ampereGpu.vendor=0x10DE;ampereGpu.rtx=true;ampereGpu.ampere=true;
     verify(hardwareSupports(HardwareEffect::Vfg,ampereGpu));
     verify(!hardwareSupports(HardwareEffect::NvidiaNr50,ampereGpu));
+    verify(!hardwareSupports(HardwareEffect::AmdVfg,ampereGpu));
     ampereGpu.vendor=0x1002;verify(!hardwareSupports(HardwareEffect::Vfg,ampereGpu));
+    verify(hardwareSupports(HardwareEffect::AmdVfg,ampereGpu));
+    // STRICT SEPARATION: AMD VFG DirectML is AMD-only (0x1002), never NVIDIA (0x10DE) or Intel (0x8086).
+    verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[0]));
+    verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[1]));
+    verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[2]));
+    verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[3]));
+    verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[4]));
+    verify(hardwareSupports(HardwareEffect::AmdVfg,devices[5]));
+    verify(hardwareSupports(HardwareEffect::AmdVfg,devices[6]));
+    verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[7]));
+    verify(hardwareSupports(HardwareEffect::AmdVfg,rdna3Gpu));
     // Both merge sides use Ampere: VFG compatibility and streaming Video SR.
     ampereGpu.vendor=0x10DE;
     verify(hardwareSupports(HardwareEffect::NvidiaAmpere,ampereGpu));

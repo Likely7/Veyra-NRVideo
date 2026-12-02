@@ -42,7 +42,8 @@ inline EnhancementSettings freezeExportSettings(EnhancementSettings settings) {
 }
 // XeSS owns Present calls and exposes no encoder input texture in this
 // integration. Every other backend writes application-owned graph textures.
-constexpr bool exportFrameGenerationSupported(FrameGenerationBackend backend,bool nvidia) {
+constexpr bool exportFrameGenerationSupported(FrameGenerationBackend backend,bool nvidia,bool amd=false) {
+    if(backend==FrameGenerationBackend::AmdVfg)return amd;
     if(fsrFrameGeneration(backend)||backend==FrameGenerationBackend::Anr||backend==FrameGenerationBackend::AmdFrc||backend==FrameGenerationBackend::Rife)return true;
     return nvidia&&(backend==FrameGenerationBackend::Dlss||backend==FrameGenerationBackend::Vfg);
 }

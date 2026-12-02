@@ -149,24 +149,6 @@ bool D3D12DeviceContext::initialize(const DeviceContextDesc& desc, Status& statu
         shutdown();
     }
 
-    // Microsoft DRED settings apply only to subsequently created devices.
-    // Enable before even the adapter's D3D12 capability probe below.
-    // Always on, as in 2.2.2: the first device removal is the one a field report
-    // brings, so it must carry breadcrumbs and the page fault. (The 2.2.3 overhaul
-    // turned it off by default for an unmeasured "2-6%" and only re-armed it for the
-    // launch after a crash; reverted in the stabilisation, U5.)
-    wchar_t disableDred[2]{};
-    const bool dredOff=GetEnvironmentVariableW(L"VEYRA_DISABLE_DRED",disableDred,2)==1&&disableDred[0]==L'1';
-    const auto enablement=dredOff?D3D12_DRED_ENABLEMENT_FORCED_OFF:D3D12_DRED_ENABLEMENT_FORCED_ON;
-    ComPtr<ID3D12DeviceRemovedExtendedDataSettings1> dredSettings;
-    const auto dredHr=D3D12GetDebugInterface(IID_PPV_ARGS(&dredSettings));
-    if(SUCCEEDED(dredHr)) {
-        dredSettings->SetAutoBreadcrumbsEnablement(enablement);
-        dredSettings->SetPageFaultEnablement(enablement);
-    }
-    const bool dredEnabled=SUCCEEDED(dredHr)&&!dredOff;
-    veyra::log::info("dred",std::format("configured before device creation hr=0x{:X} breadcrumbs={} pageFault={} requestedOff={}",
-        unsigned(dredHr),dredEnabled,dredEnabled,dredOff));
     // 1. Optional debug layer.
     if (desc.enableDebugLayer) {
         ComPtr<ID3D12Debug> debug;
@@ -247,6 +229,30 @@ bool D3D12DeviceContext::initialize(const DeviceContextDesc& desc, Status& statu
             preferred, luid == preferred ? "yes" : "no (unavailable; default order)", narrow(chosenDesc.Description)));
     }
     fillAdapterInfo(adapter_.Get(), chosenDesc, adapterInfo_);
+
+    // Microsoft DRED settings apply to subsequently created devices.
+    // Keep DRED always on (AutoBreadcrumbs + PageFault) on NVIDIA and Intel as in
+    // 2.2.2 (U5). On AMD (0x1002), PageFault FORCED_ON triggers a driver stack
+    // overflow (0xC00000FD) inside amdxc64.dll when DirectML compiles compute graphs
+    // (AMD VFG DirectML / RIFE), so keep PageFault off on AMD adapters while
+    // retaining AutoBreadcrumbs diagnostics unless VEYRA_DISABLE_DRED=1.
+    wchar_t disableDred[2]{};
+    const bool dredOff = GetEnvironmentVariableW(L"VEYRA_DISABLE_DRED", disableDred, 2) == 1 && disableDred[0] == L'1';
+    const bool amdDmlDredWorkaround = (chosenDesc.VendorId == 0x1002u);
+    const auto breadcrumbsEnablement = dredOff
+        ? D3D12_DRED_ENABLEMENT_FORCED_OFF : D3D12_DRED_ENABLEMENT_FORCED_ON;
+    const auto pageFaultEnablement = (dredOff || amdDmlDredWorkaround)
+        ? D3D12_DRED_ENABLEMENT_FORCED_OFF : D3D12_DRED_ENABLEMENT_FORCED_ON;
+    ComPtr<ID3D12DeviceRemovedExtendedDataSettings1> dredSettings;
+    const auto dredHr = D3D12GetDebugInterface(IID_PPV_ARGS(&dredSettings));
+    if (SUCCEEDED(dredHr)) {
+        dredSettings->SetAutoBreadcrumbsEnablement(breadcrumbsEnablement);
+        dredSettings->SetPageFaultEnablement(pageFaultEnablement);
+    }
+    const bool breadcrumbsEnabled = SUCCEEDED(dredHr) && !dredOff;
+    const bool pageFaultEnabled = SUCCEEDED(dredHr) && !dredOff && !amdDmlDredWorkaround;
+    veyra::log::info("dred", std::format("configured before device creation hr=0x{:X} breadcrumbs={} pageFault={} requestedOff={} amdWorkaround={}",
+        unsigned(dredHr), breadcrumbsEnabled, pageFaultEnabled, dredOff, amdDmlDredWorkaround));
 
     // 4. Device at minimum feature level 12_0, reporting the highest level.
     result = D3D12CreateDevice(adapter_.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device_));

@@ -1730,6 +1730,19 @@
    "ru": "30 с"
   },
   {
+   "zh": "384p（极速）",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "384p（極速）",
+   "en": "384p (Fastest)",
+   "ja": "384p（最速）",
+   "ko": "384p (초고속)",
+   "es": "384p (Máxima velocidad)",
+   "fr": "384p (Très rapide)",
+   "de": "384p (Am schnellsten)",
+   "pt-BR": "384p (Mais rápido)",
+   "ru": "384p (Макс. скорость)"
+  },
+  {
    "zh": "4 项",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "4 項",
@@ -1741,6 +1754,19 @@
    "de": "4 Einträge",
    "pt-BR": "4 itens",
    "ru": "4 элемента"
+  },
+  {
+   "zh": "416p（轻载）",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "416p（輕載）",
+   "en": "416p (Light load)",
+   "ja": "416p（軽量）",
+   "ko": "416p (저부하)",
+   "es": "416p (Carga ligera)",
+   "fr": "416p (Charge légère)",
+   "de": "416p (Geringe Last)",
+   "pt-BR": "416p (Carga leve)",
+   "ru": "416p (Лёгкая нагрузка)"
   },
   {
    "zh": "448p（省显卡 · 实验）",
@@ -1756,6 +1782,19 @@
    "ru": "448p (Экон. ГП · Эксп.)"
   },
   {
+   "zh": "448p（省显卡）",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "448p（省顯卡）",
+   "en": "448p (GPU saver)",
+   "ja": "448p（GPU 節約）",
+   "ko": "448p (GPU 절약)",
+   "es": "448p (Ahorro GPU)",
+   "fr": "448p (Économie GPU)",
+   "de": "448p (GPU-sparend)",
+   "pt-BR": "448p (Economia de GPU)",
+   "ru": "448p (Экономия GPU)"
+  },
+  {
    "zh": "480p（节能 · 实验）",
    "src": "qml/NodePage.qml",
    "zh-TW": "480p（節能 · 實驗）",
@@ -1767,6 +1806,19 @@
    "de": "480p (Eco · Exp.)",
    "pt-BR": "480p (Eco · Exp.)",
    "ru": "480p (Эко · Эксп.)"
+  },
+  {
+   "zh": "480p（节能推荐）",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "480p（節能推薦）",
+   "en": "480p (Balanced · Recommended)",
+   "ja": "480p（省電力・推奨）",
+   "ko": "480p (절전 권장)",
+   "es": "480p (Ahorro recomendado)",
+   "fr": "480p (Éco recommandé)",
+   "de": "480p (Effizient · Empfohlen)",
+   "pt-BR": "480p (Econômico · Recomendado)",
+   "ru": "480p (Оптимально · Рекомендуется)"
   },
   {
    "zh": "4K 自动等比放大分离半径",
@@ -2276,6 +2328,71 @@
    "ru": "ML-генерация кадров для AMD RX 9000 (2X); при отсутствии поддержки драйвера включается FSR 3.1"
   },
   {
+   "zh": "AMD VFG 仅限 AMD 显卡使用（NVIDIA 显卡请直接使用原生 NVIDIA VFG，两者严禁混用）",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "AMD VFG 僅限 AMD 顯示卡使用（NVIDIA 顯示卡請直接使用原生 NVIDIA VFG，兩者嚴禁混用）",
+   "en": "AMD VFG is strictly for AMD GPUs (NVIDIA GPUs must use native NVIDIA VFG directly; never mix the two backends)",
+   "ja": "AMD VFG は AMD GPU 専用です（NVIDIA GPU ではネイティブ NVIDIA VFG をご使用ください。混用不可）",
+   "ko": "AMD VFG는 AMD GPU 전용입니다 (NVIDIA GPU는 네이티브 NVIDIA VFG를 사용해야 하며 혼용 불가)",
+   "es": "AMD VFG es exclusivo para GPU AMD (las GPU NVIDIA deben usar NVIDIA VFG nativo; nunca mezclar ambos backends)",
+   "fr": "AMD VFG est strictement réservé aux GPU AMD (les GPU NVIDIA doivent utiliser NVIDIA VFG natif ; ne jamais mélanger)",
+   "de": "AMD VFG ist ausschließlich für AMD-GPUs bestimmt (NVIDIA-GPUs müssen natives NVIDIA VFG nutzen; niemals mischen)",
+   "pt-BR": "AMD VFG é exclusivo para GPUs AMD (GPUs NVIDIA devem usar NVIDIA VFG nativo; nunca misturar os backends)",
+   "ru": "AMD VFG предназначен строго для GPU AMD (GPU NVIDIA должны использовать нативный NVIDIA VFG; смешивание запрещено)"
+  },
+  {
+   "zh": "AMD VFG 未能启用（仅限 AMD 显卡，需要 DirectML / ONNX Runtime 与 nvVFXVideoFrameGeneration.dll 运行组件），已关闭补帧；原因见日志",
+   "src": "src/engine/EngineController.cpp",
+   "zh-TW": "AMD VFG 未能啟用（僅限 AMD 顯示卡，需要 DirectML / ONNX Runtime 與 nvVFXVideoFrameGeneration.dll 執行元件），已關閉補幀；原因見日誌",
+   "en": "AMD VFG failed to initialize (AMD GPU only; requires DirectML / ONNX Runtime and nvVFXVideoFrameGeneration.dll); frame generation disabled, see log",
+   "ja": "AMD VFG を有効化できませんでした（AMD GPU 専用、DirectML / ONNX Runtime と nvVFXVideoFrameGeneration.dll が必要）。フレーム生成を無効化しました（ログ参照）",
+   "ko": "AMD VFG를 활성화하지 못했습니다 (AMD GPU 전용, DirectML / ONNX Runtime 및 nvVFXVideoFrameGeneration.dll 필요). 프레임 생성을 껐습니다. 로그를 확인하세요",
+   "es": "No se pudo habilitar AMD VFG (solo GPU AMD; requiere DirectML / ONNX Runtime y nvVFXVideoFrameGeneration.dll); generación de fotogramas desactivada, consulte el registro",
+   "fr": "Échec d'activation d'AMD VFG (GPU AMD uniquement ; requiert DirectML / ONNX Runtime et nvVFXVideoFrameGeneration.dll) ; génération d'images désactivée, voir le journal",
+   "de": "AMD VFG konnte nicht aktiviert werden (nur AMD-GPU; erfordert DirectML / ONNX Runtime und nvVFXVideoFrameGeneration.dll); Frame-Generierung deaktiviert, siehe Protokoll",
+   "pt-BR": "Falha ao ativar AMD VFG (apenas GPU AMD; requer DirectML / ONNX Runtime e nvVFXVideoFrameGeneration.dll); geração de quadros desativada, veja o log",
+   "ru": "Не удалось включить AMD VFG (только GPU AMD; требуются DirectML / ONNX Runtime и nvVFXVideoFrameGeneration.dll); генерация кадров отключена, см. журнал"
+  },
+  {
+   "zh": "AMD VFG 未能启用（仅限 AMD 显卡，需要 DirectML / ONNX Runtime 与 nvVFXVideoFrameGeneration.dll 运行组件），已恢复上一套参数",
+   "src": "src/engine/EngineController.cpp",
+   "zh-TW": "AMD VFG 未能啟用（僅限 AMD 顯示卡，需要 DirectML / ONNX Runtime 與 nvVFXVideoFrameGeneration.dll 執行元件），已恢復上一套參數",
+   "en": "AMD VFG failed to initialize (AMD GPU only; requires DirectML / ONNX Runtime and nvVFXVideoFrameGeneration.dll); previous settings restored",
+   "ja": "AMD VFG を有効化できませんでした（AMD GPU 専用、DirectML / ONNX Runtime と nvVFXVideoFrameGeneration.dll が必要）。前の設定に戻しました",
+   "ko": "AMD VFG를 활성화하지 못했습니다 (AMD GPU 전용, DirectML / ONNX Runtime 및 nvVFXVideoFrameGeneration.dll 필요). 이전 설정으로 복원했습니다",
+   "es": "No se pudo habilitar AMD VFG (solo GPU AMD; requiere DirectML / ONNX Runtime y nvVFXVideoFrameGeneration.dll); se restauró la configuración anterior",
+   "fr": "Échec d'activation d'AMD VFG (GPU AMD uniquement ; requiert DirectML / ONNX Runtime et nvVFXVideoFrameGeneration.dll) ; paramètres précédents restaurés",
+   "de": "AMD VFG konnte nicht aktiviert werden (nur AMD-GPU; erfordert DirectML / ONNX Runtime und nvVFXVideoFrameGeneration.dll); vorherige Einstellungen wiederhergestellt",
+   "pt-BR": "Falha ao ativar AMD VFG (apenas GPU AMD; requer DirectML / ONNX Runtime e nvVFXVideoFrameGeneration.dll); configurações anteriores restauradas",
+   "ru": "Не удалось включить AMD VFG (только GPU AMD; требуются DirectML / ONNX Runtime и nvVFXVideoFrameGeneration.dll); восстановлены прежние настройки"
+  },
+  {
+   "zh": "AMD VFG 渲染分辨率",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "AMD VFG 渲染解析度",
+   "en": "AMD VFG flow resolution",
+   "ja": "AMD VFG レンダリング解像度",
+   "ko": "AMD VFG 렌더링 해상도",
+   "es": "Resolución interna AMD VFG",
+   "fr": "Résolution de flux AMD VFG",
+   "de": "AMD VFG-Flow-Auflösung",
+   "pt-BR": "Resolução interna AMD VFG",
+   "ru": "Разрешение потока AMD VFG"
+  },
+  {
+   "zh": "AMD VFG（DirectML · 高档 · 实验）",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "AMD VFG（DirectML · 高檔 · 實驗）",
+   "en": "AMD VFG (DirectML · High · Experimental)",
+   "ja": "AMD VFG（DirectML・高画質・実験）",
+   "ko": "AMD VFG (DirectML · 고화질 · 실험)",
+   "es": "AMD VFG (DirectML · Alto · Experimental)",
+   "fr": "AMD VFG (DirectML · Élevé · Expérimental)",
+   "de": "AMD VFG (DirectML · Hoch · Experimentell)",
+   "pt-BR": "AMD VFG (DirectML · Alto · Experimental)",
+   "ru": "AMD VFG (DirectML · Высокий · Экспер.)"
+  },
+  {
    "zh": "AMD VideoSR 需要在 AMD 显卡上处理",
    "src": "src/engine/VideoExportJob.cpp",
    "zh-TW": "AMD VideoSR 需要在 AMD 顯示卡上處理",
@@ -2287,6 +2404,19 @@
    "de": "AMD VideoSR benötigt eine AMD-GPU.",
    "pt-BR": "O AMD VideoSR precisa de uma GPU AMD.",
    "ru": "Для обработки AMD VideoSR требуется GPU AMD."
+  },
+  {
+   "zh": "AMD 专属 DirectML + HLSL 补帧（VFG 高档模型 · 2X～8X · 支持 SDR/HDR10）；3X 及以上自动复用特征缓存，可原生调节 540p～384p 光流分辨率",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "AMD 專屬 DirectML + HLSL 補幀（VFG 高檔模型 · 2X～8X · 支援 SDR/HDR10）；3X 及以上自動複用特徵快取，可原生調節 540p～384p 光流解析度",
+   "en": "AMD-only DirectML + HLSL frame generation (VFG High model · 2X–8X · SDR/HDR10); caches backbone features for 3X+ and natively supports 540p–384p flow resolution",
+   "ja": "AMD 専用の DirectML + HLSL フレーム生成（VFG 高画質モデル・2X～8X・SDR/HDR10 対応）。3X 以上で特徴キャッシュを再利用し、540p～384p の光流解像度をネイティブ調整可能",
+   "ko": "AMD 전용 DirectML + HLSL 프레임 생성 (VFG 고화질 모델 · 2X~8X · SDR/HDR10 지원). 3X 이상에서 특징 캐시를 재사용하며 540p~384p 광류 해상도를 네이티브 지원",
+   "es": "Generación de fotogramas DirectML + HLSL exclusiva de AMD (modelo VFG Alto · 2X–8X · SDR/HDR10); reutiliza caché de backbone en 3X+ y ajusta resolución de flujo 540p–384p de forma nativa",
+   "fr": "Génération d'images DirectML + HLSL exclusive AMD (modèle VFG Élevé · 2X–8X · SDR/HDR10) ; réutilise le cache backbone en 3X+ avec résolution de flux native 540p–384p",
+   "de": "AMD-exklusive DirectML + HLSL Frame-Generierung (VFG-Hoch-Modell · 2X–8X · SDR/HDR10); nutzt Backbone-Cache ab 3X und unterstützt nativ 540p–384p Flow-Auflösung",
+   "pt-BR": "Geração de quadros DirectML + HLSL exclusiva para AMD (modelo VFG Alto · 2X–8X · SDR/HDR10); reutiliza cache de backbone em 3X+ e suporta nativamente 540p–384p",
+   "ru": "Генерация кадров DirectML + HLSL только для AMD (модель VFG High · 2X–8X · SDR/HDR10); кэширует признаки для 3X+ и нативно поддерживает 540p–384p"
   },
   {
    "zh": "AMD 光流",
@@ -7554,6 +7684,32 @@
    "ru": "Быстрые пресеты"
   },
   {
+   "zh": "一键降档：AMD VFG 光流降至 384p",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "一鍵降檔：AMD VFG 光流降至 384p",
+   "en": "Quick step-down: AMD VFG flow → 384p",
+   "ja": "ワンクリック降格：AMD VFG 光流を 384p に下げる",
+   "ko": "원클릭 하향: AMD VFG 광류 → 384p",
+   "es": "Bajar nivel: flujo AMD VFG → 384p",
+   "fr": "Réduction rapide : flux AMD VFG → 384p",
+   "de": "Schnell senken: AMD VFG Flow → 384p",
+   "pt-BR": "Reduzir carga: fluxo AMD VFG → 384p",
+   "ru": "Снизить нагрузку: поток AMD VFG → 384p"
+  },
+  {
+   "zh": "一键降档：AMD VFG 光流降至 480p",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "一鍵降檔：AMD VFG 光流降至 480p",
+   "en": "Quick step-down: AMD VFG flow → 480p",
+   "ja": "ワンクリック降格：AMD VFG 光流を 480p に下げる",
+   "ko": "원클릭 하향: AMD VFG 광류 → 480p",
+   "es": "Bajar nivel: flujo AMD VFG → 480p",
+   "fr": "Réduction rapide : flux AMD VFG → 480p",
+   "de": "Schnell senken: AMD VFG Flow → 480p",
+   "pt-BR": "Reduzir carga: fluxo AMD VFG → 480p",
+   "ru": "Снизить нагрузку: поток AMD VFG → 480p"
+  },
+  {
    "zh": "一键降档：VFG 降至低档",
    "src": "src/ui/bridge/FrameGeneration.cpp",
    "zh-TW": "一鍵降檔：VFG 降至低檔",
@@ -10204,6 +10360,32 @@
    "de": "Nur ansehen",
    "pt-BR": "Só visualizar",
    "ru": "Только просмотр"
+  },
+  {
+   "zh": "仅限 AMD 显卡",
+   "src": "src/ui/bridge/Hardware.cpp",
+   "zh-TW": "僅限 AMD 顯示卡",
+   "en": "AMD GPUs only",
+   "ja": "AMD GPU 専用",
+   "ko": "AMD GPU 전용",
+   "es": "Solo GPU AMD",
+   "fr": "GPU AMD uniquement",
+   "de": "Nur für AMD-GPUs",
+   "pt-BR": "Apenas GPUs AMD",
+   "ru": "Только для GPU AMD"
+  },
+  {
+   "zh": "仅限 AMD 显卡（NVIDIA 显卡请直接使用原生 NVIDIA VFG）",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "僅限 AMD 顯示卡（NVIDIA 顯示卡請直接使用原生 NVIDIA VFG）",
+   "en": "AMD GPUs only (use native NVIDIA VFG on NVIDIA GPUs)",
+   "ja": "AMD GPU 専用（NVIDIA GPU ではネイティブ NVIDIA VFG を使用してください）",
+   "ko": "AMD GPU 전용 (NVIDIA GPU에서는 네이티브 NVIDIA VFG를 사용하세요)",
+   "es": "Solo GPU AMD (use NVIDIA VFG nativo en GPU NVIDIA)",
+   "fr": "GPU AMD uniquement (utilisez NVIDIA VFG natif sur GPU NVIDIA)",
+   "de": "Nur für AMD-GPUs (auf NVIDIA-GPUs natives NVIDIA VFG nutzen)",
+   "pt-BR": "Apenas GPUs AMD (use NVIDIA VFG nativo em GPUs NVIDIA)",
+   "ru": "Только GPU AMD (на GPU NVIDIA используйте нативный NVIDIA VFG)"
   },
   {
    "zh": "从下面的列表中选择要控制的 Xbox。",
@@ -22141,6 +22323,32 @@
    "ru": "Прежняя привязка %1 перенесена сюда."
   },
   {
+   "zh": "已将 AMD VFG 渲染分辨率降至 384p 以保流畅",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "已將 AMD VFG 渲染解析度降至 384p 以保流暢",
+   "en": "Lowered AMD VFG flow resolution to 384p for smoother playback",
+   "ja": "滑らかさを優先し AMD VFG レンダリング解像度を 384p に下げました",
+   "ko": "부드러운 재생을 위해 AMD VFG 렌더링 해상도를 384p로 낮췄습니다",
+   "es": "Se bajó la resolución de flujo AMD VFG a 384p para mayor fluidez",
+   "fr": "Résolution de flux AMD VFG abaissée à 384p pour plus de fluidité",
+   "de": "AMD VFG-Flow-Auflösung für flüssige Wiedergabe auf 384p gesenkt",
+   "pt-BR": "Resolução interna do AMD VFG reduzida para 384p para manter a fluidez",
+   "ru": "Разрешение потока AMD VFG снижено до 384p для плавности"
+  },
+  {
+   "zh": "已将 AMD VFG 渲染分辨率降至 480p 以保流畅",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "已將 AMD VFG 渲染解析度降至 480p 以保流暢",
+   "en": "Lowered AMD VFG flow resolution to 480p for smoother playback",
+   "ja": "滑らかさを優先し AMD VFG レンダリング解像度を 480p に下げました",
+   "ko": "부드러운 재생을 위해 AMD VFG 렌더링 해상도를 480p로 낮췄습니다",
+   "es": "Se bajó la resolución de flujo AMD VFG a 480p para mayor fluidez",
+   "fr": "Résolution de flux AMD VFG abaissée à 480p pour plus de fluidité",
+   "de": "AMD VFG-Flow-Auflösung für flüssige Wiedergabe auf 480p gesenkt",
+   "pt-BR": "Resolução interna do AMD VFG reduzida para 480p para manter a fluidez",
+   "ru": "Разрешение потока AMD VFG снижено до 480p для плавности"
+  },
+  {
    "zh": "已将 VFG 降为中档以保流畅",
    "src": "src/ui/bridge/FrameGeneration.cpp",
    "zh-TW": "已將 VFG 降為中檔以保流暢",
@@ -24557,6 +24765,19 @@
    "de": "Dieses Paket fehlt die RX 7000 NR Runtime-Komponenten",
    "pt-BR": "Este pacote está faltando os componentes RX 7000 NR runtime",
    "ru": "В этом пакете отсутствуют компоненты времени выполнения RX 7000 NR"
+  },
+  {
+   "zh": "当前包缺少此功能的着色器组件",
+   "src": "src/ui/bridge/Hardware.cpp",
+   "zh-TW": "目前套件缺少此功能的著色器元件",
+   "en": "Shader files for this feature are missing from the current package",
+   "ja": "この機能に必要なシェーダーがパッケージにありません",
+   "ko": "현재 패키지에 이 기능의 셰이더 파일이 없습니다",
+   "es": "Faltan los sombreadores de esta función en el paquete actual",
+   "fr": "Les shaders de cette fonctionnalité sont absents du paquet actuel",
+   "de": "Shader-Dateien für diese Funktion fehlen im aktuellen Paket",
+   "pt-BR": "Os shaders deste recurso estão ausentes no pacote atual",
+   "ru": "В текущем пакете отсутствуют шейдеры для этой функции"
   },
   {
    "zh": "当前包缺少此功能的运行组件",
@@ -42655,6 +42876,32 @@
    "ru": "Изменить"
   },
   {
+   "zh": "缺少 DirectML / ONNX Runtime 组件（可先下载 RIFE 组件或放入 runtime/amd-vfg）",
+   "src": "src/ui/bridge/Hardware.cpp",
+   "zh-TW": "缺少 DirectML / ONNX Runtime 元件（可先下載 RIFE 元件或放入 runtime/amd-vfg）",
+   "en": "Missing DirectML / ONNX Runtime DLLs (download RIFE runtime first or place them in runtime/amd-vfg)",
+   "ja": "DirectML / ONNX Runtime が不足しています（先に RIFE コンポーネントをダウンロードするか runtime/amd-vfg に配置してください）",
+   "ko": "DirectML / ONNX Runtime 구성 요소가 없습니다 (RIFE 구성 요소를 먼저 다운로드하거나 runtime/amd-vfg에 배치하세요)",
+   "es": "Faltan los componentes DirectML / ONNX Runtime (descargue primero RIFE o colóquelos en runtime/amd-vfg)",
+   "fr": "Composants DirectML / ONNX Runtime manquants (téléchargez d'abord RIFE ou placez-les dans runtime/amd-vfg)",
+   "de": "DirectML / ONNX Runtime fehlt (zuerst RIFE-Komponenten herunterladen oder in runtime/amd-vfg ablegen)",
+   "pt-BR": "Faltam os componentes DirectML / ONNX Runtime (baixe os componentes RIFE primeiro ou coloque em runtime/amd-vfg)",
+   "ru": "Отсутствуют компоненты DirectML / ONNX Runtime (сначала скачайте RIFE или поместите их в runtime/amd-vfg)"
+  },
+  {
+   "zh": "缺少 nvVFXVideoFrameGeneration.dll（请放入 runtime/amd-vfg 或 runtime/nvidia-vfg）",
+   "src": "src/ui/bridge/Hardware.cpp",
+   "zh-TW": "缺少 nvVFXVideoFrameGeneration.dll（請放入 runtime/amd-vfg 或 runtime/nvidia-vfg）",
+   "en": "Missing nvVFXVideoFrameGeneration.dll (place it in runtime/amd-vfg or runtime/nvidia-vfg)",
+   "ja": "nvVFXVideoFrameGeneration.dll が見つかりません（runtime/amd-vfg または runtime/nvidia-vfg に配置してください）",
+   "ko": "nvVFXVideoFrameGeneration.dll이 없습니다 (runtime/amd-vfg 또는 runtime/nvidia-vfg에 배치하세요)",
+   "es": "Falta nvVFXVideoFrameGeneration.dll (colóquelo en runtime/amd-vfg o runtime/nvidia-vfg)",
+   "fr": "nvVFXVideoFrameGeneration.dll manquant (placez-le dans runtime/amd-vfg ou runtime/nvidia-vfg)",
+   "de": "nvVFXVideoFrameGeneration.dll fehlt (in runtime/amd-vfg oder runtime/nvidia-vfg ablegen)",
+   "pt-BR": "Falta nvVFXVideoFrameGeneration.dll (coloque em runtime/amd-vfg ou runtime/nvidia-vfg)",
+   "ru": "Отсутствует nvVFXVideoFrameGeneration.dll (поместите в runtime/amd-vfg или runtime/nvidia-vfg)"
+  },
+  {
    "zh": "缺少此字幕格式的解码器",
    "src": "src/engine/Subtitles.cpp",
    "zh-TW": "缺少此字幕格式的解碼器",
@@ -48568,6 +48815,19 @@
    "de": "Farbeinstellungen abgelehnt: %1",
    "pt-BR": "Configurações de cores rejeitadas: %1",
    "ru": "Цветовые настройки отклонены: %1"
+  },
+  {
+   "zh": "调节 DirectML 内部光流短边（原生支持，无需修改二进制）：540p 为原画质默认；480p/384p 可显著降低显卡负载",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "調節 DirectML 內部光流短邊（原生支援，無需修改二進位）：540p 為原畫質預設；480p/384p 可顯著降低顯示卡負載",
+   "en": "Adjust DirectML internal flow short edge (natively supported, zero binary patching): 540p is default full quality; 480p/384p significantly reduce GPU load",
+   "ja": "DirectML 内部光流の短辺を調整（ネイティブ対応・バイナリ改変なし）：540p が標準画質、480p/384p で GPU 負荷を大幅に軽減",
+   "ko": "DirectML 내부 광류 단변 해상도 조절 (네이티브 지원, 바이너리 패치 없음): 540p 기본 화질, 480p/384p로 GPU 부하 대폭 감소",
+   "es": "Ajusta el lado corto de flujo interno DirectML (soporte nativo, sin parches binarios): 540p calidad original por defecto; 480p/384p reducen notablemente la carga GPU",
+   "fr": "Ajuste le petit côté du flux interne DirectML (natif, sans patch binaire) : 540p qualité d'origine par défaut ; 480p/384p réduisent fortement la charge GPU",
+   "de": "Steuert die interne DirectML-Flow-Kürzseite (nativ ohne Binary-Patching): 540p ist Standardqualität; 480p/384p senken die GPU-Last deutlich",
+   "pt-BR": "Ajusta a altura interna de fluxo DirectML (nativo, sem patches binários): 540p é a qualidade padrão; 480p/384p reduzem bastante a carga da GPU",
+   "ru": "Настройка внутренней высоты потока DirectML (нативно, без патчей бинарников): 540p — качество по умолчанию; 480p/384p заметно снижают нагрузку на GPU"
   },
   {
    "zh": "调节基础明暗与环境光氛围",

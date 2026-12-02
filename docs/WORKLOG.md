@@ -1,5 +1,13 @@
 # 当前工作日志
 
+## 2026-12-02 AMD 专属 VFG（DirectML + HLSL）集成与 NV-VFG-Turbo 上游推送（Antigravity）
+
+将完成优化的 AMD VFG DirectML + HLSL 引擎（Tile-7 Flash-LDS 窗口交叉注意力 + 融合 `FlowMidWarp` + 零 CPU 等待 96 槽命令环 + 3X–8X 缓存主干 + SDR/HDR10 + GPU 场景切换检测）推送至上游仓库 `https://github.com/Likely7/NV-VFG-Turbo`（`main` `792213e`），并从本地 `main`（`764bcc6e`）新开隔离分支 `antigravity/amd-vfg-20261202`（未合 `main`、未 push Veyra）完整接入 Veyra。
+
+严格执行**AMD / NVIDIA VFG 永不混用规则**（同步写入 `AGENTS.md` 与 `docs/AMD_VFG_DML_2026-12-02.md`）：新增独立后端 `FrameGenerationBackend::AmdVfg = 8`（`"amdvfg"` / `HardwareEffect::AmdVfg` / `pipeline::VfgAmdDmlBackend`）与 5 个 DXC `cs_6_0` 着色器，仅限 AMD 显卡（`0x1002`）启用；NVIDIA 显卡（`0x10DE`）继续完全走原版原生 CUDA `VfgBackend`（`"vfg"`），五层硬门控拒绝任何跨厂商路由或回退。同步接入预设/会话/设置持久化（v32 / v27 / v44，仅使用 `AmdVfg` 时升版）、QML 列表/节点/自动配置界面、渲染分辨率档位（原生零补丁 `540p/480p/448p/416p/384p`）与 9 语词表（4466 条 0 缺译）。
+
+实机排查发现 `D3D12DeviceContext` 对 AMD 适配器强制启用 DRED `PageFault` 会触发 `amdxc64.dll` 栈溢出（`0xC00000FD`）；已在 `src/gfx/D3D12DeviceContext.cpp` 中精准修正为仅在 AMD (`0x1002`) 关闭 `PageFault`（保留 `AutoBreadcrumbs`），NVIDIA 与 Intel 的 DRED 保持完全不变。验证结果：`veyra_vfg_amd_dml_tests`（`640x360 flow=384p` 与 `1280x720 flow=480p`，D3D12 调试层开启）均 67/67 通过（含实机 RTX 5070 拒绝、实机 AMD 拒绝 CUDA VFG、AMD SDR/HDR10 3X 质心单调递增与 `cutMAD=0.000`）；RTX 5070 原生 `veyra_vfg_gpu_tests` 通过；`veyra_vfg_settings_tests` 683/683、`veyra_qml_quick_tests` 338/0/1、`veyra_qml_rife_availability_tests` 11/11、其余单元与 i18n 全过；私有暂存真实 `veyra_qml_ui.exe` 在 RTX 5070（原生 CUDA `vfg` 60 fps、`amdvfg` 拦截）与 AMD Radeon 核显（`amdvfg` 2X 384p 10 fps 0 错误、`vfg` 拦截）双卡 11/11 全通过。未测：AMD RX 7000/9000 独显实时帧率与长跑、实体采集卡与 RIFE 共存下载。 [集成记录](AMD_VFG_DML_2026-12-02.md)
+
 ## 2026-12-01 2.2.3 发布前准备（Claude）
 
 在 beta4（`d05df4d5`）上建 `claude/release-prep-20261201`。审查 11-29 以后的全部分支：都已在 beta4 顶端；旧分支中未在 main 的只剩此前决定留分支的 1080i 候选、Lecram、AverMedia 诊断和原生音频原型。修复 NR 精调工作台：均衡器推子被页面滚动接管（加 `preventStealing`），神经主控与主面板实验室列表每次实时预览都整列重建、拖动被打断（列表只随模型变化），`VSlider` 松手值被当作预览发出。另修测试：残差分量上限 3.5、美颜删除按钮落在测试窗口外、15 个引擎测试缺 8 MiB 栈、暂停预览新路径、测试钩子需在开播前启用。

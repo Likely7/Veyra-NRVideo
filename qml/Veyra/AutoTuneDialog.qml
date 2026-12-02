@@ -83,7 +83,7 @@ DialogLayer {
     }
 
     // ---- candidates (strongest frame generation first) -------------------
-    readonly property bool anyFg: capOk("vfg") || capOk("dlss") || capOk("xess") || capOk("fsr4") || capOk("fsr3") || capOk("amdfrc")
+    readonly property bool anyFg: capOk("vfg") || capOk("amdvfg") || capOk("dlss") || capOk("xess") || capOk("fsr4") || capOk("fsr3") || capOk("amdfrc")
     function contentFpsGuess() {
         const fps = veyra.sourceFps > 0 ? veyra.sourceFps : 60
         if (liveSource && fps > 47 && fps < 62 && (game === 2 || game === 3)) return fps / 2
@@ -100,6 +100,9 @@ DialogLayer {
         add("vfg", 3, 4, qsTr("VFG 混合（高+中）· 4X"))
         add("vfg", 1, 2, qsTr("VFG 中 · 2X"))
         add("vfg", 1, 4, qsTr("VFG 中 · 4X"))
+        add("amdvfg", -1, 2, qsTr("AMD VFG · 2X"))
+        add("amdvfg", -1, 3, qsTr("AMD VFG · 3X"))
+        add("amdvfg", -1, 4, qsTr("AMD VFG · 4X"))
         add("xess", -1, 2, qsTr("XeSS 补帧 · 2X"))
         if (!capOk("vfg")) add("dlss", -1, 2, qsTr("DLSS 帧生成 · 2X"))
         add("fsr4", -1, 2, qsTr("FSR 4 ML · 2X"))

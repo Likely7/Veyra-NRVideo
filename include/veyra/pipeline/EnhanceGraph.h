@@ -55,7 +55,7 @@ struct SwsContext;
 struct NVSDK_NGX_Parameter;
 struct NVSDK_NGX_Handle;
 namespace veyra::guidance { class AmdOpticalFlow; class GpuDisOpticalFlow; }
-namespace veyra::pipeline { class VfgBackend; class VfxSrBackend; class NisScaler; class AmdFlowPyramid; }
+namespace veyra::pipeline { class VfgBackend; class VfgAmdDmlBackend; class VfxSrBackend; class NisScaler; class AmdFlowPyramid; }
 
 namespace veyra::gfx {
 class XessSrBackend;
@@ -924,6 +924,8 @@ public:
     bool amfFrcActive() const;
     bool rifeEnabled() const { return desc_.enableFg && !desc_.noFeatures && !desc_.stillImage && desc_.frameGenerationBackend==engine::FrameGenerationBackend::Rife; }
     bool rifeActive() const;
+    bool amdVfgEnabled() const { return desc_.enableFg && !desc_.noFeatures && !desc_.stillImage && desc_.frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg; }
+    bool amdVfgActive() const;
     const char* fsrProviderVersion() const;
     const char* fsrSrProviderVersion() const;
     // XeSS generates in the present sink; FSR and DLSSG generate in the graph.
@@ -1064,9 +1066,11 @@ private:
     bool initSpatialSr();
     bool initFsrFg();
     bool initVfg();
+    bool initAmdVfg();
     bool initAmfFrc();
     bool initRife();
     std::unique_ptr<VfgBackend> vfgBackend_;
+    std::unique_ptr<VfgAmdDmlBackend> amdVfgBackend_;
     // RTX 40 series: opens the Blackwell-only multi-frame gate in the mapped
     // DLSS-G runtime. Never touched on any other architecture.
     void applyAdaMfgUnlock();
