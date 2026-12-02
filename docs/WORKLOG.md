@@ -2489,3 +2489,11 @@ Windows Release 主程序和六个测试目标构建通过，记录在 `logs/cod
 RTX 5070 使用 `run-replay.py --fault` 经正式实时调度和原生 DXGI 呈现对照。在最多遮挡 3.565 秒容量通知的夹具中，逐帧记录的最长真实帧呈现间隔由 3,585.08 ms 降为 296.94 ms。基线中会滞留的 241 号帧被撤下，恢复后的首个提交是 243 号原帧，约 10 ms 后恢复生成帧提交。关闭补帧时，读帧前的同类故障由一次容量恢复重新推进，最长真实帧间隔 286.62 ms。 [故障基线](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/red-withheld-capacity/console.log>) · [修复回归](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/fixed-withheld-capacity/console.log>) · [无补帧回归](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/fixed-vsync-without-fg/console.log>)
 
 无故障的 4K60 HDR VFG 对照中，完整 trace 两组均提交 1,111 张原帧与 1,110 张生成帧，最长真实帧间隔分别为 19.78 与 19.95 ms。XeSS 2× 回放正常结束，SDK 报告 991 张生成帧。报告者的 RTX 5090 实卡环境尚未复测，11:33 日志截断的原因仍未定位。 [VFG 基线](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/normal-vfg-base/console.log>) · [VFG 修复版](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/normal-vfg-fixed/console.log>) · [XeSS 流程日志](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/normal-xess-fixed/engine.log>)
+
+## 2026-12-01 VFG 满档试探退避还原
+
+按用户决定从本地 main `764bcc6e` 另开 `codex/vfg-probe-backoff-20261201`。采集和文件预览恢复 beta.2 的 8/16/32/64 秒退避及 45 秒成本判断。一次满档实测超过预算 2% 停止试探，连续 10 秒处于预算内清除退避。去掉 beta.3 的 30 秒强制重试，由设置、倍率和场景成本变化驱动重新判断。
+
+使用 `E:/项目/Veyra/tmp/codex-vfg-probe-backoff-20261201/build-engine-only.py` 隔离编译引擎并重新链接呈现测试。`test-policy.py` 以实际满档试探代码做固定成本和时间输入对照，原策略不满足断言，还原后断言通过，包括 80 秒内保持停试。 [构建回执](<E:/项目/Veyra/logs/codex-vfg-probe-backoff-20261201/build-result.json>) · [策略验证](<E:/项目/Veyra/tmp/codex-vfg-probe-backoff-20261201/policy-probe/restored.txt>)
+
+`run-vfg.py` 在 RTX 5070 上完成 66 秒 4K30 VFG 高档 3× 回放并正常退出。两次实际满档试探的成本分别为 34.123 和 33.748 ms，预算 33.478 ms，记录的退避为 16 和 64 秒。超过预算 2% 的停试条件由定向策略验证覆盖。本轮交付源码与验证。 [回放结果](<E:/项目/Veyra/tests/codex-vfg-probe-backoff-20261201/vfg-high-3x-4k30/console.log>)
