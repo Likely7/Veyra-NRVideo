@@ -7,6 +7,7 @@
 #include "veyra/pipeline/FramePacket.h" // custom: pipeline::DoviFrameInfo
 #include "veyra/engine/PreviewView.h"
 #include "veyra/engine/HdrOutputTuning.h"
+#include "veyra/pipeline/DoviEnhancedCurve.h"
 #include "veyra/gfx/CommandSlotRing.h"
 #include "veyra/gfx/ReflexSession.h"
 #include "veyra/gfx/NvidiaVrr.h"
@@ -196,6 +197,36 @@ private:
     // Custom: Dolby Vision level 1 for the frame being presented. Purely
     // additive: the blit uses it only when the follow switch is on.
     pipeline::DoviFrameInfo latestDovi_{};
+    // Custom (2026-12-01): CB1's per-pixel highlight expansion.
+    //
+    // The plan is built per frame from the same smoothed L1 the knee uses, eased by
+    // CB1's bounded transition, and uploaded as 257 floats just before the blit.
+    pipeline::DoviExpansionPlan doviPlan_{}, doviPreviousPlan_{};
+    bool doviPlanTemporal_ = false;
+    std::chrono::steady_clock::time_point doviPlanStamp_{};
+    // One small upload buffer per frame queued. The slot count must cover the
+    // deepest command ring: presentationRing_ queues 3 lists, the XeSS sharedRing
+    // queues 16. Four slots covered the first path only - on the XeSS path a frame
+    // four back can still be in flight, so rewriting its slot changed the table a
+    // GPU-side frame was about to read (wrong-scene gate, visible as flicker).
+    // 17 = 16 + 1 so a slot is never rewritten while its previous user is running.
+    static constexpr unsigned kDoviTableSlots = 17;
+    // 1280 bytes: 257 expansion entries (1040 bytes) padded to a float4 multiple.
+    // The slot stride must be a multiple of 256 because a root CBV's address is a
+    // constant-buffer address and D3D12 requires
+    // D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT (256) for it - a 1344 stride
+    // left slots 1..3 misaligned, which NVIDIA tolerates but GCN/RDNA and Intel do
+    // not (they drop the low address bits).
+    static constexpr unsigned kDoviTableSlotBytes = 1536;  // 6 * 256
+    static constexpr unsigned kDoviTableFloatsPerSlot = kDoviTableSlotBytes / sizeof(float);
+    static_assert(kDoviTableSlotBytes % 256 == 0, "root CBV needs 256-byte placement alignment");
+    Microsoft::WRL::ComPtr<ID3D12Resource> doviTable_;
+    float* doviTableMapped_ = nullptr;
+    unsigned doviTableSlot_ = 0, doviTableBound_ = 0;
+    // True when the last present actually put the table on the GPU. Reported in the
+    // trace so "expansion requested but never applied" stays diagnosable.
+    bool doviExpansionLive_ = false;
+    bool ensureDoviTable(ID3D12Device*);
     // Exponential smoothing for the follow inputs. A sliding window was used here
     // first and was wrong: halving a running sum and its integer count keeps the
     // ratio only when the count is even, so on odd counts the average gained a

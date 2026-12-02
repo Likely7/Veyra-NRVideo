@@ -347,7 +347,7 @@ AVPacket* MediaFileSource::buildEnhancementPacket(const AVPacket* packet) {
                 elDoviMeta_ = source::allocDoviMetadata();
             }
             const bool ok = elDoviMeta_ != nullptr &&
-                source::decodeRpuWithLibDovi(nal.data(), nal.size(), elDoviMeta_);
+                source::decodeRpuWithLibDovi(nal.data(), nal.size(), elDoviMeta_, &elDoviCm4_);
             if (ok) elDoviMetaValid_ = true;
             if (rpuReported < 3) {
                 ++rpuReported;
@@ -426,8 +426,57 @@ void MediaFileSource::dropStaleEl(int64_t oldestBasePts) {
 // Custom (P5): decode the Dolby Vision enhancement layer that rides inside the
 // same access units as the base layer. Any failure disables the path instead of
 // disturbing playback.
+void MediaFileSource::parseCm4FromBasePacket(const AVPacket* packet) {
+#if !VEYRA_HAVE_LIBDOVI
+    // Every symbol this function needs comes from the libdovi bridge, which is
+    // compiled out in a reduced build (VEYRA_ENABLE_LIBDOVI=OFF).
+    (void)packet;
+    baseCm4Valid_ = false;
+#else
+    baseCm4Valid_ = false;
+    if (packet == nullptr || packet->data == nullptr || packet->size <= 0) return;
+    const uint8_t* p = packet->data;
+    const size_t n = size_t(packet->size);
+    size_t off = 0;
+    while (off + 5 <= n) {
+        const uint32_t len = (uint32_t(p[off]) << 24) | (uint32_t(p[off + 1]) << 16) |
+                             (uint32_t(p[off + 2]) << 8) | uint32_t(p[off + 3]);
+        if (len < 3 || off + 4 + len > n) return;
+        if (((p[off + 4] >> 1) & 0x3F) == 62) {
+            if (cm4Meta_ == nullptr) cm4Meta_ = source::allocDoviMetadata();
+            if (cm4Meta_ != nullptr) {
+                const size_t payloadOff = off + 6;          // skip the 2-byte NAL header
+                const size_t payloadBytes = size_t(len) - 2;
+                if (payloadOff + payloadBytes <= n) {
+                    uint8_t* copy = static_cast<uint8_t*>(av_mallocz(payloadBytes + AV_INPUT_BUFFER_PADDING_SIZE));
+                    if (copy != nullptr) {
+                        ::memcpy(copy, p + payloadOff, payloadBytes);
+                        pipeline::DoviCm4Info parsed;
+                        if (source::decodeRpuWithLibDovi(copy, payloadBytes, cm4Meta_, &parsed)) {
+                            // A well-formed RPU with no vdr_dm_data parses fine but
+                            // yields no anchors; marking that valid would shadow the
+                            // L2 trims FFmpeg already extracted.
+                            baseCm4_ = parsed;
+                            baseCm4Valid_ = parsed.valid();
+                        }
+                        av_free(copy);
+                    }
+                }
+            }
+            return;
+        }
+        off += 4 + len;
+    }
+#endif
+}
+
 bool MediaFileSource::feedEnhancementLayer(const AVPacket* packet) {
     const auto elStart = std::chrono::steady_clock::now();
+    // Custom (完整 C): the creative anchors ride on the BASE packet, whatever the
+    // enhancement layer does, so parse them before the early return below.
+    // Throttled: a full libdovi parse per frame is measurable next to the P7
+    // reconstruction, and the anchors only move when the scene does.
+    if (elLayerEnabled_ && (sequence_ % 15) == 0) parseCm4FromBasePacket(packet);
 
     if (!elLayerEnabled_ || packet == nullptr || packet->data == nullptr || packet->size <= 0) return true;
     // The enhancement layer is sparse by design here: only about half the base
@@ -582,6 +631,11 @@ void MediaFileSource::closeEnhancementLayer() {
     if (elFrame_ != nullptr) { av_frame_free(&elFrame_); elFrame_ = nullptr; }
 #if VEYRA_HAVE_LIBDOVI
     if (elDoviMeta_ != nullptr) { av_free(elDoviMeta_); elDoviMeta_ = nullptr; elDoviMetaValid_ = false; }
+    // Custom (完整 C): the base-layer RPU buffer and its anchors go with the layer.
+    elDoviCm4_ = {};
+    cm4Reported_ = false;
+    if (cm4Meta_ != nullptr) { av_free(cm4Meta_); cm4Meta_ = nullptr; }
+    baseCm4_ = pipeline::DoviCm4Info{}; baseCm4Valid_ = false;
 #endif
     elParamSets_.clear();
     elLayerOpen_ = false;
@@ -1327,6 +1381,11 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
             l1Side != nullptr && l1Side->size >= sizeof(AVDOVIMetadata)) {
             doviFrameInfo = extractDoviFrameInfo(
                 *reinterpret_cast<const AVDOVIMetadata*>(l1Side->data), dv.profile);
+            // Custom (完整 C): the creative anchors. L8 only comes from libdovi, so
+            // this is the one place the expansion can see it at all.
+            const bool elCm4Usable = elDoviMetaValid_ && elDoviCm4_.valid();
+            if (elCm4Usable) doviFrameInfo.cm4 = elDoviCm4_;
+            else if (baseCm4Valid_) doviFrameInfo.cm4 = baseCm4_;
             dumpDoviMapping(*reinterpret_cast<const AVDOVIMetadata*>(l1Side->data), sequence_);
         }
     }

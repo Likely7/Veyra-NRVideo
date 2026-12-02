@@ -139,6 +139,19 @@ add_executable(veyra_logger_tests tests/unit/LoggerTests.cpp)
 target_compile_features(veyra_logger_tests PRIVATE cxx_std_20)
 target_link_libraries(veyra_logger_tests PRIVATE veyra_base)
 
+# Custom: CM v2.9 / v4.0 trim decoding and CB1's Adaptive HDR Mapping table. Both
+# are pure arithmetic on values the pipeline already carries, so they can be checked
+# offline without a GPU or a Dolby Vision parser.
+add_executable(veyra_dovi_cm4_trim_tests tests/unit/DoviCm4TrimTests.cpp)
+target_compile_features(veyra_dovi_cm4_trim_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_dovi_cm4_trim_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(veyra_dovi_cm4_trim_tests PRIVATE /utf-8)
+
+add_executable(veyra_dovi_enhanced_curve_tests tests/unit/DoviEnhancedCurveTests.cpp)
+target_compile_features(veyra_dovi_enhanced_curve_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_dovi_enhanced_curve_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(veyra_dovi_enhanced_curve_tests PRIVATE /utf-8)
+
 add_executable(veyra_instance_recovery_tests tests/unit/InstanceRecoveryTests.cpp)
 target_compile_features(veyra_instance_recovery_tests PRIVATE cxx_std_20)
 target_link_libraries(veyra_instance_recovery_tests PRIVATE veyra_base user32)

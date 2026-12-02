@@ -11,6 +11,8 @@
 // elDoviMeta_ member). FFmpeg owns the struct layout; only a pointer is stored here.
 struct AVDOVIMetadata;
 
+#include "veyra/pipeline/DoviCm4.h"   // creative anchors from libdovi
+
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -84,6 +86,17 @@ private:
     // material (FEL_test_for_AVS) keeps the RPU there and ships no dovi_config, so
     // FFmpeg never exposes AV_FRAME_DATA_DOVI_METADATA for it.
     AVDOVIMetadata* elDoviMeta_ = nullptr;
+    // Custom (完整 C): CM v2.9 / v4.0 creative anchors. Kept beside the FFmpeg
+    // metadata because libdovi is the only path that can see L8 at all -
+    // FFmpeg's AVDOVIMetadata stops at L2.
+    pipeline::DoviCm4Info elDoviCm4_{};
+    bool cm4Reported_ = false;
+    // The base layer's own RPU, parsed from the packet because FFmpeg turns it
+    // into frame side data and the anchors are not exposed there.
+    AVDOVIMetadata* cm4Meta_ = nullptr;
+    pipeline::DoviCm4Info baseCm4_{};
+    bool baseCm4Valid_ = false;
+    void parseCm4FromBasePacket(const AVPacket* packet);
     bool elDoviMetaValid_ = false;
     // Index of the enhancement layer when it travels as its own video stream
     // (Dolby test material); -1 when the layer rides inside the base packets.
