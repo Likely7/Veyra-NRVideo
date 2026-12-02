@@ -44,7 +44,7 @@ RowLayout {
         Text {
             objectName: "run-status"
             Layout.fillWidth: true
-            text: light.action.length > 0 ? light.summary : light.description
+            text: (light.action.length > 0 ? light.summary : light.description).replace(/ fps\b/g, "\u00A0fps")
             color: light.tone
             font.family: Theme.fontUi
             font.pixelSize: 11

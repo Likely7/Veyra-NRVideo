@@ -22,7 +22,7 @@ DialogLayer {
     property int game: 2                     // 0 unknown, 1 stable 60, 2 stable 30, 3 30 that drops
     property bool wantNr: veyra.nrEnabled
     property bool wantSr: veyra.srEnabled
-    property bool wantVideoHdr: veyra.videoHdr
+    property bool wantVideoHdr: veyra.videoHdr && !hdrBlocked
     property bool wantAa: false
     property int lengthIndex: 1             // 0 quick 8 s, 1 standard 15 s, 2 deep 30 s
     readonly property var lengths: [8, 15, 30]
@@ -70,9 +70,16 @@ DialogLayer {
         else if (label === qsTr("恢复原设置")) { restore(); dialogHost.close() }
         else dialogHost.close()
     }
+    onOpened: {
+        phase = "setup"
+        results = []
+        runNote = ""
+        wantNr = veyra.nrEnabled
+        wantSr = veyra.srEnabled
+        wantVideoHdr = veyra.videoHdr && !hdrBlocked
+    }
     onShownChanged: {
-        if (shown) { phase = "setup"; results = []; runNote = ""; wantNr = veyra.nrEnabled; wantSr = veyra.srEnabled; wantVideoHdr = veyra.videoHdr && !hdrBlocked }
-        else if (phase === "running") stop("")
+        if (!shown && phase === "running") stop("")
     }
 
     // ---- candidates (strongest frame generation first) -------------------

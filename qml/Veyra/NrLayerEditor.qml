@@ -183,7 +183,7 @@ ColumnLayout {
     }
     VRow {
         objectName: "nr-nvidia-flow-grid-row"
-        visible: !editor.residualStack && !veyra.isImage && veyra.nrUsesOpticalFlow
+        visible: !editor.residualStack && !veyra.isImage && !!veyra.nrUsesOpticalFlow
                  && veyra.opticalFlowChoice === 0 && Support.available(veyra, "flow0")
         enabled: Support.available(veyra, "nr" + editor.layerData.runtime)
         opacity: enabled ? 1 : 0.4

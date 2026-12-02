@@ -1027,6 +1027,52 @@ VPage {
                 border.color: Theme.accent
             }
 
+            // Empty node canvas quick onboarding card: guides first-time visitors without blocking interaction.
+            Rectangle {
+                id: emptyCanvasGuide
+                objectName: "node-empty-guide"
+                visible: veyra.chain.length === 0 && !root.shortLayout
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: canvasTools.top
+                anchors.bottomMargin: 16
+                z: 4
+                width: Math.min(parent.width - 48, emptyGuideRow.implicitWidth + 28)
+                height: emptyGuideRow.implicitHeight + 20
+                radius: 12
+                color: Theme.shade(20, 20, 24, 0.90)
+                border.width: 1
+                border.color: Theme.stroke2
+                RowLayout {
+                    id: emptyGuideRow
+                    anchors.centerIn: parent
+                    spacing: 12
+                    VIcon { name: "sparkles"; size: 16; color: Theme.accent }
+                    Text {
+                        text: qsTr("节点图当前为空 · 添加效果节点自由串联，或切回列表模式")
+                        color: Theme.t2
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsSmall
+                    }
+                    VButton {
+                        primary: true
+                        iconName: "plus"
+                        text: qsTr("添加首个节点")
+                        onClicked: {
+                            root.addAt = Qt.point((canvasCard.width / 2 - root.panX) / root.zoom - root.cardWidth / 2,
+                                                  (canvasCard.height / 3 - root.panY) / root.zoom)
+                            addMenu.openAt(toolsAdd, "up")
+                        }
+                    }
+                    VButton {
+                        text: qsTr("切回列表模式")
+                        onClicked: {
+                            veyra.nodeMode = 0
+                            if (veyra.nodeMode === 0) root.requestPage("pro")
+                        }
+                    }
+                }
+            }
+
             // .canvas-tools: 适配视图 · 自动排列 | 添加节点 | chain summary.
             Rectangle {
                 id: canvasTools

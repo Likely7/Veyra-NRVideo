@@ -2068,19 +2068,6 @@
    "ru": "A · Высокая точность"
   },
   {
-   "zh": "A 高精度",
-   "src": "qml/NrTuningWindow.qml",
-   "zh-TW": "A 高精度",
-   "en": "A Precision",
-   "ja": "A 高精度",
-   "ko": "A 고정밀",
-   "es": "A Precisión",
-   "fr": "A Précision",
-   "de": "A Präzision",
-   "pt-BR": "A Precisão",
-   "ru": "A Точность"
-  },
-  {
    "zh": "AI 增强省性能模式（隔帧复用）",
    "src": "qml/ProPage.qml",
    "zh-TW": "AI 增強省效能模式（隔幀複用）",
@@ -2456,19 +2443,6 @@
    "de": "B · Leistung",
    "pt-BR": "B · Desempenho",
    "ru": "B · Производительность"
-  },
-  {
-   "zh": "B 性能优先",
-   "src": "qml/NrTuningWindow.qml",
-   "zh-TW": "B 性能優先",
-   "en": "B Performance",
-   "ja": "B 性能優先",
-   "ko": "B 성능 우선",
-   "es": "B Rendimiento",
-   "fr": "B Performance",
-   "de": "B Leistung",
-   "pt-BR": "B Desempenho",
-   "ru": "B Производит."
   },
   {
    "zh": "BMD HDR 帧的 EOTF 不受支持；仅接受 SDR、PQ 或 HLG，拒绝猜测颜色传递",
@@ -13236,6 +13210,19 @@
    "ru": "Вернуться в режим «%1»"
   },
   {
+   "zh": "切回列表模式",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "切回列表模式",
+   "en": "Back to List Mode",
+   "ja": "リストモードに戻る",
+   "ko": "목록 모드로 돌아가기",
+   "es": "Volver al modo lista",
+   "fr": "Revenir au mode liste",
+   "de": "Zurück zum Listenmodus",
+   "pt-BR": "Voltar ao modo lista",
+   "ru": "Вернуться к списку"
+  },
+  {
    "zh": "切换",
    "src": "qml/BindingRow.qml",
    "zh-TW": "切換",
@@ -18488,17 +18475,17 @@
    "ru": "Копировать данные подключения"
   },
   {
-   "zh": "复用上游 NR 变化（零额外推理）",
+   "zh": "复用上游 NR（零推理）",
    "src": "qml/NrTuningWindow.qml",
-   "zh-TW": "復用上游 NR 變化（零額外推理）",
-   "en": "Reuses upstream NR delta (zero extra inference)",
-   "ja": "上流NRの変化を再利用（追加推論なし）",
-   "ko": "상위 NR 변화량 재사용(추가 추론 없음)",
-   "es": "Reutiliza el delta NR anterior (sin inferencia extra)",
-   "fr": "Réutilise le delta NR amont (sans inférence supplémentaire)",
-   "de": "Nutzt vorgelagertes NR-Delta (ohne Zusatz-Inferenz)",
-   "pt-BR": "Reutiliza variação NR anterior (sem inferência extra)",
-   "ru": "Использует дельту верхнего NR (без доп. инференса)"
+   "zh-TW": "複用上游 NR（零推理）",
+   "en": "Reuses upstream NR (zero inference)",
+   "ja": "上流 NR を再利用（推論なし）",
+   "ko": "상위 NR 재사용(추론 없음)",
+   "es": "Reutiliza NR anterior (sin inferencia)",
+   "fr": "Réutilise le NR amont (zéro inférence)",
+   "de": "Nutzt vorgelagertes NR (ohne Inferenz)",
+   "pt-BR": "Reutiliza NR anterior (sem inferência)",
+   "ru": "Повторный NR (без инференса)"
   },
   {
    "zh": "复用方式",
@@ -18811,6 +18798,19 @@
    "de": "Großflächiger Ton",
    "pt-BR": "Tom amplo",
    "ru": "Крупный тон"
+  },
+  {
+   "zh": "大面光影 · 微反差 · 精细纹理",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "大面光影 · 微反差 · 精細紋理",
+   "en": "Macro tone · micro-contrast · fine texture",
+   "ja": "大域光影・マイクロコントラスト・微細質感",
+   "ko": "대역 명암 · 미세 대비 · 세밀한 질감",
+   "es": "Tono macro · microcontraste · textura fina",
+   "fr": "Ton global · micro-contraste · texture fine",
+   "de": "Makro-Ton · Mikrokontrast · feine Textur",
+   "pt-BR": "Tom amplo · microcontraste · textura fina",
+   "ru": "Макротон · микроконтраст · мелкая текстура"
   },
   {
    "zh": "大面影调重建",
@@ -28524,6 +28524,19 @@
    "ru": "Частота отправки кадров близка к нижней границе VRR в %1 Гц. При рывках в полноэкранном режиме попробуйте VSync с отключённой VRR."
   },
   {
+   "zh": "提亮/压暗/色度安全上限",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "提亮/壓暗/色度安全上限",
+   "en": "Brighten / darken / chroma safety caps",
+   "ja": "明暗・彩度の安全上限",
+   "ko": "밝기·어둡기·채도 안전 상한",
+   "es": "Límites de brillo, sombra y croma",
+   "fr": "Plafonds de luminosité, assombrissement et chroma",
+   "de": "Sicherheitslimits für Aufhellen, Abdunkeln & Chroma",
+   "pt-BR": "Limites seguros de brilho, sombra e croma",
+   "ru": "Пределы осветления, затемнения и насыщенности"
+  },
+  {
    "zh": "提亮安全上限（档）",
    "src": "qml/NrTuningWindow.qml",
    "zh-TW": "提亮安全上限（檔）",
@@ -31566,6 +31579,19 @@
    "ru": "Временное накопление"
   },
   {
+   "zh": "时域闪烁协同稳流",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "時域閃爍協同穩流",
+   "en": "Coordinated temporal anti-flicker",
+   "ja": "時間軸フリッカー協調安定化",
+   "ko": "시간축 플리커 연동 안정화",
+   "es": "Antiparpadeo temporal coordinado",
+   "fr": "Anti-scintillement temporel coordonné",
+   "de": "Koordinierte zeitliche Flimmerreduktion",
+   "pt-BR": "Anticintilação temporal coordenada",
+   "ru": "Согласованное временное подавление мерцания"
+  },
+  {
    "zh": "时域防画面闪烁",
    "src": "qml/NrTuningWindow.qml",
    "zh-TW": "時域防畫面閃爍",
@@ -32255,6 +32281,19 @@
    "ru": "Умный авто"
   },
   {
+   "zh": "智能自动 / 9 项手动蛛网图",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "智慧自動 / 9 項手動蛛網圖",
+   "en": "Smart auto / 9-axis manual spider pad",
+   "ja": "スマート自動 / 9軸手動レーダー",
+   "ko": "스마트 자동 / 9축 수동 거미줄 패드",
+   "es": "Auto inteligente / radar manual de 9 ejes",
+   "fr": "Auto intelligent / toile manuelle 9 axes",
+   "de": "Smart-Auto / 9-Achsen-Netzpad",
+   "pt-BR": "Auto inteligente / teia manual de 9 eixos",
+   "ru": "Авто / 9-осевая ручная паутина"
+  },
+  {
    "zh": "智能超分",
    "src": "qml/SrStageEditor.qml",
    "zh-TW": "智慧超解析",
@@ -32385,6 +32424,19 @@
    "ru": "Цветовых пресетов пока нет"
   },
   {
+   "zh": "暗/中/高三区响应",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "暗/中/高三區響應",
+   "en": "Shadows / midtones / highlights response",
+   "ja": "暗部・中間調・ハイライト応答",
+   "ko": "암부·중간톤·하이라이트 응답",
+   "es": "Respuesta en sombras, medios y luces",
+   "fr": "Réponse ombres / tons moyens / hautes lumières",
+   "de": "Schatten-/Mitteltöne-/Lichter-Antwort",
+   "pt-BR": "Resposta em sombras, médios e realces",
+   "ru": "Отклик теней, средних тонов и светов"
+  },
+  {
    "zh": "暗亮双修",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "暗亮雙修",
@@ -32461,6 +32513,19 @@
    "de": "Dunkle Halos unterdrücken",
    "pt-BR": "Supressão de halos escuros",
    "ru": "Подавление тёмных ореолов"
+  },
+  {
+   "zh": "暗边/亮边光晕收敛",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "暗邊/亮邊光暈收斂",
+   "en": "Dark / bright edge halo suppression",
+   "ja": "暗縁・明縁ハロー抑制",
+   "ko": "어두운/밝은 경계 후광 억제",
+   "es": "Supresión de halos oscuros y claros",
+   "fr": "Atténuation des halos sombres et clairs",
+   "de": "Dunkel-/Hell-Halo-Dämpfung",
+   "pt-BR": "Supressão de halos escuros e claros",
+   "ru": "Подавление тёмных и светлых ореолов"
   },
   {
    "zh": "暗边光晕收敛",
@@ -37702,6 +37767,32 @@
    "ru": "Добавить"
   },
   {
+   "zh": "添加 NR 画质增强层",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "新增 NR 畫質增強層",
+   "en": "Add NR Enhancement Layer",
+   "ja": "NR 画質強化レイヤーを追加",
+   "ko": "NR 화질 향상 레이어 추가",
+   "es": "Añadir capa de mejora NR",
+   "fr": "Ajouter une couche NR",
+   "de": "NR-Verbesserungsebene hinzufügen",
+   "pt-BR": "Adicionar camada de melhoria NR",
+   "ru": "Добавить слой улучшения NR"
+  },
+  {
+   "zh": "添加一层 NR 画质增强后，即可在此工作台实时精调全部画质与神经引擎参数。",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "新增一層 NR 畫質增強後，即可在此工作台即時精調全部畫質與神經引擎參數。",
+   "en": "Add an NR enhancement layer to fine-tune all picture and neural engine parameters live in this studio.",
+   "ja": "NR 画質強化レイヤーを追加すると、このスタジオで全画質・ニューラルエンジン項目をリアルタイム調整できます。",
+   "ko": "NR 화질 향상 레이어를 추가하면 이 스튜디오에서 모든 화질 및 신경 엔진 파라미터를 실시간으로 미세 조정할 수 있습니다.",
+   "es": "Añade una capa de mejora NR para ajustar en tiempo real todos los parámetros de imagen y del motor neuronal aquí.",
+   "fr": "Ajoutez une couche NR pour régler en direct tous les paramètres d'image et du moteur neuronal dans cet atelier.",
+   "de": "Füge eine NR-Ebene hinzu, um alle Bild- und Neural-Engine-Parameter hier live feinzutunen.",
+   "pt-BR": "Adicione uma camada NR para ajustar ao vivo todos os parâmetros de imagem e do motor neural neste estúdio.",
+   "ru": "Добавьте слой улучшения NR, чтобы настраивать все параметры изображения и нейросетевого движка в реальном времени."
+  },
+  {
    "zh": "添加当前文件",
    "src": "qml/ExportPage.qml",
    "zh-TW": "添加當前檔案",
@@ -37791,6 +37882,19 @@
    "de": "Knoten hinzufügen",
    "pt-BR": "Adicionar nó",
    "ru": "Добавить узел"
+  },
+  {
+   "zh": "添加首个节点",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "新增首個節點",
+   "en": "Add First Node",
+   "ja": "最初のノードを追加",
+   "ko": "첫 노드 추가",
+   "es": "Añadir primer nodo",
+   "fr": "Ajouter le premier nœud",
+   "de": "Ersten Knoten hinzufügen",
+   "pt-BR": "Adicionar primeiro nó",
+   "ru": "Добавить первый узел"
   },
   {
    "zh": "清晰度",
@@ -40848,17 +40952,17 @@
    "ru": "Внутренний базовый свет и цветовые смещения сети"
   },
   {
-   "zh": "神经网络内部干预深度（0.00 ~ 1.00）",
+   "zh": "神经网络干预深度（0.00–1.00）",
    "src": "qml/NrTuningWindow.qml",
-   "zh-TW": "神經網路內部干預深度（0.00 ~ 1.00）",
-   "en": "Internal neural network intervention depth (0.00 ~ 1.00)",
-   "ja": "ニューラルネット内部への介入度（0.00 ～ 1.00）",
-   "ko": "신경망 내부 개입 강도 (0.00 ~ 1.00)",
-   "es": "Profundidad de intervención neuronal interna (0.00 ~ 1.00)",
-   "fr": "Profondeur d'intervention neuronale interne (0.00 ~ 1.00)",
-   "de": "Interne Eingriffstiefe des neuronalen Netzes (0.00 ~ 1.00)",
-   "pt-BR": "Profundidade de intervenção neural interna (0.00 ~ 1.00)",
-   "ru": "Глубина внутреннего вмешательства нейросети (0.00 ~ 1.00)"
+   "zh-TW": "神經網路干預深度（0.00–1.00）",
+   "en": "Neural network intervention depth (0.00–1.00)",
+   "ja": "ニューラルネットワーク介入深度（0.00–1.00）",
+   "ko": "신경망 개입 깊이(0.00–1.00)",
+   "es": "Profundidad de intervención neuronal (0.00–1.00)",
+   "fr": "Profondeur d'intervention neuronale (0,00–1,00)",
+   "de": "Eingriffstiefe des neuronalen Netzes (0,00–1,00)",
+   "pt-BR": "Profundidade de intervenção neural (0,00–1,00)",
+   "ru": "Глубина вмешательства нейросети (0.00–1.00)"
   },
   {
    "zh": "离开 Veyra 后，实体手柄仍会控制主机。",
@@ -44462,6 +44566,19 @@
    "ru": "Оттенок"
   },
   {
+   "zh": "色相/色度防偏色",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "色相/色度防偏色",
+   "en": "Hue / chroma drift guard",
+   "ja": "色相・彩度の色ずれ防止",
+   "ko": "색조·채도 색 틀어짐 방지",
+   "es": "Protección de tono y croma",
+   "fr": "Protection teinte / chroma",
+   "de": "Farbton-/Chroma-Schutz",
+   "pt-BR": "Proteção de matiz e croma",
+   "ru": "Защита оттенка и цветности"
+  },
+  {
    "zh": "色相中心",
    "src": "qml/BeautyEditor.qml",
    "zh-TW": "色相中心",
@@ -44577,6 +44694,19 @@
    "de": "Ein Knoten nimmt nur eine Eingabe; Merging wird nicht unterstützt",
    "pt-BR": "Um nó recebe apenas uma entrada; a junção não é suportada",
    "ru": "Узел принимает только один вход; слияние не поддерживается"
+  },
+  {
+   "zh": "节点图当前为空 · 添加效果节点自由串联，或切回列表模式",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "節點圖目前為空 · 新增效果節點自由串聯，或切回列表模式",
+   "en": "Node graph is empty · add effect nodes to build a custom chain, or switch back to List Mode",
+   "ja": "ノードグラフは空です · 効果ノードを追加して自由に連結するか、リストモードに戻してください",
+   "ko": "노드 그래프가 비어 있습니다 · 효과 노드를 추가해 자유롭게 연결하거나 목록 모드로 돌아가세요",
+   "es": "El gráfico de nodos está vacío · añade nodos de efecto para encadenarlos o vuelve al modo lista",
+   "fr": "Le graphe de nœuds est vide · ajoutez des nœuds d'effet ou revenez au mode liste",
+   "de": "Der Knotengraph ist leer · füge Effektknoten hinzu oder wechsle zurück in den Listenmodus",
+   "pt-BR": "O gráfico de nós está vazio · adicione nós de efeito ou volte ao modo lista",
+   "ru": "Граф узлов пуст · добавьте узлы эффектов для цепочки или вернитесь в режим списка"
   },
   {
    "zh": "节点坐标无效",
@@ -47450,19 +47580,6 @@
    "de": "Pair mit diesem Gastgeber zuerst.",
    "pt-BR": "Emparelhe com este anfitrião primeiro.",
    "ru": "Сначала в паре с этим хозяином."
-  },
-  {
-   "zh": "请先在主界面添加一层 NR 画质增强，即可在此工作台进行全部参数精调。",
-   "src": "qml/NrTuningWindow.qml",
-   "zh-TW": "請先在主介面添加一層 NR 畫質增強，即可在此工作台進行全部參數精調。",
-   "en": "Add an NR enhancement layer in the main window first to unlock full tuning in this studio.",
-   "ja": "まずメイン画面でNR画質強化レイヤーを追加すると、このスタジオで全項目を微調整できます。",
-   "ko": "먼저 메인 화면에서 NR 화질 강화 레이어를 추가하면 이 스튜디오에서 모든 매개변수를 정밀 조정할 수 있습니다.",
-   "es": "Añade primero una capa NR en la ventana principal para ajustar todos sus parámetros aquí.",
-   "fr": "Ajoutez d'abord une couche NR dans la fenêtre principale pour tout régler dans ce studio.",
-   "de": "Füge zuerst im Hauptfenster eine NR-Ebene hinzu, um alle Parameter hier zu feinabstimmen.",
-   "pt-BR": "Adicione primeiro uma camada NR na janela principal para ajustar todos os parâmetros aqui.",
-   "ru": "Сначала добавьте слой NR в главном окне, чтобы настроить все его параметры здесь."
   },
   {
    "zh": "请先完成配对，并填写有效主机地址。",
@@ -56589,6 +56706,19 @@
    "de": "Lichter ab (nit)",
    "pt-BR": "Início dos realces (nit)",
    "ru": "Начало светов (нит)"
+  },
+  {
+   "zh": "高光防过曝 · 暗部防死黑",
+   "src": "qml/NrTuningWindow.qml",
+   "zh-TW": "高光防過曝 · 暗部防死黑",
+   "en": "Highlight roll-off · shadow crush guard",
+   "ja": "ハイライト白飛び・暗部黒潰れ防止",
+   "ko": "하이라이트 클리핑 · 암부 뭉개짐 방지",
+   "es": "Protección de altas luces y sombras",
+   "fr": "Protection hautes lumières et ombres",
+   "de": "Schutz vor Überbelichtung & Absaufen",
+   "pt-BR": "Proteção contra estouro e sombras esmagadas",
+   "ru": "Защита светов от пересвета и теней от провала"
   },
   {
    "zh": "高光预警",

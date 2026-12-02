@@ -166,6 +166,8 @@ VPage {
                 id: sponsorLine
                 objectName: "home-sponsor"
                 Layout.alignment: Qt.AlignHCenter
+                opacity: root.introHold ? 0 : 1
+                Behavior on opacity { NumberAnimation { duration: Theme.d(260) } }
                 implicitWidth: sponsorRow.implicitWidth
                 implicitHeight: sponsorRow.implicitHeight
                 Row {

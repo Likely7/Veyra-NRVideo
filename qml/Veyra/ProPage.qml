@@ -1128,6 +1128,22 @@ VPage {
                         font.pixelSize: 11
                     }
                 }
+                // Compact 1-line signal fallback when narrow window hides the left Signal card.
+                RowLayout {
+                    visible: !meter1.visible
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        color: Theme.t3
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                        text: (veyra.sourceSummary.length > 0 ? veyra.sourceSummary + " · " + veyra.sourceFps.toFixed(0) + "p" : "—")
+                              + (veyra.colorStatus.length > 0 ? " · " + veyra.colorStatus : "")
+                              + (veyra.displayRefreshHz > 0 ? " · " + Math.round(veyra.displayRefreshHz) + "Hz" : "")
+                    }
+                }
                 // Switch to one column when two complete translated readings do not fit.
                 GridLayout {
                     id: stageGrid
@@ -1326,7 +1342,7 @@ VPage {
                                 horizontalAlignment: Text.AlignRight
                             }
                         }
-                        PerfOrbs { visible: !meter3.wide; size: 38; spacing: 6; onDiagnosticsRequested: root.requestDiagnostics() }
+                        PerfOrbs { visible: !meter3.wide; size: 44; spacing: 8; onDiagnosticsRequested: root.requestDiagnostics() }
                     }
                     PerfOrbs { visible: meter3.wide; size: 50; Layout.alignment: Qt.AlignVCenter; onDiagnosticsRequested: root.requestDiagnostics() }
                 }
@@ -2033,8 +2049,6 @@ VPage {
                         visible: root.tab === "fg"
                         objectName: "list-fg-group"
 
-                        HudProtectControl { objectName: "list-hud-protect"; namePrefix: "list" }
-
                         VAccordion {
                             id: fgCard
                             objectName: "list-fg-card"
@@ -2347,6 +2361,13 @@ VPage {
                                 }
                             }
                         }
+
+                        HudProtectControl {
+                            objectName: "list-hud-protect"
+                            namePrefix: "list"
+                            expanded: veyra.hudAllEffects || veyra.hudLock || veyra.hudProtect > 0
+                                      || veyra.subtitleHold === true || veyra.fgAntiFlicker === true
+                        }
                     }
 
                     // --- 色彩 -------------------------------------------------
@@ -2374,6 +2395,13 @@ VPage {
 
                     Item { Layout.preferredHeight: 12 }
                 }
+            }
+
+            // Crisp top divider separating scrollable inspector body from pinned status footer.
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 1
+                color: Theme.stroke
             }
 
             // .insp-foot

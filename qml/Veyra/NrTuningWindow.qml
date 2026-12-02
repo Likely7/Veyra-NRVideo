@@ -598,32 +598,46 @@ Window {
                         visible: !frame.hasLayer
                         Column {
                             anchors.centerIn: parent
-                            spacing: 10
-                            VIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "sparkles"; size: 28; color: Theme.t3 }
+                            spacing: 12
+                            VIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "sparkles"; size: 30; color: Theme.accent }
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: qsTr("当前效果链中没有 NR 画质增强层")
                                 color: Theme.t1
                                 font.family: Theme.fontUi
-                                font.pixelSize: 14
-                                font.weight: Font.Medium
+                                font.pixelSize: 15
+                                font.weight: Font.DemiBold
                             }
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: qsTr("请先在主界面添加一层 NR 画质增强，即可在此工作台进行全部参数精调。")
+                                text: qsTr("添加一层 NR 画质增强后，即可在此工作台实时精调全部画质与神经引擎参数。")
                                 color: Theme.t3
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fsSmall
+                            }
+                            VButton {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                primary: true
+                                iconName: "plus"
+                                text: qsTr("添加 NR 画质增强层")
+                                onClicked: {
+                                    const idx = veyra.addEffect("nr")
+                                    if (idx >= 0) win.targetNodeIndex = idx
+                                }
                             }
                         }
                     }
 
                     // ---- Main Split: Left Studio Sidebar + Right Content Canvas ----
-                    RowLayout {
+                    // Instantiate workspaces lazily only while an NR layer exists so null-layer
+                    // bindings never throw TypeError when the chain is temporarily empty.
+                    Loader {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        spacing: 0
-                        visible: frame.hasLayer
+                        active: frame.hasLayer
+                        visible: active
+                        sourceComponent: RowLayout {
+                            spacing: 0
 
                         // Left Navigation Rail
                         Rectangle {
@@ -769,11 +783,11 @@ Window {
                                         }
                                         Text {
                                             Layout.fillWidth: true
-                                            wrapMode: Text.WordWrap
+                                            elide: Text.ElideRight
                                             text: frame.residualStack
-                                                  ? qsTr("复用上游 NR 变化（零额外推理）")
+                                                  ? qsTr("复用上游 NR（零推理）")
                                                   : (frame.amdNr ? qsTr("AMD NR · %1").arg(frame.sizeLabel)
-                                                                 : qsTr("模型 %1 · %2").arg(frame.labModel === 1 ? qsTr("A 高精度") : frame.labModel === 2 ? qsTr("B 性能优先") : "NR").arg(frame.sizeLabel))
+                                                                 : qsTr("模型 %1 · %2").arg(frame.labModel === 1 ? "A" : frame.labModel === 2 ? "B" : "NR").arg(frame.sizeLabel))
                                             color: Theme.t3
                                             font.family: Theme.fontUi
                                             font.pixelSize: 11
@@ -1025,7 +1039,7 @@ Window {
                                                     }
                                                 }
 
-                                                // 4 Quick Hand-Feel Anchors
+                                                // 4 Quick Hand-Feel Anchors (bordered pill chips so affordance is unmistakable)
                                                 RowLayout {
                                                     Layout.fillWidth: true
                                                     spacing: 6
@@ -1040,8 +1054,8 @@ Window {
                                                         delegate: VButton {
                                                             required property var modelData
                                                             text: modelData.label
-                                                            ghost: true
                                                             fontSize: Theme.fsSmall
+                                                            implicitHeight: 26
                                                             onClicked: frame.applyPadAnchor(modelData.id)
                                                         }
                                                     }
@@ -1076,7 +1090,7 @@ Window {
                                                 visible: !frame.residualStack
                                                 enabled: frame.runtimeAvailable
                                                 opacity: enabled ? 1 : 0.45
-                                                spec: ({ key: "intensity", label: qsTr("AI 模型强度"), hint: qsTr("神经网络内部干预深度（0.00 ~ 1.00）"), min: 0, max: 1, defaultValue: 1 })
+                                                spec: ({ key: "intensity", label: qsTr("AI 模型强度"), hint: qsTr("神经网络干预深度（0.00–1.00）"), min: 0, max: 1, defaultValue: 1 })
                                                 amount: frame.nrLayer.intensity ?? 1
                                                 onEdited: v => frame.editLayer("intensity", v)
                                             }
@@ -1233,6 +1247,16 @@ Window {
                                                     onToggled: on => frame.editLayer("fine.enabled", on ? 1 : 0)
                                                 }
                                             }
+                                            // Compact preview chips when off so the card feels purposeful instead of empty.
+                                            Flow {
+                                                visible: !(frame.nrLayer.fineTune?.enabled ?? false)
+                                                Layout.fillWidth: true
+                                                spacing: 6
+                                                Repeater {
+                                                    model: [qsTr("暗/中/高三区响应"), qsTr("大面光影 · 微反差 · 精细纹理"), qsTr("暗边/亮边光晕收敛"), qsTr("提亮/压暗/色度安全上限")]
+                                                    delegate: VTag { required property string modelData; text: modelData }
+                                                }
+                                            }
                                             Repeater {
                                                 model: (frame.nrLayer.fineTune?.enabled ?? false) ? [
                                                     {key:"shadows",label:qsTr("暗部区域响应"),min:0,max:4,defaultValue:1},
@@ -1310,6 +1334,15 @@ Window {
                                                 VSwitch {
                                                     checked: frame.nrLayer.correctionEnabled ?? false
                                                     onToggled: on => frame.editLayer("correctionEnabled", on ? 1 : 0)
+                                                }
+                                            }
+                                            Flow {
+                                                visible: !frame.residualStack && !(frame.nrLayer.correctionEnabled ?? false)
+                                                Layout.fillWidth: true
+                                                spacing: 6
+                                                Repeater {
+                                                    model: [qsTr("色相/色度防偏色"), qsTr("高光防过曝 · 暗部防死黑"), qsTr("智能自动 / 9 项手动蛛网图"), qsTr("时域闪烁协同稳流")]
+                                                    delegate: VTag { required property string modelData; text: modelData }
                                                 }
                                             }
                                             VRow {
@@ -1488,23 +1521,23 @@ Window {
                                                     Item { Layout.fillWidth: true }
                                                     VButton {
                                                         text: qsTr("撤销")
-                                                        ghost: true; fontSize: Theme.fsSmall
+                                                        fontSize: Theme.fsSmall; implicitHeight: 26
                                                         enabled: frame.nrLayer.labCanUndo ?? false
                                                         onClicked: veyra.undoNrModelLab(frame.nrLayer.index, frame.labModel)
                                                     }
                                                     VButton {
                                                         text: qsTr("复制方案")
-                                                        ghost: true; fontSize: Theme.fsSmall
+                                                        fontSize: Theme.fsSmall; implicitHeight: 26
                                                         onClicked: veyra.copyNrModelLabRecipe(frame.nrLayer.index, frame.labModel)
                                                     }
                                                     VButton {
                                                         text: qsTr("粘贴方案")
-                                                        ghost: true; fontSize: Theme.fsSmall
+                                                        fontSize: Theme.fsSmall; implicitHeight: 26
                                                         onClicked: veyra.pasteNrModelLabRecipe(frame.nrLayer.index, frame.labModel, 0)
                                                     }
                                                     VButton {
                                                         text: qsTr("全部归零")
-                                                        ghost: true; fontSize: Theme.fsSmall
+                                                        fontSize: Theme.fsSmall; implicitHeight: 26
                                                         onClicked: veyra.resetNrModelLab(frame.nrLayer.index, frame.labModel, -1)
                                                     }
                                                 }
@@ -1523,8 +1556,8 @@ Window {
                                                         delegate: VButton {
                                                             required property var modelData
                                                             text: modelData.label
-                                                            ghost: true
                                                             fontSize: Theme.fsSmall
+                                                            implicitHeight: 26
                                                             onClicked: frame.applyNeuralPreset(modelData.id)
                                                         }
                                                     }
@@ -1533,17 +1566,19 @@ Window {
                                                     Row {
                                                         visible: veyra.hasSource && !veyra.isCapture && (veyra.paused || veyra.isImage)
                                                         spacing: 4
-                                                        VButton { text: qsTr("原画"); fontSize: Theme.fsSmall; ghost: veyra.nrLabPreviewMode !== 3; onClicked: veyra.setNrLabPreviewMode(3, frame.nrLayer.index, frame.labModel) }
-                                                        VButton { text: qsTr("当前调谐"); fontSize: Theme.fsSmall; ghost: veyra.nrLabPreviewMode !== 0; onClicked: veyra.setNrLabPreviewMode(0, frame.nrLayer.index, frame.labModel) }
-                                                        VButton { text: qsTr("上次调谐"); fontSize: Theme.fsSmall; ghost: veyra.nrLabPreviewMode !== 2; enabled: frame.nrLayer.labCanUndo ?? false; onClicked: veyra.setNrLabPreviewMode(2, frame.nrLayer.index, frame.labModel) }
+                                                        VButton { text: qsTr("原画"); fontSize: Theme.fsSmall; implicitHeight: 26; ghost: veyra.nrLabPreviewMode !== 3; onClicked: veyra.setNrLabPreviewMode(3, frame.nrLayer.index, frame.labModel) }
+                                                        VButton { text: qsTr("当前调谐"); fontSize: Theme.fsSmall; implicitHeight: 26; ghost: veyra.nrLabPreviewMode !== 0; onClicked: veyra.setNrLabPreviewMode(0, frame.nrLayer.index, frame.labModel) }
+                                                        VButton { text: qsTr("上次调谐"); fontSize: Theme.fsSmall; implicitHeight: 26; ghost: veyra.nrLabPreviewMode !== 2; enabled: frame.nrLayer.labCanUndo ?? false; onClicked: veyra.setNrLabPreviewMode(2, frame.nrLayer.index, frame.labModel) }
                                                     }
                                                 }
                                             }
                                         }
 
-                                        // Hero: 5-Band Neural Depth Equalizer
+                                        // Hero: 5-Band Neural Depth Equalizer (subtly softened while off, auto-enables on drag)
                                         NrDepthEq {
                                             Layout.fillWidth: true
+                                            opacity: (frame.nrLayer.labEnabled ?? false) ? 1.0 : 0.78
+                                            Behavior on opacity { NumberAnimation { duration: Theme.d(180) } }
                                             bands: frame.eqBandsModel
                                             enabledControl: frame.hasLayer && frame.labModel > 0
                                             onBandLiveChanged: (bandKey, val) => frame.commitNeuralBand(bandKey, val, true)
@@ -1554,6 +1589,8 @@ Window {
                                         // 12 High-Impact Veyra Original Core Controls in 3 Clean Cards
                                         GridLayout {
                                             Layout.fillWidth: true
+                                            opacity: (frame.nrLayer.labEnabled ?? false) ? 1.0 : 0.78
+                                            Behavior on opacity { NumberAnimation { duration: Theme.d(180) } }
                                             columns: neuralCol.width >= 760 ? 2 : 1
                                             columnSpacing: 14
                                             rowSpacing: 12
@@ -1667,6 +1704,7 @@ Window {
                                                 label: qsTr("NR 版本")
                                                 hint: qsTr("全链共享 · 切换会重建 NR 管线")
                                                 VSelect {
+                                                    implicitWidth: 204
                                                     value: frame.nrLayer.runtime === 4 ? frame.amdRuntimeLabel
                                                            : frame.nrLayer.runtime === 3 ? qsTr("RTX 50 · NVIDIA 原版")
                                                            : "RTX 20–50 · SF 310.9.16"
@@ -1796,13 +1834,12 @@ Window {
                                                 VButton {
                                                     iconName: "reset"
                                                     text: qsTr("恢复此层默认")
-                                                    ghost: true
                                                     onClicked: veyra.resetNrLayer(frame.nrLayer.index)
                                                 }
                                                 VButton {
                                                     iconName: "trash"
                                                     text: qsTr("删除此层")
-                                                    ghost: true
+                                                    danger: true
                                                     onClicked: veyra.removeEffect(frame.nrLayer.index)
                                                 }
                                             }
@@ -1811,6 +1848,7 @@ Window {
                                 }
                             }
                         }
+                    }
                     }
                 }
 

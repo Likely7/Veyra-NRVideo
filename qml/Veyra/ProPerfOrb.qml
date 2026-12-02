@@ -66,16 +66,42 @@ Item {
             }
         }
     }
+    readonly property bool splitMs: orb.size < 54 && orb.value.endsWith("ms") && orb.value.length >= 5
     Text {
+        visible: !orb.splitMs
         anchors.centerIn: ringBox
-        width: orb.size - 12
+        width: Math.max(16, orb.size - 16)
         horizontalAlignment: Text.AlignHCenter
         text: orb.value
         color: orb.known ? Theme.t1 : Theme.t3
         font.family: Theme.fontMono
         font.pixelSize: orb.size >= 50 ? 11 : 9
         font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
-        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 8
+        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 7
+    }
+    Column {
+        visible: orb.splitMs
+        anchors.centerIn: ringBox
+        width: Math.max(16, orb.size - 14)
+        spacing: -2
+        Text {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: orb.splitMs ? orb.value.slice(0, -2) : ""
+            color: orb.known ? Theme.t1 : Theme.t3
+            font.family: Theme.fontMono
+            font.pixelSize: orb.size >= 44 ? 10 : 9
+            font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
+            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 7
+        }
+        Text {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: "ms"
+            color: Theme.t3
+            font.family: Theme.fontMono
+            font.pixelSize: 8
+        }
     }
     Text {
         id: labelText

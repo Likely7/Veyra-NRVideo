@@ -140,6 +140,8 @@ Window {
         if (page === "node" && veyra.nodeMode !== 1) {
             veyra.nodeMode = 1
             if (veyra.nodeMode !== 1) { page = "pro"; return }
+        } else if (page === "pro" && veyra.nodeMode === 1) {
+            veyra.nodeMode = 0
         }
         // Tell the bridge where the user is, so a command like "open a file" can
         // behave differently from home than from the professional page.
