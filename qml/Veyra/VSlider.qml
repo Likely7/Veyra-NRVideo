@@ -24,15 +24,16 @@ Item {
     property real dragValue: 0
     property Gradient trackGradient: null // Opt-in; existing effect sliders keep their track.
     signal moved(real value)
-    // Live: the owner hears the value while the knob is dragged (every 40 ms)
+    // Live: the owner hears the value while the knob is dragged (every liveInterval ms)
     // and once more on release, instead of only on release.
     property bool live: true
+    property int liveInterval: 40
     // True while the knob is held (tests read it; the owner may too).
     readonly property bool dragging: drag.active
     readonly property bool pressed: drag.active || trackTap.pressed
     Timer {
         id: liveTimer
-        interval: 40
+        interval: slider.liveInterval
         onTriggered: if (drag.active) slider.moved(slider.valueFromModel ? slider.dragValue : slider.value)
     }
     function commitValue(amount) {

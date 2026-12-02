@@ -248,15 +248,29 @@ QVariantList QmlPlayerBridge::nrModelLabAxes(int index, int expectedModel) const
     return result;
 }
 
-bool QmlPlayerBridge::commitNrModelLab(const engine::NrModelLabSettings& lab, ngx::NrWeightModel model, bool undo) {
+bool QmlPlayerBridge::commitNrModelLab(const engine::NrModelLabSettings& lab, ngx::NrWeightModel model, bool undo, bool preview) {
     auto current = settings();
-    if (current.nrModelLab == lab) return true;
+    const size_t slot = size_t(int(model) - 1);
+    if (current.nrModelLab == lab) {
+        if (!preview) impl_->nrLabPreviewUndoCaptured[slot] = false;
+        return true;
+    }
     const auto previous = current.nrModelLab;
     current.nrModelLab = lab;
     if (!impl_->commit(current)) return false;
-    auto& saved = impl_->previousNrLab[size_t(int(model) - 1)];
-    if (undo) saved.reset();
-    else saved = previous;
+    auto& saved = impl_->previousNrLab[slot];
+    if (undo) {
+        saved.reset();
+        impl_->nrLabPreviewUndoCaptured[slot] = false;
+    } else if (preview) {
+        if (!impl_->nrLabPreviewUndoCaptured[slot]) {
+            saved = previous;
+            impl_->nrLabPreviewUndoCaptured[slot] = true;
+        }
+    } else {
+        if (!impl_->nrLabPreviewUndoCaptured[slot]) saved = previous;
+        impl_->nrLabPreviewUndoCaptured[slot] = false;
+    }
     emit settingsChanged();
     emit nrLayersChanged();
     return true;
@@ -280,7 +294,7 @@ bool QmlPlayerBridge::setNrModelLabAxis(int index, int expectedModel, int id, do
     return lab.set(axis->id, float(value), axis->neutral) && commitNrModelLab(lab, *model);
 }
 
-bool QmlPlayerBridge::setNrModelLabAxesBatch(int index, int expectedModel, const QVariantList& edits) {
+bool QmlPlayerBridge::setNrModelLabAxesBatch(int index, int expectedModel, const QVariantList& edits, bool preview) {
     const auto model = nrLabModelAt(index, expectedModel);
     if (!model || edits.isEmpty()) return false;
     const auto specs = ngx::nrWeightAxes(*model);
@@ -296,7 +310,11 @@ bool QmlPlayerBridge::setNrModelLabAxesBatch(int index, int expectedModel, const
         const float clamped = std::clamp(float(value), axis->minimum, axis->maximum);
         if (lab.set(axis->id, clamped, axis->neutral)) touched = true;
     }
-    return touched ? commitNrModelLab(lab, *model) : true;
+    if (!touched && !preview) {
+        impl_->nrLabPreviewUndoCaptured[size_t(int(*model) - 1)] = false;
+        return true;
+    }
+    return touched ? commitNrModelLab(lab, *model, false, preview) : true;
 }
 
 bool QmlPlayerBridge::resetNrModelLab(int index, int expectedModel, int group) {

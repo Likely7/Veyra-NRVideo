@@ -367,17 +367,21 @@ Window {
                     return out
                 }
 
-                function commitNeuralControl(ctrlSpec, val) {
+                function commitNeuralControl(ctrlSpec, val, preview) {
                     if (!hasLayer || labModel <= 0) return
+                    if (!(nrLayer.labEnabled ?? false))
+                        veyra.setNrModelLabEnabled(nrLayer.index, labModel, true)
                     const edits = Neural.buildControlEdits(ctrlSpec, val)
-                    if (edits.length > 0) veyra.setNrModelLabAxesBatch(nrLayer.index, labModel, edits)
+                    if (edits.length > 0) veyra.setNrModelLabAxesBatch(nrLayer.index, labModel, edits, preview === true)
                 }
-                function commitNeuralBand(bandKey, val) {
+                function commitNeuralBand(bandKey, val, preview) {
                     if (!hasLayer || labModel <= 0) return
+                    if (!(nrLayer.labEnabled ?? false))
+                        veyra.setNrModelLabEnabled(nrLayer.index, labModel, true)
                     const band = Neural.depthBands(labModel).find(b => b.key === bandKey)
                     if (!band) return
                     const edits = Neural.buildBandEdits(band, val)
-                    if (edits.length > 0) veyra.setNrModelLabAxesBatch(nrLayer.index, labModel, edits)
+                    if (edits.length > 0) veyra.setNrModelLabAxesBatch(nrLayer.index, labModel, edits, preview === true)
                 }
                 function applyNeuralPreset(presetId) {
                     if (!hasLayer || labModel <= 0) return
@@ -451,14 +455,18 @@ Window {
                     required property double amount
                     signal edited(double val)
                     property bool live: true
+                    property int liveInterval: 40
                     property int decimals: 2
                     property real sliderWidth: 146
+                    readonly property bool dragging: sRowSlider.dragging
                     label: spec.label
                     hint: spec.hint ?? ""
-                    value: amount.toFixed(decimals)
+                    value: (sRowSlider.dragging ? sRowSlider.dragValue : amount).toFixed(decimals)
                     VSlider {
+                        id: sRowSlider
                         valueFromModel: true
                         live: sRow.live
+                        liveInterval: sRow.liveInterval
                         inputDecimals: sRow.decimals
                         resettable: true
                         defaultValue: sRow.spec.defaultValue ?? 1
@@ -1469,7 +1477,7 @@ Window {
                                                             font.weight: Font.DemiBold
                                                         }
                                                         Text {
-                                                            text: frame.labStatus.length > 0 ? frame.labStatus : qsTr("基于实测筛选的 12 项核心主轴 + 5 段深度均衡器，松开控件后自动应用")
+                                                            text: frame.labStatus.length > 0 ? frame.labStatus : qsTr("基于实测筛选的 12 项核心主轴 + 5 段深度均衡器，拖动实时热更新，松手保存")
                                                             color: Theme.t3
                                                             font.family: Theme.fontUi
                                                             font.pixelSize: 11
@@ -1538,7 +1546,8 @@ Window {
                                             Layout.fillWidth: true
                                             bands: frame.eqBandsModel
                                             enabledControl: frame.hasLayer && frame.labModel > 0
-                                            onBandCommitted: (bandKey, val) => frame.commitNeuralBand(bandKey, val)
+                                            onBandLiveChanged: (bandKey, val) => frame.commitNeuralBand(bandKey, val, true)
+                                            onBandCommitted: (bandKey, val) => frame.commitNeuralBand(bandKey, val, false)
                                             onResetAll: veyra.resetNrModelLab(frame.nrLayer.index, frame.labModel, 4)
                                         }
 
@@ -1559,9 +1568,10 @@ Window {
                                                         required property var modelData
                                                         spec: modelData
                                                         amount: modelData.value
-                                                        live: false
+                                                        live: true
+                                                        liveInterval: 110
                                                         decimals: 2
-                                                        onEdited: v => frame.commitNeuralControl(modelData.spec, v)
+                                                        onEdited: v => frame.commitNeuralControl(modelData.spec, v, dragging)
                                                     }
                                                 }
                                             }
@@ -1576,9 +1586,10 @@ Window {
                                                         required property var modelData
                                                         spec: modelData
                                                         amount: modelData.value
-                                                        live: false
+                                                        live: true
+                                                        liveInterval: 110
                                                         decimals: 2
-                                                        onEdited: v => frame.commitNeuralControl(modelData.spec, v)
+                                                        onEdited: v => frame.commitNeuralControl(modelData.spec, v, dragging)
                                                     }
                                                 }
                                             }
@@ -1598,9 +1609,10 @@ Window {
                                                             required property var modelData
                                                             spec: modelData
                                                             amount: modelData.value
-                                                            live: false
+                                                            live: true
+                                                            liveInterval: 110
                                                             decimals: 2
-                                                            onEdited: v => frame.commitNeuralControl(modelData.spec, v)
+                                                            onEdited: v => frame.commitNeuralControl(modelData.spec, v, dragging)
                                                         }
                                                     }
                                                 }

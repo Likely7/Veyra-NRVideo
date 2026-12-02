@@ -17825,17 +17825,17 @@
    "ru": "VSync: управление очередями дисплея недоступно"
   },
   {
-   "zh": "基于实测筛选的 12 项核心主轴 + 5 段深度均衡器，松开控件后自动应用",
+   "zh": "基于实测筛选的 12 项核心主轴 + 5 段深度均衡器，拖动实时热更新，松手保存",
    "src": "qml/NrTuningWindow.qml",
-   "zh-TW": "基於實測篩選的 12 項核心主軸 + 5 段深度均衡器，鬆開控件後自動應用",
-   "en": "12 empirically distilled high-impact axes + 5-Band Depth EQ; applies automatically on release",
-   "ja": "実測厳選の12コア主軸＋5バンド深度EQ。操作を離すと自動適用されます",
-   "ko": "실측 선별 12개 핵심 축 + 5밴드 심도 EQ, 조작 후 자동 적용",
-   "es": "12 ejes de alto impacto + EQ de 5 bandas; se aplica automáticamente al soltar",
-   "fr": "12 axes à fort impact + EQ 5 bandes ; appliqué automatiquement au relâchement",
-   "de": "12 empirisch gewählte Hauptachsen + 5-Band-EQ; wird beim Loslassen automatisch angewendet",
-   "pt-BR": "12 eixos de alto impacto + EQ de 5 bandas; aplicado automaticamente ao soltar",
-   "ru": "12 проверенных главных осей + 5-полосный EQ; применяется при отпускании"
+   "zh-TW": "基於實測篩選的 12 項核心主軸 + 5 段深度均衡器，拖動即時熱更新，放手儲存",
+   "en": "12 tested core axes + 5-band depth EQ — drag for live hot-reload, release to save",
+   "ja": "実測厳選の12コア軸 + 5バンド深度EQ — ドラッグでリアルタイム熱更新、離して保存",
+   "ko": "실측 선별 12개 핵심 축 + 5밴드 깊이 EQ — 드래그 시 실시간 핫 리로드, 놓으면 저장",
+   "es": "12 ejes principales probados + EQ de profundidad de 5 bandas: arrastra para actualización en vivo, suelta para guardar",
+   "fr": "12 axes principaux vérifiés + EQ de profondeur 5 bandes : glissez pour mise à jour en direct, relâchez pour enregistrer",
+   "de": "12 geprüfte Hauptachsen + 5-Band-Tiefen-EQ – Ziehen für Live-Hot-Reload, Loslassen zum Speichern",
+   "pt-BR": "12 eixos principais testados + EQ de profundidade de 5 bandas — arraste para atualização ao vivo, solte para salvar",
+   "ru": "12 проверенных главных осей + 5-полосный EQ глубины — тяните для живого обновления, отпустите для сохранения"
   },
   {
    "zh": "基础设置",
@@ -28069,17 +28069,17 @@
    "ru": "Выбрать из источника"
   },
   {
-   "zh": "按网络浅层→深层→输出分频塑形 · 双击单段归位 · 松手重建权重",
+   "zh": "按网络浅层→深层→输出分频塑形 · 拖动实时预览 · 双击单段归位",
    "src": "qml/NrDepthEq.qml",
-   "zh-TW": "按網路淺層→深層→輸出分頻塑形 · 雙擊單段歸位 · 鬆手重建權重",
-   "en": "Sculpt shallow → deep → output bands · Double-click band to reset · Rebuilds weights on release",
-   "ja": "浅層→深層→出力の5帯域で塑形 · ダブルクリックで単段リセット · 離すと重み再構築",
-   "ko": "얕은층→깊은층→출력 대역별 조형 · 더블클릭으로 개별 초기화 · 놓으면 가중치 적용",
-   "es": "Esculpe bandas superficial→profunda→salida · Doble clic reinicia · Aplica al soltar",
-   "fr": "Sculptez des couches superficielles à la sortie · Double-clic pour réinit. · Appliqué au relâchement",
-   "de": "Formt flach → tief → Ausgabe · Doppelklick setzt Band zurück · Wendet beim Loslassen an",
-   "pt-BR": "Esculpe camadas rasas→profundas→saída · Duplo clique zera · Aplica ao soltar",
-   "ru": "От мелких слоёв к выходу · Двойной клик сбрасывает полосу · Применяется при отпускании"
+   "zh-TW": "依網路淺層→深層→輸出分頻塑形 · 拖動即時預覽 · 雙擊單段歸位",
+   "en": "Shape across shallow → deep → output bands · drag for live preview · double-click a band to reset",
+   "ja": "ネットワーク浅層→深層→出力で帯域成形 · ドラッグでリアルタイムプレビュー · ダブルクリックで単バンドリセット",
+   "ko": "네트워크 얕은 층→깊은 층→출력 대역별 성형 · 드래그 실시간 미리보기 · 더블클릭으로 개별 밴드 초기화",
+   "es": "Moldea por bandas superficial → profunda → salida · arrastra para vista previa en vivo · doble clic en una banda para restablecer",
+   "fr": "Façonnez par bandes superficielle → profonde → sortie · glissez pour aperçu en direct · double-clic sur une bande pour réinitialiser",
+   "de": "Formung über flache → tiefe → Ausgabe-Bänder · Ziehen für Live-Vorschau · Doppelklick setzt einzelnes Band zurück",
+   "pt-BR": "Modele por bandas rasa → profunda → saída · arraste para prévia ao vivo · clique duplo em uma banda para redefinir",
+   "ru": "Формирование по полосам: мелкие → глубокие → выход · тяните для живого предпросмотра · двойной клик сбрасывает полосу"
   },
   {
    "zh": "按这张卡实际支持的格式推荐",

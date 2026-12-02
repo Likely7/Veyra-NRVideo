@@ -292,6 +292,7 @@ struct QmlPlayerBridge::Impl {
     QTimer* prefsSaveTimer = nullptr;
     int selectedNr=-1;
     std::array<std::optional<engine::NrModelLabSettings>, 2> previousNrLab;
+    std::array<bool, 2> nrLabPreviewUndoCaptured{false, false};
     int nrPreviewMode=0;
     uint64_t nrPreviewSession=0, nrPreviewRevision=0;
     int nrIndex() const {

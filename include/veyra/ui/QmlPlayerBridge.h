@@ -1435,7 +1435,7 @@ public:
     Q_INVOKABLE QVariantList nrModelLabAxes(int index, int model) const;
     Q_INVOKABLE bool setNrModelLabEnabled(int index, int model, bool enabled);
     Q_INVOKABLE bool setNrModelLabAxis(int index, int model, int id, double value);
-    Q_INVOKABLE bool setNrModelLabAxesBatch(int index, int model, const QVariantList& edits);
+    Q_INVOKABLE bool setNrModelLabAxesBatch(int index, int model, const QVariantList& edits, bool preview = false);
     Q_INVOKABLE bool resetNrModelLab(int index, int model, int group);
     Q_INVOKABLE bool undoNrModelLab(int index, int model);
     Q_INVOKABLE bool copyNrModelLabRecipe(int index, int model);
@@ -1783,7 +1783,7 @@ private:
     // they can never disagree with each other.
     engine::EnhancementSettings settings() const;
     std::optional<ngx::NrWeightModel> nrLabModelAt(int index, int expectedModel) const;
-    bool commitNrModelLab(const engine::NrModelLabSettings& lab, ngx::NrWeightModel model, bool undo = false);
+    bool commitNrModelLab(const engine::NrModelLabSettings& lab, ngx::NrWeightModel model, bool undo = false, bool preview = false);
     bool restoreNrLabPreview(uint64_t* revision = nullptr);
     void startGpuSampler();
     void requestApplicationRestart(bool overlayCompatibility);

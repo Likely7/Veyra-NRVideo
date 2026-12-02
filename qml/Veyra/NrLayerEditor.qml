@@ -86,14 +86,18 @@ ColumnLayout {
         required property double amount
         signal edited(double amount)
         property bool live: true
+        property int liveInterval: 40
         property int decimals: 2
+        readonly property bool dragging: rowSlider.dragging
         label: spec.label
         hint: spec.hint ?? ""
-        value: amount.toFixed(decimals)
+        value: (rowSlider.dragging ? rowSlider.dragValue : amount).toFixed(decimals)
         VSlider {
+            id: rowSlider
             objectName: "nr-" + valueRow.spec.key
             valueFromModel: true
             live: valueRow.live
+            liveInterval: valueRow.liveInterval
             inputDecimals: valueRow.decimals
             resettable: true; defaultValue: valueRow.spec.defaultValue ?? (valueRow.spec.key === "skin" ? -1 : 1)
             implicitWidth: 110
@@ -605,12 +609,13 @@ ColumnLayout {
                         spec: ({key: "lab-" + modelData.id, label: modelData.label, hint: modelData.hint,
                             min: modelData.minimum, max: modelData.maximum, defaultValue: modelData.neutral})
                         amount: modelData.value
-                        live: false
+                        live: true
+                        liveInterval: 110
                         decimals: 2
                         onEdited: amount => {
                             const edits = Neural.buildControlEdits(modelData.spec, amount)
-                            if (edits.length === 1) veyra.setNrModelLabAxis(labPage.index, labPage.model, edits[0].id, edits[0].value)
-                            else if (edits.length > 1) veyra.setNrModelLabAxesBatch(labPage.index, labPage.model, edits)
+                            if (edits.length === 1 && !dragging) veyra.setNrModelLabAxis(labPage.index, labPage.model, edits[0].id, edits[0].value)
+                            else if (edits.length > 0) veyra.setNrModelLabAxesBatch(labPage.index, labPage.model, edits, dragging)
                         }
                     }
                 }

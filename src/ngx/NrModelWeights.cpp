@@ -233,7 +233,7 @@ constexpr std::array kConditioningColumns{
     WeightRegion{0x202a, 16, 64, 0, WeightOperation::F16Gain},
 };
 
-bool applyDirections(std::vector<uint8_t>& bytes, const TensorList& tensors,
+bool applyDirections(uint8_t* bytes, const TensorList& tensors,
     std::span<const float, 32> delta)
 {
     for (size_t column = 0; column < kConditioningColumns.size(); ++column) {
@@ -241,7 +241,7 @@ bool applyDirections(std::vector<uint8_t>& bytes, const TensorList& tensors,
         const auto& tensor = tensors[region.tensor];
         if (!regionFits(region, tensor))
             return false;
-        auto* address = bytes.data() + tensor.offset + region.offset;
+        auto* address = bytes + tensor.offset + region.offset;
         for (size_t row = 0; row < region.count; ++row, address += region.stride) {
             const float change = delta[row * kConditioningColumns.size() + column];
             if (change == 0)
@@ -252,6 +252,36 @@ bool applyDirections(std::vector<uint8_t>& bytes, const TensorList& tensors,
         }
     }
     return true;
+}
+
+void restoreRegion(uint8_t* dst, const uint8_t* stock, const WeightRegion& region)
+{
+    const auto elem = scalarSize(region.operation);
+    if (region.stride == elem) {
+        std::memcpy(dst, stock, static_cast<size_t>(region.count) * elem);
+        return;
+    }
+    for (size_t i = 0; i < region.count; ++i, dst += region.stride, stock += region.stride)
+        std::memcpy(dst, stock, elem);
+}
+
+void restoreDirections(uint8_t* dst, const uint8_t* stock, const TensorList& tensors)
+{
+    for (const auto& region : kConditioningColumns) {
+        const auto& tensor = tensors[region.tensor];
+        if (!regionFits(region, tensor)) continue;
+        const size_t off = tensor.offset + region.offset;
+        restoreRegion(dst + off, stock + off, region);
+    }
+}
+
+const StockLayout* stockLayoutBySize(std::span<const uint8_t> stock, NrWeightModel model)
+{
+    for (const auto& layout : kKnownLayouts) {
+        if (layout.model == model && stock.size() == layout.bytes)
+            return &layout;
+    }
+    return nullptr;
 }
 
 }  // namespace
@@ -337,12 +367,113 @@ NrWeightEditResult editNrModelWeights(std::span<const uint8_t> stock,
                 applyRegion(storage->data() + tensor.offset + region.offset, region, *edits[index], quantized);
             }
         }
-        if (!applyDirections(*storage, tensors, conditioning))
+        if (!applyDirections(storage->data(), tensors, conditioning))
             return {nullptr, "Unexpected NR conditioning tensor extent"};
         return {std::move(storage), {}};
     } catch (const std::bad_alloc&) {
         return {nullptr, "Could not allocate an NR model weight snapshot"};
     }
+}
+
+bool applyNrModelWeightDelta(uint8_t* dst, std::span<const uint8_t> stock,
+    NrWeightModel model, std::span<const NrWeightAxisValue> previousValues,
+    std::span<const NrWeightAxisValue> nextValues, bool dstInitialized, std::string& error)
+{
+    error.clear();
+    if (!dst || stock.empty()) {
+        error = "Missing weight buffer";
+        return false;
+    }
+    const auto specs = nrWeightAxes(model);
+    if (specs.empty()) {
+        error = "Invalid NR weight model";
+        return false;
+    }
+    constexpr size_t kLargestModel = 168;
+    std::array<std::optional<float>, kLargestModel> edits{};
+    for (const auto& entry : nextValues) {
+        const auto spec = std::ranges::lower_bound(specs, entry.id, {}, &NrWeightAxisSpec::id);
+        if (spec == specs.end() || spec->id != entry.id || !spec->supported) {
+            error = "Axis " + std::to_string(entry.id) + " is unavailable for this NR model";
+            return false;
+        }
+        if (!std::isfinite(entry.value) || entry.value < spec->minimum || entry.value > spec->maximum) {
+            error = "Invalid value for NR axis " + std::string(spec->key);
+            return false;
+        }
+        auto& edit = edits[static_cast<size_t>(spec - specs.begin())];
+        if (edit) {
+            error = "Duplicate NR axis " + std::string(spec->key);
+            return false;
+        }
+        edit = entry.value;
+    }
+
+    const auto* layout = stockLayoutBySize(stock, model);
+    TensorList tensors{};
+    if (!layout || !readTensorList(stock, layout->tensorCount, tensors)) {
+        error = "Unknown NR weight archive for the selected model";
+        return false;
+    }
+
+    const size_t firstAxis = static_cast<size_t>(specs.data() - kAxes.data());
+    if (!dstInitialized) {
+        std::memcpy(dst, stock.data(), stock.size());
+    } else {
+        // Restore only the byte spans touched by the previous edit set.
+        bool restoreCond = false;
+        for (const auto& entry : previousValues) {
+            const auto spec = std::ranges::lower_bound(specs, entry.id, {}, &NrWeightAxisSpec::id);
+            if (spec == specs.end() || spec->id != entry.id || !spec->supported) continue;
+            if (entry.value == spec->neutral) continue;
+            const auto& axis = kAxisRanges[firstAxis + static_cast<size_t>(spec - specs.begin())];
+            if (axis.direction >= 0) {
+                restoreCond = true;
+                continue;
+            }
+            const auto ranges = std::span{kRegions}.subspan(axis.start, axis.count);
+            for (const auto& region : ranges) {
+                if (region.tensor >= layout->tensorCount || !regionFits(region, tensors[region.tensor])) continue;
+                const size_t off = tensors[region.tensor].offset + region.offset;
+                restoreRegion(dst + off, stock.data() + off, region);
+            }
+        }
+        if (restoreCond) restoreDirections(dst, stock.data(), tensors);
+    }
+
+    std::array<float, 32> conditioning{};
+    bool hasConditioning = false;
+    for (size_t index = 0; index < specs.size(); ++index) {
+        if (!edits[index] || *edits[index] == specs[index].neutral)
+            continue;
+        const auto& axis = kAxisRanges[firstAxis + index];
+        if (axis.direction >= 0) {
+            const auto& basis = kDirections[static_cast<size_t>(axis.direction)].conditioningDelta;
+            for (size_t channel = 0; channel < conditioning.size(); ++channel)
+                conditioning[channel] += *edits[index] * basis[channel];
+            hasConditioning = true;
+            continue;
+        }
+        const auto ranges = std::span{kRegions}.subspan(axis.start, axis.count);
+        std::array<uint8_t, 256> quantized{};
+        if (std::ranges::any_of(ranges, [](const WeightRegion& region) {
+                return region.operation == WeightOperation::E4M3Gain;
+            }))
+            quantized = e4m3GainTable(*edits[index]);
+        for (const auto& region : ranges) {
+            if (region.tensor >= layout->tensorCount || !regionFits(region, tensors[region.tensor])) {
+                error = "Unexpected tensor extent for NR axis " + std::string(specs[index].key);
+                return false;
+            }
+            const auto& tensor = tensors[region.tensor];
+            applyRegion(dst + tensor.offset + region.offset, region, *edits[index], quantized);
+        }
+    }
+    if (hasConditioning && !applyDirections(dst, tensors, conditioning)) {
+        error = "Unexpected NR conditioning tensor extent";
+        return false;
+    }
+    return true;
 }
 
 }  // namespace veyra::ngx

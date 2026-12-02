@@ -7,6 +7,7 @@ Rectangle {
     id: eq
     property var bands: [] // [{ key, title, sub, value (0.5..1.5), ids }]
     property bool enabledControl: true
+    signal bandLiveChanged(string key, double value)
     signal bandCommitted(string key, double value)
     signal resetAll()
 
@@ -17,19 +18,43 @@ Rectangle {
     implicitHeight: 228
 
     // Local draft values while dragging so the curve animates smoothly at 60 fps
-    // and commits once to GPU weights on release.
+    // while live throttled updates hot-reload GPU weights right under the cursor.
     property var drafts: ({})
+    property string livePendingKey: ""
+    property double livePendingVal: 1.0
+    Timer {
+        id: eqLiveTimer
+        interval: 110
+        repeat: false
+        onTriggered: {
+            if (eq.livePendingKey.length > 0 && eq.drafts.hasOwnProperty(eq.livePendingKey)) {
+                const k = eq.livePendingKey
+                const v = eq.livePendingVal
+                eq.livePendingKey = ""
+                eq.bandLiveChanged(k, v)
+            }
+        }
+    }
     function bandVal(b) {
         if (drafts && drafts.hasOwnProperty(b.key)) return drafts[b.key]
         return b ? Number(b.value ?? 1.0) : 1.0
     }
-    function setDraft(key, val) {
+    function setDraft(key, val, fireLive) {
+        const clamped = Math.max(0.5, Math.min(1.5, Math.round(val * 100) / 100))
+        const prev = drafts.hasOwnProperty(key) ? drafts[key] : -1
         const next = Object.assign({}, drafts)
-        next[key] = Math.max(0.5, Math.min(1.5, Math.round(val * 100) / 100))
+        next[key] = clamped
         drafts = next
         curveCanvas.requestPaint()
+        if (fireLive && Math.abs(clamped - prev) >= 0.005) {
+            livePendingKey = key
+            livePendingVal = clamped
+            if (!eqLiveTimer.running) eqLiveTimer.start()
+        }
     }
     function commitDraft(key) {
+        eqLiveTimer.stop()
+        livePendingKey = ""
         if (!drafts.hasOwnProperty(key)) return
         const v = drafts[key]
         const next = Object.assign({}, drafts)
@@ -56,7 +81,7 @@ Rectangle {
                 font.weight: Font.DemiBold
             }
             Text {
-                text: qsTr("按网络浅层→深层→输出分频塑形 · 双击单段归位 · 松手重建权重")
+                text: qsTr("按网络浅层→深层→输出分频塑形 · 拖动实时预览 · 双击单段归位")
                 color: Theme.t3
                 font.family: Theme.fontUi
                 font.pixelSize: 11
@@ -248,14 +273,14 @@ Rectangle {
                             cursorShape: Qt.SizeVerCursor
                             function applyY(my) {
                                 const frac = Math.max(0, Math.min(1, (col.botY - my) / Math.max(1, col.botY - col.topY)))
-                                eq.setDraft(col.modelData.key, 0.5 + frac * 1.0)
+                                eq.setDraft(col.modelData.key, 0.5 + frac * 1.0, true)
                             }
                             onPressed: m => applyY(m.y)
                             onPositionChanged: m => { if (pressed) applyY(m.y) }
                             onReleased: eq.commitDraft(col.modelData.key)
                             onCanceled: eq.commitDraft(col.modelData.key)
                             onDoubleClicked: {
-                                eq.setDraft(col.modelData.key, 1.0)
+                                eq.setDraft(col.modelData.key, 1.0, false)
                                 eq.commitDraft(col.modelData.key)
                             }
                         }

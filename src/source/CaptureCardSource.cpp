@@ -1164,59 +1164,217 @@ std::optional<int> CaptureCardSource::recommendCaptureAudio(std::wstring_view vi
     if (video == videoDevices.end()) return {};
     const std::optional<int> embedded = video->hasEmbeddedAudio ? std::optional{kCaptureAudioFromVideoDevice} : std::nullopt;
 
-    // 1. Exact hardware-instance match (same PCIe / USB device node), preferring DirectShow hardware filter, then WASAPI.
-    const auto instance = captureHardwareInstance(video->path);
-    if (!instance.empty()) {
-        std::optional<int> dsMatch, wasapiMatch;
-        bool dsAmbiguous = false, wasapiAmbiguous = false;
-        for (size_t i = 0; i < audioDevices.size(); ++i) {
-            const auto& audio = audioDevices[i];
-            if (audio.virtualSpeaker || !sameCaptureHardwareInstance(instance, captureHardwareInstance(audio.path))) continue;
-            if (audio.wasapi) {
-                if (wasapiMatch) wasapiAmbiguous = true;
-                else wasapiMatch = int(i);
-            } else {
-                if (dsMatch) dsAmbiguous = true;
-                else dsMatch = int(i);
+    auto toLower = [](std::wstring_view src) {
+        std::wstring out(src);
+        std::ranges::transform(out, out.begin(), [](wchar_t ch) { return wchar_t(std::towlower(ch)); });
+        return out;
+    };
+    auto equalI = [](std::wstring_view a, std::wstring_view b) {
+        return !a.empty() && a.size() == b.size() &&
+            CompareStringOrdinal(a.data(), int(a.size()), b.data(), int(b.size()), TRUE) == CSTR_EQUAL;
+    };
+    auto pnpInstanceFromHardwarePath = [](std::wstring_view path) -> std::wstring {
+        const auto inst = captureHardwareInstance(path);
+        if (inst.size() <= 4 || !inst.starts_with(L"\\\\?\\")) return {};
+        std::wstring out(inst.substr(4));
+        for (auto& ch : out) if (ch == L'#') ch = L'\\';
+        return out;
+    };
+    auto queryPnpParent = [](const std::wstring& instanceId) -> std::wstring {
+        if (instanceId.empty()) return {};
+        DEVINST dev = 0, parent = 0;
+        std::wstring mutableId = instanceId;
+        if (CM_Locate_DevNodeW(&dev, mutableId.data(), CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS) return {};
+        if (CM_Get_Parent(&parent, dev, 0) != CR_SUCCESS) return {};
+        wchar_t buf[MAX_DEVICE_ID_LEN]{};
+        if (CM_Get_Device_IDW(parent, buf, MAX_DEVICE_ID_LEN, 0) != CR_SUCCESS) return {};
+        return std::wstring(buf);
+    };
+    auto extractAudioEndpointPnpId = [](const CaptureDevice& audio) -> std::wstring {
+        if (audio.wasapi) {
+            if (audio.path.starts_with(L"{")) return L"SWD\\MMDEVAPI\\" + audio.path;
+            return {};
+        }
+        // DirectShow Wave wrapper: @device:cm:{...}\wave:{ENDPOINT-GUID}
+        const auto lower = [&] {
+            std::wstring s = audio.path;
+            std::ranges::transform(s, s.begin(), [](wchar_t ch) { return wchar_t(std::towlower(ch)); });
+            return s;
+        }();
+        const auto wavePos = lower.find(L"\\wave:{");
+        if (wavePos != std::wstring::npos) {
+            const auto guidStart = wavePos + 6;
+            const auto guidEnd = audio.path.find(L'}', guidStart);
+            if (guidEnd != std::wstring::npos) {
+                return L"SWD\\MMDEVAPI\\{0.0.1.00000000}." + audio.path.substr(guidStart, guidEnd - guidStart + 1);
             }
         }
-        if (dsMatch && !dsAmbiguous) return dsMatch;
-        if (wasapiMatch && !wasapiAmbiguous) return wasapiMatch;
-    }
-
-    // 2. Embedded audio directly on the capture video filter (e.g. Blackmagic, Magewell, many USB3 cards).
-    if (embedded) return embedded;
-
-    // 3. Name-based match for USB audio class endpoints (e.g. "Digital Audio Interface (USB3 Video Capture)").
-    auto normalizeName = [](std::wstring s) {
-        std::ranges::transform(s, s.begin(), [](wchar_t ch) { return wchar_t(std::towlower(ch)); });
-        for (const std::wstring_view suffix : {L" video capture", L" capture", L" video", L" audio", L" hdmi"}) {
+        return {};
+    };
+    auto extractParenthesized = [](std::wstring_view lower) -> std::wstring_view {
+        const auto close = lower.rfind(L')');
+        if (close == std::wstring_view::npos) return {};
+        const auto open = lower.rfind(L'(', close);
+        if (open == std::wstring_view::npos || close <= open + 1) return {};
+        auto inner = lower.substr(open + 1, close - open - 1);
+        while (!inner.empty() && inner.front() == L' ') inner.remove_prefix(1);
+        while (!inner.empty() && inner.back() == L' ') inner.remove_suffix(1);
+        // Strip leading "2- " Windows duplicate-instance prefix
+        if (inner.size() > 3 && inner[0] >= L'0' && inner[0] <= L'9' && inner[1] == L'-' && inner[2] == L' ')
+            inner.remove_prefix(3);
+        return inner;
+    };
+    auto extractChannelNum = [](std::wstring_view lower) -> std::optional<int> {
+        // Match "... video 1", "... audio 2", "hdvideo1", "ch1"
+        for (size_t i = 0; i < lower.size(); ++i) {
+            if (lower[i] >= L'1' && lower[i] <= L'8') {
+                const bool digitAfter = (i + 1 < lower.size() && std::iswdigit(lower[i + 1]));
+                if (digitAfter) continue;
+                const bool spaceBefore = (i > 0 && lower[i - 1] == L' ');
+                const bool afterKeyword =
+                    (i >= 5 && lower.substr(i - 5, 5) == L"video") ||
+                    (i >= 5 && lower.substr(i - 5, 5) == L"audio") ||
+                    (i >= 2 && lower.substr(i - 2, 2) == L"ch");
+                const bool precededByToken = spaceBefore && (
+                    (i >= 6 && lower.substr(i - 6, 5) == L"video") ||
+                    (i >= 6 && lower.substr(i - 6, 5) == L"audio") ||
+                    (i >= 3 && lower.substr(i - 3, 2) == L"ch") ||
+                    (i >= 3 && lower.substr(i - 3, 2) == L"in"));
+                if (afterKeyword || precededByToken) return int(lower[i] - L'0');
+            }
+        }
+        return std::nullopt;
+    };
+    auto stripModelNoise = [&](std::wstring s) {
+        for (const std::wstring_view suffix : {L" video capture", L" capture card", L" capture", L" video", L" audio", L" hdmi", L" line in", L" mic"}) {
             if (s.size() > suffix.size() + 3 && s.ends_with(suffix)) s.resize(s.size() - suffix.size());
         }
         while (!s.empty() && s.back() == L' ') s.pop_back();
         return s;
     };
-    const std::wstring videoCore = normalizeName(video->name);
-    if (videoCore.size() >= 4) {
-        std::optional<int> wasapiMatch, dsMatch;
-        bool wasapiAmbiguous = false, dsAmbiguous = false;
-        for (size_t i = 0; i < audioDevices.size(); ++i) {
-            const auto& audio = audioDevices[i];
-            if (audio.virtualSpeaker) continue;
-            std::wstring lower = audio.name;
-            std::ranges::transform(lower, lower.begin(), [](wchar_t ch) { return wchar_t(std::towlower(ch)); });
-            if (lower.find(videoCore) == std::wstring::npos) continue;
-            if (audio.wasapi) {
-                if (wasapiMatch) wasapiAmbiguous = true;
-                else wasapiMatch = int(i);
-            } else {
-                if (dsMatch) dsAmbiguous = true;
-                else dsMatch = int(i);
+    auto scoreAudioKind = [](std::wstring_view lower) -> int {
+        // Match both English and localized zh-CN Windows audio endpoint names (non-UI device strings).
+        if (lower.find(L"mic") != std::wstring_view::npos ||
+            lower.find(LR"(麦克风)") != std::wstring_view::npos ||
+            lower.find(L"headset") != std::wstring_view::npos ||
+            lower.find(LR"(耳机)") != std::wstring_view::npos ||
+            lower.find(L"chat") != std::wstring_view::npos) {
+            return -100;
+        }
+        if (lower.find(L"line in") != std::wstring_view::npos ||
+            lower.find(L"line-in") != std::wstring_view::npos ||
+            lower.find(L"linein") != std::wstring_view::npos ||
+            lower.find(LR"(线路输入)") != std::wstring_view::npos ||
+            lower.find(L"aux") != std::wstring_view::npos) {
+            return -60;
+        }
+        if (lower.find(L"hdmi") != std::wstring_view::npos ||
+            lower.find(L"digital audio") != std::wstring_view::npos ||
+            lower.find(LR"(数字音频)") != std::wstring_view::npos ||
+            lower.find(L"spdif") != std::wstring_view::npos ||
+            lower.find(L"displayport") != std::wstring_view::npos) {
+            return 120;
+        }
+        if (lower.find(L"audio") != std::wstring_view::npos ||
+            lower.find(LR"(音频)") != std::wstring_view::npos ||
+            lower.find(L"capture") != std::wstring_view::npos ||
+            lower.find(L"sound") != std::wstring_view::npos) {
+            return 80;
+        }
+        return 30;
+    };
+
+    const auto videoRawInst = captureHardwareInstance(video->path);
+    const std::wstring videoPnp = pnpInstanceFromHardwarePath(video->path);
+    const std::wstring videoPnpLower = toLower(videoPnp);
+    std::wstring videoUsbCompositeParent;
+    if (videoPnpLower.starts_with(L"usb\\") && videoPnpLower.find(L"&mi_") != std::wstring::npos) {
+        const auto parent = queryPnpParent(videoPnp);
+        const auto parentLower = toLower(parent);
+        if (parentLower.starts_with(L"usb\\vid_")) videoUsbCompositeParent = parent;
+    }
+
+    const std::wstring videoLower = toLower(video->name);
+    const auto videoParen = extractParenthesized(videoLower);
+    const std::wstring videoCore = stripModelNoise(videoLower);
+    const std::wstring videoPathLower = toLower(video->path);
+    auto videoChan = extractChannelNum(videoLower);
+    if (!videoChan) videoChan = extractChannelNum(videoPathLower);
+
+    std::optional<int> bestIndex;
+    int bestScore = -10000;
+    bool bestIsHardware = false;
+
+    for (size_t i = 0; i < audioDevices.size(); ++i) {
+        const auto& audio = audioDevices[i];
+        if (audio.virtualSpeaker) continue;
+
+        bool hwMatch = false;
+        if (!videoRawInst.empty() && sameCaptureHardwareInstance(videoRawInst, captureHardwareInstance(audio.path))) {
+            hwMatch = true;
+        } else if (!videoPnp.empty()) {
+            std::wstring audioPnp = pnpInstanceFromHardwarePath(audio.path);
+            if (audioPnp.empty()) audioPnp = extractAudioEndpointPnpId(audio);
+            if (!audioPnp.empty()) {
+                if (equalI(audioPnp, videoPnp)) {
+                    hwMatch = true;
+                } else {
+                    const auto p1 = queryPnpParent(audioPnp);
+                    if (equalI(p1, videoPnp)) {
+                        hwMatch = true;
+                    } else if (!videoUsbCompositeParent.empty()) {
+                        if (equalI(p1, videoUsbCompositeParent)) {
+                            hwMatch = true;
+                        } else if (!p1.empty()) {
+                            const auto p2 = queryPnpParent(p1);
+                            if (equalI(p2, videoUsbCompositeParent)) hwMatch = true;
+                        }
+                    }
+                }
             }
         }
-        if (wasapiMatch && !wasapiAmbiguous) return wasapiMatch;
-        if (dsMatch && !dsAmbiguous) return dsMatch;
+
+        const std::wstring audioLower = toLower(audio.name);
+        bool nameMatch = false;
+        if (!hwMatch) {
+            const auto audioParen = extractParenthesized(audioLower);
+            if (!videoParen.empty() && videoParen.size() >= 4 && !audioParen.empty() &&
+                (audioParen == videoParen || audioParen.find(videoParen) != std::wstring_view::npos)) {
+                nameMatch = true;
+            } else if (!audioParen.empty() && audioParen.size() >= 4 &&
+                       (videoLower == audioParen || videoLower.find(audioParen) != std::wstring::npos ||
+                        (!videoCore.empty() && videoCore.size() >= 4 && audioParen.find(videoCore) != std::wstring_view::npos))) {
+                nameMatch = true;
+            } else if (!videoParen.empty() && videoParen.size() >= 4 && audioLower.find(videoParen) != std::wstring::npos) {
+                nameMatch = true;
+            } else if (videoCore.size() >= 4 && audioLower.find(videoCore) != std::wstring::npos) {
+                nameMatch = true;
+            }
+        }
+
+        if (!hwMatch && !nameMatch) continue;
+
+        const int kindScore = scoreAudioKind(audioLower);
+        int score = (hwMatch ? 300 : 100) + kindScore + (audio.wasapi ? 0 : 10);
+        if (videoChan) {
+            if (const auto audioChan = extractChannelNum(audioLower)) {
+                score += (*audioChan == *videoChan) ? 40 : -80;
+            }
+        }
+        // Reject microphone-only name-only false matches when no hardware link exists
+        if (!hwMatch && kindScore <= -100) continue;
+
+        if (!bestIndex || score > bestScore) {
+            bestIndex = int(i);
+            bestScore = score;
+            bestIsHardware = hwMatch;
+        }
     }
+
+    if (bestIndex && bestIsHardware && bestScore >= 280) return bestIndex;
+    if (embedded) return embedded;
+    if (bestIndex && bestScore >= 120) return bestIndex;
+    if (bestIndex && bestIsHardware) return bestIndex;
     return {};
 }
 

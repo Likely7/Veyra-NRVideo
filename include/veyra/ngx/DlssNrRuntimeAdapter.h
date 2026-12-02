@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -83,6 +84,14 @@ public:
     // model may have one payload. Different settings require a new session.
     bool installWeightOverride(WeightModel model,
         std::shared_ptr<const std::vector<uint8_t>> bytes, Status& status);
+    // Prepare the LockResource IAT hook before InitExt so live Model Lab updates
+    // can hot-swap weights in-place between ReleaseFeature and CreateFeature
+    // without unloading the DLL or rebuilding SR/VFG/NVOF.
+    bool prepareWeightOverrideHook(Status& status);
+    bool weightOverrideHookInstalled() const { return weightLockSlot_ != nullptr; }
+    using InPlaceWeightPatcher = std::function<bool(uint8_t* dst, std::span<const uint8_t> stock, bool dstInitialized)>;
+    bool updateWeightOverrideInPlace(WeightModel model, bool active,
+        const InPlaceWeightPatcher& patcher, Status& status);
     uint64_t weightOverrideReads(WeightModel model) const;
 
     void restoreCallerCompatibility();

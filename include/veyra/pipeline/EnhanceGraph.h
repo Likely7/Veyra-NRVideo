@@ -773,6 +773,10 @@ public:
     // Full-batch consumers (export/file accounting) still use resolveGeneration.
     bool resolveFrame(FrameOutputs& out,uint32_t index);
     bool applySettings(const engine::EnhancementSettings&);
+    // Hot in-place NR Model Lab weight reload: delta-patches the private weight
+    // buffer (< 2 ms) and recreates only the affected NR feature handle(s) without
+    // unloading the DLL or tearing down SR, VFG, NVOF, or D3D12 textures.
+    bool reloadNrModelLab(const engine::EnhancementSettings& requested, const EnhanceGraphDesc& nextDesc);
     bool selectAutoNrLevel(unsigned level);
     bool autoNrPoolReady()const{return nrAutoPoolReady_;}
     unsigned autoNrLevel()const{return nrAutoLevel_;}

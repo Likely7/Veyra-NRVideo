@@ -2444,27 +2444,35 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
         veyra::log::error("graph", "NR snippet loader or caller compatibility failed");
         return false;
     }
+    // Prepare the LockResource IAT hook before InitExt on Model Lab-capable
+    // runtimes so live neural weight tuning can hot-reload in-place later
+    // without unloading the DLL or tearing down SR/VFG/NVOF.
+    if (selectedNr == engine::NrRuntime::Ampere) {
+        Status hookSt = Status::Ok;
+        (void)nrAdapter_->prepareWeightOverrideHook(hookSt);
+    }
     for (const auto model : {ngx::NrWeightModel::A, ngx::NrWeightModel::B}) {
         const auto edits = desc_.nrModelLab.active(model);
         if (edits.empty()) continue;
         const auto prepareStart = std::chrono::steady_clock::now();
         const auto weight = static_cast<ngx::DlssNrRuntimeAdapter::WeightModel>(model);
-        const auto stock = nrAdapter_->stockWeightBytes(weight, st);
-        if (stock.empty()) {
+        std::string patchErr;
+        size_t hostBytes = 0;
+        const bool ok = nrAdapter_->updateWeightOverrideInPlace(
+            weight, true,
+            [&](uint8_t* dst, std::span<const uint8_t> stock, bool dstInit) {
+                hostBytes = stock.size();
+                return ngx::applyNrModelWeightDelta(dst, stock, model, {}, edits, dstInit, patchErr);
+            },
+            st);
+        if (!ok) {
             nrModelLabFailed_ = true;
-            veyra::log::warn("nr-model-lab", "the requested model is unavailable in the loaded runtime");
-            return false;
-        }
-        const auto edited = ngx::editNrModelWeights(stock, model, edits);
-        if (!edited.bytes && edited.error.empty()) continue;
-        if (!edited.bytes || !nrAdapter_->installWeightOverride(weight, edited.bytes, st)) {
-            nrModelLabFailed_ = true;
-            veyra::log::warn("nr-model-lab", std::format("model={} axes={} preparation failed {}", int(model), edits.size(), edited.error));
+            veyra::log::warn("nr-model-lab", std::format("model={} axes={} preparation failed {}", int(model), edits.size(), patchErr));
             return false;
         }
         nrModelLabInstalled_ |= engine::NrModelLabSettings::modelBit(model);
         log::info("nr-model-lab", std::format("model={} axes={} hostBytes={} prepareMs={:.1f}", int(model), edits.size(),
-            edited.bytes->size(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-prepareStart).count()));
+            hostBytes, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-prepareStart).count()));
     }
     if (!nrAdapter_->snippetInitExt(context_.device(), nrDirectory.c_str(), nrResult_, nrSeh_) ||
         nrResult_ != static_cast<uint64_t>(NVSDK_NGX_Result_Success)) {
@@ -2744,6 +2752,126 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
 // into residualRgba_. Copying back is deliberate: every downstream reader
 // (SR, FG, tail colour, diagnostic views) keeps binding the same texture, so
 // enabling the stabiliser cannot silently mis-bind a consumer.
+bool EnhanceGraph::reloadNrModelLab(const engine::EnhancementSettings& requested, const EnhanceGraphDesc& nextDesc) {
+    if (!nrEnabled_ || lmxxfNr_ || !nrAdapter_ || !nrSnippetInitialized_ ||
+        !nrAdapter_->weightOverrideHookInstalled() || nrAutoPoolReady_ ||
+        nrInstances_.empty() || desc_.nrRuntime != nextDesc.nrRuntime ||
+        desc_.nrLayersModel.size() != nextDesc.nrLayersModel.size()) {
+        return false;
+    }
+    const auto tStart = std::chrono::steady_clock::now();
+    uint8_t changedMask = 0;
+    for (const auto model : {ngx::NrWeightModel::A, ngx::NrWeightModel::B}) {
+        if (!std::ranges::equal(desc_.nrModelLab.active(model), nextDesc.nrModelLab.active(model)))
+            changedMask |= engine::NrModelLabSettings::modelBit(model);
+    }
+    if (changedMask == 0) {
+        desc_.nrModelLab = nextDesc.nrModelLab;
+        desc_.settingsRevision = nextDesc.settingsRevision;
+        return applySettings(requested);
+    }
+    if (!ring_->waitIdle()) return false;
+
+    std::vector<NrInstance*> affected;
+    uint8_t affectedModelMask = 0;
+    for (size_t i = 0; i < nrInstances_.size(); ++i) {
+        auto* layer = nrInstances_[i].get();
+        if (!layer || desc_.nrResidualStack(i)) continue;
+        const auto m = engine::nrLabModel(desc_.nrRuntime, layer->model);
+        if (!m) continue;
+        const uint8_t bit = engine::NrModelLabSettings::modelBit(*m);
+        if ((changedMask & bit) != 0) {
+            affected.push_back(layer);
+            affectedModelMask |= bit;
+        }
+    }
+    if (affected.empty()) {
+        desc_.nrModelLab = nextDesc.nrModelLab;
+        desc_.settingsRevision = nextDesc.settingsRevision;
+        return applySettings(requested);
+    }
+
+    // Validate and delta-patch weights BEFORE releasing live handles so an invalid
+    // candidate never disturbs running features and rolls back cleanly.
+    const auto tPrepStart = std::chrono::steady_clock::now();
+    std::array<uint64_t, 2> readsBefore{};
+    Status st = Status::Ok;
+    uint8_t nextInstalled = nrModelLabInstalled_;
+    for (const auto model : {ngx::NrWeightModel::A, ngx::NrWeightModel::B}) {
+        const uint8_t bit = engine::NrModelLabSettings::modelBit(model);
+        if ((changedMask & bit) == 0) continue;
+        const size_t idx = static_cast<size_t>(int(model) - 1);
+        const auto weight = static_cast<ngx::DlssNrRuntimeAdapter::WeightModel>(model);
+        readsBefore[idx] = nrAdapter_->weightOverrideReads(weight);
+        const auto prevEdits = desc_.nrModelLab.active(model);
+        const auto nextEdits = nextDesc.nrModelLab.active(model);
+        std::string patchErr;
+        const bool active = !nextEdits.empty();
+        const bool ok = nrAdapter_->updateWeightOverrideInPlace(
+            weight, active,
+            [&](uint8_t* dst, std::span<const uint8_t> stock, bool dstInit) {
+                return ngx::applyNrModelWeightDelta(dst, stock, model, prevEdits, nextEdits, dstInit, patchErr);
+            },
+            st);
+        if (!ok) {
+            nrModelLabFailed_ = true;
+            log::warn("nr-model-lab", std::format("hot-reload model={} delta patch failed: {}", int(model), patchErr));
+            return false;
+        }
+        if (active) nextInstalled |= bit;
+        else nextInstalled &= static_cast<uint8_t>(~bit);
+    }
+    nrModelLabInstalled_ = nextInstalled;
+    const double prepareMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tPrepStart).count();
+
+    for (auto* layer : affected) {
+        if (layer->handle()) {
+            uint64_t r = 0; uint32_t seh = 0;
+            const bool ok = nrAdapter_->snippetReleaseFeature(layer->handle(), r, seh);
+            layer->setHandle(nullptr);
+            if (!ok || r != uint64_t(NVSDK_NGX_Result_Success) || seh != 0) return false;
+        }
+        if (layer->parameters() && coreHost_ && coreHost_->initialized()) {
+            coreHost_->destroyParameters(layer->parameters());
+            layer->setParameters(nullptr);
+        }
+    }
+
+    const auto tCreateStart = std::chrono::steady_clock::now();
+    for (auto* layer : affected) {
+        if (!createNrFeature(*layer)) return false;
+    }
+    const double createMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tCreateStart).count();
+
+    // Verify that NGX CreateFeature genuinely re-read the patched resource bytes.
+    uint64_t totalNewReads = 0;
+    for (const auto model : {ngx::NrWeightModel::A, ngx::NrWeightModel::B}) {
+        const uint8_t bit = engine::NrModelLabSettings::modelBit(model);
+        if ((affectedModelMask & bit) == 0) continue;
+        if (nextDesc.nrModelLab.active(model).empty()) continue;
+        const size_t idx = static_cast<size_t>(int(model) - 1);
+        const auto weight = static_cast<ngx::DlssNrRuntimeAdapter::WeightModel>(model);
+        const uint64_t readsAfter = nrAdapter_->weightOverrideReads(weight);
+        if (readsAfter <= readsBefore[idx]) {
+            log::warn("nr-model-lab", std::format("hot-reload model={} CreateFeature did not re-read weights (reads={}); falling back to full rebuild", int(model), readsAfter));
+            return false;
+        }
+        totalNewReads += (readsAfter - readsBefore[idx]);
+    }
+
+    desc_.nrModelLab = nextDesc.nrModelLab;
+    desc_.settingsRevision = nextDesc.settingsRevision;
+    // Clear changed bits so nrModelLabModels_ reflects actual GPU evaluation of the new weights.
+    nrModelLabModels_ &= static_cast<uint8_t>(~changedMask);
+    nrModelLabFailed_ = false;
+    failedBackend_ = engine::FailedBackend::None;
+    (void)applySettings(requested);
+    const double totalMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tStart).count();
+    log::info("nr-model-lab", std::format("hot-reload ok revision={} changedMask={} layers={} prepareMs={:.2f} createMs={:.1f} totalMs={:.1f} newReads={}",
+        nextDesc.settingsRevision, int(changedMask), affected.size(), prepareMs, createMs, totalMs, totalNewReads));
+    return true;
+}
+
 bool EnhanceGraph::createNrFeature(NrInstance& layer) {
     Status st=Status::Ok;const uint32_t nrW=layer.width(),nrH=layer.height();
     failedBackend_=engine::FailedBackend::Nr;

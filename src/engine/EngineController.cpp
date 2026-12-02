@@ -2990,8 +2990,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const auto nowC=Clock::now();
                     if(requested.revision!=coalesceRevision){coalesceRevision=requested.revision;coalesceChangeAt=nowC;if(coalesceSince==Clock::time_point{})coalesceSince=nowC;}
                     const bool rebuildLike=engine::requiresGraphRebuild(previous,requested)||requestedOrder!=previousOrder;
+                    auto prevNoLabC=previous;prevNoLabC.nrModelLab=requested.nrModelLab;
+                    const bool onlyNrLabHot=rebuildLike&&requestedOrder==previousOrder&&previous.nr&&requested.nr&&
+                        !engine::requiresGraphRebuild(prevNoLabC,requested);
                     const bool burst=settingsChangeAt!=Clock::time_point{}&&nowC-settingsChangeAt<std::chrono::milliseconds(400);
-                    if(rebuildLike&&burst&&nowC-coalesceChangeAt<std::chrono::milliseconds(80)&&nowC-coalesceSince<std::chrono::milliseconds(300)){
+                    if(rebuildLike&&!onlyNrLabHot&&burst&&nowC-coalesceChangeAt<std::chrono::milliseconds(80)&&nowC-coalesceSince<std::chrono::milliseconds(300)){
                         requested=previous;requestedOrder=previousOrder;
                         if(!coalesceLogged){coalesceLogged=true;veyra::log::info("settings","coalescing a burst of graph changes (within 400 ms of the last one); old settings keep running until it pauses for 80 ms, at most 300 ms");}
                     }
@@ -3104,6 +3107,29 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const bool labChanged=previous.nrModelLab.effective(previous.selectedNrLabModels())!=
                         requested.nrModelLab.effective(requested.selectedNrLabModels());
                     const bool preserveWorkingNr=previous.nr&&requested.nr&&(previous.nrRuntime!=requested.nrRuntime||labChanged);
+                    bool hotReloadedNrLab=false;
+                    if(accepted&&rebuild&&!rebuildAfterSupersede&&labChanged&&previousOrder==requestedOrder&&
+                       previous.nr&&requested.nr&&
+                       gd.hdrOutput==nextDesc.hdrOutput&&gd.enableNr==nextDesc.enableNr&&gd.enableFg==nextDesc.enableFg&&
+                       gd.nrBeforeSr==nextDesc.nrBeforeSr&&gd.workWidth==nextDesc.workWidth&&gd.workHeight==nextDesc.workHeight&&
+                       gd.nrWidth==nextDesc.nrWidth&&gd.nrHeight==nextDesc.nrHeight&&
+                       gd.flowWidth==nextDesc.flowWidth&&gd.flowHeight==nextDesc.flowHeight&&
+                       gd.dualSr==nextDesc.dualSr&&gd.dualSrQuality==nextDesc.dualSrQuality&&
+                       gd.firstSrWidth==nextDesc.firstSrWidth&&gd.firstSrHeight==nextDesc.firstSrHeight&&
+                       gd.smartSr==nextDesc.smartSr&&gd.smartSrNativeCopy==nextDesc.smartSrNativeCopy&&gd.smartSrBlocked==nextDesc.smartSrBlocked&&
+                       gd.srInputWidth==nextDesc.srInputWidth&&gd.srInputHeight==nextDesc.srInputHeight&&
+                       gd.srOutputWidth==nextDesc.srOutputWidth&&gd.srOutputHeight==nextDesc.srOutputHeight&&
+                       !(nextDesc.amdObjectShader&&!gd.amdObjectShader&&!graph->amdObjectFlowActive())){
+                        auto prevNoLab=previous;prevNoLab.nrModelLab=requested.nrModelLab;
+                        if(!engine::requiresGraphRebuild(prevNoLab,requested)){
+                            EngineWatchdog::ScopedGrace hotGrace(watchdog_.get(), 15000, "nr-lab-hot-reload");
+                            if(graph->reloadNrModelLab(requested,nextDesc)){
+                                hotReloadedNrLab=true;
+                                rebuild=false;
+                                if(paused_||isImage)refreshPausedFrame_=true;
+                            }
+                        }
+                    }
                     if(accepted&&rebuild){
                         if(!presenter->prepareGraphChange()){finishReset(diagnostics::ResetOutcome::Failed);status(L"设置切换呈现排空失败，已停止",true);break;}
                         bool reused=false;
@@ -3163,7 +3189,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             EngineWatchdog::ScopedGrace rollbackGrace(watchdog_.get(), 35000, "graph-rollback");
                             if(!gpu->configureQueue(gd,!isCapture&&!isImage)||!graph->initialize(gd,&stop_)||!openPreparedPresenter(options)){if(!stop_)status(L"设置失败且旧资源恢复失败，已停止",true);break;}
                         }
-                    }else if(accepted)accepted=graph->applySettings(requested);
+                    }else if(accepted&&!hotReloadedNrLab)accepted=graph->applySettings(requested);
                     if(accepted&&waitingForAmdObject)deferredAmdObject=true;
                     if(rebuild)publishFrameGenerationCapabilities();
                     // A burst may leave another graph pending as this one is
