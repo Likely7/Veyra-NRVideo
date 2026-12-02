@@ -1,0 +1,119 @@
+"""Stage the Windows x64 GameSub runtime next to a built Veyra player."""
+
+import argparse
+import hashlib
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import urllib.request
+import zipfile
+
+SOURCE = Path(__file__).resolve().parent
+
+PYTHON_URL = 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip'
+PYTHON_SHA256 = '4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3'
+WHEELS = {
+    'cffi': '2.1.1', 'numpy': '2.5.5', 'psutil': '7.2.2', 'pycparser': '3.12',
+    'scipy': '1.18.1', 'sounddevice': '0.5.6', 'soundfile': '0.14.0',
+    'srt': '3.5.3', 'typing-extensions': '4.16.0', 'webvtt-py': '0.8.0',
+}
+MODULES = {
+    'cffi', 'numpy', 'numpy.libs', 'psutil', 'pycparser', 'scipy', 'scipy.libs',
+    '_sounddevice.py', '_sounddevice_data', 'sounddevice.py', '_soundfile.py',
+    '_soundfile_data', 'soundfile.py', 'srt.py', 'srt_tools', 'typing_extensions.py',
+    'webvtt', '_cffi_backend.cp312-win_amd64.pyd', 'licensing',
+}
+
+
+def prepare(runtime, libs):
+    if not runtime.is_file():
+        runtime.parent.mkdir(parents=True, exist_ok=True)
+        temporary = runtime.with_suffix('.download')
+        urllib.request.urlretrieve(PYTHON_URL, temporary)
+        temporary.replace(runtime)
+    libs.mkdir(parents=True, exist_ok=True)
+    subprocess.run([
+        'uv', 'pip', 'install', '--target', str(libs), '--python-version', '3.12',
+        '--python-platform', 'x86_64-pc-windows-msvc', '--no-deps',
+        *(f'{name}=={version}' for name, version in WHEELS.items()),
+    ], check=True)
+
+
+def copy_runtime(source, dest):
+    if hashlib.sha256(source.read_bytes()).hexdigest() != PYTHON_SHA256:
+        raise ValueError(f'CPython 3.12.10 x64 嵌入包 SHA256 不匹配：{source}')
+    with zipfile.ZipFile(source) as archive:
+        archive.extractall(dest)
+    (dest / 'python312._pth').write_text('python312.zip\n.\n../libs\n../app\nimport site\n', encoding='ascii')
+
+
+def copy_libs(source, dest):
+    selected = MODULES | {
+        f'{name.replace("-", "_")}-{version}.dist-info' for name, version in WHEELS.items()
+    }
+    required = selected - {'licensing', 'srt_tools'}
+    missing = sorted(name for name in required if not (source / name).exists())
+    if missing:
+        raise ValueError(f'缺少 Windows 库：{", ".join(missing)}。先用 --prepare 安装。')
+    dest.mkdir()
+    for name in sorted(selected):
+        path = source / name
+        if path.is_dir():
+            shutil.copytree(path, dest / name,
+                            ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '.github', 'tests'))
+        elif path.is_file():
+            shutil.copy2(path, dest / name)
+    binaries = dest / '_sounddevice_data' / 'portaudio-binaries'
+    for path in binaries.iterdir():
+        if path.suffix in {'.dll', '.dylib'} and path.name not in {'libportaudio64bit.dll', 'libportaudio64bit-asio.dll'}:
+            path.unlink()
+
+
+def stage(player_dir, runtime, libs):
+    player_dir = player_dir.resolve(strict=True)
+    def portable_root(path):
+        marker = path / 'portable-package.txt'
+        return (path / 'Veyra.exe').is_file() and marker.is_file() and marker.read_bytes() in (
+            b'VEYRA_PORTABLE_V1\nNVIDIA\n', b'VEYRA_PORTABLE_V1\nAMD\n')
+    if (player_dir / 'veyra_qml_ui.exe').is_file():
+        if player_dir.parent.name == 'versions' and portable_root(player_dir.parent.parent):
+            player_dir = player_dir.parent.parent
+    elif not portable_root(player_dir):
+        raise FileNotFoundError(f'Expected a Veyra portable root or veyra_qml_ui.exe under {player_dir}')
+    dest = player_dir / 'GameSub'
+    if dest.exists():
+        raise FileExistsError(f'{dest} already exists; keep a backup or choose a fresh player directory')
+    with tempfile.TemporaryDirectory(prefix='.gamesub-', dir=player_dir) as temp:
+        layout = Path(temp) / 'GameSub'
+        layout.mkdir()
+        copy_runtime(runtime, layout / 'runtime')
+        copy_libs(libs, layout / 'libs')
+        shutil.copytree(SOURCE / 'python' / 'gamesub', layout / 'app' / 'gamesub',
+                        ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+        shutil.copy2(SOURCE / 'engine.json', layout)
+        layout.rename(dest)
+    return dest
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--player-dir', type=Path, required=True)
+    p.add_argument('--cache', type=Path, required=True,
+                   help='Download cache for Python and Windows wheels, outside the source tree')
+    p.add_argument('--prepare', action='store_true',
+                   help='Download CPython and use uv to install the pinned Windows wheels')
+    args = p.parse_args()
+    runtime = args.cache / 'python.zip'
+    libs = args.cache / 'libs'
+    try:
+        if args.prepare:
+            prepare(runtime, libs)
+        dest = stage(args.player_dir, runtime, libs)
+    except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile) as exc:
+        p.exit(1, f'{exc}\n')
+    print(f'GameSub runtime staged at {dest}; place your compatible library.sqlite there.')
+
+
+if __name__ == '__main__':
+    main()

@@ -1,5 +1,13 @@
 # Third-party dependencies
 
+## Audio fingerprints for optional radio/podcast subtitles
+
+The optional GameSub worker uses the landmark analyzer and STFT adapted from
+[Dan Ellis's audfprint](https://github.com/dpwe/audfprint/tree/cb03ba99feafd41b8874307f0f4e808a6ce34362).
+The upstream notice is retained in
+[scripts/gamesub/python/gamesub/vendor/LICENSE-audfprint](scripts/gamesub/python/gamesub/vendor/LICENSE-audfprint).
+User recordings, fingerprints and subtitle databases are not distributed with this feature.
+
 ## Magpie author’s private Veyra patches (2026-11-22)
 
 The Magpie author supplied two source patches against Veyra `c6633121`.
