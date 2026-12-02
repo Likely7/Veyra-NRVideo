@@ -772,7 +772,7 @@ public:
     // Resolve one leased frame without waiting for later MFG subframes.
     // Full-batch consumers (export/file accounting) still use resolveGeneration.
     bool resolveFrame(FrameOutputs& out,uint32_t index);
-    bool applySettings(const engine::EnhancementSettings&);
+    bool applySettings(const engine::EnhancementSettings&, const EnhanceGraphDesc* planned = nullptr);
     // Hot in-place NR Model Lab weight reload: delta-patches the private weight
     // buffer (< 2 ms) and recreates only the affected NR feature handle(s) without
     // unloading the DLL or tearing down SR, VFG, NVOF, or D3D12 textures.

@@ -196,10 +196,10 @@ struct PlayerSnapshot {
     double playbackRate=1; // requested file-preview transport rate; separate from measurement
     bool fgBudgetLimited=false,xessGenerationSuppressed=false;
     unsigned previewFgMultiplier=0;
-    // The requested FG multiplier/tier has not run for >= 1 s (2.2.3 stabilisation P0-2):
-    // effective 2 = stepped down to 2X, 1 = generation skipped, == requested = same
-    // multiplier on a faster model. fullMs is the last measured full group (base + FG GPU
-    // time), budgetMs the source interval it has to fit; -1 when unknown.
+    // The scheduler has downgraded for >= 1 s. Effective here describes its
+    // chosen tier (1 = skipped); see metrics.flow.fgPresented for what was
+    // submitted. fullMs is the last measured full group, budgetMs its source
+    // interval; -1 when unknown.
     bool fgStepDownActive=false,fgStepDownFasterModel=false,fgStepDownMixed=false,fgStepDownAutoRegulate=false;
     unsigned fgStepDownRequested=0,fgStepDownEffective=0;
     int fgStepDownEffectiveVfgQuality=-1;

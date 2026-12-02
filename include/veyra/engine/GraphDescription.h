@@ -5,6 +5,19 @@
 #include "veyra/pipeline/ResolutionPlan.h"
 
 namespace veyra::engine {
+
+// Fixed policies may name the same allocation at the current source and SR size.
+// Auto can have a pool or change size while playing, even at equal current extents.
+inline bool sameFixedNrAllocation(const pipeline::EnhanceGraphDesc& previous,
+                                 const pipeline::EnhanceGraphDesc& next) {
+    const auto isAuto = [](auto policy) { return policy == pipeline::NrSizePolicy::Auto; };
+    return previous.enableNr && next.enableNr && previous.fixedExecutionPlan &&
+        previous.fixedExecutionPlan == next.fixedExecutionPlan &&
+        previous.nrLayersExtent == next.nrLayersExtent &&
+        previous.nrLayersSizePolicy.size() == next.nrLayersSizePolicy.size() &&
+        std::none_of(previous.nrLayersSizePolicy.begin(), previous.nrLayersSizePolicy.end(), isAuto) &&
+        std::none_of(next.nrLayersSizePolicy.begin(), next.nrLayersSizePolicy.end(), isAuto);
+}
 // Shared by graph creation and drained live-parameter updates. Disabled list
 // nodes stay in settings, but never allocate or evaluate an NR feature.
 inline void describeNrLayers(const EnhancementSettings& settings,pipeline::EnhanceGraphDesc& desc){

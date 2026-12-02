@@ -1849,6 +1849,7 @@ private:
 
     friend struct CaptureQueryBridgeTest;
     friend struct Ps5FormBridgeTest;
+    friend struct RifeAvailabilityBridgeTest;
     struct Impl;
     std::unique_ptr<Impl> impl_;
     QObject* nvidiaVrrProfile_ = nullptr;

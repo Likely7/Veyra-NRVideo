@@ -1550,7 +1550,7 @@ VPage {
                                 readonly property bool updateAvailable: anr && !!capability.updateAvailable
                                 readonly property bool downloadable: (anr || rife) && (!!capability.downloadable || updateAvailable)
                                 label: modelData.name
-                                hint: downloading ? download.status : modelData.detail
+                                hint: downloading ? download.status : rife && capability.hdrBlocked ? capability.reason : modelData.detail
                                 value: downloading ? download.percent + "%" : ""
                                 VButton {
                                     visible: componentRow.downloading || componentRow.downloadable

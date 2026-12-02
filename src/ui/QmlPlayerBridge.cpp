@@ -129,6 +129,15 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             ceiling=nextCeiling;text=nextText;emit fgChoicesChanged();
         });
     connect(this,&QmlPlayerBridge::settingsChanged,this,&QmlPlayerBridge::fgChoicesChanged);
+    const auto publishRifePreviewCapability = [this] {
+        const bool blocked = impl_->rifeHdrPreview(impl_->options.settings);
+        if (blocked == impl_->reportedRifeHdrRestriction) return;
+        impl_->reportedRifeHdrRestriction = blocked;
+        emit effectCapabilitiesChanged();
+    };
+    connect(this, &QmlPlayerBridge::mediaStateChanged, this, publishRifePreviewCapability);
+    connect(this, &QmlPlayerBridge::settingsChanged, this, publishRifePreviewCapability);
+    connect(this, &QmlPlayerBridge::perfChanged, this, publishRifePreviewCapability);
     // Every 2 s: retry a Pending GPU priority until a D3D12 session exists, and refresh
     // effect availability. Runtime components, asynchronous probes, the HIP self-test and
     // downloads change it without a dedicated notification; the 2.2.3 overhaul dropped

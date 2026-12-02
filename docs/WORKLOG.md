@@ -2460,6 +2460,20 @@ Windows Release 使用 `build-local.py` 和 `-j2`，授权与性能测试使用�
 
 4K60 文件截图四轮的预览跳帧 16 → 0，PNG 后台完成中位 121.4 → 146.0 ms。GTA 1440p29.97 加 VFG 2× 的最终 A–B–B–A 均约 59.67 FPS，候选 1% Low 58.66–58.83 FPS，无超过 50 ms 的送显间隔。CFR 30/60、F9、32 位/64 位虚拟摄像机、D3D11VA、PS5 静音 WASAPI、Whisper/Parakeet 全模型都有原始验收记录。实体采集卡、主机、Arc、管理员安装和缺现场证据的报告保留复测。 [最终实片与 HDR 截图](<E:/项目/Veyra/logs/codex-github-fixes-20261126/final-abba-20261127-014913>)
 
+## 2026-12-01 补帧启用、送显状态与热切换
+
+从 AntiGravity 2.3.0-beta.2 的 `b1ad97c0` 建立 `codex/fg-activation-20261201`。工作树、Windows Release 构建和试验材料分别位于 `E:/项目/Veyra/worktrees/codex-fg-activation-20261201`、`E:/项目/Veyra/build/codex-fg-activation-20261201-win64` 和 `E:/项目/Veyra/tests/codex-fg-activation-20261201`。
+
+RIFE 在图分配前检查 SDR 输出，并按实际选中模型的输入结构计入 64 对齐的张量缓冲。模型元数据无法读取时按七通道布局预留。HDR 输入通过 SDR 预览时允许 RIFE，选择 HDR 预览时在下载和启用入口说明限制。档位提示使用同一设置版本最近提交到 Present 的生成帧计数，预算降档原因仍单独保留。
+
+排空和复用 GPU 槽位时检查本次 fence 目标值。RTX 5070 上用独立队列屏障与已经置位的旧通知验证，旧版的上传等待与整队列排空均提前返回，修复后两项通过。固定 NR 策略只在完整处理计划和各层实际尺寸一致时沿用当前图，Auto 仍按原规则评估。4K30 SDR 回放模拟采集，双 NR、AMD 前景光流和 XeSS 2X 同时开启。首层由原尺寸切到手动 100% 后保持原图，切到 75% 后重建为 2880×1620 加 1920×1080，两轮均持续生成帧并正常退出。现场 RTX 5090 的 4K60 Y210 HDR 采集退出缺异常栈，本次实测覆盖 5070 的 SDR 回放。
+
+使用 `scripts/acceptance/build-recording-handoff.py` 构建，日志位于 `E:/项目/Veyra/logs/codex-fg-activation-20261201`。MSVC 链接器读取含中文的 Qt 和 vcpkg 库路径时出现编码错误，改用已有兼容入口指向 E 盘物理依赖。回放夹具使用产品的 8 MiB 栈，XeSS 夹具补齐同一便携包的 NGX 配置。现场与回放均保留 SDK 提交统计，屏幕实际扫描刷新不在此次测试范围。
+
+720p30 SDR 回放中，下载版 RIFE 2X 与 3X 均完成六秒稳定测量，分别提交 180 与 359 张生成帧，生成帧跳过、过期和预算降级均为 0。VFG 2X 回放在自动调控往返切换后继续出帧。4K 模型预算夹具覆盖下载版和两种旧三输入文件命名共六项。原始记录见 `tests/codex-fg-activation-20261201/{rife-2x-720p,rife-3x-720p,vfg-toggle-720p,xess-native-manual-final}`，fence A/B 日志在 `tmp/codex-fg-activation-20261201/fence-baseline`。
+
+Windows Release 主程序和六个测试目标构建通过，记录在 `logs/codex-fg-activation-20261201/build-20261201-110748`。效果链 627 项、实时调度 595 项、补帧节奏 21 项、DXGI 等待 13 项、GPU 时序与 fence 8 项、RIFE 界面 11 项全部通过。RIFE 界面测试覆盖 HDR 文件、HDR 采集、切回 SDR、直接下载、节点和倍率入口。九语目录校验通过。
+
 ## 2026-12-01 实时采集 DXGI 送显等待恢复
 
 在基于 beta.3 `66f51350` 的独立分支 `codex/dxgi-capacity-recovery-20261201` 修复采集卡预览的真实帧容量等待。已就绪的真实帧在容量门等待 250 ms 后，撤下滞留批次，保留在途 GPU 完成跟踪。下一次取得呈现容量后读取最新采集帧并重建时序，恢复批次优先呈现原帧。原生 VSync 交换链仅在 DXGI 两项统计均成功并确认最后一次提交已退休时补一次容量。采集停止、设置切换和原生容量信号继续由现有调用链处理。

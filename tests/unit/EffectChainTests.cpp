@@ -656,6 +656,22 @@ void testProductionFixedPlanDescription() {
         "production plan keeps disabled parameter slots distinct from active resources");
     check(desc.nrLayersExtent==std::vector<Extent>{{3840,2160},{1920,1080}},
         "production NR allocation extents come from each compiled active layer");
+    auto manual=s;
+    manual.nrLayers[1].sizePolicy=nrSizePolicyForPercent(100);
+    EnhanceGraphDesc manualDesc;
+    describeStages(request,manual,manualDesc);
+    const bool samePlan=sameFixedNrAllocation(desc,manualDesc);
+    check(samePlan&&!requiresGraphRebuild(s,manual,samePlan),
+        "switching a full-size NR layer to manual 100 percent keeps the live graph");
+    manual.nrLayers[2].sizePolicy=nrSizePolicyForPercent(75);
+    describeStages(request,manual,manualDesc);
+    const bool sameAfterScale=sameFixedNrAllocation(desc,manualDesc);
+    check(!sameAfterScale&&requiresGraphRebuild(s,manual,sameAfterScale),
+        "resizing only the downstream NR layer still rebuilds");
+    auto autoDesc=desc;
+    autoDesc.nrLayersSizePolicy[0]=NrSizePolicy::Auto;
+    check(!sameFixedNrAllocation(desc,autoDesc),
+        "Auto still requires reevaluation at the same current extent");
     desc.nrLayersExtent[0]={640,360};
     check(!desc.validateFixedExecutionPlan().empty(),
         "resource dimensions tampering is rejected before GPU allocation");

@@ -15,6 +15,7 @@
 #include <format>
 #include <initializer_list>
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -78,6 +79,16 @@ std::string selectedModel(unsigned multiplier) {
 // Model tensors are padded to a multiple of 64 (the network downsamples 16x
 // and its flow pyramid needs whole blocks).
 uint32_t padded(uint32_t v) { return (v + 63u) / 64u * 64u; }
+unsigned timestepSlots(unsigned multiplier) { return multiplier > 2 ? multiplier : 1u; }
+
+uint64_t workingSetBytes(uint32_t width, uint32_t height, unsigned multiplier, bool joinedInput) {
+    const auto slots = timestepSlots(multiplier);
+    // Two RGB planes, one timestep and one RGB output per slot. A joined
+    // input adds a seven-channel buffer for each parity and slot.
+    const uint64_t channels = 6u + slots * (joinedInput ? 4u + 2u * 7u : 4u);
+    return uint64_t(padded(width)) * padded(height) * sizeof(float) * channels +
+           uint64_t(width) * height * 4u;
+}
 }
 
 std::filesystem::path RifeDmlBackend::downloadRoot() { return manualUserDirectory(); }
@@ -97,7 +108,7 @@ struct Runtime {
     decltype(&DMLCreateDevice) createDevice = nullptr;
     std::string error;
 };
-const Runtime& runtime() {
+Runtime runtime() {
     static Runtime r;
     static std::mutex mutex;
     std::lock_guard lock(mutex);
@@ -128,10 +139,41 @@ const Runtime& runtime() {
         veyra::runtime::pathUtf8(dmlPath), veyra::runtime::pathUtf8(ortPath), base()->GetVersionString()));
     return r;
 }
+
+std::optional<bool> modelHasJoinedInput(const std::filesystem::path& modelPath) {
+#if ORT_API_VERSION >= 22 && !defined(ORT_MINIMAL_BUILD)
+    // Read metadata on the CPU without finalizing the session or creating
+    // a DirectML device. User-provided models can have either input layout.
+    const auto rt = runtime();
+    const auto* api = rt.api;
+    const auto* editor = api ? api->GetModelEditorApi() : nullptr;
+    if (!editor) return std::nullopt;
+    auto ok = [api](OrtStatus* status) {
+        if (!status) return true;
+        log::warn("rife", std::format("model metadata unavailable: {}", api->GetErrorMessage(status)));
+        api->ReleaseStatus(status);
+        return false;
+    };
+    OrtSessionOptions* options = nullptr;
+    if (!ok(api->CreateSessionOptions(&options))) return std::nullopt;
+    OrtSession* session = nullptr;
+    const bool loaded = ok(editor->CreateModelEditorSession(rt.env, modelPath.c_str(), options, &session));
+    api->ReleaseSessionOptions(options);
+    if (!loaded) return std::nullopt;
+    size_t inputs = 0;
+    const bool counted = ok(api->SessionGetInputCount(session, &inputs));
+    api->ReleaseSession(session);
+    if (!counted) return std::nullopt;
+    return inputs == 1;
+#else
+    (void)modelPath;
+    return std::nullopt;
+#endif
+}
 }
 
 struct RifeDmlBackend::Impl {
-    const Runtime* rt = nullptr;
+    Runtime rt;
     ID3D12Device* device = nullptr;
     ComPtr<IDMLDevice> dmlDevice;
     OrtSessionOptions* options = nullptr;
@@ -162,7 +204,7 @@ struct RifeDmlBackend::Impl {
     bool havePrevious = false; // ... and one before it: planes hold a real pair
     bool timesFilled = false, ok = false;
 
-    unsigned steps() const { return multiplier > 2 ? multiplier : 1u; }
+    unsigned steps() const { return timestepSlots(multiplier); }
     int step(unsigned sub, unsigned of) const {
         if (sub < 1 || sub >= of) return -1;
         if (of == multiplier) return int(sub - 1);
@@ -172,8 +214,8 @@ struct RifeDmlBackend::Impl {
     float time(unsigned step) const { return step + 1 < multiplier ? float(step + 1) / float(multiplier) : 0.5f; }
     bool check(OrtStatus* s, const char* what) {
         if (!s) return true;
-        log::error("rife", std::format("{} failed: {}", what, rt->api->GetErrorMessage(s)));
-        rt->api->ReleaseStatus(s);
+        log::error("rife", std::format("{} failed: {}", what, rt.api->GetErrorMessage(s)));
+        rt.api->ReleaseStatus(s);
         return false;
     }
     bool makeTensor(Tensor& t, int64_t channels) {
@@ -185,14 +227,14 @@ struct RifeDmlBackend::Impl {
             log::error("rife", std::format("tensor buffer {} bytes failed", bytes));
             return false;
         }
-        if (!check(rt->dml->CreateGPUAllocationFromD3DResource(t.buffer.Get(), &t.allocation), "CreateGPUAllocationFromD3DResource")) return false;
+        if (!check(rt.dml->CreateGPUAllocationFromD3DResource(t.buffer.Get(), &t.allocation), "CreateGPUAllocationFromD3DResource")) return false;
         const int64_t shape[4] = {1, channels, int64_t(ph), int64_t(pw)};
-        return check(rt->api->CreateTensorWithDataAsOrtValue(memory, t.allocation, size_t(bytes), shape, 4,
+        return check(rt.api->CreateTensorWithDataAsOrtValue(memory, t.allocation, size_t(bytes), shape, 4,
                                                              ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &t.value), "CreateTensor");
     }
     void release(Tensor& t) {
-        if (t.value) rt->api->ReleaseValue(t.value);
-        if (t.allocation) rt->dml->FreeGPUAllocation(t.allocation);
+        if (t.value) rt.api->ReleaseValue(t.value);
+        if (t.allocation) rt.dml->FreeGPUAllocation(t.allocation);
         t = {};
     }
     D3D12_GPU_DESCRIPTOR_HANDLE gpu(const pipeline::ComputePass& pass, UINT slot) const {
@@ -261,19 +303,27 @@ bool RifeDmlBackend::runtimeInstalled() {
            !findModelFile(defaultModel(2)).empty() && !findModelFile(defaultModel(3)).empty();
 }
 
+uint64_t RifeDmlBackend::estimatedVramBytes(uint32_t width, uint32_t height, unsigned multiplier) {
+    const auto modelPath = findModelFile(selectedModel(multiplier));
+    // Some runtimes cannot inspect a model before initialization. Reserve the
+    // larger layout in that case so a usable one-input model cannot be undercounted.
+    const bool joined = !modelPath.empty() && modelHasJoinedInput(modelPath).value_or(true);
+    return workingSetBytes(width, height, multiplier, joined);
+}
+
 bool RifeDmlBackend::initialize(ID3D12Device* device, ID3D12CommandQueue* queue, uint32_t width, uint32_t height, DXGI_FORMAT format, unsigned multiplier) {
     shutdown();
     auto& p = *p_;
-    p.rt = &runtime();
-    if (!p.rt->api) { log::error("rife", "runtime unavailable: " + p.rt->error); return false; }
     if (format != DXGI_FORMAT_R8G8B8A8_UNORM) { log::error("rife", std::format("SDR colour only (format {})", int(format))); return false; }
     if (multiplier < 2 || multiplier > 3) { log::error("rife", std::format("multiplier {} not supported (2X or 3X)", multiplier)); return false; }
+    p.rt = runtime();
+    if (!p.rt.api) { log::error("rife", "runtime unavailable: " + p.rt.error); return false; }
     p.device = device; p.width = width; p.height = height; p.pw = padded(width); p.ph = padded(height);
     p.multiplier = multiplier; p.format = format; p.model = selectedModel(multiplier);
     const auto modelPath = findModelFile(p.model);
     if (modelPath.empty()) { log::error("rife", "RIFE model file missing: " + p.model); return false; }
-    if (FAILED(p.rt->createDevice(device, DML_CREATE_DEVICE_FLAG_NONE, IID_PPV_ARGS(&p.dmlDevice)))) { log::error("rife", "DMLCreateDevice failed"); return false; }
-    const auto* api = p.rt->api;
+    if (FAILED(p.rt.createDevice(device, DML_CREATE_DEVICE_FLAG_NONE, IID_PPV_ARGS(&p.dmlDevice)))) { log::error("rife", "DMLCreateDevice failed"); return false; }
+    const auto* api = p.rt.api;
     if (!p.check(api->CreateSessionOptions(&p.options), "CreateSessionOptions") ||
         !p.check(api->DisableMemPattern(p.options), "DisableMemPattern") ||
         !p.check(api->SetSessionExecutionMode(p.options, ORT_SEQUENTIAL), "SetSessionExecutionMode") ||
@@ -283,10 +333,10 @@ bool RifeDmlBackend::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
         !p.check(api->AddFreeDimensionOverrideByName(p.options, "width", int64_t(p.pw)), "width override") ||
         // The graph's own queue: ONNX Runtime records and submits there, so queue
         // order places each Run between our pack and unpack lists.
-        !p.check(p.rt->dml->SessionOptionsAppendExecutionProvider_DML1(p.options, p.dmlDevice.Get(), queue), "AppendExecutionProvider_DML1"))
+        !p.check(p.rt.dml->SessionOptionsAppendExecutionProvider_DML1(p.options, p.dmlDevice.Get(), queue), "AppendExecutionProvider_DML1"))
         return false;
     const auto started = std::chrono::steady_clock::now();
-    if (!p.check(api->CreateSession(p.rt->env, modelPath.c_str(), p.options, &p.session), "CreateSession")) return false;
+    if (!p.check(api->CreateSession(p.rt.env, modelPath.c_str(), p.options, &p.session), "CreateSession")) return false;
     const double sessionMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
     size_t inputCount = 3;
     if (!p.check(api->SessionGetInputCount(p.session, &inputCount), "SessionGetInputCount")) return false;
@@ -464,7 +514,7 @@ bool RifeDmlBackend::setTimestep(ID3D12GraphicsCommandList* list, unsigned slot,
 bool RifeDmlBackend::generateSlot(unsigned slot) {
     auto& p = *p_;
     if (!p.ok || !p.havePrevious || slot >= p.steps()) return false;
-    return p.check(p.rt->api->RunWithBinding(p.session, nullptr, p.bindings[p.current * p.steps() + slot]), "RunWithBinding");
+    return p.check(p.rt.api->RunWithBinding(p.session, nullptr, p.bindings[p.current * p.steps() + slot]), "RunWithBinding");
 }
 
 bool RifeDmlBackend::generate(unsigned sub, unsigned of) {
@@ -514,8 +564,8 @@ const std::string& RifeDmlBackend::modelName() const { return p_->model; }
 
 void RifeDmlBackend::shutdown() {
     auto& p = *p_;
-    if (!p.rt || !p.rt->api) { p = Impl{}; return; }
-    const auto* api = p.rt->api;
+    if (!p.rt.api) { p = Impl{}; return; }
+    const auto* api = p.rt.api;
     for (auto* b : p.bindings) api->ReleaseIoBinding(b);
     p.bindings.clear();
     for (auto& t : p.planes) p.release(t);
@@ -525,9 +575,7 @@ void RifeDmlBackend::shutdown() {
     if (p.session) api->ReleaseSession(p.session);
     if (p.options) api->ReleaseSessionOptions(p.options);
     if (p.memory) api->ReleaseMemoryInfo(p.memory);
-    const Runtime* rt = p.rt;
     p = Impl{};
-    p.rt = rt;
 }
 #else
 bool RifeDmlBackend::compiledIn() { return false; }
@@ -535,6 +583,9 @@ struct RifeDmlBackend::Impl { std::string model; };
 RifeDmlBackend::RifeDmlBackend() : p_(std::make_unique<Impl>()) {}
 RifeDmlBackend::~RifeDmlBackend() = default;
 bool RifeDmlBackend::runtimeInstalled() { return false; }
+uint64_t RifeDmlBackend::estimatedVramBytes(uint32_t width, uint32_t height, unsigned multiplier) {
+    return workingSetBytes(width, height, multiplier, false);
+}
 bool RifeDmlBackend::initialize(ID3D12Device*, ID3D12CommandQueue*, uint32_t, uint32_t, DXGI_FORMAT, unsigned) {
     log::error("rife", "this build has no ONNX Runtime DirectML headers");
     return false;

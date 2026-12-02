@@ -300,7 +300,9 @@ void fromChain(const EffectChain& chain, EnhancementSettings& settings);
 // changes the shape of the graph (features, sizes, order, master switches)
 // rather than a live uniform. This is the single rule the controller and the
 // export job use; it replaces the hand-written field list.
-bool requiresGraphRebuild(const EnhancementSettings& previous, const EnhancementSettings& next);
+// sameFixedNrPlan is only for callers that have compared both complete, fixed allocation plans.
+bool requiresGraphRebuild(const EnhancementSettings& previous, const EnhancementSettings& next,
+                          bool sameFixedNrPlan = false);
 
 // Effect metadata the UI generates its controls from. Adding an effect means
 // registering it here; no UI code changes.

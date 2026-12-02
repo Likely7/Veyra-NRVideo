@@ -284,6 +284,14 @@ QVariantMap QmlPlayerBridge::effectCapabilities() const {
     if(s.running&&!engine::videoSrAvailableForSource(engine::kVideoSrXess,s.image,s.capture))
         caps["sr"+QString::number(engine::kVideoSrXess)]=QVariantMap{
             {"available",false},{"reason",tr("Intel XeSS 超分当前仅用于视频播放")}};
+    if (impl_->rifeHdrPreview(impl_->options.settings)) {
+        auto rife = caps.value(QStringLiteral("rife")).toMap();
+        rife["available"] = false;
+        rife["downloadable"] = false;
+        rife["hdrBlocked"] = true;
+        rife["reason"] = Impl::rifeHdrReason();
+        caps["rife"] = rife;
+    }
     return caps;
 }
 QVariantMap QmlPlayerBridge::effectAvailability(const QString& id) const {
