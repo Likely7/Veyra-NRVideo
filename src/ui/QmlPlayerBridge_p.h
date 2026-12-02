@@ -788,6 +788,10 @@ struct QmlPlayerBridge::Impl {
         return file.commit();
     }
     int prefInt(const char* key, int fallback) const { return prefs.contains(key) ? prefs.value(key).toInt() : fallback; }
+    GameSubAppearance gameSubAppearance() const {
+        return {std::clamp(prefInt("gameSubSize", 1), 0, 2),
+                static_cast<GameSubPosition>(std::clamp(prefInt("gameSubPosition", 0), 0, 2))};
+    }
     bool prefBool(const char* key, bool fallback) const { return prefs.contains(key) ? prefs.value(key).toBool() : fallback; }
     QString prefString(const char* key) const { return prefs.value(key).toString(); }
     void restoreCaptureForm() {

@@ -878,6 +878,64 @@ VPage {
                             }
                         }
                         VRow {
+                            label: qsTr("电台/播客字幕")
+                            hint: veyra.gameSubStatus || qsTr("使用本地音频索引匹配电台和播客")
+                            VSwitch {
+                                objectName: "set-gamesub-subtitles"
+                                checked: veyra.gameSubEnabled === true
+                                onToggled: checked => veyra.gameSubEnabled = checked
+                            }
+                        }
+                        VRow {
+                            label: qsTr("电台/播客字幕时间")
+                            hint: veyra.audioSyncMode === 0 && veyra.audioSyncLive
+                                ? qsTr("跟随音频估算补偿（%1 ms）；正值提前，负值延后。").arg(veyra.audioCompensationMs.toFixed(0))
+                                : qsTr("跟随音频播放；正值提前，负值延后。")
+                            value: gamesubOffset.displayedValue + " ms"
+                            VSlider {
+                                id: gamesubOffset
+                                objectName: "set-gamesub-offset"
+                                from: -5000; to: 5000; stepSize: 1
+                                value: veyra.gameSubOffsetMs || 0
+                                valueFromModel: true; center: true
+                                resettable: true; defaultValue: 0
+                                live: false
+                                onMoved: ms => veyra.gameSubOffsetMs = Math.round(ms)
+                            }
+                        }
+                        VRow {
+                            label: qsTr("电台/播客字幕显示")
+                            VSelect {
+                                objectName: "set-gamesub-display-mode"
+                                options: [{ id: "0", label: qsTr("中文优先") },
+                                          { id: "1", label: qsTr("仅原文") },
+                                          { id: "2", label: qsTr("双语") }]
+                                value: (options[veyra.gameSubDisplayMode] || options[0]).label
+                                onPicked: id => veyra.gameSubDisplayMode = Number(id)
+                            }
+                        }
+                        VRow {
+                            label: qsTr("电台/播客字幕大小")
+                            VSeg {
+                                objectName: "set-gamesub-size"
+                                options: [{ id: "0", label: qsTr("小") }, { id: "1", label: qsTr("中") }, { id: "2", label: qsTr("大") }]
+                                current: String(veyra.preferences.gameSubSize ?? 1)
+                                onPicked: id => veyra.setPreference("gameSubSize", Number(id))
+                            }
+                        }
+                        VRow {
+                            label: qsTr("电台/播客字幕位置")
+                            hint: qsTr("按游戏默认字幕区域定位。")
+                            VSeg {
+                                objectName: "set-gamesub-position"
+                                options: [{ id: "1", label: qsTr("上部") },
+                                          { id: "2", label: qsTr("官方字幕上方") },
+                                          { id: "0", label: qsTr("官方字幕下方") }]
+                                current: String(veyra.preferences.gameSubPosition ?? 0)
+                                onPicked: id => veyra.setPreference("gameSubPosition", Number(id))
+                            }
+                        }
+                        VRow {
                             visible: (veyra.liveTranslation || null) !== null
                             label: qsTr("实时翻译（语音 / 画面文字 OCR）")
                             hint: qsTr("支持本地视频与采集卡主机画面实时翻译，免切窗口")
@@ -1422,6 +1480,7 @@ VPage {
                                 { id: "screenshot", a: qsTr("截图") },
                                 { id: "record", a: qsTr("开始 / 停止录制") },
                                 { id: "replay", a: qsTr("保存即时回放"), note: qsTr("需先在「设置 → 录制与摄像机」开启即时回放") },
+                                { id: "toggleGameSub", a: qsTr("电台/播客字幕") },
                                 { id: "fullscreenStats", a: qsTr("显示 / 隐藏全屏帧率") },
                                 { id: "playlist", a: qsTr("播放列表") },
                                 { id: "toggleMode", a: qsTr("切换极简 / 专业") },
@@ -1491,6 +1550,7 @@ VPage {
                     Item {
                         id: keyCatcher
                         focus: false
+                        Keys.onShortcutOverride: event => { if (root.capturingKey !== "") event.accepted = true }
                         Keys.onPressed: event => {
                             if (root.capturingKey === "") return
                             event.accepted = true

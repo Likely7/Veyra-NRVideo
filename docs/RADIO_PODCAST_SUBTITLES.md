@@ -1,0 +1,46 @@
+# 电台／播客字幕（可选）
+
+Veyra 可以用本地音频指纹识别一段已知录音，从对应的播放位置显示预制字幕。适用于采集卡和本地视频，不要求读游戏内存，也不需要在线转录或翻译。默认关闭。未安装运行时和字幕库时，播放器仍可正常使用。
+
+## 安装与更新
+
+在 Windows 上准备 Python 3.12 和 uv，退出 Veyra，在源码目录运行：
+
+```powershell
+py -3.12 scripts/gamesub/stage_runtime.py --prepare --player-dir "D:\Veyra" --cache "D:\Veyra-deps\GameSub"
+```
+
+对使用 `Veyra.exe` 启动的分版本便携安装，传入含 `portable-package.txt` 的根目录；普通构建传入含 `veyra_qml_ui.exe` 的目录。脚本只首次下载固定版本的 Windows Python 和依赖，生成独立的 `GameSub` 文件夹，不覆盖已有内容。将兼容的 `library.sqlite` 放入该文件夹，与 `engine.json` 相邻。更新字幕时关闭播放器、单独替换数据库。便携安装切换播放器版本时仍使用根目录下的同一份库。
+
+## 使用
+
+在「专业模式 → 字幕」或「设置 → 播放」启用；窗口在前台时也可按 **Shift+F7**。可以选择中文优先、仅原文或双语，调整字号与位置，并微调同步偏移（正值提前）。显示时钟使用 Veyra 已补偿的音频播放时间。启用期间让出内置实时翻译的显示位置，不改其设置；关闭或启动失败后恢复原有行为。普通字幕轨保持独立。
+
+识别器会重复比对采集窗口和索引中的频谱峰值。已锁定后跟踪预计播放位置；换台或临时听不清时允许当前句播到句末，没有新证据就不显示下一句。暂停、停止、跳转或换源立即清除旧句。OBS 的可选浏览器源为 `http://127.0.0.1:8765/`；设置 `GAMESUB_OBS_PORT=0` 可以禁用。识别不依赖网络或 GPU。
+
+## 用自己的素材建立测试库
+
+在播放器目录（分版本便携安装用根目录）执行以下命令。第一条导入你有权使用的录音并建立库；第二条导入同一录音对应的中文字幕（SRT 或 VTT）。这里的 `demo` 只要在两条命令中保持一致即可。源码与测试不含游戏录音、字幕或指纹数据库。
+
+```powershell
+.\GameSub\runtime\python.exe -m gamesub --db GameSub/library.sqlite --config GameSub/engine.json add example.wav --id demo --title Demo
+.\GameSub\runtime\python.exe -m gamesub --db GameSub/library.sqlite --config GameSub/engine.json cues demo example.zh.srt --role translation
+```
+
+## 开发验证
+
+从源码根目录运行后端测试和翻译检查：
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path scripts/gamesub/python).Path
+uv run --no-project --python 3.12 --with-requirements scripts/gamesub/requirements.txt python -m unittest discover -s scripts/gamesub/tests -v
+py -3 -B scripts/i18n/extract.py --check
+```
+
+按上游的 Windows 构建流程编译 `veyra_qml_ui`、`veyra_gamesub_host_tests` 和 `veyra_subtitle_overlay_tests`。在仅用于测试、无用户数据库的平铺播放器目录中部署运行时，先运行两个原生测试，再执行：
+
+```powershell
+D:\test-player\GameSub\runtime\python.exe scripts/gamesub/ci_smoke.py --stage D:\test-player --work D:\new-smoke-output
+```
+
+冒烟测试会生成短音频和临时库，以真实播放器回放、验证字幕、暂停清除以及缺库时关闭功能，并清除临时库。它不需要游戏、网络、采集卡或真实用户资料。
