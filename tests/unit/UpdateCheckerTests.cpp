@@ -126,6 +126,21 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 3000);
         QTest::qWait(2700); QCOMPARE(server.requests, 1);
     }
+    void gameSubEditionDoesNotRequestOfficialUpdates() {
+        Server server;
+        UpdateChecker checker("2.2.2", nullptr, server.endpoint(), 200, false);
+        QSignalSpy done(&checker, &UpdateChecker::completed);
+        QVERIFY(!checker.officialUpdatesEnabled());
+        checker.startAutomaticCheck();
+        checker.check(true);
+        QVERIFY(!checker.checking());
+        QTest::qWait(2700);
+        QCOMPARE(server.requests, 0);
+        QCOMPARE(done.size(), 0);
+        QVERIFY(checker.releaseUrl().isEmpty());
+        QVERIFY(!checker.portableUpdate()->available());
+        QVERIFY(!checker.portableUpdate()->ready());
+    }
     void destructionInFlight() {
         Server server; server.hang = true;
         auto checker = std::make_unique<UpdateChecker>("2.0.7", nullptr, server.endpoint());

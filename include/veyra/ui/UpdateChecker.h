@@ -12,15 +12,17 @@ namespace veyra::ui {
 class UpdateChecker final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool checking READ checking NOTIFY checkingChanged)
+    Q_PROPERTY(bool officialUpdatesEnabled READ officialUpdatesEnabled CONSTANT)
     Q_PROPERTY(QString latestVersion READ latestVersion NOTIFY releaseChanged)
     Q_PROPERTY(QUrl releaseUrl READ releaseUrl NOTIFY releaseChanged)
     Q_PROPERTY(veyra::ui::PortableUpdate* portable READ portableUpdate CONSTANT)
 public:
     explicit UpdateChecker(QString currentVersion, QObject* parent = nullptr,
         QUrl endpoint = veyra::portable::releaseApiUrl(),
-        int timeoutMs = 12000);
+        int timeoutMs = 12000, bool officialUpdatesEnabled = true);
     ~UpdateChecker() override;
     bool checking() const { return reply_ != nullptr; }
+    bool officialUpdatesEnabled() const { return officialUpdatesEnabled_; }
     QString latestVersion() const { return latestVersion_; }
     QUrl releaseUrl() const { return releaseUrl_; }
     PortableUpdate* portableUpdate() { return &portable_; }
@@ -46,6 +48,7 @@ private:
     QByteArray body_;
     QString failure_;
     int timeoutMs_;
+    bool officialUpdatesEnabled_ = true;
     bool automaticScheduled_ = false, manual_ = false;
     bool usingMirror_ = false;
     veyra::portable::DownloadRoute route_ = veyra::portable::DownloadRoute::GitHub;
