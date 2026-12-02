@@ -85,7 +85,7 @@ int wmain(int argc,wchar_t** argv){
     check(pixels==withoutShadow,"zero shadow returns to the same native raster");
     {
         // The 16:9 picture occupies y=60..419 in our 640x480 overlay.
-        SubtitleView gs; gs.gameSub=GameSubAppearance{2,false}; gs.liveX=.5; gs.liveY=1;
+        SubtitleView gs; gs.gameSub=GameSubAppearance{2,GameSubPosition::BelowOfficial}; gs.liveX=.5; gs.liveY=1;
         gs.videoWidth=1920; gs.videoHeight=1080;
         SubtitleLine main,source;
         main.liveCaption=source.liveCaption=true; source.secondary=true;
@@ -100,7 +100,10 @@ int wmain(int argc,wchar_t** argv){
             return painted;
         };
         updateSubtitleOverlay(overlay,{main,source},gs);
-        check(within(300,402),"lower bilingual GameSub stays near the bottom of the letterboxed picture");
+        check(within(373,402),"lower bilingual GameSub stays below the native subtitle band");
+        gs.gameSub->position=GameSubPosition::AboveOfficial;
+        updateSubtitleOverlay(overlay,{main,source},gs);
+        check(within(228,330),"middle position stays above the native subtitle band");
         const auto sourceAndBodyColors=[&]() {
             int labelY=-1,bodyY=-1;
             for(int y=0;y<imageHeight;++y)for(int x=0;x<imageWidth;++x){
@@ -113,15 +116,20 @@ int wmain(int argc,wchar_t** argv){
             return std::pair(labelY,bodyY);
         };
         check(sourceAndBodyColors().first<0,"GameSub without a radio source stays unlabelled");
-        main.radioLabel=true;
+        main.gameSubSource=GameSubSource::Radio;
         updateSubtitleOverlay(overlay,{main,source},gs);
         const auto [labelY,bodyY]=sourceAndBodyColors();
         check(labelY>=0&&bodyY>labelY+2,"radio label is pink on the first line; wrapped body and second language stay white");
+        const auto radioPixels=pixels;
+        main.gameSubSource=GameSubSource::Podcast;
+        updateSubtitleOverlay(overlay,{main,source},gs);
+        const auto [podcastY,podcastBodyY]=sourceAndBodyColors();
+        check(podcastY>=0&&podcastBodyY>podcastY+2&&pixels!=radioPixels,"podcast label has its own pink text");
         const auto onlyGameSub=pixels;
         gs.outline=false; gs.background=true; gs.fontOverride=L"Courier New"; gs.scale=2; gs.bottomMargin=150;
         updateSubtitleOverlay(overlay,{main,source},gs);
         check(pixels==onlyGameSub,"ordinary text styling does not change the GameSub raster");
-        gs.gameSub->top=true; gs.liveY=0;
+        gs.gameSub->position=GameSubPosition::Top; gs.liveY=0;
         updateSubtitleOverlay(overlay,{main,source},gs);
         check(within(88,190),"upper bilingual GameSub stays inside the letterboxed picture");
     }

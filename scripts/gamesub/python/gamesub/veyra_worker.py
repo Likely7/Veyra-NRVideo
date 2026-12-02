@@ -95,11 +95,11 @@ class _ObsView:
         self.lock = threading.Lock()
         self.state = self.empty()
         self.until = None
-        self.size, self.top = 1, False
+        self.size, self.position = 1, 0
 
     @staticmethod
     def empty(state='SEARCHING'):
-        return dict(state=state, audio_id=None, source_text='', translated_text='', is_radio=False)
+        return dict(state=state, audio_id=None, source_text='', translated_text='', source_kind='', is_radio=False)
 
     def publish(self, source, translation, audio_id, offset_ms, fields):
         with self.lock:
@@ -107,8 +107,9 @@ class _ObsView:
             self.state = self.empty(fields.get('state', 'SEARCHING'))
             self.state['subtitle_offset_ms'] = offset_ms
             if self.until is not None and (source or translation):
+                kind = fields.get('source_kind', '')
                 self.state.update(audio_id=audio_id, source_text=source, translated_text=translation,
-                                  is_radio=fields.get('is_radio', False),
+                                  source_kind=kind, is_radio=kind=='radio',
                                   cue_start_seconds=fields.get('cue_start_seconds'),
                                   cue_end_seconds=fields.get('cue_end_seconds'), speaker=fields.get('speaker'))
 
@@ -117,18 +118,18 @@ class _ObsView:
             self.until = None
             self.state = self.empty()
 
-    def set_appearance(self, size, top):
+    def set_appearance(self, size, position):
         with self.lock:
             if size is not None:
                 self.size = size
-            if top is not None:
-                self.top = top
+            if position is not None:
+                self.position = position
 
     def snapshot(self):
         with self.lock:
             expired = self.until is not None and _clock_us() >= self.until
             return dict(self.empty('LOST') if expired else self.state,
-                        caption_size=self.size, caption_top=self.top)
+                        caption_size=self.size, caption_position=self.position, caption_top=self.position==1)
 
 
 def _start_obs(view):
@@ -174,7 +175,7 @@ class _Stream:
         if not (source or translation):
             audio_id = ''
         key = (self.epoch, self.offset_ms, source, translation, audio_id, valid_until,
-               fields.get('cue_start_seconds'), fields.get('is_radio', False), reason == 'lost')
+               fields.get('cue_start_seconds'), fields.get('source_kind'), reason == 'lost')
         if key == self.previous_caption and reason in ('update', 'lost'):
             return
         self.previous_caption = key
@@ -227,12 +228,12 @@ class _Stream:
             offset = settings.get('offset_ms', self.offset_ms)
             if type(offset) is not int or not -5000 <= offset <= 5000:
                 raise ProtocolError('Config offset_ms must be an integer from -5000 to 5000')
-            size, top = settings.get('caption_size'), settings.get('caption_top')
+            size, position = settings.get('caption_size'), settings.get('caption_position')
             if ('caption_size' in settings and (type(size) is not int or not 0 <= size <= 2)
-                    or 'caption_top' in settings and type(top) is not bool):
+                    or 'caption_position' in settings and (type(position) is not int or not 0 <= position <= 2)):
                 raise ProtocolError('invalid caption size or position')
-            if self.obs is not None and (size is not None or top is not None):
-                self.obs.set_appearance(size, top)
+            if self.obs is not None and (size is not None or position is not None):
+                self.obs.set_appearance(size, position)
             if self.offset_ms != offset:
                 self.presented_cue = None
                 if self.obs is not None:
@@ -327,7 +328,7 @@ class _Stream:
                               offset_seconds=snapshot['offset_seconds'], matched_offset_seconds=snapshot['matched_offset_seconds'],
                               cue_start_seconds=snapshot['cue_start_seconds'], cue_end_seconds=snapshot['cue_end_seconds'],
                               speaker=snapshot['speaker'], confidence=snapshot['confidence'],
-                              is_radio=snapshot['is_radio'])
+                              source_kind=snapshot['source_kind'])
                 return
         reason = 'lost' if snapshot['state'] == 'LOST' else 'update'
         self._caption(reason=reason, state=snapshot['state'], valid_until_us=None, playout_us=None)

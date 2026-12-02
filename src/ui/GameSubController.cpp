@@ -194,13 +194,13 @@ struct GameSubController::Impl {
         setStatus(active ? q.tr("正在等待 Veyra 音频…") : q.tr("播放或连接片源后开始匹配"));
     }
 
-    void setCaption(QString original, QString translation, QString id, qint64 untilUs, bool radio = false) {
+    void setCaption(QString original, QString translation, QString id, qint64 untilUs, GameSubSource kind = GameSubSource::Unknown) {
         expiresUs = untilUs;
-        if (source == original && translated == translation && audioId == id && radioCaption == radio) return;
+        if (source == original && translated == translation && audioId == id && captionKind == kind) return;
         source = std::move(original);
         translated = std::move(translation);
         audioId = std::move(id);
-        radioCaption = radio;
+        captionKind = kind;
         emit q.changed();
     }
 
@@ -247,7 +247,7 @@ struct GameSubController::Impl {
         if (configPending || appearancePending) {
             const auto body = QJsonDocument(QJsonObject{{QStringLiteral("offset_ms"), offsetMs},
                 {QStringLiteral("caption_size"), appearance.size},
-                {QStringLiteral("caption_top"), appearance.top}}).toJson(QJsonDocument::Compact);
+                {QStringLiteral("caption_position"), static_cast<int>(appearance.position)}}).toJson(QJsonDocument::Compact);
             if (process.bytesToWrite() > maxPipeBytes - qint64(sizeof(asr::FrameHeader)) - body.size()) return false;
             if (!writeFrame(asr::FrameType::Config, 0, body)) return false;
             configPending = appearancePending = false;
@@ -398,8 +398,12 @@ struct GameSubController::Impl {
             const auto untilUs = event.value("valid_until_us").toInteger();
             if ((original.isEmpty() && translation.isEmpty()) || untilUs <= sink::recordingClockUs())
                 setCaption({}, {}, {}, 0);
-            else setCaption(original, translation, event.value("audio_id").toString(), untilUs,
-                            event.value("is_radio").toBool());
+            else {
+                const auto kind = event.value("source_kind").toString();
+                setCaption(original, translation, event.value("audio_id").toString(), untilUs,
+                           kind == QLatin1String("radio") ? GameSubSource::Radio :
+                           kind == QLatin1String("podcast") ? GameSubSource::Podcast : GameSubSource::Unknown);
+            }
         }
     }
 
@@ -409,7 +413,7 @@ struct GameSubController::Impl {
     QElapsedTimer clock;
     QByteArray stdoutLines, stderrTail;
     QString source, translated, audioId, status;
-    bool radioCaption = false;
+    GameSubSource captionKind = GameSubSource::Unknown;
     bool enabled = false, active = false, ready = false, stopping = false, failed = false;
     bool resetPending = true, gapPending = false, waitingForGap = false;
     bool configPending = true;
@@ -440,7 +444,7 @@ void GameSubController::setPlaybackActive(bool active, quint64 sessionId) { impl
 bool GameSubController::enabled() const { return impl_->enabled; }
 QString GameSubController::sourceText() const { return impl_->source; }
 QString GameSubController::translatedText() const { return impl_->translated; }
-bool GameSubController::isRadioCaption() const { return impl_->radioCaption; }
+GameSubSource GameSubController::captionSource() const { return impl_->captionKind; }
 QString GameSubController::audioId() const { return impl_->audioId; }
 QString GameSubController::statusText() const { return impl_->status; }
 qint64 GameSubController::workerStartupMs() const { return impl_->startupMs; }

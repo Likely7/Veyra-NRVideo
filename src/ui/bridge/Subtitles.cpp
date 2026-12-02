@@ -300,12 +300,12 @@ void QmlPlayerBridge::drawSubtitleOverlay() {
         view.gameSub = i.gameSubAppearance();
         view.controlsInset = i.subBottomInset;
         view.liveX = .5;
-        view.liveY = view.gameSub->top ? 0. : 1.;
+        view.liveY = view.gameSub->position == GameSubPosition::Top ? 0. : 1.;
         const auto appendGameSub = [&](const QString& text, bool secondary) {
             SubtitleLine line;
             line.liveCaption = true;
             line.secondary = secondary;
-            line.radioLabel = !secondary && gameSub_->isRadioCaption();
+            if (!secondary) line.gameSubSource = gameSub_->captionSource();
             line.text = text.toStdWString();
             line.style.font = L"Microsoft YaHei UI";
             line.style.primary = secondary ? 0xffe5e5e5u : 0xfffafafau;

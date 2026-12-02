@@ -7,25 +7,28 @@
 using namespace veyra::ui;
 
 static bool gameSubLayout() {
+    using P = GameSubPosition;
     veyra::engine::PreviewView preview;
-    auto band = [&](float w, float h, int size, bool top=false, float inset=0) {
-        return gameSubBand(preview,w,h,1920,1080,inset,{size,top});
+    auto band = [&](float w, float h, int size, P pos=P::BelowOfficial, float inset=0) {
+        return gameSubBand(preview,w,h,1920,1080,inset,{size,pos});
     };
     auto near = [](float a, float b) { return std::abs(a-b)<.01f; };
     const auto s=band(1920,1080,0), m=band(1920,1080,1), l=band(1920,1080,2);
-    if (!(s.fontPx==24 && m.fontPx==30 && l.fontPx==38 && near(l.bottom,1026)
-          && near(s.bottom,l.bottom) && near(band(3840,2160,1).fontPx,60))) return false;
-    const auto top=band(1920,1080,2,true);
-    if (!near(top.top,86.4f) || top.bottom>=l.top || band(1920,1080,1,false,400).bottom>680) return false;
+    if (!(s.fontPx==24 && m.fontPx==27 && l.fontPx==32 && near(l.bottom,1026)
+          && near(s.bottom,l.bottom) && near(band(3840,2160,1).fontPx,54))) return false;
+    const auto top=band(1920,1080,2,P::Top), above=band(1920,1080,2,P::AboveOfficial);
+    if (!near(top.top,86.4f) || top.bottom>=above.top || !near(above.bottom,807.84f)
+        || !near(l.top,941.76f) || band(1920,1080,1,P::BelowOfficial,400).visible()) return false;
     // A 16:9 picture in a 640x480 window begins at y=60 and ends at 420.
-    if (!near(band(640,480,1).bottom,402) || !near(band(640,480,1,true).top,88.8f)
-        || !near(band(640,480,1,false,90).bottom,390)) return false;
-    // Zoom/pan pins the lower caption to the visible picture, not the source HUD.
+    if (!near(band(640,480,1).bottom,402) || !near(band(640,480,1,P::Top).top,88.8f)
+        || !near(band(640,480,1,P::AboveOfficial).bottom,329.28f)
+        || !near(band(640,480,1,P::BelowOfficial,90).bottom,390)) return false;
+    // Reproject the native subtitle band when zoom and pan move it on-screen.
     preview.zoom=2; preview.centerY=.75f;
-    if (!near(band(1920,1080,1).bottom,1026) || !band(1920,1080,1).visible()) return false;
-    // The top setting retains its existing HUD guard.
+    if (!near(band(1920,1080,1).top,790.56f) ||
+        !near(band(1920,1080,1,P::AboveOfficial).bottom,548.64f)) return false;
     preview.centerY=1;
-    return !band(1920,1080,1,true).visible() && near(band(1920,1080,1).bottom,513);
+    return !band(1920,1080,1,P::Top).visible() && near(band(1920,1080,1).bottom,513);
 }
 
 int main() {
@@ -37,6 +40,9 @@ int main() {
     };
     using Mode = SupplementalCaption;
     const bool passed = gameSubLayout() &&
+        gameSubSourceLabel(GameSubSource::Unknown).empty() &&
+        gameSubSourceLabel(GameSubSource::Radio) == L"\u7535\u53f0:\u00a0" &&
+        gameSubSourceLabel(GameSubSource::Podcast) == L"\u64ad\u5ba2:\u00a0" &&
         // Existing translation retains its rendering path even while transport is paused.
         caption(false, true, false, false, false, false, true, true) == Mode::LiveTranslation &&
         // The finished translation has priority, with the original immediately usable.

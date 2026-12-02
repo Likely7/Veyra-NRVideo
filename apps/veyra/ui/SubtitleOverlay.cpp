@@ -12,15 +12,13 @@
 #include <cmath>
 #include <cwctype>
 #include <format>
-#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
 
 namespace veyra::ui {
 namespace {
-constexpr wchar_t kRadioLabel[] = L"\u7535\u53f0:\u00a0";
-constexpr Gdiplus::ARGB kRadioPink = 0xfff38dbdu;
+constexpr Gdiplus::ARGB kSourcePink = 0xfff38dbdu;
 
 LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_NCHITTEST)return HTTRANSPARENT;
@@ -48,7 +46,7 @@ std::wstring signatureOf(const std::vector<SubtitleLine>& lines,const SubtitleVi
             reinterpret_cast<uintptr_t>(line.ass.get()),line.posX,line.posY,line.maximumLines,
             line.scaleOverride.value_or(-1),line.shadowOffset.value_or(-1));
         signature+=line.liveCaption?L"L":L"T";
-        if(line.radioLabel) signature+=L"R";
+        if(line.gameSubSource!=GameSubSource::Unknown) signature+=std::format(L"S{}",static_cast<int>(line.gameSubSource));
         const auto& s=line.style;
         signature+=std::format(L"{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|",s.back,s.outlineWidth,s.shadow,s.marginL,s.marginR,s.marginV,s.bold,s.italic,s.background,s.font.size());
     }
@@ -196,8 +194,8 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
             format.SetLineAlignment(StringAlignmentNear);
             format.SetFormatFlags(StringFormatFlagsNoClip|StringFormatFlagsMeasureTrailingSpaces);
             auto text=line.text;
-            const bool showRadioLabel=entry.gameSub&&line.radioLabel;
-            if(showRadioLabel) text.insert(0,kRadioLabel);
+            const auto sourceLabel=entry.gameSub&&!line.secondary?gameSubSourceLabel(line.gameSubSource):std::wstring_view{};
+            if(!sourceLabel.empty()) text.insert(0,sourceLabel);
             const bool positioned=line.posX>=0&&line.posY>=0;
             const float availableWidth=entry.liveGroup?liveArea.Width:positioned?layoutWidth:std::max(1.0f,layoutWidth-float(dip(h,std::max(0.0,line.style.marginL)+std::max(0.0,line.style.marginR))));
             float fontPixels=float(dip(h,logicalSize));
@@ -243,11 +241,11 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
             const RectF textArea(0,0,availableWidth,std::max(measured.Height+fontPixels*2,1.0f));
             const int fontStyle=toFontStyle(line.style.bold,line.style.italic);
             entry.path->AddString(text.c_str(),int(text.size()),use,fontStyle,fontPixels,textArea,&format);
-            if(showRadioLabel){
+            if(!sourceLabel.empty()){
                 // Measure the prefix within the whole wrapped cue, so it stays
                 // inline with the body and follows the same centering and font.
                 const Font font(use,fontPixels,fontStyle,UnitPixel);
-                const CharacterRange range(0,int(std::size(kRadioLabel))-1);
+                const CharacterRange range(0,int(sourceLabel.size()));
                 auto region=std::make_unique<Region>();
                 if(format.SetMeasurableCharacterRanges(1,&range)==Ok &&
                    graphics.MeasureCharacterRanges(text.c_str(),int(text.size()),&font,textArea,&format,1,region.get())==Ok &&
@@ -359,8 +357,8 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
                 graphics.FillPath(&fill,entry.path.get());
                 graphics.Restore(savedFill);
                 graphics.SetClip(entry.labelRegion.get(),CombineModeIntersect);
-                SolidBrush radio{Color(kRadioPink)};
-                graphics.FillPath(&radio,entry.path.get());
+                SolidBrush sourceFill{Color(kSourcePink)};
+                graphics.FillPath(&sourceFill,entry.path.get());
             }else graphics.FillPath(&fill,entry.path.get());
             if(entry.gameSub)graphics.Restore(saved);
         }

@@ -727,10 +727,12 @@ VPage {
                         }
                         VRow {
                             label: qsTr("电台/播客字幕位置")
-                            hint: qsTr("下方模式距画面底部约 5%，多行向上排。")
+                            hint: qsTr("按游戏默认字幕区域定位。")
                             VSeg {
                                 objectName: "set-gamesub-position"
-                                options: [{ id: "1", label: qsTr("上方") }, { id: "0", label: qsTr("下方") }]
+                                options: [{ id: "1", label: qsTr("上部") },
+                                          { id: "2", label: qsTr("官方字幕上方") },
+                                          { id: "0", label: qsTr("官方字幕下方") }]
                                 current: String(veyra.preferences.gameSubPosition ?? 0)
                                 onPicked: id => veyra.setPreference("gameSubPosition", Number(id))
                             }

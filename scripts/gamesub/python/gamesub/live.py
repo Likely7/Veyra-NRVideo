@@ -31,19 +31,23 @@ def capture_end_time(t,n,rate,received):
     adc,current=float(t.inputBufferAdcTime),float(t.currentTime)
     return received+(adc+n/rate-current if adc>0 and current>0 else 0.)
 
-def is_radio_track(info):
+def track_source_kind(info):
     try:
         metadata = json.loads(info or '{}')
     except (ValueError, TypeError):
-        return False
+        return ''
     if not isinstance(metadata, dict):
-        return False
+        return ''
     categories = metadata.get('categories')
     categories = set(v for v in categories if isinstance(v, str)) if isinstance(categories, list) else set()
     refs = metadata.get('refs')
     if isinstance(refs, list):
         categories.update(r['category'] for r in refs if isinstance(r, dict) and isinstance(r.get('category'), str))
-    return bool(categories.intersection(('speech', 'ident', 'banter', 'talk', 'advert', 'news', 'show', 'mixed_radio')))
+    if 'podcast' in categories:
+        return 'podcast'
+    if categories.intersection(('speech', 'ident', 'banter', 'talk', 'advert', 'news', 'show', 'mixed_radio')):
+        return 'radio'
+    return ''
 
 class Display:
     def __init__(self):
@@ -51,7 +55,7 @@ class Display:
         self.line=Timeline()
         self.level=-100.
         self.title=''
-        self.is_radio=False
+        self.source_kind=''
         self.duration=0.
         self.cues=[]
         self.offset=0.
@@ -78,7 +82,7 @@ class Display:
                 subtitle_offset_ms=round(self.offset*1000),confidence=l.match.confidence if active else 0,
                 matched_hash_count=l.match.matched_hash_count if active else 0,source_text=src if self.bilingual else '',
                 translated_text=zh,speaker=sp,cue_start_seconds=cue_start,cue_end_seconds=cue_end,
-                is_radio=bool(cue) and self.is_radio,
+                source_kind=self.source_kind if cue else '',
                 level_db=round(self.level,1),dropped_blocks=self.drops,
                 match_ms=round(self.work_ms,1),diagnostic=self.error,running=self.running)
 
@@ -109,7 +113,7 @@ class Engine:
                 n=self.lib.by_id[line.audio_id]
                 _,self.d.title,self.d.duration=self.lib.tracks[n]
                 info,=self.lib.db.execute('SELECT info FROM tracks WHERE n=?',(n,)).fetchone() or (None,)
-                self.d.is_radio=is_radio_track(info)
+                self.d.source_kind=track_source_kind(info)
                 self.d.cues=self.lib.db.execute('SELECT a,b,src,zh,speaker FROM cue WHERE n=? ORDER BY a',(n,)).fetchall()
                 self.loaded=line.audio_id
             self.d.line=line

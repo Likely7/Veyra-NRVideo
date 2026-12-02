@@ -43,16 +43,19 @@ class VeyraObsTest(unittest.TestCase):
                 host = pipe.call_args.kwargs
                 self.assertEqual((got['audio_id'], got['source_text'], got['translated_text']),
                                  (host['audio_id'], host['source'], host['translation']))
-                self.assertEqual((got['caption_size'], got['caption_top']), (1, False))
-                stream._accept(worker.FrameType.CONFIG, 1, 0, b'{"caption_size":2,"caption_top":true}')
-                styled = state(self.port)
-                self.assertEqual((styled['source_text'], styled['translated_text'], styled['caption_size'], styled['caption_top']),
-                                 ('original <b>', '中文', 2, True))
+                self.assertEqual((got['caption_size'], got['caption_position']), (1, 0))
+                for position in (1, 2, 0, 2):
+                    config=json.dumps({'caption_size':2,'caption_position':position}).encode()
+                    stream._accept(worker.FrameType.CONFIG, 1, 0, config)
+                    styled = state(self.port)
+                    self.assertEqual((styled['source_text'], styled['translated_text'],
+                                      styled['caption_size'], styled['caption_position']),
+                                     ('original <b>', '中文', 2, position))
             # The browser must not retain an expired caption if fingerprinting stalls.
             with patch.object(worker, '_clock_us', return_value=2_000_000):
                 got = state(self.port)
                 self.assertEqual((got['audio_id'], got['source_text'], got['translated_text']), (None, '', ''))
-                self.assertEqual((got['caption_size'], got['caption_top']), (2, True))
+                self.assertEqual((got['caption_size'], got['caption_position']), (2, 2))
             with patch.object(worker, '_clock_us', return_value=1_000_000):
                 stream._accept(worker.FrameType.RESET, 2, 0, b'')
                 self.assertEqual(state(self.port)['source_text'], '')

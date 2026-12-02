@@ -6527,19 +6527,6 @@
    "ru": "Предыдущий элемент"
   },
   {
-   "zh": "上方",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "上方",
-   "en": "Top",
-   "ja": "上",
-   "ko": "위",
-   "es": "Arriba",
-   "fr": "En haut",
-   "de": "Oben",
-   "pt-BR": "Em cima",
-   "ru": "Сверху"
-  },
-  {
    "zh": "上次",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "上次",
@@ -6670,6 +6657,19 @@
    "ru": "Вверх"
   },
   {
+   "zh": "上部",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "上部",
+   "en": "Top",
+   "ja": "上部",
+   "ko": "상단",
+   "es": "Arriba",
+   "fr": "En haut",
+   "de": "Oben",
+   "pt-BR": "Superior",
+   "ru": "Вверху"
+  },
+  {
    "zh": "上限 %1 nit 未被触及（滚降区 %2% · 暗部提升区 %3%）",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "上限 %1 nit 未被觸及（滾降區 %2% · 暗部提升區 %3%）",
@@ -6733,32 +6733,6 @@
    "de": "Nächster Eintrag",
    "pt-BR": "Próximo item",
    "ru": "Следующий элемент"
-  },
-  {
-   "zh": "下方",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "下方",
-   "en": "Bottom",
-   "ja": "下",
-   "ko": "아래",
-   "es": "Abajo",
-   "fr": "En bas",
-   "de": "Unten",
-   "pt-BR": "Embaixo",
-   "ru": "Снизу"
-  },
-  {
-   "zh": "下方模式距画面底部约 5%，多行向上排。",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "下方模式距畫面底部約 5%，多行向上排列。",
-   "en": "Bottom mode leaves about 5% below the subtitles. Extra lines stack upward.",
-   "ja": "下部表示では画面の下に約 5% の余白を取り、複数行は上に向かって並びます。",
-   "ko": "하단 모드에서는 화면 아래쪽에 약 5%의 여백을 두고 여러 줄을 위로 쌓습니다.",
-   "es": "El modo inferior deja un margen del 5 % aproximadamente. Las líneas adicionales se apilan hacia arriba.",
-   "fr": "Le mode inférieur laisse une marge d’environ 5 % sous les sous-titres. Les lignes s’empilent vers le haut.",
-   "de": "Der untere Modus lässt etwa 5 % Abstand zum Bildrand. Weitere Zeilen werden nach oben gestapelt.",
-   "pt-BR": "O modo inferior deixa cerca de 5% de margem. As linhas adicionais são empilhadas para cima.",
-   "ru": "В нижнем режиме под субтитрами остаётся около 5 % высоты изображения. Новые строки добавляются выше."
   },
   {
    "zh": "下次启动生效；超过屏幕时按屏幕缩小并居中",
@@ -16720,6 +16694,32 @@
    "ru": "Полная копия настроек, размещенных в стороне, не подключенных"
   },
   {
+   "zh": "官方字幕上方",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "官方字幕上方",
+   "en": "Above game subtitles",
+   "ja": "ゲーム字幕の上",
+   "ko": "게임 자막 위",
+   "es": "Encima de los subtítulos del juego",
+   "fr": "Au-dessus des sous-titres du jeu",
+   "de": "Über den Spieluntertiteln",
+   "pt-BR": "Acima das legendas do jogo",
+   "ru": "Над субтитрами игры"
+  },
+  {
+   "zh": "官方字幕下方",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "官方字幕下方",
+   "en": "Below game subtitles",
+   "ja": "ゲーム字幕の下",
+   "ko": "게임 자막 아래",
+   "es": "Debajo de los subtítulos del juego",
+   "fr": "Sous les sous-titres du jeu",
+   "de": "Unter den Spieluntertiteln",
+   "pt-BR": "Abaixo das legendas do jogo",
+   "ru": "Под субтитрами игры"
+  },
+  {
    "zh": "定位正在播放的文件",
    "src": "qml/PlaylistWindow.qml",
    "zh-TW": "定位正在播放的檔案",
@@ -23647,6 +23647,19 @@
    "de": "Pro Anzeige merken",
    "pt-BR": "Lembrar por tela",
    "ru": "Запоминать для каждого экрана"
+  },
+  {
+   "zh": "按游戏默认字幕区域定位。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "按遊戲預設字幕範圍定位。",
+   "en": "Positions use the game's default subtitle area.",
+   "ja": "ゲームの既定の字幕位置を基準にします。",
+   "ko": "게임의 기본 자막 영역을 기준으로 배치합니다.",
+   "es": "Las posiciones se basan en el área de subtítulos predeterminada del juego.",
+   "fr": "Les positions sont basées sur la zone de sous-titres par défaut du jeu.",
+   "de": "Die Positionen beziehen sich auf den Standardbereich der Spieluntertitel.",
+   "pt-BR": "As posições usam a área padrão das legendas do jogo.",
+   "ru": "Позиции отсчитываются от стандартной области субтитров игры."
   },
   {
    "zh": "按片源自动选档",

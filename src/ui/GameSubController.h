@@ -8,6 +8,7 @@
 namespace veyra::ui {
 
 struct GameSubAppearance;
+enum class GameSubSource;
 class GameSubController final : public QObject {
     Q_OBJECT
 public:
@@ -23,7 +24,7 @@ public:
     bool enabled() const;
     QString sourceText() const;
     QString translatedText() const;
-    bool isRadioCaption() const;
+    GameSubSource captionSource() const;
     QString audioId() const;
     QString statusText() const;
     qint64 workerStartupMs() const;
