@@ -1,5 +1,11 @@
 # 当前工作日志
 
+## 2026-12-02 2.2.3 现场 4K HDR 采集复测
+
+在 RTX 5070 上使用 `5150c29e` 构建和原现场采集配置。通过私有 profile 运行 `tmp/codex-release-223-capture-retest-20261202/verify_capture_deblur.py`，第二轮加 `--screenshot`。两轮均成功打开 HWS UHD Video 1，协商 3840×2160 Y210、60.000 Hz、PQ HDR10，使用原帧 60→30。实际卡回调约 2 FPS，画面为采集卡的 No Video 占位图。两轮都在开启去模糊前结束，程序退出码 0，采集卡与 D3D12 释放日志齐全。
+
+记录位于 `E:/项目/Veyra/tests/codex-release-223-capture-retest-20261202/physical-hdr` 与同级 `physical-hdr-retry`。第二轮的 `capture/screenshots/input-preview.png` 记录采集卡画面。原 HDMI 4K HDR 信号恢复后重跑超高回退、关闭效果和退出验收，通过后生成 NVIDIA 与 AMD 本地测试包。
+
 ## 2026-12-02 2.2.3 预览 GPU 停滞与超高去模糊防护
 
 隔离分支 `codex/gpu-effect-freeze-20261202`，基线 `638e318b`。现场 RTX 5070（PCI `0x2F04`，驱动 `32.0.16.2101`）用 4K HDR 采集，60→30，日志最后成功的图为原生 NGX 1.8.3、去模糊中档、NR 与 FG 关闭，2:20:44 仍约 30 FPS 提交。2:22 重启后记录 Kernel-Power 41 与事件 6008，本次缺少与停机时间相符的内核 GPU 转储。崩溃前最后一次超高请求没有落盘。历史同卡 4K 单开去模糊中/高/超高的 SR P95 为约 9.94/21.24/39.05 ms，超高时 GPU 99%。现场日志和重启事件保存在 `E:/项目/Veyra/logs/codex-gpu-effect-freeze-20261202`。
