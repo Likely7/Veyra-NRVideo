@@ -18,7 +18,7 @@ foreach ($dir in $Qt,$FFmpeg,$LibDovi,$OpenSSL,$LibAss,$OrtDml) { if (-not (Test
 if (-not (Test-Path -PathType Leaf -LiteralPath (Join-Path $CudaDriver 'cuda.h'))) { throw "Missing CUDA driver headers: $CudaDriver" }
 $src=(Resolve-Path (Join-Path $root 'third_party_local/nvidia/DLSS_SDK_310.9.16')).Path
 $params=@('-S',$root,'-B',$Build,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCMAKE_AUTOGEN_PARALLEL=2',
-  '-DVEYRA_BUILD_QML_UI=ON','-DVEYRA_DISPLAY_VERSION=2.2.2-GameSub.1','-DVEYRA_UPDATE_PUBLIC_KEY=',
+  '-DVEYRA_BUILD_QML_UI=ON','-DVEYRA_DISPLAY_VERSION=2.2.2-GameSub.2','-DVEYRA_UPDATE_PUBLIC_KEY=',
   '-DVEYRA_ENABLE_EXPERIMENTAL_DLSSNR=ON',"-DVEYRA_DLSS_SDK_ROOT=$src","-DVEYRA_FFMPEG_ROOT=$FFmpeg",
   "-DCMAKE_PREFIX_PATH=$Qt",'-DVEYRA_ENABLE_LIBDOVI=ON',"-DVEYRA_LIBDOVI_ROOT=$LibDovi",
   "-DOPENSSL_ROOT_DIR=$OpenSSL","-DVEYRA_ORT_DML_ROOT=$OrtDml","-DVEYRA_CUDA_DRIVER_INCLUDE_DIR=$CudaDriver",

@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import resample_poly
 from .vendor.landmark import Analyzer, landmarks2hashes
+from .overlap import verify_position
 
 HOP=256
 
@@ -34,6 +35,7 @@ class Evidence:
     continuation: Match | None = None  # only near the previously confirmed playhead
     can_switch: bool = False
     can_confirm_switch: bool = False  # weaker fresh support for an existing candidate
+    ambiguous: bool = False  # plausible competing offsets in this pass
 
 class Library:
     def __init__(self,path,cfg,readonly=False):
@@ -60,12 +62,17 @@ class Library:
             raise ValueError('指纹参数与库不一致；请使用原配置或另建库')
         self.an=Analyzer(cfg.density)
         self.an.target_sr=cfg.rate
+        self.overlap_an=Analyzer(cfg.overlap_density) if cfg.overlap_density>cfg.density else None
+        if self.overlap_an is not None: self.overlap_an.target_sr=cfg.rate
         self.tracks={n:(i,title,d) for n,i,title,d in self.db.execute('SELECT n,id,title,duration FROM tracks')}
         self.by_id={i:n for n,(i,_,_) in self.tracks.items()}
 
     def hashes(self,y):
+        return self._hashes(y,self.an)
+
+    def _hashes(self,y,an):
         if len(y)<512 or not np.any(y): return []
-        return landmarks2hashes(self.an.peaks2landmarks(self.an.find_peaks(y,self.cfg.rate)))
+        return landmarks2hashes(an.peaks2landmarks(an.find_peaks(y,self.cfg.rate)))
 
     def add(self,path,id,title=None,info=None):
         import soundfile as sf
@@ -98,13 +105,41 @@ class Library:
         return self.evidence(y,end).discovery
 
     def evidence(self,y,end,expected=None,elapsed=None):
+        primary=self._probe(y,end,expected,elapsed,self.hashes)
+        if primary.discovery or primary.continuation or primary.ambiguous:
+            return primary
+        if expected is not None:
+            id,pos=expected
+            n=self.by_id[id]
+            dur=len(y)/self.cfg.rate
+            frame=HOP/self.cfg.rate
+            verified=verify_position(self.db,n,y,round((pos-dur)/frame))
+            if verified:
+                origin,count,last=verified
+                age=max(0.,dur-last*frame)
+                observed=origin*frame+dur
+                if age<=min(.30,self.cfg.fresh) and 0<=observed<=self.tracks[n][2]:
+                    return Evidence(continuation=Match(id,observed,end,
+                                          round(min(1.,count/(2*self.cfg.min_votes)),4),count,0,age))
+            # No independently supported current position. The standard pass
+            # still handles switches; don't extend the old track with stale votes.
+            return primary
+        # A louder foreground voice may mask softer peaks. Look again without
+        # pooling votes: the second pass must independently prove its timeline.
+        if self.overlap_an is None: return primary
+        rescue=self._probe(y,end,None,elapsed,lambda a:self._hashes(a,self.overlap_an)).discovery
+        if rescue and rescue.matched_hash_count>=max(self.cfg.min_votes+3,2.5*rescue.runner_up):
+            return Evidence(discovery=rescue)
+        return primary
+
+    def _probe(self,y,end,expected,elapsed,hashes):
         c=self.cfg
         dur=len(y)/c.rate
         frame=HOP/c.rate
         # Two phases approximate an unknown capture/window frame alignment.
         query=defaultdict(set)
         for shift in (0,HOP//2):
-            for t,h in self.hashes(y[shift:]):
+            for t,h in hashes(y[shift:]):
                 query[int(h)].add(int(t))  # phase difference <= half a frame
         if not query: return Evidence()
         votes=defaultdict(list)
@@ -157,7 +192,9 @@ class Library:
             if best>=c.min_votes and best>=c.margin*max(1,second):
                 discovery=match(ranked[0],second)
         if expected is None:
-            return Evidence(discovery)
+            ambiguous=(len(ranked)>1 and second>=c.min_votes//2
+                       and best<c.margin*max(1,second))
+            return Evidence(discovery,ambiguous=ambiguous)
 
         id, pos=expected
         n=self.by_id[id]

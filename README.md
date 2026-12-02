@@ -7,7 +7,7 @@
 >
 > [官方下载 / Official downloads](https://github.com/Likely7/Veyra-NRVideo/releases) · [事件记录 / Incident report #264](https://github.com/Likely7/Veyra-NRVideo/issues/264)
 
-**Veyra GameSub Edition** — 本仓库是 Veyra 的 GameSub 源码 Fork。GameSub 从采集或播放的音频匹配预制字幕，字幕库单独部署。见 [使用与构建说明 / Setup and build](docs/GAMESUB_EDITION.md)。下方为上游 Veyra 项目信息。
+**Veyra GameSub Edition** — 本仓库是 Veyra 的 GameSub 源码 Fork。GameSub 从采集或播放的音频匹配预制字幕，字幕库单独部署。[下载 Windows x64 便携版](https://github.com/liusihang/Veyra-GameSub/releases/tag/v2.2.2-GameSub.2) · [使用与构建说明 / Setup and build](docs/GAMESUB_EDITION.md)。下方为上游 Veyra 项目信息。
 
 <div align="center">
 

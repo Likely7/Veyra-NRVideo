@@ -21,6 +21,7 @@ class Config:
     track_votes: int = 5
     track_error: float = 0.24
     track_memory: float = 2.0
+    overlap_density: float = 140.0  # query only; zero disables the second pass
 
     def __post_init__(self):
         if not (6000 <= self.rate <= 48000 and 0 < self.interval <= self.warmup <= self.window <= 12
@@ -28,7 +29,7 @@ class Config:
                 and self.max_postings > 0 and 0 < self.fresh <= self.window and self.coast >= self.fresh
                 and 0 < self.slew <= self.jump and self.silence_db < 0
                 and self.track_votes >= 3 and 0 < self.track_error <= self.jump
-                and self.track_memory >= self.interval):
+                and self.track_memory >= self.interval and 0 <= self.overlap_density <= 300):
             raise ValueError('无效的引擎配置')
 
     @classmethod
