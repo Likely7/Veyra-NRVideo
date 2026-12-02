@@ -78,6 +78,8 @@ private:
     pipeline::ComPtr<ID3D12Resource> faces_;
     std::vector<pipeline::ComPtr<ID3D12Resource>> readbacks_;
     std::vector<bool> pending_;
+    std::vector<uint64_t> pendingSeq_;
+    uint64_t recordSeq_ = 0, collectedSeq_ = 0;
     engine::BeautyDetection detection_{};
     float threshold_ = 0.6f;      // a new face needs this score
     float keepThreshold_ = 0.45f; // a tracked face continues down to this one (the detector's own threshold)

@@ -20,6 +20,7 @@ using Microsoft::WRL::ComPtr;
 namespace {
 
 constexpr const wchar_t* kModelNames[] = {
+    L"arcface_w600k_r50.onnx",
     L"w600k_mbf.onnx",
     L"face_recognition_sface_2021dec.onnx",
 };
@@ -61,12 +62,15 @@ struct FaceIdMatcher::Impl {
         float negSim = -1.0f;
         float weight = 0.0f;
         uint32_t lastSeenFrame = 0;
+        uint32_t missStreak = 0;
+        uint64_t lastVerifiedSeq = 0;
     };
 
     struct PendingReadback {
         bool active = false;
         uint32_t trackId = 0;
         uint32_t frameCounter = 0;
+        uint64_t seq = 0;
     };
 
 #ifdef VEYRA_HAS_FACE_ID_DML
@@ -113,8 +117,10 @@ struct FaceIdMatcher::Impl {
 
     std::unordered_map<uint32_t, TrackState> tracks;
     uint32_t currentFrameCounter = 0;
+    uint64_t readbackSeq = 0;
     float currentThreshold = 0.45f;
     float currentExcludeMargin = 0.15f;
+    bool hasSliderBaseline = false;
 
     bool enrollImage(YuNetGpu& detector, ID3D12CommandAllocator* alloc, ID3D12GraphicsCommandList* list,
                      ID3D12Fence* fence, HANDLE fenceEvent, uint64_t& nextFence,
@@ -516,6 +522,7 @@ void FaceIdMatcher::collect(uint32_t slot) {
 
     auto& state = p.tracks[info.trackId];
     state.pending = false;
+    if (state.verified && info.seq < state.lastVerifiedSeq) return;
 
     void* ptr = nullptr;
     const size_t bytes = size_t(p.embedDim) * sizeof(float);
@@ -536,9 +543,36 @@ void FaceIdMatcher::collect(uint32_t slot) {
         state.negSim = negBest;
         state.verified = true;
         state.lastVerifiedFrame = info.frameCounter;
-        state.matched = !p.positiveGallery.empty() &&
-                        posBest >= p.currentThreshold &&
-                        (p.excludeGallery.empty() || (posBest - negBest) >= p.currentExcludeMargin);
+        state.lastVerifiedSeq = info.seq;
+
+        const bool strictMatch = !p.positiveGallery.empty() &&
+                                 posBest >= p.currentThreshold &&
+                                 (p.excludeGallery.empty() || (posBest - negBest) >= p.currentExcludeMargin);
+        if (!state.matched) {
+            if (strictMatch) {
+                state.matched = true;
+                state.missStreak = 0;
+            }
+        } else {
+            // Sticky hysteresis: once a Track ID is locked, tolerate pose/glasses dips
+            // unless an exclusion face clearly wins or 3 consecutive reverifications fail.
+            const bool strongExclude = !p.excludeGallery.empty() &&
+                                       negBest >= p.currentThreshold &&
+                                       negBest > posBest + 0.05f;
+            const float keepThreshold = std::max(0.20f, p.currentThreshold - 0.16f);
+            if (p.positiveGallery.empty() || strongExclude) {
+                state.matched = false;
+                state.missStreak = 0;
+            } else if (posBest >= keepThreshold) {
+                state.missStreak = 0;
+            } else {
+                ++state.missStreak;
+                if (state.missStreak >= 3u) {
+                    state.matched = false;
+                    state.missStreak = 0;
+                }
+            }
+        }
     }
 }
 
@@ -550,6 +584,7 @@ int FaceIdMatcher::chooseSlotToVerify(const std::array<BeautyFaceData, 9>& lates
 
     const uint32_t count = std::min(latestFaces[0].meta[0], 8u);
     int newTrackSlot = -1;
+    float bestNewPriority = -1.0f;
     int oldestDueSlot = -1;
     uint32_t maxAge = 0;
 
@@ -565,7 +600,12 @@ int FaceIdMatcher::chooseSlotToVerify(const std::array<BeautyFaceData, 9>& lates
             continue;
 
         if (!st.verified) {
-            if (newTrackSlot < 0) newTrackSlot = int(i);
+            // Prioritize the largest / highest-confidence foreground face first.
+            const float prio = std::max(0.0f, f.box[2] * f.box[3]) * std::max(0.01f, f.shape[2]);
+            if (newTrackSlot < 0 || prio > bestNewPriority) {
+                newTrackSlot = int(i);
+                bestNewPriority = prio;
+            }
             continue;
         }
         const uint32_t age = frameCounter >= st.lastVerifiedFrame ? (frameCounter - st.lastVerifiedFrame) : kReverifyIntervalFrames;
@@ -662,7 +702,7 @@ bool FaceIdMatcher::recordReadback(ID3D12GraphicsCommandList* list, uint32_t slo
     list->CopyBufferRegion(p.readbacks[slot].Get(), 0, p.outputTensor.buffer.Get(), 0, size_t(p.embedDim) * sizeof(float));
     std::swap(b.Transition.StateBefore, b.Transition.StateAfter);
     list->ResourceBarrier(1, &b);
-    p.pending[slot] = {true, trackId, frameCounter};
+    p.pending[slot] = {true, trackId, frameCounter, ++p.readbackSeq};
     return true;
 #endif
 }
@@ -756,13 +796,18 @@ std::array<float, 8> FaceIdMatcher::stepWeights(const std::array<BeautyFaceData,
                                                 float minConfidence, float threshold, float excludeMargin,
                                                 float dtMs, bool instant) {
     auto& p = *impl_;
+    const bool sliderChanged = p.hasSliderBaseline &&
+                               (std::abs(threshold - p.currentThreshold) > 1e-4f ||
+                                std::abs(excludeMargin - p.currentExcludeMargin) > 1e-4f);
     p.currentThreshold = threshold;
     p.currentExcludeMargin = excludeMargin;
+    p.hasSliderBaseline = true;
 
     std::array<float, 8> weights{};
     if (!p.ready || p.positiveGallery.empty()) return weights;
 
-    const float step = (instant || dtMs <= 0.0f) ? (instant ? 1.0f : 0.0f) : std::clamp(dtMs / kFadeRampMs, 0.0f, 1.0f);
+    const float stepIn = (instant || dtMs <= 0.0f) ? (instant ? 1.0f : 0.0f) : std::clamp(dtMs / kFadeInMs, 0.0f, 1.0f);
+    const float stepOut = (instant || dtMs <= 0.0f) ? (instant ? 1.0f : 0.0f) : std::clamp(dtMs / kFadeOutMs, 0.0f, 1.0f);
     const uint32_t count = std::min(latestFaces[0].meta[0], 8u);
     for (uint32_t i = 0; i < count; ++i) {
         const auto& f = latestFaces[1 + i];
@@ -774,13 +819,17 @@ std::array<float, 8> FaceIdMatcher::stepWeights(const std::array<BeautyFaceData,
             continue;
         }
         auto& st = it->second;
-        // Re-evaluate threshold/margin live when sliders move without waiting 8 frames.
-        st.matched = st.posSim >= threshold &&
-                     (p.excludeGallery.empty() || (st.posSim - st.negSim) >= excludeMargin);
+        // Only re-evaluate strictly when the user moves threshold/margin sliders;
+        // otherwise preserve the sticky hysteresis decision from collect().
+        if (sliderChanged) {
+            st.matched = st.posSim >= threshold &&
+                         (p.excludeGallery.empty() || (st.posSim - st.negSim) >= excludeMargin);
+            st.missStreak = 0;
+        }
         const float target = st.matched ? 1.0f : 0.0f;
         if (instant) st.weight = target;
-        else if (st.weight < target) st.weight = std::min(target, st.weight + step);
-        else if (st.weight > target) st.weight = std::max(target, st.weight - step);
+        else if (st.weight < target) st.weight = std::min(target, st.weight + stepIn);
+        else if (st.weight > target) st.weight = std::max(target, st.weight - stepOut);
         weights[i] = st.weight;
     }
 

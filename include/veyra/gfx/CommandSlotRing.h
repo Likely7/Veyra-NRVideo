@@ -68,6 +68,13 @@ public:
     // fence points) use this value.
     uint64_t lastSignaledValue() const { return nextFenceValue_ - 1; }
 
+    // Non-blocking check: true when `slot` is not recording and its last GPU submission finished.
+    bool isSlotCompleted(uint32_t slot) const {
+        if (!initialized_ || slot >= slotCount_ || !fence_) return false;
+        const auto& s = slots_[slot];
+        return !s.recording && s.fenceValue > 0 && fence_->GetCompletedValue() >= s.fenceValue;
+    }
+
     // Blocks until every slot's work completed.
     bool waitIdle();
 

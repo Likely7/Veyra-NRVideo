@@ -46,7 +46,9 @@ public:
     static constexpr uint32_t kCropSize = 112;
     static constexpr uint32_t kMaxEmbedDim = 512;
     static constexpr uint32_t kReverifyIntervalFrames = 8;
-    static constexpr float kFadeRampMs = 110.0f; // smooth 80..150 ms weight fade
+    static constexpr float kFadeInMs = 35.0f;   // snappy lock-in on camera cuts
+    static constexpr float kFadeOutMs = 100.0f; // smooth fade-out on unlock
+    static constexpr float kFadeRampMs = kFadeOutMs;
 
     FaceIdMatcher();
     ~FaceIdMatcher();

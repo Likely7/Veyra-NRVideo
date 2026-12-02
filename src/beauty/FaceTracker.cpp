@@ -95,6 +95,8 @@ bool FaceTracker::initialize(ID3D12Device* device, const std::filesystem::path& 
         if (!readbacks_.back()) { error = "face status readback allocation failed"; shutdown(); return false; }
     }
     pending_.assign(ringSlots, false);
+    pendingSeq_.assign(ringSlots, 0);
+    recordSeq_ = collectedSeq_ = 0;
     slots_ = ringSlots;
     ready_ = true;
     // The face mesh is optional: without it every face keeps the oval from its box.
@@ -120,6 +122,8 @@ void FaceTracker::shutdown()
     faces_.Reset();
     readbacks_.clear();
     pending_.clear();
+    pendingSeq_.clear();
+    recordSeq_ = collectedSeq_ = 0;
     slots_ = 0;
     ready_ = haveFrame_ = detectedNow_ = false;
     lastFrameId_ = detections_ = 0;
@@ -186,6 +190,7 @@ bool FaceTracker::record(ID3D12GraphicsCommandList* list, pipeline::StateTracker
     list->CopyBufferRegion(readbacks_[f.slot].Get(), 0, faces_.Get(), 0, kFaceEntries * kFaceBytes);
     tracker.transition(list, faces_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     pending_[f.slot] = true;
+    pendingSeq_[f.slot] = ++recordSeq_;
     // The outlines of this frame's tracks, smoothed like the tracks themselves. While the
     // status of the last frames reports no face, the mesh's ~45 dispatches would find
     // only empty slots: its outlines are cleared once instead, and a face that appears
@@ -217,6 +222,9 @@ bool FaceTracker::record(ID3D12GraphicsCommandList* list, pipeline::StateTracker
 void FaceTracker::collect(uint32_t slot)
 {
     if (!ready_ || slot >= slots_ || !pending_[slot]) return;
+    const uint64_t seq = pendingSeq_[slot];
+    pending_[slot] = false;
+    if (seq < collectedSeq_) return;
     void* mapped = nullptr;
     D3D12_RANGE range{0, SIZE_T(kFaceEntries * kFaceBytes)};
     if (SUCCEEDED(readbacks_[slot]->Map(0, &range, &mapped)) && mapped) {
@@ -225,9 +233,9 @@ void FaceTracker::collect(uint32_t slot)
         frameCounter_ = latestFaces_[0].meta[2];
         candidates_ = latestFaces_[0].meta[3];
         hasCollected_ = true;
+        collectedSeq_ = seq;
         D3D12_RANGE none{0, 0};
         readbacks_[slot]->Unmap(0, &none);
     }
-    pending_[slot] = false;
 }
 } // namespace veyra::beauty

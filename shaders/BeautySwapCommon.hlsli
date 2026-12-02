@@ -137,10 +137,10 @@ float swapPoseConfidence(BeautyFace f, StructuredBuffer<float2> shapes, uint fac
     const float2 eyeDir = eyeVec / max(eyeDist, 1e-4);
     const float2 eyeMid = 0.5 * (src[0] + src[1]);
     const float noseOffset = abs(dot(src[2] - eyeMid, eyeDir)) / max(eyeDist, 1.0);
-    const float yawConf = 1.0 - smoothstep(0.62, 0.98, noseOffset);
-    const float eyeRatioConf = smoothstep(0.18, 0.30, eyeDist / faceW);
+    const float yawConf = 1.0 - smoothstep(0.58, 0.92, noseOffset);
+    const float eyeRatioConf = smoothstep(0.19, 0.31, eyeDist / faceW);
     const float meshProb = hasMesh ? shapes[faceSlot * kShapeEntries].y : 0.85;
-    const float meshConf = hasMesh ? smoothstep(0.15, 0.45, meshProb) : 0.85;
+    const float meshConf = hasMesh ? smoothstep(0.18, 0.48, meshProb) : 0.85;
     const float detConf = smoothstep(minConfidence * 0.80, max(minConfidence, minConfidence * 0.80 + 0.12), f.shape.z);
     return saturate(yawConf * eyeRatioConf * meshConf * detConf);
 }

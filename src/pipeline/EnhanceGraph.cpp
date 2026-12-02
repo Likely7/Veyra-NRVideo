@@ -3560,9 +3560,20 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     ID3D12Resource* nv12Texture = nullptr;
     ID3D12GraphicsCommandList* list = ring_->acquireNext(slot, st);
     if (list == nullptr) { veyra::log::error("graph", "ring acquire"); return false; }
-    // The ring handed this slot out after its fence: the face status it carried is ready.
+    // The ring handed this slot out after its fence: collect it plus any other completed slots
+    // immediately (non-blocking) so FaceTracker & FaceIdMatcher don't wait a full ring wrap.
+    auto collectCompletedBeauty = [&]() {
+        const uint32_t sc = ring_->slotCount();
+        for (uint32_t s = 0; s < sc; ++s) {
+            if (ring_->isSlotCompleted(s)) {
+                if (faceTracker_) faceTracker_->collect(s);
+                if (faceIdMatcher_) faceIdMatcher_->collect(s);
+            }
+        }
+    };
     if(faceTracker_)faceTracker_->collect(slot);
     if(faceIdMatcher_)faceIdMatcher_->collect(slot);
+    collectCompletedBeauty();
     if(smartSrAuto_)collectSmartSrProbe();
     cpuTrace.mark("acquire");
     if(!captureWarmup)gpuTimer_.frame({epoch_,desc_.settingsRevision,realFrameIndex_+1},ring_->fence());
@@ -3985,23 +3996,27 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     if(desc_.stillImage){
                         if(!faceIdMatcher_->resolveStillFrame(list,tracker_,*ring_,slot,*faceTracker_,faces,
                                                               srcW_,srcH_,desc_.hdrWorking(),beautyMinConfidence()))return false;
-                    }else if(faceTracker_->hasCollected()){
-                        const int verifySlot=faceIdMatcher_->chooseSlotToVerify(
-                            faceTracker_->latestFaces(),beautyMinConfidence(),faceTracker_->frameCounter());
-                        if(verifySlot>=0){
-                            beauty::FaceIdMatcher::FrameSchedule req{};
-                            req.source=faces;req.width=srcW_;req.height=srcH_;req.hdr=desc_.hdrWorking();
-                            req.slot=slot;req.faces=faceTracker_->faces();req.shapes=faceTracker_->shapes();
-                            req.faceSlot=uint32_t(verifySlot);
-                            req.trackId=faceTracker_->latestFaces()[1+verifySlot].meta[0];
-                            if(faceIdMatcher_->recordCrop(list,tracker_,req)){
-                                if(!submitGraph(slot))return false;
-                                (void)faceIdMatcher_->runInference();
-                                list=ring_->acquireNext(slot,st);
-                                if(!list)return false;
-                                faceTracker_->collect(slot);
-                                faceIdMatcher_->collect(slot);
-                                (void)faceIdMatcher_->recordReadback(list,slot,req.trackId,faceTracker_->frameCounter());
+                    }else{
+                        collectCompletedBeauty();
+                        if(faceTracker_->hasCollected()){
+                            const int verifySlot=faceIdMatcher_->chooseSlotToVerify(
+                                faceTracker_->latestFaces(),beautyMinConfidence(),faceTracker_->frameCounter());
+                            if(verifySlot>=0){
+                                beauty::FaceIdMatcher::FrameSchedule req{};
+                                req.source=faces;req.width=srcW_;req.height=srcH_;req.hdr=desc_.hdrWorking();
+                                req.slot=slot;req.faces=faceTracker_->faces();req.shapes=faceTracker_->shapes();
+                                req.faceSlot=uint32_t(verifySlot);
+                                req.trackId=faceTracker_->latestFaces()[1+verifySlot].meta[0];
+                                if(faceIdMatcher_->recordCrop(list,tracker_,req)){
+                                    if(!submitGraph(slot))return false;
+                                    (void)faceIdMatcher_->runInference();
+                                    list=ring_->acquireNext(slot,st);
+                                    if(!list)return false;
+                                    faceTracker_->collect(slot);
+                                    faceIdMatcher_->collect(slot);
+                                    collectCompletedBeauty();
+                                    (void)faceIdMatcher_->recordReadback(list,slot,req.trackId,faceTracker_->frameCounter());
+                                }
                             }
                         }
                     }
