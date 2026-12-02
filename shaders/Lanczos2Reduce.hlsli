@@ -60,9 +60,9 @@ struct FilterSum {
     float4 finish()
     {
         float4 filtered = value/weight;
-        // Keep HDR highlights inside the positive lobe's range. This also
-        // preserves negative wide-gamut components already in the source.
-        if (peak > 1.0) filtered.rgb = clamp(filtered.rgb, lo, hi);
+        // Clamp HDR across the full luminance range (not only >80 nits) so
+        // Lanczos negative lobes never ring HDR shadows negative before NR.
+        if (hdr > 0.5) filtered.rgb = clamp(filtered.rgb, lo, hi);
         return filtered;
     }
 };
@@ -99,8 +99,6 @@ float4 Filter2x(float4 a, float4 b, float4 c, float4 d, float4 e, float4 f, floa
                           + 0.11650009*(c+f) + 0.43430327*(d+e);
     if (hdr <= 0.5) return value;
     const float3 centerHi = max(max(c.rgb, d.rgb), max(e.rgb, f.rgb));
-    const float3 hi = max(centerHi, max(max(a.rgb, b.rgb), max(g.rgb, h.rgb)));
-    if (!any(hi > 1.0)) return value;
     const float3 centerLo = min(min(c.rgb, d.rgb), min(e.rgb, f.rgb));
     return float4(clamp(value.rgb, centerLo, centerHi), value.a);
 }

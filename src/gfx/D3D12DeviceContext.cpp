@@ -1,4 +1,5 @@
 #include "veyra/gfx/D3D12DeviceContext.h"
+#include "FenceEventWait.h"
 #include <cwchar>
 
 #include <windows.h>
@@ -339,10 +340,10 @@ bool D3D12DeviceContext::waitForFenceValue(uint64_t value, uint32_t timeoutMs)
         veyra::log::error("gfx", std::format("SetEventOnCompletion failed hr={} value={}", veyra::hresultString(result), value));
         return false;
     }
-    const auto wait=WaitForSingleObject(fenceEvent_, timeoutMs);
+    const auto wait=detail::waitForFenceEvent(device_.Get(),fence_.Get(),fenceEvent_,value,timeoutMs);
     if(wait!=WAIT_OBJECT_0){reportDeviceFailure("fence-wait",value);return false;}
     uint32_t reason=0;
-    return fence_->GetCompletedValue()!=UINT64_MAX&&checkDeviceAlive(reason);
+    return checkDeviceAlive(reason);
 }
 
 bool D3D12DeviceContext::checkDeviceAlive(uint32_t& removedReason) const

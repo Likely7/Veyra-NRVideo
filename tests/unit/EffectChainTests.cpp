@@ -656,6 +656,22 @@ void testProductionFixedPlanDescription() {
         "production plan keeps disabled parameter slots distinct from active resources");
     check(desc.nrLayersExtent==std::vector<Extent>{{3840,2160},{1920,1080}},
         "production NR allocation extents come from each compiled active layer");
+    auto manual=s;
+    manual.nrLayers[1].sizePolicy=nrSizePolicyForPercent(100);
+    EnhanceGraphDesc manualDesc;
+    describeStages(request,manual,manualDesc);
+    const bool samePlan=sameFixedNrAllocation(desc,manualDesc);
+    check(samePlan&&!requiresGraphRebuild(s,manual,samePlan),
+        "switching a full-size NR layer to manual 100 percent keeps the live graph");
+    manual.nrLayers[2].sizePolicy=nrSizePolicyForPercent(75);
+    describeStages(request,manual,manualDesc);
+    const bool sameAfterScale=sameFixedNrAllocation(desc,manualDesc);
+    check(!sameAfterScale&&requiresGraphRebuild(s,manual,sameAfterScale),
+        "resizing only the downstream NR layer still rebuilds");
+    auto autoDesc=desc;
+    autoDesc.nrLayersSizePolicy[0]=NrSizePolicy::Auto;
+    check(!sameFixedNrAllocation(desc,autoDesc),
+        "Auto still requires reevaluation at the same current extent");
     desc.nrLayersExtent[0]={640,360};
     check(!desc.validateFixedExecutionPlan().empty(),
         "resource dimensions tampering is rejected before GPU allocation");
@@ -2325,6 +2341,109 @@ int main() {
         veyra::pipeline::EnhanceGraphDesc amdDesc;
         describeStages(amdReq,p1,amdDesc);
         check(amdDesc.amdFlowPyramid,"AmdFlowPyramid: flows through describeStages into EnhanceGraphDesc");
+        // FgAntiFlicker rebuild contract + zero extra optical flow requirement + XeSS canonicalization
+        EnhancementSettings af0;af0.nr=false;af0.sr=false;af0.multiplier=2;af0.frameGenerationBackend=FrameGenerationBackend::Vfg;
+        af0.fgBorderGuard=false;af0.fgAntiFlicker=false;
+        auto af1=af0;af1.fgAntiFlicker=true;
+        check(requiresGraphRebuild(af0,af1),"FgAntiFlicker: toggling fgAntiFlicker triggers graph rebuild");
+        check(af1.activeVideoSettings().fgAntiFlicker,"FgAntiFlicker: active for in-graph VFG");
+        auto afXess=af1;afXess.frameGenerationBackend=FrameGenerationBackend::XeSS;
+        check(!afXess.activeVideoSettings().fgAntiFlicker,"FgAntiFlicker: inactive on present-sink XeSS");
+        auto afOff=af1;afOff.multiplier=1;
+        check(!afOff.activeVideoSettings().fgAntiFlicker,"FgAntiFlicker: inactive when FG multiplier is 1");
+        StageRequest afReq;afReq.width=1920;afReq.height=1080;afReq.fg=true;afReq.fgMultiplier=2;afReq.nvidiaAdapter=true;
+        veyra::pipeline::EnhanceGraphDesc afDesc;
+        describeStages(afReq,af1,afDesc);
+        check(afDesc.fgAntiFlicker&&!afDesc.borderGuardOwnHalfFlow,"FgAntiFlicker: propagates into EnhanceGraphDesc without forcing optical flow");
+    }
+    {
+        EnhancementSettings s;
+        s.nr=true;s.nrPolicy=veyra::pipeline::NrSizePolicy::Native;
+        s.color.enabled=true;s.videoDenoiseEnabled=true;
+        s.frameGenerationBackend=FrameGenerationBackend::Vfg;s.multiplier=2;
+        StageRequest r;
+        r.width=3840;r.height=2160;r.nr=true;r.fg=true;r.baseCap={2560,1440};
+        veyra::pipeline::EnhanceGraphDesc d;
+        auto plan=describeStages(r,s,d);
+        check(d.previewDisplayReduced&&d.validateFixedExecutionPlan().empty()&&
+              plan.source==veyra::pipeline::Extent{3840,2160}&&plan.nr==veyra::pipeline::Extent{2560,1440}&&
+              plan.output==veyra::pipeline::Extent{2560,1440}&&d.nrLayersExtent.front()==plan.nr,
+              "display cap reduces the working and NR extents while retaining the decoder extent");
+        s.lowLatency=true;
+        plan=describeStages(r,s,d);
+        check(d.previewDisplayReduced&&!d.nrBeforeSr&&plan.nr==plan.output,
+              "a saved NR-before-SR preference keeps the smaller NR extent while SR is off");
+        s.lowLatency=false;
+        auto node=toChain(s);node.mode=ChainMode::Node;
+        const auto order=runtimeOrder(node);
+        r.nodeOrder=&*order;
+        plan=describeStages(r,s,d);
+        check(d.previewDisplayReduced&&d.validateFixedExecutionPlan().empty()&&d.fixedExecutionPlan->output==plan.output,
+              "display cap preserves the compiled node and frame-generation order");
+        r.nodeOrder=nullptr;r.exportJob=true;
+        plan=describeStages(r,s,d);
+        check(!d.previewDisplayReduced&&d.validateFixedExecutionPlan().empty()&&plan.output==plan.source,
+              "display cap does not affect native export resolution");
+        r.exportJob=false;r.sr=true;s.sr=true;
+        plan=describeStages(r,s,d);
+        check(!d.previewDisplayReduced&&d.validateFixedExecutionPlan().empty()&&plan.output==plan.source,
+              "display cap leaves an enabled SR target in control");
+    }
+    {
+        EnhancementSettings stock;
+        stock.frameGenerationBackend = FrameGenerationBackend::XeSS;
+        stock.opticalFlowBackend = OpticalFlowBackend::AmdFidelityFx;
+        stock.fgMotion = MotionSource::Zero;
+        stock.multiplier = 2;
+
+        StageRequest request;
+        request.width = 1920;
+        request.height = 1080;
+        request.fg = true;
+        request.fgMultiplier = 2;
+        request.amdAdapter = true;
+        veyra::pipeline::EnhanceGraphDesc desc;
+        describeStages(request, stock, desc);
+        check(!stock.amdFlowObject && !desc.amdFlowObject && !desc.fgUsesFlow(),
+              "AMD object flow: defaults off and preserves XeSS zero motion");
+
+        auto selected = stock;
+        selected.amdFlowObject = true;
+        describeStages(request, selected, desc);
+        check(desc.amdFlowObject && desc.fgUsesFlow() && selected.fgMotion == MotionSource::Zero &&
+                  !selected.amdFlowPyramid,
+              "AMD object flow: selects optical flow without changing the saved motion or pyramid choices");
+        check(requiresGraphRebuild(stock, selected) && requiresGraphRebuild(selected, stock),
+              "AMD object flow: toggling the active mode rebuilds the graph");
+
+        auto edit = selected;
+        edit.fgMotion = MotionSource::OpticalFlow;
+        check(!requiresGraphRebuild(selected, edit),
+              "AMD object flow: equivalent effective motion avoids a rebuild");
+
+        request.fg = false;
+        describeStages(request, selected, desc);
+        check(!desc.amdFlowObject && !desc.fgUsesFlow(),
+              "AMD object flow: no effect when the graph does not enable frame generation");
+
+        request.fg = true;
+        auto unassisted = selected;
+        unassisted.frameGenerationBackend = FrameGenerationBackend::AmdFrc;
+        describeStages(request, unassisted, desc);
+        check(!desc.amdFlowObject && !desc.fgUsesFlow(),
+              "AMD object flow: leaves self-guided frame generation unchanged");
+
+        auto inactive = selected;
+        inactive.multiplier = 1;
+        check(!inactive.activeVideoSettings().amdFlowObject,
+              "AMD object flow: no active video setting when frame generation is disabled");
+
+        auto otherFlow = selected;
+        otherFlow.opticalFlowBackend = OpticalFlowBackend::Nvidia;
+        request.nvidiaAdapter = true;
+        describeStages(request, otherFlow, desc);
+        check(!desc.amdFlowObject && !desc.fgUsesFlow(),
+              "AMD object flow: leaves other optical-flow backends on the saved motion choice");
     }
     std::printf(failures ? "effect chain: %d FAILURES\n" : "effect chain: all checks passed\n", failures);
     return failures ? 1 : 0;

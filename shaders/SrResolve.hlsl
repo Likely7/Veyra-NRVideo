@@ -17,6 +17,7 @@ float3 Decode(float3 c){return select(c<=.04045,c/12.92,pow((c+.055)/1.055,2.4))
 float4 ReadLinear(uint2 p){
     const float4 c=linearTex[p];
     if(hdr<.5)return srgbView ? c : float4(Decode(max(c.rgb,0.0)),c.a);
+    if(srgbView==2u)return float4(HdrDecodePq(c.rgb),1.0);
     uint bw,bh;hdrBase.GetDimensions(bw,bh);
     float2 pos=(float2(p)+.5)*float2(bw,bh)/float2(sourceW,sourceH)-.5;
     int2 q=int2(floor(pos)),last=int2(bw,bh)-1;float2 f=frac(pos);

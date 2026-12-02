@@ -480,20 +480,24 @@ void QmlPlayerBridge::ps5Load() {
         bool known = false;
         for (const auto& p : i.ps5ProfileList) known = known || p.toMap().value("id").toString() == QString::fromStdWString(i.ps5Profile);
         if (!known) i.ps5Profile = i.ps5ProfileList.isEmpty() ? std::wstring{} : i.ps5ProfileList.front().toMap().value("id").toString().toStdWString();
-        // Form defaults, then the selected pairing's own values.
-        i.ps5Form = QVariantMap{{"host", QString()}, {"account", QString()}, {"quality", 3}, {"codec", 0}, {"bitrate", 2}, {"viewOnly", false},
-            {"decode", int(std::min(2u, GetPrivateProfileIntW(L"RemotePlay", L"DecodeMode", 0, ps5Settings().c_str())))},
-            {"sampling", int(std::min(1u, GetPrivateProfileIntW(L"RemotePlay", L"FineSampling", 1, ps5Settings().c_str())))}};
-        if (!i.ps5Profile.empty())
-            if (auto saved = remoteplay::loadProfile(directory / i.ps5Profile)) {
-                i.ps5Form["host"] = QString::fromStdString(saved->host);
-                i.ps5Form["account"] = QString::fromStdString(remoteplay::accountIdToBase64(saved->credentials.accountId));
-                i.ps5Form["quality"] = (saved->video.height == 1080 ? 2 : 0) + (saved->video.fps == 60 ? 1 : 0);
-                i.ps5Form["codec"] = int(saved->video.codec);
-                const auto found = std::find(std::begin(kPs5Bitrates), std::end(kPs5Bitrates), saved->video.bitrateKbps);
-                i.ps5Form["bitrate"] = found == std::end(kPs5Bitrates) ? 2 : int(found - std::begin(kPs5Bitrates));
-                i.ps5Form["viewOnly"] = saved->viewOnly;
-            }
+        // Form defaults, then the selected pairing's own values. Only when the
+        // pairing changed: the same pairing keeps edits not yet saved by a connect.
+        if (i.ps5FormProfile != i.ps5Profile) {
+            i.ps5FormProfile = i.ps5Profile;
+            i.ps5Form = QVariantMap{{"host", QString()}, {"account", QString()}, {"quality", 3}, {"codec", 0}, {"bitrate", 2}, {"viewOnly", false},
+                {"decode", int(std::min(2u, GetPrivateProfileIntW(L"RemotePlay", L"DecodeMode", 0, ps5Settings().c_str())))},
+                {"sampling", int(std::min(1u, GetPrivateProfileIntW(L"RemotePlay", L"FineSampling", 1, ps5Settings().c_str())))}};
+            if (!i.ps5Profile.empty())
+                if (auto saved = remoteplay::loadProfile(directory / i.ps5Profile)) {
+                    i.ps5Form["host"] = QString::fromStdString(saved->host);
+                    i.ps5Form["account"] = QString::fromStdString(remoteplay::accountIdToBase64(saved->credentials.accountId));
+                    i.ps5Form["quality"] = (saved->video.height == 1080 ? 2 : 0) + (saved->video.fps == 60 ? 1 : 0);
+                    i.ps5Form["codec"] = int(saved->video.codec);
+                    const auto found = std::find(std::begin(kPs5Bitrates), std::end(kPs5Bitrates), saved->video.bitrateKbps);
+                    i.ps5Form["bitrate"] = found == std::end(kPs5Bitrates) ? 2 : int(found - std::begin(kPs5Bitrates));
+                    i.ps5Form["viewOnly"] = saved->viewOnly;
+                }
+        }
         if (i.ps5Status.isEmpty())
             i.ps5Status = failures ? tr("有配对存档无法读取或解密，详情见日志。请使用原 Windows 账户；不要删除原件。")
                         : !i.ps5Profile.empty() ? tr("已加载保存的主机，直接点“连接”，无需重新填写 8 位配对码。")
@@ -785,6 +789,7 @@ void QmlPlayerBridge::tickPs5() {
         if (!r.savedPath.empty()) {
             i.ps5Profile = r.savedPath;
             WritePrivateProfileStringW(L"RemotePlay", L"LastProfile", i.ps5Profile.c_str(), ps5Settings().c_str());
+            i.ps5FormProfile.reset();  // reload the form from the pairing just saved
             const auto status = i.ps5Status; ps5Load(); i.ps5Status = status;
             pairSaved = true;
         }
@@ -953,6 +958,8 @@ void QmlPlayerBridge::startPs5Control(bool restart) {
     if (i.streamInput) i.streamInput->releasePs5();
     i.engine.startRemoteControl(std::move(desc));
     // The pad is read on the UI thread every 4 ms with a precise timer, as for the PS5 stream.
+    // The session still sends one state per 4 ms; motion samples queued by one poll
+    // stay queued and are merged with the next poll when the edges match.
     if (!i.acquirePad(Impl::PadPs5Control)) veyra::log::warn("remoteplay-input", "SDL gamepad initialization failed");
     if (!i.ps5ControlTimer) {
         i.ps5ControlTimer = new QTimer(this);

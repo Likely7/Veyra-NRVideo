@@ -60,13 +60,35 @@ QtObject {
     property bool isImage: false
     signal nrLabPreviewChanged()
     function nrModelLabStatus(model) { return "Stock " + model }
+    // Committed lab values by axis id; the axes read them back like the bridge.
+    property var labValues: ({})
     function nrModelLabAxes(index, model) {
         if (index !== 1) return []
         const base = model === 2 ? 437 : 143
         return Array.from({length: model === 2 ? 86 : 168}, (_, i) => ({id:base+i, key:"axis-"+(base+i),
-            label:"Fixture axis " + (base+i), group:i%7, minimum:0, maximum:2, neutral:1, value:1, supported:true}))
+            label:"Fixture axis " + (base+i), group:i%7, minimum:0, maximum:2, neutral:1,
+            value:labValues[base+i] ?? 1, supported:true}))
     }
-    function setNrModelLabAxis(index, model, id, value) { labEdit = {index:index, model:model, id:id, value:value}; return true }
+    function storeLabValues(edits) {
+        const next = Object.assign({}, labValues)
+        for (const e of edits) next[e.id] = e.value
+        labValues = next
+    }
+    // Like the bridge, every committed lab edit (live previews included) announces
+    // new NR layers, so the editors refresh while a slider is still held.
+    function setNrModelLabAxis(index, model, id, value) {
+        labEdit = {index:index, model:model, id:id, value:value}
+        storeLabValues([{id:id, value:value}])
+        nrLayers = nrLayers.slice()
+        return true
+    }
+    property var labBatches: []
+    function setNrModelLabAxesBatch(index, model, edits, preview) {
+        labBatches = labBatches.concat([{index:index, model:model, edits:edits, preview:preview === true}])
+        storeLabValues(edits)
+        nrLayers = nrLayers.slice()
+        return true
+    }
     property int nrMotionSource: 1
     property string nrAutoStatus: ""
     property var nodeTimings: ({})
@@ -150,6 +172,9 @@ QtObject {
     property real viewPanX: 0.5
     property real viewPanY: 0.5
     property bool srActive: false
+    property bool srUnscaled4kNotice: false
+    property int vsrStrength: 100
+    property int nisSharpness: 25
     property bool nrActive: false
     property bool fgActive: false
     property bool applying: false
@@ -181,11 +206,19 @@ QtObject {
         return true
     }
     function applyFgDowngrade() { return true }
+    function enableSmartSrOneClick() {}
+    function enableDeblurSrOneClick() {}
     function applyScenarioPreset(id) { return true }
     function applyQuickCropPreset(id) {}
     function resetPreviewView() {}
     function openAudioDialog() {}
     function openSubtitleDialog() {}
+    function playAdjacentTrack(delta) { return false }
+    property string fgEffectiveBadge: ""
+    property string fgEffectiveDetail: ""
+    property var rifeDownload: ({ready: false, downloading: false, progress: 0, status: ""})
+    function downloadRife() {}
+    function cancelRifeDownload() {}
 })qml", QUrl());
         auto* model = snapshot.create(engine->rootContext());
         if (!model) qFatal("Cannot create explicit component snapshot: %s", qPrintable(snapshot.errorString()));
@@ -205,6 +238,8 @@ QtObject {
             QStringLiteral("qml/Veyra/ExportPage.qml"))), "VeyraTest", 1, 0, "ExportPage");
         qmlRegisterType(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).filePath(
             QStringLiteral("qml/Veyra/NvidiaLowLatencyEditor.qml"))), "VeyraTest", 1, 0, "NvidiaLowLatencyEditor");
+        qmlRegisterType(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).filePath(
+            QStringLiteral("qml/Veyra/TopDock.qml"))), "VeyraTest", 1, 0, "TopDock");
     }
 };
 

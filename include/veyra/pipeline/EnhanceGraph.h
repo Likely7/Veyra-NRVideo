@@ -83,6 +83,7 @@ class NvOfSession;
 namespace veyra::pipeline {
 struct CaptureUploadFrame;
 class BorderGuard;
+class FgAntiFlicker;
 class HudProtect;
 struct ColorDescription;
 // Decoded-surface view for the D3D11VA ingress (defined in FramePacket.h).
@@ -101,6 +102,8 @@ struct EnhanceGraphDesc {
     uint32_t videoSrQuality=0;
     uint32_t dlssSrModel=0;      // engine::EnhancementSettings::dlssSrModel (DLSS SR only)
     float fsrSrSharpness=0.0f;   // The optional SDK RCAS pass on the final FSR SR stage.
+    float vsrStrength=1.0f;      // [0..1] VSR.ModelStrength for nvngx_vsr 1.8.3.0.
+    float nisSharpness=0.25f;    // [0..1] NVIDIA NIS sharpness.
     bool enableSr = false;       // upscale source -> work extent (1:1 bypass otherwise)
     bool enableNr = true;
     bool nrBeforeSr = false;
@@ -114,6 +117,7 @@ struct EnhanceGraphDesc {
     bool backgroundRdna3Init = false;  // Capture preparation may wait longer off the presentation thread.
     bool noFeatures = false;     // VEYRA_NO_FEATURES: NVOF/NGX objects skipped
     bool noNgx = false;          // VEYRA_NO_NGX: core/features skipped, NVOF only
+    bool ngxCoreOnly = false;    // R5: initialize only the NGX core (idle prewarm), no resources or features
     bool hdrInput = false;       // PQ/HLG YUV ingress; SDR tone mapping unless hdrOutput.
     unsigned captureBitDepth = 8; // YUV storage precision, independent of HDR transfer.
     bool p210Input = false;      // 10-bit semiplanar 4:2:2.
@@ -171,6 +175,8 @@ struct EnhanceGraphDesc {
     uint32_t fgMultiplier=2;
     engine::FrameGenerationBackend frameGenerationBackend=engine::FrameGenerationBackend::Dlss;
     uint32_t vfgQuality=1;
+    uint32_t vfgFlowResolution=540;     // Medium/mixed internal flow short edge (540/720/864/1080)
+    uint32_t vfgHighFlowResolution=540; // High opt-in experimental flow short edge (540 default)
     bool vfgAsyncSubmission=false; // preview-only; export retains synchronous SDK verdicts
     bool vfgAutoRegulate=false;
     bool vfgFastFallback=false; // live 2X with vfgAutoRegulate: also load the next faster VFG model
@@ -191,13 +197,21 @@ struct EnhanceGraphDesc {
     engine::OpticalFlowBackend opticalFlowBackend=engine::OpticalFlowBackend::Nvidia;
     bool amdFlowHalfResolution=false;
     bool amdFlowPyramid=false;
+    bool amdFlowObject=false;
+    // Live preview prepares the expensive object shader before replacing a graph.
+    // The offline graph can still compile it synchronously without this contract.
+    bool amdObjectShaderRequired=false;
+    std::shared_ptr<const ComputePass> amdObjectShader;
     uint32_t nvidiaFlowGrid=engine::kDefaultNvidiaFlowGrid;
     // XeSS motion refinement with the optical-flow source (UI "边缘神盾"): FlowRefine/
     // FlowFill plus NVOF forward-backward or FidelityFX FlowClaim. Off: validated flow.
     bool fgMotionRefine=true;
     // Post-FG screen-edge repair (UI "画面边缘修补"): forward-splats single-frame edge
-    // content along the four border bands for in-graph FG backends (unsupported on XeSS).
-    bool fgBorderGuard=true;
+    // content along the four border bands for in-graph FG backends (unsupported on XeSS). Default OFF.
+    bool fgBorderGuard=false;
+    // Post-FG detail anti-flicker (UI "补帧防闪烁"): motion-gated anti-ringing sharpness
+    // restoration + linear-light luminance conservation for in-graph FG backends (unsupported on XeSS).
+    bool fgAntiFlicker=false;
     bool borderGuardOwnHalfFlow=false;
     // DLSS-G performance mode (ngx/DlssgLite.h): DLSS frame generation only.
     bool dlssgLite=false;
@@ -528,7 +542,10 @@ struct EnhanceGraphDesc {
         if(plan.stepCount>plan.steps.size()||plan.output!=Extent{workWidth,workHeight})
             return "fixed execution plan output/count mismatch";
         std::array<uint32_t,engine::effectTypeCount> counts{};
-        Extent cursor{sourceWidth,sourceHeight}; int lastRank=-1;
+        // The display cap reduces the input after source-size passes and
+        // before any working-size effect. Compiled effect geometry starts there.
+        Extent cursor=previewDisplayReduced?Extent{workWidth,workHeight}:Extent{sourceWidth,sourceHeight};
+        int lastRank=-1;
         const bool split=splitNrAcrossSr();
         const bool interProtection=interNrProtectionTarget()<engine::kMaxNrInstances;
         if(interProtection&&(noFeatures||noNgx))return "inter-NR protection requires active NR resources";
@@ -627,6 +644,7 @@ struct EnhanceGraphDesc {
             return "fixed execution plan resource count mismatch";
         return {};
     }
+    bool previewDisplayReduced=false;
     std::wstring runtimeAbsPath; // absolute runtime_local/nvidia path
     // Optional stage instrumentation hook (GPU timing experiments).
     std::function<void(const char*)> stageMark;
@@ -664,6 +682,12 @@ public:
     // created between the two phases - static descriptor views are only
     // safe after every allocation in the process has happened.
     bool initialize(const EnhanceGraphDesc& desc, const std::atomic<bool>* rdna3StartupCancel=nullptr);
+    // R2 (deep-perf 2026-11-30): a settings rebuild asks between its expensive stages
+    // (optical flow, frame generation, NGX core, each NR/SR feature) whether a newer
+    // request replaced it. Then initialize() returns false with supersededAbort() set,
+    // no backend marked as failed, and an NGX core it created kept for the next build.
+    void setSupersededCheck(std::function<bool()> check){supersededCheck_=std::move(check);}
+    bool supersededAbort()const{return supersededAbort_;}
     // Startup preparation can use a separate allocator/fence ring on the same
     // queue. Transfer only a prepared graph whose private ring has drained.
     bool warmCapture();
@@ -684,7 +708,7 @@ public:
     struct FrameOutputs {
         FrameBatch batch;
         uint32_t fgCandidates=0,fgEvaluated=0,fgSkippedBeforeEval=0,fgSkippedForReset=0;
-        bool historyReset=false,fgRecovery=false,fgBudgetSeed=false,fgReduced=false,fgFast=false,fgFastForBudget=false;
+        bool historyReset=false,fgRecovery=false,fgBudgetSeed=false,fgReduced=false,fgFast=false,fgMixedFallback=false,fgFastForBudget=false;
         ResetReason detectedReset=ResetReason::None;
         int measuredContentRate=0;
         double ptsMs = 0.0;
@@ -715,7 +739,8 @@ public:
     // number of outputs changes, and it is reported as previewFgMultiplier.
     // Fast: the faster VFG model for this pair, its frame would miss the refresh.
     // FastForBudget: the same because the budget rejected the chosen model.
-    enum class FgDecision { Skip, Evaluate, Seed, Reduced, ReducedFast, Fast, FastForBudget };
+    // MixedForBudget: 3X/4X VFG High stepped down to High+Medium mixed instead of 2X.
+    enum class FgDecision { Skip, Evaluate, Seed, Reduced, ReducedFast, Fast, FastForBudget, MixedForBudget };
     using FgAdmission=std::function<FgDecision(const FrameBatch&,bool warmingHistory)>;
     // `hardwareSurface` carries the decoded texture for paths whose surface
     // does not travel inside the AVFrame (D3D11VA). It must be provided exactly
@@ -724,7 +749,8 @@ public:
     // an independent command ring only. Must not re-enter process, reset,
     // timing collection, or structural/settings mutation. Resolving an old
     // lease's status and recording its consumer fence are allowed. Never retained.
-    bool process(const AVFrame* frame, double ptsMs, bool reset, FrameOutputs& out, uint64_t sourceFrameId = 0, const ColorDescription* color = nullptr, const HardwareSurfaceInput* hardwareSurface = nullptr, bool retainReferences = true, const FgAdmission& admitFg = {}, unsigned previewMultiplier = 0, bool pausedResidualRefresh = false, const std::function<void()>& previewCheckpoint = {}, const AVFrame* doviEl = nullptr, const DoviP7Constants* doviP7 = nullptr);
+    bool process(const AVFrame* frame, double ptsMs, bool reset, FrameOutputs& out, uint64_t sourceFrameId = 0, const ColorDescription* color = nullptr, const HardwareSurfaceInput* hardwareSurface = nullptr, bool retainReferences = true, const FgAdmission& admitFg = {}, unsigned previewMultiplier = 0, bool pausedResidualRefresh = false, const std::function<void()>& previewCheckpoint = {}, const AVFrame* doviEl = nullptr, const DoviP7Constants* doviP7 = nullptr,
+                 bool deferVfgBorderFlow = true);
     bool nextFrameSlotAvailable()const {
         const unsigned slot=unsigned(realFrameIndex_%2);
         if(presentationFences_[slot]&&presentationFences_[slot]->GetCompletedValue()<presentationValues_[slot])return false;
@@ -746,7 +772,11 @@ public:
     // Resolve one leased frame without waiting for later MFG subframes.
     // Full-batch consumers (export/file accounting) still use resolveGeneration.
     bool resolveFrame(FrameOutputs& out,uint32_t index);
-    bool applySettings(const engine::EnhancementSettings&);
+    bool applySettings(const engine::EnhancementSettings&, const EnhanceGraphDesc* planned = nullptr);
+    // Hot in-place NR Model Lab weight reload: delta-patches the private weight
+    // buffer (< 2 ms) and recreates only the affected NR feature handle(s) without
+    // unloading the DLL or tearing down SR, VFG, NVOF, or D3D12 textures.
+    bool reloadNrModelLab(const engine::EnhancementSettings& requested, const EnhanceGraphDesc& nextDesc);
     bool selectAutoNrLevel(unsigned level);
     bool autoNrPoolReady()const{return nrAutoPoolReady_;}
     unsigned autoNrLevel()const{return nrAutoLevel_;}
@@ -771,6 +801,11 @@ public:
     // all graph textures in the proven staged order.
     void shutdown();
 
+private:
+    std::function<bool()> supersededCheck_;
+    bool supersededAbort_=false;
+    bool supersededAt(const char* stage);
+public:
     struct Metrics {
         uint64_t nrEvaluateCount = 0;
         uint64_t pausedNrResidualReuses = 0;
@@ -784,6 +819,10 @@ public:
         uint64_t fgProviderDisabled = 0;
         uint64_t nrMotionFrames = 0, sceneCutCount = 0, resetCount = 0;
         uint64_t nrReuseFrames = 0, nrReuseChainedMotion = 0;
+        // Deep-perf 2026-11-30: frames whose flow-independent work (RTX Video SR before
+        // NR, first NR layer preparation) ran during the NVOF wait (G1), and frames whose
+        // border-guard-only flow finished after the VFG Run instead of inside it (G6).
+        uint64_t nvofOverlapFrames = 0, borderFlowAfterRunFrames = 0;
     };
     const Metrics& metrics() const { return metrics_; }
     const std::string& mvecSource() const { return mvecSource_; }
@@ -793,6 +832,7 @@ public:
     uint32_t sourceHeight() const { return srcH_; }
     uint32_t workWidth() const { return workW_; }
     uint32_t workHeight() const { return workH_; }
+    bool usesPreviewDisplayResolution() const { return desc_.previewDisplayReduced; }
     uint32_t nrWidth() const {return nrW_;}
     uint32_t nrLayerCount() const {return uint32_t(nrInstances_.size());}
     uint32_t nrHeight() const {return nrH_;}
@@ -901,6 +941,11 @@ public:
     uint32_t fgMultiplier() const { return desc_.fgMultiplier; }
     ID3D12Resource* presentMotion(uint32_t slot) const { return presentMotion_[slot%2].Get(); }
     ID3D12Resource* presentDepth() const { return depthTex_.Get(); }
+    bool amdObjectFlowActive() const;
+    ID3D12Resource* amdObjectMask(uint32_t slot) const { return amdObjectMask_[slot%2].Get(); }
+    ID3D12Resource* amdObjectConfidence(uint32_t slot) const { return amdObjectConfidence_[slot%2].Get(); }
+    uint32_t amdObjectFlowWidth() const { return nvofW_; }
+    uint32_t amdObjectFlowHeight() const { return nvofH_; }
     bool presentMotionValid(uint32_t slot) const { return presentMotionValid_[slot%2]; }
     uint64_t motionPreviousSource(uint32_t slot) const { return motionPreviousSource_[slot%2]; }
     uint64_t lastNvofSignal() const;
@@ -1007,8 +1052,11 @@ private:
     bool createResources();
     bool initZeroAndDepthTextures();
     bool needsExternalFlow() const;
+    bool borderGuardUsesOwnFastFlow() const;
+    bool ensureComparisonReferences();
     bool prepareNvofGrid();
     bool initNvof();
+    bool createFgMotionResources();
     Extent firstSrMotionExtent() const;
     bool initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel);
     bool initFsrSr();
@@ -1111,6 +1159,8 @@ private:
     // that adds or removes a layer is detected as a rebuild.
     uint32_t nrLayerCount_=1;
     ComPtr<ID3D12Resource> presentMotion_[2];
+    std::array<ComPtr<ID3D12Resource>,2> amdObjectMask_;
+    std::array<ComPtr<ID3D12Resource>,2> amdObjectConfidence_;
     bool presentMotionValid_[2]={};
     // FG motion with the optical-flow source (XeSS present path, and graph DLSS/FSR/ANR since
     // 2026-11-13): per-pixel refined NVOF or FidelityFX vectors with disocclusion fill
@@ -1157,11 +1207,12 @@ private:
     float toneMapPeakNits_=0; // latched per graph/source; never varies with frame brightness
     ComputePass rgbPass_,hdrVideoSrPass_;
     ComputePass srPrescalePass_,srResolvePass_;
+    ComputePass workReducePass_;   // source -> display-capped preview extent
     bool srResolveSrgb_ = false; // Sampling the SDR SR result decodes sRGB before filtering.
     ComputePass smartSrPass_;                   // SmartSrReduce: descale rows / columns
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;
     ComputePass firstSrRestorePass_;
-    ComputePass downsamplePass_,downsampleEncodePass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
+    ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
     ComputePass flowRefinePass_,flowFillPass_,fgFlowAdaptPass_,flowClaimPass_;
     // Stage-5 output stabiliser (anti-flicker). Constructed only when the
     // setting is non-zero; a default (0) session never allocates it and the
@@ -1360,6 +1411,10 @@ private:
     bool initBorderGuard();
     void composeBorderGuard(ID3D12GraphicsCommandList*,unsigned generatedSlot,unsigned parity,unsigned subframe,unsigned multiplier,
                             ID3D12Resource* predicationBuffer=nullptr,UINT64 predicationOffset=0,ID3D12Resource* disableFlag=nullptr);
+    std::unique_ptr<FgAntiFlicker> fgAntiFlicker_;
+    bool initFgAntiFlicker();
+    void composeFgAntiFlicker(ID3D12GraphicsCommandList*,unsigned generatedSlot,unsigned parity,unsigned subframe,unsigned multiplier,
+                              ID3D12Resource* predicationBuffer=nullptr,UINT64 predicationOffset=0,ID3D12Resource* disableFlag=nullptr);
     void composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity,bool useNewerHud);
     std::unique_ptr<gfx::FsrSrBackend> fsrSrBackend_;
     // Double SR first passes on DLSS SR / FSR (the final pass keeps the members above).
@@ -1386,6 +1441,9 @@ private:
     std::wstring driverRequirementNotice_;
     uint32_t dlssgLiteState_ = 0;
     std::wstring dlssgDirectory_;
+    std::wstring vsr183Directory_;
+    bool vsr183Native_ = false;
+    bool hdrVideoSrPq10_ = false;
     uint32_t nrSeh_ = 0;
     // Init1Ext succeeded: Shutdown1 is owed before the snippet DLL is unloaded.
     bool nrSnippetInitialized_ = false;

@@ -230,6 +230,8 @@ struct ChainGlobalSettings {
     uint32_t videoSrQuality = kDefaultVideoSrQuality;
     uint32_t dlssSrModel = 0;   // EnhancementSettings::dlssSrModel
     uint32_t fsrSrSharpness = 0; // EnhancementSettings::fsrSrSharpness
+    uint32_t vsrStrength = 100;  // EnhancementSettings::vsrStrength
+    uint32_t nisSharpness = 25;  // EnhancementSettings::nisSharpness
     pipeline::SrPrescale srPrescale = pipeline::SrPrescale::Off;   // EnhancementSettings::srPrescale
     pipeline::SrOutput srOutput = pipeline::SrOutput::Target;      // EnhancementSettings::srOutput
     bool smartSr = false;                                           // EnhancementSettings::smartSr
@@ -238,6 +240,8 @@ struct ChainGlobalSettings {
     uint32_t dualSrQuality = kDefaultVideoSrQuality;
     FrameGenerationBackend fgBackend = FrameGenerationBackend::Dlss;
     uint32_t vfgQuality=1;
+    uint32_t vfgFlowResolution=kDefaultVfgFlowResolution;
+    uint32_t vfgHighFlowResolution=kDefaultVfgFlowResolution;
     FlowQuality flow = FlowQuality::Balanced;
     OpticalFlowBackend opticalFlowBackend = OpticalFlowBackend::Nvidia;
     bool amdFlowHalfResolution = false;
@@ -296,7 +300,9 @@ void fromChain(const EffectChain& chain, EnhancementSettings& settings);
 // changes the shape of the graph (features, sizes, order, master switches)
 // rather than a live uniform. This is the single rule the controller and the
 // export job use; it replaces the hand-written field list.
-bool requiresGraphRebuild(const EnhancementSettings& previous, const EnhancementSettings& next);
+// sameFixedNrPlan is only for callers that have compared both complete, fixed allocation plans.
+bool requiresGraphRebuild(const EnhancementSettings& previous, const EnhancementSettings& next,
+                          bool sameFixedNrPlan = false);
 
 // Effect metadata the UI generates its controls from. Adding an effect means
 // registering it here; no UI code changes.

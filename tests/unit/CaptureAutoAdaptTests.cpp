@@ -86,6 +86,7 @@ int main() {
         const auto q = planCaptureAdapt(card, qhd165);
         std::cout << "  5g/qhd165: " << describe(q) << '\n';
         check(is(plan(q, "low-latency"), 2560, 1440, 60, L"NV12") && !plan(q, "native"), "5G on 2K: 2K60 NV12, no native 30 plan");
+        check(is(plan(q, "supersample-4k"), 3840, 2160, 30, L"NV12"), "5G on 2K: 4K30 supersample option offered");
         check(is(plan(q, "high-refresh"), 1920, 1080, 120, L"NV12"), "5G on 165 Hz: 1080p120 high-refresh plan");
     }
     // 10G USB: 4K60 NV12, 2K60 P010 / RGB, 4K30 P010.
@@ -109,20 +110,37 @@ int main() {
         for (const auto& p : r.plans)
             if (p.id != "hdr") check(p.colorSpace == 0, "SDR plan '" + p.id + "' resets colour to automatic");
     }
-    // PCIe / 20G flagship: 4K60 in NV12, P010, YUY2, RGB32, Y210, plus 4K120 / 1440p120.
+    // PCIe / 20G flagship: 4K60 in NV12, P010, YUY2, RGB32, RGB24, P210, Y210, plus 4K120 / 1440p120.
     {
         std::vector<CaptureFormat> card{F(3840, 2160, 60, L"NV12"), F(3840, 2160, 60, L"P010"), F(3840, 2160, 60, L"YUY2"),
-                                        F(3840, 2160, 60, L"RGB32"), F(3840, 2160, 60, L"Y210"), F(3840, 2160, 120, L"NV12"),
-                                        F(2560, 1440, 120, L"NV12"), F(2560, 1440, 60, L"NV12"), F(1920, 1080, 240, L"NV12")};
+                                        F(3840, 2160, 60, L"RGB24"), F(3840, 2160, 60, L"RGB32"), F(3840, 2160, 60, L"P210"),
+                                        F(3840, 2160, 60, L"Y210"), F(3840, 2160, 120, L"NV12"),
+                                        F(2560, 1440, 120, L"NV12"), F(2560, 1440, 60, L"NV12"), F(2560, 1440, 60, L"P010"),
+                                        F(2560, 1440, 60, L"RGB24"), F(1920, 1080, 240, L"NV12")};
         const auto r = planCaptureAdapt(card, uhd144hdr);
         std::cout << "  flagship/4k144: " << describe(r) << '\n';
         check(r.tier == CaptureAdaptTier::Flagship, "flagship card recognised");
         check(is(plan(r, "low-latency"), 3840, 2160, 60, L"NV12") && plan(r, "low-latency")->recommended, "flagship: 4K60 NV12 recommended");
-        check(is(plan(r, "hdr"), 3840, 2160, 60, L"P010") && plan(r, "hdr")->latency == 0, "flagship: 4K60 P010 HDR (P010 preferred over Y210)");
-        check(is(plan(r, "rgb"), 3840, 2160, 60, L"RGB32"), "flagship: 4K60 RGB32 SDR high spec");
+        check(is(plan(r, "hdr"), 3840, 2160, 60, L"Y210") && plan(r, "hdr")->latency == 1, "flagship: 4K60 Y210 HDR (4:2:2 Y210 preferred over P210/P010)");
+        check(is(plan(r, "rgb"), 3840, 2160, 60, L"RGB32"), "flagship: 4K60 RGB32 SDR high spec (RGB32 preferred over RGB24)");
         check(is(plan(r, "high-refresh"), 3840, 2160, 120, L"NV12"), "flagship on 144 Hz: 4K120 high refresh");
         check(is(plan(r, "light"), 2560, 1440, 60, L"NV12"), "flagship on 4K: 2K60 lighter-load plan");
         check(r.plans.front().id == "low-latency", "recommended plan listed first");
+
+        // 2K monitor on flagship card: still offers 4K60 supersample, 4K60 Y210 HDR, and 4K60 RGB32!
+        const CaptureAdaptDisplay qhd165hdr{2560, 1440, 165, true, true};
+        const auto q = planCaptureAdapt(card, qhd165hdr);
+        std::cout << "  flagship/qhd165hdr: " << describe(q) << '\n';
+        check(is(plan(q, "low-latency"), 2560, 1440, 60, L"NV12") && plan(q, "low-latency")->recommended, "flagship on 2K: 2K60 low-latency recommended");
+        check(is(plan(q, "supersample-4k"), 3840, 2160, 60, L"NV12"), "flagship on 2K: 4K60 supersample option offered");
+        check(is(plan(q, "hdr"), 3840, 2160, 60, L"Y210"), "flagship on 2K HDR: prefers 4K60 Y210 4:2:2 over 2K60 P010");
+        check(is(plan(q, "rgb"), 3840, 2160, 60, L"RGB32"), "flagship on 2K RGB: prefers 4K60 RGB32 over 2K60 RGB24");
+    }
+    // P210 strictly preferred over P010 when Y210 is absent.
+    {
+        std::vector<CaptureFormat> card{F(3840, 2160, 60, L"NV12"), F(3840, 2160, 60, L"P010"), F(3840, 2160, 60, L"P210")};
+        const auto r = planCaptureAdapt(card, uhd60hdr);
+        check(is(plan(r, "hdr"), 3840, 2160, 60, L"P210"), "HDR: P210 4:2:2 strictly preferred over P010 4:2:0");
     }
     // MJPEG-only card: MJPEG as the flagged last resort.
     {

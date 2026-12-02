@@ -136,9 +136,12 @@ public:
         int compositionMode=-1;
     };
     DisplayLatencySummary takeDisplayLatency();
-    // Host 100 ns (steady_clock). The last vblank in the frame statistics and the
-    HANDLE latencyHandle() const { return pacing_ ? latencyHandle_ : nullptr; }
-    // measured period; latch is how long before a vblank a Present still makes it:
+    HANDLE latencyHandle() const {
+        return pacing_ && !(testCapacityHoldUntil_ && GetTickCount64() < testCapacityHoldUntil_)
+            ? latencyHandle_ : nullptr;
+    }
+    // Host 100 ns (steady_clock). The last vblank and measured period come from
+    // the frame statistics. Latch is how long before a vblank a Present still makes it:
     // the shortest Present to scanout seen lately. Empty before any statistics.
     struct RefreshGrid { int64_t lastVblank100ns=0; double period100ns=0,latch100ns=0; };
     RefreshGrid refreshGrid()const;
@@ -150,7 +153,12 @@ public:
     // object) while pacing; the next Present consumes it. Never blocks with
     // ms=0. True when not pacing.
     bool waitPresentationReady(unsigned ms);
+    // Re-arm one present after a live timeout only if DXGI confirms the queue retired.
+    void recoverPresentationCapacity();
     bool presentationReady(){return waitPresentationReady(0);}
+    // Record that an external WaitForMultipleObjects/WaitForSingleObject on
+    // latencyHandle() succeeded and consumed the DXGI waitable semaphore count.
+    void markPresentationReady(){if(pacing_&&latencyHandle_)capacityAcquired_=true;}
     bool pacingActive()const{return pacing_;}
 
     void resize(uint32_t width, uint32_t height);
@@ -219,6 +227,8 @@ private:
     bool shutdownCalled_ = false;
     HANDLE latencyHandle_=nullptr;
     bool pacing_=false,capacityAcquired_=false;
+    bool testCapacityHold_=false;
+    uint64_t testCapacityHoldUntil_=0;
     PresentTiming presentTiming_{};
     double displayRefreshHz_=0;
     bool frameStatisticsBaseValid_=false;

@@ -26,7 +26,10 @@ void WriteReducedAndProxy(uint2 p, float4 reduced) {
         mapped = select(sourceRgb <= 0.75, sourceRgb, shoulder);
     }
     const float3 coded = select(mapped <= 0.0031308, 12.92 * mapped, 1.055 * pow(mapped, 1.0 / 2.4) - 0.055);
-    proxyTex[p] = float4(coded, stored.a);
+    // Dither the 8-bit HDR proxy by 1 LSB (TPDF) so 0.05..1.0 nit shadows do not
+    // quantize into harsh 14-step contours that stacked DLSS NR sharpens into blocks.
+    const float3 outCoded = hdr > 0.5 ? saturate(coded + OutputDither(p, 1.0 / 255.0)) : coded;
+    proxyTex[p] = float4(outCoded, stored.a);
 }
 
 #define VEYRA_WRITE_REDUCED(p, v) WriteReducedAndProxy((p), (v))

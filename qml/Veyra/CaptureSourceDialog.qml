@@ -92,17 +92,18 @@ DialogLayer {
         function onDialogChanged() { if (dialogHost.dialog !== "capture") autoAdapt.open = false }
     }
 
-    // dialogs.js .cap-prev: the picture and a signal line under it. The
-    // picture is the session's own poster still when the engine made one;
-    // there is no periodic frame grab here, because that would sit on the
-    // live capture path. The status line is live.
+    // dialogs.js .cap-prev: compact single-row status bar when idle so device,
+    // resolution, frame-rate, pixel-format and audio pickers stay above the fold;
+    // expands to the poster frame once connected or a preview still is ready.
     Rectangle {
+        id: capturePreviewCard
         objectName: "capture-preview"
+        readonly property bool showPoster: captureDialog.live || capturePoster.status === Image.Ready
         Layout.fillWidth: true
         Layout.topMargin: 4
-        implicitHeight: 180 + 34
+        implicitHeight: showPoster ? (180 + 34) : 38
         radius: 10
-        color: Theme.videoBlack
+        color: showPoster ? Theme.videoBlack : Theme.card2
         border.width: 1
         border.color: Theme.stroke
         clip: true
@@ -120,7 +121,7 @@ DialogLayer {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 90 - height / 2
             spacing: 8
-            visible: !capturePoster.visible
+            visible: capturePreviewCard.showPoster && !capturePoster.visible
             VIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "video"; size: 22; color: Theme.t3 }
             Text {
                 text: captureDialog.live ? qsTr("画面在主窗口播放") : qsTr("连接后在主窗口显示画面")
@@ -130,8 +131,9 @@ DialogLayer {
             }
         }
         RowLayout {
-            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-            height: 34
+            anchors.left: parent.left; anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: capturePreviewCard.showPoster ? 34 : parent.height
             anchors.leftMargin: 10; anchors.rightMargin: 10
             spacing: 8
             VTag {
@@ -226,17 +228,6 @@ DialogLayer {
             }
         }
         VRow {
-            objectName: "capture-legacy-entry"
-            label: qsTr("旧版格式选择")
-            hint: qsTr("直接查看完整格式列表，包含被常用帧率筛选隐藏的模式")
-            VButton {
-                objectName: "capture-legacy-open"
-                text: qsTr("打开旧版格式列表")
-                enabled: !veyra.captureQueryBusy && veyra.captureDeviceId.length > 0
-                onClicked: legacyPicker.open()
-            }
-        }
-        VRow {
             id: resolutionRow
             label: qsTr("分辨率")
             hint: qsTr("先选择分辨率，再选择该分辨率支持的帧率和像素格式")
@@ -304,6 +295,17 @@ DialogLayer {
                 value: captureDialog.labelOf(veyra.capturePixelOptions, veyra.capturePixelId, veyra.captureResolutionId.length ? qsTr("请选择像素格式") : qsTr("请先选择分辨率"))
                 options: veyra.capturePixelOptions
                 onPicked: id => veyra.capturePixelId = id
+            }
+        }
+        VRow {
+            objectName: "capture-legacy-entry"
+            label: qsTr("旧版格式选择")
+            hint: qsTr("直接查看完整格式列表，包含被常用帧率筛选隐藏的模式")
+            VButton {
+                objectName: "capture-legacy-open"
+                text: qsTr("打开旧版格式列表")
+                enabled: !veyra.captureQueryBusy && veyra.captureDeviceId.length > 0
+                onClicked: legacyPicker.open()
             }
         }
         VRow {

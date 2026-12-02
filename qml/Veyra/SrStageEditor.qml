@@ -12,13 +12,78 @@ ColumnLayout {
     readonly property bool supported: veyra.srAlgorithmOf(veyra.videoSrQuality).startsWith("rtx") && srAvailable
     readonly property bool secondRtx: veyra.srAlgorithmOf(veyra.dualSrQuality).startsWith("rtx")
     readonly property bool finalFsr: veyra.srAlgorithmOf(veyra.dualSrEnabled ? veyra.dualSrQuality : veyra.videoSrQuality) === "5"
+    readonly property bool usesNis: veyra.videoSrQuality === 24 || (veyra.dualSrEnabled && veyra.dualSrQuality === 24)
     readonly property bool smartSrSupported: veyra.srAlgorithmOf(veyra.videoSrQuality) === "rtx" && srAvailable
     readonly property bool manual: veyra.srPrescale >= 150 && veyra.srPrescale <= 190
     readonly property var targets: [{id:"1",label:"2K"},{id:"2",label:"4K"},{id:"4",label:"5K"},{id:"5",label:"6K"},{id:"6",label:"7K"},{id:"3",label:"8K"}]
+    // SR-3: Explicit notice when SR is on for a 4K source with no enlargement,
+    // with one-click Smart SR and 1:1 AI Deblur actions.
+    Rectangle {
+        objectName: editor.namePrefix + "-sr-unscaled-4k-banner"
+        visible: veyra.srUnscaled4kNotice === true
+        Layout.fillWidth: true
+        implicitHeight: noticeCol.implicitHeight + 16
+        radius: Theme.rCtl
+        color: Theme.warnGlow
+        border.width: 1
+        border.color: Theme.warn
+        ColumnLayout {
+            id: noticeCol
+            anchors.fill: parent
+            anchors.margins: 8
+            spacing: 6
+            Text {
+                text: qsTr("当前源已是 4K，未放大")
+                color: Theme.warn
+                font.family: Theme.fontUi
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            Text {
+                text: qsTr("游戏机 4K 画面常由 1080p/1440p 放大输出，可一键开启智能超分先还原再超分；若希望同分辨率去糊锐化，可切换 1:1 AI 去模糊，或调高目标尺寸至 5K–8K。")
+                color: Theme.t1
+                font.family: Theme.fontUi
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: 6
+                VButton {
+                    objectName: editor.namePrefix + "-sr-oneclick-smart"
+                    visible: Support.available(veyra, "sr2")
+                    primary: true
+                    fontSize: 11
+                    text: qsTr("一键开启智能超分")
+                    onClicked: veyra.enableSmartSrOneClick()
+                }
+                VButton {
+                    objectName: editor.namePrefix + "-sr-oneclick-deblur"
+                    visible: Support.available(veyra, "sr13")
+                    fontSize: 11
+                    text: qsTr("切换 1:1 AI 去模糊")
+                    onClicked: veyra.enableDeblurSrOneClick()
+                }
+            }
+        }
+    }
     VRow {
         label: qsTr("目标尺寸")
         hint: qsTr("基础超分的尺寸；设置缩回时为中间尺寸。")
-        VSeg { objectName: editor.namePrefix+"-sr-target"; options: editor.targets; current: String(veyra.srTargetIndex); onPicked: id => veyra.srTargetIndex=Number(id) }
+        VSeg {
+            objectName: editor.namePrefix+"-sr-target"
+            // G2a: "跟随显示器" picks the size of the monitor the window is on (option; default off).
+            options: [{id:"display",label:qsTr("跟随显示器")}].concat(editor.targets)
+            current: veyra.srTargetFollowDisplay ? "display" : String(veyra.srTargetIndex)
+            onPicked: id => {
+                if (id === "display") { veyra.srTargetFollowDisplay = true; return }
+                veyra.srTargetFollowDisplay = false
+                veyra.srTargetIndex = Number(id)
+            }
+        }
     }
     VRow {
         visible: !editor.supported
@@ -123,6 +188,36 @@ ColumnLayout {
                 current: String(veyra.srTierOf(veyra.dualSrQuality))
                 onPicked: id => veyra.dualSrQuality = veyra.srQualityFor(veyra.srAlgorithmOf(veyra.dualSrQuality), Number(id))
             }
+        }
+    }
+    VRow {
+        visible: editor.supported || (veyra.dualSrEnabled && editor.secondRtx)
+        enabled: editor.srAvailable
+        opacity: enabled ? 1 : 0.4
+        label: qsTr("超分强度（RTX VSR）")
+        hint: qsTr("控制 RTX VSR 1.8.3 模型融合强度（默认 100%）；觉得边缘过锐或有油画感时可适当调低，实时生效无需重建。")
+        value: Math.round(vsrStr.displayedValue) + "%"
+        VSlider {
+            id: vsrStr
+            objectName: editor.namePrefix + "-vsr-strength"
+            from: 0; to: 100; stepSize: 5; live: false; valueFromModel: true
+            value: veyra.vsrStrength
+            onMoved: value => veyra.vsrStrength = Math.round(value)
+        }
+    }
+    VRow {
+        visible: editor.usesNis
+        enabled: Support.available(veyra, "sr24")
+        opacity: enabled ? 1 : 0.4
+        label: qsTr("画面锐化（NVIDIA NIS）")
+        hint: qsTr("控制 NVIDIA NIS 空间超分锐化强度（默认 25%）；实时生效且不增加显卡耗时。")
+        value: Math.round(nisSharp.displayedValue) + "%"
+        VSlider {
+            id: nisSharp
+            objectName: editor.namePrefix + "-nis-sharpness"
+            from: 0; to: 100; stepSize: 5; live: false; valueFromModel: true
+            value: veyra.nisSharpness
+            onMoved: value => veyra.nisSharpness = Math.round(value)
         }
     }
     VRow {

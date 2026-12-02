@@ -10,14 +10,16 @@
 namespace veyra::diagnostics::analysis::detail {
 
 // Where a hitch spent its extra time (see FrameAnalysis.cpp, attribute()).
-enum Cause : int16_t { CauseNone = -1, CauseInput, CauseEngine, CauseGpu, CausePresent, CausePacing, CauseDiscard, CauseReset, CauseUnknown, CauseCount };
+// CauseSource: a file's own timestamps step by ≥ 1.5× the median there (variable
+// frame rate recordings); the player follows media time, so the gap is content.
+enum Cause : int16_t { CauseNone = -1, CauseInput, CauseEngine, CauseGpu, CausePresent, CausePacing, CauseDiscard, CauseReset, CauseSource, CauseUnknown, CauseCount };
 inline const char* causeId(int cause) {
-    static const char* ids[] = {"input", "engine", "gpu", "present", "pacing", "discard", "reset", "unknown"};
+    static const char* ids[] = {"input", "engine", "gpu", "present", "pacing", "discard", "reset", "source", "unknown"};
     return cause >= 0 && cause < CauseCount ? ids[cause] : "";
 }
 inline const char* causeZh(int cause) {
     static const char* names[] = {"输入断档（采集/解码没按时送来新画面）", "引擎排队（CPU 侧处理晚了）", "GPU 处理超时", "送显调用阻塞（驱动/系统/叠加层）",
-                                  "节拍等待", "生成帧被跳过或丢弃（补帧没赶上）", "重建（改设置/切换/跳转）", "未能归因"};
+                                  "节拍等待", "生成帧被跳过或丢弃（补帧没赶上）", "重建（改设置/切换/跳转）", "片源时间戳不连续（变帧率片源）", "未能归因"};
     return cause >= 0 && cause < CauseCount ? names[cause] : "";
 }
 

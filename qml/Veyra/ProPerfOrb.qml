@@ -16,8 +16,8 @@ Item {
     // Compact (the node page's 40px bar): no label under the ring; the
     // tooltip names the orb instead.
     property bool showLabel: true
-    readonly property color tone: !known ? Qt.rgba(1, 1, 1, 0.25)
-                                : fraction < 0.7 ? Theme.ok : fraction < 1.0 ? "#F2B941" : Theme.err
+    readonly property color tone: !known ? Theme.tint(0.25)
+                                : fraction < 0.7 ? Theme.ok : fraction < 1.0 ? Theme.warn : Theme.err
     implicitWidth: Math.max(size, labelText.implicitWidth)
     implicitHeight: showLabel ? size + 4 + labelText.implicitHeight : size
     // The ring is only a few dozen pixels across. Sub-percent changes do
@@ -41,6 +41,7 @@ Item {
     }
     // Lightweight dual-stroke halo replaces expensive CPU shadowBlur=8 on Canvas.
     readonly property real glowPad: 4
+    Connections { target: Theme; function onPaletteNameChanged() { if (orb.visible) ring.requestPaint() } }
     Canvas {
         id: ring
         width: orb.size + orb.glowPad * 2; height: width
@@ -49,7 +50,7 @@ Item {
             const c = getContext("2d"); c.reset()
             const r = orb.size / 2 - 4, cx = width / 2, cy = height / 2
             c.lineWidth = 5; c.lineCap = "round"
-            c.strokeStyle = Qt.rgba(1, 1, 1, 0.08)
+            c.strokeStyle = Theme.tint(Theme.light ? 0.11 : 0.08)
             c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke()
             if (orb.shown > 0.001) {
                 const startA = -Math.PI / 2, endA = startA + Math.PI * 2 * orb.shown
@@ -65,16 +66,42 @@ Item {
             }
         }
     }
+    readonly property bool splitMs: orb.size < 54 && orb.value.endsWith("ms") && orb.value.length >= 5
     Text {
+        visible: !orb.splitMs
         anchors.centerIn: ringBox
-        width: orb.size - 12
+        width: Math.max(16, orb.size - 16)
         horizontalAlignment: Text.AlignHCenter
         text: orb.value
         color: orb.known ? Theme.t1 : Theme.t3
         font.family: Theme.fontMono
         font.pixelSize: orb.size >= 50 ? 11 : 9
         font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
-        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 8
+        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 7
+    }
+    Column {
+        visible: orb.splitMs
+        anchors.centerIn: ringBox
+        width: Math.max(16, orb.size - 14)
+        spacing: -2
+        Text {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: orb.splitMs ? orb.value.slice(0, -2) : ""
+            color: orb.known ? Theme.t1 : Theme.t3
+            font.family: Theme.fontMono
+            font.pixelSize: orb.size >= 44 ? 10 : 9
+            font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
+            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 7
+        }
+        Text {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: "ms"
+            color: Theme.t3
+            font.family: Theme.fontMono
+            font.pixelSize: 8
+        }
     }
     Text {
         id: labelText

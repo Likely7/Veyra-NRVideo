@@ -5,6 +5,19 @@
 #include "veyra/pipeline/ResolutionPlan.h"
 
 namespace veyra::engine {
+
+// Fixed policies may name the same allocation at the current source and SR size.
+// Auto can have a pool or change size while playing, even at equal current extents.
+inline bool sameFixedNrAllocation(const pipeline::EnhanceGraphDesc& previous,
+                                 const pipeline::EnhanceGraphDesc& next) {
+    const auto isAuto = [](auto policy) { return policy == pipeline::NrSizePolicy::Auto; };
+    return previous.enableNr && next.enableNr && previous.fixedExecutionPlan &&
+        previous.fixedExecutionPlan == next.fixedExecutionPlan &&
+        previous.nrLayersExtent == next.nrLayersExtent &&
+        previous.nrLayersSizePolicy.size() == next.nrLayersSizePolicy.size() &&
+        std::none_of(previous.nrLayersSizePolicy.begin(), previous.nrLayersSizePolicy.end(), isAuto) &&
+        std::none_of(next.nrLayersSizePolicy.begin(), next.nrLayersSizePolicy.end(), isAuto);
+}
 // Shared by graph creation and drained live-parameter updates. Disabled list
 // nodes stay in settings, but never allocate or evaluate an NR feature.
 inline void describeNrLayers(const EnhancementSettings& settings,pipeline::EnhanceGraphDesc& desc){
@@ -71,6 +84,7 @@ struct StageRequest {
     const ChainRuntimeOrder* nodeOrder=nullptr; // paired with this settings transaction
     bool amdAdapter=false;
     bool liveSource=false; // capture, screen and console streams
+    pipeline::Extent baseCap{}; // G2b: monitor size when 处理尺寸 follows the display (else invalid)
 };
 
 // Both passes must be supported by the graph adapter. FSR still requires a
@@ -159,11 +173,14 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         boundedAmd?pipeline::NrSizePolicy::Realtime:policy,
         (request.stillImage||request.exportJob)&&!boundedAmd,settings.revision,settings.srTarget,lowLatency,
         request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1080u:0u,srPrescale,srOutput,
-        dualSrRuns(settings,request.nvidiaAdapter,request.stillImage,request.amdAdapter,request.liveSource),settings.dualSrTarget);
+        dualSrRuns(settings,request.nvidiaAdapter,request.stillImage,request.amdAdapter,request.liveSource),settings.dualSrTarget,
+        request.stillImage||request.exportJob?pipeline::Extent{}:request.baseCap);
     if(request.exportJob&&!request.stillImage)
         plan.nr=exportNrProcessingExtent(plan.base,settings.nrRuntime,policy);
     desc.sourceWidth=request.width;desc.sourceHeight=request.height;
     desc.workWidth=plan.base.width;desc.workHeight=plan.base.height;
+    desc.previewDisplayReduced=request.baseCap.valid()&&!request.stillImage&&!request.exportJob&&
+        !srRequested&&plan.base!=plan.source;
     desc.srInputWidth=plan.srInput.width;desc.srInputHeight=plan.srInput.height;
     desc.srOutputWidth=plan.srOutput.width;desc.srOutputHeight=plan.srOutput.height;
     desc.dualSr=plan.dualSrApplied;desc.dualSrQuality=currentVideoSrQuality(settings.dualSrQuality);
@@ -179,8 +196,8 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         srOutput==pipeline::SrOutput::Target;
     desc.smartSrBlocked=smartSrAsked&&smartSrBlocked(chain,request.nodeOrder!=nullptr,desc.enableNr,lowLatency);
     const bool smartSr=smartSrAsked&&!desc.smartSrBlocked;
-    const bool nativeVideoRestore=srRequested&&!request.stillImage&&smartSr&&request.nvidiaAdapter&&
-        ngxVideoSr(settings.videoSrQuality);
+    const bool nativeVideoRestore=srRequested&&!request.stillImage&&request.nvidiaAdapter&&
+        ((smartSr&&ngxVideoSr(settings.videoSrQuality))||deblurVideoSr(settings.videoSrQuality));
     desc.enableSr=(plan.srApplied||nativeVideoRestore)&&videoSrRunsOn(settings.videoSrQuality,request.nvidiaAdapter,request.amdAdapter);
     desc.smartSr=smartSr&&desc.enableSr;
     desc.smartSrNativeCopy=desc.smartSr&&!plan.srApplied;
@@ -195,9 +212,15 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.videoSrQuality=currentVideoSrQuality(settings.videoSrQuality);
     desc.dlssSrModel=settings.dlssSrModel;
     desc.fsrSrSharpness=float(settings.fsrSrSharpness)*0.01f;
+    desc.vsrStrength=float(settings.vsrStrength)*0.01f;
+    desc.nisSharpness=float(settings.nisSharpness)*0.01f;
     desc.frameGenerationBackend=settings.frameGenerationBackend;
     desc.vfgQuality=settings.vfgQuality;
-    desc.fgMotion=settings.fgMotion;desc.srMotion=settings.srMotion;desc.nrMotion=settings.nrMotion;
+    desc.vfgFlowResolution=settings.vfgFlowResolution;
+    desc.vfgHighFlowResolution=settings.vfgHighFlowResolution;
+    desc.amdFlowObject = desc.enableFg && desc.fgMultiplier > 1 && settings.usesAmdObjectFlow();
+    desc.fgMotion = desc.amdFlowObject ? settings.effectiveFgMotion() : settings.fgMotion;
+    desc.srMotion=settings.srMotion;desc.nrMotion=settings.nrMotion;
     desc.color=settings.color;
     desc.additionalColors=settings.additionalColors;
     desc.additionalColorCount=settings.additionalColorCount;
@@ -224,7 +247,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.nvidiaFlowGrid=settings.nvidiaFlowGrid;
     desc.contentRate=settings.content;
     desc.opticalFlowBackend=settings.opticalFlowBackend;
-    desc.amdFlowHalfResolution=settings.amdFlowHalfResolution;desc.amdFlowPyramid=settings.amdFlowPyramid;desc.fgMotionRefine=settings.fgMotionRefine;desc.fgBorderGuard=settings.fgBorderGuard;desc.borderGuardOwnHalfFlow=false;desc.dlssgLite=settings.dlssgLite;desc.vfgAutoRegulate=settings.vfgAutoRegulate;desc.hudLock=settings.hudLock;desc.hudProtect=settings.hudProtect;
+    desc.amdFlowHalfResolution=settings.amdFlowHalfResolution;desc.amdFlowPyramid=settings.amdFlowPyramid;desc.fgMotionRefine=settings.fgMotionRefine;desc.fgBorderGuard=settings.fgBorderGuard;desc.fgAntiFlicker=settings.fgAntiFlicker;desc.borderGuardOwnHalfFlow=false;desc.dlssgLite=settings.dlssgLite;desc.vfgAutoRegulate=settings.vfgAutoRegulate;desc.hudLock=settings.hudLock;desc.hudProtect=settings.hudProtect;
     desc.subtitleHold=settings.subtitleHold;desc.dynamicHud=settings.dynamicHud;desc.hudAllEffects=settings.hudAllEffects;
     desc.nrLayersExtent.clear();
     for(uint32_t i=0;i<chain.nodeCount;++i){
@@ -239,7 +262,8 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         if(node.type==EffectType::FrameGeneration)node.enabled=desc.enableFg;
     }
     ChainExecutionPlan execution;
-    const auto validation=compileChainExecutionPlan(chain,{{request.width,request.height},settings.srTarget,
+    const auto chainInput=desc.previewDisplayReduced?plan.base:plan.source;
+    const auto validation=compileChainExecutionPlan(chain,{chainInput,settings.srTarget,
         request.stillImage,request.exportJob,boundedAmd,desc.dualSr?srPrescale:pipeline::SrPrescale::Off,
         desc.dualSr?pipeline::SrOutput::Target:srOutput,desc.dualSr,settings.dualSrTarget,desc.smartSr},execution);
     if(!validation.accepted){desc.fixedExecutionPlanError=validation.message;return plan;}
@@ -262,7 +286,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     if(!desc.enableNr)for(const auto size:desc.nrLayersSizePolicy){
         desc.nrLayersExtent.push_back(request.exportJob&&!request.stillImage?
             exportNrProcessingExtent(plan.base,settings.nrRuntime,size):
-            pipeline::ResolutionPlan::make({request.width,request.height},srRequested,size,request.stillImage,
+            pipeline::ResolutionPlan::make(chainInput,srRequested,size,request.stillImage,
             settings.revision,settings.srTarget,lowLatency,
                 request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1080u:0u,srPrescale,srOutput,
                 desc.dualSr,settings.dualSrTarget).nr);

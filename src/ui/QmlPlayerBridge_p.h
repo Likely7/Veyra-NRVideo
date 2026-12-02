@@ -292,6 +292,7 @@ struct QmlPlayerBridge::Impl {
     QTimer* prefsSaveTimer = nullptr;
     int selectedNr=-1;
     std::array<std::optional<engine::NrModelLabSettings>, 2> previousNrLab;
+    std::array<bool, 2> nrLabPreviewUndoCaptured{false, false};
     int nrPreviewMode=0;
     uint64_t nrPreviewSession=0, nrPreviewRevision=0;
     int nrIndex() const {
@@ -407,6 +408,7 @@ struct QmlPlayerBridge::Impl {
     bool screenTextOn = false;
     engine::ScreenTextOptions screenTextOptions;
     std::wstring subMedia;
+    std::wstring subSidecarHint;
     std::atomic<bool> subAligning{false}, subAlignReady{false};
     std::atomic<int> subAlignOffset{0};
     std::mutex subAlignMutex;
@@ -498,7 +500,13 @@ struct QmlPlayerBridge::Impl {
     QVariantList componentList; bool componentListRead = false;
     ModelAssets* anrInstaller = nullptr; // QObject child of the bridge.
     bool anrInstallCancelled = false;
+    ModelAssets* rifeInstaller = nullptr; // QObject child of the bridge.
+    bool rifeInstallCancelled = false;
     bool liveCompanionCap = false;   // updateLiveCompanionCompat
+    // O1 (deep-perf 2026-11-30): 直播 / OBS 兼容. obsRunning from the periodic process scan;
+    // obsCompatCap while it is in effect; the GPU priority cap is the OR with the Douyin rule.
+    bool obsRunning = false, obsCompatCap = false, coRunningCapApplied = false, obsJudderHintShown = false;
+    unsigned obsJudderSamples = 0;
     int captureHiddenRates = 0;   // set with captureRateCache
     template <class Build> const QVariantList& captureList(CaptureListCache& cache, const std::wstring& a, const std::wstring& b, Build&& build) {
         const QString language = i18n::current();
@@ -521,6 +529,10 @@ struct QmlPlayerBridge::Impl {
     ui::CapturePreferences capturePrefs;
     // --- PS5 Remote Play ---
     QVariantMap ps5Form;
+    // The pairing ps5Form was loaded from. ps5Load() runs on every dialog and
+    // section open; it rebuilds the form only when the pairing changed, so
+    // edits not yet saved by a connect are kept.
+    std::optional<std::wstring> ps5FormProfile;
     QString ps5Status;
     std::wstring ps5Profile;                 // file name inside profileDirectory()
     QVariantList ps5ProfileList;
@@ -617,9 +629,12 @@ struct QmlPlayerBridge::Impl {
     // FG output hint for the 倍率 row; 可变刷新 level (gfx::vrrLevel) of the
     // presenting monitor, or of the main window's monitor while idle.
     QString fgDisplayHint;
+    QString fgEffectiveBadge;
+    QString fgEffectiveDetail;
     int vrrState=0;
     // The shown monitor's Windows HDR (-1 unknown) and refresh rate.
     int displayHdr=-1;double displayRefreshHz=0;
+    bool reportedRifeHdrRestriction=false;
     // 刷新显示器状态: the display generation it asked for, until the shown monitor
     // answers (displayChecking also covers any query in flight).
     bool displayChecking=false,displayRecheckPending=false,displayChanged=false;
@@ -951,7 +966,7 @@ struct QmlPlayerBridge::Impl {
                 s.running && s.transport == T::Playing, presentedSession);
         }
         const auto restored=facade.pendingSettings();
-        const bool fgRollback=before.frameGenerationBackend!=restored.frameGenerationBackend||before.multiplier!=restored.multiplier||before.vfgQuality!=restored.vfgQuality;
+        const bool fgRollback=before.frameGenerationBackend!=restored.frameGenerationBackend||before.multiplier!=restored.multiplier||before.vfgQuality!=restored.vfgQuality||before.vfgAutoRegulate!=restored.vfgAutoRegulate;
         const bool nrRollback=before.nrRuntime!=restored.nrRuntime;
         const bool nrLabRollback=before.nrModelLab!=restored.nrModelLab;
         if (nrLabRollback && draftGlobals.nrModelLab == before.nrModelLab)
@@ -981,6 +996,15 @@ struct QmlPlayerBridge::Impl {
              snapshot.transport == engine::TransportState::Stopping))
             openingSource = false;
         return fgRollback||nrRollback||nrLabRollback;
+    }
+
+    bool rifeHdrPreview(const engine::EnhancementSettings& settings) const {
+        return snapshot.running && !snapshot.image && settings.useHdrPreview(snapshot.sourceHdr, displayHdr > 0);
+    }
+    static constexpr const char* rifeHdrReasonSource =
+        "RIFE 补帧仅支持 SDR 输出。请切换到 SDR 预览后再启用。";
+    static QString rifeHdrReason() {
+        return QmlPlayerBridge::tr(rifeHdrReasonSource);
     }
 
     // The chain is the source of truth for the stage settings; every commit
@@ -1055,6 +1079,8 @@ struct QmlPlayerBridge::Impl {
                 s.srTarget = previous.srTarget; s.videoSrQuality = previous.videoSrQuality;
                 s.dlssSrModel = previous.dlssSrModel;
                 s.fsrSrSharpness=previous.fsrSrSharpness;
+                s.vsrStrength=previous.vsrStrength;
+                s.nisSharpness=previous.nisSharpness;
                 s.srPrescale = previous.srPrescale; s.srOutput = previous.srOutput;
                 s.smartSr = previous.smartSr;
                 s.dualSrEnabled=previous.dualSrEnabled;s.dualSrTarget=previous.dualSrTarget;s.dualSrQuality=previous.dualSrQuality;
@@ -1073,6 +1099,12 @@ struct QmlPlayerBridge::Impl {
         const auto order = engine::runtimeOrder(*projected);
         const bool changed = s != previous || order != engine::runtimeOrder(acceptedChain);
         if (apply && changed) {
+            if (s.frameGenerationBackend == engine::FrameGenerationBackend::Rife && s.multiplier > 1 &&
+                (previous.frameGenerationBackend != s.frameGenerationBackend || previous.multiplier != s.multiplier) &&
+                rifeHdrPreview(s)) {
+                validation = {false, rifeHdrReasonSource};
+                return false;
+            }
             if (const auto reason = unavailableEffects(s); !reason.isEmpty()) {
                 validation = {false, "当前硬件或包不支持所选效果，请查看组件页"};
                 veyra::log::warn("effect-availability", reason.toStdString());

@@ -1,5 +1,6 @@
 #include "veyra/pipeline/VfgBackend.h"
 #include "veyra/pipeline/VfgAmpereCompat.h"
+#include "veyra/pipeline/VfgFlowScalePatch.h"
 #include "veyra/pipeline/FrameBatch.h"
 #include "veyra/pipeline/GpuPassUtils.h"
 #include "veyra/core/SceneCadenceAnalyzer.h"
@@ -49,6 +50,19 @@ template<class T> bool bind(HMODULE dll,const char* name,T& fn){
 bool hr(HRESULT value,const char* operation){
     if(SUCCEEDED(value))return true;
     log::error("vfg",std::format("{} HRESULT=0x{:08X}",operation,unsigned(value)));return false;
+}
+// nvVFXVideoFrameGeneration.dll imports getenv() from dynamic UCRT (ucrtbase.dll),
+// while statically-linked or separately-linked binaries maintain their own CRT _environ
+// table. Update our CRT, the Win32 PEB block, AND ucrtbase.dll's _environ so live
+// switches between 540p / 720p / 864p / 1080p always take effect on the pinned DLL.
+void setVfgRuntimeEnv(const char* name,const char* value){
+    const char* v=value?value:"";
+    _putenv_s(name,v);
+    SetEnvironmentVariableA(name,*v?v:nullptr);
+    if(HMODULE ucrt=GetModuleHandleW(L"ucrtbase.dll")){
+        using PutEnvFn=errno_t(__cdecl*)(const char*,const char*);
+        if(auto fn=reinterpret_cast<PutEnvFn>(GetProcAddress(ucrt,"_putenv_s")))fn(name,v);
+    }
 }
 }
 
@@ -125,6 +139,9 @@ struct VfgBackend::Impl {
     bool mixed=false;
     std::vector<HMODULE> libraries;
     VfgAmpereCompat ampereCompat;
+    VfgFlowScalePatch highFlowPatch;
+    unsigned mediumFlowRes=540,highFlowRes=540;
+    bool mediumEnvOwned=false;
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
     uint64_t bytes=0,signalValue=0;
     unsigned width=0,height=0,maxMultiplier=2;
@@ -143,7 +160,7 @@ struct VfgBackend::Impl {
     Microsoft::WRL::ComPtr<ID3D12PipelineState> cutPso;
     Microsoft::WRL::ComPtr<ID3D12Resource> cutResults;
     D3D12_RESOURCE_STATES cutState=D3D12_RESOURCE_STATE_COMMON;
-    struct Job {unsigned parity,sub,multiplier;bool reset;uint64_t revision,value;bool fast;};
+    struct Job {unsigned parity,sub,multiplier;bool reset;uint64_t revision,value;bool fast;bool mixedFallback;};
     std::array<std::atomic<SubmissionState>,kOutputs> states{};
     std::atomic<bool> failed=false;
     std::atomic<bool> adaMemoryFault=false;
@@ -329,7 +346,7 @@ struct VfgBackend::Impl {
         buffer.resource.Reset();
     }
     bool cudaJob(const Job& job,bool ctxAlreadyCurrent=false){
-        const auto [parity,sub,multiplier,reset,revision,value,fast]=job;
+        const auto [parity,sub,multiplier,reset,revision,value,fast,mixedFallback]=job;
         Current current(*this,ctxAlreadyCurrent);if(!current.active)return false;
         CUDA_EXTERNAL_SEMAPHORE_WAIT_PARAMS wait{};wait.params.fence.value=value;
         bool ok=!failed.load()&&cu(cpuCall(2,[&]{return cuWaitExternalSemaphoresAsyncFn(&inputSemaphore,&wait,1,stream);}),"cuWaitExternalSemaphoresAsync");
@@ -348,9 +365,11 @@ struct VfgBackend::Impl {
         if(sub==1||revision!=lastRevision||parity!=lastParity||reset!=lastReset){
             ++pairSerial;lastRevision=revision;lastParity=parity;lastReset=reset;
         }
-        // Fast fallback runs all subframes on the faster model (effects[1]), so 2X/3X/4X
-        // under heavy load sustains full target output FPS without dropping to 0X/30fps.
-        const bool fastUsesSecond=fast&&effects[1].handle;
+        // Fast fallback runs all subframes on the faster model (effects[1]);
+        // mixedFallback runs the primary (middle) subframe on effects[0] (High)
+        // and side subframes on effects[1] (Medium) so 3X/4X sustains full target FPS.
+        const bool fastUsesSecond=(fast&&effects[1].handle)||
+            (mixedFallback&&effects[1].handle&&sub!=engine::vfgPrimarySubframe(multiplier));
         const bool second=(mixed&&sub!=engine::vfgPrimarySubframe(multiplier))||fastUsesSecond;
         auto& e=effects[second?1:0];
         if(ok&&e.boundPair!=pairSerial){
@@ -453,13 +472,13 @@ struct VfgBackend::Impl {
             {std::lock_guard lock(jobsMutex);--outstanding;}
         }
     }
-    bool enqueueOnly(unsigned parity,unsigned sub,unsigned multiplier,bool reset,bool fast,uint64_t& outToken){
+    bool enqueueOnly(unsigned parity,unsigned sub,unsigned multiplier,bool reset,bool fast,bool mixedFallback,uint64_t& outToken){
         const unsigned slot=parity+2*(sub-1);
         if(!asynchronous){
             std::lock_guard submit(cudaSubmissionMutex);
             const uint64_t value=++signalValue;
             if(!hr(cpuCall(1,[&]{return context->directQueue()->Signal(producer.Get(),value);}),"signal VFG producer"))return false;
-            const bool ok=cudaJob({parity,sub,multiplier,reset,inputRevision,value,fast},false);
+            const bool ok=cudaJob({parity,sub,multiplier,reset,inputRevision,value,fast,mixedFallback},false);
             if(!ok){
                 failed.store(true);Current current(*this);
                 if(current.active&&stream)cu(cuStreamSynchronizeFn(stream),"rejected synchronous job drain");
@@ -475,7 +494,7 @@ struct VfgBackend::Impl {
         }
         const uint64_t value=++signalValue;
         if(!hr(cpuCall(1,[&]{return context->directQueue()->Signal(producer.Get(),value);}),"signal VFG producer"))return false;
-        jobs.push_back({parity,sub,multiplier,reset,inputRevision,value,fast});
+        jobs.push_back({parity,sub,multiplier,reset,inputRevision,value,fast,mixedFallback});
         states[slot].store(SubmissionState::Pending);++outstanding;jobsChanged.notify_one();
         outToken=value;
         return true;
@@ -489,9 +508,9 @@ struct VfgBackend::Impl {
         jobsChanged.notify_one();
         return true;
     }
-    bool handoff(unsigned parity,unsigned sub,unsigned multiplier,bool reset,bool fast){
+    bool handoff(unsigned parity,unsigned sub,unsigned multiplier,bool reset,bool fast,bool mixedFallback){
         uint64_t token=0;
-        const bool ok=enqueueOnly(parity,sub,multiplier,reset,fast,token);
+        const bool ok=enqueueOnly(parity,sub,multiplier,reset,fast,mixedFallback,token);
         if(!token)return false;
         if(!waitOnly(token))return false;
         return ok;
@@ -505,7 +524,7 @@ struct VfgBackend::Impl {
 VfgBackend::VfgBackend():impl_(std::make_unique<Impl>()){}
 VfgBackend::~VfgBackend(){shutdown();}
 
-bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring& root,unsigned width,unsigned height,DXGI_FORMAT format,unsigned multiplier,unsigned quality,bool asynchronousSubmission,bool fastFallback){
+bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring& root,unsigned width,unsigned height,DXGI_FORMAT format,unsigned multiplier,unsigned quality,bool asynchronousSubmission,bool fastFallback,unsigned mediumFlowResolution,unsigned highFlowResolution){
     shutdown();
 #ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
     auto& p=*impl_;
@@ -516,6 +535,20 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     p.context=&context;p.width=width;p.height=height;p.format=format;p.maxMultiplier=multiplier;
     p.mixed=engine::vfgMixedQuality(quality);
     p.effects[0].mode=engine::vfgPrimaryMode(quality);p.effects[1].mode=engine::vfgSecondaryMode(quality);
+    p.mediumFlowRes=mediumFlowResolution;
+    p.highFlowRes=highFlowResolution;
+    {
+        wchar_t envMed[16]{};
+        if(GetEnvironmentVariableW(L"VEYRA_TEST_VFG_MED_FLOW_RES",envMed,16)>0){
+            const unsigned v=unsigned(std::clamp(_wtoi(envMed),360,1440));
+            if(v)p.mediumFlowRes=v;
+        }
+        wchar_t envHigh[16]{};
+        if(GetEnvironmentVariableW(L"VEYRA_TEST_VFG_HIGH_FLOW_RES",envHigh,16)>0){
+            const unsigned v=unsigned(std::clamp(_wtoi(envHigh),384,540));
+            if(v)p.highFlowRes=v;
+        }
+    }
     p.gpuShotChange=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_AUTO_SHOT_CHANGE",nullptr,0)==0;
     p.profileCpu=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_CPU_PROFILE",nullptr,0)>0;
     {wchar_t delay[16]{};if(GetEnvironmentVariableW(L"VEYRA_TEST_VFG_DELAY_MS",delay,16))p.testRunDelayMs=std::clamp(_wtof(delay),0.0,40.0);}
@@ -603,7 +636,25 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
         std::string why;
         if(!p.ampereCompat.install(vfg,driver,p.device,why)){log::error("vfg-ampere",why);return false;}
     }
-    log::info("vfg",std::format("compatibility={} compute={}.{}",ampere?"SM86-experimental":"native-no-patches",major,minor));
+    // Medium (Mode=1) natively reads process-wide FGX_LARGE_FLOW_RESOLUTION (default 540) via ucrtbase!getenv.
+    // Apply only when explicitly configured, updating Win32 + local CRT + ucrtbase.dll without touching DLL bytes.
+    if(p.mediumFlowRes!=540u){
+        const std::string val=std::to_string(p.mediumFlowRes);
+        setVfgRuntimeEnv("FGX_LARGE_FLOW_RESOLUTION",val.c_str());
+        p.mediumEnvOwned=true;
+        log::info("vfg",std::format("Medium flow short-edge={}p (via native FGX_LARGE_FLOW_RESOLUTION; default=540p)",p.mediumFlowRes));
+    }else if(GetEnvironmentVariableW(L"FGX_LARGE_FLOW_RESOLUTION",nullptr,0)==0){
+        p.mediumEnvOwned=false;
+    }
+    // High (Mode=2, dim32) opt-in experimental flow short-edge override (default 540p installs nothing).
+    if(p.highFlowRes!=540u&&!VfgFlowScalePatch::restoreUncertain()){
+        std::string why;
+        if(!p.highFlowPatch.apply(vfg,p.highFlowRes,why)){
+            log::warn("vfg-flow-scale",why);
+            p.highFlowRes=540u;
+        }
+    }
+    log::info("vfg",std::format("compatibility={} compute={}.{} medFlowRes={}p highFlowRes={}p",ampere?"SM86-experimental":"native-no-patches",major,minor,p.mediumFlowRes,p.highFlowPatch.activeResolution()));
 #define BIND_VFX(member,name) if(!bind(core,name,p.member))return false
     BIND_VFX(create,"NvVFX_CreateEffect");BIND_VFX(destroy,"NvVFX_DestroyEffect");BIND_VFX(setU32,"NvVFX_SetU32");BIND_VFX(setImage,"NvVFX_SetImage");
     BIND_VFX(setStream,"NvVFX_SetCudaStream");BIND_VFX(loadEffect,"NvVFX_Load");BIND_VFX(run,"NvVFX_Run");BIND_VFX(getVersion,"NvVFX_GetVersion");
@@ -715,20 +766,20 @@ bool VfgBackend::fastReady()const{
     return false;
 #endif
 }
-bool VfgBackend::generate(unsigned parity,unsigned sub,unsigned multiplier,bool reset,bool fast){
+bool VfgBackend::generate(unsigned parity,unsigned sub,unsigned multiplier,bool reset,bool fast,bool mixedFallback){
 #ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
     auto& p=*impl_;if(!p.ready||p.failed.load()||parity>1||multiplier<2||multiplier>p.maxMultiplier||sub<1||sub>=multiplier)return false;
-    return p.handoff(parity,sub,multiplier,reset,fast);
+    return p.handoff(parity,sub,multiplier,reset,fast,mixedFallback);
 #else
-    (void)parity;(void)sub;(void)multiplier;(void)reset;(void)fast;return false;
+    (void)parity;(void)sub;(void)multiplier;(void)reset;(void)fast;(void)mixedFallback;return false;
 #endif
 }
-bool VfgBackend::enqueueGenerate(unsigned parity,unsigned sub,unsigned multiplier,bool reset,bool fast,uint64_t& token){
+bool VfgBackend::enqueueGenerate(unsigned parity,unsigned sub,unsigned multiplier,bool reset,bool fast,uint64_t& token,bool mixedFallback){
 #ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
     auto& p=*impl_;if(!p.ready||p.failed.load()||parity>1||multiplier<2||multiplier>p.maxMultiplier||sub<1||sub>=multiplier)return false;
-    return p.enqueueOnly(parity,sub,multiplier,reset,fast,token);
+    return p.enqueueOnly(parity,sub,multiplier,reset,fast,mixedFallback,token);
 #else
-    (void)parity;(void)sub;(void)multiplier;(void)reset;(void)fast;token=0;return false;
+    (void)parity;(void)sub;(void)multiplier;(void)reset;(void)fast;(void)mixedFallback;token=0;return false;
 #endif
 }
 bool VfgBackend::waitCompletion(uint64_t token){
@@ -810,6 +861,8 @@ void VfgBackend::shutdown(){
     }
     if(p.retained)p.cu(p.cuDevicePrimaryCtxReleaseFn(p.device),"cuDevicePrimaryCtxRelease");
     if(p.privateContext&&p.cudaContext)p.cu(p.cuCtxDestroyFn(p.cudaContext),"cuCtxDestroy (VFG isolated)");
+    if(p.mediumEnvOwned){setVfgRuntimeEnv("FGX_LARGE_FLOW_RESOLUTION","");p.mediumEnvOwned=false;}
+    if(!p.highFlowPatch.reset())log::error("vfg-flow-scale","cannot prove VFG High flow patch restoration; keeping safe state until process exit");
     if(!p.ampereCompat.reset())log::error("vfg-ampere","cannot prove restoration; compatibility modules retained until process exit");
     p.producer.Reset();p.completion.Reset();
     for(auto i=p.libraries.rbegin();i!=p.libraries.rend();++i)FreeLibrary(*i);

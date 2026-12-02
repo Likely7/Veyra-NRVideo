@@ -18,6 +18,7 @@ import QtQuick.Effects
 
 VPage {
     id: root
+    dragStripHeight: head.compact ? 92 : 56
     property alias videoBackgroundHost: videoArea
     signal requestPage(string page)
     signal requestDialog(string key)
@@ -25,6 +26,7 @@ VPage {
     signal requestGuide()
     signal requestDiagnostics()
     signal requestSettingsSection(string sec)
+    signal requestNrTuning(int nodeIndex, string initialTab)
     property bool controllerPanelAvailable: false
     property bool controllerPanelOpen: false
     signal requestControllerPanel()
@@ -237,6 +239,7 @@ VPage {
             onDuplicateRequested: i => card.duplicateRequested(i)
             onRemoveRequested: i => card.removeRequested(i)
             onOrderEdited: e => card.orderEdited(e)
+            onOpenTuningRequested: (i, tab) => root.requestNrTuning(i, tab)
         }
     }
 
@@ -776,6 +779,14 @@ VPage {
                 height: 34
                 spacing: 10
                 Item {
+                    visible: veyra.timelineSeekable && !veyra.liveTimeshift.available
+                    implicitWidth: 22; implicitHeight: 28
+                    VIcon { anchors.centerIn: parent; name: "skipback"; size: 13; color: prevHover.hovered ? Theme.t1 : Theme.t2 }
+                    HoverHandler { id: prevHover; cursorShape: Qt.PointingHandCursor }
+                    ToolTip.visible: prevHover.hovered; ToolTip.text: qsTr("上一集"); ToolTip.delay: 350
+                    TapHandler { onTapped: veyra.playAdjacentTrack(-1) }
+                }
+                Item {
                     implicitWidth: 28; implicitHeight: 28
                     VIcon {
                         anchors.centerIn: parent
@@ -784,6 +795,14 @@ VPage {
                     }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: veyra.togglePlayPause() }
+                }
+                Item {
+                    visible: veyra.timelineSeekable && !veyra.liveTimeshift.available
+                    implicitWidth: 22; implicitHeight: 28
+                    VIcon { anchors.centerIn: parent; name: "skipfwd"; size: 13; color: nextHover.hovered ? Theme.t1 : Theme.t2 }
+                    HoverHandler { id: nextHover; cursorShape: Qt.PointingHandCursor }
+                    ToolTip.visible: nextHover.hovered; ToolTip.text: qsTr("下一集"); ToolTip.delay: 350
+                    TapHandler { onTapped: veyra.playAdjacentTrack(1) }
                 }
                 Text {
                     text: veyra.positionText
@@ -801,13 +820,13 @@ VPage {
                         width: parent.width
                         height: 3
                         radius: 9
-                        color: Qt.rgba(1, 1, 1, 0.14)
-                        // White; the sunset gradient along the rail in the dusk palette.
+                        color: Theme.tint(0.14)
+                        // White in classic, accent in light, sunset gradient in dusk.
                         Rectangle {
                             width: parent.width * proSeekArea.frac
                             height: parent.height
                             radius: 9
-                            color: "#FFFFFF"
+                            color: Theme.seekFill
                             visible: !Theme.accentGradient
                         }
                         VAccentFill {
@@ -826,7 +845,9 @@ VPage {
                     readonly property real frac: scrubbing ? scrubFrac : Math.max(0, Math.min(1, veyra.progress))
                     Rectangle {
                         width: 11; height: 11; radius: 5.5
-                        color: "#FFFFFF"
+                        color: Theme.seekThumb
+                        border.width: Theme.light ? 1.5 : 0
+                        border.color: Theme.seekThumbBorder
                         anchors.verticalCenter: parent.verticalCenter
                         x: proSeekArea.frac * proSeekArea.width - width / 2
                         visible: proSeekMouse.containsMouse || proSeekArea.scrubbing
@@ -1107,6 +1128,22 @@ VPage {
                         font.pixelSize: 11
                     }
                 }
+                // Compact 1-line signal fallback when narrow window hides the left Signal card.
+                RowLayout {
+                    visible: !meter1.visible
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        color: Theme.t3
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                        text: (veyra.sourceSummary.length > 0 ? veyra.sourceSummary + " · " + veyra.sourceFps.toFixed(0) + "p" : "—")
+                              + (veyra.colorStatus.length > 0 ? " · " + veyra.colorStatus : "")
+                              + (veyra.displayRefreshHz > 0 ? " · " + Math.round(veyra.displayRefreshHz) + "Hz" : "")
+                    }
+                }
                 // Switch to one column when two complete translated readings do not fit.
                 GridLayout {
                     id: stageGrid
@@ -1159,7 +1196,7 @@ VPage {
                                 width: parent.width
                                 height: 5
                                 radius: 9
-                                color: Qt.rgba(1, 1, 1, 0.08)
+                                color: Theme.tint(0.09)
                                 Rectangle {
                                     objectName: "stage-bar-fill"
                                     width: root.barsArmed ? Math.round(parent.width * (root.barsSettled ? liveFraction.value : Math.max(0, Math.min(1, modelData.fraction)))) : 0
@@ -1261,6 +1298,7 @@ VPage {
                             readonly property var points: veyra.frameTimes
                             onPointsChanged: requestPaint()
                             onWidthChanged: requestPaint()
+                            Connections { target: Theme; function onPaletteNameChanged() { spark.requestPaint() } }
                             onPaint: {
                                 const g = getContext("2d"); g.reset()
                                 const pts = points || []
@@ -1271,7 +1309,7 @@ VPage {
                                 const pad = Math.max(0.5, (hi - lo) * 0.2); lo -= pad; hi += pad
                                 const y = v => height - 2 - (v - lo) / (hi - lo) * (height - 4)
                                 if (budget > 0) {
-                                    g.strokeStyle = Qt.rgba(1, 1, 1, 0.12); g.lineWidth = 1; g.setLineDash([3, 3])
+                                    g.strokeStyle = Theme.tint(0.14); g.lineWidth = 1; g.setLineDash([3, 3])
                                     g.beginPath(); g.moveTo(0, y(budget)); g.lineTo(width, y(budget)); g.stroke(); g.setLineDash([])
                                 }
                                 const x = i => i / 47 * width + (48 - pts.length) / 47 * width
@@ -1304,7 +1342,7 @@ VPage {
                                 horizontalAlignment: Text.AlignRight
                             }
                         }
-                        PerfOrbs { visible: !meter3.wide; size: 38; spacing: 6; onDiagnosticsRequested: root.requestDiagnostics() }
+                        PerfOrbs { visible: !meter3.wide; size: 44; spacing: 8; onDiagnosticsRequested: root.requestDiagnostics() }
                     }
                     PerfOrbs { visible: meter3.wide; size: 50; Layout.alignment: Qt.AlignVCenter; onDiagnosticsRequested: root.requestDiagnostics() }
                 }
@@ -1357,7 +1395,7 @@ VPage {
             width: 3
             height: 36
             radius: 1.5
-            color: inspectorSplit.pressed ? Theme.accent : Qt.rgba(1, 1, 1, 0.28)
+            color: inspectorSplit.pressed ? Theme.accent : Theme.tint(0.28)
             opacity: inspectorSplit.containsMouse || inspectorSplit.pressed ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.d(150) } }
         }
@@ -1423,7 +1461,7 @@ VPage {
                         implicitHeight: Math.max(30, tabLabel.implicitHeight + 8)
                         radius: 9
                         color: root.tab === modelData.id ? Theme.card3
-                             : tabHover.hovered ? Qt.rgba(1, 1, 1, 0.04) : "transparent"
+                             : tabHover.hovered ? Theme.tint(0.05) : "transparent"
                         Behavior on color { ColorAnimation { duration: Theme.d(200) } }
                         Text {
                             id: tabLabel
@@ -1455,7 +1493,7 @@ VPage {
                 // Leave the controls a usable scroll area in short windows.
                 visible: root.tab === "quality" && insp.height >= 240
                 radius: 12
-                color: Qt.rgba(1, 1, 1, 0.03)
+                color: Theme.tint(0.03)
                 border.width: 1
                 border.color: Theme.stroke
                 ColumnLayout {
@@ -1630,7 +1668,7 @@ VPage {
                             switchAvailable: Support.available(veyra, "sr")
                             headerActions: VTag {
                                 visible: veyra.running === true && veyra.applying !== true && veyra.srEnabled === true && veyra.srActive === false
-                                text: qsTr("直通未生效")
+                                text: veyra.srUnscaled4kNotice === true ? qsTr("当前源已是 4K，未放大") : qsTr("直通未生效")
                                 kind: "warn"
                             }
                             summary: !switchAvailable ? Support.reason(veyra, "sr") : (veyra.srEnabled ? (veyra.srBackendChoices?.find(o => o.id === veyra.srAlgorithmOf(veyra.videoSrQuality))?.label || qsTr("RTX 视频超分")) : qsTr("已关闭"))
@@ -1762,7 +1800,7 @@ VPage {
                                         delegate: Rectangle {
                                             required property var modelData
                                             width: 14; height: 4; radius: 3
-                                            color: modelData.enabled ? Theme.accent : Qt.rgba(1, 1, 1, 0.18)
+                                            color: modelData.enabled ? Theme.accent : Theme.tint(0.18)
                                             Behavior on color { ColorAnimation { duration: Theme.d(200) } }
                                         }
                                     }
@@ -2011,8 +2049,6 @@ VPage {
                         visible: root.tab === "fg"
                         objectName: "list-fg-group"
 
-                        HudProtectControl { objectName: "list-hud-protect"; namePrefix: "list" }
-
                         VAccordion {
                             id: fgCard
                             objectName: "list-fg-card"
@@ -2022,15 +2058,24 @@ VPage {
                             glyph: "layers"
                             hue: "#3DDC84"
                             title: qsTr("AI 补帧")
-                            summary: qsTr("始终在所有画质效果之后") + (veyra.fgEnabled
+                            summary: !switchAvailable ? Support.reason(veyra, "frame-generation") :
+                                     qsTr("始终在所有画质效果之后") + (veyra.fgEnabled
                                      ? " · " + veyra.fgMultiplier + "X " + Support.fgBackendShortLabel(backendOption)
                                      : qsTr(" · 已关闭"))
                             switchObjectName: "list-fg-enabled"
-                            switchAvailable: Support.available(veyra, "frame-generation")
-                            headerActions: VTag {
-                                visible: veyra.running === true && veyra.applying !== true && veyra.fgEnabled === true && veyra.fgActive === false
-                                text: qsTr("未生效")
-                                kind: "warn"
+                            switchAvailable: veyra.fgEnabled || Support.available(veyra, "frame-generation")
+                            headerActions: Row {
+                                spacing: 4
+                                VTag {
+                                    visible: (veyra.fgEffectiveBadge || "").length > 0
+                                    text: veyra.fgEffectiveBadge || ""
+                                    kind: "warn"
+                                }
+                                VTag {
+                                    visible: veyra.running === true && veyra.applying !== true && veyra.fgEnabled === true && veyra.fgActive === false
+                                    text: qsTr("未生效")
+                                    kind: "warn"
+                                }
                             }
                             on: veyra.fgEnabled
                             onToggled: on => veyra.fgEnabled = on
@@ -2052,8 +2097,15 @@ VPage {
                             VRow {
                                 label: qsTr("补帧运动来源")
                                 visible: veyra.fgBackendName !== "vfg"
-                                hint: qsTr("XeSS 默认零运动；FSR 仍有自身的光流计算")
-                                VSeg { objectName: "list-fg-motion"; options: [{id:"0",label:qsTr("零运动")},{id:"1",label:qsTr("光流")}]; current: String(veyra.fgMotionSource); onPicked: id => veyra.fgMotionSource = Number(id) }
+                                hint: veyra.amdFlowObjectForcesMotion ? qsTr("AMD 前景稳流已选用光流") :
+                                    qsTr("XeSS 默认零运动；FSR 仍有自身的光流计算")
+                                VSeg {
+                                    objectName: "list-fg-motion"
+                                    enabled: !veyra.amdFlowObjectForcesMotion
+                                    options: [{id:"0",label:qsTr("零运动")},{id:"1",label:qsTr("光流")}]
+                                    current: String(veyra.fgMotionSource)
+                                    onPicked: id => veyra.fgMotionSource = Number(id)
+                                }
                             }
                             VRow {
                                 label: qsTr("倍率")
@@ -2095,6 +2147,82 @@ VPage {
                                     options: [{id:"0",label:qsTr("低")},{id:"1",label:qsTr("中")},{id:"2",label:qsTr("高")},{id:"3",label:qsTr("高+中")},{id:"4",label:qsTr("高+低")},{id:"5",label:qsTr("中+低")}]
                                     value: options[veyra.vfgQuality].label
                                     onPicked: id => veyra.vfgQuality = Number(id)
+                                }
+                            }
+                            Rectangle {
+                                objectName: "list-fg-effective-banner"
+                                visible: (veyra.fgEffectiveBadge || "").length > 0
+                                Layout.fillWidth: true
+                                Layout.topMargin: 4
+                                Layout.bottomMargin: 4
+                                implicitHeight: fgEffCol.implicitHeight + 16
+                                radius: Theme.rCtl
+                                color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.13 : 0.14)
+                                border.width: 1
+                                border.color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.40 : 0.42)
+                                ColumnLayout {
+                                    id: fgEffCol
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    spacing: 3
+                                    RowLayout {
+                                        spacing: 6
+                                        VIcon { name: "alert"; size: 13; color: Theme.warn }
+                                        Text {
+                                            text: veyra.fgEffectiveBadge || ""
+                                            color: Theme.warn
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: Theme.fsBody
+                                            font.weight: Font.DemiBold
+                                        }
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.WordWrap
+                                        text: veyra.fgEffectiveDetail || ""
+                                        color: Theme.t2
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: Theme.fsSmall
+                                    }
+                                }
+                            }
+                            VRow {
+                                label: qsTr("VFG 渲染分辨率")
+                                visible: veyra.fgBackendName === "vfg" && (veyra.vfgQuality === 1 || veyra.vfgQuality === 3 || veyra.vfgQuality === 5)
+                                hint: qsTr("提高「中」档内部运动计算分辨率（默认 540p）：720p/864p 可显著消除树叶与文字模糊且低占用；1080p 适合慢镜头，极快镜头下可能缩小运动捕捉范围（支持 RTX 30 / 40 / 50）")
+                                VSelect {
+                                    objectName: "list-vfg-flow-resolution"
+                                    options: [
+                                        {id:"540", label:qsTr("540p（默认）")},
+                                        {id:"720", label:qsTr("720p（高清节能）")},
+                                        {id:"864", label:qsTr("864p（推荐甜点）")},
+                                        {id:"1080", label:qsTr("1080p（极致清晰）")}
+                                    ]
+                                    value: {
+                                        const cur = String(veyra.vfgFlowResolution)
+                                        const hit = options.find(o => o.id === cur)
+                                        return hit ? hit.label : options[0].label
+                                    }
+                                    onPicked: id => veyra.vfgFlowResolution = Number(id)
+                                }
+                            }
+                            VRow {
+                                label: qsTr("VFG 渲染分辨率")
+                                visible: veyra.fgBackendName === "vfg" && veyra.vfgQuality === 2
+                                hint: qsTr("实验选项：降低「高」档内部光流短边以节省显卡占用（默认 540p 原画质；如发现果冻或鬼影请切回 540p 默认）")
+                                VSelect {
+                                    objectName: "list-vfg-high-flow-resolution"
+                                    options: [
+                                        {id:"540", label:qsTr("540p（默认）")},
+                                        {id:"480", label:qsTr("480p（节能 · 实验）")},
+                                        {id:"448", label:qsTr("448p（省显卡 · 实验）")}
+                                    ]
+                                    value: {
+                                        const cur = String(veyra.vfgHighFlowResolution)
+                                        const hit = options.find(o => o.id === cur)
+                                        return hit ? hit.label : options[0].label
+                                    }
+                                    onPicked: id => veyra.vfgHighFlowResolution = Number(id)
                                 }
                             }
                             VRow {
@@ -2145,7 +2273,7 @@ VPage {
                                 enabled: veyra.fgBackendName !== "xess"
                                 opacity: enabled ? 1 : 0.45
                                 label: qsTr("画面边缘修补")
-                                hint: qsTr("高速移动时修补画面四周刚进出画面的内容（重影、错位块），边缘仍保持补帧运动。XeSS 补帧不支持。")
+                                hint: qsTr("默认关闭 · 高速移动时修补画面四周刚进出画面的内容（重影、错位块），纯 VFG 下采用超轻边缘算法不占光流引擎。XeSS 补帧不支持。")
                                 VSwitch {
                                     objectName: "list-fg-border-guard"
                                     checked: veyra.edgeRepair
@@ -2159,7 +2287,7 @@ VPage {
                                 Layout.fillWidth: true
                                 Layout.topMargin: 6
                                 label: qsTr("运动追踪（光流）与边缘保护")
-                                count: veyra.opticalFlowChoice === 1 ? 5 : 4
+                                count: veyra.opticalFlowChoice === 1 ? 7 : 4
                                 expanded: true
                                 VRow {
                                     label: qsTr("光流算法")
@@ -2201,6 +2329,16 @@ VPage {
                                     }
                                 }
                                 VRow {
+                                    label: qsTr("AMD 前景稳流")
+                                    hint: qsTr("追踪人物、载具等前景并平滑背景，减少补帧时的轮廓闪烁。仅在支持外部光流的补帧模式下生效，增加 GPU 开销。")
+                                    visible: veyra.opticalFlowChoice === 1
+                                    VSwitch {
+                                        objectName: "list-amd-flow-object"
+                                        checked: veyra.amdFlowObject
+                                        onToggled: checked => veyra.amdFlowObject = checked
+                                    }
+                                }
+                                VRow {
                                     label: qsTr("运动估算质量")
                                     VSeg {
                                         objectName: "list-flow-quality"
@@ -2222,6 +2360,13 @@ VPage {
                                     onToggled: checked => veyra.fgLowQueue = checked
                                 }
                             }
+                        }
+
+                        HudProtectControl {
+                            objectName: "list-hud-protect"
+                            namePrefix: "list"
+                            expanded: veyra.hudAllEffects || veyra.hudLock || veyra.hudProtect > 0
+                                      || veyra.subtitleHold === true || veyra.fgAntiFlicker === true
                         }
                     }
 
@@ -2250,6 +2395,13 @@ VPage {
 
                     Item { Layout.preferredHeight: 12 }
                 }
+            }
+
+            // Crisp top divider separating scrollable inspector body from pinned status footer.
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 1
+                color: Theme.stroke
             }
 
             // .insp-foot
@@ -2438,7 +2590,7 @@ VPage {
             spacing: 6
             Rectangle {
                 implicitWidth: 28; implicitHeight: 28; radius: 8
-                color: Qt.rgba(1, 1, 1, 0.06)
+                color: Theme.tint(0.06)
                 VIcon { anchors.centerIn: parent; name: mc.glyph; size: 14 }
             }
             Text {

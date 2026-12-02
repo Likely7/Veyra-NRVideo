@@ -52,4 +52,13 @@ struct NrWeightEditResult {
 [[nodiscard]] NrWeightEditResult editNrModelWeights(std::span<const uint8_t> stock,
     NrWeightModel model, std::span<const NrWeightAxisValue> values);
 
+// In-place delta weight patcher for live Model Lab scrubbing.
+// Caller must pass an already-verified stock span (from DlssNrRuntimeAdapter::stockWeightBytes)
+// and a writable buffer `dst` of exact size `stock.size()`. When `dstInitialized` is false,
+// stock is copied into `dst` once; subsequent calls restore only previously dirty spans and
+// apply `nextValues` (< 1.5 ms instead of hashing and copying 114-148 MB).
+[[nodiscard]] bool applyNrModelWeightDelta(uint8_t* dst, std::span<const uint8_t> stock,
+    NrWeightModel model, std::span<const NrWeightAxisValue> previousValues,
+    std::span<const NrWeightAxisValue> nextValues, bool dstInitialized, std::string& error);
+
 }  // namespace veyra::ngx

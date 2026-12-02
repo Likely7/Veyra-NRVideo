@@ -31,11 +31,16 @@ QVariantList QmlPlayerBridge::fgBackendChoices() const {
     const auto caps = effectCapabilities();
     for (auto& choice : choices) {
         auto row = choice.toMap();
-        const auto cap = caps.value(row.value("id").toString()).toMap();
+        const auto id = row.value("id").toString();
+        const auto cap = caps.value(id).toMap();
         const bool downloadable = cap.value("downloadable").toBool();
         row["download"] = downloadable;
         row["disabled"] = !cap.value("available").toBool() && !downloadable;
-        row["note"] = downloadable ? tr("点击从 Apex Compute 下载并启用（约 4.1 MB）") : cap.value("reason");
+        row["note"] = downloadable
+            ? (id == QLatin1String("rife")
+                ? tr("点击自动下载 ONNX Runtime DirectML 与 RIFE 模型并启用（约 250 MB）")
+                : tr("点击从 Apex Compute 下载并启用（约 4.1 MB）"))
+            : cap.value("reason");
         choice = row;
     }
     return choices;
@@ -83,7 +88,11 @@ int xessCeiling(const engine::PlayerSnapshot& s) {
 void QmlPlayerBridge::setFgBackendName(const QString& value) {
     if(value!=QLatin1String("anr")&&value!=QLatin1String("dlss")&&value!=QLatin1String("xess")&&value!=QLatin1String("fsr3")&&value!=QLatin1String("fsr4")&&value!=QLatin1String("vfg")&&value!=QLatin1String("amdfrc")&&value!=QLatin1String("rife")){emit notice(tr("未知补帧后端"),true);return;}
     const auto availability = effectCapabilities().value(value).toMap();
-    if (availability.value("downloadable").toBool()) { downloadAnr(); return; }
+    if (availability.value("downloadable").toBool()) {
+        if (value == QLatin1String("rife")) downloadRife();
+        else downloadAnr();
+        return;
+    }
     if (!availability.value("available").toBool()) { emit notice(availability.value("reason").toString(), true); emit settingsChanged(); return; }
     auto s = settings();
     const auto want = value == QLatin1String("anr") ? engine::FrameGenerationBackend::Anr
@@ -168,6 +177,28 @@ void QmlPlayerBridge::setVfgQuality(int value){
     if(!impl_->commit(s)){emit notice(tr("VFG 质量设置未被接受，原设置保留"),true);return;}
     emit settingsChanged();emitChainChanged();
 }
+int QmlPlayerBridge::vfgFlowResolution()const{return int(settings().vfgFlowResolution);}
+void QmlPlayerBridge::setVfgFlowResolution(int value){
+    const uint32_t r=uint32_t(std::max(0,value));
+    if(!engine::validVfgMediumFlowResolution(r))return;
+    auto s=settings();if(s.vfgFlowResolution==r)return;
+    s.vfgFlowResolution=r;
+    if(!impl_->commit(s)){emit notice(tr("VFG 渲染分辨率未被接受，原设置保留"),true);return;}
+    impl_->prefs[QStringLiteral("vfgFlowResolution")]=int(r);
+    if(!impl_->savePrefs())veyra::log::warn("ui-prefs","VFG flow resolution preference not saved");
+    emit settingsChanged();emitChainChanged();
+}
+int QmlPlayerBridge::vfgHighFlowResolution()const{return int(settings().vfgHighFlowResolution);}
+void QmlPlayerBridge::setVfgHighFlowResolution(int value){
+    const uint32_t r=uint32_t(std::max(0,value));
+    if(!engine::validVfgHighFlowResolution(r))return;
+    auto s=settings();if(s.vfgHighFlowResolution==r)return;
+    s.vfgHighFlowResolution=r;
+    if(!impl_->commit(s)){emit notice(tr("VFG 高档渲染分辨率未被接受，原设置保留"),true);return;}
+    impl_->prefs[QStringLiteral("vfgHighFlowResolution")]=int(r);
+    if(!impl_->savePrefs())veyra::log::warn("ui-prefs","VFG high flow resolution preference not saved");
+    emit settingsChanged();emitChainChanged();
+}
 
 bool QmlPlayerBridge::fgStrict() const { return impl_->chain.fgStrictAdmission; }
 void QmlPlayerBridge::setFgStrict(bool value) {
@@ -213,7 +244,10 @@ void QmlPlayerBridge::setLatencyProfile(int value){
 // --- design gap A1-A5: flow, cadence, presentation ----------------------------
 int QmlPlayerBridge::hdrOutputMode()const{return int(settings().hdrOutputMode);}
 void QmlPlayerBridge::setHdrOutputMode(int value){if(value<0||value>1)return;auto s=settings();if(int(s.hdrOutputMode)==value)return;s.hdrOutputMode=engine::HdrOutputMode(value);if(impl_->commit(std::move(s)))emit settingsChanged();}
-int QmlPlayerBridge::fgMotionSource()const{return engine::motionUsesFlow(settings().fgMotion,settings().frameGenerationBackend)?1:0;}
+int QmlPlayerBridge::fgMotionSource() const {
+    const auto s = settings();
+    return engine::motionUsesFlow(s.effectiveFgMotion(), s.frameGenerationBackend) ? 1 : 0;
+}
 void QmlPlayerBridge::setFgMotionSource(int value){if(value<0||value>1)return;auto s=settings();s.fgMotion=engine::MotionSource(value);if(impl_->commit(std::move(s)))emit settingsChanged();}
 int QmlPlayerBridge::srMotionSource()const{return engine::motionUsesFlow(settings().srMotion)?1:0;}
 void QmlPlayerBridge::setSrMotionSource(int value){if(value<0||value>1)return;auto s=settings();s.srMotion=engine::MotionSource(value);if(impl_->commit(std::move(s)))emit settingsChanged();}
@@ -260,6 +294,20 @@ void QmlPlayerBridge::setAmdFlowPyramid(bool value) {
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "AMD flow pyramid preference not saved");
     emit settingsChanged();
 }
+bool QmlPlayerBridge::amdFlowObject() const { return settings().amdFlowObject; }
+bool QmlPlayerBridge::amdFlowObjectForcesMotion() const { return settings().usesAmdObjectFlow(); }
+void QmlPlayerBridge::setAmdFlowObject(bool value) {
+    auto s = settings();
+    if (s.amdFlowObject == value) return;
+    s.amdFlowObject = value;
+    if (!impl_->commit(std::move(s))) {
+        emit notice(tr("引擎未接受 AMD 前景稳流设置，原设置保留"), true);
+        return;
+    }
+    impl_->prefs[QStringLiteral("amdFlowObject")] = value;
+    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "AMD object motion preference not saved");
+    emit settingsChanged();
+}
 bool QmlPlayerBridge::edgeAegis() const { return settings().fgMotionRefine; }
 void QmlPlayerBridge::setEdgeAegis(bool value) {
     auto s = settings();
@@ -278,6 +326,16 @@ void QmlPlayerBridge::setEdgeRepair(bool value) {
     if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受画面边缘修补，原设置保留"), true); return; }
     impl_->prefs[QStringLiteral("fgBorderGuard")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "screen-edge repair not saved");
+    emit settingsChanged();
+}
+bool QmlPlayerBridge::fgAntiFlicker() const { return settings().fgAntiFlicker; }
+void QmlPlayerBridge::setFgAntiFlicker(bool value) {
+    auto s = settings();
+    if (s.fgAntiFlicker == value) return;
+    s.fgAntiFlicker = value;
+    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受补帧防闪烁，原设置保留"), true); return; }
+    impl_->prefs[QStringLiteral("fgAntiFlicker")] = value;
+    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "FG anti-flicker preference not saved");
     emit settingsChanged();
 }
 bool QmlPlayerBridge::dlssgLite() const { return settings().dlssgLite; }
@@ -483,6 +541,8 @@ QString QmlPlayerBridge::vrrHintText(int level) const {
     }
 }
 QString QmlPlayerBridge::fgDisplayHint() const { return impl_->fgDisplayHint; }
+QString QmlPlayerBridge::fgEffectiveBadge() const { return impl_->fgEffectiveBadge; }
+QString QmlPlayerBridge::fgEffectiveDetail() const { return impl_->fgEffectiveDetail; }
 bool QmlPlayerBridge::fgOverBudget() const {
     const auto& s = impl_->snapshot;
     return s.running && !s.image && s.applied.multiplier > 1 &&

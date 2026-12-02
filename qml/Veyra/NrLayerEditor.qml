@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Layouts
 import "EffectSupport.js" as Support
+import "NrNeuralSchema.js" as Neural
 
 ColumnLayout {
     id: editor
@@ -21,10 +22,10 @@ ColumnLayout {
     readonly property bool residualWeb: usesWeb("nrResidualView")
     readonly property bool correctionWeb: usesWeb("nrCorrectionView")
     readonly property var inferenceResidualSpecs: [{key:"total",label:qsTr("总增强力度"),hint:qsTr("整体倍率；觉得 AI 改得太重或太轻时微调，默认 1.00"),min:0,max:5,defaultValue:1},
-               {key:"darken",label:qsTr("暗部对比力度"),hint:qsTr("控制 AI 让暗处更深邃的程度；觉得画面太黑可调低"),min:0,max:2,defaultValue:1},
-               {key:"brighten",label:qsTr("亮部提亮力度"),hint:qsTr("控制 AI 提亮高光与细节的程度；0 取消这部分提亮"),min:0,max:2,defaultValue:1},
-               {key:"color",label:qsTr("色彩增艳力度"),hint:qsTr("控制 AI 增加色彩饱和的程度；觉得太艳或偏色可调低"),min:0,max:2,defaultValue:1},
-               {key:"luminance",label:qsTr("明暗层次力度"),hint:qsTr("控制 AI 增强明暗立体感的程度；0 保持原明暗"),min:0,max:2,defaultValue:1}]
+               {key:"darken",label:qsTr("暗部对比力度"),hint:qsTr("控制 AI 让暗处更深邃的程度；觉得画面太黑可调低"),min:0,max:3.5,defaultValue:1},
+               {key:"brighten",label:qsTr("亮部提亮力度"),hint:qsTr("控制 AI 提亮高光与细节的程度；0 取消这部分提亮"),min:0,max:3.5,defaultValue:1},
+               {key:"color",label:qsTr("色彩增艳力度"),hint:qsTr("控制 AI 增加色彩饱和的程度；觉得太艳或偏色可调低"),min:0,max:3.5,defaultValue:1},
+               {key:"luminance",label:qsTr("明暗层次力度"),hint:qsTr("控制 AI 增强明暗立体感的程度；0 保持原明暗"),min:0,max:3.5,defaultValue:1}]
     readonly property var residualSpecs: residualStack ? [
         {key:"stackStrength",label:qsTr("叠加强度"),hint:qsTr("0 旁路这一层，1 完整叠加"),min:0,max:1,defaultValue:1},
         ...inferenceResidualSpecs.slice(1,4),
@@ -44,6 +45,7 @@ ColumnLayout {
     signal duplicateRequested(int nodeIndex)
     signal removeRequested(int nodeIndex)
     signal orderEdited(bool enabled)
+    signal openTuningRequested(int nodeIndex, string initialTab)
     readonly property bool amdNr: layerData.runtime === 4
     readonly property string amdRuntimeLabel: {
         const choices = veyra.nrRuntimeChoices || []
@@ -84,14 +86,18 @@ ColumnLayout {
         required property double amount
         signal edited(double amount)
         property bool live: true
+        property int liveInterval: 40
         property int decimals: 2
+        readonly property bool dragging: rowSlider.dragging
         label: spec.label
         hint: spec.hint ?? ""
-        value: amount.toFixed(decimals)
+        value: (rowSlider.dragging ? rowSlider.dragValue : amount).toFixed(decimals)
         VSlider {
+            id: rowSlider
             objectName: "nr-" + valueRow.spec.key
             valueFromModel: true
             live: valueRow.live
+            liveInterval: valueRow.liveInterval
             inputDecimals: valueRow.decimals
             resettable: true; defaultValue: valueRow.spec.defaultValue ?? (valueRow.spec.key === "skin" ? -1 : 1)
             implicitWidth: 110
@@ -177,7 +183,7 @@ ColumnLayout {
     }
     VRow {
         objectName: "nr-nvidia-flow-grid-row"
-        visible: !editor.residualStack && !veyra.isImage && veyra.nrUsesOpticalFlow
+        visible: !editor.residualStack && !veyra.isImage && !!veyra.nrUsesOpticalFlow
                  && veyra.opticalFlowChoice === 0 && Support.available(veyra, "flow0")
         enabled: Support.available(veyra, "nr" + editor.layerData.runtime)
         opacity: enabled ? 1 : 0.4
@@ -257,6 +263,15 @@ ColumnLayout {
         color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11
         wrapMode: Text.WordWrap
     }
+    VButton {
+        objectName: "nr-open-tuning-window"
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        primary: true
+        iconName: "sparkles"
+        text: qsTr("打开独立精调工作台（推荐）")
+        onClicked: editor.openTuningRequested(editor.layerData.index, "core")
+    }
     NrValueRow {
         visible: !editor.residualStack
         spec: ({key:"intensity",label:qsTr("模型强度"),min:0,max:1})
@@ -288,17 +303,18 @@ ColumnLayout {
             }
         }
         VRow {
-            label: qsTr("肤质调整（实验）")
+            label: qsTr("人像肤质精修")
+            hint: editor.layerData.skin >= 0 ? qsTr("已自动联动智能遮罩，实时生效") : qsTr("关闭时交由模型自动处理")
             VSelect {
                 objectName: "nr-skin-mode"
                 value: editor.layerData.skin < 0 ? qsTr("自动") : qsTr("自定义")
-                options: [{id:"-1",label:qsTr("自动")},{id:"0",label:qsTr("自定义")}]
+                options: [{id:"-1",label:qsTr("自动")},{id:"1",label:qsTr("自定义")}]
                 onPicked: id => editor.edited(editor.layerData.index,"skin",Number(id))
             }
         }
         NrValueRow {
             visible: editor.layerData.skin >= 0
-            spec: ({key:"skin",label:qsTr("肤质数值"),min:0,max:2})
+            spec: ({key:"skin",label:qsTr("肤质质感强度"),min:0,max:2,defaultValue:1})
             amount: Math.max(0,editor.layerData.skin)
             onEdited: amount => editor.edited(editor.layerData.index,"skin",amount)
         }
@@ -484,8 +500,8 @@ ColumnLayout {
         objectName: "nr-model-lab-group"
         Layout.fillWidth: true
         visible: (editor.layerData.labModel ?? 0) > 0
-        label: qsTr("模型实验室 · %1").arg(editor.layerData.labModel === 1 ? "A" : "B")
-        count: editor.layerData.labModel === 1 ? 168 : 86
+        label: qsTr("神经引擎调谐 · 模型 %1").arg(editor.layerData.labModel === 1 ? "A" : "B")
+        count: 12
         Loader {
             active: labGroup.expanded && labGroup.visible
             Layout.fillWidth: true
@@ -495,29 +511,48 @@ ColumnLayout {
                 spacing: 6
                 readonly property int index: editor.layerData.index
                 readonly property int model: editor.layerData.labModel ?? 0
-                property int group: -1
                 property string status: ""
-                property var axes: []
-                property int loadedModel: 0
-                property int loadedIndex: -1
-                readonly property var favorites: model === 1 ? [144,146,147,152,171,302] : [438,440,441,445,463,468]
-                readonly property var groups: [
-                    {id:"-1",label:qsTr("全部")}, {id:"-2",label:qsTr("常用")}, {id:"0",label:qsTr("输入与历史")},
-                    {id:"1",label:qsTr("明暗与色彩")}, {id:"2",label:qsTr("注意力")}, {id:"3",label:qsTr("解码与输出")},
-                    {id:"4",label:qsTr("分块强度")}, {id:"5",label:qsTr("分块位置")}, {id:"6",label:qsTr("分块温度")}
-                ]
-                function refresh() {
-                    const list = axisList
-                    const keepOffset = list && loadedModel === model && loadedIndex === index
-                    const offset = keepOffset ? list.contentY : 0
-                    axes = veyra.nrModelLabAxes(index, model)
-                    status = veyra.nrModelLabStatus(model)
-                    loadedModel = model
-                    loadedIndex = index
-                    if (keepOffset) {
-                        list.forceLayout()
-                        list.contentY = Math.min(offset, Math.max(0, list.contentHeight - list.height))
+                property var axisMap: ({})
+                readonly property var controlMeta: ({
+                    semantic:        { label: qsTr("全局语义重塑"), hint: qsTr("驱动全局理解与材质重构力度") },
+                    tension:         { label: qsTr("特征张力强度"), hint: qsTr("增强非线性细节与层次冲击力") },
+                    sourceAnchor:    { label: qsTr("源画锚定比例"), hint: qsTr("越高越贴近原游戏纹理") },
+                    baseLighting:    { label: qsTr("底层光影深度"), hint: qsTr("调节基础明暗与环境光氛围") },
+                    rgbGain:         { label: qsTr("色彩输出增益"), hint: qsTr("控制解码输出的色彩与反差力度") },
+                    chromaBias:      { label: qsTr("色彩倾向偏移"), hint: qsTr("正向鲜活，负向克制") },
+                    lumaBias:        { label: qsTr("明暗倾向偏移"), hint: qsTr("正向提亮，负向压深影调") },
+                    toneStyleBias:   { label: qsTr("影调风格偏移"), hint: qsTr("偏移网络内部对比曲线") },
+                    detailPass:      { label: qsTr("多尺度纹理贯通"), hint: qsTr("控制原图精细结构透传比例") },
+                    temporalInertia: { label: qsTr("时域历史惯性"), hint: qsTr("提高更稳抗闪，降低响应更利落") },
+                    grainFloor:      { label: qsTr("神经噪点容忍度"), hint: qsTr("权衡降噪平滑与颗粒保留") },
+                    edgeMaskWeight:  { label: qsTr("边缘与遮罩权重"), hint: qsTr("调节边缘与人像遮罩敏感度") }
+                })
+                // Row layout only; each row reads its value from axisMap. Rebuilding
+                // the rows on every refresh (each live preview commit refreshes)
+                // released the slider being dragged after its first update.
+                readonly property var curatedRows: {
+                    const maps = Neural.coreControlMaps(model)
+                    const out = []
+                    for (let i = 0; i < maps.length; ++i) {
+                        const c = maps[i]
+                        const m = controlMeta[c.key] || { label: c.key, hint: "" }
+                        out.push({
+                            id: c.primaryId,
+                            key: c.key,
+                            spec: c,
+                            label: m.label,
+                            hint: m.hint,
+                            minimum: c.min,
+                            maximum: c.max,
+                            neutral: c.neutral
+                        })
                     }
+                    return out
+                }
+                function refresh() {
+                    const axes = veyra.nrModelLabAxes(index, model)
+                    axisMap = Neural.indexAxes(axes)
+                    status = veyra.nrModelLabStatus(model)
                 }
                 Component.onCompleted: refresh()
                 onIndexChanged: refresh()
@@ -529,13 +564,20 @@ ColumnLayout {
                     function onNrLabPreviewChanged() { labPage.status = veyra.nrModelLabStatus(labPage.model) }
                 }
                 VRow {
-                    label: qsTr("启用权重调节")
-                    hint: qsTr("同型号的 NR 层共享这套权重，松开滑块后应用。")
+                    label: qsTr("启用神经引擎调谐")
+                    hint: qsTr("同型号 NR 层共享，松开滑块后应用；五段深度均衡器请在独立工作台调节。")
                     VSwitch {
                         objectName: "nr-lab-enabled"
                         checked: editor.layerData.labEnabled ?? false
                         onToggled: checked => veyra.setNrModelLabEnabled(labPage.index, labPage.model, checked)
                     }
+                }
+                VButton {
+                    Layout.fillWidth: true
+                    ghost: true
+                    iconName: "cpu"
+                    text: qsTr("在独立工作台打开五段神经深度均衡器 →")
+                    onClicked: editor.openTuningRequested(labPage.index, "neural")
                 }
                 Text {
                     objectName: "nr-lab-status"
@@ -544,102 +586,62 @@ ColumnLayout {
                     color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: 11
                     wrapMode: Text.WordWrap
                 }
-                Flow {
-                    visible: veyra.hasSource && !veyra.isCapture && (veyra.paused || veyra.isImage)
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    spacing: 6
-                    VButton {
-                        text: qsTr("原画"); ghost: veyra.nrLabPreviewMode !== 3
-                        onClicked: veyra.setNrLabPreviewMode(3, labPage.index, labPage.model)
-                    }
-                    VButton {
-                        text: qsTr("完整配方"); ghost: veyra.nrLabPreviewMode !== 0
-                        onClicked: veyra.setNrLabPreviewMode(0, labPage.index, labPage.model)
-                    }
-                    VButton {
-                        visible: editor.layerCount > 1
-                        text: qsTr("快速预览 · 一层"); ghost: veyra.nrLabPreviewMode !== 1
-                        onClicked: veyra.setNrLabPreviewMode(1, labPage.index, labPage.model)
-                    }
-                    VButton {
-                        text: qsTr("上次配方"); ghost: veyra.nrLabPreviewMode !== 2
-                        enabled: editor.layerData.labCanUndo ?? false
-                        onClicked: veyra.setNrLabPreviewMode(2, labPage.index, labPage.model)
-                    }
-                }
-                VRow {
-                    label: qsTr("参数分组")
-                    VSelect {
-                        objectName: "nr-lab-group-filter"
-                        options: labPage.groups
-                        value: options.find(item => Number(item.id) === labPage.group)?.label ?? ""
-                        onPicked: id => { labPage.group = Number(id); axisList.positionViewAtBeginning() }
-                    }
-                }
                 DialogTextField {
                     id: axisSearch
                     objectName: "nr-lab-search"
                     Layout.fillWidth: true
-                    placeholder: qsTr("搜索参数名称或编号")
+                    placeholder: qsTr("筛选核心调谐项")
                 }
                 ListView {
                     id: axisList
                     objectName: "nr-lab-axes"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: count > 0 ? Math.min(300, Math.max(Theme.rowMinHeight, contentHeight)) : 0
+                    Layout.preferredHeight: count > 0 ? Math.min(280, Math.max(Theme.rowMinHeight, contentHeight)) : 0
                     clip: true
                     reuseItems: true
                     model: {
                         const query = axisSearch.text.trim().toLowerCase()
-                        return labPage.axes.filter(axis => query.length > 0 ?
-                            String(axis.id).includes(query) || axis.label.toLowerCase().includes(query) || axis.key.toLowerCase().includes(query) :
-                            labPage.group === -1 || (labPage.group === -2 ? labPage.favorites.includes(axis.id) : axis.group === labPage.group))
+                        return labPage.curatedRows.filter(item => query.length === 0
+                            || String(item.id).includes(query)
+                            || item.label.toLowerCase().includes(query)
+                            || item.key.toLowerCase().includes(query))
                     }
                     delegate: NrValueRow {
                         required property var modelData
                         width: axisList.width
-                        spec: ({key: "lab-" + modelData.id, label: modelData.label,
+                        spec: ({key: "lab-" + modelData.id, label: modelData.label, hint: modelData.hint,
                             min: modelData.minimum, max: modelData.maximum, defaultValue: modelData.neutral})
-                        amount: modelData.value
-                        enabled: modelData.supported
-                        live: false
-                        decimals: 3
-                        onEdited: amount => veyra.setNrModelLabAxis(labPage.index, labPage.model, modelData.id, amount)
+                        amount: Neural.readControlValue(modelData.spec, labPage.axisMap)
+                        live: true
+                        liveInterval: 110
+                        decimals: 2
+                        onEdited: amount => {
+                            const edits = Neural.buildControlEdits(modelData.spec, amount)
+                            if (edits.length === 1 && !dragging) veyra.setNrModelLabAxis(labPage.index, labPage.model, edits[0].id, edits[0].value)
+                            else if (edits.length > 0) veyra.setNrModelLabAxesBatch(labPage.index, labPage.model, edits, dragging)
+                        }
                     }
-                }
-                Text {
-                    visible: axisList.count === 0
-                    text: qsTr("没有匹配的参数")
-                    color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11
                 }
                 Flow {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     spacing: 6
                     VButton {
-                        text: qsTr("撤销上次调节"); ghost: true
+                        text: qsTr("撤销"); ghost: true
                         enabled: editor.layerData.labCanUndo ?? false
                         onClicked: veyra.undoNrModelLab(labPage.index, labPage.model)
                     }
                     VButton {
-                        text: labPage.group < 0 ? qsTr("重置此模型") : qsTr("重置此组")
-                        ghost: true
-                        onClicked: veyra.resetNrModelLab(labPage.index, labPage.model, Math.max(-1, labPage.group))
+                        text: qsTr("全部归零"); ghost: true
+                        onClicked: veyra.resetNrModelLab(labPage.index, labPage.model, -1)
                     }
                     VButton {
-                        text: qsTr("复制配方"); ghost: true
+                        text: qsTr("复制方案"); ghost: true
                         onClicked: veyra.copyNrModelLabRecipe(labPage.index, labPage.model)
                     }
                     VButton {
-                        text: qsTr("粘贴配方"); ghost: true
+                        text: qsTr("粘贴方案"); ghost: true
                         onClicked: veyra.pasteNrModelLabRecipe(labPage.index, labPage.model, 0)
-                    }
-                    VSelect {
-                        visible: labPage.model === 1
-                        value: qsTr("粘贴旧版档位")
-                        options: Array.from({length: 8}, (_, i) => ({id: String(i + 1), label: qsTr("档位 %1").arg(i + 1)}))
-                        onPicked: id => veyra.pasteNrModelLabRecipe(labPage.index, labPage.model, Number(id))
                     }
                 }
             }

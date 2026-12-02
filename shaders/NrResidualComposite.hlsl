@@ -101,6 +101,24 @@ float shadowSafe(float base,float rawDelta,float requestedDelta){
         return anchor/(1.0+(anchorDelta-requestedDelta)/anchor);
     return base+requestedDelta;
 }
+// HDR BT.2020-domain shadow safety: strictly positive & monotonic even when
+// base + rawDelta <= 0 or total > 1, preventing G/B channel collapse into
+// negative BT.2020 and inter-layer shadow corrosion when stacking NR layers.
+float shadowSafeHdr2020(float b, float rawD, float reqD) {
+    if (reqD >= 0.0) return b + reqD;
+    if (b <= 0.0) return b;
+    const float anchorDelta = min(rawD, 0.0);
+    const float anchor = b + anchorDelta;
+    if (anchor > 1e-5 && reqD < anchorDelta)
+        return anchor / (1.0 + (anchorDelta - reqD) / anchor);
+    if (b + reqD <= 0.0)
+        return b / (1.0 + (-reqD) / max(b, 1e-5));
+    return b + reqD;
+}
+float hdrPerceptualGuide(float3 c) {
+    const float y = max(dot(c, float3(0.212639, 0.715169, 0.072192)), 0.0);
+    return pow(y / (y + 1.0), 0.25);
+}
 // Bilateral resampling of the change uses the preserved high-resolution base
 // as the edge guide. It never interpolates the high-resolution base itself.
 [numthreads(16,16,1)] void main(uint3 id:SV_DispatchThreadID){
@@ -123,11 +141,13 @@ float shadowSafe(float base,float rawDelta,float requestedDelta){
         delta=nrFinal[id.xy].rgb-nrInput[id.xy].rgb;
     }else{
         int2 origin=(int2)floor(pos);float2 f=frac(pos);float weights=0;
+        const float baseGuide = hdr ? hdrPerceptualGuide(base.rgb) : 0.0;
         for(int y=0;y<2;++y)for(int x=0;x<2;++x){
             int2 q=clamp(origin+int2(x,y),int2(0,0),int2(nw-1,nh-1));
             float3 low=nrInput[q].rgb;
             float weight=(x?f.x:1-f.x)*(y?f.y:1-f.y);
-            weight/=1+16*dot(abs(base.rgb-low),float3(0.2126,0.7152,0.0722));
+            if (hdr) weight /= 1.0 + 48.0 * abs(baseGuide - hdrPerceptualGuide(low));
+            else weight /= 1 + 16 * dot(abs(base.rgb-low),float3(0.2126,0.7152,0.0722));
             delta+=(nrFinal[q].rgb-low)*weight;weights+=weight;
         }
         delta/=max(weights,1e-6);
@@ -136,17 +156,43 @@ float shadowSafe(float base,float rawDelta,float requestedDelta){
     if(darken!=1||brighten!=1)delta=min(delta,0)*darken+max(delta,0)*brighten;
     if(color!=1||luminance!=1){float dy=dot(delta,float3(0.2126,0.7152,0.0722));delta=dy*luminance+(delta-dy)*color;}
     delta*=total*(1-protection);
-    float3 result=float3(shadowSafe(base.r,rawDelta.r,delta.r),
-                         shadowSafe(base.g,rawDelta.g,delta.g),
-                         shadowSafe(base.b,rawDelta.b,delta.b));
-    if(correctionEnabled>0.5)
-        result=NrApplyCorrection(base.rgb,result,hdr,hueProtection,chromaProtection,highlightProtection,localCompression,
-            neutralProtection,colorRetention,luminanceRetention,shadowProtection);
+    float3 result;
+    if (hdr) {
+        if (all(delta == 0.0)) {
+            result = base.rgb;
+        } else {
+            const float3 base2020 = HdrTo2020(base.rgb);
+            const float3 raw2020 = HdrTo2020(rawDelta);
+            const float3 req2020 = HdrTo2020(delta);
+            const float3 safe2020 = max(float3(
+                shadowSafeHdr2020(base2020.r, raw2020.r, req2020.r),
+                shadowSafeHdr2020(base2020.g, raw2020.g, req2020.g),
+                shadowSafeHdr2020(base2020.b, raw2020.b, req2020.b)), 0.0);
+            result = base.rgb + HdrTo709(safe2020 - base2020);
+        }
+    } else {
+        result=float3(shadowSafe(base.r,rawDelta.r,delta.r),
+                      shadowSafe(base.g,rawDelta.g,delta.g),
+                      shadowSafe(base.b,rawDelta.b,delta.b));
+    }
+    // Shape look before safety correction so artistic hue/tone/clarity edits are
+    // not wiped out before they run, then enforce safety guardrails and EV stops.
     [branch] if (fineEnabled > 0.5) {
         const int2 center = clamp(int2(floor(pos + 0.5)), 0, last);
         const float preShapeDelta = dot(delta, kNrFineTuneLuma);
         result = NrShapeLook(base.rgb, result, hdr, center, last, preShapeDelta, total * luminance * (1 - protection), false);
+    }
+    if(correctionEnabled>0.5)
+        result=NrApplyCorrection(base.rgb,result,hdr,hueProtection,chromaProtection,highlightProtection,localCompression,
+            neutralProtection,colorRetention,luminanceRetention,shadowProtection);
+    [branch] if (fineEnabled > 0.5) {
         result = NrLimitLook(base.rgb, result, hdr, fineMaxBrighten, fineMaxDarken, fineMaxChroma);
     }
-    WriteNrOutput(id.xy,float4(hdr?result:max(0,result),base.a));
+    if (hdr) {
+        const float3 r2020 = HdrTo2020(result);
+        if (any(r2020 < 0.0)) result = HdrTo709(max(r2020, 0.0));
+        WriteNrOutput(id.xy, float4(result, base.a));
+    } else {
+        WriteNrOutput(id.xy, float4(max(0, result), base.a));
+    }
 }

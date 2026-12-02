@@ -147,6 +147,7 @@ struct PresentationOverlayScan {
     bool nvidiaOverlay = false;
     bool gamePP = false;
     bool douyin = false;
+    bool obs = false;   // OBS Studio (O1, deep-perf 2026-11-30: 直播 / OBS 兼容 "自动")
 };
 
 inline PresentationOverlayScan scanPresentationOverlays() {
@@ -168,6 +169,8 @@ inline PresentationOverlayScan scanPresentationOverlays() {
             out.gamePP = true;
         if (!out.douyin && (_wcsicmp(name, douyinLauncher) == 0 || _wcsicmp(name, L"MediaSDK_Server.exe") == 0))
             out.douyin = true;
+        if (!out.obs && (_wcsicmp(name, L"obs64.exe") == 0 || _wcsicmp(name, L"obs32.exe") == 0 || _wcsicmp(name, L"obs.exe") == 0))
+            out.obs = true;
     }
     if (rtssServer) {
         HANDLE map = OpenFileMappingW(FILE_MAP_READ, FALSE, L"RTSSSharedMemoryV2");

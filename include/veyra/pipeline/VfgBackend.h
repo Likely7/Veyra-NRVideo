@@ -22,7 +22,8 @@ public:
     // loads a second effect with the second model on the same CUDA stream.
     bool initialize(gfx::D3D12DeviceContext&,const std::wstring& runtimeRoot,
                     unsigned width,unsigned height,DXGI_FORMAT,unsigned multiplier,unsigned quality,
-                    bool asynchronousSubmission=false,bool fastFallback=false);
+                    bool asynchronousSubmission=false,bool fastFallback=false,
+                    unsigned mediumFlowResolution=540,unsigned highFlowResolution=540);
     bool created() const;
     bool adaMediumMemoryFault() const;
     // Caller transitions encoded texture to COPY_SOURCE and back to COMMON.
@@ -36,12 +37,13 @@ public:
     // Preview offloads the serial CUDA wait/run/signal to a bounded worker;
     // synchronous/export callers retain the immediate SDK rejection verdict.
     // fast: this pair uses the second effect, see fastReady().
-    bool generate(unsigned parity,unsigned subframe,unsigned multiplier,bool reset,bool fast=false);
+    // mixedFallback: middle subframe uses primary effect, side subframes use second effect.
+    bool generate(unsigned parity,unsigned subframe,unsigned multiplier,bool reset,bool fast=false,bool mixedFallback=false);
     // Split handoff: enqueueGenerate() signals producer + launches CUDA work without
     // stalling the D3D12 direct queue, allowing independent D3D12 compute passes
     // (BorderGuard densify, HudLock::update, Exclusion) to overlap with CUDA before
     // waitCompletion(token) queues the direct-queue completion wait.
-    bool enqueueGenerate(unsigned parity,unsigned subframe,unsigned multiplier,bool reset,bool fast,uint64_t& token);
+    bool enqueueGenerate(unsigned parity,unsigned subframe,unsigned multiplier,bool reset,bool fast,uint64_t& token,bool mixedFallback=false);
     bool waitCompletion(uint64_t token);
     // A second effect is loaded: a mixed tier's second model, or with fastFallback
     // the next faster model, for pairs the chosen one would finish too late for.

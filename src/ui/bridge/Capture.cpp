@@ -59,11 +59,11 @@ void QmlPlayerBridge::setCaptureDeviceId(const QString& value) {
     impl_->captureColor = impl_->capturePrefs.colorForDevice(impl_->captureDevice);
     if(impl_->captureDevice==impl_->capturePrefs.videoPath)impl_->restoreCaptureForm();
     else {
-        const auto audio = source::CaptureCardSource::recommendElgatoCaptureAudio(
+        const auto audio = source::CaptureCardSource::recommendCaptureAudio(
             impl_->captureDevice, impl_->captureVideo, impl_->captureAudio);
         impl_->captureAudioChoice = audio.value_or(source::kCaptureAudioDisabled);
         impl_->captureAudioMissing = false;
-        if (audio) log::info("capture-ui", "selected matching Elgato capture audio");
+        if (audio) log::info("capture-ui", "selected matching capture audio");
     }
     if(!impl_->persistCaptureSelection())emit notice(tr("采集设置保存失败，请检查配置目录是否可写"),true);
     if (!impl_->captureDevice.empty()) queryCapture(1, impl_->captureDevice);
@@ -215,7 +215,7 @@ void QmlPlayerBridge::setCapturePixelId(const QString& id) {
 QVariantList QmlPlayerBridge::captureAudioInputs() const {
     QVariantList out{QVariantMap{{"id", source::kCaptureAudioDisabled}, {"label", tr("不采集音频")}}};
     if(impl_->captureAudioMissing)out<<QVariantMap{{"id",-4},{"label",tr("上次的音频输入未连接")},{"disabled",true}};
-    if (const auto audio = source::CaptureCardSource::recommendElgatoCaptureAudio(
+    if (const auto audio = source::CaptureCardSource::recommendCaptureAudio(
             impl_->captureDevice, impl_->captureVideo, impl_->captureAudio)) {
         const auto target = *audio < 0 ? tr("视频设备内置音频（已检测）") : utf8Of(impl_->captureAudio[size_t(*audio)].name);
         out << QVariantMap{{"id", kMatchElgatoAudio}, {"label", tr("自动") + QStringLiteral(" · ") + target}};
@@ -235,7 +235,7 @@ QVariantList QmlPlayerBridge::captureAudioInputs() const {
 int QmlPlayerBridge::captureAudioChoice() const { return impl_->captureAudioMissing?-4:impl_->captureAudioChoice; }
 void QmlPlayerBridge::setCaptureAudioChoice(int choice) {
     if (choice == kMatchElgatoAudio) {
-        const auto audio = source::CaptureCardSource::recommendElgatoCaptureAudio(
+        const auto audio = source::CaptureCardSource::recommendCaptureAudio(
             impl_->captureDevice, impl_->captureVideo, impl_->captureAudio);
         if (!audio) return;
         choice = *audio;
@@ -900,8 +900,13 @@ QVariantMap QmlPlayerBridge::captureAutoAdapt(int game) const {
         } else if (p.id == "hdr") {
             title = tr("HDR 画面");
             tags << tr("自动 HDR · PQ");
-            note = p.available ? tr("10-bit HDR。很多采集卡不发送 HDR 信息，所以颜色直接设为 HDR · PQ，避免画面发灰")
+            if (p.pixel.chroma == source::CaptureAdaptChroma::Yuv422) tags << QStringLiteral("4:2:2 10-bit");
+            note = p.available ? tr("10-bit HDR（优先 Y210/P210 4:2:2 高规格）。颜色直接设为 HDR · PQ，避免画面发灰")
                                : tr("Windows 没有为这台显示器开启 HDR：先在“设置 → 系统 → 屏幕 → 使用 HDR”中打开，再选这个方案");
+        } else if (p.id == "supersample-4k") {
+            title = tr("4K 超采画质");
+            tags << tr("4K 超采");
+            note = tr("即使当前是 2K/1080p 屏幕，采集 4K 画面再缩放到屏幕可获得更锐利的边缘与细节，保留更大画质选择空间");
         } else if (p.id == "native") {
             title = tr("原生分辨率");
             note = tr("保留屏幕的原生清晰度，但只能 30 帧采集，延迟比 60 帧方案高一些");
@@ -941,12 +946,28 @@ bool QmlPlayerBridge::applyCaptureAutoAdapt(const QString& key, int colorSpace, 
     // Colour and range together: a per-device override from an earlier session (HDR · PQ
     // on an SDR plan, or a forced range) is what leaves the picture grey or neon.
     impl_->captureColor = source::captureColorOverride(unsigned(std::clamp(colorSpace, 0, 3)), 0u);
+    // Automatically match the card's audio input if none is chosen (or disconnected)
+    // and enable local audio monitoring so sound plays immediately out of the box.
+    bool autoPickedAudio = false;
+    if (impl_->captureAudioChoice == source::kCaptureAudioDisabled || impl_->captureAudioMissing) {
+        if (const auto audio = source::CaptureCardSource::recommendCaptureAudio(
+                impl_->captureDevice, impl_->captureVideo, impl_->captureAudio)) {
+            impl_->captureAudioChoice = *audio;
+            impl_->captureAudioMissing = false;
+            autoPickedAudio = true;
+        }
+    }
+    if (!impl_->prefBool("captureAudioMonitor", true)) {
+        setPreference(QStringLiteral("captureAudioMonitor"), true);
+    }
     if (!impl_->persistCaptureSelection()) emit notice(tr("采集设置保存失败，请检查配置目录是否可写"), true);
     setContentRate(contentRate);
-    veyra::log::info("capture-auto-adapt", std::format("applied key={} colorSpace={} contentRate={}",
-        std::string(key.toUtf8().constData()), colorSpace, contentRate));
+    veyra::log::info("capture-auto-adapt", std::format("applied key={} colorSpace={} contentRate={} audioChoice={} autoAudio={} monitor=1",
+        std::string(key.toUtf8().constData()), colorSpace, contentRate, impl_->captureAudioChoice, autoPickedAudio));
     emit captureChanged();
-    emit notice(tr("已应用一键适配方案，点击“连接并开始”即可"), false);
+    emit notice(autoPickedAudio
+        ? tr("已应用一键适配方案（已自动匹配采集音频并开启本机监听），点击“连接并开始”即可")
+        : tr("已应用一键适配方案（已开启本机音频监听），点击“连接并开始”即可"), false);
     return true;
 }
 

@@ -135,14 +135,17 @@ public:
         std::lock_guard lock(mutex_);latency_.push_back({end,double(end-begin)/10000});
         while(latency_.size()>8192||(!latency_.empty()&&latency_.front().time<=end-10000000))latency_.pop_front();
     }
-    void presented(bool generated,uint64_t fence,int64_t now,int64_t paceAt=0){
+    void presented(bool generated,uint64_t fence,int64_t now,int64_t paceAt=0,
+                   std::optional<diagnostics::FgPresentedGroup> fgGroup=std::nullopt){
         std::lock_guard lock(mutex_);
         if(generated)++metrics_.counters.generatedPresented;else ++metrics_.counters.realPresented;
         metrics_.latest.consumerFence=fence;rates_->presented(generated,now,paceAt);
         metrics_.lastPresent100ns=now;
+        if(!generated&&fgGroup)metrics_.fgPresented=fgGroup;
     }
     diagnostics::FrameFlowMetrics snapshot(int64_t now,bool includePresentPace=true)const{
         std::lock_guard lock(mutex_);auto m=metrics_;rates_->snapshot(m,now,includePresentPace);
+        if(m.fgPresented&&now-m.fgPresented->present100ns>=10000000)m.fgPresented.reset();
         if(now>=latencyRefresh_){
             latencyScratch_.clear();double sum=0;
             for(const auto& sample:latency_)if(sample.time>now-10000000){latencyScratch_.push_back(sample.ms);sum+=sample.ms;}

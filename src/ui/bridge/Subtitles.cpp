@@ -19,21 +19,25 @@ void ensureGdiplus() {
     Gdiplus::GdiplusStartupInput input;
     if (Gdiplus::GdiplusStartup(&token, &input, nullptr) != Gdiplus::Ok) token = 0;
 }
-void QmlPlayerBridge::refreshSubtitles(const std::wstring& media) {
+void QmlPlayerBridge::refreshSubtitles(const std::wstring& media, const std::wstring& sidecarHint) {
     auto& i = *impl_;
     i.subTracks.clear(); i.subExternal = i.subLoaded = 0;
     i.subPrimary = i.subSecondary = -1; i.subPrimaryChosen = i.subSecondaryChosen = false;
-    i.subStatus = QFileInfo(QString::fromStdWString(media)).isFile() ? tr("正在读取字幕") : QString{};
+    i.subSidecarHint = sidecarHint;
+    const bool hasLocalScan = QFileInfo(QString::fromStdWString(media)).isFile() ||
+                              (!sidecarHint.empty() && QFileInfo(QString::fromStdWString(sidecarHint)).isFile());
+    i.subStatus = hasLocalScan ? tr("正在读取字幕") : QString{};
     if(i.subFileLoader)i.subFileGeneration=i.subFileLoader->requestFile(L"");
     i.subFilePath.clear();
     if (i.subAlignWorker.joinable()) { i.subAlignWorker.request_stop(); i.subAlignWorker = {}; }
     i.subAligning = false; i.subAlignReady = false;
-    requestSubtitleScan(media);
+    requestSubtitleScan(media, sidecarHint);
     emit subtitlesChanged();
 }
-void QmlPlayerBridge::requestSubtitleScan(const std::wstring& path) {
+void QmlPlayerBridge::requestSubtitleScan(const std::wstring& path, const std::wstring& sidecarHint) {
     auto& i = *impl_;
     i.subMedia = path;
+    i.subSidecarHint = sidecarHint;
     if (!i.subLoader) i.subLoader = std::make_unique<engine::SubtitleLoader>();
     // A file on a server is scanned only while playback has its buffer (#48): a second reader
     // that takes the same share's bandwidth would starve the picture it is meant to subtitle.
@@ -42,7 +46,7 @@ void QmlPlayerBridge::requestSubtitleScan(const std::wstring& path) {
     i.subScanOpen = false;
     i.subLoader->setReadGate(i.subScanGate);
     if (server) i.subStatus = tr("字幕将在视频缓冲好后读取");
-    i.subGeneration = i.subLoader->request(path);
+    i.subGeneration = i.subLoader->request(path, sidecarHint);
 }
 void QmlPlayerBridge::tickSubtitles() {
     auto& i = *impl_;
@@ -52,7 +56,7 @@ void QmlPlayerBridge::tickSubtitles() {
     if (i.subMedia.empty() && i.liveKind == QLatin1String("url") &&
         i.openingSessionId != 0 && i.snapshot.sessionId == i.openingSessionId &&
         !i.snapshot.failed && n.httpMatroskaSubtitles && n.state != media::NetworkStats::State::Failed) {
-        requestSubtitleScan(i.sourceLabel);
+        requestSubtitleScan(i.sourceLabel, i.subSidecarHint);
         changed = true;
     }
     if (i.subScanGate) {

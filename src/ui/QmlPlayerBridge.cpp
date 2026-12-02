@@ -129,6 +129,15 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             ceiling=nextCeiling;text=nextText;emit fgChoicesChanged();
         });
     connect(this,&QmlPlayerBridge::settingsChanged,this,&QmlPlayerBridge::fgChoicesChanged);
+    const auto publishRifePreviewCapability = [this] {
+        const bool blocked = impl_->rifeHdrPreview(impl_->options.settings);
+        if (blocked == impl_->reportedRifeHdrRestriction) return;
+        impl_->reportedRifeHdrRestriction = blocked;
+        emit effectCapabilitiesChanged();
+    };
+    connect(this, &QmlPlayerBridge::mediaStateChanged, this, publishRifePreviewCapability);
+    connect(this, &QmlPlayerBridge::settingsChanged, this, publishRifePreviewCapability);
+    connect(this, &QmlPlayerBridge::perfChanged, this, publishRifePreviewCapability);
     // Every 2 s: retry a Pending GPU priority until a D3D12 session exists, and refresh
     // effect availability. Runtime components, asynchronous probes, the HIP self-test and
     // downloads change it without a dedicated notification; the 2.2.3 overhaul dropped
@@ -152,9 +161,13 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     });
     capabilityTimer->start(2000);
     applyPreference(QStringLiteral("gpuPriority"));
+    impl_->obsRunning=qApp&&qApp->property("veyraObsAtStartup").toBool();
     updateLiveCompanionCompat();
+    applyCoRunningCap();
     applyPreference(QStringLiteral("prewarmEnhancement"));
+    applyPreference(QStringLiteral("prewarmNgxCore"));
     impl_->engine.setFullscreenMemoryProtection(impl_->prefBool("fullscreenMemoryProtection",false));
+    impl_->engine.setDisplayProcessing(impl_->prefBool("processAtDisplaySize",false));
     applyPreference(QStringLiteral("fullscreenFrameStats"));
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     impl_->engine.setRemotePlayTouchpadPressOnly(impl_->prefBool("ps5TouchpadPressOnly",false));
@@ -309,9 +322,17 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const bool on = p.value(QStringLiteral("fgBorderGuard")).toBool();
             if (s.fgBorderGuard != on) { s.fgBorderGuard = on; changed = true; }
         }
+        if (p.contains(QStringLiteral("fgAntiFlicker"))) {
+            const bool on = p.value(QStringLiteral("fgAntiFlicker")).toBool();
+            if (s.fgAntiFlicker != on) { s.fgAntiFlicker = on; changed = true; }
+        }
         if (p.contains(QStringLiteral("amdFlowPyramid"))) {
             const bool on = p.value(QStringLiteral("amdFlowPyramid")).toBool();
             if (s.amdFlowPyramid != on) { s.amdFlowPyramid = on; changed = true; }
+        }
+        if (p.contains(QStringLiteral("amdFlowObject"))) {
+            const bool on = p.value(QStringLiteral("amdFlowObject")).toBool();
+            if (s.amdFlowObject != on) { s.amdFlowObject = on; changed = true; }
         }
         if (p.contains(QStringLiteral("dlssgPerformance"))) {
             const bool on = p.value(QStringLiteral("dlssgPerformance")).toBool();
@@ -320,6 +341,22 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         if (p.contains(QStringLiteral("vfgAutoRegulate"))) {
             const bool on = p.value(QStringLiteral("vfgAutoRegulate")).toBool();
             if (s.vfgAutoRegulate != on) { s.vfgAutoRegulate = on; changed = true; }
+        }
+        if (p.contains(QStringLiteral("vfgFlowResolution"))) {
+            const uint32_t r = uint32_t(std::max(0, p.value(QStringLiteral("vfgFlowResolution")).toInt()));
+            if (engine::validVfgMediumFlowResolution(r) && s.vfgFlowResolution != r) { s.vfgFlowResolution = r; changed = true; }
+        }
+        if (p.contains(QStringLiteral("vfgHighFlowResolution"))) {
+            const uint32_t r = uint32_t(std::max(0, p.value(QStringLiteral("vfgHighFlowResolution")).toInt()));
+            if (engine::validVfgHighFlowResolution(r) && s.vfgHighFlowResolution != r) { s.vfgHighFlowResolution = r; changed = true; }
+        }
+        if (p.contains(QStringLiteral("vsrStrength"))) {
+            const int v = std::clamp(p.value(QStringLiteral("vsrStrength")).toInt(), 0, 100);
+            if (s.vsrStrength != uint32_t(v)) { s.vsrStrength = uint32_t(v); changed = true; }
+        }
+        if (p.contains(QStringLiteral("nisSharpness"))) {
+            const int v = std::clamp(p.value(QStringLiteral("nisSharpness")).toInt(), 0, 100);
+            if (s.nisSharpness != uint32_t(v)) { s.nisSharpness = uint32_t(v); changed = true; }
         }
         // Adaptive multiplier, frame pacing repair and Live HUD Lock (from PushFPS).
         if (p.contains(QStringLiteral("fgAdaptive"))) {
@@ -842,9 +879,30 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                     const bool douyinActive = automatic && !ignoreDouyin && scan.douyin;
                     if (douyinActive != self->impl_->liveCompanionCap) {
                         self->impl_->liveCompanionCap = douyinActive;
-                        gfx::setGpuPriorityCap(douyinActive ? gfx::GpuPriority::High : gfx::GpuPriority::Realtime);
                         veyra::log::info("gpu-priority", std::format("Douyin live companion running={} cap={}", douyinActive, douyinActive ? "High" : "none"));
                         emit self->preferencesChanged();
+                    }
+                    self->applyDisplaySrTarget();   // G2a: the window may have moved to another monitor
+                    static const bool ignoreObs = GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_OBS", nullptr, 0) != 0;
+                    const bool wasObsCompatible=self->impl_->obsCompatCap;
+                    self->impl_->obsRunning = scan.obs && !ignoreObs;
+                    self->applyCoRunningCap();
+                    if(!wasObsCompatible&&self->impl_->obsCompatCap&&needGpuUiCheck)
+                        emit self->notice(tr("检测到 OBS。GPU 优先级已限制为“高”，重启 Veyra 后界面将使用软件绘制。"),false);
+                    // O1e: OBS takes the newest frame at its canvas rate (usually 60); an output
+                    // rate that is not a whole multiple or divisor of 60 (90 = 30 fps x 3) is
+                    // shown unevenly in the stream. Said once while compatibility is in effect.
+                    if (self->impl_->obsCompatCap && !self->impl_->obsJudderHintShown) {
+                        const double fps = self->submitFps();
+                        const double up = fps / 60.0, down = fps > 0 ? 60.0 / fps : 0.0;
+                        const bool uneven=self->impl_->snapshot.transport==engine::TransportState::Playing&&fps>=20&&
+                            std::abs(up-std::round(up))>.05&&std::abs(down-std::round(down))>.05;
+                        self->impl_->obsJudderSamples=uneven?self->impl_->obsJudderSamples+1:0;
+                        if (self->impl_->obsJudderSamples>=2) {
+                            self->impl_->obsJudderHintShown = true;
+                            veyra::log::info("gpu-priority", std::format("streaming hint: output {:.1f} fps is not a whole multiple of a 60 fps canvas", fps));
+                            emit self->notice(tr("直播时画面输出 %1 帧，与 OBS 常用的 60 帧画布不成整数倍。请将输出帧率与画布匹配，或用 Veyra 虚拟摄像机按 OBS 帧率取帧").arg(qRound(fps)), false);
+                        }
                     }
                 }, Qt::QueuedConnection);
             }).detach();

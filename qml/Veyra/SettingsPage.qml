@@ -105,7 +105,7 @@ VPage {
                     implicitHeight: 36
                     radius: 9
                     color: root.section === modelData.id ? Theme.card3
-                         : navHover.hovered ? Qt.rgba(1, 1, 1, 0.04) : "transparent"
+                         : navHover.hovered ? Theme.tint(0.05) : "transparent"
                     Behavior on color { ColorAnimation { duration: Theme.d(200) } }
                     // .setnav button: icon, 10px, label.
                     RowLayout {
@@ -197,22 +197,26 @@ VPage {
                         }
                     }
                     VGroup {
-                        // 日落 (the default) or the original black-grey 经典 palette.
+                        // 经典 (default), 浅色 (light paper), or 日落 (dusk twilight).
                         VRow {
                             label: qsTr("界面配色")
-                            hint: qsTr("日落：深靛紫底、日落渐变强调色；经典：原来的黑灰配色")
+                            hint: qsTr("经典：黑灰暗房配色（默认）；浅色：低眩光纸白配色；日落：深靛紫与日落渐变")
                             VSeg {
                                 objectName: "set-palette"
-                                options: [{ id: "dusk", label: qsTr("日落") }, { id: "classic", label: qsTr("经典") }]
-                                current: veyra.preferences.palette === "classic" ? "classic" : "dusk"
+                                options: [
+                                    { id: "classic", label: qsTr("经典") },
+                                    { id: "light", label: qsTr("浅色") },
+                                    { id: "dusk", label: qsTr("日落") }
+                                ]
+                                current: (veyra.preferences.palette === "light" || veyra.preferences.palette === "dusk")
+                                         ? veyra.preferences.palette : "classic"
                                 onPicked: id => veyra.setPreference("palette", id)
                             }
                         }
-                        // The dusk palette's intro (DuskIntro.qml); classic has none.
+                        // Each palette has its own startup intro (ClassicIntro / LightIntro / DuskIntro).
                         VRow {
-                            visible: Theme.dusk
                             label: qsTr("启动动画")
-                            hint: qsTr("日落配色下打开软件时播放，单击或按任意键可跳过")
+                            hint: qsTr("打开软件时播放对应配色的开启动画，单击或按任意键可跳过")
                             VSwitch {
                                 objectName: "set-intro"
                                 checked: veyra.preferences.introAnimation !== false
@@ -253,17 +257,15 @@ VPage {
                                 objectName: "set-accent"
                                 spacing: 10
                                 Repeater {
-                                    model: [{ id: "orange", c: "#FF8A3D", tip: qsTr("橙色"), duskTip: qsTr("日落渐变") },
-                                            { id: "white", c: "#F3F3F5", tip: qsTr("白色光晕"), duskTip: qsTr("白色光晕") }]
+                                    model: [{ id: "orange", c: "#FF8A3D", lightC: "#E56717", tip: qsTr("橙色"), lightTip: qsTr("琥珀橙"), duskTip: qsTr("日落渐变") },
+                                            { id: "white", c: "#F3F3F5", lightC: "#1A1E28", tip: qsTr("白色光晕"), lightTip: qsTr("石墨黑"), duskTip: qsTr("白色光晕") }]
                                     delegate: Rectangle {
                                         id: swatch
                                         required property var modelData
                                         readonly property bool on: (veyra.preferences.accent || "orange") === modelData.id
                                         objectName: "set-accent-" + modelData.id
                                         width: 24; height: 24; radius: 12
-                                        // The dusk palette shows what each choice paints: the sunset
-                                        // gradient, or the neon white (the ring stays on top).
-                                        color: Theme.dusk ? "#FFF6FB" : modelData.c
+                                        color: Theme.dusk ? "#FFF6FB" : Theme.light ? modelData.lightC : modelData.c
                                         gradient: Theme.dusk && modelData.id === "orange" ? sunset : undefined
                                         Gradient {
                                             id: sunset
@@ -272,13 +274,13 @@ VPage {
                                             GradientStop { position: 1.0; color: Theme.accentTo }
                                         }
                                         border.width: 2
-                                        border.color: on ? "#FFFFFF" : "transparent"
+                                        border.color: on ? (Theme.light ? Theme.accent : "#FFFFFF") : (Theme.light ? Theme.stroke2 : "transparent")
                                         scale: on ? 1.12 : 1
                                         Behavior on scale { NumberAnimation { duration: Theme.d(400); easing.bezierCurve: Theme.spring } }
                                         HoverHandler { id: swHover; cursorShape: Qt.PointingHandCursor }
                                         TapHandler { onTapped: veyra.setPreference("accent", modelData.id) }
                                         ToolTip.visible: swHover.hovered
-                                        ToolTip.text: Theme.dusk ? modelData.duskTip : modelData.tip
+                                        ToolTip.text: Theme.dusk ? modelData.duskTip : Theme.light ? modelData.lightTip : modelData.tip
                                     }
                                 }
                             }
@@ -303,7 +305,9 @@ VPage {
                         }
                         VRow {
                             label: qsTr("背景渐变强度")
-                            hint: Theme.dusk ? qsTr("日落天空的渐变强度，带抖动防色带") : qsTr("深黑底上的极轻渐变与抖动（防色带）")
+                            hint: Theme.dusk ? qsTr("日落天空的渐变强度，带抖动防色带")
+                                : Theme.light ? qsTr("浅色纸白底上的柔和光影与抖动（防色带）")
+                                : qsTr("深黑底上的极轻渐变与抖动（防色带）")
                             VSeg {
                                 objectName: "set-backdrop"
                                 options: [{ id: "0", label: qsTr("无") }, { id: "1", label: qsTr("轻") }, { id: "2", label: qsTr("中") }]
@@ -614,7 +618,7 @@ VPage {
                             hint: qsTr("自动按画面尺寸和帧率选择；数字为 Mbps，越高越清晰、文件也越大")
                             VSeg {
                                 objectName: "set-recbitrate"
-                                options: [{ id: "0", label: qsTr("自动") }, { id: "8", label: "8" }, { id: "16", label: "16" }, { id: "20", label: "20" }, { id: "40", label: "40" }, { id: "80", label: "80" }]
+                                options: [{ id: "0", label: qsTr("自动") }, { id: "8", label: "8" }, { id: "16", label: "16" }, { id: "20", label: "20" }, { id: "40", label: "40" }, { id: "50", label: "50" }, { id: "60", label: "60" }, { id: "80", label: "80" }]
                                 current: String(veyra.recordingBitrateMbps)
                                 onPicked: id => veyra.setPreference("recordBitrateMbps", Number(id))
                             }
@@ -1005,6 +1009,16 @@ VPage {
                             }
                         }
                         VRow {
+                            // G2b (deep-perf 2026-11-30): option, default off.
+                            label: qsTr("处理尺寸跟随显示器")
+                            hint: qsTr("默认关闭。片源比显示器大且没开超分时，按显示器尺寸做 NR 和补帧（例如 4K 片源在 1440p 屏上按 1440p 处理），省一部分 GPU；录像、回放、虚拟摄像机和截图也变成显示器尺寸。下次打开视频或重建处理链时生效")
+                            VSwitch {
+                                objectName: "set-process-at-display-size"
+                                checked: veyra.preferences.processAtDisplaySize === true
+                                onToggled: v => veyra.setPreference("processAtDisplaySize", v)
+                            }
+                        }
+                        VRow {
                             label: qsTr("启动时预热增强组件")
                             hint: !veyra.enhancementPrewarmAvailable
                                   ? qsTr("当前显卡不支持预热")
@@ -1014,6 +1028,19 @@ VPage {
                                 enabled: veyra.enhancementPrewarmAvailable
                                 checked: veyra.preferences.prewarmEnhancement === true
                                 onToggled: v => veyra.setPreference("prewarmEnhancement", v)
+                            }
+                        }
+                        VRow {
+                            // R5 (deep-perf 2026-11-30): setting, default off.
+                            label: qsTr("启动时只预热 NVIDIA 核心")
+                            hint: !veyra.enhancementPrewarmAvailable
+                                  ? qsTr("当前显卡不支持预热")
+                                  : qsTr("默认关闭。首页空闲时只建立 NVIDIA 增强核心（不预建效果），可缩短首次打开已启用 NR 或超分的视频的等待时间。预热会占用显存和驱动对象，直到打开视频。上一项开启时以上一项为准")
+                            VSwitch {
+                                objectName: "set-prewarm-ngx-core"
+                                enabled: veyra.enhancementPrewarmAvailable
+                                checked: veyra.preferences.prewarmNgxCore === true
+                                onToggled: v => veyra.setPreference("prewarmNgxCore", v)
                             }
                         }
                         VRow {
@@ -1095,7 +1122,7 @@ VPage {
                                   ? (!veyra.softwareUiActive
                                      ? qsTr("显卡绘制：动画更顺，带阴影与模糊；占用显存和 GPU，可能与小飞机等监控软件冲突")
                                      : veyra.obsGameCaptureActive
-                                       ? qsTr("OBS 游戏采集兼容开启时，界面始终软件绘制")
+                                       ? qsTr("直播 / OBS 兼容生效时，界面始终软件绘制")
                                        : veyra.overlayCompatActive
                                          ? qsTr("本次检测到监控软件，仍用软件绘制（监控软件兼容：自动）")
                                          : qsTr("重启后生效"))
@@ -1128,16 +1155,39 @@ VPage {
                             }
                         }
                         VRow {
-                            label: qsTr("OBS 游戏采集兼容")
-                            hint: (!!veyra.preferences.obsGameCapture !== veyra.obsGameCaptureActive)
-                                  ? qsTr("重启后生效")
-                                  : qsTr("仅采集视频；界面软件绘制，部分阴影与模糊简化")
-                            VSwitch {
-                                objectName: "set-obs-game-capture"
-                                checked: !!veyra.preferences.obsGameCapture
-                                onToggled: v => {
-                                    if (veyra.setPreference("obsGameCapture", v)
-                                            && v !== veyra.obsGameCaptureActive)
+                            // O1 (deep-perf 2026-11-30): 直播 / OBS 兼容, replacing the on/off
+                            // "OBS 游戏采集兼容" (its saved value still selects 开). In effect when
+                            // on, or on 自动 while OBS runs: GPU priority at most High (Realtime
+                            // starved other programs, OBS included), the interface drawn in
+                            // software (decided at start), and a hint when the output rate is
+                            // not a whole multiple of a 60 fps canvas.
+                            id: obsCompatRow
+                            readonly property string mode: {
+                                const m = veyra.preferences.obsCompat || ""
+                                return m === "auto" || m === "on" || m === "off" ? m
+                                     : (veyra.preferences.obsGameCapture === true ? "on"
+                                        : veyra.preferences.obsGameCapture === false ? "off" : "auto")
+                            }
+                            label: qsTr("直播 / OBS 兼容")
+                            hint: mode === "off"
+                                  ? qsTr("不做直播适配；GPU 优先级为“实时”时，OBS 合成和编码可能掉帧")
+                                  : veyra.obsCompatActive
+                                    ? (veyra.softwareUiActive
+                                        ? qsTr("生效中：GPU 优先级最高用“高”，界面软件绘制。OBS 可用游戏采集或 Veyra 虚拟摄像机；窗口采集选 Windows 图形捕获，会带上菜单和提示。")
+                                        : qsTr("GPU 优先级最高用“高”。重启 Veyra 后界面将使用软件绘制。"))
+                                    : mode === "auto"
+                                      ? qsTr("检测到 OBS 运行时自动生效：GPU 优先级最高用“高”，界面软件绘制")
+                                      : qsTr("始终生效：GPU 优先级最高用“高”，界面软件绘制")
+                            VSeg {
+                                objectName: "set-obs-compat"
+                                options: [{ id: "auto", label: qsTr("自动") }, { id: "on", label: qsTr("开") }, { id: "off", label: qsTr("关闭", "off") }]
+                                current: obsCompatRow.mode
+                                onPicked: id => {
+                                    // The interface renderer is chosen at start: offer a restart when
+                                    // this choice would change it now (GPU drawing chosen).
+                                    if (veyra.setPreference("obsCompat", id)
+                                            && veyra.preferences.uiRenderer === "gpu"
+                                            && veyra.obsCompatActive !== veyra.obsGameCaptureActive)
                                         obsRestart.open()
                                 }
                             }
@@ -1155,7 +1205,7 @@ VPage {
                             readonly property bool gpuChosen: veyra.preferences.uiRenderer === "gpu"
                             label: qsTr("监控软件兼容")
                             hint: veyra.obsGameCaptureActive
-                                  ? qsTr("OBS 游戏采集兼容已让界面软件绘制，小飞机 OSD 只显示在视频上")
+                                  ? qsTr("直播 / OBS 兼容已让界面软件绘制，小飞机 OSD 只显示在视频上")
                                   : !gpuChosen
                                   ? qsTr("只在“界面绘制”选 GPU 时起作用；软件绘制时小飞机 OSD 只显示在视频上")
                                   : (automatic !== veyra.overlayCompatActive && (veyra.overlayCompatActive || veyra.presentationOverlayRunning()))
@@ -1358,15 +1408,31 @@ VPage {
                         Repeater {
                             model: [
                                 { id: "playPause", a: qsTr("播放 / 暂停") },
+                                { id: "seekBack", a: qsTr("后退 5 秒") },
+                                { id: "seekForward", a: qsTr("前进 5 秒") },
+                                { id: "prevTrack", a: qsTr("上一集 / 上一个文件") },
+                                { id: "nextTrack", a: qsTr("下一集 / 下一个文件") },
+                                { id: "volumeUp", a: qsTr("提高音量") },
+                                { id: "volumeDown", a: qsTr("降低音量") },
+                                { id: "mute", a: qsTr("静音 / 取消静音") },
                                 { id: "fullscreen", a: qsTr("全屏"), note: qsTr("F11 / Alt+Enter 也可以") },
                                 { id: "lock", a: qsTr("锁定全屏控制条") },
                                 { id: "hold", a: qsTr("按住查看原画") },
+                                { id: "rotateVideo", a: qsTr("画面顺时针旋转 90°") },
                                 { id: "screenshot", a: qsTr("截图") },
                                 { id: "record", a: qsTr("开始 / 停止录制") },
                                 { id: "replay", a: qsTr("保存即时回放"), note: qsTr("需先在「设置 → 录制与摄像机」开启即时回放") },
                                 { id: "fullscreenStats", a: qsTr("显示 / 隐藏全屏帧率") },
                                 { id: "playlist", a: qsTr("播放列表") },
-                                { id: "toggleMode", a: qsTr("切换极简 / 专业") }
+                                { id: "toggleMode", a: qsTr("切换极简 / 专业") },
+                                { id: "openFile", a: qsTr("打开本地文件") },
+                                { id: "openUrl", a: qsTr("打开网络地址") },
+                                { id: "exportPage", a: qsTr("进入导出页") },
+                                { id: "subtitleToggle", a: qsTr("字幕开关") },
+                                { id: "subtitleCyclePrimary", a: qsTr("切换主字幕轨") },
+                                { id: "subtitleCycleSecondary", a: qsTr("切换副字幕轨") },
+                                { id: "subtitleDelayBack", a: qsTr("字幕提前 50 ms") },
+                                { id: "subtitleDelayForward", a: qsTr("字幕延后 50 ms") }
                             ]
                             delegate: VRow {
                                 id: keyRow
@@ -1379,7 +1445,7 @@ VPage {
                                     implicitWidth: Math.max(64, keyText.implicitWidth + 20)
                                     implicitHeight: 26
                                     radius: 7
-                                    color: capturing ? Theme.accentSoft : Qt.rgba(1, 1, 1, 0.06)
+                                    color: capturing ? Theme.accentSoft : Theme.tint(0.06)
                                     border.width: 1
                                     border.color: capturing ? Theme.accent : Theme.stroke
                                     Text {
@@ -1405,16 +1471,13 @@ VPage {
                             model: [
                                 { a: qsTr("全屏快速调参面板"), k: "Home" },
                                 { a: qsTr("切换全屏"), k: qsTr("双击画面 / F11 / Alt+Enter") },
-                                { a: qsTr("后退 / 前进 5 秒"), k: "← / →" },
+                                { a: qsTr("窗口拖动"), k: qsTr("窗口化下左键按住画面拖动") },
                                 { a: qsTr("播放 / 暂停（播放文件时）"), k: qsTr("单击画面") },
-                                { a: qsTr("音量增减"), k: "↑ / ↓" },
-                                { a: qsTr("打开文件 / 网络地址 / 导出页"), k: "Ctrl+O / Ctrl+U / Ctrl+E" },
+                                { a: qsTr("字幕延时 ±1 秒"), k: "Shift+Z / Shift+X" },
                                 { a: qsTr("手柄映射侧边面板"), k: "Ctrl+Alt+F1" },
                                 { a: qsTr("键鼠映射速查表 / 释放键鼠"), k: "F2 / F1" },
                                 { a: qsTr("性能诊断卡顿打点（记录中）"), k: "Ctrl+Alt+M" },
                                 { a: qsTr("串流状态浮层"), k: "Ctrl+Alt+Shift+S" },
-                                { a: qsTr("字幕开关 / 主轨 / 副轨"), k: "B / T / Y" },
-                                { a: qsTr("字幕延时 50 ms（Shift = 1 s）"), k: "Z / X" },
                             ]
                             delegate: VRow {
                                 required property var modelData
@@ -1441,11 +1504,12 @@ VPage {
                             if (event.modifiers & Qt.ShiftModifier) parts.push("Shift")
                             const names = { [Qt.Key_Space]: "Space", [Qt.Key_Tab]: "Tab", [Qt.Key_Return]: "Return", [Qt.Key_Enter]: "Enter",
                                             [Qt.Key_Backspace]: "Backspace", [Qt.Key_Delete]: "Del", [Qt.Key_Home]: "Home", [Qt.Key_End]: "End",
-                                            [Qt.Key_PageUp]: "PgUp", [Qt.Key_PageDown]: "PgDown", [Qt.Key_Insert]: "Ins" }
+                                            [Qt.Key_PageUp]: "PgUp", [Qt.Key_PageDown]: "PgDown", [Qt.Key_Insert]: "Ins",
+                                            [Qt.Key_Left]: "Left", [Qt.Key_Right]: "Right", [Qt.Key_Up]: "Up", [Qt.Key_Down]: "Down" }
                             let name = names[event.key]
                             if (!name && event.key >= Qt.Key_F1 && event.key <= Qt.Key_F24) name = "F" + (event.key - Qt.Key_F1 + 1)
-                            if (!name && event.text && event.text.trim().length === 1) name = event.text.toUpperCase()
-                            if (!name && event.key >= 0x20 && event.key < 0x7F) name = String.fromCharCode(event.key)
+                            if (!name && event.key >= 0x21 && event.key < 0x7F) name = String.fromCharCode(event.key)
+                            if (!name && event.text && event.text.trim().length === 1 && event.text.charCodeAt(0) >= 0x21) name = event.text.toUpperCase()
                             if (!name) return
                             parts.push(name)
                             if (veyra.setShortcut(root.capturingKey, parts.join("+"))) root.capturingKey = ""
@@ -1478,21 +1542,28 @@ VPage {
                                 id: componentRow
                                 required property var modelData
                                 readonly property bool anr: modelData.id === "anr"
-                                readonly property var download: veyra.anrDownload || ({})
-                                readonly property bool downloading: anr && !!download.active
-                                readonly property var capability: (veyra.effectCapabilities || {}).anr || ({})
+                                readonly property bool rife: modelData.id === "rife"
+                                readonly property var download: anr ? (veyra.anrDownload || ({})) : rife ? (veyra.rifeDownload || ({})) : ({})
+                                readonly property bool downloading: (anr || rife) && !!download.active
+                                readonly property var capability: anr ? ((veyra.effectCapabilities || {}).anr || ({}))
+                                                                : rife ? ((veyra.effectCapabilities || {}).rife || ({})) : ({})
                                 readonly property bool updateAvailable: anr && !!capability.updateAvailable
-                                readonly property bool downloadable: anr && (!!capability.downloadable || updateAvailable)
+                                readonly property bool downloadable: (anr || rife) && (!!capability.downloadable || updateAvailable)
                                 label: modelData.name
-                                hint: downloading ? download.status : modelData.detail
+                                hint: downloading ? download.status : rife && capability.hdrBlocked ? capability.reason : modelData.detail
                                 value: downloading ? download.percent + "%" : ""
                                 VButton {
                                     visible: componentRow.downloading || componentRow.downloadable
                                     text: componentRow.downloading ? qsTr("取消")
                                           : componentRow.updateAvailable ? qsTr("更新组件") : qsTr("下载并启用")
                                     onClicked: {
-                                        if (componentRow.downloading) veyra.cancelAnrDownload()
-                                        else veyra.downloadAnr()
+                                        if (componentRow.anr) {
+                                            if (componentRow.downloading) veyra.cancelAnrDownload()
+                                            else veyra.downloadAnr()
+                                        } else if (componentRow.rife) {
+                                            if (componentRow.downloading) veyra.cancelRifeDownload()
+                                            else veyra.downloadRife()
+                                        }
                                     }
                                 }
                                 VTag {

@@ -236,6 +236,17 @@ static void interfaceRendererContracts(){
     for(bool gpu:{false,true})for(bool forced:{false,true}){
         d=decide(gpu,true,true,true,false,forced);
         require(d.software&&d.reason==R::ObsGameCapture&&!d.overlayCompat,"OBS game capture always draws in software");
+        using Mode=veyra::ui::ObsCompatibility;
+        using veyra::ui::obsCompatibilityEnabled;
+        using veyra::ui::obsCompatibilityMode;
+        require(obsCompatibilityMode("",std::nullopt)==Mode::Automatic,"fresh streaming compatibility uses Auto");
+        require(obsCompatibilityMode("",true)==Mode::On&&obsCompatibilityMode("",false)==Mode::Off,
+                "old explicit OBS preferences retain their setting");
+        require(obsCompatibilityMode("auto",false)==Mode::Automatic&&obsCompatibilityMode("off",true)==Mode::Off,
+                "new streaming preference takes precedence over the old switch");
+        require(!obsCompatibilityEnabled(Mode::Automatic,false)&&obsCompatibilityEnabled(Mode::Automatic,true)&&
+                obsCompatibilityEnabled(Mode::On,false)&&!obsCompatibilityEnabled(Mode::Off,true),
+                "Auto, On and Off cover real OBS start and stop");
     }
     d=decide(false,false,true,true,false,false);
     require(d.software&&d.reason==R::OverlayCompat&&d.overlayCompat,"software default with an overlay still reports the compatibility rule");

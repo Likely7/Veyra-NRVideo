@@ -21,6 +21,7 @@ VPage {
     signal requestDialog(string key)
     signal requestInspector(int nodeIndex, string nodeType)
     signal requestFullscreen()
+    signal requestNrTuning(int nodeIndex, string initialTab)
 
     // Fullscreen quick-adjust (Home, Main.qml): only the canvas is shown, as a
     // panel along the bottom of the picture, cut out of the native video window.
@@ -582,7 +583,7 @@ VPage {
                 anchors.top: parent.top
                 anchors.topMargin: 3
                 width: 40; height: 4; radius: 4
-                color: splitHover.hovered ? Theme.accent : Qt.rgba(1, 1, 1, 0.18)
+                color: splitHover.hovered ? Theme.accent : Theme.tint(0.18)
             }
             HoverHandler { id: splitHover; cursorShape: Qt.SizeVerCursor }
             // Drag to share the height between the picture and the canvas: the
@@ -633,12 +634,13 @@ VPage {
             Canvas {
                 id: canvasGrid
                 anchors.fill: parent
+                Connections { target: Theme; function onPaletteNameChanged() { canvasGrid.requestPaint() } }
                 onPaint: {
                     const ctx = getContext("2d")
                     ctx.reset()
                     const step = 22 * root.zoom
                     if (step < 5) return
-                    ctx.fillStyle = Qt.rgba(1, 1, 1, 0.08)
+                    ctx.fillStyle = Theme.tint(Theme.light ? 0.14 : 0.08)
                     const ox = ((root.panX % step) + step) % step
                     const oy = ((root.panY % step) + step) % step
                     for (let x = ox; x < width; x += step)
@@ -681,7 +683,7 @@ VPage {
                         const a = root.endpoint(edge.from, true), b = root.endpoint(edge.to, false)
                         if (!a || !b) continue
                         const hot = edge.from === root.hotFrom && edge.to === root.hotTo
-                        ctx.strokeStyle = hot ? (Theme.dusk ? Theme.accent : "#FF8A3D") : "#8291AA"; ctx.lineWidth = (hot ? 4 : 2) / root.zoom
+                        ctx.strokeStyle = hot ? Theme.accent : (Theme.light ? "#64748B" : "#8291AA"); ctx.lineWidth = (hot ? 4 : 2) / root.zoom
                         curve(a, b)
                     }
                     // Rubber band from the chosen output port to the pointer.
@@ -689,7 +691,7 @@ VPage {
                         const a = root.endpoint(root.wireFrom, true)
                         if (a) {
                             ctx.setLineDash([6 / root.zoom, 4 / root.zoom])
-                            ctx.strokeStyle = Theme.dusk ? Theme.accent : "#FF8A3D"; ctx.lineWidth = 2 / root.zoom
+                            ctx.strokeStyle = Theme.accent; ctx.lineWidth = 2 / root.zoom
                             curve(a, root.pointerWorld)
                             ctx.setLineDash([])
                         }
@@ -757,6 +759,12 @@ VPage {
                             visible: veyra.opticalFlowChoice === 1
                             NodeLabel { Layout.fillWidth: true; text: qsTr("建筑/周期纹理稳流") }
                             VSwitch { objectName: "node-amd-flow-pyramid"; checked: veyra.amdFlowPyramid; onToggled: checked => veyra.amdFlowPyramid = checked }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: veyra.opticalFlowChoice === 1
+                            NodeLabel { Layout.fillWidth: true; text: qsTr("AMD 前景稳流") }
+                            VSwitch { objectName: "node-amd-flow-object"; checked: veyra.amdFlowObject; onToggled: checked => veyra.amdFlowObject = checked }
                         }
                         DedupModeRow { backend: veyra; namePrefix: "node"; showHelp: false }
                         Text {
@@ -1019,6 +1027,52 @@ VPage {
                 border.color: Theme.accent
             }
 
+            // Empty node canvas quick onboarding card: guides first-time visitors without blocking interaction.
+            Rectangle {
+                id: emptyCanvasGuide
+                objectName: "node-empty-guide"
+                visible: veyra.chain.length === 0 && !root.shortLayout
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: canvasTools.top
+                anchors.bottomMargin: 16
+                z: 4
+                width: Math.min(parent.width - 48, emptyGuideRow.implicitWidth + 28)
+                height: emptyGuideRow.implicitHeight + 20
+                radius: 12
+                color: Theme.shade(20, 20, 24, 0.90)
+                border.width: 1
+                border.color: Theme.stroke2
+                RowLayout {
+                    id: emptyGuideRow
+                    anchors.centerIn: parent
+                    spacing: 12
+                    VIcon { name: "sparkles"; size: 16; color: Theme.accent }
+                    Text {
+                        text: qsTr("节点图当前为空 · 添加效果节点自由串联，或切回列表模式")
+                        color: Theme.t2
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsSmall
+                    }
+                    VButton {
+                        primary: true
+                        iconName: "plus"
+                        text: qsTr("添加首个节点")
+                        onClicked: {
+                            root.addAt = Qt.point((canvasCard.width / 2 - root.panX) / root.zoom - root.cardWidth / 2,
+                                                  (canvasCard.height / 3 - root.panY) / root.zoom)
+                            addMenu.openAt(toolsAdd, "up")
+                        }
+                    }
+                    VButton {
+                        text: qsTr("切回列表模式")
+                        onClicked: {
+                            veyra.nodeMode = 0
+                            if (veyra.nodeMode === 0) root.requestPage("pro")
+                        }
+                    }
+                }
+            }
+
             // .canvas-tools: 适配视图 · 自动排列 | 添加节点 | chain summary.
             Rectangle {
                 id: canvasTools
@@ -1121,7 +1175,7 @@ VPage {
                             height: parent.height
                             width: Math.round(telemetryWidth.value)
                             radius: 4
-                            color: modelData.measured ? modelData.color : Qt.rgba(1, 1, 1, 0.12)
+                            color: modelData.measured ? modelData.color : Theme.tint(0.12)
                             VTelemetryValue {
                                 id: telemetryWidth
                                 targetValue: timingStrip.widthOf(timingSegment.modelData)
@@ -1158,7 +1212,7 @@ VPage {
                         radius: 4
                         color: "transparent"
                         border.width: 1
-                        border.color: Qt.rgba(1, 1, 1, 0.12)
+                        border.color: Theme.tint(0.12)
                         clip: true
                         Text {
                             anchors.centerIn: parent
@@ -1272,8 +1326,8 @@ VPage {
             onFinished: { const f = card.dieDone; card.dieDone = null; if (f) f() }
         }
         border.width: willDetach || root.marked.indexOf(node.id) >= 0 ? 2 : 1
-        border.color: willDetach ? Theme.err : root.selectedId === node.id ? "#FFFFFF"
-                    : root.marked.indexOf(node.id) >= 0 ? Theme.accent : Qt.rgba(1, 1, 1, 0.1)
+        border.color: willDetach ? Theme.err : root.selectedId === node.id ? Theme.t1
+                    : root.marked.indexOf(node.id) >= 0 ? Theme.accent : Theme.tint(0.12)
         Behavior on border.color { ColorAnimation { duration: Theme.d(200) } }
         Behavior on opacity { NumberAnimation { duration: Theme.d(200) } }
 
@@ -1347,7 +1401,13 @@ VPage {
                 // .bnode .bh: linear-gradient(90deg, hue 55 % into the card
                 // colour, hue 18 %), per node type.
                 readonly property color hue: root.hueOf(card.node.type)
-                function mix(a) { return Qt.rgba(hue.r * a + 0.114 * (1 - a), hue.g * a + 0.114 * (1 - a), hue.b * a + 0.133 * (1 - a), 1) }
+                function mix(a) {
+                    if (Theme.light) {
+                        const t = a * 0.34
+                        return Qt.rgba(hue.r * t + 0.96 * (1 - t), hue.g * t + 0.97 * (1 - t), hue.b * t + 0.99 * (1 - t), 1)
+                    }
+                    return Qt.rgba(hue.r * a + 0.114 * (1 - a), hue.g * a + 0.114 * (1 - a), hue.b * a + 0.133 * (1 - a), 1)
+                }
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
                     GradientStop { position: 0; color: head.mix(0.55) }
@@ -1411,7 +1471,7 @@ VPage {
                     }
                     Rectangle {
                         width: 8; height: 8; radius: 4
-                        color: card.node.enabled ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.35)
+                        color: card.node.enabled ? Theme.t1 : Theme.tint(0.35)
                     }
                     Text {
                         Layout.fillWidth: true
@@ -1504,6 +1564,7 @@ VPage {
                 layerData: card.nr || ({index: card.node.index, sizePolicy: 0, intensity: 0, tone: 0, structure: 0, skin: -1, style: 0, autoMask: false, uiCorrection: false, total: 0, darken: 0, brighten: 0, color: 0, luminance: 0, temporal: false})
                 layerCount: veyra.nrLayers.length
                 onEdited: (i, k, v) => veyra.setNrLayerParameter(i, k, v)
+                onOpenTuningRequested: (i, tab) => root.requestNrTuning(i, tab)
             }
         }
         Component {
@@ -1709,6 +1770,82 @@ VPage {
                         onPicked: id => veyra.vfgQuality = Number(id)
                     }
                 }
+                Rectangle {
+                    objectName: "node-fg-effective-banner"
+                    visible: (veyra.fgEffectiveBadge || "").length > 0
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    Layout.bottomMargin: 4
+                    implicitHeight: nodeFgEffCol.implicitHeight + 16
+                    radius: Theme.rCtl
+                    color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.13 : 0.14)
+                    border.width: 1
+                    border.color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.40 : 0.42)
+                    ColumnLayout {
+                        id: nodeFgEffCol
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 3
+                        RowLayout {
+                            spacing: 6
+                            VIcon { name: "alert"; size: 13; color: Theme.warn }
+                            Text {
+                                text: veyra.fgEffectiveBadge || ""
+                                color: Theme.warn
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fsBody
+                                font.weight: Font.DemiBold
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: veyra.fgEffectiveDetail || ""
+                            color: Theme.t2
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsSmall
+                        }
+                    }
+                }
+                VRow {
+                    label: qsTr("VFG 渲染分辨率")
+                    visible: veyra.fgBackendName === "vfg" && (veyra.vfgQuality === 1 || veyra.vfgQuality === 3 || veyra.vfgQuality === 5)
+                    hint: qsTr("提高「中」档内部运动计算分辨率（默认 540p）：720p/864p 可显著消除树叶与文字模糊且低占用；1080p 适合慢镜头，极快镜头下可能缩小运动捕捉范围（支持 RTX 30 / 40 / 50）")
+                    VSelect {
+                        objectName: "node-vfg-flow-resolution"
+                        options: [
+                            {id:"540", label:qsTr("540p（默认）")},
+                            {id:"720", label:qsTr("720p（高清节能）")},
+                            {id:"864", label:qsTr("864p（推荐甜点）")},
+                            {id:"1080", label:qsTr("1080p（极致清晰）")}
+                        ]
+                        value: {
+                            const cur = String(veyra.vfgFlowResolution)
+                            const hit = options.find(o => o.id === cur)
+                            return hit ? hit.label : options[0].label
+                        }
+                        onPicked: id => veyra.vfgFlowResolution = Number(id)
+                    }
+                }
+                VRow {
+                    label: qsTr("VFG 渲染分辨率")
+                    visible: veyra.fgBackendName === "vfg" && veyra.vfgQuality === 2
+                    hint: qsTr("实验选项：降低「高」档内部光流短边以节省显卡占用（默认 540p 原画质；如发现果冻或鬼影请切回 540p 默认）")
+                    VSelect {
+                        objectName: "node-vfg-high-flow-resolution"
+                        options: [
+                            {id:"540", label:qsTr("540p（默认）")},
+                            {id:"480", label:qsTr("480p（节能 · 实验）")},
+                            {id:"448", label:qsTr("448p（省显卡 · 实验）")}
+                        ]
+                        value: {
+                            const cur = String(veyra.vfgHighFlowResolution)
+                            const hit = options.find(o => o.id === cur)
+                            return hit ? hit.label : options[0].label
+                        }
+                        onPicked: id => veyra.vfgHighFlowResolution = Number(id)
+                    }
+                }
                 VRow {
                     label: qsTr("VFG 自动调控")
                     visible: veyra.fgBackendName === "vfg"
@@ -1733,14 +1870,21 @@ VPage {
                     label: qsTr("画面边缘修补")
                     enabled: veyra.fgBackendName !== "xess"
                     opacity: enabled ? 1 : 0.45
-                    hint: qsTr("高速移动时修补画面四周刚进出画面的内容（重影、错位块），边缘仍保持补帧运动。XeSS 补帧不支持。")
+                    hint: qsTr("默认关闭 · 高速移动时修补画面四周刚进出画面的内容（重影、错位块），纯 VFG 下采用超轻边缘算法不占光流引擎。XeSS 补帧不支持。")
                     VSwitch { objectName: "node-fg-border-guard"; checked: veyra.edgeRepair; onToggled: checked => veyra.edgeRepair = checked }
                 }
                 VRow {
                     label: qsTr("补帧运动来源")
                     visible: veyra.fgBackendName !== "vfg"
-                    hint: qsTr("XeSS 默认零运动；FSR 仍有自身的光流计算")
-                    VSeg { objectName: "node-fg-motion"; options: [{id:"0",label:qsTr("零运动")},{id:"1",label:qsTr("光流")}]; current: String(veyra.fgMotionSource); onPicked: id => veyra.fgMotionSource = Number(id) }
+                    hint: veyra.amdFlowObjectForcesMotion ? qsTr("AMD 前景稳流已选用光流") :
+                        qsTr("XeSS 默认零运动；FSR 仍有自身的光流计算")
+                    VSeg {
+                        objectName: "node-fg-motion"
+                        enabled: !veyra.amdFlowObjectForcesMotion
+                        options: [{id:"0",label:qsTr("零运动")},{id:"1",label:qsTr("光流")}]
+                        current: String(veyra.fgMotionSource)
+                        onPicked: id => veyra.fgMotionSource = Number(id)
+                    }
                 }
                 VRow {
                     label: qsTr("文件播放：严格补帧节奏")
@@ -1842,7 +1986,10 @@ VPage {
         id: addMenu
         objectName: "node-add-menu"
         title: qsTr("添加节点")
-        items: veyra.effectCatalog.map(e => ({ label: e.label, id: e.id, disabled: e.disabled === true, note: e.note || "", tag: e.experimental ? qsTr("实验") : "", tagKind: e.experimental ? "warn" : "" }))
+        items: {
+            const capabilities = veyra.effectCapabilities
+            return veyra.effectCatalog.map(e => ({ label: e.label, id: e.id, disabled: e.disabled === true, note: e.note || "", tag: e.experimental ? qsTr("实验") : "", tagKind: e.experimental ? "warn" : "" }))
+        }
         onPicked: (i, o) => {
             // The new card's id is only known after it exists; the next id the
             // chain will hand out is one past the largest.

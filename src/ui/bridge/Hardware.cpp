@@ -124,9 +124,13 @@ static QVariantMap scanEffectCapabilities() {
         if (cap.value("available").toBool()) { cap["available"] = false; cap["reason"] = QObject::tr("需要 AMD HIP 7 驱动运行组件"); out["nr4"] = cap; }
     }
     add("sr0", H::Nvidia, exists(nr / "nvngx_dlss.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
-    for (int i = 1; i <= 4; ++i) add("sr" + QString::number(i), H::Nvidia, exists(nr / "nvngx_vsr.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
-    // RTX Video SR high bitrate / streaming: Video Effects VideoSuperRes, from the VFG runtime directory.
-    const bool vfxSr = pipeline::VfxSrBackend::runtimeAvailable(nr.wstring());
+    const auto vfgDir = pipeline::VfgBackend::runtimeDirectory(nr.wstring());
+    const bool vsr183 = !vfgDir.empty() && exists(std::filesystem::path(vfgDir) / "nvngx_vsr.dll");
+    for (int i = 1; i <= 4; ++i) add("sr" + QString::number(i), H::Nvidia, exists(nr / "nvngx_vsr.dll") || vsr183, QObject::tr("需要 NVIDIA RTX 显卡"));
+    // RTX Video SR 1:1 AI Deblur (12..15): native D3D12 NGX v1.8.3.0 (Turing / RTX 20+).
+    for (int q : {12, 13, 14, 15}) add("sr" + QString::number(q), H::Nvidia, vsr183, QObject::tr("需要 NVIDIA RTX 显卡"));
+    // RTX Video SR high bitrate / streaming: native D3D12 NGX v1.8.3.0 (or legacy Video Effects fallback).
+    const bool vfxSr = vsr183 || pipeline::VfxSrBackend::runtimeAvailable(nr.wstring());
     for (int q : {16, 17, 18, 19}) add("sr" + QString::number(q), H::Nvidia, vfxSr, QObject::tr("需要 NVIDIA RTX 显卡"));
     for (int q : {21, 23}) add("sr" + QString::number(q), H::NvidiaAmpere, vfxSr, QObject::tr("需要 NVIDIA RTX 30 及更新显卡"));
     add("sr5", H::CrossVendor, fsrLoader && exists(fsr / "amd_fidelityfx_upscaler_dx12.dll"), QObject::tr("需要支持 DirectX 12 的硬件显卡"));
@@ -155,9 +159,12 @@ static QVariantMap scanEffectCapabilities() {
     add("amdfrc", H::AmdFrc, gfx::AmfFrcBackend::runtimeInstalled(), QObject::tr("需要 AMD 显卡（驱动自带 AMF 运行库）"));
     const bool rifeHardware = ui::hardwareSupports(H::CrossVendor, gpu);
     const bool rifeRuntime = gfx::RifeDmlBackend::runtimeInstalled();
+    const bool rifeDownloadable = !rifeRuntime && rifeHardware && gfx::RifeDmlBackend::compiledIn();
     out["rife"] = QVariantMap{{"available", rifeHardware && rifeRuntime},
+        {"downloadable", rifeDownloadable},
         {"reason", !rifeHardware ? QObject::tr("需要支持 DirectX 12 的硬件显卡") :
-                   !rifeRuntime ? QObject::tr("需要 runtime/rife 中的 ONNX Runtime、DirectML 和 RIFE 模型") : QString{}}};
+                   !gfx::RifeDmlBackend::compiledIn() ? QObject::tr("当前构建未启用 ONNX Runtime DirectML 支持") :
+                   !rifeRuntime ? QObject::tr("点击自动下载 ONNX Runtime DirectML 与 RIFE 模型") : QString{}}};
     add("hdr", H::Nvidia, exists(nr / "nvngx_truehdr.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
     add("flow0", H::Nvidia, true, QObject::tr("需要 NVIDIA RTX 显卡及 NVOF 驱动"));
     add("flow1", H::CrossVendor, true, QObject::tr("需要支持 DirectX 12 的硬件显卡"));
@@ -277,6 +284,14 @@ QVariantMap QmlPlayerBridge::effectCapabilities() const {
     if(s.running&&!engine::videoSrAvailableForSource(engine::kVideoSrXess,s.image,s.capture))
         caps["sr"+QString::number(engine::kVideoSrXess)]=QVariantMap{
             {"available",false},{"reason",tr("Intel XeSS 超分当前仅用于视频播放")}};
+    if (impl_->rifeHdrPreview(impl_->options.settings)) {
+        auto rife = caps.value(QStringLiteral("rife")).toMap();
+        rife["available"] = false;
+        rife["downloadable"] = false;
+        rife["hdrBlocked"] = true;
+        rife["reason"] = Impl::rifeHdrReason();
+        caps["rife"] = rife;
+    }
     return caps;
 }
 QVariantMap QmlPlayerBridge::effectAvailability(const QString& id) const {
@@ -305,7 +320,8 @@ QVariantList QmlPlayerBridge::srBackendChoices() const {
     // separately. Availability follows each family's runtime.
     struct Entry { QString id; int capability; QString label; };
     for (const auto& entry : std::initializer_list<Entry>{{"0", 0, "DLSS SR"}, {"rtx", 4, tr("RTX 视频超分 · 标准")},
-            {"rtx-hb", 16, tr("RTX 视频超分 · 高码率")}, {"rtx-st", 21, tr("RTX 视频超分 · 流媒体")},
+            {"rtx-hb", 16, tr("RTX 视频超分 · 高码率")}, {"rtx-st", 21, tr("RTX 视频超分 · 强锐化（流媒体）")},
+            {"rtx-db", 13, tr("RTX 视频超分 · 1:1 AI 去模糊")},
             {"5", 5, effectGpu().vendor == 0x1002 ? tr("FSR 3.1 / 4 · 自动兼容") : QString("FSR 3.1")},
             {QString::number(engine::kVideoSrXess), engine::kVideoSrXess, tr("Intel XeSS 超分 · 实验")},
             {QString::number(engine::kVideoSrNis), engine::kVideoSrNis, "NVIDIA NIS"},

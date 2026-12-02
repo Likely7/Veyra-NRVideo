@@ -40,7 +40,8 @@ struct Shared {
     // 18: NR residual stack layers + fgBorderGuard change the settings/chain layout.
     // 19: NR editing settings including the requested NVIDIA optical-flow grid.
     // 20: 2.2.3 integration: the 18 and 19 layouts together.
-    static constexpr DWORD kVersion=20;
+    // 21: fgAntiFlicker post-FG detail anti-flicker toggle.
+    static constexpr DWORD kVersion=21;
     DWORD signature=magic,version=kVersion,bytes=sizeof(Shared);
     EnhancementSettings settings;
     EffectChain chain;

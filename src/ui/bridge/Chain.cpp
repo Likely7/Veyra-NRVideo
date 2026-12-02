@@ -145,6 +145,90 @@ std::optional<ngx::NrWeightModel> QmlPlayerBridge::nrLabModelAt(int index, int e
     return model && int(*model) == expectedModel ? model : std::nullopt;
 }
 
+namespace {
+int extractNrBlockIndex(std::string_view label) {
+    if (!label.starts_with("Block ")) return -1;
+    size_t pos = 6;
+    if (pos >= label.size() || label[pos] < '0' || label[pos] > '9') return -1;
+    int value = 0;
+    while (pos < label.size() && label[pos] >= '0' && label[pos] <= '9') {
+        value = value * 10 + (label[pos] - '0');
+        ++pos;
+    }
+    return value;
+}
+
+QString localizeNrAxisLabel(const ngx::NrWeightAxisSpec& axis) {
+    const std::string_view raw = axis.label;
+    if (const int block = extractNrBlockIndex(raw); block >= 0) {
+        if (raw.ends_with(" strength")) return QmlPlayerBridge::tr("神经块 #%1 · 响应强度").arg(block);
+        if (raw.ends_with(" position bias")) return QmlPlayerBridge::tr("神经块 #%1 · 空间位置权重").arg(block);
+        if (raw.ends_with(" temperature")) return QmlPlayerBridge::tr("神经块 #%1 · 活跃温度").arg(block);
+    }
+    if (raw == "Style conditioning offset") return QmlPlayerBridge::tr("风格基调偏移");
+    if (raw == "Tone conditioning offset") return QmlPlayerBridge::tr("影调反差偏移");
+    if (raw == "Structure conditioning offset") return QmlPlayerBridge::tr("结构纹理偏移");
+    if (raw == "Chroma direction") return QmlPlayerBridge::tr("色度倾向矢量");
+    if (raw == "Luma direction") return QmlPlayerBridge::tr("亮度倾向矢量");
+    if (raw == "Noise direction") return QmlPlayerBridge::tr("颗粒质感倾向");
+    if (raw == "Mid attention gain") return QmlPlayerBridge::tr("中层全局聚焦权重");
+    if (raw == "Late attention gain") return QmlPlayerBridge::tr("深层语义聚焦权重");
+    if (raw == "Decoder skip gain") return QmlPlayerBridge::tr("解码跳跃连接总增益");
+    if (raw == "RGB output gain") return QmlPlayerBridge::tr("色彩输出主增益");
+    if (raw == "Style sensitivity") return QmlPlayerBridge::tr("风格响应灵敏度");
+    if (raw == "Tone sensitivity") return QmlPlayerBridge::tr("影调响应灵敏度");
+    if (raw == "Structure sensitivity") return QmlPlayerBridge::tr("结构响应灵敏度");
+    if (raw == "Skin sensitivity") return QmlPlayerBridge::tr("人像肤质灵敏度");
+    if (raw == "Mask sensitivity") return QmlPlayerBridge::tr("智能遮罩灵敏度");
+    if (raw == "Encoder shallow Q gain") return QmlPlayerBridge::tr("编码浅层纹理聚焦");
+    if (raw == "Encoder deep Q gain") return QmlPlayerBridge::tr("编码深层轮廓聚焦");
+    if (raw == "Global attention Q gain") return QmlPlayerBridge::tr("全画面光影协同聚焦");
+    if (raw == "Decoder broad Q gain") return QmlPlayerBridge::tr("解码大面光影聚焦");
+    if (raw == "Decoder medium Q gain") return QmlPlayerBridge::tr("解码中频体块聚焦");
+    if (raw == "Decoder entry Q gain") return QmlPlayerBridge::tr("解码入口特征聚焦");
+    if (raw == "Decoder fine Q gain") return QmlPlayerBridge::tr("解码细微材质聚焦");
+    if (raw == "Skip 512 gain") return QmlPlayerBridge::tr("深层 512 通道直通");
+    if (raw == "Skip 256 gain") return QmlPlayerBridge::tr("中深 256 通道直通");
+    if (raw == "Skip 128 gain") return QmlPlayerBridge::tr("中浅 128 通道直通");
+    if (raw == "Skip 64 gain") return QmlPlayerBridge::tr("浅层 64 通道直通");
+    if (raw == "Full-resolution low-band gain") return QmlPlayerBridge::tr("全分辨率低频光影增益");
+    if (raw == "Full-resolution source gain") return QmlPlayerBridge::tr("全分辨率原画直通增益");
+    if (raw == "History output gain") return QmlPlayerBridge::tr("历史帧回写增益");
+    if (raw == "ViT FFN residual gain") return QmlPlayerBridge::tr("深层前馈网络增益");
+    if (raw == "ViT attention residual gain") return QmlPlayerBridge::tr("深层注意力残差增益");
+    if (raw == "Noise input gain") return QmlPlayerBridge::tr("噪声特征输入权重");
+    if (raw == "Source input gain") return QmlPlayerBridge::tr("原画信号输入权重");
+    if (raw == "History input gain") return QmlPlayerBridge::tr("时域历史输入权重");
+    if (raw == "Keep-cap conditioning") return QmlPlayerBridge::tr("保真上限约束");
+    return QString::fromUtf8(raw.data(), qsizetype(raw.size()));
+}
+
+QString localizeNrLabRecipeError(const std::string& raw) {
+    const std::string_view sv(raw);
+    if (sv.starts_with("Duplicate Model Lab axis "))
+        return QmlPlayerBridge::tr("配方中存在重复权重项：%1").arg(QString::fromUtf8(sv.substr(25).data(), qsizetype(sv.size() - 25)));
+    if (sv.starts_with("Invalid value for Model Lab axis "))
+        return QmlPlayerBridge::tr("权重项数值无效或超出范围：%1").arg(QString::fromUtf8(sv.substr(33).data(), qsizetype(sv.size() - 33)));
+    if (sv == "Model Lab recipe has a duplicate or different model") return QmlPlayerBridge::tr("配方的模型型号不匹配或重复声明");
+    if (sv == "Invalid or repeated Model Lab enable state") return QmlPlayerBridge::tr("配方的启用状态无效或重复");
+    if (sv == "Invalid or repeated Model Lab axis count") return QmlPlayerBridge::tr("配方的参数数量字段无效或重复");
+    if (sv == "Model Lab recipe contains an unknown or different-model axis") return QmlPlayerBridge::tr("配方包含未知参数或属于其他模型型号的参数");
+    if (sv == "Incomplete Model Lab recipe") return QmlPlayerBridge::tr("权重配方内容不完整");
+    if (sv == "Invalid or repeated legacy Model Lab slot marker") return QmlPlayerBridge::tr("旧版配置槽位标记无效或重复");
+    if (sv == "Invalid or repeated legacy Model Lab enable state") return QmlPlayerBridge::tr("旧版配置的启用标记无效或重复");
+    if (sv == "The selected legacy Model Lab slot is empty") return QmlPlayerBridge::tr("所选旧版配置槽位为空");
+    if (sv == "No supported legacy Model Lab axes were found") return QmlPlayerBridge::tr("未找到受支持的旧版权重参数");
+    if (sv == "Unknown Model Lab model") return QmlPlayerBridge::tr("不支持的 NR 模型型号");
+    if (sv == "Model Lab recipe is oversized or contains invalid text") return QmlPlayerBridge::tr("权重配方过大或包含非法字符");
+    if (sv == "Invalid legacy Model Lab slot") return QmlPlayerBridge::tr("无效的旧版配置槽位编号");
+    if (sv == "Model Lab recipe is empty") return QmlPlayerBridge::tr("剪贴板或配方内容为空");
+    if (sv == "Unsupported Model Lab recipe version") return QmlPlayerBridge::tr("不支持的权重配方版本");
+    if (sv == "Select the current recipe to import Veyra Model Lab text") return QmlPlayerBridge::tr("导入 Veyra 权重配方请选择当前槽位");
+    if (sv == "Legacy Model Lab recipes require model A") return QmlPlayerBridge::tr("旧版配置仅支持模型 A（关闭性能优先模型）");
+    return QString::fromUtf8(raw.data(), qsizetype(raw.size()));
+}
+} // namespace
+
 QVariantList QmlPlayerBridge::nrModelLabAxes(int index, int expectedModel) const {
     const auto model = nrLabModelAt(index, expectedModel);
     if (!model) return {};
@@ -155,7 +239,8 @@ QVariantList QmlPlayerBridge::nrModelLabAxes(int index, int expectedModel) const
     for (const auto& axis : ngx::nrWeightAxes(*model)) {
         while (value != saved.end() && value->id < axis.id) ++value;
         const bool edited = value != saved.end() && value->id == axis.id;
-        result.append(QVariantMap{{"id", int(axis.id)}, {"key", utf8Of(axis.key)}, {"label", utf8Of(axis.label)},
+        result.append(QVariantMap{{"id", int(axis.id)}, {"key", utf8Of(axis.key)}, {"label", localizeNrAxisLabel(axis)},
+            {"rawLabel", utf8Of(axis.label)}, {"blockIndex", extractNrBlockIndex(axis.label)},
             {"group", int(axis.group)}, {"minimum", axis.minimum}, {"maximum", axis.maximum},
             {"neutral", axis.neutral}, {"value", edited ? value->value : axis.neutral},
             {"supported", axis.supported}, {"edited", edited}});
@@ -163,15 +248,29 @@ QVariantList QmlPlayerBridge::nrModelLabAxes(int index, int expectedModel) const
     return result;
 }
 
-bool QmlPlayerBridge::commitNrModelLab(const engine::NrModelLabSettings& lab, ngx::NrWeightModel model, bool undo) {
+bool QmlPlayerBridge::commitNrModelLab(const engine::NrModelLabSettings& lab, ngx::NrWeightModel model, bool undo, bool preview) {
     auto current = settings();
-    if (current.nrModelLab == lab) return true;
+    const size_t slot = size_t(int(model) - 1);
+    if (current.nrModelLab == lab) {
+        if (!preview) impl_->nrLabPreviewUndoCaptured[slot] = false;
+        return true;
+    }
     const auto previous = current.nrModelLab;
     current.nrModelLab = lab;
     if (!impl_->commit(current)) return false;
-    auto& saved = impl_->previousNrLab[size_t(int(model) - 1)];
-    if (undo) saved.reset();
-    else saved = previous;
+    auto& saved = impl_->previousNrLab[slot];
+    if (undo) {
+        saved.reset();
+        impl_->nrLabPreviewUndoCaptured[slot] = false;
+    } else if (preview) {
+        if (!impl_->nrLabPreviewUndoCaptured[slot]) {
+            saved = previous;
+            impl_->nrLabPreviewUndoCaptured[slot] = true;
+        }
+    } else {
+        if (!impl_->nrLabPreviewUndoCaptured[slot]) saved = previous;
+        impl_->nrLabPreviewUndoCaptured[slot] = false;
+    }
     emit settingsChanged();
     emit nrLayersChanged();
     return true;
@@ -193,6 +292,29 @@ bool QmlPlayerBridge::setNrModelLabAxis(int index, int expectedModel, int id, do
     if (axis == specs.end() || !axis->supported || value < axis->minimum || value > axis->maximum) return false;
     auto lab = settings().nrModelLab;
     return lab.set(axis->id, float(value), axis->neutral) && commitNrModelLab(lab, *model);
+}
+
+bool QmlPlayerBridge::setNrModelLabAxesBatch(int index, int expectedModel, const QVariantList& edits, bool preview) {
+    const auto model = nrLabModelAt(index, expectedModel);
+    if (!model || edits.isEmpty()) return false;
+    const auto specs = ngx::nrWeightAxes(*model);
+    auto lab = settings().nrModelLab;
+    bool touched = false;
+    for (const auto& item : edits) {
+        const auto map = item.toMap();
+        const int id = map.value(QStringLiteral("id"), -1).toInt();
+        const double value = map.value(QStringLiteral("value"), 0.0).toDouble();
+        if (!std::isfinite(value)) continue;
+        const auto axis = std::ranges::find(specs, id, &ngx::NrWeightAxisSpec::id);
+        if (axis == specs.end() || !axis->supported) continue;
+        const float clamped = std::clamp(float(value), axis->minimum, axis->maximum);
+        if (lab.set(axis->id, clamped, axis->neutral)) touched = true;
+    }
+    if (!touched && !preview) {
+        impl_->nrLabPreviewUndoCaptured[size_t(int(*model) - 1)] = false;
+        return true;
+    }
+    return touched ? commitNrModelLab(lab, *model, false, preview) : true;
 }
 
 bool QmlPlayerBridge::resetNrModelLab(int index, int expectedModel, int group) {
@@ -230,7 +352,7 @@ bool QmlPlayerBridge::pasteNrModelLabRecipe(int index, int expectedModel, int le
     const auto text = QGuiApplication::clipboard()->text().toUtf8();
     const auto decoded = engine::decodeNrLabRecipe({text.constData(), size_t(text.size())}, *model, legacySlot);
     if (!decoded.error.empty()) {
-        emit notice(tr("权重配方导入失败：%1").arg(uiText(decoded.error)), true);
+        emit notice(tr("权重配方导入失败：%1").arg(localizeNrLabRecipeError(decoded.error)), true);
         return false;
     }
     auto lab = settings().nrModelLab;
@@ -318,7 +440,7 @@ QString QmlPlayerBridge::nrModelLabStatus(int modelNumber) const {
     if (!snapshot.running || !(current.selectedNrLabModels() & modelNumber)) return tr("配方已保存，等待此模型运行");
     if ((snapshot.nrModelLabModels & modelNumber) && engine::NrModelLabSettings::sameValues(
             snapshot.applied.nrModelLab.active(model), current.nrModelLab.active(model))) return tr("已使用这套权重推理");
-    if (!snapshot.applying && !snapshot.backendWarning.empty()) return utf8Of(snapshot.backendWarning);
+    if (!snapshot.applying && !snapshot.backendWarning.empty()) return uiText(snapshot.backendWarning);
     return tr("等待新权重生效");
 }
 
@@ -676,7 +798,18 @@ int QmlPlayerBridge::addEffect(const QString& type, bool residualStack) {
         }
     }
     const auto cap = effectAvailability(type);
-    if (!cap.value("available").toBool()) { emit notice(cap.value("reason").toString(), true); return -1; }
+    if (!cap.value("available").toBool()) {
+        if (type == QLatin1String("rife-fg") && effectCapabilities().value(QStringLiteral("rife")).toMap().value("downloadable").toBool()) {
+            downloadRife();
+            return -1;
+        }
+        if (type == QLatin1String("anr-fg") && effectCapabilities().value(QStringLiteral("anr")).toMap().value("downloadable").toBool()) {
+            downloadAnr();
+            return -1;
+        }
+        emit notice(cap.value("reason").toString(), true);
+        return -1;
+    }
     const bool fgType=type==QLatin1String("dlss-fg")||type==QLatin1String("xess-fg")||
         type==QLatin1String("fsr3-fg")||type==QLatin1String("fsr4-fg")||type==QLatin1String("vfg-fg")||type==QLatin1String("anr-fg")||type==QLatin1String("amdfrc-fg")||type==QLatin1String("rife-fg");
     const auto fgBackend=type==QLatin1String("rife-fg")?engine::FrameGenerationBackend::Rife:type==QLatin1String("amdfrc-fg")?engine::FrameGenerationBackend::AmdFrc:type==QLatin1String("anr-fg")?engine::FrameGenerationBackend::Anr:type==QLatin1String("vfg-fg")?engine::FrameGenerationBackend::Vfg:type==QLatin1String("fsr4-fg")?engine::FrameGenerationBackend::Fsr4:
@@ -912,6 +1045,8 @@ bool QmlPlayerBridge::resetNode(uint id) {
         impl_->draftGlobals.videoSrQuality = defaults.videoSrQuality;
         impl_->draftGlobals.dlssSrModel = defaults.dlssSrModel;
         impl_->draftGlobals.fsrSrSharpness=defaults.fsrSrSharpness;
+        impl_->draftGlobals.vsrStrength=defaults.vsrStrength;
+        impl_->draftGlobals.nisSharpness=defaults.nisSharpness;
         impl_->draftGlobals.srPrescale = defaults.srPrescale;
         impl_->draftGlobals.srOutput = defaults.srOutput;
         impl_->draftGlobals.smartSr = defaults.smartSr;

@@ -17,9 +17,9 @@ constexpr int captureFormatRank(CapturePacking packing) {
     case CapturePacking::Yv12: return 4;
     case CapturePacking::P016: return 5;
     case CapturePacking::Yuy2: return 10;
-    case CapturePacking::Bgr24: return 20;  // RGB24 DIB
-    case CapturePacking::Bgr32: return 21;  // RGB32 DIB
-    case CapturePacking::Bgra32: return 22; // ARGB32 DIB
+    case CapturePacking::Bgr32: return 20;  // RGB32 DIB (preferred over RGB24)
+    case CapturePacking::Bgra32: return 21; // ARGB32 DIB
+    case CapturePacking::Bgr24: return 22;  // RGB24 DIB
     case CapturePacking::P210: return 23;
     case CapturePacking::Y210: return 24;
     case CapturePacking::Uyvy: return 30;

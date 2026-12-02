@@ -6,6 +6,7 @@ Rectangle {
     property string text: ""
     property bool primary: false
     property bool ghost: false
+    property bool danger: false
     property bool icon: false
     property string glyph: ""
     // A Lucide name from IconData.js; drawn before the text with the design's 7px gap.
@@ -30,15 +31,18 @@ Rectangle {
         + (iconName.length ? 25 : 0) + (trailingIcon.length ? 19 : 0) + 24)
     implicitHeight: Theme.ctlHeight
     radius: Theme.rCtl
-    color: primary ? Theme.accent
-         : ghost ? (hover.hovered ? Qt.rgba(1, 1, 1, 0.07) : "transparent")
+    color: primary ? (enabled ? Theme.accent : Theme.card3)
+         : danger && hover.hovered ? Qt.rgba(Theme.err.r, Theme.err.g, Theme.err.b, 0.14)
+         : ghost ? (hover.hovered ? Theme.tint(0.07) : "transparent")
          : (hover.hovered ? Theme.card3 : Theme.card2)
-    border.width: (primary || ghost) ? 0 : 1
-    border.color: hover.hovered ? Qt.rgba(1, 1, 1, 0.2) : Theme.stroke2
+    border.width: ((primary && enabled) || ghost) ? 0 : 1
+    border.color: (primary && !enabled) ? Theme.stroke
+                : danger && hover.hovered ? Qt.rgba(Theme.err.r, Theme.err.g, Theme.err.b, 0.45)
+                : (hover.hovered ? Theme.tint(0.22) : Theme.stroke2)
     Behavior on color { ColorAnimation { duration: Theme.d(Theme.durFast) } }
     // .btn:active { transform: scale(.95) }
-    // A disabled button reads as such (undo with nothing to undo).
-    opacity: enabled ? 1.0 : 0.4
+    // A disabled button reads as such while keeping disabled primary labels legible.
+    opacity: enabled ? 1.0 : (primary ? 0.78 : 0.45)
     scale: tap.pressed ? 0.95 : 1.0
     Behavior on scale { NumberAnimation { duration: Theme.d(400); easing.bezierCurve: Theme.spring } }
 
@@ -46,7 +50,7 @@ Rectangle {
     VAccentFill {
         anchors.fill: parent
         radius: parent.radius
-        visible: btn.primary && Theme.accentGradient
+        visible: btn.primary && btn.enabled && Theme.accentGradient
     }
 
     Row {
@@ -67,7 +71,8 @@ Rectangle {
             elide: Text.ElideMiddle
             anchors.verticalCenter: parent.verticalCenter
             text: btn.glyph.length > 0 ? btn.glyph + (btn.text.length > 0 ? "  " + btn.text : "") : btn.text
-            color: btn.primary ? Theme.accentInk : (btn.ghost ? Theme.t2 : Theme.t1)
+            color: btn.primary ? (btn.enabled ? Theme.accentInk : Theme.t3)
+                 : (btn.danger && hover.hovered ? Theme.err : (btn.ghost ? Theme.t2 : Theme.t1))
             font.family: Theme.fontUi
             font.pixelSize: btn.fontSize > 0 ? btn.fontSize : Theme.fsBody
             font.weight: btn.primary ? Font.DemiBold : Font.Medium

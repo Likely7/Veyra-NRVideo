@@ -701,12 +701,14 @@ ChainValidation compileChainExecutionPlan(const EffectChain& chain, const ChainE
 ChainGlobalSettings ChainGlobalSettings::capture(const EnhancementSettings& s) {
     ChainGlobalSettings c;
     c.srTarget = s.srTarget; c.videoSrQuality = s.videoSrQuality; c.dlssSrModel = s.dlssSrModel;
-    c.fsrSrSharpness=s.fsrSrSharpness;
+    c.fsrSrSharpness=s.fsrSrSharpness;c.vsrStrength=s.vsrStrength;c.nisSharpness=s.nisSharpness;
     c.srPrescale = s.srPrescale; c.srOutput = s.srOutput;
     c.smartSr = s.smartSr;
     c.dualSrEnabled=s.dualSrEnabled;c.dualSrTarget=s.dualSrTarget;c.dualSrQuality=s.dualSrQuality;
     c.fgBackend = s.frameGenerationBackend; c.flow = s.flow;
     c.vfgQuality=s.vfgQuality;
+    c.vfgFlowResolution=s.vfgFlowResolution;
+    c.vfgHighFlowResolution=s.vfgHighFlowResolution;
     c.opticalFlowBackend = s.opticalFlowBackend; c.amdFlowHalfResolution = s.amdFlowHalfResolution;
     c.nvidiaFlowGrid = s.nvidiaFlowGrid;
     c.nrPolicy = s.nrPolicy;
@@ -722,12 +724,14 @@ void ChainGlobalSettings::apply(EnhancementSettings& s) const {
     s.hdrCurve=hdrCurve;s.hdrMetadata=hdrMetadata;
     s.nrModelLab=nrModelLab;
     s.srTarget = srTarget; s.videoSrQuality = videoSrQuality; s.dlssSrModel = dlssSrModel;
-    s.fsrSrSharpness=fsrSrSharpness;
+    s.fsrSrSharpness=fsrSrSharpness;s.vsrStrength=vsrStrength;s.nisSharpness=nisSharpness;
     s.srPrescale = srPrescale; s.srOutput = srOutput;
     s.smartSr = smartSr;
     s.dualSrEnabled=dualSrEnabled;s.dualSrTarget=dualSrTarget;s.dualSrQuality=dualSrQuality;
     s.frameGenerationBackend = fgBackend; s.flow = flow;
     s.vfgQuality=vfgQuality;
+    s.vfgFlowResolution=vfgFlowResolution;
+    s.vfgHighFlowResolution=vfgHighFlowResolution;
     s.opticalFlowBackend = opticalFlowBackend; s.amdFlowHalfResolution = amdFlowHalfResolution;
     s.nvidiaFlowGrid = nvidiaFlowGrid;
 }
@@ -747,9 +751,9 @@ void ChainConfiguration::apply(EnhancementSettings& s) const {
 
 bool ChainConfiguration::operator==(const ChainConfiguration& other) const {
     return chain == other.chain && srTarget == other.srTarget && videoSrQuality == other.videoSrQuality && dlssSrModel == other.dlssSrModel &&
-        fsrSrSharpness==other.fsrSrSharpness && srPrescale == other.srPrescale && srOutput == other.srOutput && smartSr == other.smartSr &&
+        fsrSrSharpness==other.fsrSrSharpness && vsrStrength==other.vsrStrength && nisSharpness==other.nisSharpness && srPrescale == other.srPrescale && srOutput == other.srOutput && smartSr == other.smartSr &&
         dualSrEnabled==other.dualSrEnabled&&dualSrTarget==other.dualSrTarget&&dualSrQuality==other.dualSrQuality&&
-        fgBackend == other.fgBackend && vfgQuality == other.vfgQuality && flow == other.flow && opticalFlowBackend == other.opticalFlowBackend &&
+        fgBackend == other.fgBackend && vfgQuality == other.vfgQuality && vfgFlowResolution == other.vfgFlowResolution && vfgHighFlowResolution == other.vfgHighFlowResolution && flow == other.flow && opticalFlowBackend == other.opticalFlowBackend &&
         amdFlowHalfResolution == other.amdFlowHalfResolution && nvidiaFlowGrid == other.nvidiaFlowGrid &&
         nrPolicy == other.nrPolicy &&
         // The author's own rendering globals had the same blind spot: a change to
@@ -826,8 +830,15 @@ bool ChainSession::select(ChainMode mode) {
     return true;
 }
 
-bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const EnhancementSettings& savedNext) {
-    const auto previous=savedPrevious.activeVideoSettings();const auto next=savedNext.activeVideoSettings();
+bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const EnhancementSettings& savedNext,
+                          bool sameFixedNrPlan) {
+    const auto previous=savedPrevious.activeVideoSettings();
+    auto next=savedNext.activeVideoSettings();
+    if (sameFixedNrPlan) {
+        next.nrPolicy = previous.nrPolicy;
+        for (uint32_t i=0; i<std::min(previous.nrLayerCount,next.nrLayerCount)&&i<next.nrLayers.size(); ++i)
+            next.nrLayers[i].sizePolicy = previous.nrLayers[i].sizePolicy;
+    }
     if(!previous.sameNrTopology(next))return true;
     // Everything the graph allocates or branches on. Live uniform parameters
     // (NR model/residual sliders, colour values, protection rectangles, audio,
@@ -861,12 +872,15 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if (previous.dlssSrModel != next.dlssSrModel) return true;
     if (previous.frameGenerationBackend != next.frameGenerationBackend) return true;
     if (previous.vfgQuality != next.vfgQuality) return true;
+    if (previous.vfgFlowResolution != next.vfgFlowResolution || previous.vfgHighFlowResolution != next.vfgHighFlowResolution) return true;
     if (previous.opticalFlowBackend != next.opticalFlowBackend) return true;
     if (previous.amdFlowHalfResolution != next.amdFlowHalfResolution) return true;
     if (previous.amdFlowPyramid != next.amdFlowPyramid) return true;
+    if (previous.amdFlowObject != next.amdFlowObject) return true;
     if (previous.nvidiaFlowGrid != next.nvidiaFlowGrid) return true;
     if (previous.fgMotionRefine != next.fgMotionRefine) return true;
     if (previous.fgBorderGuard != next.fgBorderGuard) return true;
+    if (previous.fgAntiFlicker != next.fgAntiFlicker) return true;
     if (previous.dlssgLite != next.dlssgLite) return true;
     if (previous.vfgAutoRegulate != next.vfgAutoRegulate) return true;
     if (previous.hudAllEffects != next.hudAllEffects || previous.subtitleHold != next.subtitleHold) return true;

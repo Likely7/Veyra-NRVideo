@@ -67,7 +67,7 @@ ColumnLayout {
         signal accepted()
         implicitHeight: Math.max(30, placeholderLabel.implicitHeight + 8)
         radius: 9
-        color: Qt.rgba(1, 1, 1, 0.04)
+        color: Theme.tint(0.04)
         border.width: 1
         border.color: field.activeFocus ? Theme.accent : Theme.stroke
         TextInput {
@@ -386,7 +386,6 @@ ColumnLayout {
                         model:4
                         delegate:ColourWheel {
                             property bool sliderResetEnabled: true
-                            property bool sliderValueFromModel: true
                             required property int index
                             objectName:"colour-wheel-"+index
                             Layout.fillWidth:true

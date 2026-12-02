@@ -57,6 +57,15 @@ QString QmlPlayerBridge::srStageSummary() const {
     if (plan.base != plan.srOutput) parts << size(plan.base);
     return parts.join(QStringLiteral(" → "));
 }
+bool QmlPlayerBridge::srUnscaled4kNotice() const {
+    const auto& s = impl_->snapshot;
+    const auto& plan = s.metrics.resolution;
+    if (!s.running || s.image || s.applying || !plan.output.valid() || plan.settingsRevision != s.applied.revision)
+        return false;
+    return s.applied.sr && !plan.srApplied && !s.smartSrActive &&
+        !engine::deblurVideoSr(s.applied.videoSrQuality) &&
+        plan.source.width >= 3840 && plan.source.height >= 2160;
+}
 QString QmlPlayerBridge::srStageNote() const {
     const auto& s = impl_->snapshot;
     const auto& plan = s.metrics.resolution;
@@ -69,11 +78,15 @@ QString QmlPlayerBridge::srStageNote() const {
         notes << tr("Intel XeSS 超分当前仅用于视频播放");
     if (plan.srPrescaleIneffective) notes << tr("第二次超分未执行：再次降低后的尺寸须小于基础超分结果及第二次目标。");
     if (plan.srOutputIneffective) notes << tr("超分后缩回未生效：超分须先放大画面，且缩回尺寸要小于超分结果。");
-    // Only the standard family restores a source already at the target size.
-    if (s.applied.sr && engine::vfxVideoSr(s.applied.videoSrQuality) && !plan.srApplied)
-        notes << tr("高码率和流媒体只做放大：片源已达到目标尺寸，所以没有运行；同尺寸修复请用标准。");
-    if (s.applied.sr && engine::spatialVideoSr(s.applied.videoSrQuality) && !plan.srApplied)
-        notes << tr("片源已达到目标尺寸。调高目标尺寸可启用此算法。");
+    if (s.applied.sr && engine::deblurVideoSr(s.applied.videoSrQuality) && !plan.srApplied && s.srActive)
+        notes << tr("1:1 AI 去模糊运行中（同分辨率清晰度修复）");
+    // Only show generic size hints when the dedicated 4K unscaled banner is not active.
+    if (!srUnscaled4kNotice()) {
+        if (s.applied.sr && engine::vfxVideoSr(s.applied.videoSrQuality) && !plan.srApplied)
+            notes << tr("高码率和强锐化只做放大：片源已达到目标尺寸，所以没有运行；同分辨率修复请切换 1:1 AI 去模糊。");
+        if (s.applied.sr && engine::spatialVideoSr(s.applied.videoSrQuality) && !plan.srApplied)
+            notes << tr("片源已达到目标尺寸。调高目标尺寸可启用此算法。");
+    }
     return notes.join(QStringLiteral("；"));
 }
 
@@ -484,18 +497,20 @@ void QmlPlayerBridge::updateRunStatus() {
     QString status = tr("待机"), level = QStringLiteral("idle");
     QString action, hint;
     bool secondaryFgWarning = false;
-    // P0-2 (2.2.3 stabilisation): when the requested FG multiplier/tier has not run for a
-    // second, say so with the measured numbers instead of silently showing 2X as normal.
-    QString fgStepText, fgStepAdvice;
-    if (s.running && !s.image && s.fgStepDownActive && s.applied.multiplier > 1 && i.compareMode == 0) {
+    // Explain a sustained scheduling downgrade and show what reached Present.
+    QString fgStepText, fgStepAdvice, fgEffBadge, fgEffDetail;
+    if (active && !s.applying && !s.failed && !s.remoteRecovering &&
+        s.fgStepDownActive && s.applied.multiplier > 1 && i.compareMode == 0) {
+        static const char* const vfgNames[] = {"低", "中", "高", "高+中", "高+低", "中+低"};
+        auto vfgTierName = [&](int q) {
+            const int clamped = (q >= 0 && q < int(engine::kVfgQualityCount)) ? q : 2;
+            return QStringLiteral("VFG ") + tr(vfgNames[clamped]);
+        };
         QString tier;
         switch (s.applied.frameGenerationBackend) {
-        case engine::FrameGenerationBackend::Vfg: {
-            static const char* const names[] = {"低", "中", "高", "高+中", "高+低", "中+低"};
-            const auto q = s.applied.vfgQuality < engine::kVfgQualityCount ? s.applied.vfgQuality : 2u;
-            tier = QStringLiteral("VFG ") + tr(names[q]);
+        case engine::FrameGenerationBackend::Vfg:
+            tier = vfgTierName(int(s.applied.vfgQuality));
             break;
-        }
         case engine::FrameGenerationBackend::Dlss: tier = tr("DLSS"); break;
         case engine::FrameGenerationBackend::XeSS: tier = tr("XeSS"); break;
         case engine::FrameGenerationBackend::Fsr: tier = tr("FSR 3.1"); break;
@@ -505,18 +520,36 @@ void QmlPlayerBridge::updateRunStatus() {
         case engine::FrameGenerationBackend::Rife: tier = QStringLiteral("RIFE"); break;
         }
         const unsigned requested = s.fgStepDownRequested ? s.fgStepDownRequested : s.applied.multiplier;
+        const bool isVfg = s.applied.frameGenerationBackend == engine::FrameGenerationBackend::Vfg;
+        const QString plannedTier = isVfg && s.fgStepDownEffectiveVfgQuality >= 0
+            ? vfgTierName(s.fgStepDownEffectiveVfgQuality) : tier;
         const QString what = s.fgStepDownEffective <= 1 ? tr("补帧已暂时跳过")
-            : s.fgStepDownEffective < requested ? tr("已自动改用 %1X").arg(s.fgStepDownEffective)
-            : tr("已自动改用更快的模型");
+            : tr("调度采用 %1").arg(tr("%1 · %2X").arg(plannedTier).arg(s.fgStepDownEffective));
+        fgEffBadge = uiText(L"补帧调度降档");
+        if (const auto& group = f.fgPresented) {
+            if (const auto multiplier = group->completeMultiplier()) {
+                const QString submittedTier = group->vfgQuality >= 0 ? vfgTierName(group->vfgQuality) : tier;
+                fgEffBadge = tr("最近一组送显 %1").arg(tr("%1 · %2X").arg(submittedTier).arg(*multiplier));
+            } else if (group->submitted > 0) {
+                fgEffBadge = tr("最近一组送显 %1/%2 张生成帧").arg(group->submitted).arg(group->planned);
+            } else {
+                fgEffBadge = tr("最近一组未送显生成帧");
+            }
+        }
         // Two decimals when one would print the same number for cost and budget.
         const int digits = QString::number(s.fgStepDownFullMs, 'f', 1) == QString::number(s.fgStepDownBudgetMs, 'f', 1) ? 2 : 1;
-        fgStepText = s.fgStepDownFullMs > 0 && s.fgStepDownBudgetMs > 0
-            ? tr("%1 %2X 每对约 %3 ms，超出 %4 ms 预算，%5").arg(tier).arg(requested)
-                  .arg(s.fgStepDownFullMs, 0, 'f', digits).arg(s.fgStepDownBudgetMs, 0, 'f', digits).arg(what)
-            : tr("%1 %2X 超出显卡预算，%3").arg(tier).arg(requested).arg(what);
+        if (s.fgStepDownAutoRegulate) {
+            fgStepText = tr("%1 %2X 已触发 VFG 自动调控，%3").arg(tier).arg(requested).arg(what);
+        } else {
+            fgStepText = s.fgStepDownFullMs > 0 && s.fgStepDownBudgetMs > 0
+                ? tr("%1 %2X 每对约 %3 ms，超出 %4 ms 预算，%5").arg(tier).arg(requested)
+                      .arg(s.fgStepDownFullMs, 0, 'f', digits).arg(s.fgStepDownBudgetMs, 0, 'f', digits).arg(what)
+                : tr("%1 %2X 超出显卡预算，%3").arg(tier).arg(requested).arg(what);
+        }
         fgStepAdvice = s.applied.fgBorderGuard
             ? tr("想稳定跑满可改用中档或 2X，或降低 NR/超分；画面边缘修补在 4K 下每张生成帧约多 0.5 ms，也可以关掉。")
             : tr("想稳定跑满可改用中档或 2X，或降低 NR/超分。");
+        fgEffDetail = fgStepText + tr("。") + fgStepAdvice;
     }
     if (s.failed) { status = tr("错误"); level = QStringLiteral("err"); }
     else if (s.remoteRecovering) { status = tr("恢复中"); level = QStringLiteral("warn"); }
@@ -638,6 +671,12 @@ void QmlPlayerBridge::updateRunStatus() {
         else if (s.dynamicHudState == 2) options << tr("动态 HUD 保护 · 无法启用");
         else if (s.dynamicHudState == 3) options << tr("动态 HUD 保护 · 当前补帧方式不支持");
     }
+    if (s.running && !s.image && s.applied.multiplier > 1 && s.applied.fgAntiFlicker) {
+        if (engine::presentSinkFrameGeneration(s.applied.frameGenerationBackend))
+            options << tr("补帧防闪烁 · 当前补帧方式不支持");
+        else
+            options << tr("补帧防闪烁");
+    }
     QStringList detail;
     if (secondaryFgWarning) detail << tr("补帧降档");
     if(s.transport==engine::TransportState::Playing&&!s.image&&i.presentation.fullscreen){
@@ -737,11 +776,14 @@ void QmlPlayerBridge::updateRunStatus() {
     const bool changed = ratioChanged || active || status != i.runStatus || level != i.runLevel || text != i.runDetail ||
                          action != i.runAction || hint != i.runHint ||
                          options!=i.runOptions || std::abs(target-i.effectiveOutputFps)>.05 || std::abs(gpu - i.gpuPublished) > 0.05 ||
-                         fgHint != i.fgDisplayHint || vrrLevel != i.vrrState || displayChecking != i.displayChecking ||
+                         fgHint != i.fgDisplayHint || fgEffBadge != i.fgEffectiveBadge || fgEffDetail != i.fgEffectiveDetail ||
+                         vrrLevel != i.vrrState || displayChecking != i.displayChecking ||
                          hdr != i.displayHdr || std::abs(refreshHz - i.displayRefreshHz) > .01;
     i.runStatus = status; i.runLevel = level; i.runDetail = text; i.gpuPublished = gpu;
     i.runAction = action; i.runHint = hint;
-    i.runOptions=options;i.effectiveOutputFps=target;i.fgDisplayHint=fgHint;i.vrrState=vrrLevel;i.displayChecking=displayChecking;
+    i.runOptions=options;i.effectiveOutputFps=target;i.fgDisplayHint=fgHint;
+    i.fgEffectiveBadge=fgEffBadge;i.fgEffectiveDetail=fgEffDetail;
+    i.vrrState=vrrLevel;i.displayChecking=displayChecking;
     i.displayHdr=hdr;i.displayRefreshHz=refreshHz;
     if (changed) emit perfChanged();
     if (!recheckNotice.isEmpty()) emit notice(recheckNotice, recheckFailed);

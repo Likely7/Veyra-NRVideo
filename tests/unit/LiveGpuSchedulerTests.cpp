@@ -57,6 +57,16 @@ int main(){
     check(!scheduler.preciseWake(),"cancellation clears a pending precision wake");
     scheduler.push([](int64_t){return Scheduler::Step{State::Complete};},[&]{++finished;});scheduler.advance(400);
     check(finished==3,"new work accepted after cancellation");
+    unsigned discarded=0,oldJobRuns=0;
+    scheduler.push([](int64_t){return Scheduler::Step{State::DiscardQueued};},[&]{++discarded;});
+    scheduler.push([&](int64_t){++oldJobRuns;return Scheduler::Step{State::Complete};},[&]{++discarded;});
+    scheduler.advance(450);
+    check(discarded==2&&oldJobRuns==0&&scheduler.occupancy()==0&&!scheduler.failed()&&scheduler.wakeAt()==0,
+          "a stale head discards all queued batches without failing the scheduler");
+    check(scheduler.push([](int64_t){return Scheduler::Step{State::Complete};},[&]{++discarded;}),
+          "the scheduler accepts a fresh batch after display capacity returns");
+    scheduler.advance(460);
+    check(discarded==3,"the fresh batch finalizes once");
     std::atomic<bool> rejected=false;std::thread foreign([&]{try{scheduler.advance(500);}catch(const std::logic_error&){rejected=true;}});foreign.join();
     check(rejected,"foreign thread cannot advance GPU owner state");
     unsigned failedFinished=0;
@@ -551,6 +561,16 @@ int main(){
         check(!changed&&gate.confirmed(),"half a second of composition does not switch");
         for(int64_t t=6*S+5*S/10;t<8*S;t+=S/10)changed|=gate.update(t,3);
         check(changed&&!gate.confirmed(),"a second of composition failure returns to High");
+        gate.update(8*S,-1);
+        check(gate.update(10*S,-1)&&gate.confirmed(),"clean fullscreen restores Realtime");
+        check(gate.update(10*S+1,-1,true)&&!gate.confirmed(),"known window occlusion immediately restores High");
+        check(!gate.reportSlowScanout()&&!gate.latchedHigh(),"one active Realtime scanout trip can recover");
+        gate.update(11*S,-1);
+        check(gate.update(13*S,-1)&&gate.confirmed(),"exposed window can confirm Realtime again");
+        check(gate.reportSlowScanout()&&gate.update(13*S+1,-1)&&!gate.confirmed(),"second scanout trip latches High");
+        gate.reset();
+        gate.update(16*S,-1);
+        check(!gate.update(19*S,-1)&&gate.latchedHigh()&&!gate.confirmed(),"latch survives a fullscreen toggle in this session");
     }
     return failures?1:0;
 }

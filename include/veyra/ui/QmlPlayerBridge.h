@@ -63,6 +63,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QString outputSummary READ outputSummary NOTIFY mediaStateChanged)
     Q_PROPERTY(QString srStageSummary READ srStageSummary NOTIFY mediaStateChanged)
     Q_PROPERTY(QString srStageNote READ srStageNote NOTIFY mediaStateChanged)
+    // True when SR is enabled on a >=4K video source without enlargement, Smart SR, or 1:1 Deblur.
+    Q_PROPERTY(bool srUnscaled4kNotice READ srUnscaled4kNotice NOTIFY mediaStateChanged)
     // Smart SR: what the running graph detected (empty when it does not run).
     Q_PROPERTY(QString smartSrStatus READ smartSrStatus NOTIFY mediaStateChanged)
     // The running graph detects render extents: list-mode anti-aliasing is behind SR.
@@ -86,8 +88,11 @@ class QmlPlayerBridge : public QObject {
     // --- frame generation settings ----------------------------------------
     Q_PROPERTY(QString fgBackendName READ fgBackendName WRITE setFgBackendName NOTIFY settingsChanged)
     Q_PROPERTY(int vfgQuality READ vfgQuality WRITE setVfgQuality NOTIFY settingsChanged)
+    Q_PROPERTY(int vfgFlowResolution READ vfgFlowResolution WRITE setVfgFlowResolution NOTIFY settingsChanged)
+    Q_PROPERTY(int vfgHighFlowResolution READ vfgHighFlowResolution WRITE setVfgHighFlowResolution NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList fgBackendChoices READ fgBackendChoices NOTIFY effectCapabilitiesChanged)
     Q_PROPERTY(QVariantMap anrDownload READ anrDownload NOTIFY anrDownloadChanged)
+    Q_PROPERTY(QVariantMap rifeDownload READ rifeDownload NOTIFY rifeDownloadChanged)
     Q_PROPERTY(QString fgProviderText READ fgProviderText NOTIFY fgChoicesChanged)
     Q_PROPERTY(int fgMaxMultiplier READ fgMaxMultiplier NOTIFY mediaStateChanged)
     Q_PROPERTY(bool fgEnabled READ fgEnabled WRITE setFgEnabled NOTIFY chainChanged)
@@ -276,6 +281,10 @@ class QmlPlayerBridge : public QObject {
     // The interface scale chosen for the next start (0 = follow Windows).
     Q_PROPERTY(int uiScaleActive READ uiScaleActive CONSTANT)
     Q_PROPERTY(bool obsGameCaptureActive READ obsGameCaptureActive CONSTANT)
+    // G2a (deep-perf 2026-11-30): SR target follows the monitor (an option; default off).
+    Q_PROPERTY(bool srTargetFollowDisplay READ srTargetFollowDisplay WRITE setSrTargetFollowDisplay NOTIFY settingsChanged)
+    // O1: 直播 / OBS 兼容 in effect now (on, or auto with OBS running).
+    Q_PROPERTY(bool obsCompatActive READ obsCompatActive NOTIFY preferencesChanged)
     // This run draws the interface in software because RivaTuner (RTSS) was running at start
     // (设置 → 监控软件兼容, main.cpp): its OSD then sits on the video only.
     Q_PROPERTY(bool overlayCompatActive READ overlayCompatActive CONSTANT)
@@ -445,6 +454,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int videoSrQuality READ videoSrQuality WRITE setVideoSrQuality NOTIFY settingsChanged)
     Q_PROPERTY(int dlssSrModel READ dlssSrModel WRITE setDlssSrModel NOTIFY settingsChanged)
     Q_PROPERTY(int fsrSrSharpness READ fsrSrSharpness WRITE setFsrSrSharpness NOTIFY settingsChanged)
+    Q_PROPERTY(int vsrStrength READ vsrStrength WRITE setVsrStrength NOTIFY settingsChanged)
+    Q_PROPERTY(int nisSharpness READ nisSharpness WRITE setNisSharpness NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList dlssSrModelChoices READ dlssSrModelChoices CONSTANT)
     // Three-step SR (RTX Video SR). srPrescale: 0 off, 1..4 720p/900p/1080p/1440p,
     // 150..190 a manual 50..90 %. srOutput: 0 keep the SR result, 1 source size, 2..6 2K/4K/5K/6K/7K.
@@ -477,6 +488,9 @@ class QmlPlayerBridge : public QObject {
     // Live FG output hint ("当前帧率…超出屏幕刷新率，建议降至…"), empty when the
     // output fits; a suggestion only, the multiplier is never changed.
     Q_PROPERTY(QString fgDisplayHint READ fgDisplayHint NOTIFY perfChanged)
+    // Effective FG tier/multiplier when auto step-down or VFG auto-regulate is active.
+    Q_PROPERTY(QString fgEffectiveBadge READ fgEffectiveBadge NOTIFY perfChanged)
+    Q_PROPERTY(QString fgEffectiveDetail READ fgEffectiveDetail NOTIFY perfChanged)
     Q_PROPERTY(bool fgOverBudget READ fgOverBudget NOTIFY perfChanged)
     Q_PROPERTY(QString fgDowngradeLabel READ fgDowngradeLabel NOTIFY perfChanged)
     Q_PROPERTY(QVariantList scenarioPresets READ scenarioPresets NOTIFY effectCapabilitiesChanged)
@@ -492,10 +506,14 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool amdFlowHalf READ amdFlowHalf WRITE setAmdFlowHalf NOTIFY settingsChanged)
     // 建筑/周期纹理稳流: phase-correlation pyramid + affine planes for AMD FidelityFX flow (Issue #391).
     Q_PROPERTY(bool amdFlowPyramid READ amdFlowPyramid WRITE setAmdFlowPyramid NOTIFY settingsChanged)
+    Q_PROPERTY(bool amdFlowObject READ amdFlowObject WRITE setAmdFlowObject NOTIFY settingsChanged)
+    Q_PROPERTY(bool amdFlowObjectForcesMotion READ amdFlowObjectForcesMotion NOTIFY settingsChanged)
     // 边缘神盾: refined optical-flow motion for XeSS (EnhancementSettings::fgMotionRefine).
     Q_PROPERTY(bool edgeAegis READ edgeAegis WRITE setEdgeAegis NOTIFY settingsChanged)
     // 画面边缘修补: post-FG border splat repair (EnhancementSettings::fgBorderGuard).
     Q_PROPERTY(bool edgeRepair READ edgeRepair WRITE setEdgeRepair NOTIFY settingsChanged)
+    // 补帧防闪烁: post-FG detail anti-flicker (EnhancementSettings::fgAntiFlicker).
+    Q_PROPERTY(bool fgAntiFlicker READ fgAntiFlicker WRITE setFgAntiFlicker NOTIFY settingsChanged)
     // DLSS 性能模式: NVIDIA's DLSS-G performance mode (EnhancementSettings::dlssgLite);
     // available when the package carries its runtime (runtime/experimental/dlssg-lite).
     Q_PROPERTY(bool dlssgLite READ dlssgLite WRITE setDlssgLite NOTIFY settingsChanged)
@@ -706,6 +724,7 @@ class QmlPlayerBridge : public QObject {
 public:
     QObject* playlist() const;
     Q_INVOKABLE void showPlaylist();
+    Q_INVOKABLE bool playAdjacentTrack(int delta);
     Q_INVOKABLE void addPlaylistFilesDialog();
     Q_INVOKABLE void addPlaylistFolderDialog();
     Q_INVOKABLE void openDroppedUrls(const QList<QUrl>& urls);
@@ -729,6 +748,7 @@ public:
     QString outputSummary() const;
     QString srStageSummary() const;
     QString srStageNote() const;
+    bool srUnscaled4kNotice() const;
     QString smartSrStatus() const;
     bool smartSrRunning() const;
     double queuedFrames() const;
@@ -754,12 +774,19 @@ public:
     void setFgBackendName(const QString& value);
     int vfgQuality() const;
     void setVfgQuality(int value);
+    int vfgFlowResolution() const;
+    void setVfgFlowResolution(int value);
+    int vfgHighFlowResolution() const;
+    void setVfgHighFlowResolution(int value);
     int fgMaxMultiplier() const;
     bool fgEnabled() const;
     void setFgEnabled(bool enabled);
     QVariantMap anrDownload() const;
     Q_INVOKABLE void downloadAnr();
     Q_INVOKABLE void cancelAnrDownload();
+    QVariantMap rifeDownload() const;
+    Q_INVOKABLE void downloadRife();
+    Q_INVOKABLE void cancelRifeDownload();
     QString submitFpsLabel() const;
     bool captureHalfRateSuggested() const;
     QVariantList fgMultiplierChoices() const;
@@ -958,6 +985,11 @@ public:
     Q_INVOKABLE void resetShortcuts();
     int uiScaleActive() const;
     bool obsGameCaptureActive() const;
+    bool srTargetFollowDisplay() const;
+    void setSrTargetFollowDisplay(bool follow);
+    // G2a: applies the monitor's SR target when following; returns the chosen UI index or 0.
+    int applyDisplaySrTarget();
+    bool obsCompatActive() const;
     bool overlayCompatActive() const;
     bool softwareUiActive() const;
     // RivaTuner Statistics Server is running now (gfx::rivaTunerRunning).
@@ -1184,6 +1216,10 @@ public:
     void setDlssSrModel(int value);
     int fsrSrSharpness() const;
     void setFsrSrSharpness(int value);
+    int vsrStrength() const;
+    void setVsrStrength(int value);
+    int nisSharpness() const;
+    void setNisSharpness(int value);
     QVariantList dlssSrModelChoices() const;
     int srPrescale() const;
     bool dualSrEnabled() const;
@@ -1197,6 +1233,8 @@ public:
     void setSrOutput(int value);
     bool smartSr() const;
     void setSmartSr(bool enabled);
+    Q_INVOKABLE void enableSmartSrOneClick();
+    Q_INVOKABLE void enableDeblurSrOneClick();
     bool protectionEnabled() const;
     void setProtectionEnabled(bool value);
     QVariantMap protectionState() const;
@@ -1251,10 +1289,15 @@ public:
     void setAmdFlowHalf(bool value);
     bool amdFlowPyramid() const;
     void setAmdFlowPyramid(bool value);
+    bool amdFlowObject() const;
+    void setAmdFlowObject(bool value);
+    bool amdFlowObjectForcesMotion() const;
     bool edgeAegis() const;
     void setEdgeAegis(bool value);
     bool edgeRepair() const;
     void setEdgeRepair(bool value);
+    bool fgAntiFlicker() const;
+    void setFgAntiFlicker(bool value);
     bool dlssgLite() const;
     void setDlssgLite(bool value);
     bool vfgAutoRegulate() const;
@@ -1291,6 +1334,8 @@ public:
     bool displayChecking() const;
     Q_INVOKABLE void recheckDisplay();
     QString fgDisplayHint() const;
+    QString fgEffectiveBadge() const;
+    QString fgEffectiveDetail() const;
     bool fgOverBudget() const;
     QString fgDowngradeLabel() const;
     Q_INVOKABLE bool applyFgDowngrade();
@@ -1390,6 +1435,7 @@ public:
     Q_INVOKABLE QVariantList nrModelLabAxes(int index, int model) const;
     Q_INVOKABLE bool setNrModelLabEnabled(int index, int model, bool enabled);
     Q_INVOKABLE bool setNrModelLabAxis(int index, int model, int id, double value);
+    Q_INVOKABLE bool setNrModelLabAxesBatch(int index, int model, const QVariantList& edits, bool preview = false);
     Q_INVOKABLE bool resetNrModelLab(int index, int model, int group);
     Q_INVOKABLE bool undoNrModelLab(int index, int model);
     Q_INVOKABLE bool copyNrModelLabRecipe(int index, int model);
@@ -1522,9 +1568,11 @@ public:
     Q_INVOKABLE void openUrl(const QUrl& url);
     // UI events the shell logs (fullscreen, lock) under the given channel.
     Q_INVOKABLE void logUi(const QString& channel, const QString& text);
-    // Limits a window's pointer input to a rectangle (QWindow::setMask); the
-    // fullscreen bar window uses it so only its pill takes the pointer.
-    Q_INVOKABLE void setWindowMask(QObject* window, const QRectF& rect);
+    // Limits a window's pointer input and clip region (QWindow::setMask); the
+    // fullscreen/minimal floating bar uses a rounded base pill plus optional
+    // headroom above it for hover tooltips, thumbnail peeks, or open menus.
+    Q_INVOKABLE void setWindowMask(QObject* window, const QRectF& rect, qreal radius = 0.0,
+                                   const QRectF& extraRect = QRectF());
     Q_INVOKABLE void stepFrame(int direction);
     Q_INVOKABLE bool takeScreenshot();
     // Recording: the 3 second countdown lives in the interface, the engine
@@ -1670,6 +1718,7 @@ signals:
     void snapshotChanged();
     void componentListChanged();
     void anrDownloadChanged();
+    void rifeDownloadChanged();
     void perfChanged();
     void protectionDrawChanged();
     void presentationChanged();
@@ -1727,12 +1776,14 @@ private:
     // 抖音直播伴侣 running (gfx/PresentationHooks.h): Realtime GPU priority is capped at
     // High while it runs and restored when it exits; 监控软件兼容 "off" leaves it alone.
     void updateLiveCompanionCompat();
+    // O1: applies the GPU priority cap for Douyin live companion and OBS together.
+    void applyCoRunningCap();
     // The settings the UI is showing: the facade's pending copy, which the
     // engine has been asked to apply. Every settings property reads this, so
     // they can never disagree with each other.
     engine::EnhancementSettings settings() const;
     std::optional<ngx::NrWeightModel> nrLabModelAt(int index, int expectedModel) const;
-    bool commitNrModelLab(const engine::NrModelLabSettings& lab, ngx::NrWeightModel model, bool undo = false);
+    bool commitNrModelLab(const engine::NrModelLabSettings& lab, ngx::NrWeightModel model, bool undo = false, bool preview = false);
     bool restoreNrLabPreview(uint64_t* revision = nullptr);
     void startGpuSampler();
     void requestApplicationRestart(bool overlayCompatibility);
@@ -1771,8 +1822,8 @@ private:
     // Hold-to-compare key (press/release), handled for the whole application.
     bool eventFilter(QObject* watched, QEvent* event) override;
     void rememberPosition(bool flush);
-    void refreshSubtitles(const std::wstring& media);
-    void requestSubtitleScan(const std::wstring& path);
+    void refreshSubtitles(const std::wstring& media, const std::wstring& sidecarHint = {});
+    void requestSubtitleScan(const std::wstring& path, const std::wstring& sidecarHint = {});
     void tickSubtitles();
     void tickImageBatch();
     void tickCapture();
@@ -1797,6 +1848,8 @@ private:
                        bool startupFullscreen = false);
 
     friend struct CaptureQueryBridgeTest;
+    friend struct Ps5FormBridgeTest;
+    friend struct RifeAvailabilityBridgeTest;
     struct Impl;
     std::unique_ptr<Impl> impl_;
     QObject* nvidiaVrrProfile_ = nullptr;

@@ -89,11 +89,11 @@ struct Surfaces {
     bool idle() const {for(auto& b:buffers)if(b.state.load()!=0)return false;return true;}
     bool matches(const PresentCapture::Frame& frame,ID3D12Device* d,uint64_t e) const {
         return device.Get()==d&&inputWidth==frame.width&&inputHeight==frame.height&&hdrMode==frame.hdrMode&&epoch==e&&
-            contentWidth==std::max(frame.width,frame.nativeWidth)&&contentHeight==std::max(frame.height,frame.nativeHeight);
+            contentWidth==std::max(frame.width,frame.preferredWidth)&&contentHeight==std::max(frame.height,frame.preferredHeight);
     }
     bool create(ID3D12Device* d,const PresentCapture::Frame& frame,uint64_t e){
         device=d;inputWidth=frame.width;inputHeight=frame.height;
-        contentWidth=std::max(frame.width,frame.nativeWidth);contentHeight=std::max(frame.height,frame.nativeHeight);
+        contentWidth=std::max(frame.width,frame.preferredWidth);contentHeight=std::max(frame.height,frame.preferredHeight);
         width=(contentWidth+1)&~1u;height=(contentHeight+1)&~1u;hdrMode=frame.hdrMode;epoch=e;
         std::vector<uint8_t> shader;
         if(!convert.loadShader("VirtualCameraNv12.dxil",shader)||!convert.create(d,shader,count+2,2,2)||!staging.initialize(d,count))return false;
@@ -445,7 +445,7 @@ bool VirtualCamera::record(ID3D12GraphicsCommandList* list,const Frame& frame){
     if(stamp<0)return false;
     std::unique_lock lock(s.groupMutex,std::try_to_lock);
     if(!lock){++s.dropped;return false;}
-    const unsigned targetW=std::max(frame.width,frame.nativeWidth),targetH=std::max(frame.height,frame.nativeHeight);
+    const unsigned targetW=std::max(frame.width,frame.preferredWidth),targetH=std::max(frame.height,frame.preferredHeight);
     if(frame.width<1||frame.height<1||targetW>8192||targetH>8192||uint64_t((targetW+1)&~1u)*((targetH+1)&~1u)>33554432u){
         s.fail(L"虚拟摄像机输出尺寸超出范围（最大8192边长、约3355万像素）");return false;
     }

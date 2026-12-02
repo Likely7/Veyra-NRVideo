@@ -960,8 +960,12 @@ void testNrCorrectionStorage() {
     }
     EnhancementSettings invalid;invalid.residual.total=5.001f;
     check(!invalid.validate().empty(),"NR correction: above five rejected");
-    invalid.residual.total=5;invalid.residual.color=2.001f;
-    check(!invalid.validate().empty(),"NR correction: component gain retains old limit");
+    // 2.2.3 beta.2 widened the four component gains from 2 to 3.5 (NR studio);
+    // the total stays at 5.
+    invalid.residual.total=5;invalid.residual.color=3.5f;
+    check(invalid.validate().empty(),"NR correction: component gain accepts 3.5");
+    invalid.residual.color=3.501f;
+    check(!invalid.validate().empty(),"NR correction: component gain above 3.5 rejected");
     invalid.residual.color=1;invalid.residual.correction.highlight=1.01f;
     check(!invalid.validate().empty(),"NR correction: invalid protection rejected even while disabled");
     invalid.residual.correction={};invalid.residual.correction.neutral=1.001f;

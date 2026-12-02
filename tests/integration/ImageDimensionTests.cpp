@@ -23,7 +23,7 @@ bool run(unsigned width,unsigned height,bool nr,const std::filesystem::path& dir
     pipeline::EnhanceGraph graph(ctx,ring);pipeline::EnhanceGraphDesc gd;
     gd.sourceWidth=gd.workWidth=width;gd.sourceHeight=gd.workHeight=height;
     gd.rgbInput=true;gd.stillImage=true;gd.enableFg=false;gd.enableNr=nr;gd.noFeatures=!nr;
-    gd.runtimeAbsPath=(std::filesystem::path(VEYRA_PROJECT_ROOT)/"runtime_local/nvidia").wstring();
+    gd.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
     if(!graph.initialize(gd)||!graph.createViews())return false;
     if(graph.fgCapabilityAvailable()||graph.fgCreated())return false;
     graph.setFgEnabled(true);if(graph.fgEnabled())return false;
@@ -56,7 +56,7 @@ bool tiled(unsigned width,unsigned height,bool nr,const std::filesystem::path& d
     // sRGB 188 over black; fully transparent color contributes nothing.
     if(!nr){source.pixels[0]=source.pixels[1]=source.pixels[2]=255;source.pixels[3]=128;source.pixels[7]=0;}
     engine::TiledImageProcessor::Request gd;gd.settings.nr=nr;
-    gd.runtimeDirectory=(std::filesystem::path(VEYRA_PROJECT_ROOT)/"runtime_local/nvidia").wstring();
+    gd.runtimeDirectory=runtime::localRuntimeDirectory().wstring();
     auto& protection=gd.settings.protection;
     if(protect){protection.enabled=true;protection.featherPixels=0;protection.regions[0]={0,0,1,1};if(protect==2){protection.featherPixels=32;protection.regions[0]={.25f,.25f,.75f,.75f};}}
     std::atomic<bool> cancel=false;engine::TiledImageProcessor::Stats stats;sink::RgbaImage result;
@@ -129,7 +129,7 @@ bool captureRgb(bool nr){
     if(!ctx.initialize(device,st)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,st))return false;
     pipeline::EnhanceGraph graph(ctx,ring);pipeline::EnhanceGraphDesc gd;
     gd.sourceWidth=gd.sourceHeight=gd.workWidth=gd.workHeight=256;gd.rgbInput=true;gd.enableNr=nr;gd.enableNvofStandalone=nr;gd.enableFg=false;gd.noFeatures=!nr;
-    gd.runtimeAbsPath=(std::filesystem::path(VEYRA_PROJECT_ROOT)/"runtime_local/nvidia").wstring();
+    gd.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
     if(!graph.initialize(gd)||!graph.createViews())return false;
     AVFrame* f=av_frame_alloc();f->format=AV_PIX_FMT_BGR0;f->width=f->height=256;
     if(av_frame_get_buffer(f,32)<0){av_frame_free(&f);return false;}
@@ -154,7 +154,7 @@ bool srPixels(unsigned iw,unsigned ih,unsigned ow,unsigned oh,const std::filesys
     pipeline::EnhanceGraph graph(ctx,ring);pipeline::EnhanceGraphDesc gd;
     gd.sourceWidth=iw;gd.sourceHeight=ih;gd.workWidth=ow;gd.workHeight=oh;
     gd.rgbInput=gd.stillImage=gd.enableSr=true;gd.enableNr=gd.enableFg=false;
-    gd.runtimeAbsPath=(std::filesystem::path(VEYRA_PROJECT_ROOT)/"runtime_local/nvidia").wstring();
+    gd.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
     if(!graph.initialize(gd)||!graph.createViews())return false;
     AVFrame* f=av_frame_alloc();f->format=AV_PIX_FMT_RGBA;f->width=iw;f->height=ih;
     if(av_frame_get_buffer(f,32)<0){av_frame_free(&f);return false;}
@@ -179,7 +179,7 @@ bool protectionPixels(){
     if(!ctx.initialize(device,st)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,st))return false;
     pipeline::EnhanceGraph graph(ctx,ring);pipeline::EnhanceGraphDesc gd;
     gd.sourceWidth=gd.sourceHeight=gd.workWidth=gd.workHeight=256;gd.rgbInput=gd.stillImage=true;gd.enableNr=true;gd.enableFg=false;
-    gd.runtimeAbsPath=(std::filesystem::path(VEYRA_PROJECT_ROOT)/"runtime_local/nvidia").wstring();
+    gd.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
     if(!graph.initialize(gd)||!graph.createViews())return false;
     AVFrame* f=av_frame_alloc();f->format=AV_PIX_FMT_RGBA;f->width=f->height=256;
     if(av_frame_get_buffer(f,32)<0){av_frame_free(&f);return false;}
@@ -236,7 +236,7 @@ bool protectionMoving(const std::filesystem::path& directory){
         pipeline::EnhanceGraph graph(ctx,ring);pipeline::EnhanceGraphDesc gd;
         gd.sourceWidth=gd.workWidth=width;gd.sourceHeight=gd.workHeight=height;
         gd.rgbInput=gd.enableNr=gd.enableNvofStandalone=true;gd.enableFg=false;
-        gd.runtimeAbsPath=(std::filesystem::path(VEYRA_PROJECT_ROOT)/"runtime_local/nvidia").wstring();
+        gd.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
         gd.protection.enabled=mode==1;gd.protection.featherPixels=0;
         gd.protection.regions[0]={16.f/width,16.f/height,112.f/width,64.f/height};
         gd.protection.regions[1]={32.f/width,192.f/height,224.f/width,240.f/height};
@@ -311,7 +311,7 @@ bool nrOptionalResourcePixels(const std::filesystem::path& directory,bool rgba=f
         pipeline::EnhanceGraph graph(ctx,ring);pipeline::EnhanceGraphDesc gd;
         gd.sourceWidth=gd.workWidth=width;gd.sourceHeight=gd.workHeight=height;
         gd.rgbInput=gd.stillImage=gd.enableNr=true;gd.enableFg=false;
-        gd.runtimeAbsPath=(std::filesystem::path(VEYRA_PROJECT_ROOT)/"runtime_local/nvidia").wstring();
+    gd.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
         ID3D12Resource* rawProxy=nullptr;ID3D12Resource* rawNeural=nullptr;
         gd.nrParameterProbe=[&](NVSDK_NGX_Parameter* parameters,ID3D12Resource* proxy,ID3D12Resource* neural,uint32_t w,uint32_t h){
             rawProxy=proxy;rawNeural=neural;if(!mode)return;

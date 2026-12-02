@@ -1,7 +1,9 @@
 #include "veyra/diagnostics/GpuTimer.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/gfx/CommandSlotRing.h"
+#include <chrono>
 #include <iostream>
+#include <thread>
 
 int main(){
     using namespace veyra;
@@ -35,5 +37,29 @@ int main(){
     const auto bounded=timer.takeCompleted();
     check(bounded.size()==64&&timer.overflow()==6&&bounded.front().identity.sourceFrameId==26&&bounded.back().identity.sourceFrameId==89,"undrained completion records remain bounded with explicit overflow accounting");
     timer.close();check(timer.takeCompleted().empty()&&timer.skipped()==0&&timer.overflow()==0,"timer close clears old resources and delivery state");
+    Microsoft::WRL::ComPtr<ID3D12Fence> delayed;
+    if(FAILED(ctx.device()->CreateFence(0,D3D12_FENCE_FLAG_NONE,IID_PPV_ARGS(&delayed))))return 2;
+    ReleaseHold releaseDelayed{delayed.Get()};
+    if(FAILED(ctx.directQueue()->Wait(delayed.Get(),1)))return 2;
+    uint32_t delayedSlot=0;
+    if(!ring.acquireNext(delayedSlot,status)||!ring.submitAndSignal(delayedSlot))return 2;
+    const auto pending=ring.lastSignaledValue();
+    // Emulate a notification left signaled by a completed, older fence wait.
+    // This value cannot finish until the independent queue barrier is released.
+    if(!SetEvent(ctx.fenceEvent()))return 2;
+    check(!ctx.waitForFenceValue(pending,0)&&ctx.fence()->GetCompletedValue()<pending,
+          "stale fence event does not complete a pending value on the upload path");
+    if(!SetEvent(ctx.fenceEvent()))return 2;
+    std::jthread unblock([&]{
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        delayed->Signal(1);
+    });
+    const bool drained=ring.drainQueue();
+    const auto drainValue=ring.lastSignaledValue();
+    const auto actual=ctx.fence()->GetCompletedValue();
+    check(drained&&actual!=UINT64_MAX&&actual>=drainValue,
+          "graph drain waits for its own fence value after a stale notification");
+    unblock.join();
+    if(FAILED(ctx.fence()->SetEventOnCompletion(drainValue,nullptr)))return 2;
     return failures?1:0;
 }

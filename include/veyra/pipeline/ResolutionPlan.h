@@ -115,7 +115,7 @@ struct ResolutionPlan {
     uint64_t settingsRevision=0;
     static ResolutionPlan make(Extent source,bool sr,NrSizePolicy policy,bool exporting,uint64_t revision=0,SrTarget target=SrTarget::Uhd4K,bool nrBeforeSr=false,unsigned manualHeightBudget=0,
                                SrPrescale prescale=SrPrescale::Off,SrOutput output=SrOutput::Target,
-                               bool dual=false,SrTarget secondTarget=SrTarget::Uhd4K) {
+                               bool dual=false,SrTarget secondTarget=SrTarget::Uhd4K,Extent baseCap={}) {
         if(!source.valid())throw std::invalid_argument("invalid SDR source extent");
         if(!validSrTarget(target))throw std::invalid_argument("invalid SR target");
         if(!validNrSizePolicy(policy))throw std::invalid_argument("invalid NR size policy");
@@ -138,8 +138,16 @@ struct ResolutionPlan {
             }
         }
         if(!p.firstSrOutput.valid())p.firstSrOutput=p.srOutput;
+        // G2b (deep-perf 2026-11-30): a source larger than the monitor is processed at the
+        // size it is shown (aspect kept, even sizes) when the user asks for it. Live
+        // preview without SR only (SR has its own target, G2a).
+        if(baseCap.valid()&&!sr&&!exporting&&(p.base.width>baseCap.width||p.base.height>baseCap.height)){
+            const double s=std::min(double(baseCap.width)/p.base.width,double(baseCap.height)/p.base.height);
+            p.base={std::max(2u,uint32_t(p.base.width*s+1e-6)&~1u),std::max(2u,uint32_t(p.base.height*s+1e-6)&~1u)};
+            p.srInput=p.srOutput=p.firstSrOutput=p.base;
+        }
         p.srApplied=sr&&p.srOutput!=p.srInput;p.nr=p.base;
-        if(nrBeforeSr&&!exporting)p.nr=source;
+        if(nrBeforeSr&&sr&&!exporting)p.nr=source;
         if(!exporting&&policy!=NrSizePolicy::Native) {
             // A bounded backend supplies its existing maximum budget. Manual
             // 100% then means that available input; other backends use the

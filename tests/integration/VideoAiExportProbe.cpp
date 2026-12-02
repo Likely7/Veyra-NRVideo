@@ -30,6 +30,8 @@ int wmain(int argc,wchar_t** argv){
             else if(flag==L"--dual-prescale"){s.dualSrEnabled=true;s.srPrescale=value==L"720"?SrPrescale::P720:value==L"900"?SrPrescale::P900:value==L"1440"?SrPrescale::P1440:SrPrescale::P1080;}
             else if(flag==L"--vfg"){s.frameGenerationBackend=FrameGenerationBackend::Vfg;s.multiplier=std::stoul(value);}
             else if(flag==L"--vfg-quality")s.vfgQuality=std::stoul(value);
+            else if(flag==L"--vsr-strength")s.vsrStrength=std::stoul(value);
+            else if(flag==L"--nis-sharpness")s.nisSharpness=std::stoul(value);
             else if(flag==L"--frames")frames=std::stoul(value);
             else return 2;
         }

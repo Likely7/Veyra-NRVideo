@@ -25,10 +25,12 @@ VPage {
     }
     // The coffee line under the title: Main opens 设置 → 赞助作者.
     signal requestSponsor()
-    // Main.qml keeps the dusk wordmark hidden while the startup intro (DuskIntro.qml) flies a
-    // copy of it in, and aims that copy at this item.
+    // Main.qml keeps the home logo / wordmark hidden while the startup intro flies a
+    // copy of it in, and aims that copy at these items.
     property bool introHold: false
     readonly property Item wordmarkItem: wordmark
+    readonly property Item classicLogoItem: logoImg
+    readonly property Item classicTitleItem: classicTitle
 
     Flickable {
         id: homeScroll
@@ -72,17 +74,19 @@ VPage {
             // Only while the home page shows on GPU UI; in software UI mode keep the
             // idle home page completely static (0 presents/s) so CPU stays at 0%.
             SequentialAnimation on breath {
-                running: !Theme.reduced && mark.visible && !(typeof vySoftwareUi !== "undefined" && vySoftwareUi)
+                running: !Theme.reduced && mark.visible && !root.introHold && !(typeof vySoftwareUi !== "undefined" && vySoftwareUi)
                 loops: Animation.Infinite
                 NumberAnimation { to: 1; duration: Theme.d(2250); easing.type: Easing.InOutSine }
                 NumberAnimation { to: 0; duration: Theme.d(2250); easing.type: Easing.InOutSine }
             }
             Image {
                 id: logoImg
+                objectName: "home-logo"
                 anchors.centerIn: parent
                 source: Theme.logoImage
                 sourceSize.width: root.compact ? 42 : 128
                 fillMode: Image.PreserveAspectFit
+                opacity: root.introHold ? 0 : 1
             }
             // A sibling MultiEffect, not layer.effect: Qt recreates a layer's effect item on
             // a screen DPI change while it walks the parent's children, and the walk then touched
@@ -90,8 +94,8 @@ VPage {
             MultiEffect {
                 source: logoImg
                 anchors.fill: logoImg
+                visible: !root.introHold && !Theme.light
                 shadowEnabled: true
-                // The dusk logo carries its own neon glow; the breath adds a pink one to it.
                 shadowColor: Theme.dusk ? "#F396CE" : "#FFFFFF"
                 shadowHorizontalOffset: 0
                 shadowVerticalOffset: 0
@@ -147,8 +151,11 @@ VPage {
             Layout.alignment: Qt.AlignHCenter
             spacing: 6
             Text {
+                id: classicTitle
+                objectName: "home-title"
                 Layout.alignment: Qt.AlignHCenter
                 visible: !Theme.dusk                    // the dusk wordmark says it
+                opacity: root.introHold ? 0 : 1
                 text: "Veyra NR Video"
                 color: Theme.t1
                 font.family: Theme.fontUi
@@ -159,6 +166,8 @@ VPage {
                 id: sponsorLine
                 objectName: "home-sponsor"
                 Layout.alignment: Qt.AlignHCenter
+                opacity: root.introHold ? 0 : 1
+                Behavior on opacity { NumberAnimation { duration: Theme.d(260) } }
                 implicitWidth: sponsorRow.implicitWidth
                 implicitHeight: sponsorRow.implicitHeight
                 Row {
@@ -312,7 +321,7 @@ VPage {
                             implicitWidth: 34
                             implicitHeight: 34
                             radius: 10
-                            color: Qt.rgba(1, 1, 1, 0.06)
+                            color: Theme.tint(0.06)
                             VIcon {
                                 anchors.centerIn: parent
                                 name: modelData.glyph
@@ -391,7 +400,7 @@ VPage {
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0.0; color: Theme.accentSoft }
-                GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.03) }
+                GradientStop { position: 1.0; color: Theme.tint(0.03) }
             }
             RowLayout {
                 anchors.fill: parent
@@ -476,7 +485,7 @@ VPage {
                     height: 28
                     radius: 99
                     opacity: modelData.exists ? 1 : 0.45
-                    color: chipHover.hovered && modelData.exists ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.04)
+                    color: chipHover.hovered && modelData.exists ? Theme.tint(0.08) : Theme.tint(0.04)
                     border.width: 1
                     border.color: Theme.stroke
                     RowLayout {

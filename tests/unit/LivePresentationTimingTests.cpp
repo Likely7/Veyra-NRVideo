@@ -401,6 +401,25 @@ int main(){
     check(flag(true,true,false),"missing sample timestamps preserve driver reset");
     stable=true;for(int i=0;i<20;++i)stable&=flag(true,false);
     check(stable,"compressed reference chains never suppress driver discontinuity");
+    {
+        // MJPEG is intra-only: an isolated driver flag with continuous clocks
+        // must not reset history, while every real timing break still does.
+        auto mjpeg=[](bool flagged=true,bool timed=true,bool previous=true,double pts=1.0/60,double arrival=1.0/60){
+            return veyra::source::captureMjpegDriverBreak(flagged,timed,previous,pts,arrival,60);
+        };
+        check(!mjpeg(),"isolated MJPEG flag with continuous clocks keeps frame-generation history");
+        bool mjpegStable=true;
+        for(int i=0;i<600;++i)mjpegStable&=!mjpeg(i%18==0,true,true,.0166+.0004*(i%3),.0167);
+        check(mjpegStable,"~3.3 flags per second on a 60 Hz MJPEG stream never reset history");
+        check(!mjpeg(false,true,true,-.01),"unflagged MJPEG sample is not a driver break");
+        check(mjpeg(true,true,false),"first MJPEG sample keeps its discontinuity");
+        check(mjpeg(true,false),"MJPEG flag without complete sample time still resets");
+        check(mjpeg(true,true,true,-.01),"MJPEG flag with backward sample clock still resets");
+        check(mjpeg(true,true,true,.1,.1),"MJPEG flag across missing source frames still resets");
+        check(mjpeg(true,true,true,1.0/60,.2),"MJPEG flag with an arrival stall still resets");
+        check(mjpeg(true,true,true,.002,.002),"MJPEG flag with a sub-half-frame sample delta still resets");
+        check(veyra::source::captureMjpegDriverBreak(true,true,true,1.0/60,1.0/60,0),"MJPEG flag without a nominal rate still resets");
+    }
     check(!flag(false)&&flag(),"isolated flag after unflagged sample always resets");
     driverFlag.reset();check(flag(),"reconnect clears persistent flag evidence");
     driverFlag.reset();
@@ -1128,6 +1147,28 @@ int main(){
         check(!startMetrics.presentLow1Fps&&startMetrics.presentSubmitFps==fps,"cheap stats skip the percentile and keep submit FPS");
         byStart.snapshot(startMetrics,t);
         check(startMetrics.presentLow1Fps==fullLow,"cheap stats preserve the history used by a full snapshot");
+    }
+    {
+        veyra::engine::FrameFlowWindow fgPresentFlow(1,{4,5,6},0);
+        fgPresentFlow.ready(1,true,2,0,1000000);
+        check(!fgPresentFlow.snapshot(1000000).fgPresented,
+            "ready generated frames do not report a presented multiplier");
+        fgPresentFlow.presented(false,10,1100000,0,veyra::diagnostics::FgPresentedGroup{1100000,2,0,3});
+        const auto notPresented=fgPresentFlow.snapshot(1100000).fgPresented;
+        check(notPresented&&notPresented->submitted==0&&!notPresented->completeMultiplier(),
+            "real present with all generated frames discarded reports zero");
+        fgPresentFlow.presented(true,11,1200000);
+        fgPresentFlow.presented(false,12,1300000,0,veyra::diagnostics::FgPresentedGroup{1300000,2,1,3});
+        const auto partlyPresented=fgPresentFlow.snapshot(1300000).fgPresented;
+        check(partlyPresented&&partlyPresented->submitted==1&&!partlyPresented->completeMultiplier(),
+            "partial present does not claim the scheduled multiplier");
+        fgPresentFlow.presented(true,13,1400000);
+        fgPresentFlow.presented(false,14,1500000,0,veyra::diagnostics::FgPresentedGroup{1500000,1,1,1});
+        const auto completelyPresented=fgPresentFlow.snapshot(1500000).fgPresented;
+        check(completelyPresented&&completelyPresented->completeMultiplier()==2&&completelyPresented->vfgQuality==1,
+            "complete reduced VFG group reports the submitted tier and 2X");
+        check(!fgPresentFlow.snapshot(11500000).fgPresented,
+            "a stale group does not continue to advertise a submitted multiplier");
     }
     {// PictureCompare.h: a new picture stops the comparison early; its reference copy can wait.
         using veyra::pipeline::PictureReference;using veyra::pipeline::PicturePlane;using veyra::pipeline::PictureComponents;
