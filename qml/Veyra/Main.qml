@@ -875,6 +875,8 @@ Window {
             if (chord === veyra.shortcuts.screenshot) veyra.takeScreenshot()
             if (chord === veyra.shortcuts.record) veyra.toggleRecording("shortcut")
             if (chord === veyra.shortcuts.replay) veyra.saveReplay("shortcut")
+            if (root.ps5InputLocked && root.playbackShortcutInputAllowed && chord === veyra.shortcuts.toggleGameSub)
+                root.toggleGameSub()
             if (chord === veyra.shortcuts.fullscreenStats && root.fullscreen && dialogs.dialog === "" && !screenCrop.editing)
                 veyra.setPreference("fullscreenFrameStats", !veyra.preferences.fullscreenFrameStats)
         }
@@ -995,9 +997,14 @@ Window {
     // Subtitles keep clear of the control pill: fullscreen bar 24px margin + pill,
     // windowed cinema pill straddling the picture's bottom edge.
     Binding { target: veyra; property: "subtitleBottomInset"; value: fullBar.shown ? (root.fullscreen ? 84 : 56) : 0 }
-    readonly property bool playlistActionEnabled: !root.fullLocked && !root.onboardingActive
-        && !root.ps5InputLocked && !veyra.moonlightCaptured && !screenCrop.editing && dialogs.dialog === ""
+    readonly property bool playbackShortcutInputAllowed: !root.onboardingActive && !screenCrop.editing && dialogs.dialog === ""
         && (!settingsPage.visible || settingsPage.capturingKey === "")
+    readonly property bool playlistActionEnabled: root.playbackShortcutInputAllowed
+        && !root.fullLocked && !root.ps5InputLocked && !veyra.moonlightCaptured
+    function toggleGameSub() {
+        veyra.gameSubEnabled = !veyra.gameSubEnabled
+        toast.show(qsTr("电台/播客字幕") + " · " + (veyra.gameSubEnabled ? qsTr("已开启") : qsTr("已关闭")), false)
+    }
     // Rebindable (设置 → 快捷键); the hold-to-compare key is handled by the bridge's
     // application event filter because it needs the key release too.
     Shortcut { sequence: veyra.shortcuts.playPause; enabled: !screenCrop.editing; onActivated: veyra.togglePlayPause() }
@@ -1010,6 +1017,13 @@ Window {
     Shortcut { sequence: veyra.shortcuts.screenshot; onActivated: veyra.takeScreenshot() }
     Shortcut { sequence: veyra.shortcuts.record; autoRepeat: false; onActivated: veyra.toggleRecording("shortcut") } // a held key must not toggle at the repeat rate
     Shortcut { sequence: veyra.shortcuts.replay; autoRepeat: false; onActivated: veyra.saveReplay("shortcut") }
+    Shortcut {
+        sequence: veyra.shortcuts.toggleGameSub
+        context: Qt.WindowShortcut
+        autoRepeat: false
+        enabled: root.playbackShortcutInputAllowed && !root.ps5InputLocked && !veyra.moonlightCaptured
+        onActivated: root.toggleGameSub()
+    }
     Shortcut {
         sequence: veyra.shortcuts.toggleMode
         enabled: dialogs.dialog === ""

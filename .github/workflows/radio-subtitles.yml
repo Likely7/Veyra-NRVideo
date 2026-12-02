@@ -1,0 +1,33 @@
+name: Radio and podcast subtitle checks
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/radio-subtitles.yml'
+      - 'scripts/gamesub/**'
+      - 'src/ui/GameSub*'
+      - 'include/veyra/ui/GameSub*'
+      - 'src/ui/bridge/Subtitles.cpp'
+      - 'tests/unit/GameSubSubtitlePolicyTests.cpp'
+      - 'apps/veyra-qml/GameSubSelfTest*'
+      - 'apps/veyra/ui/SubtitleOverlay*'
+      - 'tests/integration/SubtitleOverlayTests.cpp'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/gamesub/requirements.txt
+      - name: Exercise the worker protocol, recognition and OBS using generated data
+        env:
+          PYTHONPATH: scripts/gamesub/python
+        run: python -m unittest discover -s scripts/gamesub/tests -v
+      - run: python -B scripts/i18n/extract.py --check

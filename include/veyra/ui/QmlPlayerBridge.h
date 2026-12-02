@@ -43,6 +43,7 @@ namespace veyra::ui {
 class MoonlightModel;
 class XboxModel;
 class LiveTranslation;
+class GameSubController;
 class PlaybackServer;
 class PerfDiagnostics;
 enum class CaptureControlAction;
@@ -205,6 +206,10 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QString subtitleText READ subtitleText NOTIFY subtitleTextChanged)
     // Extra space the shell keeps free at the bottom (fullscreen controls).
     Q_PROPERTY(int subtitleBottomInset READ subtitleBottomInset WRITE setSubtitleBottomInset NOTIFY subtitlesChanged)
+    Q_PROPERTY(bool gameSubEnabled READ gameSubEnabled WRITE setGameSubEnabled NOTIFY gameSubChanged)
+    Q_PROPERTY(QString gameSubStatus READ gameSubStatus NOTIFY gameSubChanged)
+    Q_PROPERTY(int gameSubOffsetMs READ gameSubOffsetMs WRITE setGameSubOffsetMs NOTIFY preferencesChanged)
+    Q_PROPERTY(int gameSubDisplayMode READ gameSubDisplayMode WRITE setGameSubDisplayMode NOTIFY preferencesChanged)
 
     // --- ps5 dialog --------------------------------------------------------
     Q_PROPERTY(QString remotePlayHost READ remotePlayHost WRITE setRemotePlayHost NOTIFY settingsChanged)
@@ -1251,6 +1256,13 @@ public:
     bool variableRefresh() const;
     QObject* nvidiaVrrProfile() const { return nvidiaVrrProfile_; }
     QObject* liveTranslation() const;
+    bool gameSubEnabled() const;
+    void setGameSubEnabled(bool enabled);
+    QString gameSubStatus() const;
+    int gameSubOffsetMs() const;
+    void setGameSubOffsetMs(int offsetMs);
+    int gameSubDisplayMode() const;
+    void setGameSubDisplayMode(int mode);
     void setVariableRefresh(bool value);
     int vrrState() const;
     QString vrrHint() const;
@@ -1594,6 +1606,7 @@ signals:
     void audioDevicesChanged();
     void subtitlesChanged();
     void subtitleTextChanged();
+    void gameSubChanged();
     void preferencesChanged();
     void launchAtLoginChanged();
     void recordingChanged();
@@ -1705,6 +1718,8 @@ private:
     void refreshSubtitles(const std::wstring& media);
     void requestSubtitleScan(const std::wstring& path);
     void tickSubtitles();
+    void drawSubtitleOverlay();
+    void suspendGameSub();
     void tickImageBatch();
     void tickCapture();
     void tickPs5();
@@ -1732,6 +1747,7 @@ private:
     std::unique_ptr<Impl> impl_;
     QObject* nvidiaVrrProfile_ = nullptr;
     LiveTranslation* liveTranslation_ = nullptr;
+    GameSubController* gameSub_ = nullptr;
     QObject* updates_ = nullptr;
     PerfDiagnostics* perfDiagnostics_ = nullptr;
     void createPerfDiagnostics();

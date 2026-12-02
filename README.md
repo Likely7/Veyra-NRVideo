@@ -147,6 +147,8 @@ Start with effects off, check picture/sound, then enable effects individually. H
 
 ## Using Veyra
 
+For recorded radio shows and podcasts, Veyra can match [prepared subtitles against local audio fingerprints](docs/RADIO_PODCAST_SUBTITLES.md).
+
 ### Sources and pages
 
 Home offers files, capture card, PS5, PC, Xbox and screen capture. Files/images can also be dropped into the window. Move to the bottom edge to reveal navigation between Home, Cinema, Professional, Colour, Export and Settings.
