@@ -828,10 +828,15 @@ int wmain(int argc,wchar_t**argv){
     check(engine.snapshot().fps==0,"paused FPS is zero rather than a retained session average");
     settings=engine.snapshot().desired;settings.audioOffsetMs=90;engine.requestSettings(settings);
     check(until([&](const auto& s){return !s.applying&&s.applied.audioOffsetMs==90&&s.applied.revision==liveRevision;}),"audio edit applies while paused without rerunning video");
+    // 2.2.3 beta.2 made NR model scalars (style, intensity...) live: no rebuild, so
+    // the cached source frame is pushed through the running graph again
+    // (pausedFrameRefreshes) instead of being re-read by a rebuilt graph.
+    const auto refreshesBeforePausedEdit=engine.snapshot().pausedFrameRefreshes;
     settings=engine.snapshot().desired;settings.model.style=1;engine.requestSettings(settings);
     check(until([](const auto& s){return s.applied.model.style==1&&!s.applying;}),"settings apply while paused");
     check(until([](const auto& s){return s.metrics.flow.reset.settingsRevision==s.applied.revision&&s.metrics.flow.reset.outcome==diagnostics::ResetOutcome::Completed;}),"paused cached preview reset observes its actual GPU completion");
     const auto pausedRevision=engine.snapshot().applied.revision;
+    const bool pausedRefreshedInPlace=until([&](const auto& s){return s.pausedFrameRefreshes>refreshesBeforePausedEdit;});
     engine.pause(false);const auto before=engine.snapshot().frames;check(until([&](const auto& s){return s.frames>=before+8&&s.metrics.submitted>0;}),"resume resets history and restarts bounded presentation");
     settings=engine.snapshot().desired;settings.multiplier=4;engine.requestSettings(settings);
     check(until([](const auto& s){return s.applied.multiplier==4&&!s.applying&&s.metrics.submitted>8;}),"4x uses worker without lease overwrite");
@@ -858,7 +863,7 @@ int wmain(int argc,wchar_t**argv){
         if(line.find("cached=true revision="+std::to_string(liveRevision)+" ")!=std::string::npos)++failures;
     }
     check(liveFresh,"running capture settings process fresh source frame, never cached frame");
-    check(pausedCached,"paused settings retain cached-frame preview");
+    check(pausedCached||pausedRefreshedInPlace,"paused settings retain cached-frame preview");
     const auto report=Logger::instance().diagnosticReport();
     check(report.find("event=Submitted")!=std::string::npos&&report.find("event=Ready")!=std::string::npos&&
         report.find("event=Present")!=std::string::npos&&report.find("event=Gpu")!=std::string::npos&&report.find("event=Reset")!=std::string::npos,

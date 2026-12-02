@@ -2324,3 +2324,15 @@ if(TARGET veyra_qml_ui)
   target_link_options(veyra_portable_launcher PRIVATE "/MANIFESTUAC:NO" "/MANIFESTINPUT:veyra-qml.manifest")
   target_link_options(veyra_update_worker PRIVATE "/MANIFESTUAC:NO" "/MANIFESTINPUT:veyra-qml.manifest")
 endif()
+# Integration tests that run EngineController need the product's 8 MiB stack:
+# its run() frame alone is ~850 KiB (2.2.3), so with the 1 MiB default these
+# processes overflow the stack at start-up (0xC00000FD) before testing anything.
+foreach(engine_test veyra_audio_track_output_tests veyra_capture_latency_tests veyra_fg_admission_tests
+        veyra_fg_settings_tests veyra_fg_sustained_tests veyra_file_safety_tests veyra_network_buffer_tests
+        veyra_network_interlace_tests veyra_nr_runtime_switch_tests veyra_player_tracks_tests
+        veyra_playlist_window_tests veyra_presentation_pacing_tests veyra_scheduling_chain_tests
+        veyra_screen_capture_tests veyra_screenshot_combination_tests)
+  if(TARGET ${engine_test})
+    target_link_options(${engine_test} PRIVATE /STACK:8388608)
+  endif()
+endforeach()
