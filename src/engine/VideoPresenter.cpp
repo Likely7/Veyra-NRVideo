@@ -558,6 +558,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     // Custom (2026-12-01): CB1's adaptive per-pixel highlight expansion.
     bool doviExpansionActive=false;
     double doviMasterNits=0.0,doviCeilingNits=0.0;
+    float doviLiftNits=0.0f;
     const bool expansionWanted=std::getenv("VEYRA_DOVI_ENHANCED")!=nullptr;
     if(followDovi&&expansionWanted&&graph.hdrOutput()&&hdrCurve.enabled){
         doviMasterNits=engine::pqToNits(smoothedPeakPq>0.0?smoothedPeakPq:latestDovi_.maxPq);
@@ -587,6 +588,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
                 doviTableSlot_=(doviTableSlot_+1)%kDoviTableSlots;
                 doviTableBound_=tableSlot;
                 doviExpansionActive=true;
+                doviLiftNits=plan.extra[pipeline::kDoviExtraEntries-1];
             }
         }else if(doviPlanTemporal_){
             doviPlan_={};doviPreviousPlan_={};doviPlanStamp_={};
@@ -596,6 +598,18 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     }
     doviExpansionLive_=doviExpansionActive;
     static const bool envTraceDovi=std::getenv("VEYRA_DOVI_TRACE")!=nullptr;
+    // Gated trace: a switch that never reached the blit, or a ceiling that never
+    // allowed expansion, has to be visible. Throttled like the follow trace.
+    if(envTraceDovi){
+        static int doviExpandCount=0;
+        if(doviExpandCount<3||doviExpandCount%200==0)
+            veyra::log::info("dovi-expand",std::format(
+                "n={} on={} live={} masterNits={:.1f} ceilingNits={:.1f} amount={:.4f} liftNits={:.1f} color={} chroma={:.3f} sat={:.3f} tableSlot={}",
+                doviExpandCount,expansionWanted?1:0,doviExpansionActive?1:0,
+                doviMasterNits,doviCeilingNits,doviPlan_.amount,doviLiftNits,
+                doviPlan_.colorValid?1:0,doviPlan_.chroma,doviPlan_.saturation,doviTableBound_));
+        ++doviExpandCount;
+    }
     const bool traceDovi=latestDovi_.valid&&envTraceDovi;
     const RetainedFrame retained{graph.presentationReadyFenceObject(slot,generated),graph.presentationReadyFence(slot,generated),
         slot,unsigned(rc.right),unsigned(rc.bottom),generated,referencesValid,baseReference,IsWindowVisible(window_)!=FALSE,
@@ -722,10 +736,20 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         // would barely compress anything the frame actually contains). The hard
         // ceiling itself (dims[13]) stays the user's: it also anchors the mid-gray
         // gamma, so moving it would reshape the whole tone scale.
-        float peak=effective.peakCapNits?float(effective.peakCapNits):1000.0f;
+        // When the user set no hard ceiling, close the roll-off at the expansion's
+        // own target instead of the 1000-nit fallback. With a display peak of
+        // 1500-2000 the expansion lifts the highlight, then a 1000-nit closing point
+        // compressed it straight back - the feature looked enabled and did nothing.
+        float peak=effective.peakCapNits?float(effective.peakCapNits)
+                                       :(doviExpansionActive?float(doviCeilingNits):1000.0f);
         const float start=float(effective.highlightStartNits);
         if(followDovi){
-            const float framePeak=float(engine::pqToNits(latestDovi_.maxPq));
+            float framePeak=float(engine::pqToNits(latestDovi_.maxPq));
+            // The expansion lifts the frame's own highlight, so the roll-off has to
+            // end at the lifted peak. Leaving it at the unexpanded peak would let the
+            // follow path's narrow ceiling compress the lift back out in the very next
+            // step - the table would be applied and invisible.
+            if(doviExpansionActive)framePeak+=doviLiftNits;
             peak=std::min(peak,std::max(framePeak,start+1.0f));
         }
         dims[12]=std::max(1.0f,peak-start)*float(effective.rollOffPercent)/100.0f;
@@ -1138,6 +1162,11 @@ void VideoPresenter::close(){
     reflex_.close();reflexFrame_=reflexInputFrame_=0;
     if(presentationRing_.initialized())presentationRing_.drainQueue();
     hasPresented_=false;gpuTimer_.close();compositeTarget_.Reset();exclusionUiTarget_.Reset();exclusionHudlessTarget_.Reset();exclusionUiEnabled_=false;copyBeforePresent_=copyEligible_=false;rtvs_.Reset();
+    // The expansion table is an UPLOAD heap resource with a live mapping; unmap
+    // before releasing it, or the next chain leaks both.
+    if(doviTable_){doviTable_->Unmap(0,nullptr);doviTable_.Reset();}
+    doviTableMapped_=nullptr;doviTableSlot_=doviTableBound_=0;doviExpansionLive_=false;
+    doviPlan_={};doviPreviousPlan_={};doviPlanTemporal_=false;
     probeStats_.Reset();probeReadback_.Reset();probeCpuViews_.Reset();probePass_={};probePending_=false;probeFailed_=false;probeNext_={};probeCurve_={};probeIdentity_={};liveCoverage_={};pass_={};boundComparisonRefs_={};sink_.shutdown();
     adaptiveBlit_.Reset();adaptiveMotionPass_={};adaptivePassesAttempted_=false;
     presentMotionPass_={};presentMotion_={};previousXessWidth_=previousXessHeight_=0;
