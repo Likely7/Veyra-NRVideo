@@ -10,6 +10,10 @@ AMD 包在 `runtime/amd-vfg` 随附 DirectML 1.15.4、ONNX Runtime DirectML 1.24
 
 使用 MSVC 2022、Ninja `--parallel 2`、Qt 6.8.3、补丁版 FFmpeg 与锁定的可选 VB-Cable Pack46 构建 `2.2.3`。构建命令与本地校验入口位于 `E:/项目/Veyra/tmp/codex-release-223-amdvfg-20261202`。构建通过，日志 `build-final.log` 和 `build-final-contract.log`。实机 AMD Radeon 核显在 640×360/384p 和 1280×720/480p 各通过 75 项，包括 SDR、HDR10、3×、切镜与厂商拒绝。VFG 设置 705 项、AMD 合同 36 项均通过。完整回执写入同任务的 `logs` 与 `verify`。
 
+最终回执（应用源码 `51f114b59dc6a28efcccba0395bc087336976980`）。`run_checks.py cpu` 的 17 组回归全部通过，包括 Qt Quick 与 9 语词表。RTX 5070 的原生 CUDA VFG GPU 测试 2521 项通过。AMD Radeon 核显在产品导出链路通过 2× 和 8×，分别解码验证 18 和 40 帧，时间戳严格递增。两份便携 ZIP 解包后经 `Veyra.exe` 启动，报告版本 2.2.3、2× 实际补帧与反向厂商拒绝均通过。AMD 界面 5×、7×、8× 均可设置。RX 独显的实时速度和长期稳定性有待实机测试。
+
+使用 `package.py stage`、`package.py archive` 和 `package.py installers` 生成 AMD 与 NVIDIA 各一份便携 ZIP 和安装版，位于 `E:/项目/Veyra/test-packages/codex-release-223-amdvfg-20261202`。便携 ZIP 逐文件通过 CRC 和 SHA-256。安装器核对 PE 2.2.3.0 并离线解包逐文件通过。清单见同目录 `package-verification.json` 和 `SHA256SUMS.txt`。Qt Quick 首次启动缺少暂存测试 QML，补齐 `qml-tests` 和相对启动参数后通过。便携版首轮测试脚本使用了 Windows 环境键的错误大小写，修正脚本后两份包均通过，制品字节一致。
+
 ### RTX 5090 用户日志
 
 `logs(2).rar` 来自 2.2.3-beta.4，4K 59.94 Hz 采集开启原帧减半，补帧内容周期 33.367 ms。旧日志 revision 19 的 4× 高档 VFG 批次 P95 中位数 22.72 ms，提交约 120 FPS。新日志 revision 7→8 同为 4K、3× 和两层 NR，超高去糊增加约 12.21 ms，GPU 就绪 P95 中位数从 19.10 ms 增至 32.22 ms。全高试探实测 35.159–35.418 ms，触发高＋中混合调度，仍提交约 90 FPS。revision 50/51 同为 2×，去糊开关前后 VFG 批次约 7.06/7.04 ms。revision 30 的 2× 由设置请求应用。
