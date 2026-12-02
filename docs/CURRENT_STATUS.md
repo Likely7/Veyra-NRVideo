@@ -1,6 +1,8 @@
 # 当前项目状态
 
-更新于 2026-11-28。[Veyra 2.2.2](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.2)提供 NVIDIA 和 AMD 安装器及便携版。[完整更新与实测数据](RELEASE_NOTES_2.2.2.md) · [构建与对应源码](BUILD_2.2.2.md)。
+更新于 2026-12-02。[Veyra 2.2.3](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.3) 提供 NVIDIA 和 AMD 安装器及便携版。[完整更新与配图](RELEASE_NOTES_2.2.3.md) · [对应源码](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.3-sources)。
+
+[2.2.2 历史发行](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.2) · [完整更新](RELEASE_NOTES_2.2.2.md) · [构建记录](BUILD_2.2.2.md)。
 
 [2.2.1 历史发行](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.1) · [构建记录](BUILD_2.2.1.md)。
 
