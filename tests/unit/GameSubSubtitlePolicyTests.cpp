@@ -6,25 +6,26 @@
 
 using namespace veyra::ui;
 
-static bool safeGameSubLayout() {
+static bool gameSubLayout() {
     veyra::engine::PreviewView preview;
     auto band = [&](float w, float h, int size, bool top=false, float inset=0) {
         return gameSubBand(preview,w,h,1920,1080,inset,{size,top});
     };
     auto near = [](float a, float b) { return std::abs(a-b)<.01f; };
     const auto s=band(1920,1080,0), m=band(1920,1080,1), l=band(1920,1080,2);
-    if (!(s.fontPx==24 && m.fontPx==30 && l.fontPx==38 && near(l.bottom,756)
+    if (!(s.fontPx==24 && m.fontPx==30 && l.fontPx==38 && near(l.bottom,1026)
           && near(s.bottom,l.bottom) && near(band(3840,2160,1).fontPx,60))) return false;
     const auto top=band(1920,1080,2,true);
     if (!near(top.top,86.4f) || top.bottom>=l.top || band(1920,1080,1,false,400).bottom>680) return false;
     // A 16:9 picture in a 640x480 window begins at y=60 and ends at 420.
-    if (!near(band(640,480,1).bottom,312) || !near(band(640,480,1,true).top,88.8f)) return false;
-    // Zoom/pan can bring the original HUD *above* 70% of the viewport.
+    if (!near(band(640,480,1).bottom,402) || !near(band(640,480,1,true).top,88.8f)
+        || !near(band(640,480,1,false,90).bottom,390)) return false;
+    // Zoom/pan pins the lower caption to the visible picture, not the source HUD.
     preview.zoom=2; preview.centerY=.75f;
-    if (!near(band(1920,1080,1).bottom,432) || !band(1920,1080,1).visible()) return false;
-    // Only the original HUD remains in view. Show no caption over it.
+    if (!near(band(1920,1080,1).bottom,1026) || !band(1920,1080,1).visible()) return false;
+    // The top setting retains its existing HUD guard.
     preview.centerY=1;
-    return !band(1920,1080,1,true).visible();
+    return !band(1920,1080,1,true).visible() && near(band(1920,1080,1).bottom,513);
 }
 
 int main() {
@@ -35,7 +36,7 @@ int main() {
                                    original, translated, display);
     };
     using Mode = SupplementalCaption;
-    const bool passed = safeGameSubLayout() &&
+    const bool passed = gameSubLayout() &&
         // Existing translation retains its rendering path even while transport is paused.
         caption(false, true, false, false, false, false, true, true) == Mode::LiveTranslation &&
         // The finished translation has priority, with the original immediately usable.

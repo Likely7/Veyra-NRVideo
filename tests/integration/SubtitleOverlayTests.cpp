@@ -100,7 +100,23 @@ int wmain(int argc,wchar_t** argv){
             return painted;
         };
         updateSubtitleOverlay(overlay,{main,source},gs);
-        check(within(211,312),"all lower GameSub ink stays above the game's HUD");
+        check(within(300,402),"lower bilingual GameSub stays near the bottom of the letterboxed picture");
+        const auto sourceAndBodyColors=[&]() {
+            int labelY=-1,bodyY=-1;
+            for(int y=0;y<imageHeight;++y)for(int x=0;x<imageWidth;++x){
+                const auto c=pixels[size_t(y)*imageWidth+x];
+                if((c>>24)<128)continue;
+                const int r=(c>>16)&255,g=(c>>8)&255,b=c&255;
+                if(r>g+25&&b>g+12)labelY=y;
+                if(r>175&&std::abs(r-g)<5&&std::abs(g-b)<5)bodyY=y;
+            }
+            return std::pair(labelY,bodyY);
+        };
+        check(sourceAndBodyColors().first<0,"GameSub without a radio source stays unlabelled");
+        main.radioLabel=true;
+        updateSubtitleOverlay(overlay,{main,source},gs);
+        const auto [labelY,bodyY]=sourceAndBodyColors();
+        check(labelY>=0&&bodyY>labelY+2,"radio label is pink on the first line; wrapped body and second language stay white");
         const auto onlyGameSub=pixels;
         gs.outline=false; gs.background=true; gs.fontOverride=L"Courier New"; gs.scale=2; gs.bottomMargin=150;
         updateSubtitleOverlay(overlay,{main,source},gs);

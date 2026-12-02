@@ -12,12 +12,16 @@
 #include <cmath>
 #include <cwctype>
 #include <format>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
 
 namespace veyra::ui {
 namespace {
+constexpr wchar_t kRadioLabel[] = L"\u7535\u53f0:\u00a0";
+constexpr Gdiplus::ARGB kRadioPink = 0xfff38dbdu;
+
 LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_NCHITTEST)return HTTRANSPARENT;
     if(msg==WM_PAINT){PAINTSTRUCT ps{};BeginPaint(h,&ps);EndPaint(h,&ps);return 0;}
@@ -44,6 +48,7 @@ std::wstring signatureOf(const std::vector<SubtitleLine>& lines,const SubtitleVi
             reinterpret_cast<uintptr_t>(line.ass.get()),line.posX,line.posY,line.maximumLines,
             line.scaleOverride.value_or(-1),line.shadowOffset.value_or(-1));
         signature+=line.liveCaption?L"L":L"T";
+        if(line.radioLabel) signature+=L"R";
         const auto& s=line.style;
         signature+=std::format(L"{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|",s.back,s.outlineWidth,s.shadow,s.marginL,s.marginR,s.marginV,s.bold,s.italic,s.background,s.font.size());
     }
@@ -56,6 +61,7 @@ std::wstring signatureOf(const std::vector<SubtitleLine>& lines,const SubtitleVi
 
 struct Line {
     std::unique_ptr<Gdiplus::GraphicsPath> path;
+    std::unique_ptr<Gdiplus::Region> labelRegion;
     Gdiplus::RectF bounds{};
     engine::SubtitleStyle style;
     double shadowOffset=0;
@@ -190,6 +196,8 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
             format.SetLineAlignment(StringAlignmentNear);
             format.SetFormatFlags(StringFormatFlagsNoClip|StringFormatFlagsMeasureTrailingSpaces);
             auto text=line.text;
+            const bool showRadioLabel=entry.gameSub&&line.radioLabel;
+            if(showRadioLabel) text.insert(0,kRadioLabel);
             const bool positioned=line.posX>=0&&line.posY>=0;
             const float availableWidth=entry.liveGroup?liveArea.Width:positioned?layoutWidth:std::max(1.0f,layoutWidth-float(dip(h,std::max(0.0,line.style.marginL)+std::max(0.0,line.style.marginR))));
             float fontPixels=float(dip(h,logicalSize));
@@ -232,7 +240,19 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
                 }
             }
             const auto measured=measure(fontPixels);
-            entry.path->AddString(text.c_str(),int(text.size()),use,toFontStyle(line.style.bold,line.style.italic),fontPixels,RectF(0,0,availableWidth,std::max(measured.Height+fontPixels*2,1.0f)),&format);
+            const RectF textArea(0,0,availableWidth,std::max(measured.Height+fontPixels*2,1.0f));
+            const int fontStyle=toFontStyle(line.style.bold,line.style.italic);
+            entry.path->AddString(text.c_str(),int(text.size()),use,fontStyle,fontPixels,textArea,&format);
+            if(showRadioLabel){
+                // Measure the prefix within the whole wrapped cue, so it stays
+                // inline with the body and follows the same centering and font.
+                const Font font(use,fontPixels,fontStyle,UnitPixel);
+                const CharacterRange range(0,int(std::size(kRadioLabel))-1);
+                auto region=std::make_unique<Region>();
+                if(format.SetMeasurableCharacterRanges(1,&range)==Ok &&
+                   graphics.MeasureCharacterRanges(text.c_str(),int(text.size()),&font,textArea,&format,1,region.get())==Ok &&
+                   !region->IsEmpty(&graphics)&&!region->IsInfinite(&graphics)) entry.labelRegion=std::move(region);
+            }
             entry.path->GetBounds(&entry.bounds);
             if(line.posX>=0&&line.posY>=0){
                 entry.positioned=true;
@@ -264,7 +284,9 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
         if(liveCount && liveHeight>liveSpace-gapHeight){
             const float fit=(liveSpace-gapHeight)/liveHeight;
             for(auto& entry:laid)if(entry.liveGroup){
-                Matrix shrink;shrink.Scale(fit,fit);entry.path->Transform(&shrink);entry.path->GetBounds(&entry.bounds);
+                Matrix shrink;shrink.Scale(fit,fit);entry.path->Transform(&shrink);
+                if(entry.labelRegion) entry.labelRegion->Transform(&shrink);
+                entry.path->GetBounds(&entry.bounds);
             }
             liveHeight=liveSpace-gapHeight;
         }
@@ -300,6 +322,7 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
             Matrix translation;
             translation.Translate(x-entry.bounds.X,y-entry.bounds.Y);
             entry.path->Transform(&translation);
+            if(entry.labelRegion) entry.labelRegion->Transform(&translation);
             entry.bounds.X=x;entry.bounds.Y=y;
         }
         for(const auto& entry:laid){
@@ -330,7 +353,15 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
                 graphics.DrawPath(&outline,entry.path.get());
             }
             SolidBrush fill(primary);
-            graphics.FillPath(&fill,entry.path.get());
+            if(entry.labelRegion){
+                const auto savedFill=graphics.Save();
+                graphics.SetClip(entry.labelRegion.get(),CombineModeExclude);
+                graphics.FillPath(&fill,entry.path.get());
+                graphics.Restore(savedFill);
+                graphics.SetClip(entry.labelRegion.get(),CombineModeIntersect);
+                SolidBrush radio{Color(kRadioPink)};
+                graphics.FillPath(&radio,entry.path.get());
+            }else graphics.FillPath(&fill,entry.path.get());
             if(entry.gameSub)graphics.Restore(saved);
         }
         graphics.Flush(FlushIntentionSync);

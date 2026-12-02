@@ -50,7 +50,7 @@ struct GameSubController::Impl {
         QObject::connect(&process, &QProcess::readyReadStandardError, &q, [this] { readError(); });
         QObject::connect(&process, &QProcess::errorOccurred, &q, [this](QProcess::ProcessError e) {
             if (enabled && !stopping && !failed && e == QProcess::FailedToStart)
-                fail(q.tr("无法启动 GameSub：%1").arg(process.errorString()));
+                fail(q.tr("无法启动电台/播客字幕：%1").arg(process.errorString()));
         });
         QObject::connect(&process, &QProcess::finished, &q, [this](int code, QProcess::ExitStatus) {
             const bool askedToStop = std::exchange(stopping, false);
@@ -59,7 +59,7 @@ struct GameSubController::Impl {
                 readOutput(); // Keep the worker's diagnostic, if it sent one before exiting.
                 if (!failed) {
                     const auto detail = QString::fromUtf8(stderrTail).simplified().right(200);
-                    auto message = q.tr("GameSub 进程退出（%1）").arg(code);
+                    auto message = q.tr("电台/播客字幕进程退出（%1）").arg(code);
                     if (!detail.isEmpty()) message += QStringLiteral("：") + detail;
                     fail(std::move(message));
                 }
@@ -86,7 +86,7 @@ struct GameSubController::Impl {
         enabled = value;
         failed = false;
         if (enabled) {
-            setStatus(q.tr("正在启动 GameSub…"));
+            setStatus(q.tr("正在启动电台/播客字幕…"));
             timer.start();
         } else {
             detachTap();
@@ -122,7 +122,7 @@ struct GameSubController::Impl {
         const auto database = root.absoluteFilePath(QStringLiteral("library.sqlite"));
         const auto config = root.absoluteFilePath(QStringLiteral("engine.json"));
         if (!QFileInfo(python).isFile() || !QFileInfo(database).isFile() || !QFileInfo(config).isFile()) {
-            fail(q.tr("GameSub 未就绪：请检查程序目录内的 GameSub 运行时、字幕库和 engine.json"));
+            fail(q.tr("电台/播客字幕未就绪：请检查 GameSub 文件夹中的运行时、字幕库和 engine.json"));
             return;
         }
         auto environment = QProcessEnvironment::systemEnvironment();
@@ -194,12 +194,13 @@ struct GameSubController::Impl {
         setStatus(active ? q.tr("正在等待 Veyra 音频…") : q.tr("播放或连接片源后开始匹配"));
     }
 
-    void setCaption(QString original, QString translation, QString id, qint64 untilUs) {
+    void setCaption(QString original, QString translation, QString id, qint64 untilUs, bool radio = false) {
         expiresUs = untilUs;
-        if (source == original && translated == translation && audioId == id) return;
+        if (source == original && translated == translation && audioId == id && radioCaption == radio) return;
         source = std::move(original);
         translated = std::move(translation);
         audioId = std::move(id);
+        radioCaption = radio;
         emit q.changed();
     }
 
@@ -232,7 +233,7 @@ struct GameSubController::Impl {
     bool writeFrame(asr::FrameType type, qint64 playoutUs, QByteArrayView payload = {}) {
         const auto data = asr::frame(type, epoch, playoutUs, payload);
         if (!data.isEmpty() && process.write(data) == data.size()) return true;
-        fail(q.tr("写入 GameSub 音频管道失败"));
+        fail(q.tr("无法将音频送入电台/播客字幕进程"));
         return false;
     }
 
@@ -274,12 +275,12 @@ struct GameSubController::Impl {
         if (!ready) {
             if (now - startedAtMs >= GameSubController::workerStartupTimeoutMs) {
                 log::warn("gamesub", "caption worker ready timeout startup_ms=" + std::to_string(now - startedAtMs));
-                fail(q.tr("等待 GameSub 字幕库启动超时"));
+                fail(q.tr("电台/播客字幕库加载超时"));
             }
             return;
         }
         if (inFlightBytes && now - lastCreditAtMs >= creditTimeoutMs) {
-            fail(q.tr("GameSub 未能及时处理音频，已停止匹配"));
+            fail(q.tr("字幕进程未能及时处理音频，已停止匹配"));
             return;
         }
         if (expiresUs && sink::recordingClockUs() >= expiresUs) setCaption({}, {}, {}, 0);
@@ -315,18 +316,20 @@ struct GameSubController::Impl {
             lastAudioEndUs = block.playoutUs + qint64(block.frames) * 1000000 / asr::inputRate;
             lastPcmAtMs = now;
             if (!resampler.convert(block, samples)) {
-                fail(q.tr("GameSub 音频重采样失败"));
+                fail(q.tr("字幕音频重采样失败"));
                 return;
             }
             if (samples.empty()) continue;
             const QByteArrayView payload(reinterpret_cast<const char*>(samples.data()),
                                          qsizetype(samples.size() * sizeof(float)));
             if (payload.size() > maxPcmBlockBytes) {
-                fail(q.tr("GameSub 音频块超过限制"));
+                fail(q.tr("字幕音频块超过大小限制"));
                 return;
             }
             if (!inFlightBytes) lastCreditAtMs = now;
             inFlightBytes += uint32_t(payload.size());
+            // The audio tap supplies the compensated playout time. Only the
+            // user's subtitle trim is sent separately, in Config.
             if (!writeFrame(asr::FrameType::Audio, block.playoutUs, payload)) return;
         }
         if (renderer && now - lastPcmAtMs >= audioIdleMs) invalidateGap();
@@ -345,7 +348,7 @@ struct GameSubController::Impl {
         if (!enabled || stopping || failed || bytes.isEmpty()) return;
         stdoutLines += bytes;
         if (stdoutLines.size() > maxOutputBytes) {
-            fail(q.tr("GameSub 返回的数据超过限制"));
+            fail(q.tr("字幕进程返回的数据超过大小限制"));
             return;
         }
         for (qsizetype end; (end = stdoutLines.indexOf('\n')) >= 0;) {
@@ -354,13 +357,13 @@ struct GameSubController::Impl {
             if (line.isEmpty()) continue;
             const auto doc = QJsonDocument::fromJson(line);
             if (!doc.isObject()) {
-                fail(q.tr("无法读取 GameSub 返回的数据"));
+                fail(q.tr("无法读取字幕进程返回的数据"));
                 return;
             }
             const auto event = doc.object();
             const auto type = event.value("event").toString();
             if (type == QLatin1String("error")) {
-                fail(q.tr("GameSub：%1").arg(event.value("message").toString().simplified().left(240)));
+                fail(q.tr("电台/播客字幕：%1").arg(event.value("message").toString().simplified().left(240)));
                 return;
             }
             if (type == QLatin1String("ready") && !ready) {
@@ -374,7 +377,7 @@ struct GameSubController::Impl {
             if (type == QLatin1String("credit")) {
                 const auto consumed = event.value("bytes").toInteger();
                 if (consumed <= 0 || consumed > inFlightBytes) {
-                    fail(q.tr("GameSub 返回了无效的音频确认"));
+                    fail(q.tr("字幕进程返回了无效的音频确认"));
                     return;
                 }
                 inFlightBytes -= uint32_t(consumed);
@@ -395,7 +398,8 @@ struct GameSubController::Impl {
             const auto untilUs = event.value("valid_until_us").toInteger();
             if ((original.isEmpty() && translation.isEmpty()) || untilUs <= sink::recordingClockUs())
                 setCaption({}, {}, {}, 0);
-            else setCaption(original, translation, event.value("audio_id").toString(), untilUs);
+            else setCaption(original, translation, event.value("audio_id").toString(), untilUs,
+                            event.value("is_radio").toBool());
         }
     }
 
@@ -405,6 +409,7 @@ struct GameSubController::Impl {
     QElapsedTimer clock;
     QByteArray stdoutLines, stderrTail;
     QString source, translated, audioId, status;
+    bool radioCaption = false;
     bool enabled = false, active = false, ready = false, stopping = false, failed = false;
     bool resetPending = true, gapPending = false, waitingForGap = false;
     bool configPending = true;
@@ -435,6 +440,7 @@ void GameSubController::setPlaybackActive(bool active, quint64 sessionId) { impl
 bool GameSubController::enabled() const { return impl_->enabled; }
 QString GameSubController::sourceText() const { return impl_->source; }
 QString GameSubController::translatedText() const { return impl_->translated; }
+bool GameSubController::isRadioCaption() const { return impl_->radioCaption; }
 QString GameSubController::audioId() const { return impl_->audioId; }
 QString GameSubController::statusText() const { return impl_->status; }
 qint64 GameSubController::workerStartupMs() const { return impl_->startupMs; }

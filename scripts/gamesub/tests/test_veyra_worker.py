@@ -14,8 +14,8 @@ from unittest.mock import patch
 import numpy as np
 
 from gamesub.config import Config
-from gamesub.fingerprint import Match
-from gamesub.tracker import Timeline
+from gamesub.fingerprint import Evidence, Match
+from gamesub.tracker import Timeline, Tracker
 from gamesub import veyra_worker as worker
 
 ROOT = Path(__file__).resolve().parents[1] / 'python'
@@ -145,6 +145,141 @@ class WorkerProtocolTest(unittest.TestCase):
         self.assertEqual(fields['offset_ms'], 0)
         self.assertEqual((fields['playout_us'], fields['valid_until_us']), (17_000_000, 17_200_000))
 
+    def test_maximum_capture_compensation_is_carried_by_the_pcm_clock_once(self):
+        stream = worker._Stream(Config())
+        samples = np.ones(800, dtype='<f4')
+        ingress_us, compensation_us, width_us = 10_000_000, 1_500_000, 50_000
+        with patch.object(worker, '_clock_us') as clock:
+            for i in range(30):
+                clock.return_value = ingress_us + i*width_us
+                stream._receive_audio(3, clock.return_value + compensation_us, samples)
+        first_complete_us = ingress_us + compensation_us + 30*width_us
+        self.assertIsNone(stream.window(first_complete_us-1, 0))
+        window = stream.window(first_complete_us, 0)
+        self.assertIsNotNone(window, 'Veyra may timestamp capture PCM 1500 ms into the future')
+        _, end_us, received = window
+        self.assertEqual((end_us, received), (first_complete_us, 30*len(samples)))
+
+        display = worker.Display()
+        display.duration = 60
+        display.cues = [(5, 5.2, 'On schedule', '', None)]
+        end = end_us/1_000_000
+        m = Match('radio', 5, end, .9, 24, 0, 0)
+        display.line = Timeline('LOCKED', 'radio', 5, end, end+.8, m)
+        with patch.object(worker, '_write') as emit:
+            stream.publish(display, first_complete_us)
+            caption = emit.call_args.kwargs
+        self.assertEqual((caption['source'], caption['playout_us'], caption['valid_until_us']),
+                         ('On schedule', first_complete_us, first_complete_us+200_000))
+
+    def test_current_cue_survives_weak_matches_and_finishes_after_lock_is_lost(self):
+        cfg = Config()
+        obs = worker._ObsView()
+        stream, display, tracker = worker._Stream(cfg, obs), worker.Display(), Tracker(cfg)
+        stream.epoch = 3
+        display.duration = 30
+        display.cues = [(9, 12.5, 'On the air.', '正在播出。', None),
+                        (12.5, 15, 'Unverified next cue', '', None)]
+
+        def match(t, age=.1):
+            return Evidence(discovery=Match('radio', t+7, t, .95, 31, 1, age))
+
+        with patch.object(worker, '_write') as emit, patch.object(worker, '_clock_us') as clock:
+            def publish(t):
+                clock.return_value = round(t*1_000_000)
+                stream.publish(display, clock.return_value)
+                return emit.call_args.kwargs
+
+            tracker.update(match(2), 2)
+            display.line = tracker.update(match(2.5), 2.5)
+            first = publish(2.5)
+            display.line = tracker.update(match(3, age=.55), 3)
+            publish(3)
+            self.assertEqual(display.snapshot(3.3)['state'], 'LOST')
+            self.assertEqual(publish(3.3)['translation'], '正在播出。')
+            self.assertEqual(obs.snapshot()['translated_text'], '正在播出。')
+            display.line = tracker.update(match(3.5), 3.5)
+            self.assertEqual(publish(3.5), first)  # The same cue never has to be shown again.
+            display.line = tracker.update(Evidence(), 4.5)
+            self.assertEqual(display.line.state, 'LOST')
+            self.assertEqual(publish(5.49)['translation'], '正在播出。')
+            self.assertEqual(obs.snapshot()['translated_text'], '正在播出。')
+            self.assertEqual(first['valid_until_us'], 5_500_000)
+            self.assertEqual(publish(5.5)['source'], '')
+            self.assertEqual(obs.snapshot()['source_text'], '')
+
+    def test_confirmed_switch_uses_the_new_tracks_position_after_the_visible_cue(self):
+        cfg = Config()
+        obs = worker._ObsView()
+        stream, display = worker._Stream(cfg, obs), worker.Display()
+        stream.epoch = 3
+        from types import SimpleNamespace
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.executescript("""
+            CREATE TABLE tracks(n INTEGER, info TEXT);
+            CREATE TABLE cue(n INTEGER, a REAL, b REAL, src TEXT, zh TEXT, speaker TEXT);
+            INSERT INTO tracks VALUES (1,'{"refs":[{"category":"talk"}]}'),(2,'{"categories":["podcast"]}');
+            INSERT INTO cue VALUES (1,9,11,'Current','现在播出',NULL),
+                (2,20,20.8,'Obsolete by handoff','',NULL),(2,20.8,22,'Live podcast','',NULL);
+        """)
+
+        lib = SimpleNamespace(cfg=cfg, db=db, by_id={'radio': 1, 'podcast': 2},
+                              tracks={1: ('radio', 'Radio', 30), 2: ('podcast', 'Podcast', 60)})
+        engine = worker.Engine(lib, display)
+        pcm = np.ones(2000, dtype=np.float32)
+
+        def step(track, t, pos):
+            m = Match(track, pos, t, .95, 31, 1, .1)
+            lib.evidence = lambda *_: Evidence(discovery=m, can_switch=True)
+            engine.step(pcm, t)
+
+        with patch.object(worker, '_write') as emit, patch.object(worker, '_clock_us', return_value=3_500_000):
+            step('radio', 2, 9)
+            step('radio', 2.5, 9.5)
+            stream.publish(display, 2_500_000)
+            self.assertTrue(emit.call_args.kwargs['is_radio'])
+            self.assertTrue(obs.snapshot()['is_radio'])
+            step('podcast', 3, 20)
+            self.assertEqual(display.line.state, 'SWITCHING')
+            stream.publish(display, 3_000_000)
+            self.assertEqual(emit.call_args.kwargs['source'], 'Current')
+            step('podcast', 3.5, 20.5)
+            self.assertEqual(display.line.audio_id, 'podcast')
+            stream.publish(display, 3_500_000)
+            self.assertEqual(emit.call_args.kwargs['source'], 'Current')
+            self.assertTrue(obs.snapshot()['is_radio'])
+            stream.publish(display, 4_000_000)
+            self.assertEqual([c.kwargs['source'] for c in emit.call_args_list], ['Current', 'Live podcast'])
+            self.assertEqual(emit.call_args.kwargs['audio_id'], 'podcast')
+            self.assertFalse(emit.call_args.kwargs['is_radio'])
+            self.assertFalse(obs.snapshot()['is_radio'])
+
+    def test_finished_cue_only_reappears_on_a_confirmed_replay(self):
+        cfg = Config()
+        stream, display, tracker = worker._Stream(cfg), worker.Display(), Tracker(cfg)
+        stream.epoch = 3
+        display.duration = 120
+        display.cues = [(10, 10.2, 'Already read', '', None)]
+
+        def step(t, pos):
+            m = Match('radio', pos, t, .9, 24, 0, 0)
+            display.line = tracker.update(Evidence(discovery=m, can_switch=True), t)
+
+        with patch.object(worker, '_write') as emit:
+            step(16.5, 9.5)
+            step(17, 10)
+            stream.publish(display, 17_100_000)
+            stream.publish(display, 17_201_000)
+            step(17.21, 10.08)
+            self.assertEqual(display.snapshot(17.21)['source_text'], 'Already read')
+            stream.publish(display, 17_210_000)
+            self.assertEqual([c.kwargs['source'] for c in emit.call_args_list], ['Already read', ''])
+            step(18, 9.5)
+            step(18.5, 10)
+            stream.publish(display, 18_500_000)
+            self.assertEqual(emit.call_args.kwargs['source'], 'Already read')
+
     def test_config_changes_cue_and_expiry_without_changing_playout_clock(self):
         stream = worker._Stream(Config())
         display = worker.Display()
@@ -176,7 +311,9 @@ class WorkerProtocolTest(unittest.TestCase):
         stream = worker._Stream(Config())
         display = worker.Display()
         display.duration = 120
-        display.cues = [(5, 20, 'Same cue', '', None)]
+        display.cues = [(4, 5.5, 'Same cue', '', None),
+                        (9, 10.5, 'Same cue', '', None),
+                        (14, 15.5, 'Same cue', '', None)]
         display.line = Timeline('LOCKED', 'radio', 10, 17, 17.5, Match('radio', 10, 17, .9, 24, 0, 0))
         with patch.object(worker, '_write') as emit:
             for offset in (0, -5000, 5000):

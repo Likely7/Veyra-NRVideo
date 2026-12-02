@@ -30,7 +30,10 @@ MAGIC = 0x52534156
 MAX_PAYLOAD = 8192
 RATE = 16000
 MAX_AUDIO_AGE_US = 500_000
-MAX_FUTURE_US = 1_000_000
+# Tap-only capture can schedule PCM up to 1500 ms ahead (CaptureAudioSession's
+# automatic compensation). Keep that audio plus headroom; still match only
+# windows whose scheduled playback time has passed.
+MAX_FUTURE_US = 2_000_000
 GAP_US = 120_000
 OBS_HOST = '127.0.0.1'
 OBS_PORT_ENV = 'GAMESUB_OBS_PORT'
@@ -96,7 +99,7 @@ class _ObsView:
 
     @staticmethod
     def empty(state='SEARCHING'):
-        return dict(state=state, audio_id=None, source_text='', translated_text='')
+        return dict(state=state, audio_id=None, source_text='', translated_text='', is_radio=False)
 
     def publish(self, source, translation, audio_id, offset_ms, fields):
         with self.lock:
@@ -105,6 +108,7 @@ class _ObsView:
             self.state['subtitle_offset_ms'] = offset_ms
             if self.until is not None and (source or translation):
                 self.state.update(audio_id=audio_id, source_text=source, translated_text=translation,
+                                  is_radio=fields.get('is_radio', False),
                                   cue_start_seconds=fields.get('cue_start_seconds'),
                                   cue_end_seconds=fields.get('cue_end_seconds'), speaker=fields.get('speaker'))
 
@@ -159,6 +163,7 @@ class _Stream:
         self.frames = 0
         self.last_end_us = None
         self.previous_caption = None
+        self.presented_cue = None  # (timeline and cue identity, scheduled end in µs)
         self.warmup = round(cfg.warmup*RATE)
         self.interval = round(cfg.interval*RATE)
         self.width = round(cfg.window*RATE)
@@ -169,7 +174,7 @@ class _Stream:
         if not (source or translation):
             audio_id = ''
         key = (self.epoch, self.offset_ms, source, translation, audio_id, valid_until,
-               fields.get('cue_start_seconds'), reason == 'lost')
+               fields.get('cue_start_seconds'), fields.get('is_radio', False), reason == 'lost')
         if key == self.previous_caption and reason in ('update', 'lost'):
             return
         self.previous_caption = key
@@ -183,6 +188,7 @@ class _Stream:
         self.blocks.clear()
         self.frames = 0
         self.last_end_us = None
+        self.presented_cue = None
         if self.epoch is not None:
             self._caption(reason=reason, valid_until_us=None, playout_us=None)
 
@@ -227,8 +233,10 @@ class _Stream:
                 raise ProtocolError('invalid caption size or position')
             if self.obs is not None and (size is not None or top is not None):
                 self.obs.set_appearance(size, top)
-            if self.obs is not None and self.offset_ms != offset:
-                self.obs.clear()
+            if self.offset_ms != offset:
+                self.presented_cue = None
+                if self.obs is not None:
+                    self.obs.clear()
             self.offset_ms = offset
             self.epoch = epoch
         elif kind == FrameType.RESET:
@@ -274,8 +282,8 @@ class _Stream:
         end_us = count = size = 0
         for block_end, block_count, samples in reversed(self.blocks):
             if not parts:
-                # Veyra stamps PCM at the device's future playback time.
-                # Do not lock/publish a window before its audio plays.
+                # The Veyra timestamp already includes its audio-sync compensation.
+                # Do not lock/publish a window before its scheduled playout.
                 if block_end > now_us:
                     continue
                 if (now_us-block_end > MAX_AUDIO_AGE_US or block_count < self.warmup
@@ -296,22 +304,33 @@ class _Stream:
         # thread so cue selection and expiry always use the same setting.
         display.offset = self.offset_ms/1000
         snapshot = display.snapshot(now)
-        if not (snapshot['source_text'] or snapshot['translated_text']):
-            reason = 'lost' if snapshot['state'] == 'LOST' else 'update'
-            self._caption(reason=reason, state=snapshot['state'], valid_until_us=None, playout_us=None)
-            return
         line = display.line
-        cue_end = line.stamp + snapshot['cue_end_seconds']-line.pos-display.offset
-        valid_until = round(min(cue_end, line.expires)*1_000_000)
-        if valid_until <= now_us:
-            self._caption(reason='lost', state='LOST', valid_until_us=None, playout_us=None)
+        cue = ((line.revision, line.audio_id, snapshot['cue_start_seconds'], snapshot['cue_end_seconds'])
+               if snapshot['source_text'] or snapshot['translated_text'] else None)
+        old_cue, old_end = self.presented_cue or (None, 0)
+        if now_us < old_end and cue != old_cue:
+            # Recognition may lose or switch tracks while a line is on screen.
+            # The visible line keeps its own deadline; never queue stale cues.
             return
-        self._caption(reason='update', source=snapshot['source_text'], translation=snapshot['translated_text'],
-                      audio_id=snapshot['audio_id'], state=snapshot['state'], valid_until_us=valid_until,
-                      playout_us=round(snapshot['capture_timestamp']*1_000_000),
-                      offset_seconds=snapshot['offset_seconds'], matched_offset_seconds=snapshot['matched_offset_seconds'],
-                      cue_start_seconds=snapshot['cue_start_seconds'], cue_end_seconds=snapshot['cue_end_seconds'],
-                      speaker=snapshot['speaker'], confidence=snapshot['confidence'])
+        if cue is not None and not (cue == old_cue and now_us >= old_end):
+            cue_end = line.stamp + snapshot['cue_end_seconds']-line.pos-display.offset
+            valid_until = round(cue_end*1_000_000)
+            if cue == old_cue:
+                # A small clock correction must not cut this line short or bring
+                # it back after it has ended. A confirmed replay has a new revision.
+                valid_until = max(valid_until, old_end)
+            if valid_until > now_us:
+                self.presented_cue = cue, valid_until
+                self._caption(reason='update', source=snapshot['source_text'], translation=snapshot['translated_text'],
+                              audio_id=snapshot['audio_id'], state=snapshot['state'], valid_until_us=valid_until,
+                              playout_us=round(snapshot['capture_timestamp']*1_000_000),
+                              offset_seconds=snapshot['offset_seconds'], matched_offset_seconds=snapshot['matched_offset_seconds'],
+                              cue_start_seconds=snapshot['cue_start_seconds'], cue_end_seconds=snapshot['cue_end_seconds'],
+                              speaker=snapshot['speaker'], confidence=snapshot['confidence'],
+                              is_radio=snapshot['is_radio'])
+                return
+        reason = 'lost' if snapshot['state'] == 'LOST' else 'update'
+        self._caption(reason=reason, state=snapshot['state'], valid_until_us=None, playout_us=None)
 
 
 def _serve(lib, fd):

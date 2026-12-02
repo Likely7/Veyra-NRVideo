@@ -27,6 +27,7 @@ struct SubtitleLine {
     std::shared_ptr<const engine::SubtitleAssData> ass;
     double assTimeMs=0;
     bool liveCaption=false;
+    bool radioLabel=false;             // Show the source prefix inside the primary GameSub line.
     int maximumLines=0;                // Live captions may ellipsize to this many lines.
     std::optional<double> scaleOverride;
     std::optional<double> shadowOffset; // logical pixels. 0 explicitly disables the shadow.

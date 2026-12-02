@@ -680,8 +680,8 @@ VPage {
                             }
                         }
                         VRow {
-                            label: qsTr("GameSub 游戏字幕")
-                            hint: veyra.gameSubStatus || qsTr("使用本地音频索引匹配游戏字幕")
+                            label: qsTr("电台/播客字幕")
+                            hint: veyra.gameSubStatus || qsTr("使用本地音频索引匹配电台和播客")
                             VSwitch {
                                 objectName: "set-gamesub-subtitles"
                                 checked: veyra.gameSubEnabled === true
@@ -689,8 +689,10 @@ VPage {
                             }
                         }
                         VRow {
-                            label: qsTr("GameSub 字幕时间")
-                            hint: qsTr("正值提前，负值延后")
+                            label: qsTr("电台/播客字幕时间")
+                            hint: veyra.audioSyncMode === 0 && veyra.audioSyncLive
+                                ? qsTr("跟随音频估算补偿（%1 ms）；正值提前，负值延后。").arg(veyra.audioCompensationMs.toFixed(0))
+                                : qsTr("跟随音频播放；正值提前，负值延后。")
                             value: gamesubOffset.displayedValue + " ms"
                             VSlider {
                                 id: gamesubOffset
@@ -704,7 +706,7 @@ VPage {
                             }
                         }
                         VRow {
-                            label: qsTr("GameSub 字幕显示")
+                            label: qsTr("电台/播客字幕显示")
                             VSelect {
                                 objectName: "set-gamesub-display-mode"
                                 options: [{ id: "0", label: qsTr("中文优先") },
@@ -715,7 +717,7 @@ VPage {
                             }
                         }
                         VRow {
-                            label: qsTr("GameSub 字幕大小")
+                            label: qsTr("电台/播客字幕大小")
                             VSeg {
                                 objectName: "set-gamesub-size"
                                 options: [{ id: "0", label: qsTr("小") }, { id: "1", label: qsTr("中") }, { id: "2", label: qsTr("大") }]
@@ -724,8 +726,8 @@ VPage {
                             }
                         }
                         VRow {
-                            label: qsTr("GameSub 字幕位置")
-                            hint: qsTr("下方模式为游戏原字幕保留画面底部 30%。")
+                            label: qsTr("电台/播客字幕位置")
+                            hint: qsTr("下方模式距画面底部约 5%，多行向上排。")
                             VSeg {
                                 objectName: "set-gamesub-position"
                                 options: [{ id: "1", label: qsTr("上方") }, { id: "0", label: qsTr("下方") }]
@@ -1455,7 +1457,7 @@ VPage {
                                 { id: "screenshot", a: qsTr("截图") },
                                 { id: "record", a: qsTr("开始 / 停止录制") },
                                 { id: "replay", a: qsTr("保存即时回放"), note: qsTr("需先在「设置 → 播放」开启即时回放") },
-                                { id: "toggleGameSub", a: qsTr("GameSub 游戏字幕") },
+                                { id: "toggleGameSub", a: qsTr("电台/播客字幕") },
                                 { id: "fullscreenStats", a: qsTr("显示 / 隐藏全屏帧率") },
                                 { id: "playlist", a: qsTr("播放列表") },
                                 { id: "toggleMode", a: qsTr("切换极简 / 专业") }

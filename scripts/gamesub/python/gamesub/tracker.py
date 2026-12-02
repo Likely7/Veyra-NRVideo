@@ -9,6 +9,7 @@ class Timeline:
     stamp: float=0
     expires: float=0
     match: Match|None=None
+    revision: int=0
 
 class Tracker:
     def __init__(self,cfg):
@@ -17,6 +18,7 @@ class Tracker:
         self.anchor=None
         self.candidate=None
         self.hits=0
+        self.revision=0
 
     def expected(self,now):
         a=self.anchor
@@ -26,7 +28,7 @@ class Tracker:
 
     def _lock(self,m,pos,now):
         self.line=self.anchor=Timeline('LOCKED',m.audio_id,pos,now,
-                                       now+self.cfg.coast-m.evidence_age,m)
+                                       now+self.cfg.coast-m.evidence_age,m,self.revision)
         self.candidate=None
         self.hits=0
 
@@ -77,6 +79,7 @@ class Tracker:
             else: self.hits=1
             self.candidate=m
             if self.hits>=c.confirm:
+                self.revision+=1
                 self._lock(m,m.offset_seconds,now)
             else:
                 self.line=Timeline('SWITCHING' if relocating or old.state in ('LOCKED','SWITCHING') else old.state)

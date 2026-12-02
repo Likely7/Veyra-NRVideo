@@ -21,6 +21,7 @@ on:
       - 'scripts/gamesub/**'
       - 'shaders/**'
       - 'src/**'
+      - 'tests/integration/SubtitleOverlayTests.cpp'
       - 'tests/unit/GameSubSubtitlePolicyTests.cpp'
       - 'vcpkg.json'
 
@@ -187,7 +188,7 @@ jobs:
 
       - name: Build veyra_qml_ui, virtual camera and shaders
         run: |
-          cmake --build C:\b --parallel 4 --target veyra_qml_ui veyra_virtualcam_components veyra_gamesub_host_tests
+          cmake --build C:\b --parallel 4 --target veyra_qml_ui veyra_virtualcam_components veyra_gamesub_host_tests veyra_subtitle_overlay_tests
           & C:\b\veyra_gamesub_host_tests.exe
           $shaders = ninja -C C:\b -t targets all | ForEach-Object { ($_ -split ':')[0] } | Where-Object { $_ -match '^veyra_shader_' } | Sort-Object -Unique
           if ($shaders) { cmake --build C:\b --parallel 4 --target @shaders }
@@ -241,7 +242,7 @@ jobs:
           Veyra GameSub Edition | Windows x64 GitHub Actions test build
           Extract to a new writable directory. Run veyra_qml_ui.exe directly.
           Supply your separately managed library.sqlite in GameSub\, next to engine.json.
-          Enable GameSub under Settings > Playback, or press Shift+F7.
+          Enable Radio/podcast subtitles under Settings > Playback, or press Shift+F7.
           Vendor GPU runtimes (DLSS, XeSS, etc.), model files and optional audio packages are not included.
           '@ | Set-Content -Encoding utf8 "$stage\START-HERE.txt"
           Copy-Item licenses\* "$stage\licenses" -Recurse
@@ -259,6 +260,11 @@ jobs:
             notIncluded = 'GameSub subtitle/fingerprint database, optional GPU runtimes, models, BGM, VB-CABLE package'
           } | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$stage\BUILD-INFO.json"
           "STAGE=$stage" >> $env:GITHUB_ENV
+
+      - name: Verify native subtitle overlay pixels
+        run: |
+          $env:PATH = "$env:STAGE;$env:PATH"
+          & C:\b\veyra_subtitle_overlay_tests.exe
 
       - name: Stage Windows GameSub runtime and run audio-to-subtitle smoke test
         run: |

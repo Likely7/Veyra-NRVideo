@@ -16,27 +16,32 @@ struct GameSubBand {
 };
 
 // Physical pixels of the displayed picture, independent of desktop DPI.
-// Protect both the bottom of the viewport's visible picture and the original
-// game's HUD after Veyra zooms, pans, or rotates the source.
 inline GameSubBand gameSubBand(const engine::PreviewView& preview, float cw, float ch,
                                float iw, float ih, float controlsPx, GameSubAppearance style) {
     if (!(cw > 0 && ch > 0 && iw > 0 && ih > 0)) return {};
     const auto [x0,y0] = preview.displayPoint(0, 0, cw, ch, iw, ih);
     const auto [x1,y1] = preview.displayPoint(1, 1, cw, ch, iw, ih);
-    constexpr float hudStart = .70f;
-    const auto [xs,ys] = preview.displayPoint(1, hudStart, cw, ch, iw, ih);
     const float x = std::max(0.f, std::min(x0,x1)), y = std::max(0.f, std::min(y0,y1));
     const float w = std::min(cw, std::max(x0,x1)) - x, h = std::min(ch, std::max(y0,y1)) - y;
     if (!(w > 0 && h > 0)) return {};
     constexpr float sizes[] = {24.f,30.f,38.f};
+    const float fontPx = sizes[std::clamp(style.size,0,2)] * std::min(h/1080.f,w/1920.f);
+    if (!style.top) {
+        // Fit against the visible picture, with 5% below the caption and room
+        // for Veyra's playback controls when they cover that part of the picture.
+        const float bottom = std::min(y + .95f*h, ch-controlsPx);
+        return {x + .10f*w, std::max(y + .08f*h,bottom-.28f*h), x + .90f*w, bottom, fontPx};
+    }
+    constexpr float hudStart = .70f;
+    const auto [xs,ys] = preview.displayPoint(1, hudStart, cw, ch, iw, ih);
     const float first = std::max(y + .08f*h, std::min(y0,ys));
     const float last = std::min({y + hudStart*h, std::max(y0,ys), ch-controlsPx});
     return {
         std::max(x + .10f*w, std::min(x0,xs)),
-        style.top ? first : std::max(first,last-.28f*h),
+        first,
         std::min(x + .90f*w, std::max(x0,xs)),
-        style.top ? std::min(last,first+.28f*h) : last,
-        sizes[std::clamp(style.size,0,2)] * std::min(h/1080.f,w/1920.f)
+        std::min(last,first+.28f*h),
+        fontPx
     };
 }
 

@@ -1003,7 +1003,7 @@ Window {
         && !root.fullLocked && !root.ps5InputLocked && !veyra.moonlightCaptured
     function toggleGameSub() {
         veyra.gameSubEnabled = !veyra.gameSubEnabled
-        toast.show(qsTr("GameSub 游戏字幕") + " · " + (veyra.gameSubEnabled ? qsTr("已开启") : qsTr("已关闭")), false)
+        toast.show(qsTr("电台/播客字幕") + " · " + (veyra.gameSubEnabled ? qsTr("已开启") : qsTr("已关闭")), false)
     }
     // Rebindable (设置 → 快捷键); the hold-to-compare key is handled by the bridge's
     // application event filter because it needs the key release too.

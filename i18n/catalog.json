@@ -2913,97 +2913,6 @@
    "ru": "Этапы GPU · среднее за 1 с"
   },
   {
-   "zh": "GameSub 字幕位置",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "GameSub 字幕位置",
-   "en": "GameSub subtitle position",
-   "ja": "GameSub 字幕の位置",
-   "ko": "GameSub 자막 위치",
-   "es": "Posición de subtítulos de GameSub",
-   "fr": "Position des sous-titres GameSub",
-   "de": "Position der GameSub-Untertitel",
-   "pt-BR": "Posição das legendas GameSub",
-   "ru": "Положение субтитров GameSub"
-  },
-  {
-   "zh": "GameSub 字幕大小",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "GameSub 字幕大小",
-   "en": "GameSub subtitle size",
-   "ja": "GameSub 字幕サイズ",
-   "ko": "GameSub 자막 크기",
-   "es": "Tamaño de subtítulos de GameSub",
-   "fr": "Taille des sous-titres GameSub",
-   "de": "GameSub-Untertitelgröße",
-   "pt-BR": "Tamanho das legendas GameSub",
-   "ru": "Размер субтитров GameSub"
-  },
-  {
-   "zh": "GameSub 字幕时间",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "GameSub 字幕時間",
-   "en": "GameSub subtitle timing",
-   "ja": "GameSub 字幕のタイミング",
-   "ko": "GameSub 자막 타이밍",
-   "es": "Tiempo de los subtítulos de GameSub",
-   "fr": "Synchronisation des sous-titres GameSub",
-   "de": "Timing der GameSub-Untertitel",
-   "pt-BR": "Tempo das legendas do GameSub",
-   "ru": "Время субтитров GameSub"
-  },
-  {
-   "zh": "GameSub 字幕显示",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "GameSub 字幕顯示",
-   "en": "GameSub subtitle display",
-   "ja": "GameSub 字幕の表示",
-   "ko": "GameSub 자막 표시",
-   "es": "Visualización de subtítulos de GameSub",
-   "fr": "Affichage des sous-titres GameSub",
-   "de": "Anzeige der GameSub-Untertitel",
-   "pt-BR": "Exibição das legendas do GameSub",
-   "ru": "Отображение субтитров GameSub"
-  },
-  {
-   "zh": "GameSub 未就绪：请检查程序目录内的 GameSub 运行时、字幕库和 engine.json",
-   "src": "src/ui/GameSubController.cpp",
-   "zh-TW": "GameSub 尚未就緒：請檢查程式目錄內的 GameSub 執行環境、字幕庫和 engine.json",
-   "en": "GameSub is not ready. Check its runtime, subtitle library, and engine.json in the application folder.",
-   "ja": "GameSub の準備ができていません。アプリフォルダーのランタイム、字幕ライブラリ、engine.json を確認してください",
-   "ko": "GameSub가 준비되지 않았습니다. 앱 폴더의 런타임, 자막 라이브러리 및 engine.json을 확인하세요",
-   "es": "GameSub no está listo. Comprueba el entorno de ejecución, la biblioteca de subtítulos y engine.json en la carpeta de la aplicación",
-   "fr": "GameSub n’est pas prêt. Vérifiez son environnement, la bibliothèque de sous-titres et engine.json dans le dossier de l’application",
-   "de": "GameSub ist nicht bereit. Prüfen Sie Laufzeit, Untertitelbibliothek und engine.json im Anwendungsordner",
-   "pt-BR": "O GameSub não está pronto. Confira o ambiente de execução, a biblioteca de legendas e engine.json na pasta do aplicativo",
-   "ru": "GameSub не готов. Проверьте среду выполнения, библиотеку субтитров и engine.json в папке приложения"
-  },
-  {
-   "zh": "GameSub 未能及时处理音频，已停止匹配",
-   "src": "src/ui/GameSubController.cpp",
-   "zh-TW": "GameSub 未能及時處理音訊，已停止比對",
-   "en": "GameSub could not process audio in time and stopped matching.",
-   "ja": "GameSub が音声処理に間に合わず、照合を停止しました",
-   "ko": "GameSub가 오디오를 제때 처리하지 못해 일치 항목 찾기를 중지했습니다",
-   "es": "GameSub no pudo procesar el audio a tiempo y detuvo la búsqueda",
-   "fr": "GameSub n’a pas traité l’audio à temps et a arrêté la recherche",
-   "de": "GameSub konnte das Audio nicht rechtzeitig verarbeiten und hat die Suche beendet",
-   "pt-BR": "O GameSub não processou o áudio a tempo e parou de buscar",
-   "ru": "GameSub не успел обработать звук и остановил поиск"
-  },
-  {
-   "zh": "GameSub 游戏字幕",
-   "src": "qml/ProPage.qml",
-   "zh-TW": "GameSub 遊戲字幕",
-   "en": "GameSub subtitles",
-   "ja": "GameSub ゲーム字幕",
-   "ko": "GameSub 게임 자막",
-   "es": "Subtítulos de GameSub",
-   "fr": "Sous-titres GameSub",
-   "de": "GameSub-Untertitel",
-   "pt-BR": "Legendas GameSub",
-   "ru": "Субтитры GameSub"
-  },
-  {
    "zh": "GameSub 版不使用 Veyra 官方自动更新",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "GameSub 版不使用 Veyra 官方自動更新",
@@ -3015,71 +2924,6 @@
    "de": "Diese Edition verwendet die offizielle Veyra-Updatefunktion nicht",
    "pt-BR": "Esta edição não utiliza o atualizador oficial do Veyra",
    "ru": "В этом издании не используется официальный механизм обновления Veyra"
-  },
-  {
-   "zh": "GameSub 返回了无效的音频确认",
-   "src": "src/ui/GameSubController.cpp",
-   "zh-TW": "GameSub 回傳的音訊確認無效",
-   "en": "GameSub returned an invalid audio acknowledgment.",
-   "ja": "GameSub が無効な音声確認応答を返しました",
-   "ko": "GameSub가 잘못된 오디오 확인 응답을 반환했습니다",
-   "es": "GameSub devolvió una confirmación de audio no válida",
-   "fr": "GameSub a renvoyé une confirmation audio non valide",
-   "de": "GameSub gab eine ungültige Audiobestätigung zurück",
-   "pt-BR": "O GameSub retornou uma confirmação de áudio inválida",
-   "ru": "GameSub вернул недопустимое подтверждение звука"
-  },
-  {
-   "zh": "GameSub 返回的数据超过限制",
-   "src": "src/ui/GameSubController.cpp",
-   "zh-TW": "GameSub 回傳的資料超出限制",
-   "en": "GameSub returned more data than allowed.",
-   "ja": "GameSub が返したデータが上限を超えました",
-   "ko": "GameSub가 반환한 데이터가 제한을 초과했습니다",
-   "es": "GameSub devolvió más datos de lo permitido",
-   "fr": "GameSub a renvoyé plus de données que permis",
-   "de": "GameSub gab mehr Daten als zulässig zurück",
-   "pt-BR": "O GameSub retornou mais dados do que o permitido",
-   "ru": "GameSub вернул больше данных, чем разрешено"
-  },
-  {
-   "zh": "GameSub 进程退出（%1）",
-   "src": "src/ui/GameSubController.cpp",
-   "zh-TW": "GameSub 程序已結束（%1）",
-   "en": "GameSub exited (%1)",
-   "ja": "GameSub が終了しました（%1）",
-   "ko": "GameSub가 종료되었습니다(%1)",
-   "es": "GameSub terminó (%1)",
-   "fr": "GameSub s’est arrêté (%1)",
-   "de": "GameSub wurde beendet (%1)",
-   "pt-BR": "O GameSub foi encerrado (%1)",
-   "ru": "GameSub завершился (%1)"
-  },
-  {
-   "zh": "GameSub 音频块超过限制",
-   "src": "src/ui/GameSubController.cpp",
-   "zh-TW": "GameSub 音訊區塊超出限制",
-   "en": "A GameSub audio block exceeded the size limit.",
-   "ja": "GameSub の音声ブロックがサイズ上限を超えました",
-   "ko": "GameSub 오디오 블록이 크기 제한을 초과했습니다",
-   "es": "Un bloque de audio de GameSub superó el tamaño máximo",
-   "fr": "Un bloc audio GameSub a dépassé la taille maximale",
-   "de": "Ein GameSub-Audioblock überschritt die Größenbegrenzung",
-   "pt-BR": "Um bloco de áudio do GameSub excedeu o limite de tamanho",
-   "ru": "Размер блока звука GameSub превысил предел"
-  },
-  {
-   "zh": "GameSub 音频重采样失败",
-   "src": "src/ui/GameSubController.cpp",
-   "zh-TW": "GameSub 音訊重新取樣失敗",
-   "en": "GameSub audio resampling failed.",
-   "ja": "GameSub の音声リサンプリングに失敗しました",
-   "ko": "GameSub 오디오 리샘플링에 실패했습니다",
-   "es": "Falló el remuestreo de audio de GameSub",
-   "fr": "Échec du rééchantillonnage audio de GameSub",
-   "de": "Neusampling des GameSub-Audios fehlgeschlagen",
-   "pt-BR": "Falha na reamostragem de áudio do GameSub",
-   "ru": "Не удалось изменить частоту дискретизации звука GameSub"
   },
   {
    "zh": "GitHub 直连",
@@ -6904,17 +6748,17 @@
    "ru": "Снизу"
   },
   {
-   "zh": "下方模式为游戏原字幕保留画面底部 30%。",
+   "zh": "下方模式距画面底部约 5%，多行向上排。",
    "src": "qml/SettingsPage.qml",
-   "zh-TW": "下方模式為遊戲原字幕保留畫面底部 30%。",
-   "en": "Bottom placement leaves the lowest 30% of the picture free for in-game subtitles.",
-   "ja": "下に表示する場合も、画面下部の 30% はゲーム内字幕のために空けておきます。",
-   "ko": "아래쪽 배치 시 게임 내 자막을 위해 화면 하단 30%를 비워 둡니다.",
-   "es": "La posición inferior deja libre el 30% inferior de la imagen para los subtítulos del juego.",
-   "fr": "La position basse laisse les 30% inférieurs de l’image libres pour les sous-titres du jeu.",
-   "de": "Bei Platzierung unten bleiben die unteren 30% des Bildes für die Untertitel im Spiel frei.",
-   "pt-BR": "A posição inferior deixa os 30% de baixo da imagem livres para as legendas do jogo.",
-   "ru": "При размещении снизу нижние 30% изображения остаются свободными для субтитров игры."
+   "zh-TW": "下方模式距畫面底部約 5%，多行向上排列。",
+   "en": "Bottom mode leaves about 5% below the subtitles. Extra lines stack upward.",
+   "ja": "下部表示では画面の下に約 5% の余白を取り、複数行は上に向かって並びます。",
+   "ko": "하단 모드에서는 화면 아래쪽에 약 5%의 여백을 두고 여러 줄을 위로 쌓습니다.",
+   "es": "El modo inferior deja un margen del 5 % aproximadamente. Las líneas adicionales se apilan hacia arriba.",
+   "fr": "Le mode inférieur laisse une marge d’environ 5 % sous les sous-titres. Les lignes s’empilent vers le haut.",
+   "de": "Der untere Modus lässt etwa 5 % Abstand zum Bildrand. Weitere Zeilen werden nach oben gestapelt.",
+   "pt-BR": "O modo inferior deixa cerca de 5% de margem. As linhas adicionais são empilhadas para cima.",
+   "ru": "В нижнем режиме под субтитрами остаётся около 5 % высоты изображения. Новые строки добавляются выше."
   },
   {
    "zh": "下次启动生效；超过屏幕时按屏幕缩小并居中",
@@ -9192,17 +9036,17 @@
    "ru": "Использует встроенный фильтр RCAS FSR на последнем этапе масштабирования. Значение 0 отключает эффект."
   },
   {
-   "zh": "使用本地音频索引匹配游戏字幕",
+   "zh": "使用本地音频索引匹配电台和播客",
    "src": "qml/SettingsPage.qml",
-   "zh-TW": "使用本機音訊索引比對遊戲字幕",
-   "en": "Match game subtitles using the local audio index",
-   "ja": "ローカルの音声インデックスを使ってゲーム字幕を検索します",
-   "ko": "로컬 오디오 인덱스로 게임 자막을 찾습니다",
-   "es": "Busca los subtítulos del juego en el índice de audio local",
-   "fr": "Recherche les sous-titres du jeu dans l’index audio local",
-   "de": "Spieluntertitel im lokalen Audioindex suchen",
-   "pt-BR": "Busca as legendas do jogo no índice de áudio local",
-   "ru": "Подбор игровых субтитров по локальному аудиоиндексу"
+   "zh-TW": "使用本機音訊索引比對電台和 Podcast",
+   "en": "Match radio and podcasts using a local audio index",
+   "ja": "ローカルの音声インデックスでラジオとポッドキャストを照合",
+   "ko": "로컬 오디오 인덱스로 라디오와 팟캐스트를 식별",
+   "es": "Identifica la radio y los pódcast con un índice de audio local",
+   "fr": "Identifie la radio et les podcasts à l’aide d’un index audio local",
+   "de": "Radio und Podcasts anhand eines lokalen Audioindex erkennen",
+   "pt-BR": "Identifica rádio e podcasts com um índice de áudio local",
+   "ru": "Распознавание радио и подкастов по локальному индексу аудио"
   },
   {
    "zh": "使用此主机",
@@ -10907,19 +10751,6 @@
    "de": "Erstes Ergebnis verkleinern auf",
    "pt-BR": "Reduzir o primeiro resultado para",
    "ru": "Уменьшить первый результат до"
-  },
-  {
-   "zh": "写入 GameSub 音频管道失败",
-   "src": "src/ui/GameSubController.cpp",
-   "zh-TW": "寫入 GameSub 音訊管道失敗",
-   "en": "Could not write to the GameSub audio pipe.",
-   "ja": "GameSub の音声パイプに書き込めません",
-   "ko": "GameSub 오디오 파이프에 쓸 수 없습니다",
-   "es": "No se pudo escribir en el canal de audio de GameSub",
-   "fr": "Impossible d’écrire dans le canal audio de GameSub",
-   "de": "Schreiben in den GameSub-Audiokanal fehlgeschlagen",
-   "pt-BR": "Não foi possível gravar no canal de áudio do GameSub",
-   "ru": "Не удалось записать данные в аудиоканал GameSub"
   },
   {
    "zh": "写入回放文件失败（磁盘已满或没有写入权限？）",
@@ -16601,6 +16432,71 @@
    "de": "Untertitelspur {}",
    "pt-BR": "Faixa de legendas {}",
    "ru": "Трек субтитров {}"
+  },
+  {
+   "zh": "字幕进程未能及时处理音频，已停止匹配",
+   "src": "src/ui/GameSubController.cpp",
+   "zh-TW": "字幕程序未能及時處理音訊，已停止比對",
+   "en": "The subtitle process could not keep up with the audio and stopped matching.",
+   "ja": "字幕プロセスが音声処理に間に合わず、照合を停止しました。",
+   "ko": "자막 프로세스가 오디오를 제때 처리하지 못해 매칭을 중지했습니다.",
+   "es": "El proceso de subtítulos no pudo seguir el ritmo del audio y detuvo la búsqueda.",
+   "fr": "Le processus de sous-titrage n’a pas pu traiter l’audio à temps et a arrêté la recherche.",
+   "de": "Der Untertitelprozess konnte das Audio nicht rechtzeitig verarbeiten und hat den Abgleich beendet.",
+   "pt-BR": "O processo de legendas não acompanhou o áudio e interrompeu a busca.",
+   "ru": "Процесс субтитров не успел обработать звук и остановил распознавание."
+  },
+  {
+   "zh": "字幕进程返回了无效的音频确认",
+   "src": "src/ui/GameSubController.cpp",
+   "zh-TW": "字幕程序傳回了無效的音訊確認",
+   "en": "The subtitle process returned an invalid audio acknowledgement.",
+   "ja": "字幕プロセスが無効な音声確認を返しました。",
+   "ko": "자막 프로세스가 잘못된 오디오 확인을 반환했습니다.",
+   "es": "El proceso de subtítulos devolvió una confirmación de audio no válida.",
+   "fr": "Le processus de sous-titrage a renvoyé une confirmation audio non valide.",
+   "de": "Der Untertitelprozess hat eine ungültige Audiobestätigung zurückgegeben.",
+   "pt-BR": "O processo de legendas retornou uma confirmação de áudio inválida.",
+   "ru": "Процесс субтитров вернул недействительное подтверждение аудиоданных."
+  },
+  {
+   "zh": "字幕进程返回的数据超过大小限制",
+   "src": "src/ui/GameSubController.cpp",
+   "zh-TW": "字幕程序傳回的資料超過大小限制",
+   "en": "The subtitle process returned too much data.",
+   "ja": "字幕プロセスが返したデータがサイズ制限を超えています。",
+   "ko": "자막 프로세스가 반환한 데이터가 크기 제한을 초과했습니다.",
+   "es": "Los datos devueltos por el proceso de subtítulos superan el límite.",
+   "fr": "Les données renvoyées par le processus de sous-titrage dépassent la taille maximale.",
+   "de": "Die vom Untertitelprozess zurückgegebenen Daten sind zu groß.",
+   "pt-BR": "Os dados retornados pelo processo de legendas excedem o limite.",
+   "ru": "Данные, возвращённые процессом субтитров, превышают допустимый размер."
+  },
+  {
+   "zh": "字幕音频块超过大小限制",
+   "src": "src/ui/GameSubController.cpp",
+   "zh-TW": "字幕音訊區塊超過大小限制",
+   "en": "The subtitle audio block exceeds the size limit.",
+   "ja": "字幕用の音声ブロックがサイズ制限を超えています。",
+   "ko": "자막용 오디오 블록이 크기 제한을 초과했습니다.",
+   "es": "El bloque de audio de subtítulos supera el límite de tamaño.",
+   "fr": "Le bloc audio des sous-titres dépasse la taille maximale.",
+   "de": "Der Audioblock für Untertitel überschreitet die maximale Größe.",
+   "pt-BR": "O bloco de áudio para legendas excede o limite de tamanho.",
+   "ru": "Размер звукового блока для субтитров превышает предел."
+  },
+  {
+   "zh": "字幕音频重采样失败",
+   "src": "src/ui/GameSubController.cpp",
+   "zh-TW": "字幕音訊重新取樣失敗",
+   "en": "Audio resampling for subtitles failed.",
+   "ja": "字幕用の音声リサンプリングに失敗しました。",
+   "ko": "자막용 오디오 리샘플링에 실패했습니다.",
+   "es": "Falló el remuestreo de audio para los subtítulos.",
+   "fr": "Le rééchantillonnage audio pour les sous-titres a échoué.",
+   "de": "Die Audio-Resampling-Verarbeitung für Untertitel ist fehlgeschlagen.",
+   "pt-BR": "Falha na reamostragem de áudio para legendas.",
+   "ru": "Не удалось изменить частоту дискретизации звука для субтитров."
   },
   {
    "zh": "字幕预览",
@@ -25886,19 +25782,6 @@
    "ru": "Не удалось инициализировать процесс экспорта"
   },
   {
-   "zh": "无法启动 GameSub：%1",
-   "src": "src/ui/GameSubController.cpp",
-   "zh-TW": "無法啟動 GameSub：%1",
-   "en": "Could not start GameSub: %1",
-   "ja": "GameSub を起動できません：%1",
-   "ko": "GameSub를 시작할 수 없습니다: %1",
-   "es": "No se pudo iniciar GameSub: %1",
-   "fr": "Impossible de démarrer GameSub : %1",
-   "de": "GameSub konnte nicht gestartet werden: %1",
-   "pt-BR": "Não foi possível iniciar o GameSub: %1",
-   "ru": "Не удалось запустить GameSub: %1"
-  },
-  {
    "zh": "无法启动 Windows 字幕读取器",
    "src": "src/ui/LiveTranslation.cpp",
    "zh-TW": "無法啟動 Windows 字幕讀取器",
@@ -25977,6 +25860,19 @@
    "ru": "Не удалось запустить локальный переводчик"
   },
   {
+   "zh": "无法启动电台/播客字幕：%1",
+   "src": "src/ui/GameSubController.cpp",
+   "zh-TW": "無法啟動電台/Podcast 字幕：%1",
+   "en": "Could not start radio/podcast subtitles: %1",
+   "ja": "ラジオ・ポッドキャスト字幕を起動できません：%1",
+   "ko": "라디오/팟캐스트 자막을 시작할 수 없습니다: %1",
+   "es": "No se pudieron iniciar los subtítulos de radio y pódcast: %1",
+   "fr": "Impossible de démarrer les sous-titres radio/podcast : %1",
+   "de": "Radio-/Podcast-Untertitel konnten nicht gestartet werden: %1",
+   "pt-BR": "Não foi possível iniciar as legendas de rádio e podcast: %1",
+   "ru": "Не удалось запустить субтитры радио и подкастов: %1"
+  },
+  {
    "zh": "无法启动画面文字识别",
    "src": "src/engine/ScreenTextCapture.cpp",
    "zh-TW": "無法啟動畫面文字辨識",
@@ -26027,6 +25923,19 @@
    "de": "Einige Modelldateien konnten nicht gelöscht werden",
    "pt-BR": "Não foi possível excluir todos os arquivos do modelo",
    "ru": "Не удалось удалить все файлы модели"
+  },
+  {
+   "zh": "无法将音频送入电台/播客字幕进程",
+   "src": "src/ui/GameSubController.cpp",
+   "zh-TW": "無法將音訊送入電台/Podcast 字幕程序",
+   "en": "Could not send audio to the radio/podcast subtitle process.",
+   "ja": "ラジオ・ポッドキャスト字幕のプロセスに音声を送信できません。",
+   "ko": "라디오/팟캐스트 자막 프로세스에 오디오를 보낼 수 없습니다.",
+   "es": "No se pudo enviar el audio al proceso de subtítulos de radio y pódcast.",
+   "fr": "Impossible d’envoyer l’audio au processus de sous-titrage radio/podcast.",
+   "de": "Audio konnte nicht an den Radio-/Podcast-Untertitelprozess gesendet werden.",
+   "pt-BR": "Não foi possível enviar o áudio ao processo de legendas de rádio e podcast.",
+   "ru": "Не удалось передать звук процессу субтитров радио и подкастов."
   },
   {
    "zh": "无法应用 HUD 全效果剔除",
@@ -26380,19 +26289,6 @@
    "ru": "Не удалось расшифровать PNG/JPEG"
   },
   {
-   "zh": "无法读取 GameSub 返回的数据",
-   "src": "src/ui/GameSubController.cpp",
-   "zh-TW": "無法讀取 GameSub 回傳的資料",
-   "en": "Could not read the data returned by GameSub.",
-   "ja": "GameSub が返したデータを読み取れません",
-   "ko": "GameSub가 반환한 데이터를 읽을 수 없습니다",
-   "es": "No se pudieron leer los datos devueltos por GameSub",
-   "fr": "Impossible de lire les données renvoyées par GameSub",
-   "de": "Die von GameSub zurückgegebenen Daten konnten nicht gelesen werden",
-   "pt-BR": "Não foi possível ler os dados retornados pelo GameSub",
-   "ru": "Не удалось прочитать данные, возвращённые GameSub"
-  },
-  {
    "zh": "无法读取 NVIDIA 驱动配置；请检查显卡和驱动是否支持此功能。",
    "src": "src/ui/NvidiaVrrProfileController.cpp",
    "zh-TW": "無法讀取 NVIDIA 驅動程式設定；請檢查顯示卡與驅動程式是否支援此功能。",
@@ -26430,6 +26326,19 @@
    "de": "Konnte die Medieninformationen nicht lesen; die Adresse kann kein Video sein",
    "pt-BR": "Não foi possível ler as informações de mídia; o endereço pode não ser um vídeo",
    "ru": "Не смог прочитать информацию СМИ; адрес может не быть видео"
+  },
+  {
+   "zh": "无法读取字幕进程返回的数据",
+   "src": "src/ui/GameSubController.cpp",
+   "zh-TW": "無法讀取字幕程序傳回的資料",
+   "en": "Could not read the data returned by the subtitle process.",
+   "ja": "字幕プロセスが返したデータを読み取れません。",
+   "ko": "자막 프로세스가 반환한 데이터를 읽을 수 없습니다.",
+   "es": "No se pudieron leer los datos devueltos por el proceso de subtítulos.",
+   "fr": "Impossible de lire les données renvoyées par le processus de sous-titrage.",
+   "de": "Die vom Untertitelprozess zurückgegebenen Daten konnten nicht gelesen werden.",
+   "pt-BR": "Não foi possível ler os dados retornados pelo processo de legendas.",
+   "ru": "Не удалось прочитать данные, возвращённые процессом субтитров."
   },
   {
    "zh": "无法读取导入文件",
@@ -29877,19 +29786,6 @@
    "ru": "Положительные значения задерживают звук"
   },
   {
-   "zh": "正值提前，负值延后",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "正值提前，負值延後",
-   "en": "Positive values show subtitles earlier; negative values show them later.",
-   "ja": "正の値で字幕を早め、負の値で遅らせます",
-   "ko": "양수는 자막을 앞당기고 음수는 늦춥니다",
-   "es": "Los valores positivos adelantan los subtítulos y los negativos los retrasan",
-   "fr": "Les valeurs positives avancent les sous-titres et les valeurs négatives les retardent",
-   "de": "Positive Werte zeigen Untertitel früher, negative später",
-   "pt-BR": "Valores positivos adiantam as legendas e negativos as atrasam",
-   "ru": "Положительные значения сдвигают субтитры раньше, отрицательные — позже"
-  },
-  {
    "zh": "正在下载更新",
    "src": "qml/UpdateDialog.qml",
    "zh-TW": "正在下載更新",
@@ -30163,17 +30059,17 @@
    "ru": "Запрос кода входа от Microsoft..."
   },
   {
-   "zh": "正在启动 GameSub…",
+   "zh": "正在启动电台/播客字幕…",
    "src": "src/ui/GameSubController.cpp",
-   "zh-TW": "正在啟動 GameSub…",
-   "en": "Starting GameSub…",
-   "ja": "GameSub を起動中…",
-   "ko": "GameSub 시작 중…",
-   "es": "Iniciando GameSub…",
-   "fr": "Démarrage de GameSub…",
-   "de": "GameSub wird gestartet…",
-   "pt-BR": "Iniciando o GameSub…",
-   "ru": "Запуск GameSub…"
+   "zh-TW": "正在啟動電台/Podcast 字幕…",
+   "en": "Starting radio/podcast subtitles…",
+   "ja": "ラジオ・ポッドキャスト字幕を起動中…",
+   "ko": "라디오/팟캐스트 자막을 시작하는 중…",
+   "es": "Iniciando los subtítulos de radio y pódcast…",
+   "fr": "Démarrage des sous-titres radio/podcast…",
+   "de": "Radio-/Podcast-Untertitel werden gestartet…",
+   "pt-BR": "Iniciando as legendas de rádio e podcast…",
+   "ru": "Запуск субтитров радио и подкастов…"
   },
   {
    "zh": "正在启动画面文字识别…",
@@ -32997,6 +32893,123 @@
    "ru": "Импортируется из старого набора"
   },
   {
+   "zh": "电台/播客字幕",
+   "src": "qml/Main.qml",
+   "zh-TW": "電台/Podcast 字幕",
+   "en": "Radio/podcast subtitles",
+   "ja": "ラジオ・ポッドキャスト字幕",
+   "ko": "라디오/팟캐스트 자막",
+   "es": "Subtítulos de radio y pódcast",
+   "fr": "Sous-titres radio/podcast",
+   "de": "Radio-/Podcast-Untertitel",
+   "pt-BR": "Legendas de rádio e podcast",
+   "ru": "Субтитры радио и подкастов"
+  },
+  {
+   "zh": "电台/播客字幕位置",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "電台/Podcast 字幕位置",
+   "en": "Radio/podcast subtitle position",
+   "ja": "ラジオ・ポッドキャスト字幕の位置",
+   "ko": "라디오/팟캐스트 자막 위치",
+   "es": "Posición de subtítulos de radio y pódcast",
+   "fr": "Position des sous-titres radio/podcast",
+   "de": "Position der Radio-/Podcast-Untertitel",
+   "pt-BR": "Posição das legendas de rádio e podcast",
+   "ru": "Положение субтитров радио и подкастов"
+  },
+  {
+   "zh": "电台/播客字幕大小",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "電台/Podcast 字幕大小",
+   "en": "Radio/podcast subtitle size",
+   "ja": "ラジオ・ポッドキャスト字幕のサイズ",
+   "ko": "라디오/팟캐스트 자막 크기",
+   "es": "Tamaño de subtítulos de radio y pódcast",
+   "fr": "Taille des sous-titres radio/podcast",
+   "de": "Größe der Radio-/Podcast-Untertitel",
+   "pt-BR": "Tamanho das legendas de rádio e podcast",
+   "ru": "Размер субтитров радио и подкастов"
+  },
+  {
+   "zh": "电台/播客字幕库加载超时",
+   "src": "src/ui/GameSubController.cpp",
+   "zh-TW": "電台/Podcast 字幕庫載入逾時",
+   "en": "Loading the radio/podcast subtitle library timed out.",
+   "ja": "ラジオ・ポッドキャスト字幕ライブラリの読み込みがタイムアウトしました。",
+   "ko": "라디오/팟캐스트 자막 라이브러리 로드 시간이 초과되었습니다.",
+   "es": "Se agotó el tiempo de carga de la biblioteca de subtítulos de radio y pódcast.",
+   "fr": "Le délai de chargement de la bibliothèque de sous-titres radio/podcast a expiré.",
+   "de": "Zeitüberschreitung beim Laden der Bibliothek für Radio-/Podcast-Untertitel.",
+   "pt-BR": "Tempo limite ao carregar a biblioteca de legendas de rádio e podcast.",
+   "ru": "Истекло время загрузки библиотеки субтитров радио и подкастов."
+  },
+  {
+   "zh": "电台/播客字幕时间",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "電台/Podcast 字幕時間",
+   "en": "Radio/podcast subtitle timing",
+   "ja": "ラジオ・ポッドキャスト字幕のタイミング",
+   "ko": "라디오/팟캐스트 자막 타이밍",
+   "es": "Sincronización de subtítulos de radio y pódcast",
+   "fr": "Synchronisation des sous-titres radio/podcast",
+   "de": "Timing der Radio-/Podcast-Untertitel",
+   "pt-BR": "Sincronização das legendas de rádio e podcast",
+   "ru": "Синхронизация субтитров радио и подкастов"
+  },
+  {
+   "zh": "电台/播客字幕显示",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "電台/Podcast 字幕顯示",
+   "en": "Radio/podcast subtitle display",
+   "ja": "ラジオ・ポッドキャスト字幕の表示",
+   "ko": "라디오/팟캐스트 자막 표시",
+   "es": "Visualización de subtítulos de radio y pódcast",
+   "fr": "Affichage des sous-titres radio/podcast",
+   "de": "Anzeige der Radio-/Podcast-Untertitel",
+   "pt-BR": "Exibição das legendas de rádio e podcast",
+   "ru": "Показ субтитров радио и подкастов"
+  },
+  {
+   "zh": "电台/播客字幕未就绪：请检查 GameSub 文件夹中的运行时、字幕库和 engine.json",
+   "src": "src/ui/GameSubController.cpp",
+   "zh-TW": "電台/Podcast 字幕尚未就緒：請檢查 GameSub 資料夾中的執行環境、字幕庫和 engine.json",
+   "en": "Radio/podcast subtitles are not ready. Check the runtime, subtitle library, and engine.json in the GameSub folder.",
+   "ja": "ラジオ・ポッドキャスト字幕の準備ができていません。GameSub フォルダーのランタイム、字幕ライブラリ、engine.json を確認してください。",
+   "ko": "라디오/팟캐스트 자막이 준비되지 않았습니다. GameSub 폴더의 런타임, 자막 라이브러리 및 engine.json을 확인하세요.",
+   "es": "Los subtítulos de radio y pódcast no están listos. Comprueba el entorno de ejecución, la biblioteca de subtítulos y engine.json en la carpeta GameSub.",
+   "fr": "Les sous-titres radio/podcast ne sont pas prêts. Vérifiez l’environnement d’exécution, la bibliothèque de sous-titres et engine.json dans le dossier GameSub.",
+   "de": "Radio-/Podcast-Untertitel sind nicht bereit. Prüfen Sie Laufzeit, Untertitelbibliothek und engine.json im Ordner GameSub.",
+   "pt-BR": "As legendas de rádio e podcast não estão prontas. Confira o ambiente de execução, a biblioteca de legendas e o arquivo engine.json na pasta GameSub.",
+   "ru": "Субтитры радио и подкастов не готовы. Проверьте среду выполнения, библиотеку субтитров и engine.json в папке GameSub."
+  },
+  {
+   "zh": "电台/播客字幕进程退出（%1）",
+   "src": "src/ui/GameSubController.cpp",
+   "zh-TW": "電台/Podcast 字幕程序已結束（%1）",
+   "en": "Radio/podcast subtitle process exited (%1)",
+   "ja": "ラジオ・ポッドキャスト字幕のプロセスが終了しました（%1）",
+   "ko": "라디오/팟캐스트 자막 프로세스가 종료됐습니다(%1)",
+   "es": "El proceso de subtítulos de radio y pódcast se cerró (%1)",
+   "fr": "Le processus de sous-titrage radio/podcast s’est arrêté (%1)",
+   "de": "Der Prozess für Radio-/Podcast-Untertitel wurde beendet (%1)",
+   "pt-BR": "O processo de legendas de rádio e podcast foi encerrado (%1)",
+   "ru": "Процесс субтитров радио и подкастов завершился (%1)"
+  },
+  {
+   "zh": "电台/播客字幕：%1",
+   "src": "src/ui/GameSubController.cpp",
+   "zh-TW": "電台/Podcast 字幕：%1",
+   "en": "Radio/podcast subtitles: %1",
+   "ja": "ラジオ・ポッドキャスト字幕：%1",
+   "ko": "라디오/팟캐스트 자막: %1",
+   "es": "Subtítulos de radio y pódcast: %1",
+   "fr": "Sous-titres radio/podcast : %1",
+   "de": "Radio-/Podcast-Untertitel: %1",
+   "pt-BR": "Legendas de rádio e podcast: %1",
+   "ru": "Субтитры радио и подкастов: %1"
+  },
+  {
    "zh": "画圆形",
    "src": "qml/MaskEditor.qml",
    "zh-TW": "畫圓形",
@@ -34763,19 +34776,6 @@
    "de": "Zweiter SR-Algorithmus",
    "pt-BR": "Segundo algoritmo de SR",
    "ru": "Второй алгоритм SR"
-  },
-  {
-   "zh": "等待 GameSub 字幕库启动超时",
-   "src": "src/ui/GameSubController.cpp",
-   "zh-TW": "等待 GameSub 字幕庫啟動逾時",
-   "en": "Timed out waiting for the GameSub subtitle library.",
-   "ja": "GameSub 字幕ライブラリの起動がタイムアウトしました",
-   "ko": "GameSub 자막 라이브러리를 시작하는 동안 시간이 초과되었습니다",
-   "es": "Se agotó el tiempo de espera de la biblioteca de subtítulos de GameSub",
-   "fr": "Le délai d’attente de la bibliothèque de sous-titres de GameSub a expiré",
-   "de": "Zeitüberschreitung beim Start der GameSub-Untertitelbibliothek",
-   "pt-BR": "Tempo de espera esgotado para iniciar a biblioteca de legendas do GameSub",
-   "ru": "Истекло время ожидания запуска библиотеки субтитров GameSub"
   },
   {
    "zh": "等待 PS5 登录 PIN 超时，请重新连接。",
@@ -41536,6 +41536,32 @@
    "de": "Pufferfüllstand folgen",
    "pt-BR": "Seguir o nível do buffer",
    "ru": "По уровню буфера"
+  },
+  {
+   "zh": "跟随音频估算补偿（%1 ms）；正值提前，负值延后。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "跟隨音訊估算補償（%1 ms）；正值提前，負值延後。",
+   "en": "Follows estimated audio compensation (%1 ms). Positive values advance subtitles; negative values delay them.",
+   "ja": "音声の推定補正（%1 ms）に追従します。正の値で字幕を早め、負の値で遅らせます。",
+   "ko": "예상 오디오 보정(%1 ms)을 따릅니다. 양수는 자막을 앞당기고 음수는 늦춥니다.",
+   "es": "Sigue la compensación de audio estimada (%1 ms). Los valores positivos adelantan los subtítulos y los negativos los retrasan.",
+   "fr": "Suit la compensation audio estimée (%1 ms). Une valeur positive avance les sous-titres, une valeur négative les retarde.",
+   "de": "Folgt dem geschätzten Audioausgleich (%1 ms). Positive Werte zeigen Untertitel früher, negative später an.",
+   "pt-BR": "Segue a compensação de áudio estimada (%1 ms). Valores positivos adiantam as legendas; negativos as atrasam.",
+   "ru": "Учитывается расчётная компенсация звука (%1 мс). Положительные значения сдвигают субтитры раньше, отрицательные — позже."
+  },
+  {
+   "zh": "跟随音频播放；正值提前，负值延后。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "跟隨音訊播放；正值提前，負值延後。",
+   "en": "Follows audio playback. Positive values advance subtitles; negative values delay them.",
+   "ja": "音声再生に追従します。正の値で字幕を早め、負の値で遅らせます。",
+   "ko": "오디오 재생을 따릅니다. 양수는 자막을 앞당기고 음수는 늦춥니다.",
+   "es": "Sigue la reproducción de audio. Los valores positivos adelantan los subtítulos y los negativos los retrasan.",
+   "fr": "Suit la lecture audio. Une valeur positive avance les sous-titres, une valeur négative les retarde.",
+   "de": "Folgt der Audiowiedergabe. Positive Werte zeigen Untertitel früher, negative später an.",
+   "pt-BR": "Segue a reprodução de áudio. Valores positivos adiantam as legendas; negativos as atrasam.",
+   "ru": "Субтитры следуют за воспроизведением звука. Положительные значения сдвигают их раньше, отрицательные — позже."
   },
   {
    "zh": "跟随驱动输入",

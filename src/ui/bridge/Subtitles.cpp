@@ -305,6 +305,7 @@ void QmlPlayerBridge::drawSubtitleOverlay() {
             SubtitleLine line;
             line.liveCaption = true;
             line.secondary = secondary;
+            line.radioLabel = !secondary && gameSub_->isRadioCaption();
             line.text = text.toStdWString();
             line.style.font = L"Microsoft YaHei UI";
             line.style.primary = secondary ? 0xffe5e5e5u : 0xfffafafau;
