@@ -141,14 +141,16 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
          requestedFgBackend_==veyra::engine::FrameGenerationBackend::AmdFrc||requestedFgBackend_==veyra::engine::FrameGenerationBackend::Rife)&&
         snapshot.desired.frameGenerationBackend==requestedFgBackend_&&
         snapshot.desired.vfgQuality==requestedVfgQuality_&&
+        snapshot.desired.amdVfgFlowResolution==requestedAmdVfgFlowResolution_&&
         requestedFgMultiplier_>1&&snapshot.desired.multiplier==1&&
         !snapshot.backendWarning.empty();
     if(pendingFgRevision_&&(snapshot.rejectedRevision==pendingFgRevision_||recoveredGraphFg)&&
        pending_.frameGenerationBackend==requestedFgBackend_&&pending_.multiplier==requestedFgMultiplier_&&
-       pending_.vfgQuality==requestedVfgQuality_){
+       pending_.vfgQuality==requestedVfgQuality_&&pending_.amdVfgFlowResolution==requestedAmdVfgFlowResolution_){
         pending_.frameGenerationBackend=snapshot.desired.frameGenerationBackend;
         pending_.multiplier=snapshot.desired.multiplier;
-        pending_.vfgQuality=snapshot.desired.vfgQuality;pending_.vfgAutoRegulate=snapshot.desired.vfgAutoRegulate;pendingFgRevision_=0;
+        pending_.vfgQuality=snapshot.desired.vfgQuality;pending_.vfgAutoRegulate=snapshot.desired.vfgAutoRegulate;
+        pending_.amdVfgFlowResolution=snapshot.desired.amdVfgFlowResolution;pendingFgRevision_=0;
         veyra::log::info("ui-fg-rollback",std::format("rejectedRevision={} restoredBackend={} restoredMultiplier={}",
             snapshot.rejectedRevision,int(pending_.frameGenerationBackend),pending_.multiplier));
     }
@@ -179,6 +181,7 @@ bool PlayerUiFacade::applySettings(const veyra::engine::EnhancementSettings& sav
     pendingNrRevision_=acceptedRevision;requestedNrRuntime_=settings.nrRuntime;
     requestedFgBackend_=settings.frameGenerationBackend;requestedFgMultiplier_=settings.multiplier;
     requestedVfgQuality_=settings.vfgQuality;
+    requestedAmdVfgFlowResolution_=settings.amdVfgFlowResolution;
     return true;
 }
 

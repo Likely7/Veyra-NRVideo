@@ -558,6 +558,7 @@ struct EnhancementSettings {
     // High (experimental opt-in): 540 default, or 480/448/416/384.
     uint32_t vfgFlowResolution=kDefaultVfgFlowResolution;
     uint32_t vfgHighFlowResolution=kDefaultVfgFlowResolution;
+    uint32_t amdVfgFlowResolution=kDefaultVfgFlowResolution;
     // Export target bitrate in Mbps; 0 keeps the encoder's constant-quality
     // default (NVENC CONSTQP / MFT quality mode). Only the export job consumes
     // it: preview never re-encodes.
@@ -712,13 +713,12 @@ struct EnhancementSettings {
             active.frameGenerationBackend=defaults.frameGenerationBackend;active.vfgQuality=defaults.vfgQuality;
             active.vfgFlowResolution=defaults.vfgFlowResolution;active.vfgHighFlowResolution=defaults.vfgHighFlowResolution;
             active.fgMotion=defaults.fgMotion;active.fgStrictAdmission=defaults.fgStrictAdmission;
-        }else if(frameGenerationBackend==FrameGenerationBackend::AmdVfg){
-            active.vfgQuality=defaults.vfgQuality;
-            active.vfgFlowResolution=defaults.vfgFlowResolution;
         }else if(frameGenerationBackend!=FrameGenerationBackend::Vfg){
             active.vfgQuality=defaults.vfgQuality;
             active.vfgFlowResolution=defaults.vfgFlowResolution;active.vfgHighFlowResolution=defaults.vfgHighFlowResolution;
         }
+        if(multiplier<=1||frameGenerationBackend!=FrameGenerationBackend::AmdVfg)
+            active.amdVfgFlowResolution=defaults.amdVfgFlowResolution;
         if(!color.enabled)active.color=defaults.color;
         for(size_t i=0;i<active.additionalColors.size();++i)
             if(i>=additionalColorCount||!additionalColors[i].enabled)active.additionalColors[i]={};
@@ -930,6 +930,7 @@ struct EnhancementSettings {
         if(vfgQuality>=kVfgQualityCount)return "invalid VFG quality";
         if(!validVfgMediumFlowResolution(vfgFlowResolution))return "invalid VFG flow resolution";
         if(!validVfgHighFlowResolution(vfgHighFlowResolution))return "invalid VFG high flow resolution";
+        if(!validVfgHighFlowResolution(amdVfgFlowResolution))return "invalid AMD VFG flow resolution";
         // The XeSS provider reports its own generated-frame ceiling at session
         // start; the engine clamps/rejects above it, so validation only guards
         // the absolute API range here.

@@ -128,6 +128,7 @@ private:
     veyra::engine::NrRuntime requestedNrRuntime_=veyra::engine::NrRuntime::Ampere;
     veyra::engine::FrameGenerationBackend requestedFgBackend_=veyra::engine::FrameGenerationBackend::Dlss;
     uint32_t requestedFgMultiplier_=1;
+    uint32_t requestedAmdVfgFlowResolution_=veyra::engine::kDefaultVfgFlowResolution;
     uint32_t requestedVfgQuality_=1;
     uint64_t revision_ = 0;
     bool haveLast_ = false;

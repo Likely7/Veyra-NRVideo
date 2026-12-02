@@ -32,6 +32,31 @@ def numeric_version(value):
     return canonical_version(value.split("-", 1)[0])
 
 
+def check_vendor_vfg_paths(flavor, version, paths):
+    if tuple(map(int, numeric_version(version).split("."))) < (2, 2, 3):
+        return
+
+    names = {name.casefold() for name in paths}
+    amd_runtime = {name for name in names if name.startswith("runtime/amd-vfg/")}
+    amd_manifest = "runtime/amd-vfg-runtime-manifest.json"
+    if flavor == "NVIDIA":
+        if amd_runtime or amd_manifest in names:
+            raise ValueError("NVIDIA package contains AMD VFG runtime files")
+        return
+
+    required_runtime = {"runtime/amd-vfg/" + name for name in (
+        "directml.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll", "nvvfxvideoframegeneration.dll",
+    )}
+    shaders = {"shaders/vfgamd" + name + ".dxil" for name in (
+        "preprocess", "windowcrossattn", "flowmidwarp", "finalmerge", "shotchange",
+    )}
+    missing = (required_runtime | shaders | {amd_manifest}) - names
+    if missing:
+        raise ValueError("AMD VFG package is missing: " + ", ".join(sorted(missing)))
+    if amd_runtime - required_runtime or any(name.startswith(("runtime/nvidia-vfg/", "runtime/vfg/")) for name in names):
+        raise ValueError("AMD package contains unexpected VFG runtime files")
+
+
 def digest(path):
     with path.open("rb") as source:
         return hashlib.file_digest(source, "sha256").hexdigest()
@@ -86,6 +111,8 @@ def wrap(args):
     needed = {PLAYER, "qt6core.dll", "platforms/qwindows.dll", "qml/veyra/main.qml"}
     if len(names) != len(rows) or not needed <= names or WORKER in names:
         raise ValueError("duplicate, missing or reserved paths in audited stage")
+    if not args.test:
+        check_vendor_vfg_paths(flavor, args.version, names)
     with new_artifact(destination) as temporary, \
             zipfile.ZipFile(temporary, "x", zipfile.ZIP_DEFLATED, compresslevel=3, allowZip64=False) as bundle:
         bundle.writestr(f"{prefix}/portable-package.txt", f"VEYRA_PORTABLE_V1\n{flavor}\n")
@@ -141,6 +168,8 @@ def inspect_bundle(path, version, flavor, test_build, public_key):
             raise ValueError("portable ZIP is missing audited files or contains extra files")
         if not test_build and (audit.get("localOnly") or not audit.get("releaseReady")):
             raise ValueError("refusing to sign a stage without publisher approval")
+        if not test_build:
+            check_vendor_vfg_paths(flavor, version, (row["path"] for row in audit["files"]))
         if (bundle.read(prefix + "/portable-package.txt") != f"VEYRA_PORTABLE_V1\n{flavor}\n".encode()
                 or bundle.read(prefix + "/current-version.txt") != f"{version}\n\n".encode()
                 or get_trust(bundle.read(prefix + "/portable-update-trust.json"), test_build) != public_key):

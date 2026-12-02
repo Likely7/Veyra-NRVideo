@@ -170,8 +170,7 @@ QVariantList QmlPlayerBridge::fgMultiplierChoices() const {
                       == engine::FrameGenerationBackend::XeSS;
     const int ceiling = xess ? std::min(fgMaxMultiplier(), 4) : fgMaxMultiplier();
     QVariantList out;
-    const auto choices=(settings().frameGenerationBackend==engine::FrameGenerationBackend::Vfg||settings().frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg)?
-        std::span<const uint32_t>(engine::kVfgMultiplierChoices):settings().frameGenerationBackend==engine::FrameGenerationBackend::Anr?std::span<const uint32_t>(engine::kAnrMultiplierChoices):std::span<const uint32_t>(engine::kFgMultiplierChoices);
+    const auto choices = engine::frameGenerationMultiplierChoices(settings().frameGenerationBackend);
     for (const auto choice : choices) {
         const int m = int(choice);
         if (m < 2 || m > ceiling) continue;
@@ -201,15 +200,24 @@ void QmlPlayerBridge::setVfgFlowResolution(int value){
     if(!impl_->savePrefs())veyra::log::warn("ui-prefs","VFG flow resolution preference not saved");
     emit settingsChanged();emitChainChanged();
 }
-int QmlPlayerBridge::vfgHighFlowResolution()const{return int(settings().vfgHighFlowResolution);}
+int QmlPlayerBridge::vfgHighFlowResolution() const {
+    const auto s = settings();
+    return int(s.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg
+        ? s.amdVfgFlowResolution : s.vfgHighFlowResolution);
+}
 void QmlPlayerBridge::setVfgHighFlowResolution(int value){
     const uint32_t r=uint32_t(std::max(0,value));
     if(!engine::validVfgHighFlowResolution(r))return;
-    auto s=settings();if(s.vfgHighFlowResolution==r)return;
-    s.vfgHighFlowResolution=r;
+    auto s = settings();
+    const bool amd = s.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg;
+    auto& resolution = amd ? s.amdVfgFlowResolution : s.vfgHighFlowResolution;
+    if (resolution == r) return;
+    resolution = r;
     if(!impl_->commit(s)){emit notice(tr("VFG 高档渲染分辨率未被接受，原设置保留"),true);return;}
-    impl_->prefs[QStringLiteral("vfgHighFlowResolution")]=int(r);
-    if(!impl_->savePrefs())veyra::log::warn("ui-prefs","VFG high flow resolution preference not saved");
+    if (!amd) {
+        impl_->prefs[QStringLiteral("vfgHighFlowResolution")] = int(r);
+        if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "VFG high flow resolution preference not saved");
+    }
     emit settingsChanged();emitChainChanged();
 }
 
@@ -566,12 +574,12 @@ QString QmlPlayerBridge::fgDowngradeLabel() const {
     const auto s = settings();
     const int mult = fgMultiplier();
     if (s.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg) {
-        if (s.vfgHighFlowResolution > 480) return tr("一键降档：AMD VFG 光流降至 480p");
+        if (s.amdVfgFlowResolution > 480) return tr("一键降档：AMD VFG 光流降至 480p");
         if (mult > 2) {
             const int next = mult > 6 ? 6 : mult > 4 ? 4 : mult - 1;
             return tr("一键降档：补帧 %1X → %2X").arg(mult).arg(next);
         }
-        if (s.vfgHighFlowResolution > 384) return tr("一键降档：AMD VFG 光流降至 384p");
+        if (s.amdVfgFlowResolution > 384) return tr("一键降档：AMD VFG 光流降至 384p");
     } else if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg) {
         if (s.vfgQuality == 2) return mult > 2 ? tr("一键降档：VFG 高 → 混合") : tr("一键降档：VFG 高 → 中");
         if (mult > 2) {
@@ -595,7 +603,7 @@ bool QmlPlayerBridge::applyFgDowngrade() {
     const auto s = settings();
     const int mult = fgMultiplier();
     if (s.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg) {
-        if (s.vfgHighFlowResolution > 480) {
+        if (s.amdVfgFlowResolution > 480) {
             setVfgHighFlowResolution(480);
             emit notice(tr("已将 AMD VFG 渲染分辨率降至 480p 以保流畅"), false);
             return true;
@@ -606,7 +614,7 @@ bool QmlPlayerBridge::applyFgDowngrade() {
             emit notice(tr("已将补帧倍率降至 %1X 以保流畅").arg(next), false);
             return true;
         }
-        if (s.vfgHighFlowResolution > 384) {
+        if (s.amdVfgFlowResolution > 384) {
             setVfgHighFlowResolution(384);
             emit notice(tr("已将 AMD VFG 渲染分辨率降至 384p 以保流畅"), false);
             return true;

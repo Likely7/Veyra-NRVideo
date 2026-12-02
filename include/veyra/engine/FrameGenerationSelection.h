@@ -1,8 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include "veyra/engine/EnhancementSettings.h"
+#include <span>
 
 namespace veyra::engine {
+constexpr std::span<const uint32_t> frameGenerationMultiplierChoices(FrameGenerationBackend backend) {
+    switch (backend) {
+    case FrameGenerationBackend::Vfg:
+    case FrameGenerationBackend::AmdVfg: return kVfgMultiplierChoices;
+    case FrameGenerationBackend::Anr: return kAnrMultiplierChoices;
+    default: return kFgMultiplierChoices;
+    }
+}
+
 struct FrameGenerationAvailability {
     bool dlss = false, xess = false, fsr = false, fsr4 = false, vfg = false, anr = false, amdFrc = false, rife = false, amdVfg = false;
     constexpr bool supports(FrameGenerationBackend backend) const {

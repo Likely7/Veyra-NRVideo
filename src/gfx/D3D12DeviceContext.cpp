@@ -7,6 +7,7 @@
 #pragma comment(lib, "wevtapi.lib")
 
 #include <format>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -243,19 +244,26 @@ bool D3D12DeviceContext::initialize(const DeviceContextDesc& desc, Status& statu
         ? D3D12_DRED_ENABLEMENT_FORCED_OFF : D3D12_DRED_ENABLEMENT_FORCED_ON;
     const auto pageFaultEnablement = (dredOff || amdDmlDredWorkaround)
         ? D3D12_DRED_ENABLEMENT_FORCED_OFF : D3D12_DRED_ENABLEMENT_FORCED_ON;
-    ComPtr<ID3D12DeviceRemovedExtendedDataSettings1> dredSettings;
-    const auto dredHr = D3D12GetDebugInterface(IID_PPV_ARGS(&dredSettings));
-    if (SUCCEEDED(dredHr)) {
-        dredSettings->SetAutoBreadcrumbsEnablement(breadcrumbsEnablement);
-        dredSettings->SetPageFaultEnablement(pageFaultEnablement);
+    HRESULT dredHr;
+    {
+        // DRED enablement is process-wide. Apply it and create the device together
+        // so concurrent NVIDIA and AMD contexts cannot pick up each other's settings.
+        static std::mutex deviceCreationMutex;
+        const std::lock_guard lock(deviceCreationMutex);
+        ComPtr<ID3D12DeviceRemovedExtendedDataSettings1> dredSettings;
+        dredHr = D3D12GetDebugInterface(IID_PPV_ARGS(&dredSettings));
+        if (SUCCEEDED(dredHr)) {
+            dredSettings->SetAutoBreadcrumbsEnablement(breadcrumbsEnablement);
+            dredSettings->SetPageFaultEnablement(pageFaultEnablement);
+        }
+        // 4. Device at minimum feature level 12_0, reporting the highest level.
+        result = D3D12CreateDevice(adapter_.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device_));
     }
     const bool breadcrumbsEnabled = SUCCEEDED(dredHr) && !dredOff;
     const bool pageFaultEnabled = SUCCEEDED(dredHr) && !dredOff && !amdDmlDredWorkaround;
     veyra::log::info("dred", std::format("configured before device creation hr=0x{:X} breadcrumbs={} pageFault={} requestedOff={} amdWorkaround={}",
         unsigned(dredHr), breadcrumbsEnabled, pageFaultEnabled, dredOff, amdDmlDredWorkaround));
 
-    // 4. Device at minimum feature level 12_0, reporting the highest level.
-    result = D3D12CreateDevice(adapter_.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device_));
     if (FAILED(result)) {
         status = Status::DeviceFailure;
         veyra::log::error("gfx", std::format("D3D12CreateDevice failed hr={}", veyra::hresultString(result)));

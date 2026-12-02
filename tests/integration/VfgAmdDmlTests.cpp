@@ -21,6 +21,7 @@
 #include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/gfx/CommandSlotRing.h"
 #include "veyra/Log.h"
+#include "../../src/pipeline/VfgEma32OnnxBuilder.h"
 
 #include <d3d12sdklayers.h>
 #include <algorithm>
@@ -30,6 +31,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <string_view>
 #include <vector>
 
@@ -147,9 +149,9 @@ int wmain(int argc, wchar_t** argv) {
         EnhancementSettings s;
         s.frameGenerationBackend = FrameGenerationBackend::AmdVfg;
         s.multiplier = 3;
-        s.vfgHighFlowResolution = 480;
+        s.amdVfgFlowResolution = 480;
         check(s.validate().empty(), "AmdVfg 3X 480p settings valid");
-        check(s.activeVideoSettings().vfgHighFlowResolution == 480u, "AmdVfg activeVideoSettings preserves vfgHighFlowResolution");
+        check(s.activeVideoSettings().amdVfgFlowResolution == 480u, "AmdVfg activeVideoSettings preserves AMD flow resolution");
         auto bad = s; bad.multiplier = 9;
         check(!bad.validate().empty(), "AmdVfg 9X rejected by validate()");
 
@@ -172,8 +174,9 @@ int wmain(int argc, wchar_t** argv) {
             req.nvidiaAdapter = false; req.amdAdapter = true;
             pipeline::EnhanceGraphDesc gd{};
             describeStages(req, s, gd);
-            check(gd.enableFg && gd.frameGenerationBackend == FrameGenerationBackend::AmdVfg,
-                  "GraphDescription enables AmdVfg on AMD adapter");
+            check(gd.enableFg && gd.frameGenerationBackend == FrameGenerationBackend::AmdVfg &&
+                  gd.vfgHighFlowResolution == 480u,
+                  "GraphDescription passes AMD flow resolution into the AMD VFG stage");
         }
 
         // PresetStore v44 & PresetLibrary v32 / ChainSessionStore v27 round-trip
@@ -187,7 +190,8 @@ int wmain(int argc, wchar_t** argv) {
             PresetStore reloaded(tmpDir / L"presets.txt");
             check(reloaded.load() && reloaded.entries().size() == 1 &&
                   reloaded.entries()[0].settings.frameGenerationBackend == FrameGenerationBackend::AmdVfg &&
-                  reloaded.entries()[0].settings.multiplier == 3u,
+                  reloaded.entries()[0].settings.multiplier == 3u &&
+                  reloaded.entries()[0].settings.amdVfgFlowResolution == 480u,
                   "PresetStore reload AmdVfg exact");
         }
         {
@@ -219,6 +223,66 @@ int wmain(int argc, wchar_t** argv) {
                   loaded.configurations[0].fgBackend == FrameGenerationBackend::AmdVfg &&
                   loaded.configurations[0].chain.fgMultiplier == 4u,
                   "ChainSessionStore reload AmdVfg exact");
+        }
+        // Exercise the read-only model parser without requiring a GPU or the shipped DLL.
+        {
+            using pipeline::amd_vfg_detail::FgxTensor;
+            const auto fixture = tmpDir / L"weights.bin";
+            std::unordered_map<std::string, FgxTensor> weights;
+            std::string error;
+            const auto rejectsTensor = [&](uint64_t payloadBytes, uint32_t rank, uint64_t firstDimension,
+                                           unsigned tensorCount, std::string_view expectedError) {
+                const uint32_t version = 1, nameBytes = 1, fp16 = 2;
+                const std::array<uint64_t, 8> dims = {firstDimension};
+                const uint16_t payload = 0;
+                std::ofstream file(fixture, std::ios::binary | std::ios::trunc);
+                const auto write = [&](const auto& value) {
+                    file.write(reinterpret_cast<const char*>(&value), sizeof(value));
+                };
+                file.write("FGXEMA32", 8);
+                write(version);
+                write(uint32_t(tensorCount));
+                for (unsigned i = 0; i < tensorCount; ++i) {
+                    write(nameBytes);
+                    write(rank);
+                    write(dims);
+                    write(fp16);
+                    write(payloadBytes);
+                    file.put('w');
+                    write(payload);
+                }
+                file.close();
+                return file.good() &&
+                    !pipeline::amd_vfg_detail::loadFgxEma32Weights(fixture.wstring(), weights, error) &&
+                    weights.empty() && error.starts_with(expectedError);
+            };
+            check(rejectsTensor(UINT64_MAX, 1, 1, 1, "Malformed FGXEMA32 tensor entry"),
+                  "FGXEMA32 rejects a payload length that overflows a file offset");
+            check(rejectsTensor(4, 1, 2, 1, "Malformed FGXEMA32 tensor entry"),
+                  "FGXEMA32 rejects a truncated payload");
+            check(rejectsTensor(2, 1, 0, 1, "Invalid FGXEMA32 tensor dimensions"),
+                  "FGXEMA32 rejects zero dimensions");
+            check(rejectsTensor(2, 1, UINT64_MAX, 1, "Invalid FGXEMA32 tensor dimensions"),
+                  "FGXEMA32 rejects a dimension larger than its data");
+            check(rejectsTensor(2, 0, 1, 1, "FGXEMA32 tensor shape does not match payload"),
+                  "FGXEMA32 rejects a scalar in place of a model weight");
+            check(rejectsTensor(2, 1, 1, 2, "Duplicate FGXEMA32 tensor"),
+                  "FGXEMA32 rejects duplicate tensor names without publishing partial weights");
+
+            weights = {{"block.0.conv.0.0.weight", {{1}, {0}}}};
+            std::vector<uint8_t> flow;
+            check(!pipeline::amd_vfg_detail::buildFgxEma32FlowB0Onnx(weights, 32, 32, flow, error) &&
+                  error.starts_with("Unexpected FGXEMA32 tensor rank"),
+                  "FGXEMA32 rejects a convolution tensor with the wrong rank");
+
+            weights = {
+                {"feature_bone.block4.0.attn.cor_embed.weight", {{1, 64}, std::vector<uint16_t>(64)}},
+                {"feature_bone.block4.0.attn.cor_embed.bias", {{64}, std::vector<uint16_t>(64)}}
+            };
+            pipeline::amd_vfg_detail::FgxHybridBackbonePlan plan;
+            check(!pipeline::amd_vfg_detail::buildFgxEma32HybridBackbone(weights, 32, 32, plan, error) &&
+                  error.starts_with("Unexpected FGXEMA32 coordinate embedding shape"),
+                  "FGXEMA32 rejects a mismatched coordinate embedding before reading it");
         }
         std::filesystem::remove_all(tmpDir, ec);
     }

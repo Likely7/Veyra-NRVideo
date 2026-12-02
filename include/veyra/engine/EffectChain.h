@@ -242,6 +242,7 @@ struct ChainGlobalSettings {
     uint32_t vfgQuality=1;
     uint32_t vfgFlowResolution=kDefaultVfgFlowResolution;
     uint32_t vfgHighFlowResolution=kDefaultVfgFlowResolution;
+    uint32_t amdVfgFlowResolution=kDefaultVfgFlowResolution;
     FlowQuality flow = FlowQuality::Balanced;
     OpticalFlowBackend opticalFlowBackend = OpticalFlowBackend::Nvidia;
     bool amdFlowHalfResolution = false;

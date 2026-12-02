@@ -155,7 +155,7 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
             fgFailure=graph.failedBackend()==FailedBackend::Fg;
             graph.shutdown();
         };
-        if(options.fg&&!exportFrameGenerationSupported(options.settings.frameGenerationBackend,nvidiaFeatures)){
+        if(options.fg&&!gd.enableFg){
             failureReason=L"当前导出设备不能执行所选补帧后端，未替换后端或降低倍率";break;
         }
         if(options.fg){

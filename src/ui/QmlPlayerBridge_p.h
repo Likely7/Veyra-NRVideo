@@ -966,7 +966,8 @@ struct QmlPlayerBridge::Impl {
                 s.running && s.transport == T::Playing, presentedSession);
         }
         const auto restored=facade.pendingSettings();
-        const bool fgRollback=before.frameGenerationBackend!=restored.frameGenerationBackend||before.multiplier!=restored.multiplier||before.vfgQuality!=restored.vfgQuality||before.vfgAutoRegulate!=restored.vfgAutoRegulate;
+        const bool fgRollback=before.frameGenerationBackend!=restored.frameGenerationBackend||before.multiplier!=restored.multiplier||before.vfgQuality!=restored.vfgQuality||before.vfgAutoRegulate!=restored.vfgAutoRegulate||
+            before.amdVfgFlowResolution!=restored.amdVfgFlowResolution;
         const bool nrRollback=before.nrRuntime!=restored.nrRuntime;
         const bool nrLabRollback=before.nrModelLab!=restored.nrModelLab;
         if (nrLabRollback && draftGlobals.nrModelLab == before.nrModelLab)
@@ -984,6 +985,8 @@ struct QmlPlayerBridge::Impl {
             restoreFg(chain);restoreFg(acceptedChain);
             if(draftGlobals.fgBackend==before.frameGenerationBackend)draftGlobals.fgBackend=restored.frameGenerationBackend;
             if(draftGlobals.vfgQuality==before.vfgQuality)draftGlobals.vfgQuality=restored.vfgQuality;
+            if(draftGlobals.amdVfgFlowResolution==before.amdVfgFlowResolution)
+                draftGlobals.amdVfgFlowResolution=restored.amdVfgFlowResolution;
             options=engine::PlayerOptions::from(restored,engine::runtimeOrder(acceptedChain));
         }
         if (!frame.changed && haveSnapshot) return fgRollback||nrRollback||nrLabRollback;

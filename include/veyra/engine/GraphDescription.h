@@ -205,12 +205,13 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.enableNvofStandalone=desc.enableNr;
     const bool temporalMotion=settings.usesNrTemporal();
     desc.enableNvofStandalone=desc.enableNr&&(motionUsesFlow(settings.nrMotion)||temporalMotion);
-    desc.enableFg=request.fg&&(
-        settings.frameGenerationBackend==FrameGenerationBackend::AmdVfg
+    const auto fgBackend = settings.frameGenerationBackend;
+    const bool fgSupported = request.exportJob
+        ? exportFrameGenerationSupported(fgBackend, request.nvidiaAdapter, request.amdAdapter)
+        : fgBackend == FrameGenerationBackend::AmdVfg
             ? request.amdAdapter
-            : (request.exportJob
-                ? exportFrameGenerationSupported(settings.frameGenerationBackend,request.nvidiaAdapter,request.amdAdapter)
-                : request.nvidiaAdapter||crossVendorFrameGeneration(settings.frameGenerationBackend)));
+            : request.nvidiaAdapter || crossVendorFrameGeneration(fgBackend);
+    desc.enableFg = request.fg && fgSupported;
     desc.fgMultiplier=request.fgMultiplier;
     desc.videoSrQuality=currentVideoSrQuality(settings.videoSrQuality);
     desc.dlssSrModel=settings.dlssSrModel;
@@ -220,7 +221,8 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.frameGenerationBackend=settings.frameGenerationBackend;
     desc.vfgQuality=settings.vfgQuality;
     desc.vfgFlowResolution=settings.vfgFlowResolution;
-    desc.vfgHighFlowResolution=settings.vfgHighFlowResolution;
+    desc.vfgHighFlowResolution = fgBackend == FrameGenerationBackend::AmdVfg
+        ? settings.amdVfgFlowResolution : settings.vfgHighFlowResolution;
     desc.amdFlowObject = desc.enableFg && desc.fgMultiplier > 1 && settings.usesAmdObjectFlow();
     desc.fgMotion = desc.amdFlowObject ? settings.effectiveFgMotion() : settings.fgMotion;
     desc.srMotion=settings.srMotion;desc.nrMotion=settings.nrMotion;

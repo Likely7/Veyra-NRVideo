@@ -10,6 +10,7 @@
 #include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/Log.h"
 #include "veyra/RuntimePaths.h"
+#include "../gfx/FenceEventWait.h"
 #include "VfgEma32OnnxBuilder.h"
 
 #include <windows.h>
@@ -24,6 +25,7 @@
 #include <format>
 #include <initializer_list>
 #include <mutex>
+#include <new>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -321,8 +323,8 @@ struct MergeSlotKeyHash {
 
 struct VfgAmdDmlBackend::Impl {
     SharedDmlRuntime rt;
-    ID3D12Device* device = nullptr;
-    ID3D12CommandQueue* queue = nullptr;
+    ComPtr<ID3D12Device> device;
+    ComPtr<ID3D12CommandQueue> queue;
     uint32_t width = 0, height = 0, maxMultiplier = 2, flowResolution = 540;
     DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
     amd_vfg_detail::FgxFlowGeometry geo{};
@@ -339,6 +341,7 @@ struct VfgAmdDmlBackend::Impl {
 
     // Input pair textures & GPU shot-change predication buffer
     std::array<ComPtr<ID3D12Resource>, 2> inputs;
+    std::array<ComPtr<ID3D12Resource>, 2> captureSources;
     std::array<D3D12_RESOURCE_STATES, 2> inputStates{D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COMMON};
     ComPtr<ID3D12Resource> cutResults;
     D3D12_RESOURCE_STATES cutState = D3D12_RESOURCE_STATE_COMMON;
@@ -385,7 +388,11 @@ struct VfgAmdDmlBackend::Impl {
     ComPtr<ID3D12DescriptorHeap> descHeap;
     DescriptorStager stager;
     uint32_t descStride = 0;
-    std::unordered_map<MergeSlotKey, uint32_t, MergeSlotKeyHash> mergeSlots;
+    struct MergeSlot {
+        uint32_t index;
+        ComPtr<ID3D12Resource> output;
+    };
+    std::unordered_map<MergeSlotKey, MergeSlot, MergeSlotKeyHash> mergeSlots;
 
     // 96-slot internal command ring for WindowCrossAttn, FlowMidWarp, and timestep uploads:
     // supports >4 full 8X frame pairs in flight simultaneously with ZERO CPU waits.
@@ -394,12 +401,16 @@ struct VfgAmdDmlBackend::Impl {
     std::array<uint64_t, kCmdRingSlots> miniFences{};
     ComPtr<ID3D12GraphicsCommandList> miniList;
     ComPtr<ID3D12Resource> tUploadBuf;
+    ComPtr<ID3D12Resource> staticUpload;
     uint8_t* tUploadMapped = nullptr;
     uint32_t miniCursor = 0;
 
     ComPtr<ID3D12Fence> fence;
     HANDLE fenceEvent = nullptr;
     uint64_t fenceVal = 0;
+    uint64_t drainFence = 0;
+    bool hasGpuWork = false;
+    Impl* deferredNext = nullptr;
 
     bool ready = false;
     bool failed = false;
@@ -415,15 +426,64 @@ struct VfgAmdDmlBackend::Impl {
         return false;
     }
 
-    void waitGpuIdle() {
-        if (!queue || !fence || !fenceEvent) return;
-        const uint64_t v = ++fenceVal;
-        if (SUCCEEDED(queue->Signal(fence.Get(), v))) {
-            if (fence->GetCompletedValue() < v) {
-                fence->SetEventOnCompletion(v, fenceEvent);
-                WaitForSingleObject(fenceEvent, INFINITE);
+    bool signalFence(uint64_t& target, const char* operation) {
+        const uint64_t value = ++fenceVal;
+        if (!checkHr(queue->Signal(fence.Get(), value), operation)) return false;
+        target = value;
+        return true;
+    }
+
+    bool waitForGpuFence(uint64_t target, const char* operation) {
+        const auto completed = fence->GetCompletedValue();
+        if (completed != UINT64_MAX && completed >= target) return true;
+        DWORD wait = WAIT_FAILED;
+        if (completed != UINT64_MAX) {
+            if (!checkHr(fence->SetEventOnCompletion(target, fenceEvent), "SetEventOnCompletion")) return false;
+            wait = gfx::detail::waitForFenceEvent(device.Get(), fence.Get(), fenceEvent, target, 10000);
+            if (wait == WAIT_OBJECT_0) return true;
+        }
+        log::error("amd-vfg", std::format("{} fence={} completed={} wait={} removedReason=0x{:08X}",
+            operation, target, fence->GetCompletedValue(), wait, unsigned(device->GetDeviceRemovedReason())));
+        return false;
+    }
+
+    bool canReleaseGpuResources() const {
+        if (!hasGpuWork) return true;
+        const auto completed = fence->GetCompletedValue();
+        return completed == UINT64_MAX || FAILED(device->GetDeviceRemovedReason()) ||
+            (drainFence != 0 && completed >= drainFence);
+    }
+
+    bool drainGpu() {
+        if (canReleaseGpuResources()) return true;
+        if (!drainFence && !signalFence(drainFence, "Signal AMD VFG drain fence")) return false;
+        return waitForGpuFence(drainFence, "AMD VFG drain") || canReleaseGpuResources();
+    }
+
+    // A live device can time out before reaching the queued drain fence. Keep
+    // submitted work alive and reclaim it once the fence or device allows it.
+    // Pending work also blocks new instances, so retries cannot accumulate it.
+    static bool reapDeferred(Impl* pending = nullptr) {
+        static std::mutex mutex;
+        static Impl* head = nullptr;
+        std::lock_guard lock(mutex);
+        if (pending) {
+            pending->deferredNext = head;
+            head = pending;
+        }
+        for (auto** link = &head; *link;) {
+            auto* item = *link;
+            if (!item->canReleaseGpuResources() && !item->drainFence)
+                (void)item->signalFence(item->drainFence, "Signal deferred AMD VFG drain fence");
+            if (item->canReleaseGpuResources()) {
+                *link = item->deferredNext;
+                item->releaseResources();
+                delete item;
+            } else {
+                link = &item->deferredNext;
             }
         }
+        return head == nullptr;
     }
 
     void freeTensor(DmlTensorBuf& t) {
@@ -437,13 +497,7 @@ struct VfgAmdDmlBackend::Impl {
         t.alignedBytes = 0;
     }
 
-    void releaseAll() {
-        ready = false;
-        haveFrame = false;
-        havePair = false;
-        backboneValid = false;
-        waitGpuIdle();
-
+    void releaseResources() {
         if (rt.ort) {
             for (auto& b : bbSegBind) { if (b) { rt.ort->ReleaseIoBinding(b); b = nullptr; } }
             if (fb0Binding) { rt.ort->ReleaseIoBinding(fb0Binding); fb0Binding = nullptr; }
@@ -476,6 +530,7 @@ struct VfgAmdDmlBackend::Impl {
 
         if (tUploadBuf && tUploadMapped) { tUploadBuf->Unmap(0, nullptr); tUploadMapped = nullptr; }
         tUploadBuf.Reset();
+        staticUpload.Reset();
         miniList.Reset();
         for (auto& a : miniAllocs) a.Reset();
         mergeSlots.clear();
@@ -486,12 +541,13 @@ struct VfgAmdDmlBackend::Impl {
         mergePso.Reset(); mergeRootSig.Reset();
         cutPso.Reset(); cutRootSig.Reset();
         for (auto& tex : inputs) tex.Reset();
+        for (auto& source : captureSources) source.Reset();
         cutResults.Reset();
         fence.Reset();
         if (fenceEvent) { CloseHandle(fenceEvent); fenceEvent = nullptr; }
         dmlDevice.Reset();
-        device = nullptr;
-        queue = nullptr;
+        queue.Reset();
+        device.Reset();
     }
 
     D3D12_CPU_DESCRIPTOR_HANDLE slotCpu(uint32_t slot, uint32_t offset = 0) const {
@@ -572,7 +628,7 @@ struct VfgAmdDmlBackend::Impl {
                 if (OrtStatus* st = rt.ort->AddSessionConfigEntry(opts, "ep.dml.disable_graph_fusion", "1"))
                     rt.ort->ReleaseStatus(st);
             }
-            if (!checkOrt(rt.dml->SessionOptionsAppendExecutionProvider_DML1(opts, dmlDevice.Get(), queue),
+            if (!checkOrt(rt.dml->SessionOptionsAppendExecutionProvider_DML1(opts, dmlDevice.Get(), queue.Get()),
                           "SessionOptionsAppendExecutionProvider_DML1")) {
                 cleanup(); return false;
             }
@@ -650,25 +706,23 @@ struct VfgAmdDmlBackend::Impl {
                 D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&out.res)), "CreateCommittedResource(static)"))
             return false;
 
-        ComPtr<ID3D12Resource> staging = makeUploadBuffer(device, out.alignedBytes);
-        if (!staging) return false;
+        staticUpload = makeUploadBuffer(device.Get(), out.alignedBytes);
+        if (!staticUpload) return false;
         void* mapped = nullptr;
-        if (!checkHr(staging->Map(0, nullptr, &mapped), "Map(static staging)")) return false;
+        if (!checkHr(staticUpload->Map(0, nullptr, &mapped), "Map(static staging)")) return false;
         std::memcpy(mapped, data, size_t(byteSize));
-        staging->Unmap(0, nullptr);
+        staticUpload->Unmap(0, nullptr);
 
-        waitGpuIdle();
+        if (!waitForGpuFence(miniFences[0], "Static upload allocator")) return false;
         if (!checkHr(miniAllocs[0]->Reset(), "Reset alloc(static)") ||
             !checkHr(miniList->Reset(miniAllocs[0].Get(), nullptr), "Reset cmdList(static)"))
             return false;
-        miniList->CopyBufferRegion(out.res.Get(), 0, staging.Get(), 0, byteSize);
+        miniList->CopyBufferRegion(out.res.Get(), 0, staticUpload.Get(), 0, byteSize);
         D3D12_RESOURCE_BARRIER b{};
         transitionBarrier(b, out.res.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         miniList->ResourceBarrier(1, &b);
-        if (!checkHr(miniList->Close(), "Close cmdList(static)")) return false;
-        ID3D12CommandList* lists[] = {miniList.Get()};
-        queue->ExecuteCommandLists(1, lists);
-        waitGpuIdle();
+        if (!submitMiniSlot(0) || !waitForGpuFence(miniFences[0], "Static upload")) return false;
+        staticUpload.Reset();
         return true;
     }
 
@@ -676,10 +730,7 @@ struct VfgAmdDmlBackend::Impl {
         const uint32_t slot = miniCursor;
         miniCursor = (miniCursor + 1u) % kCmdRingSlots;
         // 96 slots handles >4 full 8X pairs in flight; in steady state GetCompletedValue() >= miniFences[slot] already.
-        if (miniFences[slot] > 0 && fence->GetCompletedValue() < miniFences[slot]) {
-            fence->SetEventOnCompletion(miniFences[slot], fenceEvent);
-            WaitForSingleObject(fenceEvent, INFINITE);
-        }
+        if (!waitForGpuFence(miniFences[slot], "AMD VFG command allocator")) return false;
         if (!checkHr(miniAllocs[slot]->Reset(), "Reset miniAlloc") ||
             !checkHr(miniList->Reset(miniAllocs[slot].Get(), nullptr), "Reset miniList"))
             return false;
@@ -690,11 +741,9 @@ struct VfgAmdDmlBackend::Impl {
     bool submitMiniSlot(uint32_t slot) {
         if (!checkHr(miniList->Close(), "Close miniList")) return false;
         ID3D12CommandList* lists[] = {miniList.Get()};
+        hasGpuWork = true;
         queue->ExecuteCommandLists(1, lists);
-        const uint64_t fv = ++fenceVal;
-        if (!checkHr(queue->Signal(fence.Get(), fv), "Signal mini fence")) return false;
-        miniFences[slot] = fv;
-        return true;
+        return signalFence(miniFences[slot], "Signal AMD VFG command fence");
     }
 
     bool uploadTimestepToGpu(float timestep) {
@@ -851,7 +900,7 @@ struct VfgAmdDmlBackend::Impl {
     uint32_t resolveMergeSlot(ID3D12Resource* outputTexture, unsigned parity, bool reset) {
         const uint32_t mode = parity + (reset ? 2u : 0u);
         const MergeSlotKey key{outputTexture, mode};
-        if (const auto it = mergeSlots.find(key); it != mergeSlots.end()) return it->second;
+        if (const auto it = mergeSlots.find(key); it != mergeSlots.end()) return it->second.index;
         if (mergeSlots.size() >= kMaxMergeSlots) {
             log::error("amd-vfg", "exceeded maximum cached merge output texture slots");
             return UINT32_MAX;
@@ -864,13 +913,13 @@ struct VfgAmdDmlBackend::Impl {
         stageRawBufSrv(tFlow.res.Get(), tFlow.alignedBytes, slot, 2);
         stageRawBufSrv(tMask.res.Get(), tMask.alignedBytes, slot, 3);
         stageRawBufSrv(cutResults.Get(), kShotChangeBytes, slot, 4);
-        makeUav(device, outputTexture, format, slotCpu(slot, 5));
-        mergeSlots.emplace(key, slot);
+        makeUav(device.Get(), outputTexture, format, slotCpu(slot, 5));
+        mergeSlots.emplace(key, MergeSlot{slot, ComPtr<ID3D12Resource>(outputTexture)});
         return slot;
     }
 };
 
-VfgAmdDmlBackend::VfgAmdDmlBackend() : impl_(std::make_unique<Impl>()) {}
+VfgAmdDmlBackend::VfgAmdDmlBackend() = default;
 VfgAmdDmlBackend::~VfgAmdDmlBackend() { shutdown(); }
 
 bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
@@ -882,7 +931,6 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
                                   unsigned multiplier,
                                   unsigned flowResolution) {
     shutdown();
-    auto& p = *impl_;
 
     // HARD SEPARATION GATE: AMD VFG DirectML is strictly AMD-only (0x1002).
     // NVIDIA GPUs (0x10DE) MUST continue using native CUDA VfgBackend exclusively.
@@ -901,6 +949,11 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
         return false;
     }
 
+    if (!Impl::reapDeferred()) {
+        log::error("amd-vfg", "Previous AMD VFG GPU work is still in flight");
+        return false;
+    }
+
     unsigned targetFlowRes = engine::validVfgHighFlowResolution(flowResolution) ? flowResolution : 540u;
     {
         wchar_t envBuf[16]{};
@@ -916,10 +969,16 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
         return false;
     }
 
+    impl_ = std::make_unique<Impl>();
+    auto& p = *impl_;
+    const auto fail = [this]() {
+        shutdown();
+        return false;
+    };
     p.rt = acquireSharedRuntime();
     if (!p.rt.ort) {
         log::error("amd-vfg", std::format("DirectML/ORT runtime unavailable: {}", p.rt.error));
-        return false;
+        return fail();
     }
 
     const auto startTime = std::chrono::steady_clock::now();
@@ -932,45 +991,45 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
     p.flowResolution = targetFlowRes;
     p.geo = amd_vfg_detail::computeFgxFlowGeometry(width, height, targetFlowRes);
 
-    if (!checkHr(p.rt.createDevice(p.device, DML_CREATE_DEVICE_FLAG_NONE, IID_PPV_ARGS(&p.dmlDevice)), "DMLCreateDevice")) {
-        p.releaseAll(); return false;
+    if (!checkHr(p.rt.createDevice(p.device.Get(), DML_CREATE_DEVICE_FLAG_NONE, IID_PPV_ARGS(&p.dmlDevice)), "DMLCreateDevice")) {
+        return fail();
     }
     if (!p.checkOrt(p.rt.ort->CreateMemoryInfo("DML", OrtDeviceAllocator, 0, OrtMemTypeDefault, &p.dmlMemInfo), "CreateMemoryInfo(DML)") ||
         !p.checkOrt(p.rt.ort->CreateRunOptions(&p.runOpts), "CreateRunOptions")) {
-        p.releaseAll(); return false;
+        return fail();
     }
 
     // Read FGXEMA32 FP16 weights in read-only mode directly from untouched DLL and build static FP16 ONNX models in RAM.
     std::string builderErr;
-    std::unordered_map<std::string, amd_vfg_detail::FgxTensor> weights;
-    if (!amd_vfg_detail::loadFgxEma32Weights(modelPath.wstring(), weights, builderErr)) {
-        log::error("amd-vfg", std::format("loadFgxEma32Weights failed: {}", builderErr));
-        p.releaseAll(); return false;
-    }
-
     amd_vfg_detail::FgxHybridBackbonePlan hybridPlan;
     std::vector<uint8_t> fb0Bytes, fb1Bytes;
-    if (!amd_vfg_detail::buildFgxEma32HybridBackbone(weights, p.geo.padH, p.geo.padW, hybridPlan, builderErr) ||
-        !amd_vfg_detail::buildFgxEma32FlowB0Onnx(weights, p.geo.padH, p.geo.padW, fb0Bytes, builderErr) ||
-        !amd_vfg_detail::buildFgxEma32FlowB1Onnx(weights, p.geo.padH, p.geo.padW, fb1Bytes, builderErr)) {
-        log::error("amd-vfg", std::format("ONNX graph build failed: {}", builderErr));
-        p.releaseAll(); return false;
+    try {
+        std::unordered_map<std::string, amd_vfg_detail::FgxTensor> weights;
+        if (!amd_vfg_detail::loadFgxEma32Weights(modelPath.wstring(), weights, builderErr) ||
+            !amd_vfg_detail::buildFgxEma32HybridBackbone(weights, p.geo.padH, p.geo.padW, hybridPlan, builderErr) ||
+            !amd_vfg_detail::buildFgxEma32FlowB0Onnx(weights, p.geo.padH, p.geo.padW, fb0Bytes, builderErr) ||
+            !amd_vfg_detail::buildFgxEma32FlowB1Onnx(weights, p.geo.padH, p.geo.padW, fb1Bytes, builderErr)) {
+            log::error("amd-vfg", std::format("FGXEMA32 model setup failed: {}", builderErr));
+            return fail();
+        }
+    } catch (const std::bad_alloc&) {
+        log::error("amd-vfg", "Insufficient memory for FGXEMA32 model setup");
+        return fail();
     }
-    weights.clear();
 
     log::info("amd-vfg", std::format("loaded weights & built 11 ONNX graphs for {}x{} flow={}p (pad={}x{})",
         width, height, targetFlowRes, p.geo.padW, p.geo.padH));
     for (int i = 0; i < 9; ++i) {
         const std::string tag = std::format("bb_s{}", i);
         if (!p.createSessionFromBytes(tag.c_str(), hybridPlan.segOnnx[i], p.bbSegSess[i])) {
-            p.releaseAll(); return false;
+            return fail();
         }
         hybridPlan.segOnnx[i].clear();
         hybridPlan.segOnnx[i].shrink_to_fit();
     }
     if (!p.createSessionFromBytes("flow_b0", fb0Bytes, p.fb0Session) ||
         !p.createSessionFromBytes("flow_b1", fb1Bytes, p.fb1Session)) {
-        p.releaseAll(); return false;
+        return fail();
     }
     fb0Bytes.clear(); fb0Bytes.shrink_to_fit();
     fb1Bytes.clear(); fb1Bytes.shrink_to_fit();
@@ -982,7 +1041,7 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
         !p.createPipelineFromDxil("VfgAmdFlowMidWarp.dxil", 2u, 2u, 1u, false, p.midWarpRootSig, p.midWarpPso) ||
         !p.createPipelineFromDxil("VfgAmdFinalMerge.dxil", 10u, 5u, 1u, true, p.mergeRootSig, p.mergePso) ||
         !p.createPipelineFromDxil("VfgAmdShotChange.dxil", kShotChangeConstants, 2u, 1u, false, p.cutRootSig, p.cutPso)) {
-        p.releaseAll(); return false;
+        return fail();
     }
 
     // Create shader-visible descriptor heap + non-visible SRV stager
@@ -992,47 +1051,47 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
         hd.NumDescriptors = Impl::kTotalDescSlots * Impl::kDescsPerSlot;
         hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
         if (!checkHr(p.device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&p.descHeap)), "CreateDescriptorHeap")) {
-            p.releaseAll(); return false;
+            return fail();
         }
         p.descStride = p.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-        if (!p.stager.initialize(p.device, 32u)) {
+        if (!p.stager.initialize(p.device.Get(), 32u)) {
             log::error("amd-vfg", "DescriptorStager init failed");
-            p.releaseAll(); return false;
+            return fail();
         }
     }
 
     // Create mini command allocator ring & timestep upload ring
     for (uint32_t i = 0; i < Impl::kCmdRingSlots; ++i) {
         if (!checkHr(p.device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&p.miniAllocs[i])), "CreateCommandAllocator")) {
-            p.releaseAll(); return false;
+            return fail();
         }
         p.miniFences[i] = 0;
     }
     if (!checkHr(p.device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, p.miniAllocs[0].Get(), nullptr, IID_PPV_ARGS(&p.miniList)), "CreateCommandList")) {
-        p.releaseAll(); return false;
+        return fail();
     }
-    p.miniList->Close();
+    if (!checkHr(p.miniList->Close(), "Close initial AMD VFG command list")) return fail();
 
-    p.tUploadBuf = makeUploadBuffer(p.device, uint64_t(Impl::kCmdRingSlots) * 256u);
+    p.tUploadBuf = makeUploadBuffer(p.device.Get(), uint64_t(Impl::kCmdRingSlots) * 256u);
     if (!p.tUploadBuf || !checkHr(p.tUploadBuf->Map(0, nullptr, reinterpret_cast<void**>(&p.tUploadMapped)), "Map(tUploadBuf)")) {
-        p.releaseAll(); return false;
+        return fail();
     }
     std::memset(p.tUploadMapped, 0, size_t(Impl::kCmdRingSlots) * 256u);
 
     if (!checkHr(p.device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&p.fence)), "CreateFence")) {
-        p.releaseAll(); return false;
+        return fail();
     }
     p.fenceEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (!p.fenceEvent) {
         log::error("amd-vfg", "CreateEventW failed");
-        p.releaseAll(); return false;
+        return fail();
     }
 
     // Input pair textures & shot-change buffer
     for (unsigned i = 0; i < 2; ++i) {
-        p.inputs[i] = makeTexture(p.device, width, height, format, false);
+        p.inputs[i] = makeTexture(p.device.Get(), width, height, format, false);
         p.inputStates[i] = D3D12_RESOURCE_STATE_COMMON;
-        if (!p.inputs[i]) { p.releaseAll(); return false; }
+        if (!p.inputs[i]) { return fail(); }
     }
     {
         D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
@@ -1043,7 +1102,7 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
         rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
         if (!checkHr(p.device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd,
                 D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&p.cutResults)), "Create shot-change buffer")) {
-            p.releaseAll(); return false;
+            return fail();
         }
         p.cutState = D3D12_RESOURCE_STATE_COMMON;
     }
@@ -1084,26 +1143,26 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
         !p.allocFp16Tensor(p.tB5MotAcc[0],  {2, H5 * W5, 128}) ||
         !p.allocFp16Tensor(p.tB5MotAcc[1],  {2, H5 * W5, 128}) ||
         !p.allocFp16Tensor(p.tB5MotAcc[2],  {2, H5 * W5, 128})) {
-        p.releaseAll(); return false;
+        return fail();
     }
 
     for (int s = 0; s < 2; ++s) {
         if (!p.uploadStaticBuffer(hybridPlan.b4MaskBits[s].data(), hybridPlan.b4MaskBits[s].size() * 4u, p.b4MaskBuf[s]) ||
             !p.uploadStaticBuffer(hybridPlan.b5MaskBits[s].data(), hybridPlan.b5MaskBits[s].size() * 4u, p.b5MaskBuf[s])) {
-            p.releaseAll(); return false;
+            return fail();
         }
     }
     for (int bi = 0; bi < 4; ++bi) {
         if (!p.uploadStaticBuffer(hybridPlan.b4CorFp16[bi].data(), hybridPlan.b4CorFp16[bi].size() * 2u, p.b4CorBuf[bi]) ||
             !p.uploadStaticBuffer(hybridPlan.b5CorFp16[bi].data(), hybridPlan.b5CorFp16[bi].size() * 2u, p.b5CorBuf[bi])) {
-            p.releaseAll(); return false;
+            return fail();
         }
     }
 
     // Bind 9 hybrid backbone segments + split flow head
     for (int i = 0; i < 9; ++i) {
         if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.bbSegSess[i], &p.bbSegBind[i]), "CreateIoBinding(bb_seg)")) {
-            p.releaseAll(); return false;
+            return fail();
         }
     }
     auto bindIn = [&](int seg, const char* nm, const DmlTensorBuf& b) {
@@ -1114,32 +1173,32 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
     };
 
     if (!bindIn(0, "imgs_pad", p.tImgsPad) || !bindOut(0, "xn1_out", p.tB4Xn1[0]) || !bindOut(0, "qkv_out", p.tB4Qkv)) {
-        p.releaseAll(); return false;
+        return fail();
     }
     for (int k = 1; k <= 3; ++k) {
         const int inSlot = (k - 1) & 1, outSlot = k & 1;
         if (!bindIn(k, "xn1_in", p.tB4Xn1[inSlot]) || !bindIn(k, "app_win", p.tB4AppWin) || !bindIn(k, "mot_diff", p.tB4MotDiff) ||
             !bindOut(k, "mot_out", p.tB4MotAcc[k - 1]) || !bindOut(k, "xn1_out", p.tB4Xn1[outSlot]) || !bindOut(k, "qkv_out", p.tB4Qkv)) {
-            p.releaseAll(); return false;
+            return fail();
         }
     }
     if (!bindIn(4, "xn1_in", p.tB4Xn1[1]) || !bindIn(4, "app_win", p.tB4AppWin) || !bindIn(4, "mot_diff", p.tB4MotDiff) ||
         !bindIn(4, "mot0", p.tB4MotAcc[0]) || !bindIn(4, "mot1", p.tB4MotAcc[1]) || !bindIn(4, "mot2", p.tB4MotAcc[2]) ||
         !bindOut(4, "b4_mot_ps", p.tB4Mot) || !bindOut(4, "b4_app_ps", p.tB4App) ||
         !bindOut(4, "xn1_out", p.tB5Xn1[0]) || !bindOut(4, "qkv_out", p.tB5Qkv)) {
-        p.releaseAll(); return false;
+        return fail();
     }
     for (int k = 1; k <= 3; ++k) {
         const int seg = 4 + k, inSlot = (k - 1) & 1, outSlot = k & 1;
         if (!bindIn(seg, "xn1_in", p.tB5Xn1[inSlot]) || !bindIn(seg, "app_win", p.tB5AppWin) || !bindIn(seg, "mot_diff", p.tB5MotDiff) ||
             !bindOut(seg, "mot_out", p.tB5MotAcc[k - 1]) || !bindOut(seg, "xn1_out", p.tB5Xn1[outSlot]) || !bindOut(seg, "qkv_out", p.tB5Qkv)) {
-            p.releaseAll(); return false;
+            return fail();
         }
     }
     if (!bindIn(8, "xn1_in", p.tB5Xn1[1]) || !bindIn(8, "app_win", p.tB5AppWin) || !bindIn(8, "mot_diff", p.tB5MotDiff) ||
         !bindIn(8, "mot0", p.tB5MotAcc[0]) || !bindIn(8, "mot1", p.tB5MotAcc[1]) || !bindIn(8, "mot2", p.tB5MotAcc[2]) ||
         !bindOut(8, "b5_mot_ps", p.tB5Mot) || !bindOut(8, "b5_app_ps", p.tB5App)) {
-        p.releaseAll(); return false;
+        return fail();
     }
 
     if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.fb0Session, &p.fb0Binding), "CreateIoBinding(flow_b0)") ||
@@ -1148,7 +1207,7 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
         !p.checkOrt(p.rt.ort->BindInput(p.fb0Binding, "b5_app_ps", p.tB5App.val), "BindInput(fb0.b5_app_ps)") ||
         !p.checkOrt(p.rt.ort->BindInput(p.fb0Binding, "timestep", p.tTimestep.val), "BindInput(fb0.timestep)") ||
         !p.checkOrt(p.rt.ort->BindOutput(p.fb0Binding, "b0_out", p.tB0Out.val), "BindOutput(fb0.b0_out)")) {
-        p.releaseAll(); return false;
+        return fail();
     }
     if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.fb1Session, &p.fb1Binding), "CreateIoBinding(flow_b1)") ||
         !p.checkOrt(p.rt.ort->BindInput(p.fb1Binding, "b4_mot_ps", p.tB4Mot.val), "BindInput(fb1.b4_mot_ps)") ||
@@ -1158,7 +1217,7 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
         !p.checkOrt(p.rt.ort->BindInput(p.fb1Binding, "timestep", p.tTimestep.val), "BindInput(fb1.timestep)") ||
         !p.checkOrt(p.rt.ort->BindOutput(p.fb1Binding, "flow", p.tFlow.val), "BindOutput(fb1.flow)") ||
         !p.checkOrt(p.rt.ort->BindOutput(p.fb1Binding, "mask", p.tMask.val), "BindOutput(fb1.mask)")) {
-        p.releaseAll(); return false;
+        return fail();
     }
 
     p.populateStaticDescriptors();
@@ -1174,19 +1233,22 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
     return true;
 }
 
-bool VfgAmdDmlBackend::created() const { return impl_->ready; }
-bool VfgAmdDmlBackend::hasPair() const { return impl_->ready && impl_->havePair; }
-bool VfgAmdDmlBackend::failed() const { return impl_->failed; }
+bool VfgAmdDmlBackend::created() const { return impl_ && impl_->ready; }
+bool VfgAmdDmlBackend::hasPair() const { return created() && impl_->havePair; }
+bool VfgAmdDmlBackend::failed() const { return impl_ && impl_->failed; }
 
 bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
                                ID3D12Resource* texture,
                                unsigned parity,
                                CaptureMode mode) {
+    if (!created()) return false;
     auto& p = *impl_;
-    if (!p.ready || p.failed || !list || !texture || parity > 1u) return false;
+    if (p.failed || !list || !texture || parity > 1u) return false;
     const auto desc = texture->GetDesc();
     if (desc.Width != p.width || desc.Height != p.height || desc.Format != p.format) return false;
 
+    p.hasGpuWork = true;
+    p.captureSources[parity] = texture;
     // Copy real frame into inputs[parity] and transition to SRV
     if (p.inputStates[parity] != D3D12_RESOURCE_STATE_COPY_DEST) {
         D3D12_RESOURCE_BARRIER b{};
@@ -1203,7 +1265,7 @@ bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
     }
 
     if (mode == CaptureMode::HistoryOnly) {
-        p.havePair = p.haveFrame;
+        p.havePair = false;
         p.haveFrame = true;
         p.backboneValid = false;
         return true;
@@ -1251,8 +1313,9 @@ bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
 }
 
 bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned multiplier, bool reset) {
+    if (!hasPair()) return false;
     auto& p = *impl_;
-    if (!p.ready || p.failed || !p.havePair || reset || parity > 1u ||
+    if (p.failed || reset || parity != p.lastPairParity ||
         multiplier < 2u || multiplier > p.maxMultiplier || subframe < 1u || subframe >= multiplier) {
         return false;
     }
@@ -1287,8 +1350,9 @@ bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList* list,
                                   ID3D12Resource* outputTexture,
                                   unsigned parity,
                                   bool reset) {
+    if (!created()) return false;
     auto& p = *impl_;
-    if (!p.ready || p.failed || !list || !outputTexture || parity > 1u) return false;
+    if (p.failed || !list || !outputTexture || parity > 1u) return false;
     const auto desc = outputTexture->GetDesc();
     if (desc.Width != p.width || desc.Height != p.height || desc.Format != p.format) return false;
 
@@ -1333,24 +1397,32 @@ bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList* list,
 }
 
 ID3D12Resource* VfgAmdDmlBackend::shotChangeResults() const {
-    return impl_->ready ? impl_->cutResults.Get() : nullptr;
+    return created() ? impl_->cutResults.Get() : nullptr;
 }
 
 void VfgAmdDmlBackend::reset() {
+    if (!impl_) return;
     impl_->haveFrame = false;
     impl_->havePair = false;
     impl_->backboneValid = false;
 }
 
 void VfgAmdDmlBackend::shutdown() {
-    if (impl_) impl_->releaseAll();
+    if (!impl_) return;
+    if (impl_->drainGpu() || impl_->canReleaseGpuResources()) {
+        impl_->releaseResources();
+        impl_.reset();
+        return;
+    }
+    log::error("amd-vfg", "Queue drain failed with work still in flight. Retaining AMD VFG GPU resources.");
+    Impl::reapDeferred(impl_.release());
 }
 
 #else
 
 bool VfgAmdDmlBackend::compiledIn() { return false; }
 struct VfgAmdDmlBackend::Impl {};
-VfgAmdDmlBackend::VfgAmdDmlBackend() : impl_(std::make_unique<Impl>()) {}
+VfgAmdDmlBackend::VfgAmdDmlBackend() = default;
 VfgAmdDmlBackend::~VfgAmdDmlBackend() = default;
 bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext&, ID3D12CommandQueue*, const std::wstring&, unsigned, unsigned, DXGI_FORMAT, unsigned, unsigned) {
     log::error("amd-vfg", "AMD VFG DirectML unavailable: configure VEYRA_ORT_DML_ROOT");

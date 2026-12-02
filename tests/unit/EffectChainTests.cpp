@@ -2206,6 +2206,41 @@ int main() {
             check(d.frameGenerationBackend==backend&&d.fgMultiplier==2,"offline planning never substitutes DLSS or silently changes multiplier");
             check(d.enableFg==fsrFrameGeneration(backend),"cross-vendor export admits actual FSR textures, rejects NVIDIA-only and present-sink stages");
         }
+        EnhancementSettings amdVfg;
+        amdVfg.frameGenerationBackend = FrameGenerationBackend::AmdVfg;
+        amdVfg.multiplier = 8;
+        amdVfg.amdVfgFlowResolution = 384;
+        amdVfg.vfgHighFlowResolution = 480;
+        StageRequest request;
+        request.width = 1920;
+        request.height = 1080;
+        request.fg = true;
+        request.fgMultiplier = amdVfg.multiplier;
+        pipeline::EnhanceGraphDesc graph;
+        for (bool exporting : {false, true}) {
+            request.exportJob = exporting;
+            for (unsigned vendor : {0x1002u, 0x10deu, 0x8086u}) {
+                request.amdAdapter = vendor == 0x1002;
+                request.nvidiaAdapter = vendor == 0x10de;
+                describeStages(request, amdVfg, graph);
+                check(graph.enableFg == request.amdAdapter, "AMD VFG admits only the AMD adapter in preview and export");
+                check(graph.frameGenerationBackend == FrameGenerationBackend::AmdVfg && graph.fgMultiplier == 8 &&
+                    graph.vfgHighFlowResolution == 384,
+                    "planning preserves the selected AMD VFG backend, multiplier and flow resolution");
+            }
+        }
+        request.amdAdapter = true;
+        request.fg = false;
+        describeStages(request, amdVfg, graph);
+        check(!graph.enableFg, "selecting AMD VFG does not turn a disabled stage on");
+        auto nvidiaVfg = amdVfg;
+        nvidiaVfg.frameGenerationBackend = FrameGenerationBackend::Vfg;
+        request.fg = true;
+        request.amdAdapter = false;
+        request.nvidiaAdapter = true;
+        describeStages(request, nvidiaVfg, graph);
+        check(graph.enableFg && graph.vfgHighFlowResolution == 480,
+            "native VFG retains its own flow resolution when AMD VFG is configured");
     }
     testPerLayerAntiFlickerSnapshot();
     testNrCorrectionDescription();

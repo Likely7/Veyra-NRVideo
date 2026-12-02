@@ -11,6 +11,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <set>
 #include <sstream>
 
@@ -257,13 +258,31 @@ struct OnnxBuilder {
         return out;
     }
 
-    const FgxTensor* req(const std::unordered_map<std::string, FgxTensor>& w, const std::string& key, std::string& err) {
+    const FgxTensor* req(const std::unordered_map<std::string, FgxTensor>& w, const std::string& key,
+                         std::string& err, size_t rank = 0) {
         auto it = w.find(key);
         if (it == w.end()) {
             err = "Missing FGXEMA32 tensor: " + key;
             return nullptr;
         }
+        if (rank != 0 && it->second.dims.size() != rank) {
+            err = "Unexpected FGXEMA32 tensor rank: " + key;
+            return nullptr;
+        }
         return &it->second;
+    }
+
+    const FgxTensor* reqShape(const std::unordered_map<std::string, FgxTensor>& w, const std::string& key,
+                              std::string& err, std::initializer_list<int64_t> shape) {
+        const auto* tensor = req(w, key, err);
+        if (!tensor) return nullptr;
+        size_t elements = 1;
+        for (const auto dim : shape) elements *= size_t(dim);
+        if (!std::ranges::equal(tensor->dims, shape) || tensor->fp16.size() != elements) {
+            err = "Unexpected FGXEMA32 tensor shape: " + key;
+            return nullptr;
+        }
+        return tensor;
     }
 
     std::string conv2d(const std::string& x, const FgxTensor& wt, const FgxTensor* bt,
@@ -289,9 +308,9 @@ struct OnnxBuilder {
     std::string convPrelu(const std::string& x, const std::unordered_map<std::string, FgxTensor>& w,
                           const std::string& wk, const std::string& bk, const std::string& pk,
                           int64_t stride, const std::string& tag, std::string& err) {
-        const auto* wt = req(w, wk, err); if (!wt) return {};
-        const auto* bt = req(w, bk, err); if (!bt) return {};
-        const auto* pt = req(w, pk, err); if (!pt) return {};
+        const auto* wt = req(w, wk, err, 4); if (!wt) return {};
+        const auto* bt = req(w, bk, err, 1); if (!bt) return {};
+        const auto* pt = req(w, pk, err, 1); if (!pt) return {};
         std::string y = conv2d(x, *wt, bt, stride, 1, 1, 1, tag);
         return prelu(y, *pt, tag + "_prelu");
     }
@@ -486,7 +505,7 @@ std::vector<uint16_t> makeSwinMaskFp16(int64_t H, int64_t W,
 // Precompute static cor_embed(global_coords_pad_rolled) in both:
 //   - corWinSingle [1, nW, 49, md] (broadcasts across batch=2 in Sub!)
 //   - corHeads     [2*nW, nH, 49, md/nH] (for Concat with V_h)
-void makeCorEmbedFp16(int64_t H, int64_t W,
+bool makeCorEmbedFp16(int64_t H, int64_t W,
                       int64_t padL, int64_t padR, int64_t padT, int64_t padB,
                       int64_t shift, int64_t numHeads,
                       const FgxTensor& cew, const FgxTensor& ceb,
@@ -495,8 +514,12 @@ void makeCorEmbedFp16(int64_t H, int64_t W,
                       int64_t ws = 7) {
     const int64_t Hp = H + padT + padB;
     const int64_t Wp = W + padL + padR;
-    const int64_t md = ceb.dims[0];
-    const int64_t mdH = md / numHeads;
+    const int64_t mdH = 8;
+    const int64_t md = numHeads * mdH;
+    if (cew.dims != std::vector<int64_t>{2, md} || cew.fp16.size() != size_t(2 * md) ||
+        ceb.dims != std::vector<int64_t>{md} || ceb.fp16.size() != size_t(md)) {
+        return false;
+    }
     const int64_t nWh = Hp / ws, nWw = Wp / ws, nW = nWh * nWw, N = ws * ws;
 
     std::vector<float> coords(size_t(Hp * Wp * 2), 0.0f);
@@ -556,6 +579,7 @@ void makeCorEmbedFp16(int64_t H, int64_t W,
     outCorHeads.reserve(headsSingle.size() * 2);
     outCorHeads.insert(outCorHeads.end(), headsSingle.begin(), headsSingle.end());
     outCorHeads.insert(outCorHeads.end(), headsSingle.begin(), headsSingle.end());
+    return true;
 }
 
 // Precompute exact 1-step Gather index tables that fuse:
@@ -650,12 +674,12 @@ bool buildTransformerStage(OnnxBuilder& gb,
         const std::string& fwdIdx = (shift > 0) ? fwdIdxS3 : fwdIdxS0;
         const std::string& revIdx = (shift > 0) ? revIdxS3 : revIdxS0;
 
-        const auto* n1w = gb.req(weights, bp + ".norm1.weight", err); if (!n1w) return false;
-        const auto* n1b = gb.req(weights, bp + ".norm1.bias", err);   if (!n1b) return false;
-        const auto* qw  = gb.req(weights, bp + ".attn.q.weight", err); if (!qw) return false;
-        const auto* qb  = gb.req(weights, bp + ".attn.q.bias", err);   if (!qb) return false;
-        const auto* kvw = gb.req(weights, bp + ".attn.kv.weight", err); if (!kvw) return false;
-        const auto* kvb = gb.req(weights, bp + ".attn.kv.bias", err);   if (!kvb) return false;
+        const auto* n1w = gb.reqShape(weights, bp + ".norm1.weight", err, {C}); if (!n1w) return false;
+        const auto* n1b = gb.reqShape(weights, bp + ".norm1.bias", err, {C});   if (!n1b) return false;
+        const auto* qw  = gb.reqShape(weights, bp + ".attn.q.weight", err, {C, C}); if (!qw) return false;
+        const auto* qb  = gb.reqShape(weights, bp + ".attn.q.bias", err, {C});   if (!qb) return false;
+        const auto* kvw = gb.reqShape(weights, bp + ".attn.kv.weight", err, {C, 2 * C}); if (!kvw) return false;
+        const auto* kvb = gb.reqShape(weights, bp + ".attn.kv.bias", err, {2 * C});   if (!kvb) return false;
         const auto* cew = gb.req(weights, bp + ".attn.cor_embed.weight", err); if (!cew) return false;
         const auto* ceb = gb.req(weights, bp + ".attn.cor_embed.bias", err);   if (!ceb) return false;
         const auto* mpw = gb.req(weights, bp + ".attn.motion_proj.weight", err); if (!mpw) return false;
@@ -666,8 +690,8 @@ bool buildTransformerStage(OnnxBuilder& gb,
         const auto* n2b = gb.req(weights, bp + ".norm2.bias", err);   if (!n2b) return false;
         const auto* fc1w = gb.req(weights, bp + ".mlp.fc1.weight", err); if (!fc1w) return false;
         const auto* fc1b = gb.req(weights, bp + ".mlp.fc1.bias", err);   if (!fc1b) return false;
-        const auto* dww  = gb.req(weights, bp + ".mlp.dwconv.dwconv.weight", err); if (!dww) return false;
-        const auto* dwb  = gb.req(weights, bp + ".mlp.dwconv.dwconv.bias", err);   if (!dwb) return false;
+        const auto* dww  = gb.req(weights, bp + ".mlp.dwconv.dwconv.weight", err, 4); if (!dww) return false;
+        const auto* dwb  = gb.req(weights, bp + ".mlp.dwconv.dwconv.bias", err, 1);   if (!dwb) return false;
         const auto* fc2w = gb.req(weights, bp + ".mlp.fc2.weight", err); if (!fc2w) return false;
         const auto* fc2b = gb.req(weights, bp + ".mlp.fc2.bias", err);   if (!fc2b) return false;
 
@@ -716,7 +740,10 @@ bool buildTransformerStage(OnnxBuilder& gb,
         std::string vH = gb.transpose(gb.reshape(vSwap,  { 2 * nW, 49, numHeads, hd }), { 0, 2, 1, 3 });
 
         std::vector<uint16_t> corSingle, corHeads;
-        makeCorEmbedFp16(H, W, padL, padR, padT, padB, shift, numHeads, *cew, *ceb, corSingle, corHeads, ws);
+        if (!makeCorEmbedFp16(H, W, padL, padR, padT, padB, shift, numHeads, *cew, *ceb, corSingle, corHeads, ws)) {
+            err = "Unexpected FGXEMA32 coordinate embedding shape: " + bp;
+            return false;
+        }
         std::string corWinC = gb.constFp16(corSingle, { 1, nW * 49, motionDim }, tag + "_cor_win");
         std::string corHC   = gb.constFp16(corHeads, { 2 * nW, numHeads, 49, mdH }, tag + "_cor_h");
 
@@ -781,109 +808,122 @@ bool loadFgxEma32Weights(const std::wstring& dllOrContainerPath,
                          std::string& error) {
     outWeights.clear();
     std::filesystem::path target(dllOrContainerPath);
-    if (std::filesystem::is_directory(target)) {
+    std::error_code ec;
+    if (std::filesystem::is_directory(target, ec)) {
         target /= L"nvVFXVideoFrameGeneration.dll";
     }
-    if (!std::filesystem::is_regular_file(target)) {
+    if (!std::filesystem::is_regular_file(target, ec)) {
         error = "VFG weight source file not found";
         return false;
     }
 
-    // Memory-map read-only (zero modification to original signed DLL!)
-    HANDLE hFile = CreateFileW(target.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (hFile == INVALID_HANDLE_VALUE) {
+    struct ModelMapping {
+        HANDLE file = INVALID_HANDLE_VALUE;
+        HANDLE mapping = nullptr;
+        const uint8_t* bytes = nullptr;
+
+        ~ModelMapping() {
+            if (bytes) UnmapViewOfFile(bytes);
+            if (mapping) CloseHandle(mapping);
+            if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+        }
+    } model;
+
+    model.file = CreateFileW(target.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (model.file == INVALID_HANDLE_VALUE) {
         error = "Cannot open VFG weight source file (win32=" + std::to_string(GetLastError()) + ")";
         return false;
     }
     LARGE_INTEGER fileSize{};
-    if (!GetFileSizeEx(hFile, &fileSize) || fileSize.QuadPart < 32) {
-        CloseHandle(hFile);
+    if (!GetFileSizeEx(model.file, &fileSize) || fileSize.QuadPart < 32) {
         error = "VFG weight source file too small";
         return false;
     }
-    HANDLE hMap = CreateFileMappingW(hFile, nullptr, PAGE_READONLY, 0, 0, nullptr);
-    const uint8_t* base = hMap ? static_cast<const uint8_t*>(MapViewOfFile(hMap, FILE_MAP_READ, 0, 0, 0)) : nullptr;
-    if (!base) {
-        if (hMap) CloseHandle(hMap);
-        CloseHandle(hFile);
+    model.mapping = CreateFileMappingW(model.file, nullptr, PAGE_READONLY, 0, 0, nullptr);
+    if (model.mapping) model.bytes = static_cast<const uint8_t*>(MapViewOfFile(model.mapping, FILE_MAP_READ, 0, 0, 0));
+    if (!model.bytes) {
         error = "Failed to memory-map VFG weight source file";
         return false;
     }
 
-    auto cleanup = [&]() {
-        UnmapViewOfFile(base);
-        CloseHandle(hMap);
-        CloseHandle(hFile);
-    };
-
+    const uint8_t* base = model.bytes;
     const size_t totalBytes = size_t(fileSize.QuadPart);
-    // Find "FGXEMA32" magic (either at offset 0 for standalone container, or in PE .rsrc)
-    static constexpr char kMagic[8] = { 'F','G','X','E','M','A','3','2' };
-    size_t off = SIZE_MAX;
-    if (totalBytes >= 16 && std::memcmp(base, kMagic, 8) == 0) {
-        off = 0;
-    } else {
-        // Scan PE .rsrc first if valid PE, otherwise linear search
-        const uint8_t* found = std::search(base, base + totalBytes, kMagic, kMagic + 8);
-        if (found != base + totalBytes) off = size_t(found - base);
-    }
-    if (off == SIZE_MAX || off + 16 > totalBytes) {
-        cleanup();
+    static constexpr char kMagic[] = "FGXEMA32";
+    constexpr size_t headerBytes = 16;
+    constexpr size_t tensorHeaderBytes = 84;
+    const auto* header = std::search(base, base + totalBytes, kMagic, kMagic + 8);
+    const size_t offset = size_t(header - base);
+    if (totalBytes - offset < headerBytes) {
         error = "FGXEMA32 weight header not found in file";
         return false;
     }
 
     uint32_t version = 0, count = 0;
-    std::memcpy(&version, base + off + 8, 4);
-    std::memcpy(&count, base + off + 12, 4);
+    std::memcpy(&version, header + 8, sizeof(version));
+    std::memcpy(&count, header + 12, sizeof(count));
     if (version != 1 || count == 0 || count > 4096) {
-        cleanup();
         error = "Unsupported FGXEMA32 header version/count";
         return false;
     }
 
-    size_t pos = off + 16;
+    std::unordered_map<std::string, FgxTensor> weights;
+    size_t pos = offset + headerBytes;
     for (uint32_t i = 0; i < count; ++i) {
-        if (pos + 84 > totalBytes) {
-            cleanup();
+        if (totalBytes - pos < tensorHeaderBytes) {
             error = "Truncated FGXEMA32 tensor header";
             return false;
         }
         uint32_t nameLen = 0, ndim = 0, dtype = 0;
         uint64_t dimsRaw[8]{};
         uint64_t nbytes = 0;
-        std::memcpy(&nameLen, base + pos + 0, 4);
-        std::memcpy(&ndim,    base + pos + 4, 4);
-        std::memcpy(dimsRaw,  base + pos + 8, 64);
-        std::memcpy(&dtype,   base + pos + 72, 4);
-        std::memcpy(&nbytes,  base + pos + 76, 8);
-        if (ndim > 8 || nameLen == 0 || nameLen > 512 || pos + 84 + nameLen + nbytes > totalBytes) {
-            cleanup();
+        std::memcpy(&nameLen, base + pos, sizeof(nameLen));
+        std::memcpy(&ndim, base + pos + 4, sizeof(ndim));
+        std::memcpy(dimsRaw, base + pos + 8, sizeof(dimsRaw));
+        std::memcpy(&dtype, base + pos + 72, sizeof(dtype));
+        std::memcpy(&nbytes, base + pos + 76, sizeof(nbytes));
+        pos += tensorHeaderBytes;
+        if (ndim > std::size(dimsRaw) || nameLen == 0 || nameLen > 512 || nameLen > totalBytes - pos ||
+            nbytes > totalBytes - pos - nameLen) {
             error = "Malformed FGXEMA32 tensor entry";
             return false;
         }
-        std::string name(reinterpret_cast<const char*>(base + pos + 84), nameLen);
-        const uint8_t* payload = base + pos + 84 + nameLen;
-        pos += 84 + nameLen + size_t(nbytes);
+        const std::string name(reinterpret_cast<const char*>(base + pos), nameLen);
+        const uint8_t* payload = base + pos + nameLen;
+        pos += nameLen + size_t(nbytes);
 
-        if (name.find(".__fgx_") != std::string::npos || name.rfind("unet.", 0) == 0) continue;
-        if (dtype != 2 || (nbytes % 2) != 0) {
-            cleanup();
+        if (name.find(".__fgx_") != std::string::npos || name.starts_with("unet.")) continue;
+        if (dtype != 2 || nbytes % sizeof(uint16_t) != 0) {
             error = "Unexpected FGXEMA32 dtype for tensor: " + name;
             return false;
         }
-        FgxTensor t;
-        t.dims.reserve(ndim);
-        for (uint32_t d = 0; d < ndim; ++d) t.dims.push_back(int64_t(dimsRaw[d]));
-        t.fp16.resize(size_t(nbytes / 2));
-        std::memcpy(t.fp16.data(), payload, size_t(nbytes));
-        outWeights.emplace(std::move(name), std::move(t));
+        const uint64_t elements = nbytes / sizeof(uint16_t);
+        uint64_t shapeElements = 1;
+        for (uint32_t d = 0; d < ndim; ++d) {
+            if (dimsRaw[d] == 0 || dimsRaw[d] > elements / shapeElements) {
+                error = "Invalid FGXEMA32 tensor dimensions: " + name;
+                return false;
+            }
+            shapeElements *= dimsRaw[d];
+        }
+        if (ndim == 0 || shapeElements != elements) {
+            error = "FGXEMA32 tensor shape does not match payload: " + name;
+            return false;
+        }
+        auto [it, inserted] = weights.try_emplace(name);
+        if (!inserted) {
+            error = "Duplicate FGXEMA32 tensor: " + name;
+            return false;
+        }
+        auto& tensor = it->second;
+        tensor.dims.assign(dimsRaw, dimsRaw + ndim);
+        tensor.fp16.resize(size_t(elements));
+        std::memcpy(tensor.fp16.data(), payload, size_t(nbytes));
     }
-    cleanup();
-    if (outWeights.size() < 200) {
-        error = "Incomplete FGXEMA32 tensor set (" + std::to_string(outWeights.size()) + " tensors)";
+    if (weights.size() < 200) {
+        error = "Incomplete FGXEMA32 tensor set (" + std::to_string(weights.size()) + " tensors)";
         return false;
     }
+    outWeights = std::move(weights);
     return true;
 }
 
@@ -913,13 +953,13 @@ bool buildFgxEma32BackboneOnnx(const std::unordered_map<std::string, FgxTensor>&
     std::vector<std::string> branches;
     for (const auto& s : specs) {
         const std::string kp = "feature_bone.patch_embed4.layers." + std::to_string(s.idx);
-        const auto* wt = gb.req(weights, kp + ".weight", error); if (!wt) return false;
-        const auto* bt = gb.req(weights, kp + ".bias", error);   if (!bt) return false;
+        const auto* wt = gb.req(weights, kp + ".weight", error, 4); if (!wt) return false;
+        const auto* bt = gb.req(weights, kp + ".bias", error, 1);   if (!bt) return false;
         branches.push_back(gb.conv2d(s.src, *wt, bt, s.stride, s.dil, s.dil, 1, "pe4_l" + std::to_string(s.idx)));
     }
     std::string p4Cat = gb.addNode("Concat", branches, "", "", { makeAttrInt("axis", 1) });
-    const auto* p4pw = gb.req(weights, "feature_bone.patch_embed4.proj.weight", error); if (!p4pw) return false;
-    const auto* p4pb = gb.req(weights, "feature_bone.patch_embed4.proj.bias", error);   if (!p4pb) return false;
+    const auto* p4pw = gb.req(weights, "feature_bone.patch_embed4.proj.weight", error, 4); if (!p4pw) return false;
+    const auto* p4pb = gb.req(weights, "feature_bone.patch_embed4.proj.bias", error, 1);   if (!p4pb) return false;
     const auto* p4nw = gb.req(weights, "feature_bone.patch_embed4.norm.weight", error); if (!p4nw) return false;
     const auto* p4nb = gb.req(weights, "feature_bone.patch_embed4.norm.bias", error);   if (!p4nb) return false;
     std::string p4Proj = gb.conv2d(p4Cat, *p4pw, p4pb, 1, 0, 1, 1, "pe4_proj");
@@ -934,8 +974,8 @@ bool buildFgxEma32BackboneOnnx(const std::unordered_map<std::string, FgxTensor>&
     std::string b4App = gb.transpose(gb.layerNorm(b4Out, *n4w, *n4b, "norm4"), { 0, 3, 1, 2 });
 
     // Stage 4: patch_embed5 + block5 (H/16, W/16, C=512, 16 heads, md=128)
-    const auto* p5pw = gb.req(weights, "feature_bone.patch_embed5.proj.weight", error); if (!p5pw) return false;
-    const auto* p5pb = gb.req(weights, "feature_bone.patch_embed5.proj.bias", error);   if (!p5pb) return false;
+    const auto* p5pw = gb.req(weights, "feature_bone.patch_embed5.proj.weight", error, 4); if (!p5pw) return false;
+    const auto* p5pb = gb.req(weights, "feature_bone.patch_embed5.proj.bias", error, 1);   if (!p5pb) return false;
     const auto* p5nw = gb.req(weights, "feature_bone.patch_embed5.norm.weight", error); if (!p5nw) return false;
     const auto* p5nb = gb.req(weights, "feature_bone.patch_embed5.norm.bias", error);   if (!p5nb) return false;
     std::string p5Conv = gb.conv2d(b4App, *p5pw, p5pb, 2, 1, 1, 1, "pe5_proj");
@@ -1002,8 +1042,8 @@ bool buildFgxEma32FlowHeadOnnx(const std::unordered_map<std::string, FgxTensor>&
     std::string b0In = gb.addNode("Concat", { b5M0, b5M1, b5A0, b5A1, prevQ, currQ, tMapQ }, "", "", { makeAttrInt("axis", 1) });
     std::string b0 = gb.convPrelu(b0In, weights, "block.0.conv.0.0.weight", "block.0.conv.0.0.bias", "block.0.conv.0.1.weight", 1, "blk0_c0", error); if (b0.empty()) return false;
     b0 = gb.convPrelu(b0, weights, "block.0.conv.1.0.weight", "block.0.conv.1.0.bias", "block.0.conv.1.1.weight", 1, "blk0_c1", error); if (b0.empty()) return false;
-    const auto* b0c2w = gb.req(weights, "block.0.conv.2.0.weight", error); if (!b0c2w) return false;
-    const auto* b0c2b = gb.req(weights, "block.0.conv.2.0.bias", error);   if (!b0c2b) return false;
+    const auto* b0c2w = gb.req(weights, "block.0.conv.2.0.weight", error, 4); if (!b0c2w) return false;
+    const auto* b0c2b = gb.req(weights, "block.0.conv.2.0.bias", error, 1);   if (!b0c2b) return false;
     b0 = gb.conv2d(b0, *b0c2w, b0c2b, 1, 1, 1, 1, "blk0_c2");
 
     std::string b0Flow = gb.addNode("Mul", { gb.resizeBilinear4D(gb.sliceAxes(b0, { 0 }, { 8 }, { 1 }), 1, 8, H, W), cFour });
@@ -1057,8 +1097,8 @@ bool buildFgxEma32FlowHeadOnnx(const std::unordered_map<std::string, FgxTensor>&
     std::string b1In = gb.addNode("Concat", { b4M0, b4M1, b4A0, b4A1, extraH, flowH, tMapH }, "", "", { makeAttrInt("axis", 1) });
     std::string b1 = gb.convPrelu(b1In, weights, "block.1.conv.0.0.weight", "block.1.conv.0.0.bias", "block.1.conv.0.1.weight", 1, "blk1_c0", error); if (b1.empty()) return false;
     b1 = gb.convPrelu(b1, weights, "block.1.conv.1.0.weight", "block.1.conv.1.0.bias", "block.1.conv.1.1.weight", 1, "blk1_c1", error); if (b1.empty()) return false;
-    const auto* b1c2w = gb.req(weights, "block.1.conv.2.0.weight", error); if (!b1c2w) return false;
-    const auto* b1c2b = gb.req(weights, "block.1.conv.2.0.bias", error);   if (!b1c2b) return false;
+    const auto* b1c2w = gb.req(weights, "block.1.conv.2.0.weight", error, 4); if (!b1c2w) return false;
+    const auto* b1c2b = gb.req(weights, "block.1.conv.2.0.bias", error, 1);   if (!b1c2b) return false;
     b1 = gb.conv2d(b1, *b1c2w, b1c2b, 1, 1, 1, 1, "blk1_c2");
 
     std::string b1Df = gb.addNode("Mul", { gb.resizeBilinear4D(gb.sliceAxes(b1, { 0 }, { 8 }, { 1 }), 1, 8, H, W), cTwo });
@@ -1109,8 +1149,8 @@ bool buildFgxEma32FlowB0Onnx(const std::unordered_map<std::string, FgxTensor>& w
     std::string b0In = gb.addNode("Concat", { b5M0, b5M1, b5A0, b5A1, prevQ, currQ, tMapQ }, "", "", { makeAttrInt("axis", 1) });
     std::string b0 = gb.convPrelu(b0In, weights, "block.0.conv.0.0.weight", "block.0.conv.0.0.bias", "block.0.conv.0.1.weight", 1, "blk0_c0", error); if (b0.empty()) return false;
     b0 = gb.convPrelu(b0, weights, "block.0.conv.1.0.weight", "block.0.conv.1.0.bias", "block.0.conv.1.1.weight", 1, "blk0_c1", error); if (b0.empty()) return false;
-    const auto* b0c2w = gb.req(weights, "block.0.conv.2.0.weight", error); if (!b0c2w) return false;
-    const auto* b0c2b = gb.req(weights, "block.0.conv.2.0.bias", error);   if (!b0c2b) return false;
+    const auto* b0c2w = gb.req(weights, "block.0.conv.2.0.weight", error, 4); if (!b0c2w) return false;
+    const auto* b0c2b = gb.req(weights, "block.0.conv.2.0.bias", error, 1);   if (!b0c2b) return false;
     std::string b0Conv = gb.conv2d(b0, *b0c2w, b0c2b, 1, 1, 1, 1, "blk0_c2");
     gb.addNode("Identity", { b0Conv }, "b0_out");
 
@@ -1154,8 +1194,8 @@ bool buildFgxEma32FlowB1Onnx(const std::unordered_map<std::string, FgxTensor>& w
     std::string b1In = gb.addNode("Concat", { b4M0, b4M1, b4A0, b4A1, "b1_extra", tMapH }, "", "", { makeAttrInt("axis", 1) });
     std::string b1 = gb.convPrelu(b1In, weights, "block.1.conv.0.0.weight", "block.1.conv.0.0.bias", "block.1.conv.0.1.weight", 1, "blk1_c0", error); if (b1.empty()) return false;
     b1 = gb.convPrelu(b1, weights, "block.1.conv.1.0.weight", "block.1.conv.1.0.bias", "block.1.conv.1.1.weight", 1, "blk1_c1", error); if (b1.empty()) return false;
-    const auto* b1c2w = gb.req(weights, "block.1.conv.2.0.weight", error); if (!b1c2w) return false;
-    const auto* b1c2b = gb.req(weights, "block.1.conv.2.0.bias", error);   if (!b1c2b) return false;
+    const auto* b1c2w = gb.req(weights, "block.1.conv.2.0.weight", error, 4); if (!b1c2w) return false;
+    const auto* b1c2b = gb.req(weights, "block.1.conv.2.0.bias", error, 1);   if (!b1c2b) return false;
     b1 = gb.conv2d(b1, *b1c2w, b1c2b, 1, 1, 1, 1, "blk1_c2");
 
     std::string b0Flow = gb.addNode("Mul", { gb.resizeBilinear4D(gb.sliceAxes("b0_out", { 0 }, { 8 }, { 1 }), 1, 8, H, W), cFour });
@@ -1251,12 +1291,12 @@ bool emitHybridPreAttn(OnnxBuilder& gb, const std::string& xFlat,
     const float qScale = 1.0f / std::sqrt(float(hd));
     const bool needsPad = (padT != 0 || padB != 0 || padL != 0 || padR != 0);
 
-    const auto* n1w = gb.req(weights, bp + ".norm1.weight", err); if (!n1w) return false;
-    const auto* n1b = gb.req(weights, bp + ".norm1.bias", err);   if (!n1b) return false;
-    const auto* qw  = gb.req(weights, bp + ".attn.q.weight", err); if (!qw) return false;
-    const auto* qb  = gb.req(weights, bp + ".attn.q.bias", err);   if (!qb) return false;
-    const auto* kvw = gb.req(weights, bp + ".attn.kv.weight", err); if (!kvw) return false;
-    const auto* kvb = gb.req(weights, bp + ".attn.kv.bias", err);   if (!kvb) return false;
+    const auto* n1w = gb.reqShape(weights, bp + ".norm1.weight", err, {C}); if (!n1w) return false;
+    const auto* n1b = gb.reqShape(weights, bp + ".norm1.bias", err, {C});   if (!n1b) return false;
+    const auto* qw  = gb.reqShape(weights, bp + ".attn.q.weight", err, {C, C}); if (!qw) return false;
+    const auto* qb  = gb.reqShape(weights, bp + ".attn.q.bias", err, {C});   if (!qb) return false;
+    const auto* kvw = gb.reqShape(weights, bp + ".attn.kv.weight", err, {C, 2 * C}); if (!kvw) return false;
+    const auto* kvb = gb.reqShape(weights, bp + ".attn.kv.bias", err, {2 * C});   if (!kvb) return false;
 
     std::vector<int32_t> fwdIdx, revIdx;
     makeWindowGatherIndices(H, W, padL, padR, padT, padB, shift, fwdIdx, revIdx, ws);
@@ -1319,8 +1359,8 @@ bool emitHybridPostAttn(OnnxBuilder& gb,
     const auto* n2b  = gb.req(weights, bp + ".norm2.bias", err);   if (!n2b) return false;
     const auto* fc1w = gb.req(weights, bp + ".mlp.fc1.weight", err); if (!fc1w) return false;
     const auto* fc1b = gb.req(weights, bp + ".mlp.fc1.bias", err);   if (!fc1b) return false;
-    const auto* dww  = gb.req(weights, bp + ".mlp.dwconv.dwconv.weight", err); if (!dww) return false;
-    const auto* dwb  = gb.req(weights, bp + ".mlp.dwconv.dwconv.bias", err);   if (!dwb) return false;
+    const auto* dww  = gb.req(weights, bp + ".mlp.dwconv.dwconv.weight", err, 4); if (!dww) return false;
+    const auto* dwb  = gb.req(weights, bp + ".mlp.dwconv.dwconv.bias", err, 1);   if (!dwb) return false;
     const auto* fc2w = gb.req(weights, bp + ".mlp.fc2.weight", err); if (!fc2w) return false;
     const auto* fc2b = gb.req(weights, bp + ".mlp.fc2.bias", err);   if (!fc2b) return false;
 
@@ -1382,13 +1422,19 @@ bool buildFgxEma32HybridBackbone(const std::unordered_map<std::string, FgxTensor
         auto itW4 = weights.find(p4 + ".attn.cor_embed.weight");
         auto itB4 = weights.find(p4 + ".attn.cor_embed.bias");
         if (itW4 == weights.end() || itB4 == weights.end()) { error = "Missing block4 cor_embed"; return false; }
-        makeCorEmbedFp16(H4, W4, pL4, pR4, pT4, pB4, shift, 8, itW4->second, itB4->second, outPlan.b4CorFp16[bi], unusedHeads, ws);
+        if (!makeCorEmbedFp16(H4, W4, pL4, pR4, pT4, pB4, shift, 8, itW4->second, itB4->second, outPlan.b4CorFp16[bi], unusedHeads, ws)) {
+            error = "Unexpected FGXEMA32 coordinate embedding shape: " + p4;
+            return false;
+        }
 
         const std::string p5 = "feature_bone.block5." + std::to_string(bi);
         auto itW5 = weights.find(p5 + ".attn.cor_embed.weight");
         auto itB5 = weights.find(p5 + ".attn.cor_embed.bias");
         if (itW5 == weights.end() || itB5 == weights.end()) { error = "Missing block5 cor_embed"; return false; }
-        makeCorEmbedFp16(H5, W5, pL5, pR5, pT5, pB5, shift, 16, itW5->second, itB5->second, outPlan.b5CorFp16[bi], unusedHeads, ws);
+        if (!makeCorEmbedFp16(H5, W5, pL5, pR5, pT5, pB5, shift, 16, itW5->second, itB5->second, outPlan.b5CorFp16[bi], unusedHeads, ws)) {
+            error = "Unexpected FGXEMA32 coordinate embedding shape: " + p5;
+            return false;
+        }
     }
 
     // Segment 0: Stem (block1..3) + patch_embed4 + block4.0 pre-attn
@@ -1411,13 +1457,13 @@ bool buildFgxEma32HybridBackbone(const std::unordered_map<std::string, FgxTensor
         std::vector<std::string> branches;
         for (const auto& s : specs) {
             const std::string kp = "feature_bone.patch_embed4.layers." + std::to_string(s.idx);
-            const auto* wt = gb.req(weights, kp + ".weight", error); if (!wt) return false;
-            const auto* bt = gb.req(weights, kp + ".bias", error);   if (!bt) return false;
+            const auto* wt = gb.req(weights, kp + ".weight", error, 4); if (!wt) return false;
+            const auto* bt = gb.req(weights, kp + ".bias", error, 1);   if (!bt) return false;
             branches.push_back(gb.conv2d(s.src, *wt, bt, s.stride, s.dil, s.dil, 1, "pe4_l" + std::to_string(s.idx)));
         }
         std::string p4Cat = gb.addNode("Concat", branches, "", "", { makeAttrInt("axis", 1) });
-        const auto* p4pw = gb.req(weights, "feature_bone.patch_embed4.proj.weight", error); if (!p4pw) return false;
-        const auto* p4pb = gb.req(weights, "feature_bone.patch_embed4.proj.bias", error);   if (!p4pb) return false;
+        const auto* p4pw = gb.req(weights, "feature_bone.patch_embed4.proj.weight", error, 4); if (!p4pw) return false;
+        const auto* p4pb = gb.req(weights, "feature_bone.patch_embed4.proj.bias", error, 1);   if (!p4pb) return false;
         const auto* p4nw = gb.req(weights, "feature_bone.patch_embed4.norm.weight", error); if (!p4nw) return false;
         const auto* p4nb = gb.req(weights, "feature_bone.patch_embed4.norm.bias", error);   if (!p4nb) return false;
         std::string p4Proj = gb.conv2d(p4Cat, *p4pw, p4pb, 1, 0, 1, 1, "pe4_proj");
@@ -1477,8 +1523,8 @@ bool buildFgxEma32HybridBackbone(const std::unordered_map<std::string, FgxTensor
         std::string b4AppNchw = gb.transpose(gb.reshape(gb.layerNorm(x4End, *n4w, *n4b, "norm4"), { 2, H4, W4, 256 }), { 0, 3, 1, 2 });
         gb.addNode("Identity", { gb.ps2Ps2(b4AppNchw) }, "b4_app_ps");
 
-        const auto* p5pw = gb.req(weights, "feature_bone.patch_embed5.proj.weight", error); if (!p5pw) return false;
-        const auto* p5pb = gb.req(weights, "feature_bone.patch_embed5.proj.bias", error);   if (!p5pb) return false;
+        const auto* p5pw = gb.req(weights, "feature_bone.patch_embed5.proj.weight", error, 4); if (!p5pw) return false;
+        const auto* p5pb = gb.req(weights, "feature_bone.patch_embed5.proj.bias", error, 1);   if (!p5pb) return false;
         const auto* p5nw = gb.req(weights, "feature_bone.patch_embed5.norm.weight", error); if (!p5nw) return false;
         const auto* p5nb = gb.req(weights, "feature_bone.patch_embed5.norm.bias", error);   if (!p5nb) return false;
         std::string p5Conv = gb.conv2d(b4AppNchw, *p5pw, p5pb, 2, 1, 1, 1, "pe5_proj");

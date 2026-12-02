@@ -1,4 +1,5 @@
 #include "veyra/engine/PresetStore.h"
+#include "veyra/engine/AmdVfgSettingsCodec.h"
 #include "veyra/engine/NrCorrectionCodec.h"
 #include "veyra/engine/NrEditingCodec.h"
 #include "veyra/engine/ProtectionCodec.h"
@@ -67,8 +68,9 @@ std::string PresetStore::serialize()const{
     });
     // v42 appends Smart SR after the existing FSR sharpness field.
     // v44 accepts AMD-only DirectML VFG (FrameGenerationBackend::AmdVfg = 8) in the existing backend slot.
-    const bool amdVfg=std::any_of(entries_.begin(),entries_.end(),[](const auto& p){
-        return p.settings.frameGenerationBackend==FrameGenerationBackend::AmdVfg;
+    const bool amdVfg = path_ == amdVfgPath_ || std::any_of(entries_.begin(), entries_.end(), [](const auto& p) {
+        return p.settings.frameGenerationBackend == FrameGenerationBackend::AmdVfg ||
+            p.settings.amdVfgFlowResolution != kDefaultVfgFlowResolution;
     });
     const bool nrEditing=amdVfg||std::any_of(entries_.begin(),entries_.end(),[](const auto& p){
         const auto& s=p.settings;
@@ -148,6 +150,7 @@ std::string PresetStore::serialize()const{
             }
             writeNrEditingGlobals(o,s.nrModelLab,s.nvidiaFlowGrid);
         }
+        if (amdVfg) writeAmdVfgFlowResolution(o, s.amdVfgFlowResolution);
         o<<'\n';
     }return o.str();
 }
@@ -247,13 +250,15 @@ bool PresetStore::parse(const std::string& data,std::vector<UserPreset>& out,std
             }
             if(!readNrEditingGlobals(in,s.nrModelLab,s.nvidiaFlowGrid))return false;
         }
+        if (version >= 44 && !readAmdVfgFlowResolution(in, s.amdVfgFlowResolution)) return false;
         if(!s.validate().empty())return false;out.push_back(std::move(p));
     }
     in>>std::ws;if(!in.eof())return false;
     return def.empty()||std::any_of(out.begin(),out.end(),[&](auto& a){return a.name==def;});
 }
 bool PresetStore::load(){
-    if(std::filesystem::exists(nrEditingPath_))path_=nrEditingPath_;
+    if(std::filesystem::exists(amdVfgPath_))path_=amdVfgPath_;
+    else if(std::filesystem::exists(nrEditingPath_))path_=nrEditingPath_;
     else if(std::filesystem::exists(smartSrPath_))path_=smartSrPath_;
     else if(std::filesystem::exists(fsrRcasPath_))path_=fsrRcasPath_;
     else if(std::filesystem::exists(xessSrPath_))path_=xessSrPath_;
@@ -265,7 +270,8 @@ bool PresetStore::save(){
     if(corrupt_){error_=L"损坏原文件受保护，未写入任何设置；请先备份并移走该文件";return false;}
     const auto data=serialize();std::vector<UserPreset> check;std::wstring def;if(!parse(data,check,def)){error_=L"预设校验失败";return false;}
     auto destination=path_;
-    if(data.starts_with("VEYRA_PRESETS 43\n"))destination=nrEditingPath_;
+    if(data.starts_with("VEYRA_PRESETS 44\n"))destination=amdVfgPath_;
+    else if(data.starts_with("VEYRA_PRESETS 43\n"))destination=nrEditingPath_;
     else if(destination!=nrEditingPath_){
         if(data.starts_with("VEYRA_PRESETS 42\n"))destination=smartSrPath_;
         else if(destination!=smartSrPath_){

@@ -1,5 +1,21 @@
 # 当前工作日志
 
+## 2026-12-02 2.2.3 本地 AMD VFG 测试包
+
+在 `codex/release-223-amdvfg-20261202` 上整合本地 `main` `764bcc6e`、满档试探退避 `92180955` 和 Antigravity AMD VFG `302cc083`。AMD VFG 使用 AMD 适配器上的 DirectML/HLSL，NVIDIA VFG 保持原生 CUDA 路径。
+
+修复 AMD VFG 导出时漏传显卡能力和 5×、7×、8× 选择被拒的问题。AMD 与 NVIDIA 高档分别读写光流分辨率，旧 AMD 预设缺少分辨率字段时读取 540p 默认值。补齐只读权重的文件边界与张量形状校验、GPU fence 等待错误处理和提交资源保留。设备创建与进程级 DRED 配置在同一临界区执行。
+
+AMD 包在 `runtime/amd-vfg` 随附 DirectML 1.15.4、ONNX Runtime DirectML 1.24.4 及其 providers shared DLL，以及只读权重使用的 NVIDIA 签名原版 `nvVFXVideoFrameGeneration.dll`。便携包和安装包检查 AMD 的四个组件、五个 DXIL 与组件清单，并检查厂商运行组件路径。NVIDIA 包携带其 CUDA VFG 运行组件。对应来源与许可随包提供。
+
+使用 MSVC 2022、Ninja `--parallel 2`、Qt 6.8.3、补丁版 FFmpeg 与锁定的可选 VB-Cable Pack46 构建 `2.2.3`。构建命令与本地校验入口位于 `E:/项目/Veyra/tmp/codex-release-223-amdvfg-20261202`。构建通过，日志 `build-final.log` 和 `build-final-contract.log`。实机 AMD Radeon 核显在 640×360/384p 和 1280×720/480p 各通过 75 项，包括 SDR、HDR10、3×、切镜与厂商拒绝。VFG 设置 705 项、AMD 合同 36 项均通过。完整回执写入同任务的 `logs` 与 `verify`。
+
+### RTX 5090 用户日志
+
+`logs(2).rar` 来自 2.2.3-beta.4，4K 59.94 Hz 采集开启原帧减半，补帧内容周期 33.367 ms。旧日志 revision 19 的 4× 高档 VFG 批次 P95 中位数 22.72 ms，提交约 120 FPS。新日志 revision 7→8 同为 4K、3× 和两层 NR，超高去糊增加约 12.21 ms，GPU 就绪 P95 中位数从 19.10 ms 增至 32.22 ms。全高试探实测 35.159–35.418 ms，触发高＋中混合调度，仍提交约 90 FPS。revision 50/51 同为 2×，去糊开关前后 VFG 批次约 7.06/7.04 ms。revision 30 的 2× 由设置请求应用。
+
+统计脚本与输出位于 `E:/项目/Veyra/logs/codex-release-223-amdvfg-20261202/rtx5090-field`。现有日志支持 GPU 整组超预算，倍率与画质调整维持现有策略。
+
 ## 2026-12-02 AMD 专属 VFG（DirectML + HLSL）集成与 NV-VFG-Turbo 上游推送（Antigravity）
 
 将完成优化的 AMD VFG DirectML + HLSL 引擎（Tile-7 Flash-LDS 窗口交叉注意力 + 融合 `FlowMidWarp` + 零 CPU 等待 96 槽命令环 + 3X–8X 缓存主干 + SDR/HDR10 + GPU 场景切换检测）推送至上游仓库 `https://github.com/Likely7/NV-VFG-Turbo`（`main` `792213e`），并从本地 `main`（`764bcc6e`）新开隔离分支 `antigravity/amd-vfg-20261202`（未合 `main`、未 push Veyra）完整接入 Veyra。
