@@ -1,5 +1,6 @@
 #include "veyra/ngx/VideoSrBackend.h"
 #include "veyra/Log.h"
+#include "veyra/engine/EnhancementSettings.h"
 #include <windows.h>
 #include <format>
 namespace veyra::ngx {
@@ -41,6 +42,10 @@ bool VideoSrBackend::evaluate(ID3D12GraphicsCommandList* list,ID3D12Resource* in
     if(!supportedFormat(a.Format)||!supportedFormat(b.Format))return false;
     const unsigned inW=inputWidth?inputWidth:unsigned(a.Width),inH=inputHeight?inputHeight:a.Height;
     if(inW>a.Width||inH>a.Height)return false;
+    if(engine::deblurVideoSr(quality)&&(inW!=b.Width||inH!=b.Height)){
+        log::error("video-sr",std::format("Deblur quality={} requires equal extents: input={}x{} output={}x{}",quality,inW,inH,b.Width,b.Height));
+        return false;
+    }
     params_->Set("Input1",input);params_->Set("Output",output);
     params_->Set("Rect.X",0u);params_->Set("Rect.Y",0u);params_->Set("Rect.W",inW);params_->Set("Rect.H",inH);
     params_->Set("OutRect.X",0u);params_->Set("OutRect.Y",0u);params_->Set("OutRect.W",unsigned(b.Width));params_->Set("OutRect.H",b.Height);

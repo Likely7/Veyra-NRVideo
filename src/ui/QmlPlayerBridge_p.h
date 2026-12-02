@@ -887,8 +887,13 @@ struct QmlPlayerBridge::Impl {
             engine::PresetLibrary::apply(*preset, settings);
         }
         settings.exportBitrateMbps = exportBitrateMbps;
+        const bool deblur = engine::deblurVideoSr(settings.videoSrQuality);
+        if(deblur){
+            settings.dualSrEnabled=false;
+            settings.srOutput=exportResolutionIndex>0?pipeline::SrOutput::Target:pipeline::SrOutput::Source;
+        }
         if (exportResolutionIndex >= 0) {
-            settings.sr = exportResolutionIndex != 0;
+            settings.sr = exportResolutionIndex != 0 || (deblur && settings.sr);
             if (settings.sr) {
                 switch (exportResolutionIndex) {
                 case 1: settings.srTarget = pipeline::SrTarget::Qhd; break;

@@ -9,11 +9,15 @@ ColumnLayout {
     // Tiers and the supersample shrink belong to the RTX Video SR families
     // (standard / high bitrate / streaming); double SR takes every SR algorithm.
     readonly property bool srAvailable: Support.available(veyra,"sr")
-    readonly property bool supported: veyra.srAlgorithmOf(veyra.videoSrQuality).startsWith("rtx") && srAvailable
-    readonly property bool secondRtx: veyra.srAlgorithmOf(veyra.dualSrQuality).startsWith("rtx")
-    readonly property bool finalFsr: veyra.srAlgorithmOf(veyra.dualSrEnabled ? veyra.dualSrQuality : veyra.videoSrQuality) === "5"
-    readonly property bool usesNis: veyra.videoSrQuality === 24 || (veyra.dualSrEnabled && veyra.dualSrQuality === 24)
-    readonly property bool smartSrSupported: veyra.srAlgorithmOf(veyra.videoSrQuality) === "rtx" && srAvailable
+    readonly property string algorithm: veyra.srAlgorithmOf(veyra.videoSrQuality)
+    readonly property string secondAlgorithm: veyra.srAlgorithmOf(veyra.dualSrQuality)
+    readonly property bool deblur: algorithm === "rtx-db"
+    readonly property bool dualSrActive: !deblur && veyra.dualSrEnabled && secondAlgorithm !== "rtx-db"
+    readonly property bool supported: algorithm.startsWith("rtx") && srAvailable
+    readonly property bool secondRtx: dualSrActive && secondAlgorithm.startsWith("rtx")
+    readonly property bool finalFsr: (dualSrActive ? secondAlgorithm : algorithm) === "5"
+    readonly property bool usesNis: veyra.videoSrQuality === 24 || (dualSrActive && veyra.dualSrQuality === 24)
+    readonly property bool smartSrSupported: algorithm === "rtx" && srAvailable
     readonly property bool manual: veyra.srPrescale >= 150 && veyra.srPrescale <= 190
     readonly property var targets: [{id:"1",label:"2K"},{id:"2",label:"4K"},{id:"4",label:"5K"},{id:"5",label:"6K"},{id:"6",label:"7K"},{id:"3",label:"8K"}]
     // SR-3: Explicit notice when SR is on for a 4K source with no enlargement,
@@ -71,6 +75,7 @@ ColumnLayout {
         }
     }
     VRow {
+        visible: !editor.deblur
         label: qsTr("目标尺寸")
         hint: qsTr("基础超分的尺寸；设置缩回时为中间尺寸。")
         VSeg {
@@ -104,6 +109,7 @@ ColumnLayout {
     }
     // Supersampling: a single RTX Video SR pass at the target, shrunk into this size.
     VRow {
+        visible: !editor.deblur
         label: qsTr("先超清再缩回（超采样抗锯齿）")
         hint: !editor.supported ? qsTr("超采样缩回目前仅支持 RTX 视频超分")
             : veyra.dualSrEnabled ? qsTr("双重超分开启时不使用；关闭双重超分后恢复。")
@@ -120,6 +126,7 @@ ColumnLayout {
     // Smart SR: detect a source's render extent (console 4K output of a 1080p/1440p game),
     // invert that upscale and let the standard RTX Video SR enlarge the render instead.
     VRow {
+        visible: !editor.deblur
         label: qsTr("智能超分")
         hint: !editor.smartSrSupported ? qsTr("智能超分目前仅支持 RTX 视频超分（标准）")
             : veyra.dualSrEnabled || veyra.srOutput !== 0 ? qsTr("双重超分或超分后缩回开启时不使用。")
@@ -128,8 +135,9 @@ ColumnLayout {
         opacity: enabled ? 1 : 0.4
         VSwitch { objectName: editor.namePrefix+"-smart-sr-toggle"; checked: veyra.smartSr; onToggled: checked => veyra.smartSr=checked }
     }
-    Text { text: veyra.smartSrStatus; visible: text.length>0 && veyra.smartSr; color: Theme.t2; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+    Text { text: veyra.smartSrStatus; visible: text.length>0 && !editor.deblur && veyra.smartSr; color: Theme.t2; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true }
     VRow {
+        visible: !editor.deblur
         label: qsTr("双重超分")
         hint: qsTr("先完成基础超分，再将结果降低分辨率并执行第二次超分；两次执行独立，会增加耗时和显存。")
         enabled: editor.srAvailable
@@ -138,7 +146,7 @@ ColumnLayout {
     }
     ColumnLayout {
         objectName: editor.namePrefix+"-dual-sr-panel"
-        visible: veyra.dualSrEnabled
+        visible: !editor.deblur && veyra.dualSrEnabled
         enabled: editor.srAvailable
         Layout.fillWidth: true
         spacing: 6
@@ -173,7 +181,7 @@ ColumnLayout {
             VSelect {
                 objectName: editor.namePrefix+"-dual-sr-algorithm"
                 implicitWidth: 210
-                options: veyra.srBackendChoices || []
+                options: (veyra.srBackendChoices || []).filter(o => o.id !== "rtx-db")
                 value: options.find(o => o.id === veyra.srAlgorithmOf(veyra.dualSrQuality))?.label || ""
                 // Switching between RTX families keeps the tier; DLSS SR and FSR have none.
                 onPicked: id => veyra.dualSrQuality = veyra.srQualityFor(id, veyra.srTierOf(veyra.dualSrQuality))
@@ -191,7 +199,7 @@ ColumnLayout {
         }
     }
     VRow {
-        visible: editor.supported || (veyra.dualSrEnabled && editor.secondRtx)
+        visible: !editor.deblur && (editor.supported || editor.secondRtx)
         enabled: editor.srAvailable
         opacity: enabled ? 1 : 0.4
         label: qsTr("超分强度（RTX VSR）")

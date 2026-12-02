@@ -116,13 +116,13 @@ inline constexpr uint32_t kDefaultVideoSrQuality=2;
 // 2 medium, 3 high, 4 ultra). Stored values keep the SDK numbers:
 // - standard 1..4: RTX Video SDK through NGX, trained on compressed video;
 // - deblur 12..15: RTX Video SDK 1.8.3.0 1:1 AI deblur / sharpening (runs at
-//   same resolution even when source == target, e.g. 4K -> 4K);
+//   the source resolution; a video export may resize the result separately);
 // - high bitrate 16..19 and streaming 21/23 (medium/ultra only, Ampere or
 //   newer): NVIDIA VSR 1.8.3.0 native D3D12 (or legacy Video Effects fallback).
 //   High bitrate skips compression clean-up to keep clean detail; streaming
 //   cleans and sharpens hardest.
-// Every family runs the supersample shrink; double SR takes every SR backend
-// (DLSS SR and FSR too, 2026-11-08). Deblur 12..15 runs 1:1 at the target size.
+// RTX upscaling families support the supersample shrink. Double SR requires
+// upscaling backends in both passes.
 enum class VideoSrFamily : uint32_t { Standard = 0, HighBitrate = 1, Streaming = 2, Deblur = 3 };
 inline constexpr uint32_t kVideoSrFamilyCount=4;
 constexpr bool ngxVideoSr(uint32_t q){return q>=1&&q<=4;}
@@ -540,7 +540,7 @@ struct EnhancementSettings {
     bool smartSr=false;
     bool dualSrEnabled=false;
     pipeline::SrTarget dualSrTarget=pipeline::SrTarget::Uhd4K;
-    uint32_t dualSrQuality=kDefaultVideoSrQuality; // any SR value (DLSS SR, RTX Video SR family/tier, FSR), independent of the base
+    uint32_t dualSrQuality=kDefaultVideoSrQuality; // upscaling backend and tier, independent of the base
     // A DLSS SR / FSR pass reads srMotion: the base, or the second of a double SR.
     bool temporalSr() const { return temporalVideoSr(videoSrQuality)||(dualSrEnabled&&temporalVideoSr(dualSrQuality)); }
     bool usesDlaa() const {
@@ -693,6 +693,8 @@ struct EnhancementSettings {
         if(!exclusion.enabled&&!((multiplier>1||hudAllEffects)&&hudProtect==HudProtectMode::Regions))
             active.exclusion=defaults.exclusion;
         if(!sr){active.srTarget=defaults.srTarget;active.videoSrQuality=defaults.videoSrQuality;active.srMotion=defaults.srMotion;}
+        const bool nativeDeblur=deblurVideoSr(videoSrQuality);
+        if(nativeDeblur)active.srTarget=defaults.srTarget;
         // The DLSS SR model serves every DLSS SR pass, the second of a double SR too.
         if(!usesDlaa()&&(!sr||(videoSrQuality!=0&&!(dualSrEnabled&&dualSrQuality==0))))active.dlssSrModel=defaults.dlssSrModel;
         if(!sr||(videoSrQuality!=kVideoSrFsr&&!(dualSrEnabled&&dualSrQuality==kVideoSrFsr)))
@@ -701,12 +703,12 @@ struct EnhancementSettings {
             active.vsrStrength=defaults.vsrStrength;
         if(!sr||(videoSrQuality!=kVideoSrNis&&!(dualSrEnabled&&dualSrQuality==kVideoSrNis)))
             active.nisSharpness=defaults.nisSharpness;
-        if(!sr||!dualSrEnabled){
+        if(!sr||!dualSrEnabled||nativeDeblur||deblurVideoSr(dualSrQuality)){
             active.srPrescale=defaults.srPrescale;
             active.dualSrEnabled=false;active.dualSrTarget=defaults.dualSrTarget;active.dualSrQuality=defaults.dualSrQuality;
         }
         // The supersample shrink belongs to a single RTX Video SR pass.
-        if(!sr||!rtxVideoSr(videoSrQuality)||dualSrEnabled)active.srOutput=defaults.srOutput;
+        if(!sr||!rtxVideoSr(videoSrQuality)||dualSrEnabled||nativeDeblur)active.srOutput=defaults.srOutput;
         // Smart SR runs with one standard RTX Video SR pass and no supersample shrink.
         if(!sr||!ngxVideoSr(videoSrQuality)||dualSrEnabled||active.srOutput!=pipeline::SrOutput::Target)active.smartSr=defaults.smartSr;
         if(multiplier<=1){

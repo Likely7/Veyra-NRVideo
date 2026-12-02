@@ -226,41 +226,42 @@ int wmain(int argc,wchar_t** argv){
         req.width = 1920;
         req.height = 1080;
         req.liveSource = false;
-        s.srTarget = SrTarget::Qhd;
-        describeStages(req, s, desc);
-        check(desc.enableSr && !protectedCase(nvidia, rtx5070), "1440p Deblur Ultra stays selectable");
         s.srTarget = SrTarget::Uhd4K;
         s.srOutput = SrOutput::Qhd;
-        describeStages(req, s, desc);
-        check(desc.workWidth == 2560 && desc.srOutputWidth == 3840 && protectedCase(nvidia, rtx5070),
-              "4K evaluation still falls back when the output is reduced to 1440p");
-
         s.dualSrEnabled = true;
-        s.srPrescale = SrPrescale::P1080;
-        s.dualSrTarget = SrTarget::Qhd;
+        s.srPrescale = SrPrescale::P720;
         describeStages(req, s, desc);
-        effective = s;
-        check(desc.dualSr && desc.firstSrWidth == 3840 &&
-              applyPreviewDeblurFallback(req, desc, nvidia, rtx5070, effective) &&
-              effective.videoSrQuality == medium && effective.dualSrQuality == ultra,
-              "a UHD first pass falls back independently of a lower-resolution second pass");
-        s.srTarget = SrTarget::Qhd;
-        s.dualSrTarget = SrTarget::Uhd4K;
+        check(desc.enableSr && !desc.dualSr && desc.srInputWidth == 1920 && desc.srInputHeight == 1080 &&
+              desc.srOutputWidth == 1920 && desc.srOutputHeight == 1080 && desc.workWidth == 1920 &&
+              !protectedCase(nvidia, rtx5070), "old 4K Deblur presets use the actual 1080p source");
+        check(s.srTarget == SrTarget::Uhd4K && s.srOutput == SrOutput::Qhd && s.dualSrEnabled,
+              "the native graph keeps saved preferences for other SR algorithms");
+
+        req.exportJob = true;
         describeStages(req, s, desc);
-        effective = s;
-        check(desc.dualSr && desc.firstSrWidth == 2560 &&
-              applyPreviewDeblurFallback(req, desc, nvidia, rtx5070, effective) &&
-              effective.videoSrQuality == ultra && effective.dualSrQuality == medium,
-              "a UHD final pass falls back independently of a lower-resolution first pass");
-        s.srTarget = SrTarget::Uhd4K;
+        check(desc.enableSr && !desc.dualSr && desc.srInputWidth == 1920 && desc.srOutputWidth == 1920 &&
+              desc.workWidth == 3840 && !protectedCase(nvidia, rtx5070),
+              "export evaluates Deblur in 1080p before resizing to the selected 4K output");
+        req.exportJob = false;
         req.width = 3840;
         req.height = 2160;
+        req.liveSource = true;
+        s.srTarget = SrTarget::Qhd;
         describeStages(req, s, desc);
-        effective = s;
-        check(desc.dualSr && !desc.firstSrEnlarges() &&
-              applyPreviewDeblurFallback(req, desc, nvidia, rtx5070, effective) &&
-              effective.videoSrQuality == medium && effective.dualSrQuality == medium,
-              "the 1:1 first pass still evaluates before a UHD final pass");
+        check(desc.enableSr && !desc.dualSr && desc.workWidth == 3840 && protectedCase(nvidia, rtx5070),
+              "a 1440p preference does not bypass the native UHD capture guard");
+
+        req.width = 1920;
+        req.height = 1080;
+        req.liveSource = false;
+        s.videoSrQuality = 2;
+        s.srTarget = SrTarget::Uhd4K;
+        describeStages(req, s, desc);
+        check(desc.enableSr && !desc.dualSr && desc.srInputWidth == 1920 && desc.srOutputWidth == 3840 &&
+              !protectedCase(nvidia, rtx5070), "old secondary Deblur keeps the valid primary upscaling pass");
+        s.dualSrQuality = 3;
+        describeStages(req, s, desc);
+        check(desc.enableSr && desc.dualSr, "switching to an upscaling family reuses the saved dual SR choices");
     }
 
     EnhancementSettings vsr;vsr.sr=true;vsr.videoSrQuality=23;vsr.srTarget=SrTarget::Qhd;

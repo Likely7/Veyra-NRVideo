@@ -1615,6 +1615,8 @@ VPage {
             id: srEditor
             ColumnLayout {
                 objectName: "node-sr-editor-" + card.node.id
+                id: srControls
+                readonly property bool deblur: veyra.srAlgorithmOf(veyra.videoSrQuality) === "rtx-db"
                 spacing: 6
                 VRow {
                     label: qsTr("超分算法")
@@ -1630,7 +1632,7 @@ VPage {
                     label: qsTr("DLSS 模型")
                     hint: qsTr("K 保留原有模型；M、L 为 DLSS 4.5。L 针对较低输入分辨率，实际画质与耗时取决于片源。")
                     // Also the model of a DLSS SR second pass under double SR.
-                    visible: veyra.videoSrQuality === 0 || (veyra.dualSrEnabled && veyra.dualSrQuality === 0)
+                    visible: veyra.videoSrQuality === 0 || (!srControls.deblur && veyra.dualSrEnabled && veyra.dualSrQuality === 0)
                     enabled: Support.available(veyra, "sr0")
                     VSelect {
                         objectName: "node-dlss-sr-model"

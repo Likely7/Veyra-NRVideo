@@ -635,7 +635,7 @@ ChainValidation compileChainExecutionPlan(const EffectChain& chain, const ChainE
     // SR processing is its evaluated size; a supersample shrink makes the step
     // output smaller than that.
     const auto resolved = pipeline::ResolutionPlan::make(request.source,true,pipeline::NrSizePolicy::Native,true,0,
-        request.srTarget,false,0,request.srPrescale,request.srOutput,request.dualSrEnabled,request.dualSrTarget);
+        request.srTarget,false,0,request.srPrescale,request.srOutput,request.dualSrEnabled,request.dualSrTarget,{},request.srSizing);
     const pipeline::SrStageExtents srStage{resolved.srInput,resolved.srOutput,resolved.base};
     ChainExecutionPlan plan;
     auto cursor = request.source;
@@ -643,7 +643,8 @@ ChainValidation compileChainExecutionPlan(const EffectChain& chain, const ChainE
     const auto append = [&](uint32_t index) {
         const auto& node = chain.nodes[index];
         if (!node.enabled) return;
-        if (node.type == EffectType::SuperResolution && !srStage.enlarges() && cursor == srStage.output && !request.smartSr) return;
+        if (node.type == EffectType::SuperResolution && !srStage.enlarges() && cursor == srStage.output &&
+            !request.smartSr && request.srSizing == pipeline::SrSizing::ScaleToTarget) return;
         ChainExecutionStep step;
         step.type = node.type; step.nodeIndex = index;
         step.parameterIndex = parameterIndices[index];

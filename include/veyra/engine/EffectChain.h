@@ -198,6 +198,7 @@ struct ChainExecutionRequest {
     // Smart SR: SR has its step at the same size too, and the list order runs
     // anti-aliasing behind it (SR reads the source's own scaled picture).
     bool smartSr = false;
+    pipeline::SrSizing srSizing = pipeline::SrSizing::ScaleToTarget;
 };
 struct ChainExecutionStep {
     EffectType type = EffectType::NrEnhance;

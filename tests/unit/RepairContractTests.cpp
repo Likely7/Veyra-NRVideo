@@ -37,6 +37,7 @@ int thunkReplacementFunction(int value) { ++thunkHookCalls; return thunkOriginal
 #include "veyra/source/DolbyVision.h"
 #include "veyra/source/DolbyVisionRpu.h"
 #include "veyra/source/AudioInputRecovery.h"
+#include "veyra/engine/PreviewGpuCompletion.h"
 #include "veyra/engine/Subtitles.h"
 #include "veyra/engine/PresentationSettings.h"
 #include "veyra/engine/PresentationGeometry.h"
@@ -104,6 +105,33 @@ int main(){
     for(bool lowQueue:{false,true})for(bool fullscreen:{false,true})for(auto sync:{engine::DisplaySync::Tearing,engine::DisplaySync::Vsync,engine::DisplaySync::Automatic}) {
         engine::PresentationSettings s;s.enabled=lowQueue;s.fullscreen=fullscreen;s.display=sync;
         check(engine::presentationVsync(s)==(sync==engine::DisplaySync::Vsync)&&engine::presentationTearing(s)==(sync==engine::DisplaySync::Tearing),"Automatic neither waits for VSync nor tears (Present(0,0) replaces unshown frames), independently of low queue/fullscreen; only explicit Vsync waits and only explicit Tearing tears");
+    }
+    {
+        using namespace std::chrono_literals;
+        using Result = engine::PreviewGpuCompletionResult;
+        using TimePoint = std::chrono::steady_clock::time_point;
+        auto verifyWait = [&](TimePoint readyAt, TimePoint removedAt, TimePoint cancelAt) {
+            TimePoint current{};
+            const auto deadline = current + 100ms;
+            const auto result = engine::waitForPreviewGpuCompletion(deadline,
+                [&]{return current;}, [&]{return current >= cancelAt;},
+                [&]{return current < removedAt;}, [&]{return current >= readyAt;},
+                [&](TimePoint until){current = until;});
+            return std::pair{result, current};
+        };
+        const auto never = TimePoint::max();
+        const auto ready = verifyWait(TimePoint{} + 50ms, never, never);
+        check(ready.first == Result::Ready && ready.second < TimePoint{} + 100ms,
+              "overdue capture resumes when its submitted GPU fence completes");
+        const auto expired = verifyWait(never, never, never);
+        check(expired.first == Result::TimedOut && expired.second == TimePoint{} + 100ms,
+              "pending capture GPU fence cannot extend the fixed recovery window");
+        const auto removed = verifyWait(TimePoint{} + 50ms, TimePoint{} + 25ms, never);
+        check(removed.first == Result::DeviceLost && removed.second < TimePoint{} + 50ms,
+              "removed GPU device ends capture completion recovery");
+        const auto stopped = verifyWait(TimePoint{} + 25ms, never, TimePoint{} + 25ms);
+        check(stopped.first == Result::Cancelled && stopped.second < TimePoint{} + 100ms,
+              "stop cancels capture completion recovery even when the fence is ready");
     }
     {
         source::AudioInputRecovery retry;retry.reset(1000);

@@ -104,6 +104,8 @@ inline SrStageExtents srStageExtents(Extent source,SrTarget target,SrPrescale pr
     }
     return s;
 }
+enum class SrSizing { ScaleToTarget, Source, SourceThenResize };
+
 struct ResolutionPlan {
     Extent source,base,nr,flow,fg,output;
     // What SR reads and writes. Single-step SR: srInput==source, srOutput==base.
@@ -115,14 +117,17 @@ struct ResolutionPlan {
     uint64_t settingsRevision=0;
     static ResolutionPlan make(Extent source,bool sr,NrSizePolicy policy,bool exporting,uint64_t revision=0,SrTarget target=SrTarget::Uhd4K,bool nrBeforeSr=false,unsigned manualHeightBudget=0,
                                SrPrescale prescale=SrPrescale::Off,SrOutput output=SrOutput::Target,
-                               bool dual=false,SrTarget secondTarget=SrTarget::Uhd4K,Extent baseCap={}) {
+                               bool dual=false,SrTarget secondTarget=SrTarget::Uhd4K,Extent baseCap={},
+                               SrSizing sizing=SrSizing::ScaleToTarget) {
         if(!source.valid())throw std::invalid_argument("invalid SDR source extent");
         if(!validSrTarget(target))throw std::invalid_argument("invalid SR target");
         if(!validNrSizePolicy(policy))throw std::invalid_argument("invalid NR size policy");
         if(!validSrPrescale(prescale)||!validSrOutput(output))throw std::invalid_argument("invalid SR prescale or output");
         if(!validSrTarget(secondTarget))throw std::invalid_argument("invalid second SR target");
         ResolutionPlan p; p.source=source;p.base=p.srInput=p.srOutput=source;
-        if(sr){
+        if(sr&&sizing==SrSizing::SourceThenResize){
+            p.base=srStageExtents(source,target,SrPrescale::Off,output).output;
+        }else if(sr&&sizing==SrSizing::ScaleToTarget){
             const auto stage=srStageExtents(source,target,prescale,output);
             p.srInput=stage.input;p.srOutput=stage.evaluated;p.base=stage.output;
             p.srPrescaleIneffective=stage.prescaleIneffective;p.srOutputIneffective=stage.outputIneffective;

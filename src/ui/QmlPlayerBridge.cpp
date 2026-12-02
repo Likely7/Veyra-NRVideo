@@ -789,7 +789,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 else if (now >= impl_->gpuReconnectDue) {
                     impl_->gpuReconnectSession = 0; impl_->gpuReconnectLast = now;
                     veyra::log::warn("gpu-reconnect", "reconnecting the capture card after the GPU failure");
-                    emit notice(tr("GPU 已重置，正在自动重新连接采集卡"), false);
+                    emit notice(tr("正在自动重新连接采集卡"), false);
                     resumeCaptureSession();
                 }
             }

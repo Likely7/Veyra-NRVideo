@@ -13,6 +13,7 @@
 #include "veyra/engine/DeadlineWait.h"
 #include "veyra/engine/EnhancementDelayEstimate.h"
 #include "veyra/engine/LiveGpuScheduler.h"
+#include "veyra/engine/PreviewGpuCompletion.h"
 #include "veyra/engine/LivePresentationResetPolicy.h"
 #include "veyra/engine/TimingWindow.h"
 #include "veyra/engine/FrameFlowWindow.h"
@@ -1924,6 +1925,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             constexpr unsigned kDeblurOverBudgetFrames=4;
             constexpr auto gpuCompletionTimeout=std::chrono::seconds(3);
             bool gpuCompletionStalled=false;
+            uint64_t gpuCompletionRequestedFence=0;
             uint64_t deblurTimingRevision=0;
             unsigned deblurHeadroomFrames=0,deblurOverBudgetFrames=0;
             Clock::time_point deblurTimingAt{};
@@ -2312,10 +2314,43 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(!liveScheduler->failed()&&!pendingCompletions.empty()){
                     const auto& oldest=*pendingCompletions.front();
                     if(Clock::now()-oldest.submittedAt>=gpuCompletionTimeout&&!oldest.output.gpuComplete()){
+                        const auto& output=oldest.output;
+                        const auto completed=[](ID3D12Fence* fence){return fence?fence->GetCompletedValue():uint64_t{0};};
+                        const auto describeFence=[&] {
+                            return std::format("source={} revision={} videoTarget={} videoCompleted={} generatedTarget={} generatedCompleted={} sr={} nr={} fg={}",
+                                output.batch.identity.sourceFrameId,output.batch.identity.settingsRevision,
+                                output.videoFenceValue,completed(output.videoFenceObject.Get()),
+                                output.genFenceValue,completed(output.genFenceObject.Get()),options.sr,options.nr,options.fg);
+                        };
+                        auto recovery=PreviewGpuCompletionResult::TimedOut;
+                        if(cardCapacityRecovery){
+                            // Hold new submissions during this short check. A transient
+                            // capture hitch can clear the actual fence without a reset.
+                            constexpr auto recoveryWindow=std::chrono::seconds(1);
+                            log::warn("gpu-preview-safety","capture GPU completion late; checking pending fences "+describeFence());
+                            recovery=waitForPreviewGpuCompletion(Clock::now()+recoveryWindow,
+                                []{return Clock::now();},halted,[&]{uint32_t reason=0;return ctx.checkDeviceAlive(reason);},
+                                [&]{return output.gpuComplete();},[&](Clock::time_point until){
+                                    std::unique_lock lock(mutex_);
+                                    wake_.wait_until(lock,until,halted);
+                                });
+                            if(recovery==PreviewGpuCompletionResult::Cancelled||halted()){
+                                liveScheduler->cancel();cadence.reset();return;
+                            }
+                            if(recovery==PreviewGpuCompletionResult::Ready){
+                                log::info("gpu-preview-safety","capture GPU completion recovered "+describeFence());
+                                pollCompletions();
+                                liveScheduler->advance(host100ns());
+                                return;
+                            }
+                        }
                         gpuCompletionStalled=true;
-                        log::error("gpu-preview-safety",std::format("GPU completion timed out source={} revision={} sr={} nr={} fg={}",
-                            oldest.output.batch.identity.sourceFrameId,oldest.output.batch.identity.settingsRevision,
-                            options.sr,options.nr,options.fg));
+                        if(output.videoFenceObject.Get()==ctx.fence()&&completed(output.videoFenceObject.Get())<output.videoFenceValue)
+                            gpuCompletionRequestedFence=output.videoFenceValue;
+                        else if(output.genFenceObject.Get()==ctx.fence()&&completed(output.genFenceObject.Get())<output.genFenceValue)
+                            gpuCompletionRequestedFence=output.genFenceValue;
+                        log::error("gpu-preview-safety",std::string(recovery==PreviewGpuCompletionResult::DeviceLost?
+                            "GPU device removed while waiting for preview completion ":"GPU completion timed out ")+describeFence());
                         liveScheduler->fail();
                         return;
                     }
@@ -2903,13 +2938,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // VEYRA_TEST_GPU_FAILURE injection deliberately bypassed it, so it never ran.
                     // Removed in the stabilisation (P0-3/A4): failures take the 2.2.2 path.
                     testGpuFailure=false;
-                    bool alive=ctx.reportDeviceFailure(gpuCompletionStalled?"preview-GPU-completion-timeout":"live-presentation-failed");
-                    // A GPU hang is noticed here about two seconds before Windows resets the
-                    // GPU, and DRED only says which command list stopped once the device is
-                    // removed (4070S field log 2026-10-01: every report still read alive).
-                    // Wait for that, bounded, and report again.
-                    for(int i=0;alive&&i<50&&!stop_;++i){Sleep(100);uint32_t removed=0;alive=ctx.checkDeviceAlive(removed);}
-                    if(!alive)ctx.reportDeviceFailure("live-presentation-failed-after-reset");
+                    bool alive=ctx.reportDeviceFailure(gpuCompletionStalled?"preview-GPU-completion-timeout":"live-presentation-failed",
+                        gpuCompletionRequestedFence);
+                    // Capture completion timeouts already checked actual progress.
+                    // Keep the existing bounded DRED wait for other presentation failures.
+                    if(!(gpuCompletionStalled&&cardCapacityRecovery)){
+                        for(int i=0;alive&&i<50&&!stop_;++i){Sleep(100);uint32_t removed=0;alive=ctx.checkDeviceAlive(removed);}
+                    }
+                    if(stop_)break;
+                    if(!alive)ctx.reportDeviceFailure("live-presentation-failed-after-reset",gpuCompletionRequestedFence);
                     gpuFailureAwaitingRemoval=alive;
                     {std::lock_guard lock(mutex_);snapshot_.gpuFailed=true;}
                     status(alive?L"视频队列或呈现失败；GPU 未报告设备移除，请查看诊断":L"GPU 设备已移除或驱动已重置；请稍后重新连接，可切换 NR 运行库后重试",true);break;
@@ -5628,7 +5665,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
 
                 for(size_t stage=0;stage<measured.gpu.size();++stage){const auto& sample=measured.gpu[stage];if(sample.state==diagnostics::SampleState::Measured&&sample.milliseconds&&sample.end&&sample.end!=lastGpuSampleEnd[stage]){gpuStageTimes[stage].add(*sample.milliseconds);lastGpuSampleEnd[stage]=sample.end;}}
                 const bool sourceSr=options.sr&&videoSrAvailableForSource(options.settings.videoSrQuality,isImage,isCapture);
-                measured.resolution=pipeline::ResolutionPlan::make({width,height},sourceSr,options.snapshot().nrPolicy,isImage,options.settings.revision,options.settings.srTarget,options.settings.lowLatency&&options.nr,0,runningSrPrescale(options.settings,ctx.adapter().isNvidia,isImage,amdNrAdapter,isCapture),runningSrOutput(options.settings,ctx.adapter().isNvidia),dualSrRuns(options.settings,ctx.adapter().isNvidia,isImage,amdNrAdapter,isCapture),options.settings.dualSrTarget);measured.decodeCpuMs=decodeMs;measured.submitCpuMs=std::chrono::duration<double,std::milli>(processDone-processStart).count();measured.gpuWaitCpuMs=gpuWaitMs;measured.deadlineWaitCpuMs=frameWaitMs;measured.presentCpuMs=framePresentMs;measured.queueWatermark=out.batch.count;
+                const auto srSizing=deblurVideoSr(options.settings.videoSrQuality)?
+                    pipeline::SrSizing::Source:pipeline::SrSizing::ScaleToTarget;
+                measured.resolution=pipeline::ResolutionPlan::make({width,height},sourceSr,options.snapshot().nrPolicy,
+                    isImage,options.settings.revision,options.settings.srTarget,options.settings.lowLatency&&options.nr,0,
+                    runningSrPrescale(options.settings,ctx.adapter().isNvidia,isImage,amdNrAdapter,isCapture),
+                    runningSrOutput(options.settings,ctx.adapter().isNvidia),
+                    dualSrRuns(options.settings,ctx.adapter().isNvidia,isImage,amdNrAdapter,isCapture),
+                    options.settings.dualSrTarget,{},srSizing);
+                measured.decodeCpuMs=decodeMs;measured.submitCpuMs=std::chrono::duration<double,std::milli>(processDone-processStart).count();measured.gpuWaitCpuMs=gpuWaitMs;measured.deadlineWaitCpuMs=frameWaitMs;measured.presentCpuMs=framePresentMs;measured.queueWatermark=out.batch.count;
                 measured.resolution.flow={graph->flowWidth(),graph->flowHeight()};
                 measured.resolution.base=measured.resolution.fg=measured.resolution.output={graph->workWidth(),graph->workHeight()};
                 LiveStats completed;if(liveScheduler)completed=liveStats;
@@ -5919,7 +5964,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     if(gpuFailureAwaitingRemoval){
         // Usually the drain above already waited for the reset; allow it a little longer.
         uint32_t removed=0;bool alive=ctx.checkDeviceAlive(removed);
-        for(int i=0;alive&&i<20;++i){Sleep(100);alive=ctx.checkDeviceAlive(removed);}
+        for(int i=0;alive&&i<20&&!stop_;++i){Sleep(100);alive=ctx.checkDeviceAlive(removed);}
         if(!alive)ctx.reportDeviceFailure("live-presentation-failed-at-teardown");
         else veyra::log::warn("gpu-failure","device still not removed at teardown; no DRED report available");
     }

@@ -1,5 +1,15 @@
 # 当前工作日志
 
+## 2026-12-02 截图后采集恢复与原生 1:1 去糊
+
+隔离分支 `codex/screenshot-recovery-deblur-20261202` 基于 `c115e68f`。现场 `field-veyra-qml.log` 记录 05:49:07 请求 4K HDR 截图，05:49:08 保存 JXR 后继续提交约 32 帧。05:49:12 采集回调和一组预览 fence 均经历约 3 秒停顿，D3D12 仍存活、移除码为 0，Windows 无同时间段显卡重置记录。「GPU 已重置」来自自动重连的通用文案。HWS 重连时效果关闭，DirectShow Run 成功但没有视频回调。后续实际恢复至 60 Hz 的设备为 USB3 Video。用户样片第一帧 RTX 5070 硬解完成后约 2.48 秒才完成 q13 效果创建。首个持续停顿的底层原因尚未定位。
+
+预览采集 fence 超时后，在有界的 1 秒内观察已提交工作，完成即续播，设备移除、持续停滞和用户停止各走原有对应路径。记录真实 video/gen fence 目标与完成值。共享 DirectShow 图没有收到首帧或视频有间断时，交由采集重连，不启动 PCM Stop/Run。自动重连的九语提示移除 GPU 重置断言。使用修复版再次连接 HWS UHD Video 1 的 4K60 Y210 PQ，四次 Run 成功、实际回调 0，未重复触发 PCM 恢复，进程正常退出并释放图和设备。高档截图的同输入实体场景仍待有效信号。
+
+NVIDIA VSR 的 Deblur 12–15 要求等尺寸。本次把共享规划、链、导出和 SDK 防线统一到源尺寸。实时界面只展示有效档位，旧目标留给普通超分。视频导出可另外选择最终尺寸，原生去糊完成后由现有线性缩放生成目标输出。同一帧验收使用用户 `download.mp4` 零基第 59 帧，SDR BT.709，和无损保持版本的解码像素哈希相同。旧版 q13 1920×1080→3840×2160 重现附件相同周期网格。修复版 q13 1920×1080→1920×1080，平坦区域的横纵周期峰相较旧版下降约 94% 和 96%。用户原 MP4 入口、4K 旧目标、去糊控件与切回普通超分均通过。NVENC H.264 导出在原生 q13 后生成为 3840×2160，150 帧完整。
+
+构建使用 `E:/项目/Veyra/tmp/codex-screenshot-recovery-deblur-20261202/build-fix.cmd`，MSVC、Ninja 并发 2。Video AI 设置 384 项、修复合同 395 项、效果链、实时计时、截止时间等待、九语词表均通过。RTX 5070 上 4K HDR10 文件高档去糊运行中连续两次写入有效 JXR，继续出帧、关闭效果、退出通过。实测阶段脚本和日志位于同任务 `tmp`、`logs` 及 `tests`。同帧对比为 `tests/codex-screenshot-recovery-deblur-20261202/source-frame/same-frame-grid.png`，本地可执行构建位于 `tests/codex-screenshot-recovery-deblur-20261202/NVIDIA`。导出验收从独立 worker 日志核对实际 NGX 尺寸。
+
 ## 2026-12-02 2.2.3 修复版本地重打包
 
 用户确认先交付测试包。应用源码归档固定于 `858a3f10`，实际应用代码为 `5150c29e`。用 `tmp/codex-release-223-capture-retest-20261202/build-rdna-worker.cmd` 补编 AMD RDNA3 工作进程，主程序保持已验二进制身份。执行同目录 `package.py stage`、`archive` 和 `installers`。NVIDIA 便携版及 Inno 安装版各校验 1875 项，AMD 两种包各 2514 项。安装器 PE 为 2.2.3.0，均离线解包逐文件核对。四份制品、应用与依赖对应源码、`package-verification.json`、`SHA256SUMS.txt` 位于 `E:/项目/Veyra/test-packages/codex-release-223-capture-retest-20261202`，八份制品和源码重新计算的 SHA-256 全部匹配。

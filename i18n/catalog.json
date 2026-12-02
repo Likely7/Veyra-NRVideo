@@ -3576,19 +3576,6 @@
    "ru": "Ожидание готовности GPU"
   },
   {
-   "zh": "GPU 已重置，正在自动重新连接采集卡",
-   "src": "src/ui/QmlPlayerBridge.cpp",
-   "zh-TW": "GPU 已重置，正在自動重新連接擷取卡",
-   "en": "The GPU was reset; reconnecting the capture card automatically",
-   "ja": "GPU がリセットされました。キャプチャーカードを自動で再接続しています",
-   "ko": "GPU가 재설정되어 캡처 카드를 자동으로 다시 연결합니다.",
-   "es": "El GPU fue reajustado; reconectando la tarjeta de captura automáticamente",
-   "fr": "Le GPU a été réinitialisé; reconnecter automatiquement la carte de capture",
-   "de": "Die GPU wurde zurückgesetzt; die Capture Card automatisch wieder anschließen",
-   "pt-BR": "O GPU foi reiniciado; reconectando o cartão de captura automaticamente",
-   "ru": "GPU была сброшена; повторное подключение карты захвата автоматически"
-  },
-  {
    "zh": "GPU 被限制频率（电源、功耗或温度）",
    "src": "src/ui/PerfDiagnostics.cpp",
    "zh-TW": "GPU 被限制頻率（電源、功耗或溫度）",
@@ -36621,6 +36608,19 @@
    "de": "Auto-Aligning: Analyse der Audiospur (die ersten 30 Minuten höchstens)...",
    "pt-BR": "Auto-alinhamento: analisando a faixa de áudio (primeiros 30 minutos no máximo)...",
    "ru": "Автоматизация: анализ аудиодорожки (не более 30 минут)"
+  },
+  {
+   "zh": "正在自动重新连接采集卡",
+   "src": "src/ui/QmlPlayerBridge.cpp",
+   "zh-TW": "正在自動重新連接擷取卡",
+   "en": "Reconnecting the capture card automatically",
+   "ja": "キャプチャーカードを自動で再接続しています",
+   "ko": "캡처 카드를 자동으로 다시 연결하는 중입니다",
+   "es": "Reconectando automáticamente la tarjeta de captura",
+   "fr": "Reconnexion automatique de la carte de capture",
+   "de": "Die Capture Card wird automatisch neu verbunden",
+   "pt-BR": "Reconectando a placa de captura automaticamente",
+   "ru": "Автоматическое повторное подключение карты захвата"
   },
   {
    "zh": "正在解压并验证模型…",
