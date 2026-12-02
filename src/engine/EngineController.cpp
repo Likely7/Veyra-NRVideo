@@ -1104,9 +1104,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             const auto vfgFaultFile=vfgFaultRecord(ctx.adapter());
             std::error_code vfgRecordError;
             bool avoidVfgMedium=!vfgFaultFile.empty()&&std::filesystem::is_regular_file(vfgFaultFile,vfgRecordError);
-            constexpr auto vfgLowWarning=L"当前显卡和驱动的 VFG 中档发生显存访问错误，已改用低档。";
+            constexpr auto vfgLowWarning=L"当前显卡和驱动的 VFG 中档发生显存访问错误，已避开中档（改用低档或关闭自动调控）。";
             const auto lowerVfg=[&](EnhancementSettings& settings){
-                settings.vfgQuality=0;
+                // High loads Medium only as the auto-regulation fallback: turning that off keeps High (#454).
+                if(settings.vfgQuality!=2)settings.vfgQuality=0;
                 settings.vfgAutoRegulate=false;
             };
             const auto rememberVfg=[&]{
@@ -3107,7 +3108,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             std::lock_guard lock(mutex_);
                             if(!startupWarning.empty()){
                                 desired_.rejectVideoRequest(target,options.snapshot());
-                                snapshot_.desired=desired_;snapshot_.backendWarning=startupWarning;
+                                snapshot_.desired=desired_;snapshot_.rejectedRevision=target.revision;snapshot_.backendWarning=startupWarning;
                             }
                         }
                         transaction=reset=pendingSettingsAck=true;

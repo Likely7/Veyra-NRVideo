@@ -131,7 +131,7 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
        pending_.vfgQuality==requestedVfgQuality_){
         pending_.frameGenerationBackend=snapshot.desired.frameGenerationBackend;
         pending_.multiplier=snapshot.desired.multiplier;
-        pending_.vfgQuality=snapshot.desired.vfgQuality;pendingFgRevision_=0;
+        pending_.vfgQuality=snapshot.desired.vfgQuality;pending_.vfgAutoRegulate=snapshot.desired.vfgAutoRegulate;pendingFgRevision_=0;
         veyra::log::info("ui-fg-rollback",std::format("rejectedRevision={} restoredBackend={} restoredMultiplier={}",
             snapshot.rejectedRevision,int(pending_.frameGenerationBackend),pending_.multiplier));
     }
