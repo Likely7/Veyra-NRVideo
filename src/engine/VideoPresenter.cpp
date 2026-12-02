@@ -25,6 +25,26 @@ void VideoPresenter::sourceProcessed(pipeline::FrameIdentity identity){
     xessWork_[xessWorkPosition_]={identity,xessInputId_};
     xessWorkPosition_=(xessWorkPosition_+1)%xessWork_.size();xessInputId_=0;
 }
+bool VideoPresenter::ensureDoviTable(ID3D12Device* device){
+    if(doviTable_&&doviTableMapped_)return true;
+    D3D12_HEAP_PROPERTIES heap{};heap.Type=D3D12_HEAP_TYPE_UPLOAD;
+    D3D12_RESOURCE_DESC desc{};
+    desc.Dimension=D3D12_RESOURCE_DIMENSION_BUFFER;
+    desc.Width=UINT64(kDoviTableSlotBytes)*kDoviTableSlots;
+    desc.Height=1;desc.DepthOrArraySize=1;desc.MipLevels=1;
+    desc.SampleDesc.Count=1;desc.Layout=D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    const HRESULT hr=device->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&desc,
+        D3D12_RESOURCE_STATE_GENERIC_READ,nullptr,IID_PPV_ARGS(&doviTable_));
+    if(FAILED(hr)){veyra::log::error("dovi-expand",std::format("expansion table buffer hr=0x{:X}",unsigned(hr)));return false;}
+    doviTable_->SetName(L"Veyra DV expansion table");
+    void* mapped=nullptr;
+    if(FAILED(doviTable_->Map(0,nullptr,&mapped))||!mapped){doviTable_.Reset();return false;}
+    doviTableMapped_=static_cast<float*>(mapped);
+    std::memset(doviTableMapped_,0,size_t(kDoviTableSlotBytes)*kDoviTableSlots);
+    doviTableSlot_=doviTableBound_=0;
+    return true;
+}
+
 namespace {
 bool xessLowLatencySleep(){
     wchar_t lowLatency[4]{};
@@ -88,7 +108,7 @@ bool createPresentationPasses(gfx::D3D12DeviceContext& ctx,pipeline::EnhanceGrap
     // The output pool contains both parities of every generated subframe.
     // Comparison references follow it, including VFG through 8X.
     if(!pipeline::loadShaderBytes("PresentBlit_vs.dxil",vs)||!pipeline::loadShaderBytes("PresentBlit_ps.dxil",ps)||
-       !opening.blit.create(ctx.device(),vs,ps,pipeline::kOutputPoolSlots+8,graph.outputFormat(),16))return false;
+       !opening.blit.create(ctx.device(),vs,ps,pipeline::kOutputPoolSlots+8,graph.outputFormat(),20,true))return false;
     if(!xess)return true;
     std::vector<uint8_t> cs;
     auto& motion=opening.motion;
@@ -220,6 +240,13 @@ bool VideoPresenter::open(gfx::D3D12DeviceContext& ctx,HWND window,pipeline::Enh
     if(!prepared&&!createPresentationPasses(ctx,graph,direct,sink_.xess()!=nullptr))return false;
     auto& opening=prepared?*prepared:direct;
     pass_=std::move(opening.blit);
+    // Allocate the expansion table with the chain so the b1 root CBV is always
+    // valid when the blit binds it.
+    if(!ensureDoviTable(ctx.device()))return false;
+    if(doviTableMapped_)std::memset(doviTableMapped_,0,size_t(kDoviTableSlotBytes)*kDoviTableSlots);
+    doviTableSlot_=doviTableBound_=0;doviExpansionLive_=false;
+    doviPlan_={};doviPreviousPlan_={};doviPlanTemporal_=false;
+
     adaptiveBlit_.Reset();adaptiveMotionPass_={};adaptivePassesAttempted_=false;
     if(sink_.xess()){
         presentMotionPass_=std::move(opening.motion);
@@ -528,6 +555,46 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     // The trace is its own gate: a user who turns the switch on must not get a
     // line per frame pair for the length of a film. It also records the switch
     // itself, so "RPU present but the setting did not arrive" is diagnosable.
+    // Custom (2026-12-01): CB1's adaptive per-pixel highlight expansion.
+    bool doviExpansionActive=false;
+    double doviMasterNits=0.0,doviCeilingNits=0.0;
+    const bool expansionWanted=std::getenv("VEYRA_DOVI_ENHANCED")!=nullptr;
+    if(followDovi&&expansionWanted&&graph.hdrOutput()&&hdrCurve.enabled){
+        doviMasterNits=engine::pqToNits(smoothedPeakPq>0.0?smoothedPeakPq:latestDovi_.maxPq);
+        doviCeilingNits=effective.displayPeakNits?double(effective.displayPeakNits)
+                                              :double(effective.peakCapNits);
+        if(doviCeilingNits>10.0){
+            pipeline::DoviExpansionInput in;
+            in.sourcePeakNits=doviMasterNits;
+            in.sceneAvgNits=engine::pqToNits(smoothedAvgPq>0.0?smoothedAvgPq:latestDovi_.avgPq);
+            in.displayPeakNits=doviCeilingNits;
+            in.valid=doviMasterNits>10.0;
+            auto plan=pipeline::buildDoviExpansion(in,&latestDovi_.cm4);
+            const auto now=std::chrono::steady_clock::now();
+            const double dt=doviPlanTemporal_?std::chrono::duration<double>(now-doviPlanStamp_).count():0.0;
+            pipeline::transitionDoviExpansion(plan,doviPreviousPlan_,dt,!doviPlanTemporal_);
+            doviPlanTemporal_=true;doviPlanStamp_=now;
+            doviPlan_=plan;doviPreviousPlan_=plan;
+            if(plan.active&&ensureDoviTable(ctx.device())){
+                const unsigned tableSlot=doviTableSlot_;
+                float* dst=doviTableMapped_+size_t(tableSlot)*kDoviTableFloatsPerSlot;
+                for(int k=0;k<pipeline::kDoviExtraEntries;++k)dst[k]=plan.extra[std::size_t(k)];
+                float* hue=dst+pipeline::kDoviExtraEntries+3;
+                for(int k=0;k<65;++k)hue[k]=plan.colorValid?plan.hue[std::size_t(k)]:0.0f;
+                hue[68]=plan.colorValid?plan.chroma:0.0f;
+                hue[69]=plan.colorValid?plan.saturation:0.0f;
+                hue[70]=plan.colorValid?1.0f:0.0f;
+                doviTableSlot_=(doviTableSlot_+1)%kDoviTableSlots;
+                doviTableBound_=tableSlot;
+                doviExpansionActive=true;
+            }
+        }else if(doviPlanTemporal_){
+            doviPlan_={};doviPreviousPlan_={};doviPlanStamp_={};
+        }
+    }else if(doviPlanTemporal_){
+        doviPlan_={};doviPreviousPlan_={};doviPlanTemporal_=false;doviPlanStamp_={};
+    }
+    doviExpansionLive_=doviExpansionActive;
     static const bool envTraceDovi=std::getenv("VEYRA_DOVI_TRACE")!=nullptr;
     const bool traceDovi=latestDovi_.valid&&envTraceDovi;
     const RetainedFrame retained{graph.presentationReadyFenceObject(slot,generated),graph.presentationReadyFence(slot,generated),
@@ -585,12 +652,12 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         widthRatio==1.0f&&view.quarterTurns()==0&&view.mode==0&&view.zoom==1.0f&&view.centerX==0.5f&&view.centerY==0.5f&&
         uint32_t(rc.right)==graph.workWidth()&&uint32_t(rc.bottom)==graph.workHeight()&&
         sink_.bufferWidth()==graph.workWidth()&&sink_.bufferHeight()==graph.workHeight()&&
-        renderW==float(rc.right)&&renderH==float(rc.bottom)&&curveFlag==0.0f&&ditherFlag==0.0f&&
+        renderW==float(rc.right)&&renderH==float(rc.bottom)&&curveFlag==0.0f&&ditherFlag==0.0f&&!doviExpansionActive&&
         srcDesc.Width==bbDesc.Width&&srcDesc.Height==bbDesc.Height&&srcDesc.Format==bbDesc.Format;
     const auto bufferWidth=sink_.bufferWidth(),bufferHeight=sink_.bufferHeight();
     ID3D12DescriptorHeap* heaps[]={pass_.heap.Get()};
     float mainFlags=0.0f;
-    float dims[16]{};
+    float dims[20]{};
     int overlayCorner=-1;
     bool probeIssued=false;
     if(fastCopy1to1){
@@ -665,6 +732,12 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         dims[13]=float(effective.peakCapNits);
     }
     dims[14]=widthRatio;dims[15]=0.0f;
+    // The expansion's two nits values and its whole-picture verdict in extras.z.
+    // Both nits stay 0 while the expansion is off, which disables it in the shader.
+    dims[16]=doviExpansionActive?float(doviMasterNits):0.0f;
+    dims[17]=doviExpansionActive?float(doviCeilingNits):0.0f;
+    dims[18]=doviExpansionActive?1.0f:0.0f;
+    dims[19]=0.0f;
     if(traceDovi){
         // Gated trace: proves the per-frame curve reached the blit constants.
         // Throttled like the source-side dovi-probe so a long file stays small.
@@ -684,7 +757,10 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         // The counter advances outside the branch, so the periodic sample fires.
         ++doviFollowCount;
     }
-    list->SetGraphicsRoot32BitConstants(0,16,dims,0);
+    list->SetGraphicsRoot32BitConstants(0,20,dims,0);
+    // Custom (2026-12-01): the expansion table is a root CBV at b1, so it is bound
+    // next to the constants rather than through the descriptor heap.
+    if(doviTable_)list->SetGraphicsRootConstantBufferView(2,doviTable_->GetGPUVirtualAddress()+UINT64(doviTableBound_)*kDoviTableSlotBytes);
     list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(slot+(generated?2:0))*pass_.increment});
     list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);list->DrawInstanced(3,1,0,0);
     const bool observe=probeObserved_&&curveFlag!=0.0f;
@@ -711,7 +787,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         state.transition(list,source,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         // Restore the present state for comparisons, subtitles and provider work.
         list->SetDescriptorHeaps(1,heaps);list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
-        list->SetGraphicsRoot32BitConstants(0,16,dims,0);
+        list->SetGraphicsRoot32BitConstants(0,20,dims,0);
         list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(slot+(generated?2:0))*pass_.increment});
         probeCurve_=hdrCurve;probeIdentity_=identity;probeIssued=true;
     }
@@ -725,7 +801,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
                 boundComparisonRefs_[refIndex]=reference;
             }
             D3D12_RESOURCE_BARRIER b{};b.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;b.Transition.pResource=reference;b.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;b.Transition.StateBefore=D3D12_RESOURCE_STATE_COMMON;b.Transition.StateAfter=D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;list->ResourceBarrier(1,&b);
-            dims[2]=samplingFlags+curveFlag+(graph.hdr10Output()?4:graph.hdrOutput()?0:1)+(graph.videoHdrActive()?8:0);list->SetGraphicsRoot32BitConstants(0,16,dims,0);list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(pipeline::kOutputPoolSlots+refIndex)*pass_.increment});
+            dims[2]=samplingFlags+curveFlag+(graph.hdr10Output()?4:graph.hdrOutput()?0:1)+(graph.videoHdrActive()?8:0);list->SetGraphicsRoot32BitConstants(0,20,dims,0);list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(pipeline::kOutputPoolSlots+refIndex)*pass_.increment});
             if(comparison==2)rect.right=LONG(std::clamp((rc.right*.5f+(std::clamp(split,0.0f,1.0f)-view.centerX)*renderW)*sink_.bufferWidth()/rc.right,0.0f,float(sink_.bufferWidth())));list->RSSetScissorRects(1,&rect);list->DrawInstanced(3,1,0,0);
             std::swap(b.Transition.StateBefore,b.Transition.StateAfter);list->ResourceBarrier(1,&b);
             if(veyra::log::verboseFrameLogs())veyra::log::info("comparison",std::format("real-frame source={} epoch={} revision={} reference={} mode={} split={} (same leased frame)",identity.sourceFrameId,identity.epoch,identity.settingsRevision,baseReference?"base":"input",comparison,split));
@@ -887,7 +963,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
                 list->SetDescriptorHeaps(1,heaps);
                 list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
                 auto uiDims=std::to_array(dims);uiDims[2]=mainFlags+256.f;
-                list->SetGraphicsRoot32BitConstants(0,16,uiDims.data(),0);
+                list->SetGraphicsRoot32BitConstants(0,20,uiDims.data(),0);
                 list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+
                     size_t(pipeline::kOutputPoolSlots+4+slot)*pass_.increment});
                 list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -906,7 +982,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
                 list->RSSetScissorRects(1,&all);
                 list->SetDescriptorHeaps(1,heaps);
                 list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
-                list->SetGraphicsRoot32BitConstants(0,16,dims,0);
+                list->SetGraphicsRoot32BitConstants(0,20,dims,0);
                 list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+
                     size_t(pipeline::kOutputPoolSlots+6+slot)*pass_.increment});
                 list->DrawInstanced(3,1,0,0);
