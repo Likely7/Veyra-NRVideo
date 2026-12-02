@@ -1,16 +1,16 @@
-// EDID 峰值亮度解析的单测。
+// Unit tests for the EDID peak-luminance parser.
 //
-// 样本来自真实设备：下面两段 256 字节是 XGIMI TV（XGM0030）实际报告的 EDID，
-// 从 HKLM\SYSTEM\CurrentControlSet\Enum\DISPLAY\XGM0030\...\Device Parameters\EDID
-// 原样导出。它的 HDR Static Metadata 块是
+// The samples are real: the two 256-byte blobs below were exported verbatim from
+// an XGIMI TV (XGM0030), from
+// HKLM\SYSTEM\CurrentControlSet\Enum\DISPLAY\XGM0030\...\Device Parameters\EDID
+// Its HDR Static Metadata block is
+// where 0x65 = 101, which CTA-861.3 turns into 50 * 2^(101/32) = 446 nit.
 //      E6 06 07 01 65 00 35
-// 其中 0x65 = 101，按 CTA-861.3 折算 50 * 2^(101/32) = 446 nit。
+// where 0x65 = 101, which CTA-861.3 turns into 50 * 2^(101/32) = 446 nit.
 //
-// 这台机器上另外两台（LG TV / HDMI-2）的 EDID 里没有该块，用来验证「没有声明时
-// 必须返回 0，由调用方兜底」这条契约。
-#include <cmath>
-#include <cstdint>
-#include <cstdio>
+// The other two displays on this machine (LG TV / HDMI-2) carry no such block,
+// which is what pins the contract: when nothing is declared the parser must
+// return 0 and let the caller apply its own fallback.
 #include <string>
 #include <vector>
 
@@ -52,7 +52,7 @@ std::vector<uint8_t> fromHex(const char* text) {
     return out;
 }
 
-// XGIMI TV (XGM0030) 的完整 256 字节 EDID —— 真实设备导出，带 HDR 声明 446 nit。
+// The XGIMI TV (XGM0030) full 256-byte EDID - real hardware, declares 446 nit.
 const char* kXgimiEdid =
     "00 FF FF FF FF FF FF 00 60 ED 30 00 01 00 00 00"
     " 01 23 01 03 80 73 41 78 0A CF 74 A3 57 4C B0 23"
@@ -71,7 +71,8 @@ const char* kXgimiEdid =
     " EB 01 46 D0 00 49 83 33 89 59 AF 5E 00 00 00 00"
     " 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 61";
 
-// LG TV (GSM82CD) 的 256 字节 EDID —— 真实设备导出，**没有** HDR Static Metadata。
+// The LG TV (GSM82CD) full 256-byte EDID - real hardware, carries NO HDR Static
+// Metadata block.
 const char* kLgEdid =
     "00 FF FF FF FF FF FF 00 1E 6D CD 82 01 01 01 01"
     " 01 22 01 03 80 A0 5A 78 0A EE 91 A3 54 4C 99 26"
@@ -90,105 +91,107 @@ const char* kLgEdid =
     " EB 01 46 D0 00 48 02 76 88 5A 75 95 00 00 00 00"
     " 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 1B";
 
-// --- 1) 真实样本 ---
+// --- 1) real samples ---
 void testRealDisplays() {
     const auto xgimi = fromHex(kXgimiEdid);
-    check(xgimi.size() == 256, "XGIMI 样本是 256 字节");
+    check(xgimi.size() == 256, "XGIMI blob is 256 bytes");
     const auto x = veyra::gfx::parseEdidPeak(xgimi.data(), xgimi.size());
-    check(x.hasHdrBlock, "XGIMI: 找到 HDR Static Metadata 块");
-    check(x.hasDesiredContentMax, "XGIMI: 找到 Desired Content Max Lum 字段");
-    checkEq(x.peakNits, 446, "XGIMI: 峰值 = 446 nit（0x65，CTA-861.3 折算）");
-    check(std::string(x.manufacturer, 3) == "XGM", "XGIMI: 厂商 ID 解析为 XGM");
-    check(std::string(x.modelName) == "XGIMI TV", "XGIMI: 型号名解析为 XGIMI TV");
+    check(x.hasHdrBlock, "XGIMI: HDR Static Metadata block found");
+    check(x.hasDesiredContentMax, "XGIMI: Desired Content Max Lum field found");
+    checkEq(x.peakNits, 446, "XGIMI: peak = 446 nit (0x65 via CTA-861.3)");
+    check(std::string(x.manufacturer, 3) == "XGM", "XGIMI: vendor id parses as XGM");
+    check(std::string(x.modelName) == "XGIMI TV", "XGIMI: model name parses as XGIMI TV");
 
     const auto lg = fromHex(kLgEdid);
-    check(lg.size() == 256, "LG 样本是 256 字节");
+    check(lg.size() == 256, "LG blob is 256 bytes");
     const auto l = veyra::gfx::parseEdidPeak(lg.data(), lg.size());
-    // LG 的 HDR 块是 `E3 06 0D 01`：len=3，体只有 ext tag + EOTF + SMD。
-    // SMD=0x01 声称后面跟一个 Desired Content Max Lum，但块已经结束，所以没有
-    // 那个字节。这正是"声称有但没有"的真实样本，用来钉住越界读的保护。
-    check(l.hasHdrBlock, "LG: 有 HDR Static Metadata 块（E3 06 0D 01）");
+    // The LG HDR block is `E3 06 0D 01` (len=3): only ext tag + EOTF + SMD.
+    // SMD=0x01 claims a Desired Content Max Lum, but the block is truncated and
+    // that byte is not there. This is a real "declared but absent" sample, so it
+    // pins the out-of-bounds protection.
     check(!l.hasDesiredContentMax,
-          "LG: SMD 声称 bit0 但块已截断，不算有 DCL 字段");
-    checkEq(l.peakNits, 0, "LG: 峰值返回 0，由调用方兜底（无 DCL 数据）");
-    check(std::string(l.manufacturer, 3) == "GSM", "LG: 厂商 ID 解析为 GSM");
+          "LG: SMD sets bit0 but the block is truncated, so no DCL field");
+    checkEq(l.peakNits, 0, "LG: peak stays 0 (caller fallback; no DCL payload)");
+    check(std::string(l.manufacturer, 3) == "GSM", "LG: vendor id parses as GSM");
 }
 
-// --- 2) 亮度编码公式 ---
+// --- 2) the luminance encoding ---
 void testLuminanceCode() {
     using veyra::gfx::edid_detail::decodeLuminanceCode;
-    // 中性/端点值，全部按 50 * 2^(code/32) 手算。
+    // Zero and the extreme ends all follow 50 * 2^(code/32).
     check(std::abs(decodeLuminanceCode(0x00) - 50.0) < 1e-9,
-          "亮度码 0x00 = 50 nit");
+          "encoding: 0x00 = 50 nit");
     check(std::abs(decodeLuminanceCode(0x65) - 446.0) < 1.0,
-          "亮度码 0x65 = 446 nit（XGIMI 实际值）");
+          "encoding: 0x65 = 446 nit (the XGIMI value)");
     check(std::abs(decodeLuminanceCode(0x20) - 100.0) < 1e-9,
-          "亮度码 0x20 = 100 nit（翻倍一次）");
+          "encoding: 0x20 = 100 nit (one doubling)");
     check(std::abs(decodeLuminanceCode(0x40) - 200.0) < 1e-9,
-          "亮度码 0x40 = 200 nit（再翻倍）");
+          "encoding: 0x40 = 200 nit (two doublings)");
     check(decodeLuminanceCode(0xFF) > 10000.0,
-          "亮度码 0xFF 超出 10000 nit（调用方须裁剪）");
+          "encoding: 0xFF exceeds 10000 nit (caller clamps)");
 }
 
-// --- 3) 畸形输入必须安全拒绝 ---
+// --- 3) malformed input and safety ---
 void testMalformed() {
     using veyra::gfx::parseEdidPeak;
-    checkEq(parseEdidPeak(nullptr, 0).peakNits, 0, "空指针返回 0");
-    checkEq(parseEdidPeak(nullptr, 256).peakNits, 0, "空指针即使声明 256 字节也返回 0");
+    checkEq(parseEdidPeak(nullptr, 0).peakNits, 0, "null data returns 0");
+    checkEq(parseEdidPeak(nullptr, 256).peakNits, 0, "null data with size 256 still returns 0");
 
     std::vector<uint8_t> shortEdid(64, 0);
     checkEq(parseEdidPeak(shortEdid.data(), shortEdid.size()).peakNits, 0,
-            "短于 128 字节的输入返回 0");
+            "input shorter than 128 bytes returns 0");
 
-    // 头部错误：把 magic 改掉。
+    // Wrong magic: corrupt the header.
     auto bad = fromHex(kXgimiEdid);
     bad[1] = 0x00;
     checkEq(parseEdidPeak(bad.data(), bad.size()).peakNits, 0,
-            "EDID 固定头不匹配时返回 0");
+            "mismatched EDID magic returns 0");
 
-    // 扩展块数量声称很多但数据不够：不能越界读。
+    // The extension count claims more blocks than the buffer holds.
     auto truncated = fromHex(kXgimiEdid);
-    truncated[126] = 4;              // 声称有 4 个扩展块，实际只有 1 个
-    truncated.resize(256);           // 仍只给 256 字节
+    truncated[126] = 4;              // claims 4 extension blocks, only 1 present
+    truncated.resize(256);           // and only 256 bytes total
     const auto t = parseEdidPeak(truncated.data(), truncated.size());
     check(t.peakNits == 446 || t.peakNits == 0,
-          "声称的扩展块超出数据长度时不越界（仍能安全返回）");
+          "claimed extension blocks exceeding the data are handled (no OOB read)");
 
-    // 扩展块里 HDR 块被截断：len 声称 2 但后面没有 DCL 字节。
+    // The HDR block itself is truncated: len < 2, so there is no DCL byte.
     {
         auto edid = fromHex(kXgimiEdid);
-        // [211] 是 E6 06 07 01 65 00 35 的头字节，把长度改小到 2（只剩 EOTF+SMD）
+        // [211] is the E6 06 07 01 65 00 35 header; shrink the length to 2 so only
+        // EOTF + SMD remain.
         edid[211] = uint8_t((7 << 5) | 2);
         const auto r = parseEdidPeak(edid.data(), edid.size());
-        check(r.hasHdrBlock, "截断的 HDR 块仍被识别");
-        checkEq(r.peakNits, 0, "HDR 块截断后不再声称有峰值（SMD 位仍在但无数据）");
+        check(r.hasHdrBlock, "truncated HDR block is still identified");
+        checkEq(r.peakNits, 0, "truncated HDR block yields no peak (SMD bits imply data that is not there)");
     }
 
-    // SMD 没置 bit0：不应把后面的字节误当成 DCL。
+    // SMD without bit0: the following byte must not be read as DCL.
     //
-    // XGIMI 的 HDR 块在偏移 211：`E6 06 07 01 65 00 35`
+    // The XGIMI HDR block sits at offset 211: `E6 06 07 01 65 00 35`
     //   211=E6(header)  212=06(extTag)  213=07(EOTF)  214=01(SMD)  215=65(DCL)
     {
         auto edid = fromHex(kXgimiEdid);
-        edid[214] = 0x00;   // SMD 清零（213 那一位是 EOTF，别改错）
+        edid[214] = 0x00;   // SMD is zero (213 holds EOTF, so this is the right byte)
         const auto r = parseEdidPeak(edid.data(), edid.size());
-        check(r.hasHdrBlock, "SMD 为 0 时仍识别 HDR 块");
-        checkEq(r.peakNits, 0, "SMD 未置 bit0 时不读 DCL 字段");
+        check(r.hasHdrBlock, "HDR block still identified when SMD is 0");
+        checkEq(r.peakNits, 0, "no DCL field when SMD bit0 is clear");
     }
 }
 
-// --- 4) 块遍历不能错位 ---
+// --- 4) the block-walk stride ---
 //
-// 这条针对一个真实踩过的坑：CTA 数据块占 1 字节头 + len 字节体，即 len+1 字节。
-// 早期实现按 len+2 推进，从第二个块开始就全错位，HDR 块永远找不到。
+// This is the trap that was actually hit: a CTA data block is a 1-byte header plus
+// `len` body bytes, so the step is len + 1. An earlier version stepped len + 2,
+// which shifted every block after the first and made the HDR block unreachable.
 void testBlockWalkDoesNotDrift() {
     const auto xgimi = fromHex(kXgimiEdid);
-    // XGIMI 的 HDR 块位于扩展块内偏移 211，前面跨过了 Video(18)、Audio(15)、
-    // Speaker(3)、Extended(2)、Vendor(17)、Vendor(8)、Extended(3)、Extended(5)
-    // 共 8 个数据块。能正确走到 211 就证明步进没错。
+    // The XGIMI HDR block sits at extension-block offset 211, behind Video(18),
+    // Audio(15) and several vendor blocks - 8 data blocks in total. Reaching 211
+    // exactly proves the stride is right.
     const auto r = veyra::gfx::parseEdidPeak(xgimi.data(), xgimi.size());
     check(r.hasHdrBlock && r.peakNits == 446,
-          "跨过 8 个前置数据块后仍能定位 HDR 块（块步进为 len+1）");
+          "reaches the HDR block after 8 preceding data blocks (stride is len+1)");
 }
 
 } // namespace
