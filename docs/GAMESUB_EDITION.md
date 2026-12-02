@@ -16,7 +16,15 @@ GameSub 使用现有的原生字幕层和本地音频索引。打开时暂停 Ve
 
 这个 Fork 提供 Veyra 接入和 [GameSub Python 后端](../scripts/gamesub/python/gamesub)源码。字幕、指纹库和游戏音频单独管理。GameSub 在运行时不需要语音识别或翻译模型。指纹提取使用 Dan Ellis 的 [audfprint](https://github.com/dpwe/audfprint/tree/cb03ba99feafd41b8874307f0f4e808a6ce34362) 的 STFT 与峰值分析器（[MIT 许可](../scripts/gamesub/python/gamesub/vendor/LICENSE-audfprint)）。
 
-日常用 [GameSub Windows x64](https://github.com/liusihang/Veyra-GameSub/actions/workflows/windows-build.yml) 在 GitHub Actions 构建。可手动运行，`main` 的程序源码改动也会触发。构建成功后，运行页面的 **Artifacts → veyra-gamesub-win64-ci** 提供 Windows 便携 ZIP、SHA-256 和 Windows 后端自检回执。解压到新目录、放入外部字幕库后直接双击 `veyra_qml_ui.exe`。包不带显卡厂商的可选运行件或模型；需使用 DLSS、XeSS 等功能时，应另装相应运行组件。CI 使用合成音频检验宿主识别并返回双语字幕，以及暂停后清屏，不测实际显卡、采集卡或游戏画面。
+日常用 [GameSub Windows x64](https://github.com/liusihang/Veyra-GameSub/actions/workflows/windows-build.yml) 在 GitHub Actions 构建。可手动运行，`main` 的程序源码改动也会触发。构建成功后，运行页面的 **Artifacts → veyra-gamesub-win64-ci** 提供 Windows 便携 ZIP、SHA-256 和后端自检回执。解压到新目录、放入外部字幕库后直接双击 `veyra_qml_ui.exe`。CI 会检查补帧后端的编译配置、组件文件、RIFE 模型、字幕像素和音频到字幕的冒烟路径；实际显卡、采集卡与游戏画面需要实机验证。
+
+便携 ZIP 随附 FSR 3.1 / FSR 4 ML、XeSS FG 与 RIFE 2×/3× 运行件，来源、文件和散列见 `FRAME-GENERATION.json`，许可证在 `licenses/frame-generation/`。AMD FRC 使用系统显卡驱动；ANR FG 可在应用内从原厂按需安装。CI 编译 NVIDIA DLSS/VFG 后端，NVIDIA 运行件可从 [Veyra 2.2.2 正式 NVIDIA 便携包](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.2) 加入个人副本：
+
+```powershell
+py -3.12 scripts/gamesub/stage_frame_generation.py local-nvidia --stage D:\Veyra-GameSub --donor D:\Downloads\Veyra-2.2.2-NVIDIA-win64-portable.zip
+```
+
+该命令校验官方 ZIP 的 SHA-256，只添加 DLSS 超分、DLSS 补帧和 VFG 所需的文件与许可，保留 CI 的程序、界面、着色器及字幕运行时。各后端的可用性仍取决于显卡、驱动和输出格式。
 
 已有 Windows 构建、但未装入 GameSub 运行时的开发目录，可用 Python 3.12 和 `uv` 单独部署。以下路径是示例；先选一个没有 `GameSub/` 的构建目录：
 

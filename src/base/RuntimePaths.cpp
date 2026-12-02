@@ -42,7 +42,13 @@ std::filesystem::path shaderDirectory()
 
 std::filesystem::path localRuntimeDirectory() {
     const auto root=applicationRoot();
-    return std::filesystem::exists(root/"runtime")?root/"runtime"/"experimental":root/"runtime_local"/"nvidia";
+    const auto runtime=root/"runtime", legacy=root/"runtime_local"/"nvidia";
+    const auto experimental=runtime/"experimental";
+    // A package with RIFE alone also has runtime/. Keep an existing legacy
+    // NVIDIA installation discoverable unless the modern GPU layout is present.
+    if(std::filesystem::exists(experimental)||std::filesystem::exists(runtime/"nvidia-vfg")||
+       (std::filesystem::exists(runtime)&&!std::filesystem::exists(legacy)))return experimental;
+    return legacy;
 }
 std::filesystem::path localDataDirectory() { return applicationRoot() / "runtime_local"; }
 std::filesystem::path userDataDirectory() {

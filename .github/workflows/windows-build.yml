@@ -90,6 +90,10 @@ jobs:
             Remove-Item -LiteralPath $zip
           }
 
+      - name: Stage the CUDA driver header for NVIDIA VFG
+        run: |
+          python scripts/gamesub/stage_frame_generation.py cuda-headers --cache C:\fg-cache --output C:\cuda-driver
+
       - name: Install Qt ${{ env.QT_VERSION }}
         uses: jurplel/install-qt-action@d325aaf2a8baeeda41ad0b5d39f84a6af9bcf005 # v4.3.0
         with:
@@ -184,7 +188,15 @@ jobs:
             -DVEYRA_LIBDOVI_ROOT=C:/dovi `
             -DOPENSSL_ROOT_DIR=C:/v/installed/x64-windows `
             -DVEYRA_ORT_DML_ROOT=C:/ort-sdk `
+            -DVEYRA_CUDA_DRIVER_INCLUDE_DIR=C:/cuda-driver `
             "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
+          $commands = ninja -C C:\b -t commands veyra_qml_ui
+          foreach ($feature in 'VEYRA_HAS_NGX_CORE_CACHE', 'VEYRA_HAVE_CUDA_DRIVER_HEADERS', 'VEYRA_HAS_RIFE_DML', 'VEYRA_HAS_FSR', 'VEYRA_HAS_XESS', 'VEYRA_HAS_AMF') {
+            if (-not ($commands -match ("[/-]D" + $feature + "=1"))) {
+              throw "Frame-generation backend is not enabled in this build: $feature"
+            }
+          }
+          Write-Host 'Native DLSS, VFG, RIFE, FSR, XeSS and AMD FRC compile paths enabled'
 
       - name: Build veyra_qml_ui, virtual camera and shaders
         run: |
@@ -243,7 +255,8 @@ jobs:
           Extract to a new writable directory. Run veyra_qml_ui.exe directly.
           Supply your separately managed library.sqlite in GameSub\, next to engine.json.
           Enable Radio/podcast subtitles under Settings > Playback, or press Shift+F7.
-          Vendor GPU runtimes (DLSS, XeSS, etc.), model files and optional audio packages are not included.
+          FSR, XeSS FG and RIFE 2X/3X are included. See FRAME-GENERATION.json.
+          NVIDIA DLSS/VFG binaries are not redistributed in the CI archive. ANR FG installs from its original vendor on demand. AMD FRC is provided by the GPU driver.
           '@ | Set-Content -Encoding utf8 "$stage\START-HERE.txt"
           Copy-Item licenses\* "$stage\licenses" -Recurse
           Copy-Item C:\v\installed\x64-windows\share\ffmpeg\copyright "$stage\licenses\FFMPEG-COPYRIGHT.txt"
@@ -257,9 +270,14 @@ jobs:
             msvc = $env:VCToolsVersion; windowsSdk = $env:WindowsSDKVersion; qt = $env:QT_VERSION
             vcpkgCommit = $env:VCPKG_COMMIT; vcpkgPackages = (Get-Content C:\vcpkg-list.txt)
             sdks = (Get-Content C:\sdk-manifest.json -Raw | ConvertFrom-Json)
-            notIncluded = 'GameSub subtitle/fingerprint database, optional GPU runtimes, models, BGM, VB-CABLE package'
+            notIncluded = 'GameSub subtitle/fingerprint database, NVIDIA DLSS/VFG and ANR binaries, GPU drivers, BGM, VB-CABLE package'
           } | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$stage\BUILD-INFO.json"
           "STAGE=$stage" >> $env:GITHUB_ENV
+
+      - name: Bundle and verify FSR, XeSS FG and RIFE runtimes
+        run: |
+          uv pip install --system 'onnx==1.20.1' 'onnxruntime==1.24.4'
+          python scripts/gamesub/stage_frame_generation.py public --stage "$env:STAGE" --cache C:\fg-cache --ort-root C:\ort-sdk --tar tar.exe
 
       - name: Verify native subtitle overlay pixels
         run: |
