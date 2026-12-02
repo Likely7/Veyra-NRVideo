@@ -12,7 +12,15 @@ Veyra 主窗口在前台时，按 **Shift+F7** 启动 GameSub，再按一次关�
 
 GameSub 使用现有的原生字幕层和本地音频索引。打开时暂停 Veyra 的内置实时翻译，不改变实时翻译设置；关闭后恢复原有行为。内嵌和外部字幕继续独立显示。此版本不检查、下载或安装 Veyra 官方更新。
 
-部署时在 `veyra_qml_ui.exe` 所在目录旁放置 `GameSub/`，其中包括 `runtime/python.exe`、可导入的 `gamesub` 模块及依赖、`engine.json` 和 `library.sqlite`。运行 Veyra 不需要联网下载 GameSub 模型。
+这个 Fork 提供 Veyra 接入和 [GameSub Python 后端](../scripts/gamesub/python/gamesub)源码。字幕、指纹库和游戏音频单独管理。GameSub 在运行时不需要语音识别或翻译模型。指纹提取使用 Dan Ellis 的 [audfprint](https://github.com/dpwe/audfprint/tree/cb03ba99feafd41b8874307f0f4e808a6ce34362) 的 STFT 与峰值分析器（[MIT 许可](../scripts/gamesub/python/gamesub/vendor/LICENSE-audfprint)）。
+
+在 Windows 上构建好 `veyra_qml_ui.exe` 后，用 Python 3.12 和 `uv` 准备同目录的 GameSub 运行时。以下路径是示例；先选一个没有 `GameSub/` 的构建目录：
+
+```powershell
+py -3.12 scripts/gamesub/stage_runtime.py --player-dir D:\veyra-build --cache D:\gamesub-runtime-cache --prepare
+```
+
+`--prepare` 下载嵌入式 Windows x64 Python 和固定版本的依赖；缓存已齐全时，可以省掉该参数。把兼容的 `library.sqlite` 放进新建的 `GameSub/`，再运行 `veyra_qml_ui.exe`。更新字幕时，退出播放器后只替换 `GameSub/library.sqlite`，程序和运行时继续使用原文件。
 
 ## 验证
 
@@ -24,6 +32,12 @@ Windows 构建入口仍为 `veyra_qml_ui`，GameSub 控制器随 `veyra_qml_brid
 c++ -std=c++20 -Wall -Wextra -Iinclude tests/unit/GameSubSubtitlePolicyTests.cpp -o /path/to/test-output/gamesub-host-policy
 /path/to/test-output/gamesub-host-policy
 python3 -B scripts/i18n/extract.py --check
+```
+
+从仓库根目录可单独跑 Python 后端测试，无需字幕库、采集卡或构建 Veyra：
+
+```sh
+PYTHONPATH=scripts/gamesub/python uv run --no-project --python 3.12 --with-requirements scripts/gamesub/requirements.txt python -m unittest discover -s scripts/gamesub/tests -v
 ```
 
 实际 Windows 冒烟使用私有配置目录启动，例如 `veyra_qml_ui.exe --data-dir <测试目录> --page pro <已知游戏音频的视频>`。请先保留普通字幕轨道，再启用 GameSub，观察本地匹配状态和译文。使用另一个只有原文的匹配样本检查回退；按暂停、切换只含无关音频的片源、停止和关闭开关分别检查清除，确认原有字幕轨照常显示。另用采集源确认专业模式字幕菜单仍可打开。缺运行时的测试包应在开关旁报告错误，应用本身仍可播放。
