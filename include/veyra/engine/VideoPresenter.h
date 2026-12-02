@@ -87,6 +87,7 @@ public:
     HANDLE latencyHandle()const{return sink_.latencyHandle();}
     gfx::PresentSink::RefreshGrid refreshGrid()const{return sink_.refreshGrid();}
     bool waitPresentationReady(unsigned ms){return sink_.waitPresentationReady(ms);}
+    void recoverPresentationCapacity(){sink_.recoverPresentationCapacity();}
     uint64_t beginReflex(){const auto id=reflexInputFrame_;reflexInputFrame_=0;reflex_.renderStart(id);return id;}
     void endReflex(uint64_t id){reflex_.renderEnd(id);}
     void cancelReflexInput(){if(reflexInputFrame_)reflex_.mark(reflexInputFrame_,1);reflexInputFrame_=0;}

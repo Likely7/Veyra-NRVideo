@@ -296,7 +296,24 @@ __declspec(noinline) static int runContentCadenceReplay(engine::EngineController
     const auto begin=std::chrono::steady_clock::now();
     wchar_t durationText[16]{};
     const int sampleSeconds=GetEnvironmentVariableW(L"VEYRA_TEST_CADENCE_SECONDS",durationText,16)?std::clamp(_wtoi(durationText),5,75):20;
-    pumpUntil([&]{end.reset(new engine::PlayerSnapshot(engine.snapshot()));return end->failed||std::chrono::steady_clock::now()-begin>=std::chrono::seconds(sampleSeconds);},std::chrono::seconds(sampleSeconds+5));
+    const bool capacityFault=GetEnvironmentVariableW(L"VEYRA_TEST_DXGI_CAPACITY_STALL",nullptr,0)>0;
+    auto lastRealPresent=begin;
+    auto realPresented=start->metrics.flow.counters.realPresented;
+    auto generatedAtLongestGap=start->metrics.flow.counters.generatedPresented;
+    std::chrono::steady_clock::duration maxRealPresentGap{};
+    pumpUntil([&]{
+        end=std::make_unique<engine::PlayerSnapshot>(engine.snapshot());
+        const auto now=std::chrono::steady_clock::now();
+        if(capacityFault&&end->metrics.flow.counters.realPresented>realPresented){
+            if(now-lastRealPresent>maxRealPresentGap){
+                maxRealPresentGap=now-lastRealPresent;
+                generatedAtLongestGap=end->metrics.flow.counters.generatedPresented;
+            }
+            lastRealPresent=now;
+            realPresented=end->metrics.flow.counters.realPresented;
+        }
+        return end->failed||now-begin>=std::chrono::seconds(sampleSeconds);
+    },std::chrono::seconds(sampleSeconds+5));
     std::wcout<<L"DEDUP_RESULT mode="<<mode;
     std::cout<<" frames="<<end->frames-start->frames<<" skipped="<<end->captureRateSkipped-start->captureRateSkipped<<" generated="<<end->generated-start->generated
              <<" contentFps="<<end->contentFps<<" realPresented="<<end->metrics.flow.counters.realPresented-start->metrics.flow.counters.realPresented
@@ -312,7 +329,23 @@ __declspec(noinline) static int runContentCadenceReplay(engine::EngineController
     std::cout<<(drained?"PASS ":"FAIL ")<<"content-cadence replay drains"<<std::endl;
     std::ofstream trace(output/"frame-trace.txt",std::ios::binary);trace<<Logger::instance().diagnosticReport();trace.close();
     Logger::instance().flush();
-    return started&&ran&&drained?0:1;
+    bool capacityRecovered=true;
+    if(capacityFault){
+        std::ifstream log(output/"engine.log");
+        bool held=false,rearmed=false;
+        for(std::string line;std::getline(log,line);){
+            held|=line.find("[pacing-test] holding DXGI capacity")!=std::string::npos;
+            rearmed|=held&&line.find("[pacing] recovered live DXGI capacity")!=std::string::npos;
+        }
+        maxRealPresentGap=std::max(maxRealPresentGap,begin+std::chrono::seconds(sampleSeconds)-lastRealPresent);
+        const auto& counters=end->metrics.flow.counters;
+        const auto cancelled=counters.cancelledBeforePresent-start->metrics.flow.counters.cancelledBeforePresent;
+        capacityRecovered=rearmed&&maxRealPresentGap<1s&&(!fg||(cancelled>0&&counters.generatedPresented>generatedAtLongestGap));
+        std::cout<<(capacityRecovered?"PASS ":"FAIL ")<<"real presents continue after a missing DXGI notification"
+                 <<" injected="<<held<<" rearmed="<<rearmed<<" maxGapMs="<<std::chrono::duration<double,std::milli>(maxRealPresentGap).count()
+                 <<" cancelled="<<cancelled<<std::endl;
+    }
+    return started&&ran&&drained&&capacityRecovered?0:1;
 }
 int wmain(int argc,wchar_t**argv){
     if(argc==4){

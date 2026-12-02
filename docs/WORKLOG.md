@@ -2459,3 +2459,13 @@ e68c597e 缩减稠密光流搜索的粗排采样，保留完整颜色验证。�
 Windows Release 使用 `build-local.py` 和 `-j2`，授权与性能测试使用独立配置。节点预设初次适配误用了主线已删除的字段，修正为保全现有 VFG 后端、档位及倍数。更新 PS5 会话指针后同步修复产品边界测试的旧字段名。最终 `build-20261127-014724` 的 11 个目标通过，3,568 条文案九语无缺失。 [构建日志](<E:/项目/Veyra/logs/codex-github-fixes-20261126/build-20261127-014724/compile.log>) · [预设、回环与 UI 回归](<E:/项目/Veyra/tests/codex-github-completion-20261127/candidate-cpu-20261127-014815/result.json>)
 
 4K60 文件截图四轮的预览跳帧 16 → 0，PNG 后台完成中位 121.4 → 146.0 ms。GTA 1440p29.97 加 VFG 2× 的最终 A–B–B–A 均约 59.67 FPS，候选 1% Low 58.66–58.83 FPS，无超过 50 ms 的送显间隔。CFR 30/60、F9、32 位/64 位虚拟摄像机、D3D11VA、PS5 静音 WASAPI、Whisper/Parakeet 全模型都有原始验收记录。实体采集卡、主机、Arc、管理员安装和缺现场证据的报告保留复测。 [最终实片与 HDR 截图](<E:/项目/Veyra/logs/codex-github-fixes-20261126/final-abba-20261127-014913>)
+
+## 2026-12-01 实时采集 DXGI 送显等待恢复
+
+在基于 beta.3 `66f51350` 的独立分支 `codex/dxgi-capacity-recovery-20261201` 修复采集卡预览的真实帧容量等待。已就绪的真实帧在容量门等待 250 ms 后，撤下滞留批次，保留在途 GPU 完成跟踪。下一次取得呈现容量后读取最新采集帧并重建时序，恢复批次优先呈现原帧。原生 VSync 交换链仅在 DXGI 两项统计均成功并确认最后一次提交已退休时补一次容量。采集停止、设置切换和原生容量信号继续由现有调用链处理。
+
+`E:/项目/Veyra/tmp/codex-dxgi-capacity-recovery-20261201/build-fixed.cmd` 构建 Qt Release、实时呈现回放、调度与帧同步目标。独立构建启用 MSVC UTF-16 响应文件适配，解决首次链接对中文依赖路径的编码问题。调度、实时节奏、帧同步及 Windows 等待句柄回归通过。 [最终构建](<E:/项目/Veyra/logs/codex-dxgi-capacity-recovery-20261201/build-fresh-frame.log>) · [Qt 启动和退出](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/app-startup/result.json>)
+
+RTX 5070 使用 `run-replay.py --fault` 经正式实时调度和原生 DXGI 呈现对照。在最多遮挡 3.565 秒容量通知的夹具中，逐帧记录的最长真实帧呈现间隔由 3,585.08 ms 降为 296.94 ms。基线中会滞留的 241 号帧被撤下，恢复后的首个提交是 243 号原帧，约 10 ms 后恢复生成帧提交。关闭补帧时，读帧前的同类故障由一次容量恢复重新推进，最长真实帧间隔 286.62 ms。 [故障基线](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/red-withheld-capacity/console.log>) · [修复回归](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/fixed-withheld-capacity/console.log>) · [无补帧回归](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/fixed-vsync-without-fg/console.log>)
+
+无故障的 4K60 HDR VFG 对照中，完整 trace 两组均提交 1,111 张原帧与 1,110 张生成帧，最长真实帧间隔分别为 19.78 与 19.95 ms。XeSS 2× 回放正常结束，SDK 报告 991 张生成帧。报告者的 RTX 5090 实卡环境尚未复测，11:33 日志截断的原因仍未定位。 [VFG 基线](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/normal-vfg-base/console.log>) · [VFG 修复版](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/normal-vfg-fixed/console.log>) · [XeSS 流程日志](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/normal-xess-fixed/engine.log>)

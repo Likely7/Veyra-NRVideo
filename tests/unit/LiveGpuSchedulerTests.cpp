@@ -57,6 +57,16 @@ int main(){
     check(!scheduler.preciseWake(),"cancellation clears a pending precision wake");
     scheduler.push([](int64_t){return Scheduler::Step{State::Complete};},[&]{++finished;});scheduler.advance(400);
     check(finished==3,"new work accepted after cancellation");
+    unsigned discarded=0,oldJobRuns=0;
+    scheduler.push([](int64_t){return Scheduler::Step{State::DiscardQueued};},[&]{++discarded;});
+    scheduler.push([&](int64_t){++oldJobRuns;return Scheduler::Step{State::Complete};},[&]{++discarded;});
+    scheduler.advance(450);
+    check(discarded==2&&oldJobRuns==0&&scheduler.occupancy()==0&&!scheduler.failed()&&scheduler.wakeAt()==0,
+          "a stale head discards all queued batches without failing the scheduler");
+    check(scheduler.push([](int64_t){return Scheduler::Step{State::Complete};},[&]{++discarded;}),
+          "the scheduler accepts a fresh batch after display capacity returns");
+    scheduler.advance(460);
+    check(discarded==3,"the fresh batch finalizes once");
     std::atomic<bool> rejected=false;std::thread foreign([&]{try{scheduler.advance(500);}catch(const std::logic_error&){rejected=true;}});foreign.join();
     check(rejected,"foreign thread cannot advance GPU owner state");
     unsigned failedFinished=0;
