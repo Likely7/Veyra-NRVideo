@@ -64,6 +64,7 @@ VEqBars 1.0 VEqBars.qml
 VTelemetryValue 1.0 VTelemetryValue.qml
 AnrDownloadRow 1.0 AnrDownloadRow.qml
 NrBlockEqMatrix 1.0 NrBlockEqMatrix.qml
+NrDepthEq 1.0 NrDepthEq.qml
 NrTuningWindow 1.0 NrTuningWindow.qml
 SponsorPanel 1.0 SponsorPanel.qml
 RotateButton 1.0 RotateButton.qml

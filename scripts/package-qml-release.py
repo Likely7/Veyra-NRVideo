@@ -22,7 +22,8 @@ FORBIDDEN = {'.pdb', '.lib', '.obj', '.h', '.hpp', '.cpp', '.c', '.zip', '.7z',
              '.pth', '.onnx', '.log', '.dmp', '.mp4', '.mkv', '.partial', '.addon64'}
 # Optional shader compilers on a build host's PATH (for example Chromium/Dawn
 # apps) must never leak into release stages; Veyra ships precompiled .dxil.
-FORBIDDEN_FILES = {'dxcompiler.dll', 'dxil.dll'}
+# Qt's d3dcompiler_47 (6.3.9600) shadows the system copy and breaks AMF FRC and AMD NR (#436).
+FORBIDDEN_FILES = {'dxcompiler.dll', 'dxil.dll', 'd3dcompiler_47.dll'}
 # Approved Authenticode subject prefixes for signed third-party binaries.
 APPROVED_SIGNERS = (
     'CN=The Qt Company',
@@ -334,7 +335,8 @@ def main():
     # has d3dcompiler_47.dll in System32.
     with (args.output / ('windeployqt-' + args.label + '.log')).open('xb') as log:
         subprocess.run([str(args.qt / 'bin/windeployqt.exe'), '--release', '--qmldir', str(ROOT / 'qml'),
-                        '--no-compiler-runtime', '--no-translations', '--no-patchqt', '--no-opengl-sw', '--no-system-d3d-compiler',
+                        '--no-compiler-runtime', '--no-translations', '--no-patchqt', '--no-opengl-sw',
+                        '--no-system-d3d-compiler', '--no-system-dxc-compiler',
                         '--skip-plugin-types', 'qmltooling,generic', str(stage / 'veyra_qml_ui.exe')],
                        env=deploy_env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=290)
     (stage / 'qt.conf').write_text('[Paths]\nPrefix=.\nPlugins=.\nQmlImports=qml\nTranslations=translations\n', encoding='utf8')

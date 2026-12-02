@@ -42,9 +42,16 @@ Window {
     flags: Qt.Tool | Qt.FramelessWindowHint
     onActiveChanged: {
         if (!active && editing) bar.finishEditing()
+        else if (active && editing) bar.focusEditor()
         else if (active && !interacting) Qt.callLater(function() {
             if (win.active && !win.interacting) owner.requestActivate()
         })
+    }
+    onEditingChanged: {
+        if (editing) {
+            win.requestActivate()
+            Qt.callLater(function() { if (win.editing) bar.focusEditor() })
+        }
     }
     onInteractingChanged: if (!interacting && active) Qt.callLater(function() {
         if (win.active && !win.interacting) owner.requestActivate()

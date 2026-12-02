@@ -41,8 +41,9 @@ inline CaptureAdaptPixel captureAdaptPixel(std::wstring_view pixel) {
         {L"HDYC", CaptureAdaptChroma::Yuv422, false, 1}, {L"YVYU", CaptureAdaptChroma::Yuv422, false, 2},
         {L"RGB32", CaptureAdaptChroma::Rgb, false, 0}, {L"ARGB32", CaptureAdaptChroma::Rgb, false, 1},
         {L"RGB24", CaptureAdaptChroma::Rgb, false, 2},
-        {L"P010", CaptureAdaptChroma::Yuv420, true, 0}, {L"P016", CaptureAdaptChroma::Yuv420, true, 1},
-        {L"P210", CaptureAdaptChroma::Yuv422, true, 0}, {L"Y210", CaptureAdaptChroma::Yuv422, true, 1},
+        // HDR 10-bit priority: 4:2:2 (Y210/P210) strictly preferred over 4:2:0 (P010/P016).
+        {L"Y210", CaptureAdaptChroma::Yuv422, true, 0}, {L"P210", CaptureAdaptChroma::Yuv422, true, 1},
+        {L"P010", CaptureAdaptChroma::Yuv420, true, 2}, {L"P016", CaptureAdaptChroma::Yuv420, true, 3},
         {L"MJPEG", CaptureAdaptChroma::Compressed, false, 0}, {L"MJPG", CaptureAdaptChroma::Compressed, false, 0},
         {L"H264", CaptureAdaptChroma::Compressed, false, 5}, {L"HEVC", CaptureAdaptChroma::Compressed, false, 6},
         {L"H265", CaptureAdaptChroma::Compressed, false, 6},
@@ -205,15 +206,35 @@ inline CaptureAdaptResult planCaptureAdapt(std::span<const CaptureFormat> format
     if (low.format)
         add({"low-latency", low.format, 0, low.pixel.chroma == CaptureAdaptChroma::Rgb ? 1 : 0, true, true, {}, low.pixel});
 
-    // 2. HDR: 10-bit at 60 at the highest class up to the monitor, else 10-bit 30 at the
-    //    monitor's class. Always HDR · PQ: cards often send P010 without colour metadata.
+    // 2. HDR: 10-bit at 60 at the highest class up to the monitor (preferring Y210/P210 4:2:2
+    //    over P010/P016 4:2:0), falling back to 4K 10-bit on <4K displays when only 4K offers
+    //    HDR or higher 4:2:2 spec, else 10-bit 30. Always HDR · PQ.
     Pick hdr = bestDown(formats, target, tenBitAt(true));
-    if (!hdr.format) hdr = best(formats, target, tenBitAt(false));
+    if (target < 2160) {
+        Pick hdr4k = best(formats, 2160, tenBitAt(true));
+        if (hdr4k.format && (!hdr.format || (hdr4k.pixel.chroma == CaptureAdaptChroma::Yuv422 && hdr.pixel.chroma != CaptureAdaptChroma::Yuv422)))
+            hdr = hdr4k;
+    }
+    if (!hdr.format) hdr = bestDown(formats, std::max(target, 2160u), tenBitAt(false));
     if (hdr.format) {
         CaptureAdaptPlan plan{"hdr", hdr.format, 1, hdr.pixel.chroma == CaptureAdaptChroma::Yuv422 || thirty(hdr.format->fps) ? 1 : 0,
                               false, true, {}, hdr.pixel};
         if (display.hdrKnown && !display.hdr) { plan.available = false; plan.unavailableReason = "windows-hdr-off"; }
         add(std::move(plan));
+    }
+
+    // 2b. 4K supersampling option on 2K / 1080p monitors when the card supports uncompressed 4K:
+    //     do not artificially cap users to their monitor's height when 4K capture is available.
+    if (target < 2160 && (result.maxHeight60 >= 2160 || result.maxHeight30 >= 2160)) {
+        Pick super4k = best(formats, 2160, yuv420at(60.0));
+        if (!super4k.format) super4k = best(formats, 2160, yuv8at(true));
+        if (!super4k.format) super4k = best(formats, 2160, rgbAt(true));
+        if (!super4k.format) super4k = best(formats, 2160, yuv420at(30.0));
+        if (!super4k.format) super4k = best(formats, 2160, yuv8at(false));
+        if (super4k.format) {
+            const int lat = thirty(super4k.format->fps) || super4k.pixel.chroma == CaptureAdaptChroma::Rgb ? 1 : 0;
+            add({"supersample-4k", super4k.format, 0, lat, false, true, {}, super4k.pixel});
+        }
     }
 
     // 3. Native resolution at 30 fps when 60 fps only exists below the monitor's class
@@ -224,9 +245,15 @@ inline CaptureAdaptResult planCaptureAdapt(std::span<const CaptureFormat> format
         if (native.format) add({"native", native.format, 0, 1, !low.format, true, {}, native.pixel});
     }
 
-    // 4. SDR high spec: RGB 4:4:4 at 60 (highest class up to the monitor), else RGB 30 at the monitor's class.
+    // 4. SDR high spec: RGB 4:4:4 (RGB32/ARGB32 strictly preferred over RGB24) at 60 up to
+    //    the monitor (or 4K if 4K offers RGB32 while the monitor class does not), else RGB 30.
     Pick rgb = bestDown(formats, target, rgbAt(true));
-    if (!rgb.format) rgb = best(formats, target, rgbAt(false));
+    if (target < 2160) {
+        Pick rgb4k = best(formats, 2160, rgbAt(true));
+        if (rgb4k.format && (!rgb.format || rgb4k.pixel.preference < rgb.pixel.preference))
+            rgb = rgb4k;
+    }
+    if (!rgb.format) rgb = bestDown(formats, std::max(target, 2160u), rgbAt(false));
     if (rgb.format) add({"rgb", rgb.format, 0, 1, false, true, {}, rgb.pixel});
 
     // 5. High refresh: 120-144 fps uncompressed 8-bit on a >= 115 Hz monitor (120 fps console modes).

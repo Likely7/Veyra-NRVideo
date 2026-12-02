@@ -386,7 +386,6 @@ ColumnLayout {
                         model:4
                         delegate:ColourWheel {
                             property bool sliderResetEnabled: true
-                            property bool sliderValueFromModel: true
                             required property int index
                             objectName:"colour-wheel-"+index
                             Layout.fillWidth:true

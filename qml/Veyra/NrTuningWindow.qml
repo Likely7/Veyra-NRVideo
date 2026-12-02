@@ -1,21 +1,23 @@
-// Standalone resizable Veyra NR Tuning Studio window: native owned window so it
-// never cuts holes in the D3D12 video surface, can be dragged/resized freely, and
-// replaces 200+ cramped sidebar sliders with task-focused workspaces and Block EQ.
+// Standalone resizable Veyra NR Tuning Studio: native owned window with dark/dusk/light
+// grading-console visual hierarchy, 100% full NR layer parameter coverage across 5 workspaces,
+// upgraded 4-plane + Z-wheel 2D Texture Sculpt Pad, and Veyra-original Neural Engine Sculpting
+// (12 high-impact controls + 5-Band Neural Depth EQ distilled from RTX 5070 empirical sweeps).
 import QtQuick
 import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Layouts
 import "EffectSupport.js" as Support
+import "NrNeuralSchema.js" as Neural
 
 Window {
     id: win
     objectName: "nrTuningWindow"
     required property Window owner
     property bool pinned: false
-    property int savedWidth: 900
-    property int savedHeight: 680
+    property int savedWidth: 1060
+    property int savedHeight: 740
     property int targetNodeIndex: -1
-    property string activeTab: "core" // core | detail | neural
+    property string activeSection: "core" // core | detail | guard | neural | pipeline
     signal pinnedToggled(bool on)
     signal sizeSaved(int w, int h)
 
@@ -24,8 +26,8 @@ Window {
     color: "transparent"
     width: Math.max(minimumWidth, Math.min(1800, savedWidth))
     height: Math.max(minimumHeight, Math.min(1400, savedHeight))
-    minimumWidth: 640
-    minimumHeight: 500
+    minimumWidth: 760
+    minimumHeight: 540
 
     property bool positioned: false
     Timer {
@@ -42,11 +44,20 @@ Window {
         const hit = allLayers.find(l => l.index === targetNodeIndex)
         return hit || allLayers[0]
     }
+    readonly property int activeLayerOrdinal: {
+        if (!allLayers || !activeLayer) return 0
+        for (let i = 0; i < allLayers.length; ++i)
+            if (allLayers[i].index === activeLayer.index) return i + 1
+        return 1
+    }
 
     function openLayer(nodeIndex, tab) {
         if (nodeIndex >= 0) targetNodeIndex = nodeIndex
         else if (allLayers.length > 0 && targetNodeIndex < 0) targetNodeIndex = allLayers[0].index
-        if (tab && tab.length > 0) activeTab = tab
+        if (tab && tab.length > 0) {
+            activeSection = (tab === "core" || tab === "detail" || tab === "guard" || tab === "neural" || tab === "pipeline")
+                            ? tab : "core"
+        }
         if (!positioned) {
             const s = owner.screen
             const right = s ? s.virtualX + s.width : owner.x + owner.width
@@ -81,7 +92,7 @@ Window {
             active: win.visible
             sourceComponent: Rectangle {
                 id: frame
-                color: Theme.bg
+                color: Theme.bgMid
                 radius: Theme.rWindow
                 border.width: 1
                 border.color: Theme.stroke2
@@ -93,32 +104,65 @@ Window {
                 readonly property bool amdNr: hasLayer && (nrLayer.runtime === 4)
                 readonly property int labModel: hasLayer ? (nrLayer.labModel ?? 0) : 0
                 readonly property bool runtimeAvailable: hasLayer && Support.available(veyra, "nr" + nrLayer.runtime)
+                readonly property bool manualSize: hasLayer && (nrLayer.manualSize ?? false)
+                property int lastManualPercent: 100
+                property string autoReason: ""
 
-                readonly property var residualSpecs: residualStack ? [
-                    {key:"stackStrength",label:qsTr("叠加强度"),hint:qsTr("0 旁路这一层，1 完整叠加"),min:0,max:1,defaultValue:1},
-                    {key:"darken",label:qsTr("暗部对比力度"),hint:qsTr("控制 AI 加深暗部的程度"),min:0,max:3.5,defaultValue:1},
-                    {key:"brighten",label:qsTr("亮部提亮力度"),hint:qsTr("控制 AI 提亮高光与细节的程度"),min:0,max:3.5,defaultValue:1},
-                    {key:"color",label:qsTr("色彩增艳力度"),hint:qsTr("控制 AI 增强色彩饱和的程度"),min:0,max:3.5,defaultValue:1},
-                    {key:"stackLimit",label:qsTr("变化限制"),hint:qsTr("压低过强的明暗与色彩变化"),min:0,max:1,defaultValue:0},
-                    {key:"stackDetail",label:qsTr("细节叠加"),hint:qsTr("优先叠加边缘与纹理"),min:0,max:1,defaultValue:0}
-                ] : [
+                function updateAutoReason() {
+                    if (!hasLayer) { autoReason = ""; return }
+                    autoReason = veyra.nrAutoSelectionReason(nrLayer.index)
+                    if (nrLayer.manualSize) lastManualPercent = nrLayer.sizePercent ?? 100
+                }
+
+                readonly property string amdRuntimeLabel: {
+                    const choices = veyra.nrRuntimeChoices || []
+                    const choice = choices.find(entry => String(entry.id) === "4")
+                    return choice ? choice.label : qsTr("RX 7000 / 9000 · AMD NR（实验）")
+                }
+
+                readonly property var sizeChoices: [
+                    {id:"2",label:"480p"}, {id:"3",label:"720p"}, {id:"4",label:"900p"},
+                    {id:"0",label:qsTr("1080p · 默认")},
+                    {id:"5",label:"1440p",disabled:amdNr,note:amdNr ? qsTr("AMD NR 最高 1080p 像素预算") : ""},
+                    {id:"1",label:qsTr("原生"),disabled:amdNr,note:amdNr ? qsTr("AMD NR 最高 1080p 像素预算") : ""},
+                    {id:"6",label:qsTr("自动（按负载）"),disabled:autoReason.length > 0,note:autoReason},
+                    {id:"manual",label:qsTr("手动")}
+                ]
+                readonly property string sizeLabel: !hasLayer ? ""
+                    : manualSize ? (qsTr("手动 · %1%").arg(nrLayer.sizePercent ?? 100))
+                    : (sizeChoices.find(o => Number(o.id) === nrLayer.sizePolicy)?.label ?? qsTr("未知"))
+
+                function usesWeb(key) {
+                    const prefs = veyra.preferences
+                    return (prefs[key] ?? (prefs.nrWebEditor === true ? "web" : "list")) === "web"
+                }
+                readonly property bool residualWeb: usesWeb("nrResidualView")
+                readonly property bool correctionWeb: usesWeb("nrCorrectionView")
+
+                readonly property var inferenceResidualSpecs: [
                     {key:"total",label:qsTr("总增强力度"),hint:qsTr("整体倍率（最高 5.00）；默认 1.00"),min:0,max:5,defaultValue:1},
                     {key:"darken",label:qsTr("暗部对比力度"),hint:qsTr("控制 AI 让暗处更深邃的程度"),min:0,max:3.5,defaultValue:1},
                     {key:"brighten",label:qsTr("亮部提亮力度"),hint:qsTr("控制 AI 提亮高光与细节的程度"),min:0,max:3.5,defaultValue:1},
                     {key:"color",label:qsTr("色彩增艳力度"),hint:qsTr("控制 AI 增加色彩饱和的程度"),min:0,max:3.5,defaultValue:1},
                     {key:"luminance",label:qsTr("明暗层次力度"),hint:qsTr("控制 AI 增强明暗立体感的程度"),min:0,max:3.5,defaultValue:1}
                 ]
+                readonly property var residualSpecs: residualStack ? [
+                    {key:"stackStrength",label:qsTr("叠加强度"),hint:qsTr("0 旁路这一层，1 完整叠加"),min:0,max:1,defaultValue:1},
+                    inferenceResidualSpecs[1], inferenceResidualSpecs[2], inferenceResidualSpecs[3],
+                    {key:"stackLimit",label:qsTr("变化限制"),hint:qsTr("压低过强的明暗与色彩变化"),min:0,max:1,defaultValue:0},
+                    {key:"stackDetail",label:qsTr("细节叠加"),hint:qsTr("优先叠加边缘与纹理"),min:0,max:1,defaultValue:0}
+                ] : inferenceResidualSpecs
 
                 readonly property var correctionSpecs: [
-                    {key:"hueProtection",label:qsTr("防偏色（色相保护）"),hint:qsTr("防止肤色或物体偏黄偏红，保留原色相"),min:0,max:1,defaultValue:1},
-                    {key:"chromaProtection",label:qsTr("防过艳（色度保护）"),hint:qsTr("限制过度增艳，保留自然润色"),min:0,max:1,defaultValue:0.75},
+                    {key:"hueProtection",label:qsTr("防偏色（色相保护）"),hint:qsTr("防止人物肤色或物体偏黄偏红，保留原色相"),min:0,max:1,defaultValue:1},
+                    {key:"chromaProtection",label:qsTr("防过艳（色度保护）"),hint:qsTr("限制过度色彩增艳，保留自然润色"),min:0,max:1,defaultValue:0.75},
                     {key:"neutralProtection",label:qsTr("白墙防染色"),hint:qsTr("防止白墙、白云和灰色区域染上杂色"),min:0,max:1,defaultValue:0},
                     {key:"colorRetention",label:qsTr("原图色彩保留"),hint:qsTr("1.00 为完全保留原图色相与饱和度"),min:0,max:1,defaultValue:0},
                     {key:"luminanceRetention",label:qsTr("原图亮度保留"),hint:qsTr("1.00 为完全保留原图亮度"),min:0,max:1,defaultValue:0},
                     {key:"shadowProtection",label:qsTr("暗部防死黑"),hint:qsTr("减少暗处压死，保留阴影细节"),min:0,max:1,defaultValue:0},
-                    {key:"highlightProtection",label:qsTr("防过曝（高光保护）"),hint:qsTr("防止天空灯光发白刺眼"),min:0,max:1,defaultValue:1},
+                    {key:"highlightProtection",label:qsTr("防过曝（高光保护）"),hint:qsTr("防止天空、灯光发白刺眼"),min:0,max:1,defaultValue:1},
                     {key:"localCompression",label:qsTr("局部柔化保护"),hint:qsTr("缓和局部过强的明暗与颜色跳变"),min:0,max:1,defaultValue:0.75},
-                    {key:"temporalStability",label:qsTr("时域抗闪稳定"),hint:qsTr("减轻播放时的细微闪烁"),min:0,max:1,defaultValue:0.8}
+                    {key:"temporalStability",label:qsTr("时域抗闪稳定"),hint:qsTr("播放时减轻细微闪烁；暂停单帧不体现"),min:0,max:1,defaultValue:0.8}
                 ]
 
                 function editLayer(key, value) {
@@ -126,38 +170,279 @@ Window {
                     veyra.setNrLayerParameter(nrLayer.index, key, value)
                 }
 
-                // Neural Weight Studio state
+                // ---- Upgraded 4-Plane + Z-Wheel 2D Texture Sculpt Pad state ----
+                property string padPlane: "sculpt" // sculpt | contrast | chroma | fine
+                readonly property var padPlanes: residualStack ? [
+                    {
+                        id: "contrast", label: qsTr("暗部 × 亮部"),
+                        xKey: "darken", xLabel: qsTr("暗部对比"), xMin: 0, xMax: 3.5, xDef: 1.0,
+                        yKey: "brighten", yLabel: qsTr("亮部提亮"), yMin: 0, yMax: 3.5, yDef: 1.0,
+                        zKey: "stackStrength", zLabel: qsTr("叠加强度"), zMin: 0, zMax: 1.0, zStep: 0.05, zDef: 1.0,
+                        bl: qsTr("柔和低反差"), tr: qsTr("深邃暗部 / 通透高光")
+                    },
+                    {
+                        id: "chroma", label: qsTr("色彩 × 细节"),
+                        xKey: "color", xLabel: qsTr("色彩增艳"), xMin: 0, xMax: 3.5, xDef: 1.0,
+                        yKey: "stackDetail", yLabel: qsTr("细节叠加"), yMin: 0, yMax: 1.0, yDef: 0.0,
+                        zKey: "stackLimit", zLabel: qsTr("变化限制"), zMin: 0, zMax: 1.0, zStep: 0.05, zDef: 0.0,
+                        bl: qsTr("原色柔和"), tr: qsTr("鲜活色彩 / 边缘锐化")
+                    }
+                ] : (amdNr ? [
+                    {
+                        id: "contrast", label: qsTr("暗部 × 亮部"),
+                        xKey: "darken", xLabel: qsTr("暗部对比"), xMin: 0, xMax: 3.5, xDef: 1.0,
+                        yKey: "brighten", yLabel: qsTr("亮部提亮"), yMin: 0, yMax: 3.5, yDef: 1.0,
+                        zKey: "total", zLabel: qsTr("总增强力度"), zMin: 0, zMax: 5.0, zStep: 0.1, zDef: 1.0,
+                        bl: qsTr("轻柔过渡"), tr: qsTr("强暗部 / 高光通透")
+                    },
+                    {
+                        id: "chroma", label: qsTr("色彩 × 立体"),
+                        xKey: "color", xLabel: qsTr("色彩增艳"), xMin: 0, xMax: 3.5, xDef: 1.0,
+                        yKey: "luminance", yLabel: qsTr("明暗层次"), yMin: 0, yMax: 3.5, yDef: 1.0,
+                        zKey: "intensity", zLabel: qsTr("AI 模型强度"), zMin: 0, zMax: 1.0, zStep: 0.05, zDef: 1.0,
+                        bl: qsTr("素雅平顺"), tr: qsTr("浓烈色彩 / 立体光影")
+                    },
+                    {
+                        id: "fine", label: qsTr("光影 × 纹理"),
+                        xKey: "fine.tone", xLabel: qsTr("大面光影"), xMin: 0, xMax: 4.0, xDef: 1.0,
+                        yKey: "fine.texture", yLabel: qsTr("精细纹理"), yMin: 0, yMax: 4.0, yDef: 1.0,
+                        zKey: "fine.clarity", zLabel: qsTr("局部微反差"), zMin: 0, zMax: 4.0, zStep: 0.1, zDef: 1.0,
+                        bl: qsTr("平滑舒展"), tr: qsTr("立体体块 / 锐利材质")
+                    }
+                ] : [
+                    {
+                        id: "sculpt", label: qsTr("结构 × 影调"),
+                        xKey: "structure", xLabel: qsTr("局部结构"), xMin: 0, xMax: 1.0, xDef: 1.0,
+                        yKey: "tone", yLabel: qsTr("局部明暗"), yMin: 0, yMax: 1.0, yDef: 1.0,
+                        zKey: "total", zLabel: qsTr("总增强力度"), zMin: 0, zMax: 5.0, zStep: 0.1, zDef: 1.0,
+                        bl: qsTr("柔和 / 轻影调"), tr: qsTr("锐利结构 / 强明暗")
+                    },
+                    {
+                        id: "contrast", label: qsTr("暗部 × 亮部"),
+                        xKey: "darken", xLabel: qsTr("暗部对比"), xMin: 0, xMax: 3.5, xDef: 1.0,
+                        yKey: "brighten", yLabel: qsTr("亮部提亮"), yMin: 0, yMax: 3.5, yDef: 1.0,
+                        zKey: "total", zLabel: qsTr("总增强力度"), zMin: 0, zMax: 5.0, zStep: 0.1, zDef: 1.0,
+                        bl: qsTr("轻柔过渡"), tr: qsTr("深邃暗部 / 通透高光")
+                    },
+                    {
+                        id: "chroma", label: qsTr("色彩 × 立体"),
+                        xKey: "color", xLabel: qsTr("色彩增艳"), xMin: 0, xMax: 3.5, xDef: 1.0,
+                        yKey: "luminance", yLabel: qsTr("明暗层次"), yMin: 0, yMax: 3.5, yDef: 1.0,
+                        zKey: "intensity", zLabel: qsTr("AI 模型强度"), zMin: 0, zMax: 1.0, zStep: 0.05, zDef: 1.0,
+                        bl: qsTr("素雅平顺"), tr: qsTr("浓烈色彩 / 立体光影")
+                    },
+                    {
+                        id: "fine", label: qsTr("光影 × 纹理"),
+                        xKey: "fine.tone", xLabel: qsTr("大面光影"), xMin: 0, xMax: 4.0, xDef: 1.0,
+                        yKey: "fine.texture", yLabel: qsTr("精细纹理"), yMin: 0, yMax: 4.0, yDef: 1.0,
+                        zKey: "fine.clarity", zLabel: qsTr("局部微反差"), zMin: 0, zMax: 4.0, zStep: 0.1, zDef: 1.0,
+                        bl: qsTr("平滑舒展"), tr: qsTr("立体体块 / 锐利材质")
+                    }
+                ])
+                readonly property var activePad: {
+                    const hit = padPlanes.find(p => p.id === padPlane)
+                    return hit || padPlanes[0]
+                }
+                function readLayerVal(key, fallback) {
+                    if (!hasLayer) return fallback
+                    if (key.startsWith("fine.")) {
+                        const sub = key.slice(5)
+                        return Number(nrLayer.fineTune?.[sub] ?? fallback)
+                    }
+                    return Number(nrLayer[key] ?? fallback)
+                }
+                function writePadKey(key, val) {
+                    if (!hasLayer) return
+                    if (key.startsWith("fine.") && !(nrLayer.fineTune?.enabled ?? false))
+                        editLayer("fine.enabled", 1)
+                    editLayer(key, val)
+                }
+                function applyPadAnchor(anchorId) {
+                    if (!hasLayer) return
+                    if (anchorId === "balanced") {
+                        if (!residualStack && !amdNr) { editLayer("structure", 1.0); editLayer("tone", 1.0) }
+                        editLayer("darken", 1.0); editLayer("brighten", 1.0)
+                        editLayer("color", 1.0)
+                        if (!residualStack) { editLayer("luminance", 1.0); editLayer("total", 1.0) }
+                        else { editLayer("stackStrength", 1.0); editLayer("stackDetail", 0.0); editLayer("stackLimit", 0.0) }
+                    } else if (anchorId === "cinema") {
+                        if (!residualStack && !amdNr) { editLayer("structure", 0.88); editLayer("tone", 1.0) }
+                        editLayer("darken", 1.35); editLayer("brighten", 1.10); editLayer("color", 1.15)
+                        if (!residualStack) { editLayer("luminance", 1.25); editLayer("total", 1.15) }
+                    } else if (anchorId === "crisp") {
+                        if (!residualStack && !amdNr) { editLayer("structure", 1.0); editLayer("tone", 0.92) }
+                        editLayer("darken", 1.10); editLayer("brighten", 1.25); editLayer("color", 1.12)
+                        if (!residualStack) { editLayer("luminance", 1.15); editLayer("total", 1.35) }
+                        else { editLayer("stackDetail", 0.45) }
+                    } else if (anchorId === "portrait") {
+                        if (!residualStack && !amdNr) { editLayer("structure", 0.65); editLayer("tone", 0.85); editLayer("skin", 0.72) }
+                        editLayer("darken", 0.85); editLayer("brighten", 1.05); editLayer("color", 0.95)
+                        if (!residualStack) { editLayer("luminance", 0.90); editLayer("total", 0.95) }
+                    }
+                }
+
+                // ---- Veyra Original Neural Engine Sculpting state ----
                 property var labAxes: []
+                property var labAxisMap: ({})
                 property string labStatus: ""
-                property string labViewMode: "core"   // core | eq | list
-                property int labGroupFilter: -1       // -1 all general | 0..3
-                property int eqGroupFilter: 4         // 4 BlockStrength | 5 BlockPosition | 6 BlockTemperature
-                property bool labEditedOnly: false
-                property string labQuery: ""
 
                 function refreshLab() {
                     if (!hasLayer || labModel <= 0) {
                         labAxes = []
+                        labAxisMap = ({})
                         labStatus = ""
                         return
                     }
                     labAxes = veyra.nrModelLabAxes(nrLayer.index, labModel)
+                    labAxisMap = Neural.indexAxes(labAxes)
                     labStatus = veyra.nrModelLabStatus(labModel)
                 }
-                Component.onCompleted: refreshLab()
-                onNrLayerChanged: refreshLab()
+                Component.onCompleted: { updateAutoReason(); refreshLab() }
+                onNrLayerChanged: { updateAutoReason(); refreshLab() }
                 onLabModelChanged: refreshLab()
                 Connections {
                     target: veyra
-                    function onNrLayersChanged() { frame.refreshLab() }
+                    function onNrLayersChanged() { frame.updateAutoReason(); frame.refreshLab() }
+                    function onSettingsChanged() { frame.updateAutoReason() }
+                    function onChainChanged() { frame.updateAutoReason() }
                     function onSnapshotChanged() { if (frame.labModel > 0) frame.labStatus = veyra.nrModelLabStatus(frame.labModel) }
                     function onNrLabPreviewChanged() { if (frame.labModel > 0) frame.labStatus = veyra.nrModelLabStatus(frame.labModel) }
                 }
 
-                readonly property int editedLabCount: {
-                    let c = 0
-                    for (let i = 0; i < labAxes.length; ++i) if (labAxes[i].edited) ++c
-                    return c
+                readonly property int editedNeuralCount: labModel > 0 ? Neural.countEditedSculpt(labModel, labAxisMap) : 0
+
+                // Translated metadata for the 5 Depth EQ bands
+                readonly property var eqBandsModel: {
+                    const raw = Neural.depthBands(labModel)
+                    const meta = {
+                        shallow: { title: qsTr("浅层微结构"), sub: qsTr("表层锐度与边沿") },
+                        mid:     { title: qsTr("中层材质"),   sub: qsTr("质感过渡与体积") },
+                        context: { title: qsTr("全局语境"),   sub: qsTr("场景氛围与关联") },
+                        deep:    { title: qsTr("深层光影"),   sub: qsTr("大面影调重建") },
+                        crisp:   { title: qsTr("末层锐度"),   sub: qsTr("终帧清晰还原") }
+                    }
+                    return raw.map(b => ({
+                        key: b.key,
+                        ids: b.ids,
+                        title: meta[b.key].title,
+                        sub: meta[b.key].sub,
+                        value: Neural.readBandValue(b, labAxisMap)
+                    }))
+                }
+
+                // Translated metadata for the 12 Veyra-original high-impact core controls
+                readonly property var neuralControlsMeta: ({
+                    semantic:        { label: qsTr("全局语义重塑"), hint: qsTr("驱动网络全局理解与材质重构力度（最强画质主轴）") },
+                    tension:         { label: qsTr("特征张力强度"), hint: qsTr("增强非线性细节与画面层次冲击力") },
+                    sourceAnchor:    { label: qsTr("源画锚定比例"), hint: qsTr("越高越贴近原游戏纹理，越低越偏向 AI 重绘") },
+                    baseLighting:    { label: qsTr("底层光影深度"), hint: qsTr("调节模型全分辨率基础明暗与环境光氛围") },
+                    rgbGain:         { label: qsTr("色彩输出增益"), hint: qsTr("控制神经网络解码输出的整体色彩与反差力度") },
+                    chromaBias:      { label: qsTr("色彩倾向偏移"), hint: qsTr("正向更浓郁鲜活，负向更素雅克制") },
+                    lumaBias:        { label: qsTr("明暗倾向偏移"), hint: qsTr("正向整体提亮通透，负向加深暗部影调") },
+                    toneStyleBias:   { label: qsTr("影调风格偏移"), hint: qsTr("在网络内部偏移整体对比与风格曲线") },
+                    detailPass:      { label: qsTr("多尺度纹理贯通"), hint: qsTr("联动多级跳跃连接，控制原图精细结构透传比例") },
+                    temporalInertia: { label: qsTr("时域历史惯性"), hint: qsTr("提高更稳抗闪烁，降低则快速镜头响应更利落") },
+                    grainFloor:      { label: qsTr("神经噪点容忍度"), hint: qsTr("权衡画面降噪平滑与胶片颗粒纹理保留") },
+                    edgeMaskWeight:  { label: qsTr("边缘与遮罩权重"), hint: qsTr("调节模型对轮廓边缘及人像/前景遮罩的敏感度") }
+                })
+
+                function neuralControlsForGroup(grpId) {
+                    const all = Neural.coreControlMaps(labModel)
+                    const out = []
+                    for (let i = 0; i < all.length; ++i) {
+                        const c = all[i]
+                        if (c.group !== grpId) continue
+                        const m = neuralControlsMeta[c.key] || { label: c.key, hint: "" }
+                        out.push({
+                            spec: c,
+                            key: c.key,
+                            label: m.label,
+                            hint: m.hint,
+                            min: c.min,
+                            max: c.max,
+                            defaultValue: c.neutral,
+                            value: Neural.readControlValue(c, labAxisMap)
+                        })
+                    }
+                    return out
+                }
+
+                function commitNeuralControl(ctrlSpec, val) {
+                    if (!hasLayer || labModel <= 0) return
+                    const edits = Neural.buildControlEdits(ctrlSpec, val)
+                    if (edits.length > 0) veyra.setNrModelLabAxesBatch(nrLayer.index, labModel, edits)
+                }
+                function commitNeuralBand(bandKey, val) {
+                    if (!hasLayer || labModel <= 0) return
+                    const band = Neural.depthBands(labModel).find(b => b.key === bandKey)
+                    if (!band) return
+                    const edits = Neural.buildBandEdits(band, val)
+                    if (edits.length > 0) veyra.setNrModelLabAxesBatch(nrLayer.index, labModel, edits)
+                }
+                function applyNeuralPreset(presetId) {
+                    if (!hasLayer || labModel <= 0) return
+                    if (presetId === "default") {
+                        veyra.resetNrModelLab(nrLayer.index, labModel, -1)
+                        return
+                    }
+                    if (!(nrLayer.labEnabled ?? false))
+                        veyra.setNrModelLabEnabled(nrLayer.index, labModel, true)
+                    const edits = Neural.buildPresetEdits(labModel, presetId)
+                    if (edits.length > 0) veyra.setNrModelLabAxesBatch(nrLayer.index, labModel, edits)
+                }
+
+                // Reusable studio card & slider row components
+                component StudioSectionCard: Rectangle {
+                    id: scard
+                    property string title: ""
+                    property string subtitle: ""
+                    default property alias body: scardBody.data
+                    Layout.fillWidth: true
+                    implicitHeight: scardCol.implicitHeight + 24
+                    radius: Theme.rCard
+                    color: Theme.card
+                    border.width: 1
+                    border.color: Theme.stroke
+                    ColumnLayout {
+                        id: scardCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 12
+                        spacing: 8
+                        RowLayout {
+                            visible: scard.title.length > 0
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Text {
+                                text: scard.title
+                                color: Theme.t1
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fsBody
+                                font.weight: Font.DemiBold
+                            }
+                            Text {
+                                visible: scard.subtitle.length > 0
+                                text: scard.subtitle
+                                color: Theme.t3
+                                font.family: Theme.fontUi
+                                font.pixelSize: 11
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+                        Rectangle {
+                            visible: scard.title.length > 0
+                            Layout.fillWidth: true
+                            height: 1
+                            color: Theme.stroke
+                        }
+                        ColumnLayout {
+                            id: scardBody
+                            Layout.fillWidth: true
+                            spacing: 6
+                        }
+                    }
                 }
 
                 component StudioSliderRow: VRow {
@@ -167,6 +452,7 @@ Window {
                     signal edited(double val)
                     property bool live: true
                     property int decimals: 2
+                    property real sliderWidth: 146
                     label: spec.label
                     hint: spec.hint ?? ""
                     value: amount.toFixed(decimals)
@@ -176,7 +462,7 @@ Window {
                         inputDecimals: sRow.decimals
                         resettable: true
                         defaultValue: sRow.spec.defaultValue ?? 1
-                        implicitWidth: 140
+                        implicitWidth: sRow.sliderWidth
                         from: sRow.spec.min
                         to: sRow.spec.max
                         value: sRow.amount
@@ -188,7 +474,7 @@ Window {
                     anchors.fill: parent
                     spacing: 0
 
-                    // ---- Draggable Header Bar ----
+                    // ---- Top Draggable Studio Header ----
                     Rectangle {
                         Layout.fillWidth: true
                         height: 50
@@ -201,11 +487,17 @@ Window {
                         }
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 14
+                            anchors.leftMargin: 16
                             anchors.rightMargin: 12
                             spacing: 10
 
-                            VIcon { name: "sparkles"; size: 16; color: Theme.accent }
+                            Rectangle {
+                                width: 26; height: 26; radius: 7
+                                color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
+                                border.width: 1
+                                border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.35)
+                                VIcon { anchors.centerIn: parent; name: "sparkles"; size: 14; color: Theme.accent }
+                            }
                             Text {
                                 text: qsTr("NR 画质精调工作台")
                                 color: Theme.t1
@@ -224,6 +516,7 @@ Window {
                                         required property int index
                                         readonly property bool active: frame.hasLayer && modelData.index === frame.nrLayer.index
                                         text: (modelData.residualStack ? qsTr("残差层 ") : qsTr("NR 层 ")) + (index + 1)
+                                              + (modelData.enabled === false ? qsTr("（关）") : "")
                                         primary: active
                                         ghost: !active
                                         fontSize: Theme.fsSmall
@@ -234,7 +527,7 @@ Window {
 
                             Item { Layout.fillWidth: true }
 
-                            // Hold-to-Compare Original button
+                            // Hold-to-Compare Original tactile button
                             Rectangle {
                                 id: holdOrigBtn
                                 implicitWidth: holdOrigRow.implicitWidth + 18
@@ -290,39 +583,26 @@ Window {
                         }
                     }
 
-                    // ---- Workspace Tab Bar ----
-                    Rectangle {
+                    // ---- Empty State ----
+                    Item {
                         Layout.fillWidth: true
-                        height: 44
-                        color: Theme.bg
-                        Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Theme.stroke }
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 14
-                            anchors.rightMargin: 14
+                        Layout.fillHeight: true
+                        visible: !frame.hasLayer
+                        Column {
+                            anchors.centerIn: parent
                             spacing: 10
-                            VSeg {
-                                objectName: "nr-studio-tabs"
-                                options: {
-                                    const list = [
-                                        { id: "core", label: qsTr("核心塑形") },
-                                        { id: "detail", label: qsTr("光影与细节") }
-                                    ]
-                                    if (frame.labModel > 0 && !frame.residualStack)
-                                        list.push({ id: "neural", label: qsTr("神经权重工坊 · %1").arg(frame.labModel === 1 ? "A" : "B") + (frame.editedLabCount > 0 ? " (" + frame.editedLabCount + ")" : "") })
-                                    return list
-                                }
-                                current: win.activeTab === "neural" && (frame.labModel <= 0 || frame.residualStack) ? "core" : win.activeTab
-                                onPicked: id => win.activeTab = id
-                            }
-                            Item { Layout.fillWidth: true }
+                            VIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "sparkles"; size: 28; color: Theme.t3 }
                             Text {
-                                visible: frame.hasLayer
-                                text: frame.residualStack
-                                      ? qsTr("低成本残差层 · 复用上游 NR 变化")
-                                      : (frame.amdNr ? qsTr("AMD NR 管线")
-                                                     : qsTr("模型 %1 · %2").arg(frame.labModel === 1 ? "A（高精度）" : frame.labModel === 2 ? "B（性能优先）" : "NR")
-                                                                           .arg(frame.nrLayer.sizePercent ? (frame.nrLayer.sizePercent + "%") : qsTr("预设分辨率")))
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: qsTr("当前效果链中没有 NR 画质增强层")
+                                color: Theme.t1
+                                font.family: Theme.fontUi
+                                font.pixelSize: 14
+                                font.weight: Font.Medium
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: qsTr("请先在主界面添加一层 NR 画质增强，即可在此工作台进行全部参数精调。")
                                 color: Theme.t3
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fsSmall
@@ -330,636 +610,1190 @@ Window {
                         }
                     }
 
-                    // ---- Empty State ----
-                    Item {
+                    // ---- Main Split: Left Studio Sidebar + Right Content Canvas ----
+                    RowLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        visible: !frame.hasLayer
-                        Text {
-                            anchors.centerIn: parent
-                            text: qsTr("当前效果链中没有 NR 画质增强层，请先在主界面添加一层 NR。")
-                            color: Theme.t2
-                            font.family: Theme.fontUi
-                            font.pixelSize: Theme.fsBody
-                        }
-                    }
+                        spacing: 0
+                        visible: frame.hasLayer
 
-                    // ---- Tab 1: 核心塑形 (Core Sculpting + 2D Pad + Working Skin Control) ----
-                    Flickable {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        visible: frame.hasLayer && win.activeTab === "core"
-                        contentWidth: width
-                        contentHeight: coreBody.implicitHeight + 28
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                        // Left Navigation Rail
+                        Rectangle {
+                            Layout.preferredWidth: 196
+                            Layout.fillHeight: true
+                            color: Theme.bgOuter
+                            Rectangle { anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.right: parent.right; width: 1; color: Theme.stroke }
 
-                        GridLayout {
-                            id: coreBody
-                            width: parent.width - 28
-                            x: 14; y: 14
-                            columns: win.width >= 760 ? 2 : 1
-                            columnSpacing: 14
-                            rowSpacing: 12
-
-                            // Left column: Core Strength, Style, Skin (with autoMask linkage!)
                             ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.alignment: Qt.AlignTop
-                                spacing: 10
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 4
 
-                                VGroup {
-                                    Layout.fillWidth: true
-                                    StudioSliderRow {
-                                        visible: !frame.residualStack
-                                        spec: ({ key: "total", label: qsTr("总增强力度"), hint: qsTr("整体倍率（最高 5.00，实时生效不卡顿）"), min: 0, max: 5, defaultValue: 1 })
-                                        amount: frame.hasLayer ? (frame.nrLayer.total ?? 1) : 1
-                                        onEdited: v => frame.editLayer("total", v)
-                                    }
-                                    StudioSliderRow {
-                                        visible: frame.residualStack
-                                        spec: ({ key: "stackStrength", label: qsTr("叠加强度"), hint: qsTr("0 旁路此层，1 完整叠加"), min: 0, max: 1, defaultValue: 1 })
-                                        amount: frame.hasLayer ? (frame.nrLayer.stackStrength ?? 1) : 1
-                                        onEdited: v => frame.editLayer("stackStrength", v)
-                                    }
-                                    StudioSliderRow {
-                                        visible: !frame.residualStack
-                                        spec: ({ key: "intensity", label: qsTr("AI 模型强度"), hint: qsTr("神经网络内部干预深度（0.00 ~ 1.00）"), min: 0, max: 1, defaultValue: 1 })
-                                        amount: frame.hasLayer ? (frame.nrLayer.intensity ?? 1) : 1
-                                        onEdited: v => frame.editLayer("intensity", v)
-                                    }
-                                    VRow {
-                                        visible: !frame.residualStack && !frame.amdNr
-                                        label: qsTr("画面基调预设")
-                                        hint: qsTr("切换模型原生风格倾向（0 自然写实 · 1 影院立体 · 2 通透鲜活）")
-                                        VSeg {
-                                            options: [
-                                                { id: "0", label: qsTr("自然写实") },
-                                                { id: "1", label: qsTr("影院立体") },
-                                                { id: "2", label: qsTr("通透鲜活") }
-                                            ]
-                                            current: frame.hasLayer ? String(frame.nrLayer.style ?? 0) : "0"
-                                            onPicked: id => frame.editLayer("style", Number(id))
+                                Text {
+                                    Layout.leftMargin: 8
+                                    Layout.topMargin: 2
+                                    Layout.bottomMargin: 4
+                                    text: qsTr("工作区")
+                                    color: Theme.t3
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                }
+
+                                Repeater {
+                                    model: [
+                                        { id: "core",     icon: "wand",    title: qsTr("质感工作台"), sub: qsTr("2D 触控板 · 核心与肤质"), badge: "" },
+                                        { id: "detail",   icon: "sliders", title: qsTr("光影与分频"), sub: qsTr("残差力度 · 13 项分频"),   badge: (frame.nrLayer?.fineTune?.enabled ? qsTr("开") : "") },
+                                        { id: "guard",    icon: "shield",  title: qsTr("护栏与抗闪"), sub: qsTr("9 项防失真 · 时域稳定"),  badge: (frame.nrLayer?.correctionEnabled ? qsTr("开") : "") },
+                                        { id: "neural",   icon: "cpu",     title: qsTr("神经引擎调谐"), sub: qsTr("12 项主控 · 5 段 EQ"),   badge: (frame.editedNeuralCount > 0 ? String(frame.editedNeuralCount) : "") },
+                                        { id: "pipeline", icon: "layers",  title: qsTr("管线与运行"), sub: qsTr("版本 · 分辨率 · 光流"),   badge: "" }
+                                    ]
+                                    delegate: Item {
+                                        id: navItem
+                                        required property var modelData
+                                        readonly property bool selected: win.activeSection === modelData.id
+                                        readonly property bool dimmed: modelData.id === "neural" && (frame.residualStack || frame.labModel <= 0)
+                                        Layout.fillWidth: true
+                                        height: 48
+
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            radius: Theme.rCtl
+                                            color: navItem.selected
+                                                   ? (Theme.light ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.12) : Theme.card2)
+                                                   : (navHover.hovered ? Theme.tint(0.05) : "transparent")
+                                            border.width: navItem.selected ? 1 : 0
+                                            border.color: navItem.selected ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.42) : "transparent"
                                         }
+                                        // Accent left indicator pill
+                                        Rectangle {
+                                            visible: navItem.selected
+                                            anchors.left: parent.left
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 3; height: 22; radius: 2
+                                            color: Theme.accent
+                                        }
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 12
+                                            anchors.rightMargin: 10
+                                            spacing: 10
+                                            opacity: navItem.dimmed ? 0.45 : 1.0
+                                            VIcon {
+                                                name: navItem.modelData.icon
+                                                size: 15
+                                                color: navItem.selected ? Theme.accent : Theme.t2
+                                            }
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 1
+                                                Text {
+                                                    text: navItem.modelData.title
+                                                    color: navItem.selected ? Theme.t1 : Theme.t2
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: 12
+                                                    font.weight: navItem.selected ? Font.DemiBold : Font.Medium
+                                                    elide: Text.ElideRight
+                                                    Layout.fillWidth: true
+                                                }
+                                                Text {
+                                                    text: navItem.modelData.sub
+                                                    color: Theme.t3
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: 10
+                                                    elide: Text.ElideRight
+                                                    Layout.fillWidth: true
+                                                }
+                                            }
+                                            Rectangle {
+                                                visible: navItem.modelData.badge.length > 0
+                                                implicitWidth: Math.max(20, badgeText.implicitWidth + 10)
+                                                implicitHeight: 18
+                                                radius: 9
+                                                color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
+                                                Text {
+                                                    id: badgeText
+                                                    anchors.centerIn: parent
+                                                    text: navItem.modelData.badge
+                                                    color: Theme.accent
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 10
+                                                    font.weight: Font.DemiBold
+                                                }
+                                            }
+                                        }
+                                        HoverHandler { id: navHover; cursorShape: Qt.PointingHandCursor }
+                                        TapHandler { onTapped: win.activeSection = navItem.modelData.id }
                                     }
                                 }
 
-                                // Portrait & Skin Protection Card (Fixed with UseAutoMask linkage!)
-                                VGroup {
-                                    Layout.fillWidth: true
-                                    visible: !frame.residualStack && !frame.amdNr
-                                    VRow {
-                                        label: qsTr("人像肤质精修")
-                                        hint: (frame.hasLayer && frame.nrLayer.skin >= 0)
-                                              ? qsTr("已自动联动智能遮罩（UseAutoMask=1），实时作用于人物皮肤结构")
-                                              : qsTr("关闭时交由模型自动处理；开启后可精细控制人物皮肤质感")
-                                        VSwitch {
-                                            checked: frame.hasLayer && frame.nrLayer.skin >= 0
-                                            onToggled: on => frame.editLayer("skin", on ? 1.0 : -1.0)
-                                        }
-                                    }
-                                    StudioSliderRow {
-                                        visible: frame.hasLayer && frame.nrLayer.skin >= 0
-                                        spec: ({ key: "skin", label: qsTr("肤质质感强度"), hint: qsTr("低值更柔和细腻，1.00 标准，高值保留更多皮肤微纹理"), min: 0, max: 2, defaultValue: 1 })
-                                        amount: frame.hasLayer ? Math.max(0, frame.nrLayer.skin) : 1
-                                        onEdited: v => frame.editLayer("skin", v)
-                                    }
-                                    VRow {
-                                        label: qsTr("手动强制智能遮罩")
-                                        hint: qsTr("开启人像肤质精修时已自动生效；也可单独开启供背景/前景识别")
-                                        VSwitch {
-                                            checked: frame.hasLayer && (frame.nrLayer.autoMask || frame.nrLayer.skin >= 0)
-                                            enabled: !(frame.hasLayer && frame.nrLayer.skin >= 0)
-                                            opacity: enabled ? 1 : 0.65
-                                            onToggled: on => frame.editLayer("autoMask", on ? 1 : 0)
-                                        }
-                                    }
-                                    VRow {
-                                        label: qsTr("界面文字防涂抹")
-                                        hint: qsTr("保护游戏 HUD 与细小字幕边缘清晰度")
-                                        VSwitch {
-                                            checked: frame.hasLayer && (frame.nrLayer.uiCorrection ?? false)
-                                            onToggled: on => frame.editLayer("uiCorrection", on ? 1 : 0)
-                                        }
-                                    }
-                                }
-                            }
+                                Item { Layout.fillHeight: true }
 
-                            // Right column: Interactive 2D Sculpt Pad (Structure X x Tone Y)
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.alignment: Qt.AlignTop
-                                spacing: 10
-                                visible: !frame.residualStack && !frame.amdNr
-
+                                // Compact Layer Live Summary Card at bottom of sidebar
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    implicitHeight: 278
+                                    implicitHeight: summaryCol.implicitHeight + 20
                                     radius: Theme.rCard
                                     color: Theme.card
                                     border.width: 1
                                     border.color: Theme.stroke
-
                                     ColumnLayout {
-                                        anchors.fill: parent
-                                        anchors.margins: 12
-                                        spacing: 8
+                                        id: summaryCol
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.top: parent.top
+                                        anchors.margins: 10
+                                        spacing: 6
                                         RowLayout {
                                             Layout.fillWidth: true
                                             Text {
-                                                text: qsTr("2D 质感触控板")
+                                                text: frame.residualStack ? qsTr("残差层 %1").arg(win.activeLayerOrdinal) : qsTr("NR 层 %1").arg(win.activeLayerOrdinal)
                                                 color: Theme.t1
                                                 font.family: Theme.fontUi
-                                                font.pixelSize: Theme.fsBody
+                                                font.pixelSize: 12
                                                 font.weight: Font.DemiBold
                                             }
-                                            Text {
-                                                text: qsTr("横轴：局部结构 · 纵轴：局部明暗")
-                                                color: Theme.t3
-                                                font.family: Theme.fontUi
-                                                font.pixelSize: Theme.fsSmall
-                                            }
                                             Item { Layout.fillWidth: true }
-                                            VButton {
-                                                text: qsTr("归位")
-                                                ghost: true
-                                                fontSize: Theme.fsSmall
-                                                onClicked: { frame.editLayer("structure", 1.0); frame.editLayer("tone", 1.0) }
+                                            VSwitch {
+                                                checked: frame.hasLayer && (frame.nrLayer.enabled !== false)
+                                                onToggled: on => { if (frame.hasLayer) veyra.setEffectEnabled(frame.nrLayer.index, on) }
                                             }
                                         }
-
-                                        Item {
-                                            id: padBox
+                                        Text {
                                             Layout.fillWidth: true
-                                            Layout.fillHeight: true
-                                            readonly property double curX: frame.hasLayer ? Math.max(0, Math.min(1, frame.nrLayer.structure ?? 1)) : 1
-                                            readonly property double curY: frame.hasLayer ? Math.max(0, Math.min(1, frame.nrLayer.tone ?? 1)) : 1
-
-                                            Rectangle {
-                                                anchors.fill: parent
-                                                radius: Theme.rCtl
-                                                color: Theme.card2
-                                                border.width: 1
-                                                border.color: Theme.stroke
-                                                // Grid lines
-                                                Repeater {
-                                                    model: [0.25, 0.5, 0.75]
-                                                    delegate: Rectangle {
-                                                        required property double modelData
-                                                        x: parent.width * modelData
-                                                        y: 0; width: 1; height: parent.height
-                                                        color: Theme.tint(0.07)
-                                                    }
-                                                }
-                                                Repeater {
-                                                    model: [0.25, 0.5, 0.75]
-                                                    delegate: Rectangle {
-                                                        required property double modelData
-                                                        x: 0; y: parent.height * modelData
-                                                        width: parent.width; height: 1
-                                                        color: Theme.tint(0.07)
-                                                    }
-                                                }
-                                                // Corner hints
-                                                Text { anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 6; text: qsTr("柔和 / 轻影调"); color: Theme.t3; font.pixelSize: 10 }
-                                                Text { anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 6; text: qsTr("锐利结构 / 强明暗"); color: Theme.t3; font.pixelSize: 10 }
-                                                // Crosshair & handle
-                                                Rectangle {
-                                                    x: Math.round(padBox.curX * (parent.width - 16) + 8)
-                                                    y: 0; width: 1; height: parent.height
-                                                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.35)
-                                                }
-                                                Rectangle {
-                                                    x: 0
-                                                    y: Math.round((1 - padBox.curY) * (parent.height - 16) + 8)
-                                                    width: parent.width; height: 1
-                                                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.35)
-                                                }
-                                                Rectangle {
-                                                    width: 16; height: 16; radius: 8
-                                                    x: padBox.curX * (parent.width - 16)
-                                                    y: (1 - padBox.curY) * (parent.height - 16)
-                                                    color: Theme.accent
-                                                    border.width: 2
-                                                    border.color: "#FFFFFF"
-                                                }
-                                                MouseArea {
-                                                    anchors.fill: parent
-                                                    cursorShape: Qt.CrossCursor
-                                                    function applyPos(mx, my) {
-                                                        const sx = Math.max(0, Math.min(1, Math.round((mx / Math.max(1, width)) * 100) / 100))
-                                                        const ty = Math.max(0, Math.min(1, Math.round((1 - my / Math.max(1, height)) * 100) / 100))
-                                                        frame.editLayer("structure", sx)
-                                                        frame.editLayer("tone", ty)
-                                                    }
-                                                    onPressed: m => applyPos(m.x, m.y)
-                                                    onPositionChanged: m => { if (pressed) applyPos(m.x, m.y) }
-                                                    onDoubleClicked: { frame.editLayer("structure", 1.0); frame.editLayer("tone", 1.0) }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                VGroup {
-                                    Layout.fillWidth: true
-                                    StudioSliderRow {
-                                        spec: ({ key: "tone", label: qsTr("局部明暗"), min: 0, max: 1, defaultValue: 1 })
-                                        amount: frame.hasLayer ? (frame.nrLayer.tone ?? 1) : 1
-                                        onEdited: v => frame.editLayer("tone", v)
-                                    }
-                                    StudioSliderRow {
-                                        spec: ({ key: "structure", label: qsTr("局部结构"), min: 0, max: 1, defaultValue: 1 })
-                                        amount: frame.hasLayer ? (frame.nrLayer.structure ?? 1) : 1
-                                        onEdited: v => frame.editLayer("structure", v)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // ---- Tab 2: 光影与细节 (Residual + FineTune + Anti-Distortion Protection) ----
-                    Flickable {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        visible: frame.hasLayer && win.activeTab === "detail"
-                        contentWidth: width
-                        contentHeight: detailBody.implicitHeight + 28
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-
-                        GridLayout {
-                            id: detailBody
-                            width: parent.width - 28
-                            x: 14; y: 14
-                            columns: win.width >= 760 ? 2 : 1
-                            columnSpacing: 14
-                            rowSpacing: 12
-
-                            // Left Column: Residual Power + Multi-band Fine Tune
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.alignment: Qt.AlignTop
-                                spacing: 10
-
-                                VGroup {
-                                    Layout.fillWidth: true
-                                    Repeater {
-                                        model: frame.residualSpecs
-                                        delegate: StudioSliderRow {
-                                            required property var modelData
-                                            spec: modelData
-                                            amount: frame.hasLayer ? (frame.nrLayer[modelData.key] ?? modelData.defaultValue) : modelData.defaultValue
-                                            onEdited: v => frame.editLayer(modelData.key, v)
-                                        }
-                                    }
-                                }
-
-                                VGroup {
-                                    Layout.fillWidth: true
-                                    VRow {
-                                        label: qsTr("分区光影与分频微调")
-                                        hint: qsTr("按暗/中/高三区与大面/局部/精细三频段精细塑形（4K 自动等比放大半径）")
-                                        VSwitch {
-                                            checked: frame.hasLayer && (frame.nrLayer.fineTune?.enabled ?? false)
-                                            onToggled: on => frame.editLayer("fine.enabled", on ? 1 : 0)
-                                        }
-                                    }
-                                    Repeater {
-                                        model: (frame.hasLayer && (frame.nrLayer.fineTune?.enabled ?? false)) ? [
-                                            {key:"shadows",label:qsTr("暗部区域响应"),min:0,max:4,defaultValue:1},
-                                            {key:"midtones",label:qsTr("中间调立体感"),min:0,max:4,defaultValue:1},
-                                            {key:"highlights",label:qsTr("高光区域响应"),min:0,max:4,defaultValue:1},
-                                            {key:"tone",label:qsTr("大面体块光影"),min:0,max:4,defaultValue:1},
-                                            {key:"clarity",label:qsTr("局部微反差"),min:0,max:4,defaultValue:1},
-                                            {key:"texture",label:qsTr("精细材质纹理"),min:0,max:4,defaultValue:1},
-                                            {key:"radius",label:qsTr("空间分离半径"),min:1,max:4,defaultValue:2},
-                                            {key:"hue",label:qsTr("色相鲜活度"),min:0,max:4,defaultValue:1},
-                                            {key:"darkHalo",label:qsTr("暗边光晕收敛"),min:0,max:1,defaultValue:0},
-                                            {key:"brightHalo",label:qsTr("亮边光晕收敛"),min:0,max:1,defaultValue:0},
-                                            {key:"maxBrighten",label:qsTr("提亮安全上限（档）"),hint:qsTr("0 不限制"),min:0,max:4,defaultValue:0},
-                                            {key:"maxDarken",label:qsTr("压暗安全上限（档）"),hint:qsTr("0 不限制"),min:0,max:4,defaultValue:0},
-                                            {key:"maxChroma",label:qsTr("色度安全上限"),hint:qsTr("0 不限制"),min:0,max:2,defaultValue:0}
-                                        ] : []
-                                        delegate: StudioSliderRow {
-                                            required property var modelData
-                                            spec: modelData
-                                            amount: frame.nrLayer.fineTune?.[modelData.key] ?? modelData.defaultValue
-                                            onEdited: v => frame.editLayer("fine." + modelData.key, v)
-                                        }
-                                    }
-                                    VButton {
-                                        visible: frame.hasLayer && (frame.nrLayer.fineTune?.enabled ?? false)
-                                        text: qsTr("重置分频微调")
-                                        ghost: true
-                                        onClicked: frame.editLayer("fine.reset", 1)
-                                    }
-                                }
-                            }
-
-                            // Right Column: Anti-Distortion Guardrails
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.alignment: Qt.AlignTop
-                                spacing: 10
-                                visible: !frame.residualStack
-
-                                VGroup {
-                                    Layout.fillWidth: true
-                                    VRow {
-                                        label: qsTr("画质防失真护栏")
-                                        hint: qsTr("在塑形后自动约束偏色、过曝、死黑与闪烁")
-                                        VSwitch {
-                                            checked: frame.hasLayer && (frame.nrLayer.correctionEnabled ?? false)
-                                            onToggled: on => frame.editLayer("correctionEnabled", on ? 1 : 0)
-                                        }
-                                    }
-                                    VRow {
-                                        visible: frame.hasLayer && (frame.nrLayer.correctionEnabled ?? false)
-                                        label: qsTr("护栏模式")
-                                        VSeg {
-                                            options: [{ id: "1", label: qsTr("智能自动") }, { id: "0", label: qsTr("手动精调") }]
-                                            current: (frame.hasLayer && (frame.nrLayer.correctionAuto ?? true)) ? "1" : "0"
-                                            onPicked: id => frame.editLayer("correctionAuto", Number(id))
-                                        }
-                                    }
-                                    StudioSliderRow {
-                                        visible: frame.hasLayer && (frame.nrLayer.correctionEnabled ?? false) && (frame.nrLayer.correctionAuto ?? true)
-                                        spec: ({ key: "correctionAmount", label: qsTr("智能护栏力度"), min: 0, max: 1, defaultValue: 1 })
-                                        amount: frame.hasLayer ? (frame.nrLayer.correctionAmount ?? 1) : 1
-                                        onEdited: v => frame.editLayer("correctionAmount", v)
-                                    }
-                                    Repeater {
-                                        model: (frame.hasLayer && (frame.nrLayer.correctionEnabled ?? false) && !(frame.nrLayer.correctionAuto ?? true))
-                                               ? frame.correctionSpecs : []
-                                        delegate: StudioSliderRow {
-                                            required property var modelData
-                                            spec: modelData
-                                            amount: frame.nrLayer[modelData.key] ?? modelData.defaultValue
-                                            onEdited: v => frame.editLayer(modelData.key, v)
-                                        }
-                                    }
-                                    VButton {
-                                        visible: frame.hasLayer && (frame.nrLayer.correctionEnabled ?? false) && !(frame.nrLayer.correctionAuto ?? true)
-                                        text: qsTr("载入当前风格的推荐护栏值")
-                                        ghost: true
-                                        onClicked: frame.editLayer("correctionUseAuto", 1)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // ---- Tab 3: 神经权重工坊 (Original Neural Weight Studio + Block EQ Matrix) ----
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        Layout.margins: 14
-                        spacing: 10
-                        visible: frame.hasLayer && !frame.residualStack && frame.labModel > 0 && win.activeTab === "neural"
-
-                        // Top Control Strip
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: labStripCol.implicitHeight + 16
-                            radius: Theme.rCard
-                            color: Theme.card
-                            border.width: 1
-                            border.color: Theme.stroke
-                            ColumnLayout {
-                                id: labStripCol
-                                anchors.fill: parent
-                                anchors.margins: 8
-                                spacing: 8
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 10
-                                    VSwitch {
-                                        checked: frame.hasLayer && (frame.nrLayer.labEnabled ?? false)
-                                        onToggled: on => veyra.setNrModelLabEnabled(frame.nrLayer.index, frame.labModel, on)
-                                    }
-                                    ColumnLayout {
-                                        spacing: 1
-                                        Text {
-                                            text: qsTr("启用神经权重定制（同型号 NR 层共享）")
-                                            color: Theme.t1
-                                            font.family: Theme.fontUi
-                                            font.pixelSize: Theme.fsBody
-                                            font.weight: Font.Medium
-                                        }
-                                        Text {
-                                            text: frame.labStatus.length > 0 ? frame.labStatus : qsTr("松开控件后自动重建权重并生效")
+                                            wrapMode: Text.WordWrap
+                                            text: frame.residualStack
+                                                  ? qsTr("复用上游 NR 变化（零额外推理）")
+                                                  : (frame.amdNr ? qsTr("AMD NR · %1").arg(frame.sizeLabel)
+                                                                 : qsTr("模型 %1 · %2").arg(frame.labModel === 1 ? qsTr("A 高精度") : frame.labModel === 2 ? qsTr("B 性能优先") : "NR").arg(frame.sizeLabel))
                                             color: Theme.t3
                                             font.family: Theme.fontUi
-                                            font.pixelSize: Theme.fsSmall
-                                        }
-                                    }
-                                    Item { Layout.fillWidth: true }
-                                    VButton {
-                                        text: qsTr("撤销")
-                                        ghost: true; fontSize: Theme.fsSmall
-                                        enabled: frame.hasLayer && (frame.nrLayer.labCanUndo ?? false)
-                                        onClicked: veyra.undoNrModelLab(frame.nrLayer.index, frame.labModel)
-                                    }
-                                    VButton {
-                                        text: qsTr("复制配方")
-                                        ghost: true; fontSize: Theme.fsSmall
-                                        onClicked: veyra.copyNrModelLabRecipe(frame.nrLayer.index, frame.labModel)
-                                    }
-                                    VButton {
-                                        text: qsTr("粘贴配方")
-                                        ghost: true; fontSize: Theme.fsSmall
-                                        onClicked: veyra.pasteNrModelLabRecipe(frame.nrLayer.index, frame.labModel, 0)
-                                    }
-                                    VButton {
-                                        text: qsTr("还原全部")
-                                        ghost: true; fontSize: Theme.fsSmall
-                                        onClicked: veyra.resetNrModelLab(frame.nrLayer.index, frame.labModel, -1)
-                                    }
-                                }
-
-                                // View mode & filter toolbar
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 8
-                                    VSeg {
-                                        options: [
-                                            { id: "core", label: qsTr("核心主控权重") },
-                                            { id: "eq", label: qsTr("神经块 EQ 矩阵") },
-                                            { id: "list", label: qsTr("全部参数列表") }
-                                        ]
-                                        current: frame.labViewMode
-                                        onPicked: id => frame.labViewMode = id
-                                    }
-                                    DialogTextField {
-                                        visible: frame.labViewMode !== "eq"
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 160
-                                        placeholder: qsTr("搜索中文名称、英文键名或编号…")
-                                        text: frame.labQuery
-                                        onTextChanged: frame.labQuery = text
-                                    }
-                                    VButton {
-                                        visible: frame.labViewMode !== "eq"
-                                        text: qsTr("仅看已改 (%1)").arg(frame.editedLabCount)
-                                        primary: frame.labEditedOnly
-                                        ghost: !frame.labEditedOnly
-                                        fontSize: Theme.fsSmall
-                                        onClicked: frame.labEditedOnly = !frame.labEditedOnly
-                                    }
-                                    VSeg {
-                                        visible: frame.labViewMode === "eq"
-                                        options: [
-                                            { id: "4", label: qsTr("响应强度") },
-                                            { id: "5", label: qsTr("空间位置权重") },
-                                            { id: "6", label: qsTr("活跃温度") }
-                                        ]
-                                        current: String(frame.eqGroupFilter)
-                                        onPicked: id => frame.eqGroupFilter = Number(id)
-                                    }
-                                }
-                            }
-                        }
-
-                        // Category Filter Pills for Core Mode
-                        RowLayout {
-                            Layout.fillWidth: true
-                            visible: frame.labViewMode === "core"
-                            spacing: 6
-                            Repeater {
-                                model: [
-                                    { id: -1, label: qsTr("全部核心 (35)") },
-                                    { id: 1, label: qsTr("光影与色度") },
-                                    { id: 0, label: qsTr("输入与肤质遮罩") },
-                                    { id: 2, label: qsTr("注意力聚焦") },
-                                    { id: 3, label: qsTr("解码还原") }
-                                ]
-                                delegate: VButton {
-                                    required property var modelData
-                                    text: modelData.label
-                                    primary: frame.labGroupFilter === modelData.id
-                                    ghost: frame.labGroupFilter !== modelData.id
-                                    fontSize: Theme.fsSmall
-                                    onClicked: frame.labGroupFilter = modelData.id
-                                }
-                            }
-                            Item { Layout.fillWidth: true }
-                            // Paused-frame A/B quick switcher
-                            Row {
-                                visible: veyra.hasSource && !veyra.isCapture && (veyra.paused || veyra.isImage)
-                                spacing: 4
-                                VButton { text: qsTr("原画"); fontSize: Theme.fsSmall; ghost: veyra.nrLabPreviewMode !== 3; onClicked: veyra.setNrLabPreviewMode(3, frame.nrLayer.index, frame.labModel) }
-                                VButton { text: qsTr("当前配方"); fontSize: Theme.fsSmall; ghost: veyra.nrLabPreviewMode !== 0; onClicked: veyra.setNrLabPreviewMode(0, frame.nrLayer.index, frame.labModel) }
-                                VButton { text: qsTr("上次配方"); fontSize: Theme.fsSmall; ghost: veyra.nrLabPreviewMode !== 2; enabled: frame.nrLayer.labCanUndo ?? false; onClicked: veyra.setNrLabPreviewMode(2, frame.nrLayer.index, frame.labModel) }
-                            }
-                        }
-
-                        // Sub-View A: Interactive Neural Block EQ Matrix
-                        NrBlockEqMatrix {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            visible: frame.labViewMode === "eq"
-                            nodeIndex: frame.hasLayer ? frame.nrLayer.index : -1
-                            modelId: frame.labModel
-                            labActive: frame.hasLayer && (frame.nrLayer.labEnabled ?? false)
-                            metricTitle: frame.eqGroupFilter === 4 ? qsTr("块响应强度")
-                                       : frame.eqGroupFilter === 5 ? qsTr("块空间位置权重") : qsTr("块活跃温度")
-                            blockAxes: frame.labAxes.filter(a => a.group === frame.eqGroupFilter)
-                            onCommitBatch: edits => veyra.setNrModelLabAxesBatch(frame.nrLayer.index, frame.labModel, edits)
-                            onResetGroup: veyra.resetNrModelLab(frame.nrLayer.index, frame.labModel, frame.eqGroupFilter)
-                        }
-
-                        // Sub-View B & C: 2-Column Compact Grid (Core) / Full Searchable List
-                        GridView {
-                            id: axisGrid
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            visible: frame.labViewMode !== "eq"
-                            clip: true
-                            readonly property int cols: width >= 720 ? 2 : 1
-                            cellWidth: Math.floor(width / cols)
-                            cellHeight: 54
-                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-                            model: {
-                                const q = frame.labQuery.trim().toLowerCase()
-                                return frame.labAxes.filter(a => {
-                                    if (frame.labEditedOnly && !a.edited) return false
-                                    if (frame.labViewMode === "core" && q.length === 0) {
-                                        if (a.group >= 4) return false
-                                        if (frame.labGroupFilter >= 0 && a.group !== frame.labGroupFilter) return false
-                                    }
-                                    if (q.length > 0) {
-                                        return String(a.id).includes(q)
-                                            || (a.label || "").toLowerCase().includes(q)
-                                            || (a.rawLabel || "").toLowerCase().includes(q)
-                                            || (a.key || "").toLowerCase().includes(q)
-                                    }
-                                    return true
-                                })
-                            }
-                            delegate: Item {
-                                required property var modelData
-                                width: axisGrid.cellWidth
-                                height: axisGrid.cellHeight
-                                Rectangle {
-                                    anchors.fill: parent
-                                    anchors.margins: 3
-                                    radius: Theme.rCtl
-                                    color: Theme.card2
-                                    border.width: 1
-                                    border.color: modelData.edited
-                                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.55)
-                                        : Theme.stroke
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 10
-                                        anchors.rightMargin: 10
-                                        spacing: 8
-                                        Rectangle {
-                                            width: 6; height: 6; radius: 3
-                                            color: modelData.edited ? Theme.accent : "transparent"
-                                        }
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 1
-                                            Text {
-                                                Layout.fillWidth: true
-                                                elide: Text.ElideRight
-                                                text: modelData.label
-                                                color: Theme.t1
-                                                font.family: Theme.fontUi
-                                                font.pixelSize: Theme.fsSmall
-                                                font.weight: modelData.edited ? Font.Medium : Font.Normal
-                                            }
-                                            Text {
-                                                text: "#" + modelData.id + " · " + modelData.key
-                                                color: Theme.t3
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 10
-                                                elide: Text.ElideRight
-                                                Layout.fillWidth: true
-                                            }
-                                        }
-                                        VSlider {
-                                            implicitWidth: 118
-                                            valueFromModel: true
-                                            live: false
-                                            resettable: true
-                                            defaultValue: modelData.neutral
-                                            from: modelData.minimum
-                                            to: modelData.maximum
-                                            value: modelData.value
-                                            onMoved: v => veyra.setNrModelLabAxis(frame.nrLayer.index, frame.labModel, modelData.id, v)
+                                            font.pixelSize: 11
                                         }
                                         Text {
-                                            text: Number(modelData.value).toFixed(2)
-                                            color: modelData.edited ? Theme.accent : Theme.t2
+                                            Layout.fillWidth: true
+                                            visible: !frame.residualStack
+                                            text: qsTr("总增强力度 %1 · 模型强度 %2")
+                                                  .arg(Number(frame.nrLayer?.total ?? 1).toFixed(2))
+                                                  .arg(Number(frame.nrLayer?.intensity ?? 1).toFixed(2))
+                                            color: Theme.t2
                                             font.family: Theme.fontMono
-                                            font.pixelSize: Theme.fsSmall
-                                            Layout.preferredWidth: 38
-                                            horizontalAlignment: Text.AlignRight
+                                            font.pixelSize: 10
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Right Active Workspace Area
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+
+                            // =========================================================================
+                            // WORKSPACE 1: 质感工作台 (Upgraded 4-Plane 2D Pad + Core Sculpting + Skin)
+                            // =========================================================================
+                            Flickable {
+                                anchors.fill: parent
+                                visible: win.activeSection === "core"
+                                contentWidth: width
+                                contentHeight: coreGrid.implicitHeight + 32
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                ScrollBar.vertical: VScrollBar {}
+
+                                GridLayout {
+                                    id: coreGrid
+                                    x: 16; y: 16
+                                    width: parent.width - 32
+                                    columns: parent.width >= 760 ? 2 : 1
+                                    columnSpacing: 14
+                                    rowSpacing: 12
+
+                                    // Left Hero: Upgraded Multi-Plane 2D Texture Sculpt Pad
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.alignment: Qt.AlignTop
+                                        spacing: 12
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            implicitHeight: 416
+                                            radius: Theme.rCard
+                                            color: Theme.card
+                                            border.width: 1
+                                            border.color: Theme.stroke
+
+                                            ColumnLayout {
+                                                anchors.fill: parent
+                                                anchors.margins: 12
+                                                spacing: 10
+
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 8
+                                                    Text {
+                                                        text: qsTr("多平面 2D 质感触控板")
+                                                        color: Theme.t1
+                                                        font.family: Theme.fontUi
+                                                        font.pixelSize: Theme.fsBody
+                                                        font.weight: Font.DemiBold
+                                                    }
+                                                    Item { Layout.fillWidth: true }
+                                                    Text {
+                                                        text: qsTr("滚轮：%1 %2")
+                                                              .arg(frame.activePad.zLabel)
+                                                              .arg(frame.readLayerVal(frame.activePad.zKey, frame.activePad.zDef).toFixed(2))
+                                                        color: Theme.accent
+                                                        font.family: Theme.fontMono
+                                                        font.pixelSize: 11
+                                                    }
+                                                    VButton {
+                                                        text: qsTr("平面归位")
+                                                        ghost: true
+                                                        fontSize: Theme.fsSmall
+                                                        onClicked: {
+                                                            frame.writePadKey(frame.activePad.xKey, frame.activePad.xDef)
+                                                            frame.writePadKey(frame.activePad.yKey, frame.activePad.yDef)
+                                                        }
+                                                    }
+                                                }
+
+                                                // Plane switcher pills
+                                                VSeg {
+                                                    objectName: "nr-pad-planes"
+                                                    Layout.fillWidth: true
+                                                    options: frame.padPlanes.map(p => ({ id: p.id, label: p.label }))
+                                                    current: frame.activePad.id
+                                                    onPicked: id => frame.padPlane = id
+                                                }
+
+                                                // Interactive XY Pad Surface
+                                                Item {
+                                                    id: padBox
+                                                    Layout.fillWidth: true
+                                                    Layout.fillHeight: true
+                                                    readonly property var p: frame.activePad
+                                                    readonly property double curXVal: frame.readLayerVal(p.xKey, p.xDef)
+                                                    readonly property double curYVal: frame.readLayerVal(p.yKey, p.yDef)
+                                                    readonly property double normX: Math.max(0, Math.min(1, (curXVal - p.xMin) / Math.max(0.001, p.xMax - p.xMin)))
+                                                    readonly property double normY: Math.max(0, Math.min(1, (curYVal - p.yMin) / Math.max(0.001, p.yMax - p.yMin)))
+                                                    readonly property double defNormX: Math.max(0, Math.min(1, (p.xDef - p.xMin) / Math.max(0.001, p.xMax - p.xMin)))
+                                                    readonly property double defNormY: Math.max(0, Math.min(1, (p.yDef - p.yMin) / Math.max(0.001, p.yMax - p.yMin)))
+
+                                                    Rectangle {
+                                                        anchors.fill: parent
+                                                        radius: Theme.rCtl
+                                                        color: Theme.card2
+                                                        border.width: 1
+                                                        border.color: Theme.stroke2
+                                                        clip: true
+
+                                                        // Subtle studio mood quadrant glow
+                                                        Rectangle {
+                                                            anchors.fill: parent
+                                                            gradient: Gradient {
+                                                                orientation: Gradient.Horizontal
+                                                                GradientStop { position: 0.0; color: Qt.rgba(0.30, 0.52, 0.96, Theme.light ? 0.07 : 0.09) }
+                                                                GradientStop { position: 0.5; color: "transparent" }
+                                                                GradientStop { position: 1.0; color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.light ? 0.10 : 0.13) }
+                                                            }
+                                                        }
+
+                                                        // Grid lines
+                                                        Repeater {
+                                                            model: [0.25, 0.5, 0.75]
+                                                            delegate: Rectangle {
+                                                                required property double modelData
+                                                                x: parent.width * modelData; y: 0; width: 1; height: parent.height
+                                                                color: Theme.tint(0.07)
+                                                            }
+                                                        }
+                                                        Repeater {
+                                                            model: [0.25, 0.5, 0.75]
+                                                            delegate: Rectangle {
+                                                                required property double modelData
+                                                                x: 0; y: parent.height * modelData; width: parent.width; height: 1
+                                                                color: Theme.tint(0.07)
+                                                            }
+                                                        }
+
+                                                        // Neutral anchor diamond marker
+                                                        Rectangle {
+                                                            width: 8; height: 8; radius: 4
+                                                            x: padBox.defNormX * (parent.width - 18) + 5
+                                                            y: (1 - padBox.defNormY) * (parent.height - 18) + 5
+                                                            color: "transparent"
+                                                            border.width: 1.5
+                                                            border.color: Theme.tint(0.35)
+                                                        }
+
+                                                        // Crosshair
+                                                        Rectangle {
+                                                            x: Math.round(padBox.normX * (parent.width - 18) + 9)
+                                                            y: 0; width: 1; height: parent.height
+                                                            color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.42)
+                                                        }
+                                                        Rectangle {
+                                                            x: 0
+                                                            y: Math.round((1 - padBox.normY) * (parent.height - 18) + 9)
+                                                            width: parent.width; height: 1
+                                                            color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.42)
+                                                        }
+
+                                                        // Outer glow halo & crisp handle
+                                                        Rectangle {
+                                                            width: padArea.pressed ? 34 : 28
+                                                            height: width; radius: width / 2
+                                                            x: padBox.normX * (parent.width - 18) + 9 - width / 2
+                                                            y: (1 - padBox.normY) * (parent.height - 18) + 9 - height / 2
+                                                            color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.24)
+                                                            Behavior on width { NumberAnimation { duration: 120 } }
+                                                        }
+                                                        Rectangle {
+                                                            width: 16; height: 16; radius: 8
+                                                            x: padBox.normX * (parent.width - 18) + 1
+                                                            y: (1 - padBox.normY) * (parent.height - 18) + 1
+                                                            color: Theme.accent
+                                                            border.width: 2.5
+                                                            border.color: "#FFFFFF"
+                                                        }
+
+                                                        // Corner semantic cues (top-right shifted left so the default (1.0,1.0) handle never overlaps text)
+                                                        Text { anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 8; text: padBox.p.bl; color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 10 }
+                                                        Text { anchors.right: parent.right; anchors.top: parent.top; anchors.topMargin: 8; anchors.rightMargin: 28; text: padBox.p.tr; color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 10 }
+
+                                                        // Live coordinate readout pill
+                                                        Rectangle {
+                                                            anchors.left: parent.left; anchors.top: parent.top; anchors.margins: 8
+                                                            implicitWidth: coordTxt.implicitWidth + 12
+                                                            implicitHeight: 20; radius: 6
+                                                            color: Theme.popover
+                                                            border.width: 1; border.color: Theme.stroke
+                                                            Text {
+                                                                id: coordTxt
+                                                                anchors.centerIn: parent
+                                                                text: padBox.p.xLabel + " " + padBox.curXVal.toFixed(2) + " · " + padBox.p.yLabel + " " + padBox.curYVal.toFixed(2)
+                                                                color: Theme.t1
+                                                                font.family: Theme.fontMono
+                                                                font.pixelSize: 10
+                                                            }
+                                                        }
+
+                                                        MouseArea {
+                                                            id: padArea
+                                                            anchors.fill: parent
+                                                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                                            cursorShape: Qt.CrossCursor
+                                                            function applyPos(mx, my) {
+                                                                const nx = Math.max(0, Math.min(1, mx / Math.max(1, width)))
+                                                                const ny = Math.max(0, Math.min(1, 1 - my / Math.max(1, height)))
+                                                                const vx = Math.round((padBox.p.xMin + nx * (padBox.p.xMax - padBox.p.xMin)) * 100) / 100
+                                                                const vy = Math.round((padBox.p.yMin + ny * (padBox.p.yMax - padBox.p.yMin)) * 100) / 100
+                                                                frame.writePadKey(padBox.p.xKey, vx)
+                                                                frame.writePadKey(padBox.p.yKey, vy)
+                                                            }
+                                                            onPressed: m => {
+                                                                if (m.button === Qt.RightButton) {
+                                                                    frame.writePadKey(padBox.p.xKey, padBox.p.xDef)
+                                                                    frame.writePadKey(padBox.p.yKey, padBox.p.yDef)
+                                                                } else {
+                                                                    applyPos(m.x, m.y)
+                                                                }
+                                                            }
+                                                            onPositionChanged: m => { if (pressed && (m.buttons & Qt.LeftButton)) applyPos(m.x, m.y) }
+                                                            onDoubleClicked: {
+                                                                frame.writePadKey(padBox.p.xKey, padBox.p.xDef)
+                                                                frame.writePadKey(padBox.p.yKey, padBox.p.yDef)
+                                                            }
+                                                            onWheel: w => {
+                                                                const dir = w.angleDelta.y > 0 ? 1 : -1
+                                                                const curZ = frame.readLayerVal(padBox.p.zKey, padBox.p.zDef)
+                                                                const nextZ = Math.max(padBox.p.zMin, Math.min(padBox.p.zMax, Math.round((curZ + dir * padBox.p.zStep) * 100) / 100))
+                                                                frame.writePadKey(padBox.p.zKey, nextZ)
+                                                                w.accepted = true
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                // 4 Quick Hand-Feel Anchors
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 6
+                                                    Text { text: qsTr("快捷手感"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11 }
+                                                    Repeater {
+                                                        model: [
+                                                            { id: "balanced", label: qsTr("原厂均衡") },
+                                                            { id: "cinema",   label: qsTr("影院深邃") },
+                                                            { id: "crisp",    label: qsTr("通透锐利") },
+                                                            { id: "portrait", label: qsTr("柔和人像") }
+                                                        ]
+                                                        delegate: VButton {
+                                                            required property var modelData
+                                                            text: modelData.label
+                                                            ghost: true
+                                                            fontSize: Theme.fsSmall
+                                                            onClicked: frame.applyPadAnchor(modelData.id)
+                                                        }
+                                                    }
+                                                    Item { Layout.fillWidth: true }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Right Column: Core Sculpting + Portrait Skin & HUD Protection
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.alignment: Qt.AlignTop
+                                        spacing: 12
+
+                                        StudioSectionCard {
+                                            title: qsTr("核心塑形主控")
+                                            subtitle: frame.residualStack ? qsTr("低成本残差层") : qsTr("实时生效 · 零重建")
+                                            StudioSliderRow {
+                                                visible: !frame.residualStack
+                                                spec: ({ key: "total", label: qsTr("总增强力度"), hint: qsTr("整体倍率（最高 5.00，默认 1.00）"), min: 0, max: 5, defaultValue: 1 })
+                                                amount: frame.nrLayer.total ?? 1
+                                                onEdited: v => frame.editLayer("total", v)
+                                            }
+                                            StudioSliderRow {
+                                                visible: frame.residualStack
+                                                spec: ({ key: "stackStrength", label: qsTr("叠加强度"), hint: qsTr("0 旁路此层，1 完整叠加"), min: 0, max: 1, defaultValue: 1 })
+                                                amount: frame.nrLayer.stackStrength ?? 1
+                                                onEdited: v => frame.editLayer("stackStrength", v)
+                                            }
+                                            StudioSliderRow {
+                                                visible: !frame.residualStack
+                                                enabled: frame.runtimeAvailable
+                                                opacity: enabled ? 1 : 0.45
+                                                spec: ({ key: "intensity", label: qsTr("AI 模型强度"), hint: qsTr("神经网络内部干预深度（0.00 ~ 1.00）"), min: 0, max: 1, defaultValue: 1 })
+                                                amount: frame.nrLayer.intensity ?? 1
+                                                onEdited: v => frame.editLayer("intensity", v)
+                                            }
+                                            VRow {
+                                                visible: !frame.residualStack && !frame.amdNr
+                                                enabled: frame.runtimeAvailable
+                                                opacity: enabled ? 1 : 0.45
+                                                label: qsTr("画面基调预设")
+                                                hint: qsTr("切换模型原生风格倾向（0 自然写实 · 1 影院立体 · 2 通透鲜活）")
+                                                VSeg {
+                                                    options: [
+                                                        { id: "0", label: qsTr("自然写实") },
+                                                        { id: "1", label: qsTr("影院立体") },
+                                                        { id: "2", label: qsTr("通透鲜活") }
+                                                    ]
+                                                    current: String(frame.nrLayer.style ?? 0)
+                                                    onPicked: id => frame.editLayer("style", Number(id))
+                                                }
+                                            }
+                                            StudioSliderRow {
+                                                visible: !frame.residualStack && !frame.amdNr
+                                                enabled: frame.runtimeAvailable
+                                                opacity: enabled ? 1 : 0.45
+                                                spec: ({ key: "tone", label: qsTr("局部明暗"), hint: qsTr("模型内局部明暗反差塑造"), min: 0, max: 1, defaultValue: 1 })
+                                                amount: frame.nrLayer.tone ?? 1
+                                                onEdited: v => frame.editLayer("tone", v)
+                                            }
+                                            StudioSliderRow {
+                                                visible: !frame.residualStack && !frame.amdNr
+                                                enabled: frame.runtimeAvailable
+                                                opacity: enabled ? 1 : 0.45
+                                                spec: ({ key: "structure", label: qsTr("局部结构"), hint: qsTr("模型内纹理与几何结构刻画"), min: 0, max: 1, defaultValue: 1 })
+                                                amount: frame.nrLayer.structure ?? 1
+                                                onEdited: v => frame.editLayer("structure", v)
+                                            }
+                                        }
+
+                                        StudioSectionCard {
+                                            visible: !frame.residualStack && !frame.amdNr
+                                            enabled: frame.runtimeAvailable
+                                            opacity: enabled ? 1 : 0.45
+                                            title: qsTr("人像肤质与文字保护")
+                                            VRow {
+                                                label: qsTr("人像肤质精修")
+                                                hint: (frame.nrLayer.skin >= 0)
+                                                      ? qsTr("已自动联动智能遮罩（UseAutoMask=1），实时作用于人物皮肤")
+                                                      : qsTr("关闭时交由模型自动处理；开启后精细控制皮肤质感")
+                                                VSwitch {
+                                                    checked: frame.nrLayer.skin >= 0
+                                                    onToggled: on => frame.editLayer("skin", on ? 1.0 : -1.0)
+                                                }
+                                            }
+                                            StudioSliderRow {
+                                                visible: frame.nrLayer.skin >= 0
+                                                spec: ({ key: "skin", label: qsTr("肤质质感强度"), hint: qsTr("低值更柔和细腻，1.00 标准，高值保留更多皮肤微纹理"), min: 0, max: 2, defaultValue: 1 })
+                                                amount: Math.max(0, frame.nrLayer.skin)
+                                                onEdited: v => frame.editLayer("skin", v)
+                                            }
+                                            VRow {
+                                                label: qsTr("手动强制智能遮罩")
+                                                hint: qsTr("开启人像肤质精修时已自动生效；也可单独开启供前景/背景识别")
+                                                VSwitch {
+                                                    checked: frame.nrLayer.autoMask || frame.nrLayer.skin >= 0
+                                                    enabled: !(frame.nrLayer.skin >= 0)
+                                                    opacity: enabled ? 1 : 0.65
+                                                    onToggled: on => frame.editLayer("autoMask", on ? 1 : 0)
+                                                }
+                                            }
+                                            VRow {
+                                                label: qsTr("界面文字防涂抹")
+                                                hint: qsTr("保护游戏 HUD 与细小字幕边缘清晰度")
+                                                VSwitch {
+                                                    checked: frame.nrLayer.uiCorrection ?? false
+                                                    onToggled: on => frame.editLayer("uiCorrection", on ? 1 : 0)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // =========================================================================
+                            // WORKSPACE 2: 光影与分频 (Residual Intensities + WebPad + Full 13-Param FineTune)
+                            // =========================================================================
+                            Flickable {
+                                anchors.fill: parent
+                                visible: win.activeSection === "detail"
+                                contentWidth: width
+                                contentHeight: detailGrid.implicitHeight + 32
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                ScrollBar.vertical: VScrollBar {}
+
+                                GridLayout {
+                                    id: detailGrid
+                                    x: 16; y: 16
+                                    width: parent.width - 32
+                                    columns: parent.width >= 760 ? 2 : 1
+                                    columnSpacing: 14
+                                    rowSpacing: 12
+
+                                    // Left: Residual Power (List + WebPad)
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.alignment: Qt.AlignTop
+                                        spacing: 12
+
+                                        StudioSectionCard {
+                                            title: qsTr("AI 细节力度（残差塑形）")
+                                            subtitle: qsTr("总力度上限 5.00 · 支持蛛网图联动")
+                                            VRow {
+                                                label: qsTr("视图模式")
+                                                VSeg {
+                                                    options: [{ id: "list", label: qsTr("滑条列表") }, { id: "web", label: qsTr("蛛网图") }]
+                                                    current: frame.residualWeb ? "web" : "list"
+                                                    onPicked: id => veyra.setPreference("nrResidualView", id)
+                                                }
+                                            }
+                                            Repeater {
+                                                model: frame.residualSpecs
+                                                delegate: StudioSliderRow {
+                                                    required property var modelData
+                                                    visible: !frame.residualWeb || modelData.key === "total" || modelData.key === "stackStrength"
+                                                    spec: modelData
+                                                    amount: frame.nrLayer[modelData.key] ?? modelData.defaultValue
+                                                    onEdited: v => frame.editLayer(modelData.key, v)
+                                                }
+                                            }
+                                            NrWebPad {
+                                                Layout.fillWidth: true
+                                                visible: frame.residualWeb
+                                                identity: "studio-res:" + frame.nrLayer.index + ":" + frame.nrLayer.runtime + ":" + frame.residualStack
+                                                axes: frame.residualSpecs.slice(1)
+                                                values: frame.nrLayer
+                                                onEdited: (k, v) => frame.editLayer(k, v)
+                                            }
+                                        }
+                                    }
+
+                                    // Right: Full 13-Param Multi-band Fine Tune
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.alignment: Qt.AlignTop
+                                        spacing: 12
+
+                                        StudioSectionCard {
+                                            title: qsTr("分区光影与分频微调（13 项）")
+                                            subtitle: qsTr("4K 自动等比放大分离半径")
+                                            VRow {
+                                                label: qsTr("启用分区与分频微调")
+                                                hint: qsTr("独立控制暗/中/高三区响应、三频段质感与安全上限")
+                                                VSwitch {
+                                                    checked: frame.nrLayer.fineTune?.enabled ?? false
+                                                    onToggled: on => frame.editLayer("fine.enabled", on ? 1 : 0)
+                                                }
+                                            }
+                                            Repeater {
+                                                model: (frame.nrLayer.fineTune?.enabled ?? false) ? [
+                                                    {key:"shadows",label:qsTr("暗部区域响应"),min:0,max:4,defaultValue:1},
+                                                    {key:"midtones",label:qsTr("中间调立体感"),min:0,max:4,defaultValue:1},
+                                                    {key:"highlights",label:qsTr("高光区域响应"),min:0,max:4,defaultValue:1},
+                                                    {key:"tone",label:qsTr("大面体块光影"),min:0,max:4,defaultValue:1},
+                                                    {key:"clarity",label:qsTr("局部微反差"),min:0,max:4,defaultValue:1},
+                                                    {key:"texture",label:qsTr("精细材质纹理"),min:0,max:4,defaultValue:1},
+                                                    {key:"radius",label:qsTr("空间分离半径"),min:1,max:4,defaultValue:2},
+                                                    {key:"hue",label:qsTr("色相鲜活度"),min:0,max:4,defaultValue:1},
+                                                    {key:"darkHalo",label:qsTr("暗边光晕收敛"),min:0,max:1,defaultValue:0},
+                                                    {key:"brightHalo",label:qsTr("亮边光晕收敛"),min:0,max:1,defaultValue:0},
+                                                    {key:"maxBrighten",label:qsTr("提亮安全上限（档）"),hint:qsTr("设为 0 不限制"),min:0,max:4,defaultValue:0},
+                                                    {key:"maxDarken",label:qsTr("压暗安全上限（档）"),hint:qsTr("设为 0 不限制"),min:0,max:4,defaultValue:0},
+                                                    {key:"maxChroma",label:qsTr("色度安全上限"),hint:qsTr("设为 0 不限制"),min:0,max:2,defaultValue:0}
+                                                ] : []
+                                                delegate: StudioSliderRow {
+                                                    required property var modelData
+                                                    spec: modelData
+                                                    amount: frame.nrLayer.fineTune?.[modelData.key] ?? modelData.defaultValue
+                                                    onEdited: v => frame.editLayer("fine." + modelData.key, v)
+                                                }
+                                            }
+                                            VButton {
+                                                visible: frame.nrLayer.fineTune?.enabled ?? false
+                                                text: qsTr("重置全部 13 项分频微调")
+                                                ghost: true
+                                                onClicked: frame.editLayer("fine.reset", 1)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // =========================================================================
+                            // WORKSPACE 3: 护栏与抗闪 (9-Param Anti-Distortion + Temporal Anti-Flicker)
+                            // =========================================================================
+                            Flickable {
+                                anchors.fill: parent
+                                visible: win.activeSection === "guard"
+                                contentWidth: width
+                                contentHeight: guardGrid.implicitHeight + 32
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                ScrollBar.vertical: VScrollBar {}
+
+                                GridLayout {
+                                    id: guardGrid
+                                    x: 16; y: 16
+                                    width: parent.width - 32
+                                    columns: parent.width >= 760 ? 2 : 1
+                                    columnSpacing: 14
+                                    rowSpacing: 12
+
+                                    // Left: Anti-Distortion Guardrails
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.alignment: Qt.AlignTop
+                                        spacing: 12
+
+                                        StudioSectionCard {
+                                            title: qsTr("画质防失真护栏")
+                                            subtitle: frame.residualStack ? qsTr("残差层直接继承上游护栏") : qsTr("约束偏色、过曝、死黑与闪烁")
+                                            Text {
+                                                visible: frame.residualStack
+                                                Layout.fillWidth: true
+                                                wrapMode: Text.WordWrap
+                                                text: qsTr("低成本残差层复用上游真实 NR 层的变化量，防失真护栏请在对应的上游真实 NR 层中调节。")
+                                                color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12
+                                            }
+                                            VRow {
+                                                visible: !frame.residualStack
+                                                label: qsTr("开启防失真护栏")
+                                                hint: qsTr("防止 AI 改过头（人物偏色、天空过曝、暗部死黑）；满意原效果可保持关闭")
+                                                VSwitch {
+                                                    checked: frame.nrLayer.correctionEnabled ?? false
+                                                    onToggled: on => frame.editLayer("correctionEnabled", on ? 1 : 0)
+                                                }
+                                            }
+                                            VRow {
+                                                visible: !frame.residualStack && (frame.nrLayer.correctionEnabled ?? false)
+                                                label: qsTr("护栏模式")
+                                                VSeg {
+                                                    options: [{ id: "1", label: qsTr("智能自动") }, { id: "0", label: qsTr("手动精调") }]
+                                                    current: (frame.nrLayer.correctionAuto ?? true) ? "1" : "0"
+                                                    onPicked: id => frame.editLayer("correctionAuto", Number(id))
+                                                }
+                                            }
+                                            StudioSliderRow {
+                                                visible: !frame.residualStack && (frame.nrLayer.correctionEnabled ?? false) && (frame.nrLayer.correctionAuto ?? true)
+                                                spec: ({ key: "correctionAmount", label: qsTr("智能护栏力度"), hint: qsTr("0 保留原始变化，1 按当前风格完整纠偏"), min: 0, max: 1, defaultValue: 1 })
+                                                amount: frame.nrLayer.correctionAmount ?? 1
+                                                onEdited: v => frame.editLayer("correctionAmount", v)
+                                            }
+                                            VRow {
+                                                visible: !frame.residualStack && (frame.nrLayer.correctionEnabled ?? false) && !(frame.nrLayer.correctionAuto ?? true)
+                                                label: qsTr("手动视图")
+                                                VSeg {
+                                                    options: [{ id: "list", label: qsTr("滑条列表") }, { id: "web", label: qsTr("蛛网图") }]
+                                                    current: frame.correctionWeb ? "web" : "list"
+                                                    onPicked: id => veyra.setPreference("nrCorrectionView", id)
+                                                }
+                                            }
+                                            NrWebPad {
+                                                Layout.fillWidth: true
+                                                visible: !frame.residualStack && (frame.nrLayer.correctionEnabled ?? false) && !(frame.nrLayer.correctionAuto ?? true) && frame.correctionWeb
+                                                identity: "studio-corr:" + frame.nrLayer.index + ":" + frame.nrLayer.runtime
+                                                axes: frame.correctionSpecs
+                                                values: frame.nrLayer
+                                                onEdited: (k, v) => frame.editLayer(k, v)
+                                            }
+                                            Repeater {
+                                                model: (!frame.residualStack && (frame.nrLayer.correctionEnabled ?? false) && !(frame.nrLayer.correctionAuto ?? true) && !frame.correctionWeb)
+                                                       ? frame.correctionSpecs : []
+                                                delegate: StudioSliderRow {
+                                                    required property var modelData
+                                                    spec: modelData
+                                                    amount: frame.nrLayer[modelData.key] ?? modelData.defaultValue
+                                                    onEdited: v => frame.editLayer(modelData.key, v)
+                                                }
+                                            }
+                                            VButton {
+                                                visible: !frame.residualStack && (frame.nrLayer.correctionEnabled ?? false) && !(frame.nrLayer.correctionAuto ?? true)
+                                                text: qsTr("载入当前风格的推荐护栏值")
+                                                ghost: true
+                                                onClicked: frame.editLayer("correctionUseAuto", 1)
+                                            }
+                                        }
+                                    }
+
+                                    // Right: Temporal Anti-Flicker
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.alignment: Qt.AlignTop
+                                        spacing: 12
+
+                                        StudioSectionCard {
+                                            visible: !frame.residualStack
+                                            title: qsTr("时域防画面闪烁")
+                                            subtitle: qsTr("需配合光流 · 稳定树叶、栅栏与细小文字")
+                                            VRow {
+                                                label: qsTr("开启防画面闪烁")
+                                                hint: (frame.nrLayer.correctionEnabled ?? false)
+                                                      ? qsTr("防失真护栏已开启，时域抗闪已由护栏自动接管")
+                                                      : qsTr("减轻复杂纹理与字幕边缘的细微帧间闪烁（需光流）")
+                                                VSwitch {
+                                                    checked: frame.nrLayer.temporal ?? false
+                                                    enabled: !(frame.nrLayer.correctionEnabled ?? false)
+                                                    onToggled: on => frame.editLayer("temporal", on ? 1 : 0)
+                                                }
+                                            }
+                                            VRow {
+                                                visible: frame.nrLayer.temporal ?? false
+                                                label: qsTr("防闪烁策略")
+                                                hint: qsTr("智能跟随适合绝大多数场景；文字/静态画面选静止优先，怕变糊选保留纹理")
+                                                VSelect {
+                                                    enabled: !(frame.nrLayer.correctionEnabled ?? false)
+                                                    options: [
+                                                        {id:"1",label:qsTr("静止优先（文字更稳）")},
+                                                        {id:"2",label:qsTr("智能跟随（默认）")},
+                                                        {id:"3",label:qsTr("智能增强（抗闪更强）")},
+                                                        {id:"4",label:qsTr("保留纹理（不易变糊）")}
+                                                    ]
+                                                    value: options.find(o => Number(o.id) === frame.nrLayer.antiFlicker)?.label ?? qsTr("智能跟随（默认）")
+                                                    onPicked: id => frame.editLayer("antiFlicker", Number(id))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // =========================================================================
+                            // WORKSPACE 4: 神经引擎调谐 (Veyra Original 5-Band Depth EQ + 12 High-Impact Controls)
+                            // =========================================================================
+                            Flickable {
+                                anchors.fill: parent
+                                visible: win.activeSection === "neural"
+                                contentWidth: width
+                                contentHeight: neuralCol.implicitHeight + 32
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                ScrollBar.vertical: VScrollBar {}
+
+                                ColumnLayout {
+                                    id: neuralCol
+                                    x: 16; y: 16
+                                    width: parent.width - 32
+                                    spacing: 12
+
+                                    // Unavailable message (AMD NR or Residual Stack)
+                                    StudioSectionCard {
+                                        visible: frame.residualStack || frame.labModel <= 0
+                                        title: qsTr("神经引擎调谐暂不可用")
+                                        Text {
+                                            Layout.fillWidth: true
+                                            wrapMode: Text.WordWrap
+                                            color: Theme.t2
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 12
+                                            text: frame.residualStack
+                                                  ? qsTr("低成本残差层不执行独立神经网络推理，请切换到对应的真实 NR 层进行神经引擎调谐。")
+                                                  : qsTr("当前 NR 版本不支持神经权重调谐。请在「管线与运行」中选择 RTX 20–50 · SF 310.9.16（模型 A 或模型 B）即可开启。")
+                                        }
+                                    }
+
+                                    // Active Veyra Original Neural Engine Sculpting Workspace
+                                    ColumnLayout {
+                                        visible: !frame.residualStack && frame.labModel > 0
+                                        Layout.fillWidth: true
+                                        spacing: 12
+
+                                        // Top Control Strip + Veyra 4 One-Click Presets
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            implicitHeight: neuralTopCol.implicitHeight + 22
+                                            radius: Theme.rCard
+                                            color: Theme.card
+                                            border.width: 1
+                                            border.color: Theme.stroke
+                                            ColumnLayout {
+                                                id: neuralTopCol
+                                                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                                anchors.margins: 11
+                                                spacing: 10
+
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 10
+                                                    VSwitch {
+                                                        objectName: "nr-studio-neural-enabled"
+                                                        checked: frame.nrLayer.labEnabled ?? false
+                                                        onToggled: on => veyra.setNrModelLabEnabled(frame.nrLayer.index, frame.labModel, on)
+                                                    }
+                                                    ColumnLayout {
+                                                        spacing: 1
+                                                        Text {
+                                                            text: qsTr("启用神经引擎调谐 · 模型 %1（同型号 NR 层共享）").arg(frame.labModel === 1 ? qsTr("A · 高精度") : qsTr("B · 性能优先"))
+                                                            color: Theme.t1
+                                                            font.family: Theme.fontUi
+                                                            font.pixelSize: Theme.fsBody
+                                                            font.weight: Font.DemiBold
+                                                        }
+                                                        Text {
+                                                            text: frame.labStatus.length > 0 ? frame.labStatus : qsTr("基于实测筛选的 12 项核心主轴 + 5 段深度均衡器，松开控件后自动应用")
+                                                            color: Theme.t3
+                                                            font.family: Theme.fontUi
+                                                            font.pixelSize: 11
+                                                            elide: Text.ElideRight
+                                                            Layout.fillWidth: true
+                                                        }
+                                                    }
+                                                    Item { Layout.fillWidth: true }
+                                                    VButton {
+                                                        text: qsTr("撤销")
+                                                        ghost: true; fontSize: Theme.fsSmall
+                                                        enabled: frame.nrLayer.labCanUndo ?? false
+                                                        onClicked: veyra.undoNrModelLab(frame.nrLayer.index, frame.labModel)
+                                                    }
+                                                    VButton {
+                                                        text: qsTr("复制方案")
+                                                        ghost: true; fontSize: Theme.fsSmall
+                                                        onClicked: veyra.copyNrModelLabRecipe(frame.nrLayer.index, frame.labModel)
+                                                    }
+                                                    VButton {
+                                                        text: qsTr("粘贴方案")
+                                                        ghost: true; fontSize: Theme.fsSmall
+                                                        onClicked: veyra.pasteNrModelLabRecipe(frame.nrLayer.index, frame.labModel, 0)
+                                                    }
+                                                    VButton {
+                                                        text: qsTr("全部归零")
+                                                        ghost: true; fontSize: Theme.fsSmall
+                                                        onClicked: veyra.resetNrModelLab(frame.nrLayer.index, frame.labModel, -1)
+                                                    }
+                                                }
+
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 6
+                                                    Text { text: qsTr("Veyra 调谐预设"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11 }
+                                                    Repeater {
+                                                        model: [
+                                                            { id: "default", label: qsTr("原厂均衡") },
+                                                            { id: "cinema",  label: qsTr("影院深邃") },
+                                                            { id: "crisp",   label: qsTr("锐利写实") },
+                                                            { id: "vivid",   label: qsTr("通透鲜活") }
+                                                        ]
+                                                        delegate: VButton {
+                                                            required property var modelData
+                                                            text: modelData.label
+                                                            ghost: true
+                                                            fontSize: Theme.fsSmall
+                                                            onClicked: frame.applyNeuralPreset(modelData.id)
+                                                        }
+                                                    }
+                                                    Item { Layout.fillWidth: true }
+                                                    // Paused-frame A/B quick switcher
+                                                    Row {
+                                                        visible: veyra.hasSource && !veyra.isCapture && (veyra.paused || veyra.isImage)
+                                                        spacing: 4
+                                                        VButton { text: qsTr("原画"); fontSize: Theme.fsSmall; ghost: veyra.nrLabPreviewMode !== 3; onClicked: veyra.setNrLabPreviewMode(3, frame.nrLayer.index, frame.labModel) }
+                                                        VButton { text: qsTr("当前调谐"); fontSize: Theme.fsSmall; ghost: veyra.nrLabPreviewMode !== 0; onClicked: veyra.setNrLabPreviewMode(0, frame.nrLayer.index, frame.labModel) }
+                                                        VButton { text: qsTr("上次调谐"); fontSize: Theme.fsSmall; ghost: veyra.nrLabPreviewMode !== 2; enabled: frame.nrLayer.labCanUndo ?? false; onClicked: veyra.setNrLabPreviewMode(2, frame.nrLayer.index, frame.labModel) }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Hero: 5-Band Neural Depth Equalizer
+                                        NrDepthEq {
+                                            Layout.fillWidth: true
+                                            bands: frame.eqBandsModel
+                                            enabledControl: frame.hasLayer && frame.labModel > 0
+                                            onBandCommitted: (bandKey, val) => frame.commitNeuralBand(bandKey, val)
+                                            onResetAll: veyra.resetNrModelLab(frame.nrLayer.index, frame.labModel, 4)
+                                        }
+
+                                        // 12 High-Impact Veyra Original Core Controls in 3 Clean Cards
+                                        GridLayout {
+                                            Layout.fillWidth: true
+                                            columns: neuralCol.width >= 760 ? 2 : 1
+                                            columnSpacing: 14
+                                            rowSpacing: 12
+
+                                            StudioSectionCard {
+                                                Layout.alignment: Qt.AlignTop
+                                                title: qsTr("神经主干驱动（3 项）")
+                                                subtitle: qsTr("高影响力全局语义与重绘比例")
+                                                Repeater {
+                                                    model: frame.neuralControlsForGroup(0)
+                                                    delegate: StudioSliderRow {
+                                                        required property var modelData
+                                                        spec: modelData
+                                                        amount: modelData.value
+                                                        live: false
+                                                        decimals: 2
+                                                        onEdited: v => frame.commitNeuralControl(modelData.spec, v)
+                                                    }
+                                                }
+                                            }
+
+                                            StudioSectionCard {
+                                                Layout.alignment: Qt.AlignTop
+                                                title: qsTr("结构、时域与噪点基因（4 项）")
+                                                subtitle: qsTr("原图纹理透传、时域稳定与颗粒感")
+                                                Repeater {
+                                                    model: frame.neuralControlsForGroup(2)
+                                                    delegate: StudioSliderRow {
+                                                        required property var modelData
+                                                        spec: modelData
+                                                        amount: modelData.value
+                                                        live: false
+                                                        decimals: 2
+                                                        onEdited: v => frame.commitNeuralControl(modelData.spec, v)
+                                                    }
+                                                }
+                                            }
+
+                                            StudioSectionCard {
+                                                Layout.columnSpan: neuralCol.width >= 760 ? 2 : 1
+                                                title: qsTr("影调与色彩基因（5 项）")
+                                                subtitle: qsTr("神经网络内部光影基底与色彩风格倾向")
+                                                GridLayout {
+                                                    Layout.fillWidth: true
+                                                    columns: neuralCol.width >= 760 ? 2 : 1
+                                                    columnSpacing: 18
+                                                    rowSpacing: 6
+                                                    Repeater {
+                                                        model: frame.neuralControlsForGroup(1)
+                                                        delegate: StudioSliderRow {
+                                                            required property var modelData
+                                                            spec: modelData
+                                                            amount: modelData.value
+                                                            live: false
+                                                            decimals: 2
+                                                            onEdited: v => frame.commitNeuralControl(modelData.spec, v)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // =========================================================================
+                            // WORKSPACE 5: 管线与运行 (Backend, Model A/B, Resolution, Motion, Order, Layer Actions)
+                            // =========================================================================
+                            Flickable {
+                                anchors.fill: parent
+                                visible: win.activeSection === "pipeline"
+                                contentWidth: width
+                                contentHeight: pipeGrid.implicitHeight + 32
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                ScrollBar.vertical: VScrollBar {}
+
+                                GridLayout {
+                                    id: pipeGrid
+                                    x: 16; y: 16
+                                    width: parent.width - 32
+                                    columns: parent.width >= 760 ? 2 : 1
+                                    columnSpacing: 14
+                                    rowSpacing: 12
+
+                                    // Left: Runtime, Performance Model, Residual Stack, Internal Resolution
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.alignment: Qt.AlignTop
+                                        spacing: 12
+
+                                        StudioSectionCard {
+                                            title: qsTr("推理引擎与内部分辨率")
+                                            subtitle: qsTr("切换引擎或分辨率会重建 NR 管线")
+                                            VRow {
+                                                visible: frame.residualStack || (frame.nrLayer.stackAvailable ?? false)
+                                                label: qsTr("低成本残差层")
+                                                hint: frame.residualStack && !(frame.nrLayer.stackHasBase ?? false)
+                                                      ? qsTr("当前旁路。请将此层放到真实 NR 层之后。")
+                                                      : qsTr("复用连续 NR 段的画面变化，省去这一层的模型推理")
+                                                VSwitch {
+                                                    checked: frame.residualStack
+                                                    onToggled: on => frame.editLayer("residualStack", on ? 1 : 0)
+                                                }
+                                            }
+                                            VRow {
+                                                visible: !frame.residualStack
+                                                label: qsTr("NR 版本")
+                                                hint: qsTr("全链共享 · 切换会重建 NR 管线")
+                                                VSelect {
+                                                    value: frame.nrLayer.runtime === 4 ? frame.amdRuntimeLabel
+                                                           : frame.nrLayer.runtime === 3 ? qsTr("RTX 50 · NVIDIA 原版")
+                                                           : "RTX 20–50 · SF 310.9.16"
+                                                    options: veyra.nrRuntimeChoices || [
+                                                        {id:"2",label:"RTX 20–50 · SF 310.9.16"},
+                                                        {id:"3",label:qsTr("RTX 50 · NVIDIA 原版")},
+                                                        {id:"4",label:qsTr("RX 7000 / 9000 · AMD NR（实验）")}
+                                                    ]
+                                                    onPicked: id => frame.editLayer("runtime", Number(id))
+                                                }
+                                            }
+                                            VRow {
+                                                visible: !frame.residualStack
+                                                label: qsTr("性能优先模型（Model B）")
+                                                hint: frame.amdNr ? qsTr("开启使用轻量 Small 模型，关闭使用原版高精度模型")
+                                                                  : qsTr("开启使用轻量 Model B（省 25–40% 耗时）；关闭使用高精度 Model A")
+                                                enabled: (frame.nrLayer.runtime === 2 || frame.amdNr) && frame.runtimeAvailable
+                                                opacity: enabled ? 1 : 0.45
+                                                VSwitch {
+                                                    checked: frame.nrLayer.performance ?? true
+                                                    onToggled: on => frame.editLayer("performance", on ? 1 : 0)
+                                                }
+                                            }
+                                            VRow {
+                                                visible: !frame.residualStack
+                                                label: qsTr("内部处理分辨率")
+                                                hint: qsTr("内部降采样 · 不改变最终输出尺寸")
+                                                enabled: frame.runtimeAvailable
+                                                opacity: enabled ? 1 : 0.45
+                                                VSelect {
+                                                    value: frame.manualSize ? qsTr("手动")
+                                                           : (frame.sizeChoices.find(o => Number(o.id) === frame.nrLayer.sizePolicy)?.label ?? qsTr("未知"))
+                                                    options: frame.sizeChoices
+                                                    onPicked: id => id === "manual"
+                                                                    ? frame.editLayer("sizePercent", frame.lastManualPercent)
+                                                                    : frame.editLayer("sizePolicy", Number(id))
+                                                }
+                                            }
+                                            VRow {
+                                                visible: !frame.residualStack && frame.manualSize
+                                                enabled: frame.runtimeAvailable
+                                                opacity: enabled ? 1 : 0.45
+                                                label: qsTr("手动处理比例")
+                                                hint: qsTr("松开后应用 · 宽高同比例缩放")
+                                                value: Math.round(studioPercentSlider.displayedValue) + "%"
+                                                VSlider {
+                                                    id: studioPercentSlider
+                                                    valueFromModel: true
+                                                    resettable: true; defaultValue: 100
+                                                    implicitWidth: 146
+                                                    from: 25; to: 100; stepSize: 1
+                                                    live: false
+                                                    value: frame.nrLayer.sizePercent ?? 100
+                                                    onMoved: v => frame.editLayer("sizePercent", Math.round(v))
+                                                }
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                visible: !frame.residualStack && frame.nrLayer.sizePolicy === 6
+                                                wrapMode: Text.WordWrap
+                                                color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11
+                                                text: qsTr("自动档按显卡负载动态调整 100%–40%；预建实例约增加 1.7 GB 显存。") +
+                                                      (veyra.nrAutoStatus.length > 0 ? "\n" + veyra.nrAutoStatus : "")
+                                            }
+                                        }
+                                    }
+
+                                    // Right: Motion Source, NVOF Grid, Pipeline Order & Layer Management
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.alignment: Qt.AlignTop
+                                        spacing: 12
+
+                                        StudioSectionCard {
+                                            visible: !frame.residualStack
+                                            title: qsTr("运动估计与管线顺序")
+                                            VRow {
+                                                label: qsTr("NR 运动来源")
+                                                hint: qsTr("全链共享；抗闪烁开启时仍需估算光流")
+                                                enabled: frame.runtimeAvailable
+                                                opacity: enabled ? 1 : 0.45
+                                                VSeg {
+                                                    options: [{ id: "0", label: qsTr("零运动") }, { id: "1", label: qsTr("光流") }]
+                                                    current: String(veyra.nrMotionSource)
+                                                    onPicked: id => veyra.nrMotionSource = Number(id)
+                                                }
+                                            }
+                                            VRow {
+                                                visible: !veyra.isImage && veyra.nrUsesOpticalFlow
+                                                         && veyra.opticalFlowChoice === 0 && Support.available(veyra, "flow0")
+                                                enabled: frame.runtimeAvailable
+                                                opacity: enabled ? 1 : 0.45
+                                                label: qsTr("NVIDIA 光流网格")
+                                                hint: qsTr("全链共享 · 切换会重建光流资源")
+                                                value: veyra.activeNvidiaFlowGrid > 0
+                                                       ? qsTr("实际网格 %1×%2").arg(veyra.activeNvidiaFlowGrid).arg(veyra.activeNvidiaFlowGrid) : ""
+                                                VSeg {
+                                                    options: [{ id: "4", label: "4×4" }, { id: "2", label: "2×2" }, { id: "1", label: "1×1" }]
+                                                    current: String(veyra.nvidiaFlowGrid)
+                                                    onPicked: id => veyra.nvidiaFlowGrid = Number(id)
+                                                }
+                                            }
+                                            VRow {
+                                                label: qsTr("先画质增强再放大（更省显卡）")
+                                                hint: qsTr("把 NR 移到超分前处理（更低延迟、省显卡）；看电影追求极致细节可关")
+                                                VSwitch {
+                                                    checked: veyra.lowLatency
+                                                    onToggled: on => veyra.lowLatency = on
+                                                }
+                                            }
+                                        }
+
+                                        StudioSectionCard {
+                                            title: qsTr("图层管理")
+                                            Flow {
+                                                Layout.fillWidth: true
+                                                spacing: 8
+                                                VButton {
+                                                    iconName: "copy"
+                                                    text: qsTr("复制此层")
+                                                    enabled: win.allLayers.length < 4
+                                                    onClicked: {
+                                                        const nextIdx = veyra.duplicateNrLayer(frame.nrLayer.index)
+                                                        if (nextIdx >= 0) win.targetNodeIndex = nextIdx
+                                                    }
+                                                }
+                                                VButton {
+                                                    iconName: "reset"
+                                                    text: qsTr("恢复此层默认")
+                                                    ghost: true
+                                                    onClicked: veyra.resetNrLayer(frame.nrLayer.index)
+                                                }
+                                                VButton {
+                                                    iconName: "trash"
+                                                    text: qsTr("删除此层")
+                                                    ghost: true
+                                                    onClicked: veyra.removeEffect(frame.nrLayer.index)
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -967,31 +1801,16 @@ Window {
                         }
                     }
                 }
-            }
-        }
 
-        // 8-edge native frameless resize handles (matching PlaylistWindow).
-        Repeater {
-            model: [
-                { e: Qt.LeftEdge, c: Qt.SizeHorCursor }, { e: Qt.RightEdge, c: Qt.SizeHorCursor },
-                { e: Qt.TopEdge, c: Qt.SizeVerCursor }, { e: Qt.BottomEdge, c: Qt.SizeVerCursor },
-                { e: Qt.LeftEdge | Qt.TopEdge, c: Qt.SizeFDiagCursor }, { e: Qt.RightEdge | Qt.BottomEdge, c: Qt.SizeFDiagCursor },
-                { e: Qt.RightEdge | Qt.TopEdge, c: Qt.SizeBDiagCursor }, { e: Qt.LeftEdge | Qt.BottomEdge, c: Qt.SizeBDiagCursor }
-            ]
-            delegate: MouseArea {
-                required property var modelData
-                readonly property bool l: (modelData.e & Qt.LeftEdge) !== 0
-                readonly property bool r: (modelData.e & Qt.RightEdge) !== 0
-                readonly property bool t: (modelData.e & Qt.TopEdge) !== 0
-                readonly property bool b: (modelData.e & Qt.BottomEdge) !== 0
-                readonly property bool corner: (l || r) && (t || b)
-                z: 130
-                width: corner ? 12 : (l || r) ? 6 : win.width - 24
-                height: corner ? 12 : (t || b) ? 6 : win.height - 24
-                x: l ? 0 : r ? win.width - width : 12
-                y: t ? 0 : b ? win.height - height : 12
-                cursorShape: modelData.c
-                onPressed: win.startSystemResize(modelData.e)
+                // ---- Native 8-Edge & 4-Corner Frameless Resize Handles ----
+                MouseArea { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 5; cursorShape: Qt.SizeVerCursor; onPressed: win.startSystemResize(Qt.TopEdge) }
+                MouseArea { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 6; cursorShape: Qt.SizeVerCursor; onPressed: win.startSystemResize(Qt.BottomEdge) }
+                MouseArea { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 6; cursorShape: Qt.SizeHorCursor; onPressed: win.startSystemResize(Qt.LeftEdge) }
+                MouseArea { anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 6; cursorShape: Qt.SizeHorCursor; onPressed: win.startSystemResize(Qt.RightEdge) }
+                MouseArea { anchors.left: parent.left; anchors.top: parent.top; width: 10; height: 10; cursorShape: Qt.SizeFDiagCursor; onPressed: win.startSystemResize(Qt.TopEdge | Qt.LeftEdge) }
+                MouseArea { anchors.right: parent.right; anchors.top: parent.top; width: 10; height: 10; cursorShape: Qt.SizeBDiagCursor; onPressed: win.startSystemResize(Qt.TopEdge | Qt.RightEdge) }
+                MouseArea { anchors.left: parent.left; anchors.bottom: parent.bottom; width: 12; height: 12; cursorShape: Qt.SizeBDiagCursor; onPressed: win.startSystemResize(Qt.BottomEdge | Qt.LeftEdge) }
+                MouseArea { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 12; height: 12; cursorShape: Qt.SizeFDiagCursor; onPressed: win.startSystemResize(Qt.BottomEdge | Qt.RightEdge) }
             }
         }
     }

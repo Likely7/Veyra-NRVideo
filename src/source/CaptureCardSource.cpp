@@ -956,12 +956,16 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                 const double previous=lastCallbackTime;
                 if(received){arrivalDeltaMs=std::chrono::duration<double,std::milli>(arrival-latestArrival).count();ptsDeltaMs=(time-previous)*1000;}
                 const bool driverFlag=sample->IsDiscontinuity()==S_OK;
-                const bool driverBreak=driverDiscontinuity.observe(driverFlag,!compressedPath,
-                    sampleTime&&sampleEnd>sampleStart,received>0,time-previous,arrivalDeltaMs/1000,info.averageFps);
+                const bool completeSampleTime=sampleTime&&sampleEnd>sampleStart;
+                const bool mjpegPath=compressedPath&&codec==CaptureCodec::Mjpeg;
+                const bool driverBreak=mjpegPath
+                    ?captureMjpegDriverBreak(driverFlag,completeSampleTime,received>0,time-previous,arrivalDeltaMs/1000,info.averageFps)
+                    :driverDiscontinuity.observe(driverFlag,!compressedPath,
+                        completeSampleTime,received>0,time-previous,arrivalDeltaMs/1000,info.averageFps);
                 if(driverFlag&&!driverBreak){
                     ++suppressedDriverDiscontinuities;
-                    if(suppressedDriverDiscontinuities==1||suppressedDriverDiscontinuities%600==0)
-                        log::warn("capture-driver-flag",std::format("suppressed={} persistent raw-video discontinuity flag with continuous timestamps; ptsDeltaMs={:.4f} arrivalDeltaMs={:.4f}",suppressedDriverDiscontinuities,ptsDeltaMs,arrivalDeltaMs));
+                    if(suppressedDriverDiscontinuities<=4||suppressedDriverDiscontinuities%600==0)
+                        log::warn("capture-driver-flag",std::format("suppressed={} {} discontinuity flag with continuous timestamps; ptsDeltaMs={:.4f} arrivalDeltaMs={:.4f}",suppressedDriverDiscontinuities,mjpegPath?"isolated MJPEG":"persistent raw-video",ptsDeltaMs,arrivalDeltaMs));
                 }
                 // Interframe packet PTS may move backwards in decode order.
                 // Apply cadence checks to decoded output, not B-frame packets.
@@ -1150,6 +1154,70 @@ std::optional<int> CaptureCardSource::recommendElgatoCaptureAudio(std::wstring_v
         match = int(i);
     }
     return match ? match : embedded;
+}
+
+std::optional<int> CaptureCardSource::recommendCaptureAudio(std::wstring_view videoPath,
+    std::span<const CaptureDevice> videoDevices, std::span<const CaptureDevice> audioDevices) {
+    if (auto elgato = recommendElgatoCaptureAudio(videoPath, videoDevices, audioDevices))
+        return elgato;
+    const auto video = std::ranges::find_if(videoDevices, [&](const auto& device) { return device.path == videoPath; });
+    if (video == videoDevices.end()) return {};
+    const std::optional<int> embedded = video->hasEmbeddedAudio ? std::optional{kCaptureAudioFromVideoDevice} : std::nullopt;
+
+    // 1. Exact hardware-instance match (same PCIe / USB device node), preferring DirectShow hardware filter, then WASAPI.
+    const auto instance = captureHardwareInstance(video->path);
+    if (!instance.empty()) {
+        std::optional<int> dsMatch, wasapiMatch;
+        bool dsAmbiguous = false, wasapiAmbiguous = false;
+        for (size_t i = 0; i < audioDevices.size(); ++i) {
+            const auto& audio = audioDevices[i];
+            if (audio.virtualSpeaker || !sameCaptureHardwareInstance(instance, captureHardwareInstance(audio.path))) continue;
+            if (audio.wasapi) {
+                if (wasapiMatch) wasapiAmbiguous = true;
+                else wasapiMatch = int(i);
+            } else {
+                if (dsMatch) dsAmbiguous = true;
+                else dsMatch = int(i);
+            }
+        }
+        if (dsMatch && !dsAmbiguous) return dsMatch;
+        if (wasapiMatch && !wasapiAmbiguous) return wasapiMatch;
+    }
+
+    // 2. Embedded audio directly on the capture video filter (e.g. Blackmagic, Magewell, many USB3 cards).
+    if (embedded) return embedded;
+
+    // 3. Name-based match for USB audio class endpoints (e.g. "Digital Audio Interface (USB3 Video Capture)").
+    auto normalizeName = [](std::wstring s) {
+        std::ranges::transform(s, s.begin(), [](wchar_t ch) { return wchar_t(std::towlower(ch)); });
+        for (const std::wstring_view suffix : {L" video capture", L" capture", L" video", L" audio", L" hdmi"}) {
+            if (s.size() > suffix.size() + 3 && s.ends_with(suffix)) s.resize(s.size() - suffix.size());
+        }
+        while (!s.empty() && s.back() == L' ') s.pop_back();
+        return s;
+    };
+    const std::wstring videoCore = normalizeName(video->name);
+    if (videoCore.size() >= 4) {
+        std::optional<int> wasapiMatch, dsMatch;
+        bool wasapiAmbiguous = false, dsAmbiguous = false;
+        for (size_t i = 0; i < audioDevices.size(); ++i) {
+            const auto& audio = audioDevices[i];
+            if (audio.virtualSpeaker) continue;
+            std::wstring lower = audio.name;
+            std::ranges::transform(lower, lower.begin(), [](wchar_t ch) { return wchar_t(std::towlower(ch)); });
+            if (lower.find(videoCore) == std::wstring::npos) continue;
+            if (audio.wasapi) {
+                if (wasapiMatch) wasapiAmbiguous = true;
+                else wasapiMatch = int(i);
+            } else {
+                if (dsMatch) dsAmbiguous = true;
+                else dsMatch = int(i);
+            }
+        }
+        if (wasapiMatch && !wasapiAmbiguous) return wasapiMatch;
+        if (dsMatch && !dsAmbiguous) return dsMatch;
+    }
+    return {};
 }
 
 std::wstring CaptureCardSource::makeCapturePath(unsigned videoIndex,const CaptureDevice& video,int format,int audioMode,const CaptureDevice* audio,unsigned colorOverride,double requestedFps,std::wstring_view formatKey){

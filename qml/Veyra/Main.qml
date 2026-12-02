@@ -831,26 +831,33 @@ Window {
         return visit(root.contentItem.parent ? root.contentItem.parent : root.contentItem)
     }
     // Windowed drag anywhere on the video canvas moves the window (Issue #116),
-    // while keeping single-click pause, double-click fullscreen, split compare,
-    // mask editing, and zoomed panning intact.
-    DragHandler {
-        id: pictureMoveDrag
-        objectName: "picture-move-drag"
-        target: null
-        enabled: !root.fullscreen && !root.maximized && !root.fullLocked && !screenCrop.editing
-                 && dialogs.dialog === "" && !root.ps5InputLocked && !veyra.moonlightCaptured
-                 && (root.page === "min" || root.page === "pro" || root.page === "node")
-                 && veyra.protectionDrawShape.length === 0 && !veyra.exclusionOverlayVisible
-                 && veyra.compareMode !== 2 && Math.abs((veyra.viewZoom || 1.0) - 1.0) < 0.005
-        acceptedButtons: Qt.LeftButton
-        dragThreshold: 6
-        grabPermissions: PointerHandler.TakeOverForbidden
-        onActiveChanged: {
-            if (!active || root.fullscreen || root.maximized) return
-            const pressPt = centroid.pressPosition
-            if (root.overVideoCover(pressPt) || !root.pictureContains(pressPt)) return
-            pictureTap.pressOnPicture = false
-            root.startSystemMove()
+    // strictly scoped to videoHost so top header blank space keeps native VPage dragging.
+    Item {
+        id: pictureMoveZone
+        x: videoHost.x
+        y: videoHost.y
+        width: videoHost.width
+        height: videoHost.height
+        visible: width > 0 && height > 0
+        DragHandler {
+            id: pictureMoveDrag
+            objectName: "picture-move-drag"
+            target: null
+            enabled: !root.fullscreen && !root.maximized && !root.fullLocked && !screenCrop.editing
+                     && dialogs.dialog === "" && !root.ps5InputLocked && !veyra.moonlightCaptured
+                     && (root.page === "min" || root.page === "pro" || root.page === "node")
+                     && veyra.protectionDrawShape.length === 0 && !veyra.exclusionOverlayVisible
+                     && veyra.compareMode !== 2 && Math.abs((veyra.viewZoom || 1.0) - 1.0) < 0.005
+            acceptedButtons: Qt.LeftButton
+            dragThreshold: 6
+            grabPermissions: PointerHandler.TakeOverForbidden
+            onActiveChanged: {
+                if (!active || root.fullscreen || root.maximized) return
+                const pressPt = pictureMoveZone.mapToItem(null, centroid.pressPosition.x, centroid.pressPosition.y)
+                if (root.overVideoCover(pressPt) || !root.pictureContains(pressPt)) return
+                pictureTap.pressOnPicture = false
+                root.startSystemMove()
+            }
         }
     }
     TapHandler {
@@ -1086,8 +1093,8 @@ Window {
         id: nrTuningWindow
         owner: root
         pinned: veyra.preferences.nrStudioPinned === true
-        savedWidth: Number(veyra.preferences.nrStudioWidth || 900)
-        savedHeight: Number(veyra.preferences.nrStudioHeight || 680)
+        savedWidth: Number(veyra.preferences.nrStudioWidth || 1060)
+        savedHeight: Number(veyra.preferences.nrStudioHeight || 740)
         onPinnedToggled: on => veyra.setPreference("nrStudioPinned", on)
         onSizeSaved: (w, h) => {
             veyra.setPreference("nrStudioWidth", w)

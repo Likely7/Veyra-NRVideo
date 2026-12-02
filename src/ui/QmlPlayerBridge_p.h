@@ -528,6 +528,10 @@ struct QmlPlayerBridge::Impl {
     ui::CapturePreferences capturePrefs;
     // --- PS5 Remote Play ---
     QVariantMap ps5Form;
+    // The pairing ps5Form was loaded from. ps5Load() runs on every dialog and
+    // section open; it rebuilds the form only when the pairing changed, so
+    // edits not yet saved by a connect are kept.
+    std::optional<std::wstring> ps5FormProfile;
     QString ps5Status;
     std::wstring ps5Profile;                 // file name inside profileDirectory()
     QVariantList ps5ProfileList;
@@ -960,7 +964,7 @@ struct QmlPlayerBridge::Impl {
                 s.running && s.transport == T::Playing, presentedSession);
         }
         const auto restored=facade.pendingSettings();
-        const bool fgRollback=before.frameGenerationBackend!=restored.frameGenerationBackend||before.multiplier!=restored.multiplier||before.vfgQuality!=restored.vfgQuality;
+        const bool fgRollback=before.frameGenerationBackend!=restored.frameGenerationBackend||before.multiplier!=restored.multiplier||before.vfgQuality!=restored.vfgQuality||before.vfgAutoRegulate!=restored.vfgAutoRegulate;
         const bool nrRollback=before.nrRuntime!=restored.nrRuntime;
         const bool nrLabRollback=before.nrModelLab!=restored.nrModelLab;
         if (nrLabRollback && draftGlobals.nrModelLab == before.nrModelLab)

@@ -18,6 +18,7 @@ import QtQuick.Effects
 
 VPage {
     id: root
+    dragStripHeight: head.compact ? 92 : 56
     property alias videoBackgroundHost: videoArea
     signal requestPage(string page)
     signal requestDialog(string key)

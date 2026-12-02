@@ -1196,17 +1196,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             const auto vfgFaultFile=vfgFaultRecord(ctx.adapter());
             std::error_code vfgRecordError;
             bool avoidVfgMedium=!vfgFaultFile.empty()&&std::filesystem::is_regular_file(vfgFaultFile,vfgRecordError);
-            constexpr auto vfgLowWarning=L"当前显卡和驱动的 VFG 中档发生显存访问错误，已改用低档。";
+            constexpr auto vfgLowWarning=L"当前显卡和驱动的 VFG 中档发生显存访问错误，已避开中档（改用低档或关闭自动调控）。";
             constexpr auto vfgHighAutoWarning=L"当前显卡和驱动的 VFG 中档发生显存访问错误，已关闭自动降档以保持高档运行。";
             const auto lowerVfg=[&](EnhancementSettings& settings){
-                if(settings.vfgQuality==2){
-                    // High quality does not use the medium model unless vfgAutoRegulate
-                    // loads medium as its fast fallback (#397). Keep High and disable auto-regulate.
-                    settings.vfgAutoRegulate=false;
-                }else{
-                    settings.vfgQuality=0;
-                    settings.vfgAutoRegulate=false;
-                }
+                // High loads Medium only as the auto-regulation fallback: turning that off keeps High (#454).
+                if(settings.vfgQuality!=2)settings.vfgQuality=0;
+                settings.vfgAutoRegulate=false;
             };
             const auto rememberVfg=[&]{
                 avoidVfgMedium=true;
@@ -1850,14 +1845,18 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // Last capture pair's phase interval, for the early-ingest gate below.
             int64_t lastNominalPhaseInterval100ns=0;
             int64_t fullTierCooldownUntil=0;
-            // Full-tier probe backoff (P0-2): 8 -> 16 -> 32 -> 64 s. Only a probe that stays
-            // within budget for 10 s resets it (2.2.3 reset it after 4 clean pairs, so a 4K VFG
-            // High 3X pair at 32.7-33.1 ms on a 33.3 ms budget re-probed every 8.4 s); a full
-            // group >= 2% over the source interval stops probing until the settings or the
-            // scene's base cost change.
+            // Full-tier probe backoff: 4 -> 8 -> 16 -> 32 s, with automatic recovery when
+            // frame-rate budget headroom returns (e.g. FPS returns from spike to normal) or
+            // after a 30 s sanity check, so transient dips never trap VFG High 3X in a
+            // stepped-down tier until FG is toggled off/on.
             unsigned fullTierBackoffShift=0;
+            unsigned fullTierConsecutiveFailures=0;
             int64_t fullTierProbeCleanSince=0;
+            int64_t fullTierDisabledAt=0;
+            int64_t fullTierBudgetHeadroomSince=0;
+            double fullTierDisabledBudgetMs=0.0;
             bool fullTierProbeActive=false,fullTierProbeDisabled=false;
+            unsigned lastPreviewFgMultiplier=options.fgMultiplier;
             const bool legacyAutoCaptureTiming=GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_AUTO_CAPTURE_TIMING",nullptr,0)>0;
             // Capture-card FG pairs: automatic deadline margin (0-1 ms) on top of the phase.
             LiveDeadlineMargin deadlineMargin;
@@ -2085,7 +2084,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 const double nomMs=watch.nominalInterval>0?double(watch.nominalInterval)/10000.0:33.33;
                                 const double cooledBase=fgBudget.baseCost(completedAt).value_or(0.0);
                                 if(vfgChosenFgMs<=0.0||(cooledBase+vfgChosenFgMs+livePresentGpu.p95())<=nomMs*0.98){
-                                    fullTierCooldownUntil=0;fullTierBackoffShift=0;fullTierProbeActive=false;fullTierProbeCleanSince=0;fullTierProbeDisabled=false;
+                                    fullTierCooldownUntil=0;fullTierBackoffShift=0;fullTierConsecutiveFailures=0;fullTierProbeActive=false;fullTierProbeCleanSince=0;fullTierProbeDisabled=false;fullTierDisabledAt=0;fullTierDisabledBudgetMs=0.0;fullTierBudgetHeadroomSince=0;
                                     veyra::log::info("fg-probe",std::format("backend={} revision={} fullTierCooledWakeup=1 baseMs={:.2f} chosenFgMs={:.2f} nomMs={:.2f}",
                                         frameGenerationBackendName(options.settings.frameGenerationBackend),options.settings.revision,cooledBase,vfgChosenFgMs,nomMs));
                                 }
@@ -2095,20 +2094,28 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             const double nomMs=watch.nominalInterval>0?double(watch.nominalInterval)/10000.0:33.33;
                             const double probeCost=watch.gpuExecutionMs?*watch.gpuExecutionMs+livePresentGpu.p95():0.0;
                             if(watch.gpuExecutionMs&&probeCost>nomMs*0.99){
-                                const auto retry=int64_t(80000000)<<fullTierBackoffShift;
+                                const auto retry=int64_t(40000000)<<fullTierBackoffShift;
                                 fullTierCooldownUntil=completedAt+retry;
                                 fullTierBackoffShift=std::min(fullTierBackoffShift+1u,3u);
                                 fullTierProbeActive=false;fullTierProbeCleanSince=0;
-                                fullTierProbeDisabled=probeCost>nomMs*1.02;
+                                ++fullTierConsecutiveFailures;
+                                // Require 2 consecutive over-budget probes (>2% over) before entering
+                                // long-wait mode so a single transient FPS/GPU spike never locks downshift.
+                                if(probeCost>nomMs*1.02&&fullTierConsecutiveFailures>=2){
+                                    fullTierProbeDisabled=true;
+                                    fullTierDisabledAt=completedAt;
+                                    fullTierDisabledBudgetMs=nomMs;
+                                }
                                 fgBudget.noteStepDown(completedAt);
-                                veyra::log::info("fg-probe",std::format("backend={} revision={} fullTierProbe=failed groupMs={:.3f} budgetMs={:.3f} {} (full tier stays stepped down; backoff 8/16/32/64 s; >= 2% over budget stops probing until settings or scene cost change)",
-                                    frameGenerationBackendName(options.settings.frameGenerationBackend),options.settings.revision,probeCost,nomMs,
-                                    fullTierProbeDisabled?std::string("probing=stopped"):std::format("retryInMs={}",retry/10000)));
+                                veyra::log::info("fg-probe",std::format("backend={} revision={} fullTierProbe=failed groupMs={:.3f} budgetMs={:.3f} fails={} {} (backoff 4/8/16/32 s; auto-recovers if frame budget increases, GPU cools, or after 30 s sanity check)",
+                                    frameGenerationBackendName(options.settings.frameGenerationBackend),options.settings.revision,probeCost,nomMs,fullTierConsecutiveFailures,
+                                    fullTierProbeDisabled?std::string("probing=paused30s"):std::format("retryInMs={}",retry/10000)));
                             }else if(watch.gpuExecutionMs){
+                                fullTierConsecutiveFailures=0;
                                 if(!fullTierProbeCleanSince)fullTierProbeCleanSince=completedAt;
-                                if(completedAt-fullTierProbeCleanSince>=100000000){
-                                    fullTierProbeActive=false;fullTierBackoffShift=0;fullTierCooldownUntil=0;fullTierProbeCleanSince=0;
-                                    veyra::log::info("fg-probe",std::format("backend={} revision={} fullTierProbe=passed (10 s within budget; backoff cleared)",
+                                if(completedAt-fullTierProbeCleanSince>=60000000){
+                                    fullTierProbeActive=false;fullTierBackoffShift=0;fullTierCooldownUntil=0;fullTierProbeCleanSince=0;fullTierProbeDisabled=false;fullTierDisabledAt=0;fullTierDisabledBudgetMs=0.0;fullTierBudgetHeadroomSince=0;
+                                    veyra::log::info("fg-probe",std::format("backend={} revision={} fullTierProbe=passed (6 s within budget; backoff cleared)",
                                         frameGenerationBackendName(options.settings.frameGenerationBackend),options.settings.revision));
                                 }
                             }
@@ -2220,7 +2227,33 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 {std::lock_guard lock(mutex_);snapshot_.presentationEffective=presentationEffective;snapshot_.presentationRevision=revision;snapshot_.presentationStatus=message;snapshot_.presentationProviderOwned=presenter->providerOwnedPresentation();}
                 veyra::log::info("pacing",std::format("revision={} requested={}/{}/{} effective={}/{}/{} displayQueuePaced={} variableRefresh={} vrrLevel={} vrrSync={}",revision,requested.enabled,unsigned(requested.mode),unsigned(requested.display),presentationEffective.enabled,unsigned(presentationEffective.mode),unsigned(presentationEffective.display),presentationPaced,requested.variableRefresh,gfx::vrrLevel(presenter->displayVrr()),presenter->vrrSync()));
             };
-            auto drainLivePresentation=[&]{cadence.reset();if(liveScheduler){++presentationDrains;liveScheduler->cancel();pollCompletions();pendingCompletions.clear();}pairLatency.reset();contentLagReserve.reset();lastContentLagReserve100ns=0;vblankNudge100ns=0;fullTierCooldownUntil=0;fullTierBackoffShift=0;fullTierProbeCleanSince=0;fullTierProbeActive=false;fullTierProbeDisabled=false;deadlineMargin.reset();fgRejectionHold.reset();};
+            auto clearFullTierBackoff=[&]{fullTierCooldownUntil=0;fullTierBackoffShift=0;fullTierConsecutiveFailures=0;fullTierProbeCleanSince=0;fullTierProbeActive=false;fullTierProbeDisabled=false;fullTierDisabledAt=0;fullTierBudgetHeadroomSince=0;fullTierDisabledBudgetMs=0.0;};
+            auto clearFgStepState=[&]{fgLastFull100ns=fgLastStep100ns=fgLastBudgetStep100ns=fgStepSince100ns=0;fgStepEffective=0;fgStepFaster=fgStepMixed=fgStepAutoRegOnly=fgStepLogged=false;};
+            auto maybeWakeFullTier=[&](int64_t now,double liveNomMs,double baseMs,double blitMs,const char* pathTag){
+                if(now>=fullTierCooldownUntil&&!fullTierProbeDisabled){fullTierBudgetHeadroomSince=0;return;}
+                const bool budgetExpanded=fullTierProbeDisabled&&fullTierDisabledBudgetMs>0.0&&liveNomMs>=fullTierDisabledBudgetMs*1.04;
+                const bool costFitsNow=vfgChosenFgMs>0.0&&(baseMs+vfgChosenFgMs+blitMs)<=liveNomMs*0.96;
+                if(budgetExpanded||costFitsNow){
+                    if(!fullTierBudgetHeadroomSince)fullTierBudgetHeadroomSince=now;
+                    if(now-fullTierBudgetHeadroomSince>=15000000LL){
+                        clearFullTierBackoff();
+                        recentNominal.reset();
+                        veyra::log::info("fg-probe",std::format("path={} backend={} revision={} fullTierBudgetWakeup=1 reason={} liveNomMs={:.2f} disabledBudgetMs={:.2f} baseMs={:.2f} chosenFgMs={:.2f}",
+                            pathTag,frameGenerationBackendName(options.settings.frameGenerationBackend),options.settings.revision,
+                            budgetExpanded?"budget-expanded":"cost-fits",liveNomMs,fullTierDisabledBudgetMs,baseMs,vfgChosenFgMs));
+                    }
+                    return;
+                }
+                fullTierBudgetHeadroomSince=0;
+                // Periodic 30 s sanity re-probe so transient GPU contention never locks downshift forever.
+                if(fullTierProbeDisabled&&fullTierDisabledAt>0&&now-fullTierDisabledAt>=300000000LL){
+                    fullTierProbeDisabled=false;fullTierDisabledAt=0;fullTierCooldownUntil=0;fullTierBackoffShift=1;fullTierConsecutiveFailures=1;
+                    recentNominal.reset();
+                    veyra::log::info("fg-probe",std::format("path={} backend={} revision={} fullTierPeriodicWakeup=1 liveNomMs={:.2f}",
+                        pathTag,frameGenerationBackendName(options.settings.frameGenerationBackend),options.settings.revision,liveNomMs));
+                }
+            };
+            auto drainLivePresentation=[&]{cadence.reset();if(liveScheduler){++presentationDrains;liveScheduler->cancel();pollCompletions();pendingCompletions.clear();}pairLatency.reset();contentLagReserve.reset();lastContentLagReserve100ns=0;vblankNudge100ns=0;clearFullTierBackoff();deadlineMargin.reset();fgRejectionHold.reset();};
             const bool preciseDeadlines=GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_DEADLINE_WAIT",nullptr,0)==0;
             // Files wake on the frame's fence too (capture always has): polling the
             // readiness at 1 ms slices saw it 0.6–1.0 ms (P50) / 1.3–1.7 ms (P95) late.
@@ -3143,6 +3176,17 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             std::lock_guard lock(mutex_);desired_.rejectVideoRequest(requested,next.snapshot());snapshot_.desired=desired_;snapshot_.rejectedRevision=requested.revision;snapshot_.backendWarning=backendRecoveryWarning;
                         }
                         options=next;gd=nextDesc;transaction=true;pendingSettingsAck=true;reset=true;
+                        clearFullTierBackoff();clearFgStepState();
+                        vfgChosenFgMs=vfgFastFgMs=vfgMixedFgMs=0;vfgChosenAt=0;
+                        lastPreviewFgMultiplier=options.fgMultiplier;
+                        {
+                            std::lock_guard lock(mutex_);
+                            snapshot_.fgStepDownActive=false;snapshot_.fgStepDownRequested=options.fgMultiplier;
+                            snapshot_.fgStepDownEffective=0;snapshot_.fgStepDownFasterModel=false;
+                            snapshot_.fgStepDownMixed=false;snapshot_.fgStepDownAutoRegulate=false;
+                            snapshot_.fgStepDownEffectiveVfgQuality=-1;
+                            snapshot_.fgStepDownFullMs=-1;snapshot_.fgStepDownBudgetMs=-1;
+                        }
                         resetRecord->epoch=0;
                         if(!nvidiaAdapter&&nvidiaOnlyStagesRequested(next.nr,next.sr,next.fg,next.settings,amdNrAdapter))veyra::log::warn("capability",std::format("non-NVIDIA adapter disabled requested settings revision={} nr={} sr={} fgBackend={} flowBackend={}",requested.revision,next.nr,next.sr,frameGenerationBackendName(requested.frameGenerationBackend),opticalFlowBackendName(requested.opticalFlowBackend)));
                     }
@@ -3616,7 +3660,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             std::lock_guard lock(mutex_);
                             if(!startupWarning.empty()){
                                 desired_.rejectVideoRequest(target,options.snapshot());
-                                snapshot_.desired=desired_;snapshot_.backendWarning=startupWarning;
+                                snapshot_.desired=desired_;snapshot_.rejectedRevision=target.revision;snapshot_.backendWarning=startupWarning;
                             }
                         }
                         transaction=reset=pendingSettingsAck=true;
@@ -4018,7 +4062,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 const uint64_t fgCostExtent=graph?(uint64_t(graph->workWidth())<<32)|graph->workHeight():0;
                 const bool fgCostReset=fgBudgetRevision!=options.settings.revision||(hardFrameReset&&(fgCostExtent!=fgBudgetExtent||legacyRejectionHold));
                 if(fgCostReset||hardFrameReset){
-                    if(fgCostReset){fgBudget.reset();recentNominal.reset();phaseHysteresis.reset();vfgOverload.reset();vfgCostSettling.reset();vfgChosenFgMs=vfgFastFgMs=vfgMixedFgMs=0;fullTierCooldownUntil=0;fullTierBackoffShift=0;fullTierProbeCleanSince=0;fullTierProbeActive=false;fullTierProbeDisabled=false;++fgCostResets;}
+                    if(fgCostReset){fgBudget.reset();recentNominal.reset();phaseHysteresis.reset();vfgOverload.reset();vfgCostSettling.reset();vfgChosenFgMs=vfgFastFgMs=vfgMixedFgMs=0;vfgChosenAt=0;clearFullTierBackoff();clearFgStepState();++fgCostResets;}
                     else ++fgAnchorResets;
                     liveArrival.reset();pairLatency.reset();contentLagReserve.reset();lastContentLagReserve100ns=0;vblankNudge100ns=0;deadlineMargin.reset();fgRejectionHold.reset();fgBudgetRevision=options.settings.revision;fgBudgetExtent=fgCostExtent;fileFgWarmGroups=0;displayFgGate.reset();
                 }
@@ -4068,6 +4112,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         const auto needed=unsigned(std::ceil(cap/sourceFps-0.03));
                         previewFgMultiplier=std::clamp(needed,2u,options.fgMultiplier);
                     }
+                }
+                if(previewFgMultiplier!=lastPreviewFgMultiplier){
+                    lastPreviewFgMultiplier=previewFgMultiplier;
+                    fgBudget.reset();recentNominal.reset();phaseHysteresis.reset();vfgOverload.reset();vfgCostSettling.reset();
+                    vfgChosenFgMs=vfgFastFgMs=vfgMixedFgMs=0;vfgChosenAt=0;
+                    clearFullTierBackoff();clearFgStepState();
                 }
                 // Live output hint: the panel cannot show more than one new picture
                 // per refresh, so suggest a multiplier that fits (DisplayFgBudget.h).
@@ -4281,10 +4331,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // base + chosenFgMs still clearly exceeds the nominal frame budget, silently
                         // extend the cooldown instead of launching a doomed High probe that expires
                         // a frame and creates a periodic hitch. Re-checks after 45 s or on baseCooled().
-                        const double fullTierNomMs=double(std::max<int64_t>(1,fullTierInterval(nominalPhaseInterval)))/10000.0;
-                        if(!warmingHistory&&!historyReset&&fullTierBackoffShift>0&&now>=fullTierCooldownUntil&&
-                           vfgChosenFgMs>0.0&&(base+vfgChosenFgMs+blit)>fullTierNomMs*0.99&&(now-vfgChosenAt)<450000000LL){
-                            fullTierCooldownUntil=now+(int64_t(80000000)<<fullTierBackoffShift);
+                        if(!warmingHistory&&!historyReset)maybeWakeFullTier(now,nomMs,base,blit,"capture");
+                        if(!warmingHistory&&!historyReset&&fullTierBackoffShift>0&&now>=fullTierCooldownUntil&&!fullTierProbeDisabled&&
+                           vfgChosenFgMs>0.0&&(base+vfgChosenFgMs+blit)>nomMs*1.02&&(now-vfgChosenAt)<150000000LL){
+                            fullTierCooldownUntil=now+(int64_t(40000000)<<fullTierBackoffShift);
                             fullTierBackoffShift=std::min(fullTierBackoffShift+1u,3u);
                         }
                         // 2X has no lower FG tier: "stepping it down" turns frame generation off for
@@ -4398,7 +4448,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             decision==pipeline::EnhanceGraph::FgDecision::MixedForBudget||
                             decision==pipeline::EnhanceGraph::FgDecision::Reduced||
                             decision==pipeline::EnhanceGraph::FgDecision::ReducedFast)){
-                            fullTierCooldownUntil=now+(int64_t(80000000)<<fullTierBackoffShift);
+                            fullTierCooldownUntil=now+(int64_t(40000000)<<fullTierBackoffShift);
                             fullTierBackoffShift=std::min(fullTierBackoffShift+1u,3u);
                             fullTierProbeActive=false;fullTierProbeCleanSince=0;
                             fgBudget.noteStepDown(now);
@@ -4498,9 +4548,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // Audio lookahead (~50 ms) is much larger than a 33.3 ms frame period, so
                         // checking only the audio deadline allowed unsustainable 4K VFG 3X (>33.3 ms)
                         // to saturate the GPU at 100% forever instead of stepping down cleanly.
-                        if(!warmingHistory&&!historyReset&&fullTierBackoffShift>0&&now>=fullTierCooldownUntil&&
-                           vfgChosenFgMs>0.0&&(base+vfgChosenFgMs+blit)>nomMs*0.985&&(now-vfgChosenAt)<450000000LL){
-                            fullTierCooldownUntil=now+(int64_t(80000000)<<fullTierBackoffShift);
+                        if(!warmingHistory&&!historyReset)maybeWakeFullTier(now,nomMs,base,blit,"file");
+                        if(!warmingHistory&&!historyReset&&fullTierBackoffShift>0&&now>=fullTierCooldownUntil&&!fullTierProbeDisabled&&
+                           vfgChosenFgMs>0.0&&(base+vfgChosenFgMs+blit)>nomMs*1.02&&(now-vfgChosenAt)<150000000LL){
+                            fullTierCooldownUntil=now+(int64_t(40000000)<<fullTierBackoffShift);
                             fullTierBackoffShift=std::min(fullTierBackoffShift+1u,3u);
                         }
                         // As on the capture path: only 3X/4X have a lower tier to step down to.
@@ -4516,7 +4567,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(admitted)return pipeline::EnhanceGraph::FgDecision::Evaluate;
                         auto engageFileCooldown=[&]{
                             if(!fullTierCooling&&!warmingHistory&&!historyReset){
-                                fullTierCooldownUntil=now+(int64_t(80000000)<<fullTierBackoffShift);
+                                fullTierCooldownUntil=now+(int64_t(40000000)<<fullTierBackoffShift);
                                 fullTierBackoffShift=std::min(fullTierBackoffShift+1u,3u);
                                 fullTierProbeActive=false;fullTierProbeCleanSince=0;
                                 fgBudget.noteStepDown(now);

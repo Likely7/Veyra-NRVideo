@@ -113,7 +113,7 @@ Item {
             compare(findChild(list,"nr-lab-axes"),null)
             group.expanded=true
             const rows=control(list,"nr-lab-axes")
-            tryCompare(rows,"count",86)
+            tryCompare(rows,"count",12)
             const search=control(list,"nr-lab-search")
             search.text="440"
             tryCompare(rows,"count",1)
@@ -124,7 +124,7 @@ Item {
             compare(JSON.stringify(veyra.labEdit),JSON.stringify({index:1,model:2,id:440,value:1.15}))
             root.params=Object.assign({},root.defaults,{labModel:1})
             search.text=""
-            tryCompare(rows,"count",168)
+            tryCompare(rows,"count",12)
         }
         function test_switch_view_during_drag_stops_late_writes(){
             control(list,"nr-residual-view").picked("web");wait(20)

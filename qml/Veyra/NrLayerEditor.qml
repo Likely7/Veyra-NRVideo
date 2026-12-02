@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Layouts
 import "EffectSupport.js" as Support
+import "NrNeuralSchema.js" as Neural
 
 ColumnLayout {
     id: editor
@@ -495,8 +496,8 @@ ColumnLayout {
         objectName: "nr-model-lab-group"
         Layout.fillWidth: true
         visible: (editor.layerData.labModel ?? 0) > 0
-        label: qsTr("神经权重工坊 · %1").arg(editor.layerData.labModel === 1 ? "A" : "B")
-        count: editor.layerData.labModel === 1 ? 168 : 86
+        label: qsTr("神经引擎调谐 · 模型 %1").arg(editor.layerData.labModel === 1 ? "A" : "B")
+        count: 12
         Loader {
             active: labGroup.expanded && labGroup.visible
             Layout.fillWidth: true
@@ -506,29 +507,45 @@ ColumnLayout {
                 spacing: 6
                 readonly property int index: editor.layerData.index
                 readonly property int model: editor.layerData.labModel ?? 0
-                property int group: -1
                 property string status: ""
-                property var axes: []
-                property int loadedModel: 0
-                property int loadedIndex: -1
-                readonly property var favorites: model === 1 ? [144,146,147,152,171,302] : [438,440,441,445,463,468]
-                readonly property var groups: [
-                    {id:"-1",label:qsTr("全部")}, {id:"-2",label:qsTr("常用")}, {id:"0",label:qsTr("输入与历史")},
-                    {id:"1",label:qsTr("明暗与色彩")}, {id:"2",label:qsTr("注意力")}, {id:"3",label:qsTr("解码与输出")},
-                    {id:"4",label:qsTr("分块强度")}, {id:"5",label:qsTr("分块位置")}, {id:"6",label:qsTr("分块温度")}
-                ]
+                property var axisMap: ({})
+                readonly property var controlMeta: ({
+                    semantic:        { label: qsTr("全局语义重塑"), hint: qsTr("驱动全局理解与材质重构力度") },
+                    tension:         { label: qsTr("特征张力强度"), hint: qsTr("增强非线性细节与层次冲击力") },
+                    sourceAnchor:    { label: qsTr("源画锚定比例"), hint: qsTr("越高越贴近原游戏纹理") },
+                    baseLighting:    { label: qsTr("底层光影深度"), hint: qsTr("调节基础明暗与环境光氛围") },
+                    rgbGain:         { label: qsTr("色彩输出增益"), hint: qsTr("控制解码输出的色彩与反差力度") },
+                    chromaBias:      { label: qsTr("色彩倾向偏移"), hint: qsTr("正向鲜活，负向克制") },
+                    lumaBias:        { label: qsTr("明暗倾向偏移"), hint: qsTr("正向提亮，负向压深影调") },
+                    toneStyleBias:   { label: qsTr("影调风格偏移"), hint: qsTr("偏移网络内部对比曲线") },
+                    detailPass:      { label: qsTr("多尺度纹理贯通"), hint: qsTr("控制原图精细结构透传比例") },
+                    temporalInertia: { label: qsTr("时域历史惯性"), hint: qsTr("提高更稳抗闪，降低响应更利落") },
+                    grainFloor:      { label: qsTr("神经噪点容忍度"), hint: qsTr("权衡降噪平滑与颗粒保留") },
+                    edgeMaskWeight:  { label: qsTr("边缘与遮罩权重"), hint: qsTr("调节边缘与人像遮罩敏感度") }
+                })
+                property var curatedRows: []
                 function refresh() {
-                    const list = axisList
-                    const keepOffset = list && loadedModel === model && loadedIndex === index
-                    const offset = keepOffset ? list.contentY : 0
-                    axes = veyra.nrModelLabAxes(index, model)
+                    const axes = veyra.nrModelLabAxes(index, model)
+                    axisMap = Neural.indexAxes(axes)
                     status = veyra.nrModelLabStatus(model)
-                    loadedModel = model
-                    loadedIndex = index
-                    if (keepOffset) {
-                        list.forceLayout()
-                        list.contentY = Math.min(offset, Math.max(0, list.contentHeight - list.height))
+                    const maps = Neural.coreControlMaps(model)
+                    const out = []
+                    for (let i = 0; i < maps.length; ++i) {
+                        const c = maps[i]
+                        const m = controlMeta[c.key] || { label: c.key, hint: "" }
+                        out.push({
+                            id: c.primaryId,
+                            key: c.key,
+                            spec: c,
+                            label: m.label,
+                            hint: m.hint,
+                            minimum: c.min,
+                            maximum: c.max,
+                            neutral: c.neutral,
+                            value: Neural.readControlValue(c, axisMap)
+                        })
                     }
+                    curatedRows = out
                 }
                 Component.onCompleted: refresh()
                 onIndexChanged: refresh()
@@ -540,13 +557,20 @@ ColumnLayout {
                     function onNrLabPreviewChanged() { labPage.status = veyra.nrModelLabStatus(labPage.model) }
                 }
                 VRow {
-                    label: qsTr("启用权重调节")
-                    hint: qsTr("同型号的 NR 层共享这套权重，松开滑块后应用。")
+                    label: qsTr("启用神经引擎调谐")
+                    hint: qsTr("同型号 NR 层共享，松开滑块后应用；五段深度均衡器请在独立工作台调节。")
                     VSwitch {
                         objectName: "nr-lab-enabled"
                         checked: editor.layerData.labEnabled ?? false
                         onToggled: checked => veyra.setNrModelLabEnabled(labPage.index, labPage.model, checked)
                     }
+                }
+                VButton {
+                    Layout.fillWidth: true
+                    ghost: true
+                    iconName: "cpu"
+                    text: qsTr("在独立工作台打开五段神经深度均衡器 →")
+                    onClicked: editor.openTuningRequested(labPage.index, "neural")
                 }
                 Text {
                     objectName: "nr-lab-status"
@@ -555,102 +579,61 @@ ColumnLayout {
                     color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: 11
                     wrapMode: Text.WordWrap
                 }
-                Flow {
-                    visible: veyra.hasSource && !veyra.isCapture && (veyra.paused || veyra.isImage)
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    spacing: 6
-                    VButton {
-                        text: qsTr("原画"); ghost: veyra.nrLabPreviewMode !== 3
-                        onClicked: veyra.setNrLabPreviewMode(3, labPage.index, labPage.model)
-                    }
-                    VButton {
-                        text: qsTr("完整配方"); ghost: veyra.nrLabPreviewMode !== 0
-                        onClicked: veyra.setNrLabPreviewMode(0, labPage.index, labPage.model)
-                    }
-                    VButton {
-                        visible: editor.layerCount > 1
-                        text: qsTr("快速预览 · 一层"); ghost: veyra.nrLabPreviewMode !== 1
-                        onClicked: veyra.setNrLabPreviewMode(1, labPage.index, labPage.model)
-                    }
-                    VButton {
-                        text: qsTr("上次配方"); ghost: veyra.nrLabPreviewMode !== 2
-                        enabled: editor.layerData.labCanUndo ?? false
-                        onClicked: veyra.setNrLabPreviewMode(2, labPage.index, labPage.model)
-                    }
-                }
-                VRow {
-                    label: qsTr("参数分组")
-                    VSelect {
-                        objectName: "nr-lab-group-filter"
-                        options: labPage.groups
-                        value: options.find(item => Number(item.id) === labPage.group)?.label ?? ""
-                        onPicked: id => { labPage.group = Number(id); axisList.positionViewAtBeginning() }
-                    }
-                }
                 DialogTextField {
                     id: axisSearch
                     objectName: "nr-lab-search"
                     Layout.fillWidth: true
-                    placeholder: qsTr("搜索参数名称或编号")
+                    placeholder: qsTr("筛选核心调谐项")
                 }
                 ListView {
                     id: axisList
                     objectName: "nr-lab-axes"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: count > 0 ? Math.min(300, Math.max(Theme.rowMinHeight, contentHeight)) : 0
+                    Layout.preferredHeight: count > 0 ? Math.min(280, Math.max(Theme.rowMinHeight, contentHeight)) : 0
                     clip: true
                     reuseItems: true
                     model: {
                         const query = axisSearch.text.trim().toLowerCase()
-                        return labPage.axes.filter(axis => query.length > 0 ?
-                            String(axis.id).includes(query) || axis.label.toLowerCase().includes(query) || (axis.rawLabel || "").toLowerCase().includes(query) || axis.key.toLowerCase().includes(query) :
-                            labPage.group === -1 || (labPage.group === -2 ? labPage.favorites.includes(axis.id) : axis.group === labPage.group))
+                        return labPage.curatedRows.filter(item => query.length === 0
+                            || String(item.id).includes(query)
+                            || item.label.toLowerCase().includes(query)
+                            || item.key.toLowerCase().includes(query))
                     }
                     delegate: NrValueRow {
                         required property var modelData
                         width: axisList.width
-                        spec: ({key: "lab-" + modelData.id, label: modelData.label,
+                        spec: ({key: "lab-" + modelData.id, label: modelData.label, hint: modelData.hint,
                             min: modelData.minimum, max: modelData.maximum, defaultValue: modelData.neutral})
                         amount: modelData.value
-                        enabled: modelData.supported
                         live: false
-                        decimals: 3
-                        onEdited: amount => veyra.setNrModelLabAxis(labPage.index, labPage.model, modelData.id, amount)
+                        decimals: 2
+                        onEdited: amount => {
+                            const edits = Neural.buildControlEdits(modelData.spec, amount)
+                            if (edits.length === 1) veyra.setNrModelLabAxis(labPage.index, labPage.model, edits[0].id, edits[0].value)
+                            else if (edits.length > 1) veyra.setNrModelLabAxesBatch(labPage.index, labPage.model, edits)
+                        }
                     }
-                }
-                Text {
-                    visible: axisList.count === 0
-                    text: qsTr("没有匹配的参数")
-                    color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11
                 }
                 Flow {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     spacing: 6
                     VButton {
-                        text: qsTr("撤销上次调节"); ghost: true
+                        text: qsTr("撤销"); ghost: true
                         enabled: editor.layerData.labCanUndo ?? false
                         onClicked: veyra.undoNrModelLab(labPage.index, labPage.model)
                     }
                     VButton {
-                        text: labPage.group < 0 ? qsTr("重置此模型") : qsTr("重置此组")
-                        ghost: true
-                        onClicked: veyra.resetNrModelLab(labPage.index, labPage.model, Math.max(-1, labPage.group))
+                        text: qsTr("全部归零"); ghost: true
+                        onClicked: veyra.resetNrModelLab(labPage.index, labPage.model, -1)
                     }
                     VButton {
-                        text: qsTr("复制配方"); ghost: true
+                        text: qsTr("复制方案"); ghost: true
                         onClicked: veyra.copyNrModelLabRecipe(labPage.index, labPage.model)
                     }
                     VButton {
-                        text: qsTr("粘贴配方"); ghost: true
+                        text: qsTr("粘贴方案"); ghost: true
                         onClicked: veyra.pasteNrModelLabRecipe(labPage.index, labPage.model, 0)
-                    }
-                    VSelect {
-                        visible: labPage.model === 1
-                        value: qsTr("粘贴旧版档位")
-                        options: Array.from({length: 8}, (_, i) => ({id: String(i + 1), label: qsTr("档位 %1").arg(i + 1)}))
-                        onPicked: id => veyra.pasteNrModelLabRecipe(labPage.index, labPage.model, Number(id))
                     }
                 }
             }

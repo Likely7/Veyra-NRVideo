@@ -564,7 +564,9 @@ int main(){
     auto attempted=audioOnly;attempted.model.style=1;
     check(attempted.sameVideoConfiguration(s),"bypassed NR model changes retain video configuration");
     auto activeNr=s;activeNr.nr=true;auto activeEdit=activeNr;activeEdit.model.style=1;
-    check(!activeEdit.sameVideoConfiguration(activeNr),"active NR model changes still invalidate video configuration");
+    check(activeEdit.sameVideoConfiguration(activeNr)&&!activeEdit.sameActiveVideoParameters(activeNr),"active NR style edits update live without rebuilding the graph");
+    auto activeBinary=activeNr;activeBinary.model.performance=!activeNr.model.performance;
+    check(!activeBinary.sameVideoConfiguration(activeNr),"active NR model binary changes still invalidate video configuration");
     auto latest=attempted;latest.audioOffsetMs=100;latest.rejectVideoRequest(attempted,s);
     check(latest.revision==s.revision&&latest.model==s.model&&latest.audioOffsetMs==100,"video failure preserves a newer independent audio request");
     latest=attempted;latest.rejectVideoRequest(attempted,s);

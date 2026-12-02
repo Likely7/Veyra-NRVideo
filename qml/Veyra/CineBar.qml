@@ -34,10 +34,14 @@ Rectangle {
     readonly property bool compact: width < 680
     readonly property bool narrowWorkspace: width < 520
     readonly property bool seekPreviewOpen: hasTimeline && seekMouse.enabled && (seekMouse.containsMouse || seekArea.scrubbing)
-    readonly property bool editing: volumeSlider.editing
+    readonly property bool editing: volumeSlider.editing || volumeValue.editing
     readonly property bool interacting: seekArea.scrubbing || volumeSlider.pressed || editing
     property real lastNonZeroVolume: 1.0
-    function finishEditing() { volumeSlider.closeEditor(true) }
+    function finishEditing() { volumeSlider.closeEditor(true); volumeValue.closeEditor(true) }
+    function focusEditor() {
+        if (volumeValue.editing) volumeValue.focusInput()
+        else if (volumeSlider.editing) volumeSlider.focusEditor()
+    }
     function toggleMute() {
         if (veyra.muted) {
             veyra.muted = false
@@ -457,9 +461,9 @@ Rectangle {
                     implicitHeight: 30
                     HoverHandler { id: volWrapHover }
 
-                    // Floating volume % badge appears cleanly above slider only while hovering/dragging
+                    // Floating volume % badge appears cleanly above slider only when inline value is hidden
                     Rectangle {
-                        readonly property bool showPct: (volWrapHover.hovered || volumeSlider.pressed) && !bar.menuOpen && !volumeSlider.editing
+                        readonly property bool showPct: !volumeValue.visible && (volWrapHover.hovered || volumeSlider.pressed) && !bar.menuOpen && !volumeSlider.editing
                         anchors.horizontalCenter: volRow.horizontalCenter
                         y: -height - 8
                         width: volPctText.implicitWidth + 12
@@ -504,6 +508,17 @@ Rectangle {
                                 if (moved > 0.005) bar.lastNonZeroVolume = moved
                                 veyra.volume = moved
                             }
+                        }
+                        VSliderValue {
+                            id: volumeValue
+                            objectName: "cine-volume-value"
+                            visible: bar.width >= 500
+                            Layout.preferredWidth: 34
+                            Layout.alignment: Qt.AlignVCenter
+                            slider: volumeSlider
+                            text: Math.round(veyra.volume * 100) + "%"
+                            color: Theme.t2
+                            pixelSize: 10
                         }
                     }
                 }
