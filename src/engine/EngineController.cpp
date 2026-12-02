@@ -1195,6 +1195,19 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             gd.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
             gd.compatibilityPreflight=[this](const auto& desc,const auto& device){return checkFgCompatibility(desc,device,stop_);};
             std::wstring backendRecoveryWarning;
+            const auto guardPreviewDeblur=[&](PlayerOptions& selected,pipeline::EnhanceGraphDesc& desc,
+                                             std::wstring& warning,bool budgetVerified=false){
+                auto safe=selected.snapshot();
+                if(!applyPreviewDeblurFallback(stageRequest(selected),desc,ctx.adapter().vendorId,
+                                               ctx.adapter().deviceId,safe,budgetVerified))return false;
+                log::warn("gpu-preview-safety",std::format("deblur-ultra fallback=medium adapter=0x{:X} source={}x{} sr={}x{} revision={}",
+                    ctx.adapter().deviceId,desc.sourceWidth,desc.sourceHeight,desc.srInputWidth,desc.srInputHeight,safe.revision));
+                selected=PlayerOptions::from(safe,selected.nodeOrder,&selected);
+                describeStages(stageRequest(selected),safe,desc);
+                if(!warning.empty())warning+=L"；";
+                warning+=L"当前预览的超高去模糊未通过 GPU 安全预算，已应用中档";
+                return true;
+            };
             const auto vfgFaultFile=vfgFaultRecord(ctx.adapter());
             std::error_code vfgRecordError;
             bool avoidVfgMedium=!vfgFaultFile.empty()&&std::filesystem::is_regular_file(vfgFaultFile,vfgRecordError);
@@ -1234,7 +1247,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     desc.amdObjectShader=std::shared_ptr<const pipeline::ComputePass>(amdObjectJob,&amdObjectJob->shader());
                 return true;
             };
-            auto initializePreview=[&](pipeline::EnhanceGraphDesc& desc,PlayerOptions& selected,bool preserveWorkingFg=false,bool preserveWorkingNr=false){
+            auto initializePreview=[&](pipeline::EnhanceGraphDesc& desc,PlayerOptions& selected,bool preserveWorkingFg=false,
+                                       bool preserveWorkingNr=false,bool deblurBudgetVerified=false){
                 backendRecoveryWarning.clear();
                 auto supported=selected.snapshot();
                 if(disableUnsupportedNvidiaEffects(supported,nvidiaAdapter,amdNrAdapter)){
@@ -1243,6 +1257,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     backendRecoveryWarning=L"当前 GPU 不支持部分所选增强，已关闭不兼容的效果";
                     veyra::log::warn("capability","normalized requested NVIDIA effects before graph creation; applied settings reflect actual disabled stages");
                 }
+                guardPreviewDeblur(selected,desc,backendRecoveryWarning,deblurBudgetVerified);
                 if(avoidVfgMedium&&usesVfgMedium(selected.snapshot())){
                     auto safe=selected.snapshot();
                     const bool keptHigh=safe.vfgQuality==2;
@@ -1892,6 +1907,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 Clock::time_point processStart;
                 int64_t predictedGpuStart100ns=0;
                 std::optional<double> gpuExecutionMs,fgExecutionMs,firstFgExecutionMs;
+                std::optional<double> srExecutionMs;
+                Clock::time_point submittedAt{};
                 bool real=false;
                 // B1: presented before the GPU finished; the completion poll
                 // records the GPU-ready time (from jobStart) instead of the job.
@@ -1903,6 +1920,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             };
             int64_t nextFgDeadlineLog=0;
             std::vector<std::shared_ptr<CompletionWatch>> pendingCompletions;
+            constexpr unsigned kDeblurHeadroomFrames=8;
+            constexpr unsigned kDeblurOverBudgetFrames=4;
+            constexpr auto gpuCompletionTimeout=std::chrono::seconds(3);
+            bool gpuCompletionStalled=false;
+            uint64_t deblurTimingRevision=0;
+            unsigned deblurHeadroomFrames=0,deblurOverBudgetFrames=0;
+            Clock::time_point deblurTimingAt{};
             std::shared_ptr<FrameFlowWindow> frameFlow;
             // Re-read at every use: 性能诊断 can start or stop mid-session. With
             // nothing recording this is a relaxed atomic load.
@@ -1985,11 +2009,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             auto collectTimings=[&]{
                 auto record=[&](const diagnostics::GpuFrameTiming& sample){
                     const auto& fgCost=sample.gpu[size_t(diagnostics::GpuStage::FgBatch)];
+                    const auto& srCost=sample.gpu[size_t(diagnostics::GpuStage::Sr)];
                     for(auto& watch:pendingCompletions){
                         const auto& id=watch->output.batch.identity;
                         if(id.epoch==sample.identity.epoch&&id.settingsRevision==sample.identity.settingsRevision&&id.sourceFrameId==sample.identity.sourceFrameId){
                             if(const auto span=diagnostics::graphExecutionSpanMs(sample))watch->gpuExecutionMs=span;
                             if(fgCost.state==diagnostics::SampleState::Measured)watch->fgExecutionMs=fgCost.milliseconds;
+                            if(srCost.state==diagnostics::SampleState::Measured)watch->srExecutionMs=srCost.milliseconds;
                             const auto& first=sample.gpu[size_t(diagnostics::GpuStage::Fg1)];
                             if(first.state==diagnostics::SampleState::Measured)watch->firstFgExecutionMs=first.milliseconds;
                         }
@@ -2073,6 +2099,43 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(vfgCostSettling.holdUntil()!=vfgHeldUntil)veyra::log::info("fg-probe",std::format("backend={} revision={} retryInMs={} (FG probe stayed over budget; backoff 2/4/8 s)",frameGenerationBackendName(options.settings.frameGenerationBackend),options.settings.revision,(vfgCostSettling.holdUntil()-host100ns())/10000));
                     if(currentCost){
                         const auto completedAt=host100ns();
+                        if(ctx.adapter().isNvidia&&!isImage&&gd.enableSr&&watch.real){
+                            constexpr auto medium=videoSrQualityFor(VideoSrFamily::Deblur,2);
+                            constexpr auto ultra=videoSrQualityFor(VideoSrFamily::Deblur,4);
+                            const bool atUltra=gd.finalSrQuality()==ultra||gd.firstSrRuns(ultra);
+                            const bool atMedium=gd.finalSrQuality()==medium||gd.firstSrRuns(medium);
+                            const auto now=Clock::now();
+                            if(deblurTimingRevision!=options.settings.revision||now-deblurTimingAt>std::chrono::milliseconds(500)){
+                                deblurTimingRevision=options.settings.revision;
+                                deblurHeadroomFrames=deblurOverBudgetFrames=0;
+                            }
+                            deblurTimingAt=now;
+                            const double intervalMs=double(watch.nominalInterval)/10000.0;
+                            const double groupMs=watch.gpuExecutionMs.value_or(0)+livePresentGpu.p95();
+                            const double srMs=watch.srExecutionMs.value_or(0);
+                            const bool measured=(atUltra||atMedium)&&intervalMs>0&&srMs>0&&watch.gpuExecutionMs&&groupMs>=srMs&&!batch.historyReset;
+                            const bool fullGroup=!options.fg||(batch.fgEvaluated>0&&!batch.fgReduced&&!batch.fgFast&&!batch.fgMixedFallback&&!batch.fgRecovery);
+                            // 4K measurements showed roughly 3–4x the medium SR cost. Plan for 5x,
+                            // plus the measured rest of the graph and 20% scheduling headroom.
+                            deblurHeadroomFrames=measured&&fullGroup&&previewDeblurFitsBudget(groupMs,srMs,intervalMs,atUltra)?
+                                std::min(deblurHeadroomFrames+1,kDeblurHeadroomFrames):0;
+                            deblurOverBudgetFrames=measured&&atUltra&&groupMs>intervalMs*.95?
+                                std::min(deblurOverBudgetFrames+1,kDeblurOverBudgetFrames):0;
+                            if(deblurOverBudgetFrames==kDeblurOverBudgetFrames){
+                                auto safe=options.snapshot();
+                                if(applyPreviewDeblurFallback(stageRequest(options),gd,ctx.adapter().vendorId,ctx.adapter().deviceId,safe)){
+                                    std::lock_guard lock(mutex_);
+                                    if(desired_.revision==options.settings.revision){
+                                        desired_.revision=++nextRevision_;
+                                        snapshot_.desired=desired_;
+                                        snapshot_.applying=true;
+                                        log::warn("gpu-preview-safety",std::format("deblur-ultra over budget groupMs={:.2f} intervalMs={:.2f}; requesting safe preview",
+                                            groupMs,intervalMs));
+                                    }
+                                }
+                                deblurOverBudgetFrames=0;
+                            }
+                        }
                         fgBudget.complete(watch.gpuExecutionMs,batch.fgEvaluated>0,batch.historyReset||batch.fgRecovery||costSettling||fileWarmup,completedAt,watch.fgExecutionMs,!batch.fgReduced&&!batch.fgFast&&!batch.fgMixedFallback);
                         if(batch.fgCandidates>0&&batch.fgEvaluated==0)
                             fgBudget.noteStepDown(completedAt);
@@ -2242,7 +2305,22 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             auto advanceLive=[&]{applyPresentation();if(liveScheduler){
                 const auto halted=[&]{return stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0;};
                 if(!halted()&&preciseDeadlines&&liveScheduler->preciseWake()){const auto now=host100ns(),due=liveScheduler->wakeAt();if(due>0&&due<=now)liveScheduler->advance(now);}
-                pollCompletions();if(halted()){liveScheduler->cancel();cadence.reset();}else liveScheduler->advance(host100ns());}};
+                pollCompletions();
+                if(halted()){liveScheduler->cancel();cadence.reset();return;}
+                // A dropped present job can leave its enhancement commands in flight.
+                // Watch GPU completion even after no job is waiting on that frame.
+                if(!liveScheduler->failed()&&!pendingCompletions.empty()){
+                    const auto& oldest=*pendingCompletions.front();
+                    if(Clock::now()-oldest.submittedAt>=gpuCompletionTimeout&&!oldest.output.gpuComplete()){
+                        gpuCompletionStalled=true;
+                        log::error("gpu-preview-safety",std::format("GPU completion timed out source={} revision={} sr={} nr={} fg={}",
+                            oldest.output.batch.identity.sourceFrameId,oldest.output.batch.identity.settingsRevision,
+                            options.sr,options.nr,options.fg));
+                        liveScheduler->fail();
+                        return;
+                    }
+                }
+                liveScheduler->advance(host100ns());}};
             FrameFlowWindow* waitingFlow=nullptr;uint64_t waitingPresented=0;size_t waitingPending=0;
             auto publishWaitingProgress=[&](bool force=false){
                 if(!frameFlow)return;
@@ -2818,19 +2896,19 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                 }
                 if((liveScheduler&&liveScheduler->failed())||testGpuFailure){
-                    if(!testGpuFailure&&recoverXessPresentation())continue;
+                    if(!testGpuFailure&&!gpuCompletionStalled&&recoverXessPresentation())continue;
                     // No "soft" same-settings rebuild here: the 2.2.3 overhaul drained the queue
                     // for up to 30 s on the engine thread (watchdog: 8 s) and rebuilt the
                     // identical graph twice, delaying the backend fallback below; the existing
                     // VEYRA_TEST_GPU_FAILURE injection deliberately bypassed it, so it never ran.
                     // Removed in the stabilisation (P0-3/A4): failures take the 2.2.2 path.
                     testGpuFailure=false;
-                    bool alive=ctx.reportDeviceFailure("live-presentation-failed");
+                    bool alive=ctx.reportDeviceFailure(gpuCompletionStalled?"preview-GPU-completion-timeout":"live-presentation-failed");
                     // A GPU hang is noticed here about two seconds before Windows resets the
                     // GPU, and DRED only says which command list stopped once the device is
                     // removed (4070S field log 2026-10-01: every report still read alive).
                     // Wait for that, bounded, and report again.
-                    for(int i=0;alive&&i<50;++i){Sleep(100);uint32_t removed=0;alive=ctx.checkDeviceAlive(removed);}
+                    for(int i=0;alive&&i<50&&!stop_;++i){Sleep(100);uint32_t removed=0;alive=ctx.checkDeviceAlive(removed);}
                     if(!alive)ctx.reportDeviceFailure("live-presentation-failed-after-reset");
                     gpuFailureAwaitingRemoval=alive;
                     {std::lock_guard lock(mutex_);snapshot_.gpuFailed=true;}
@@ -3045,8 +3123,25 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     auto next=PlayerOptions::from(requested,requestedOrder,&options);auto nextDesc=gd;
                     const bool nvidiaAdapter=ctx.adapter().isNvidia;
                     describeStages(stageRequest(next),next.snapshot(),nextDesc);
-                    const bool waitingForAmdObject=!prepareAmdObject(nextDesc);
                     nextDesc.hdrOutput=requested.useHdrPreview(nextDesc.hdrInput,displayHdrActive());
+                    bool deblurBudgetVerified=false;
+                    // The shared SR timestamp does not separate the two passes of a dual-SR graph.
+                    if(!gd.dualSr&&!nextDesc.dualSr&&deblurTimingRevision==previous.revision&&deblurHeadroomFrames>=kDeblurHeadroomFrames&&
+                       Clock::now()-deblurTimingAt<=std::chrono::milliseconds(500)&&previousOrder==requestedOrder&&
+                       previous.content==requested.content&&gd.hdrOutput==nextDesc.hdrOutput&&
+                       gd.srInputWidth==nextDesc.srInputWidth&&gd.srInputHeight==nextDesc.srInputHeight&&
+                       gd.srOutputWidth==nextDesc.srOutputWidth&&gd.srOutputHeight==nextDesc.srOutputHeight&&
+                       gd.firstSrWidth==nextDesc.firstSrWidth&&gd.firstSrHeight==nextDesc.firstSrHeight){
+                        auto baseline=next.snapshot();
+                        applyPreviewDeblurFallback(stageRequest(next),nextDesc,ctx.adapter().vendorId,ctx.adapter().deviceId,baseline);
+                        deblurBudgetVerified=previous.sameActiveVideoParameters(baseline)||
+                            previous.sameActiveVideoParameters(next.snapshot());
+                    }
+                    std::wstring deblurSafetyWarning;
+                    guardPreviewDeblur(next,nextDesc,deblurSafetyWarning,deblurBudgetVerified);
+                    const auto nextSettings=next.snapshot();
+                    nextDesc.hdrOutput=nextSettings.useHdrPreview(nextDesc.hdrInput,displayHdrActive());
+                    const bool waitingForAmdObject=!prepareAmdObject(nextDesc);
                     // Rebuild decision.
                     //  - requiresGraphRebuild(): everything derivable from the
                     //    settings (stages, order, sizes inputs, master switches,
@@ -3062,7 +3157,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     //    settings record.
                     const bool sameFixedNrPlan=gd.nrLayersSizePolicy!=nextDesc.nrLayersSizePolicy&&
                         engine::sameFixedNrAllocation(gd,nextDesc);
-                    bool rebuild=rebuildAfterSupersede||engine::requiresGraphRebuild(previous,requested,sameFixedNrPlan)||previousOrder!=requestedOrder||
+                    bool rebuild=rebuildAfterSupersede||engine::requiresGraphRebuild(previous,nextSettings,sameFixedNrPlan)||previousOrder!=requestedOrder||
                         (nextDesc.amdObjectShader&&!gd.amdObjectShader&&!graph->amdObjectFlowActive());
                     if(gd.hdrOutput!=nextDesc.hdrOutput||
                        (!nvidiaAdapter&&nvidiaOnlyStagesRequested(next.nr,next.sr,next.fg,next.settings,amdNrAdapter))||
@@ -3101,10 +3196,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                        gd.srInputWidth==nextDesc.srInputWidth&&gd.srInputHeight==nextDesc.srInputHeight&&
                        gd.srOutputWidth==nextDesc.srOutputWidth&&gd.srOutputHeight==nextDesc.srOutputHeight&&
                        !(nextDesc.amdObjectShader&&!gd.amdObjectShader&&!graph->amdObjectFlowActive())){
-                        auto prevNoLab=previous;prevNoLab.nrModelLab=requested.nrModelLab;
-                        if(!engine::requiresGraphRebuild(prevNoLab,requested)){
+                        auto prevNoLab=previous;prevNoLab.nrModelLab=nextSettings.nrModelLab;
+                        if(!engine::requiresGraphRebuild(prevNoLab,nextSettings)){
                             EngineWatchdog::ScopedGrace hotGrace(watchdog_.get(), 15000, "nr-lab-hot-reload");
-                            if(graph->reloadNrModelLab(requested,nextDesc)){
+                            if(graph->reloadNrModelLab(nextSettings,nextDesc)){
                                 hotReloadedNrLab=true;
                                 rebuild=false;
                                 if(paused_||isImage)refreshPausedFrame_=true;
@@ -3146,8 +3241,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // grace so the 8 s hang watchdog does not misreport it as a deadlock.
                         {
                             EngineWatchdog::ScopedGrace initGrace(watchdog_.get(), 35000, "graph-rebuild");
-                            accepted=reused?(graph->applySettings(requested)&&openPreparedPresenter(next)):
-                                initializePreview(nextDesc,next,preserveWorkingFg,preserveWorkingNr);
+                            accepted=reused?(graph->applySettings(nextSettings)&&openPreparedPresenter(next)):
+                                initializePreview(nextDesc,next,preserveWorkingFg,preserveWorkingNr,deblurBudgetVerified);
                         }
                         const bool superseded=!accepted&&!reused&&graph->supersededAbort();
                         graph->setSupersededCheck({});
@@ -3170,7 +3265,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             EngineWatchdog::ScopedGrace rollbackGrace(watchdog_.get(), 35000, "graph-rollback");
                             if(!gpu->configureQueue(gd,!isCapture&&!isImage)||!graph->initialize(gd,&stop_)||!openPreparedPresenter(options)){if(!stop_)status(L"设置失败且旧资源恢复失败，已停止",true);break;}
                         }
-                    }else if(accepted&&!hotReloadedNrLab)accepted=graph->applySettings(requested,sameFixedNrPlan?&nextDesc:nullptr);
+                    }else if(accepted&&!hotReloadedNrLab)accepted=graph->applySettings(nextSettings,sameFixedNrPlan?&nextDesc:nullptr);
                     if(accepted&&waitingForAmdObject)deferredAmdObject=true;
                     if(rebuild)publishFrameGenerationCapabilities();
                     // A burst may leave another graph pending as this one is
@@ -3179,6 +3274,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(rebuild&&supersedeRebuilds)settingsGraphReadyHost=host100ns();
                     if(accepted){
                         if(xessPresentationRecovery){backendRecoveryWarning=L"XeSS 呈现失败，已关闭补帧并恢复播放；错误码见日志";xessPresentationRecovery=false;}
+                        if(!deblurSafetyWarning.empty()){
+                            if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"；";
+                            backendRecoveryWarning+=deblurSafetyWarning;
+                        }
                         if(!backendRecoveryWarning.empty()){
                             std::lock_guard lock(mutex_);desired_.rejectVideoRequest(requested,next.snapshot());snapshot_.desired=desired_;snapshot_.rejectedRevision=requested.revision;snapshot_.backendWarning=backendRecoveryWarning;
                         }
@@ -3243,7 +3342,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 if(!isImage&&!isCapture&&playbackRate!=requestedPlaybackRate_.load()){
                     playbackRate=requestedPlaybackRate_.load();audioPipe.setPlaybackRate(playbackRate);
-                    playbackSpeedLastWall={};cadence.reset();
+                    playbackSpeedLastWall={};cadence.reset();deblurTimingAt={};
                 }
                 double seek;{std::lock_guard lock(mutex_);seek=seekSeconds_.exchange(-1);if(seek>=0)activeSeekId=snapshot_.seekRequested;}
                 if (const auto session=source.sharedSession();session&&session->timeshiftEnabled()) {
@@ -3376,29 +3475,27 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // the case in which every other program starved worst; the audio
                         // clock does not need that depth - the next frame is read and enhanced
                         // a little later within its interval, as capture already does.
-                        if(fileGpuQueueBound&&!isCapture&&!isImage&&!fileAwaitingVideo&&!pendingCompletions.empty()){
+                        if(fileGpuQueueBound&&!isCapture&&!isImage&&!pendingCompletions.empty()){
                             const double fps=activeSource->info().averageFps*playbackRate;
-                            if(std::isfinite(fps)&&fps>1.0){
-                                const double intervalMs=1000.0/fps;
-                                const auto now=host100ns();
-                                int64_t finish=0;bool busy=false;
-                                for(const auto& previous:pendingCompletions){
-                                    if(previous->output.gpuComplete())continue;
-                                    busy=true;
-                                    const auto began=std::chrono::duration_cast<std::chrono::nanoseconds>(previous->processStart.time_since_epoch()).count()/100;
-                                    const auto cost=previous->output.fgEvaluated?fgBudget.predicted(now,previous->output.historyReset||previous->output.fgRecovery):fgBudget.baseCost(now);
-                                    finish=std::max({finish,began,previous->predictedGpuStart100ns})+int64_t(cost.value_or(0)*10000);
-                                }
-                                if(busy){
-                                    const double outstanding=double(std::max<int64_t>(0,finish-now))/10000;
-                                    const double next=(options.fg?fgBudget.predicted(now,false):fgBudget.baseCost(now)).value_or(0);
-                                    // Allow a small overlap tail (<=4 ms or 25% interval) when next >= intervalMs
-                                    // (e.g. 4K60 VFG High 2X) so the GPU avoids a 100% idle bubble between frames
-                                    // while still preventing 2.2.2-style multi-group stacking.
-                                    const double overlapMargin=std::min(4.0,intervalMs*0.25);
-                                    const double allowedOutstanding=std::max(overlapMargin,intervalMs-next);
-                                    if(outstanding>allowedOutstanding)return true;
-                                }
+                            const auto now=host100ns();
+                            const auto nextCost=options.fg?fgBudget.predicted(now,false):fgBudget.baseCost(now);
+                            if(fileAwaitingVideo||!nextCost||!std::isfinite(fps)||fps<=1.0)
+                                return std::any_of(pendingCompletions.begin(),pendingCompletions.end(),
+                                    [](const auto& pending){return !pending->output.gpuComplete();});
+                            const double intervalMs=1000.0/fps;
+                            int64_t finish=0;
+                            for(const auto& previous:pendingCompletions){
+                                if(previous->output.gpuComplete())continue;
+                                const auto began=std::chrono::duration_cast<std::chrono::nanoseconds>(previous->processStart.time_since_epoch()).count()/100;
+                                const auto cost=previous->output.fgEvaluated?fgBudget.predicted(now,previous->output.historyReset||previous->output.fgRecovery):fgBudget.baseCost(now);
+                                if(!cost)return true;
+                                finish=std::max({finish,began,previous->predictedGpuStart100ns})+int64_t(*cost*10000);
+                            }
+                            if(finish!=0){
+                                const double outstanding=double(std::max<int64_t>(0,finish-now))/10000;
+                                // Measured work can overlap by a short tail, up to 4 ms.
+                                const double overlapMargin=std::min(4.0,intervalMs*0.25);
+                                if(outstanding>std::max(overlapMargin,intervalMs-*nextCost))return true;
                             }
                         }
                         return false;
@@ -3615,8 +3712,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     (nativeCapture&&!source::decklink::sameColor(captureGraphColor,activeSource->info().color))))){
                     if(captureStarting)capturePreparation.cancel();
                     drainLivePresentation();if(!ring.drainQueue()){status(L"串流尺寸切换排空失败",true);break;}
+                    deblurTimingAt={};
                     width=uint32_t(frame->width);height=uint32_t(frame->height);
                     describeStages(stageRequest(options),options.snapshot(),gd);
+                    const auto resizeRequested=options.snapshot();
+                    std::wstring resizeSafetyWarning;
+                    guardPreviewDeblur(options,gd,resizeSafetyWarning);
                     const auto resizeSourceColor=networkHdrChanged?pkt.colorInfo:activeSource->info().color;
                     gd.hdrInput=!isImage&&resizeSourceColor.isHdrPath();gd.hdrOutput=options.settings.useHdrPreview(gd.hdrInput,displayHdrActive());
                     const unsigned resizeMastering=hdrMetadataNits(resizeSourceColor.hdrMasteringPeakNits);
@@ -3640,6 +3741,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     {
                         EngineWatchdog::ScopedGrace resizeGrace(watchdog_.get(), 35000, "graph-resize");
                         if(!graph->initialize(gd,&stop_)||!openPreparedPresenter(options)){if(!stop_)status(L"串流尺寸切换失败",true);break;}
+                    }
+                    if(!resizeSafetyWarning.empty()){
+                        std::lock_guard lock(mutex_);
+                        desired_.rejectVideoRequest(resizeRequested,options.snapshot());
+                        snapshot_.desired=desired_;snapshot_.rejectedRevision=resizeRequested.revision;
+                        snapshot_.backendWarning=resizeSafetyWarning;
                     }
                     if(networkHdrChanged)log::info("display-color",std::format("network color change frame={} transfer={} hdrInput={} hdrOutput={}",
                         pkt.sequence,int(resizeSourceColor.transfer),gd.hdrInput,gd.hdrOutput));
@@ -3745,6 +3852,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         auto next=PlayerOptions::from(settings,order,&options);
                         auto desc=gd;
                         describeStages(stageRequest(next),settings,desc);
+                        guardPreviewDeblur(next,desc,startupWarning);
+                        settings=next.snapshot();
                         desc.hdrOutput=settings.useHdrPreview(desc.hdrInput,displayHdrActive());
                         desc.compatibilityPreflight=capturePreflight;
                         desc.nrReusePreview=true;
@@ -4977,6 +5086,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         }
                     }
                     auto watch=std::make_shared<CompletionWatch>();watch->output=out;watch->flow=frameFlow;watch->processStart=processStart;watch->real=!rereadCached;
+                    watch->submittedAt=Clock::now();
                     watch->predictedGpuStart100ns=std::chrono::duration_cast<std::chrono::nanoseconds>(processStart.time_since_epoch()).count()/100+int64_t(queuedGpuMs*10000);
                     watch->captureArrival=captureArrival;watch->presentationGeneration=jobGeneration;
                     // Learn enough phase for early content-clock deadlines on late capture slots.

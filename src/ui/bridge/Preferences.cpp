@@ -184,8 +184,8 @@ void QmlPlayerBridge::setLaunchAtLogin(bool enabled) {
 // program and froze one user's desktop, so a window never gets it automatically; in fullscreen
 // and for a manual "实时" the engine's GpuOverloadGuard holds it at High while the GPU is
 // overloaded, and this text only reports that state. D1 (2.2.3 plan, issue #437): the automatic
-// fullscreen Realtime is held at High while the display reports DWM composition, and applies
-// after 2 s otherwise, including when no mode is reported (AutoRealtimeGate).
+// fullscreen Realtime stays at High until DXGI confirms an overlay or independent
+// flip for 2 s (AutoRealtimeGate).
 static gfx::GpuPriority automaticGpuPriority(bool fullscreen) {
     return fullscreen ? gfx::GpuPriority::Realtime : gfx::GpuPriority::High;
 }

@@ -157,6 +157,112 @@ int wmain(int argc,wchar_t** argv){
         same.smartSr=false;same.videoSrQuality=13;check(describe(same,3840,2160).enableSr,"1:1 AI Deblur family runs at the target size");
     }
 
+    check(previewDeblurFitsBudget(5.0,4.0,33.367,false),
+          "a light UHD30 medium pass can leave real headroom for Ultra");
+    check(!previewDeblurFitsBudget(10.5,8.9,33.367,false),
+          "UHD30 does not attempt Ultra on a measured slow medium pass");
+    check(!previewDeblurFitsBudget(25.0,4.0,33.367,false),
+          "other active effects consume the same Ultra budget");
+    check(!previewDeblurFitsBudget(5.0,4.0,16.667,false),
+          "the same graph needs more headroom at UHD60");
+    check(!previewDeblurFitsBudget(5.0,0.0,33.367,false),
+          "unmeasured deblur does not qualify");
+    check(previewDeblurFitsBudget(20.0,12.0,33.367,true)&&!previewDeblurFitsBudget(35.0,12.0,33.367,true),
+          "active Ultra is judged by its actual completed workload");
+    // UHD Deblur Ultra admission follows the executed pass and each adapter's
+    // timing budget, including intermediate evaluation sizes.
+    {
+        using veyra::pipeline::EnhanceGraphDesc;
+        constexpr uint32_t nvidia = 0x10de, rtx5070 = 0x2f04;
+        constexpr auto ultra = videoSrQualityFor(VideoSrFamily::Deblur, 4);
+        constexpr auto medium = videoSrQualityFor(VideoSrFamily::Deblur, 2);
+        EnhancementSettings s;
+        s.sr = true;
+        s.videoSrQuality = s.dualSrQuality = ultra;
+        s.srTarget = SrTarget::Uhd4K;
+        StageRequest req;
+        req.sr = true;
+        req.width = 3840;
+        req.height = 2160;
+        req.liveSource = true;
+        EnhanceGraphDesc desc;
+        desc.hdrInput = desc.hdrOutput = true;
+        describeStages(req, s, desc);
+
+        const auto protectedCase = [&](uint32_t vendor, uint32_t device, bool budgetVerified = false) {
+            auto effective = s;
+            return applyPreviewDeblurFallback(req, desc, vendor, device, effective, budgetVerified);
+        };
+        check(protectedCase(nvidia, rtx5070), "RTX 5070 UHD HDR live 1:1 Deblur Ultra requires fallback");
+        check(protectedCase(nvidia, rtx5070, true), "RTX 5070 UHD remains protected with budget headroom");
+        for (uint32_t device : {0x2204u, 0x2786u, 0x2b85u, 0u}) {
+            check(protectedCase(nvidia, device), "NVIDIA UHD Ultra waits for a measured budget on each adapter");
+            check(!protectedCase(nvidia, device, true), "verified budget retains UHD Ultra on other NVIDIA adapters");
+        }
+        check(!protectedCase(0x1002, rtx5070) && !protectedCase(0x8086, rtx5070),
+              "the native NVIDIA Ultra guard leaves other vendors alone");
+        auto effective = s;
+        check(applyPreviewDeblurFallback(req, desc, nvidia, rtx5070, effective) &&
+              effective.videoSrQuality == medium && effective.dualSrQuality == ultra,
+              "1:1 fallback changes only the active SR pass");
+        check(!applyPreviewDeblurFallback(req, desc, nvidia, rtx5070, effective),
+              "already safe settings do not request another change");
+        describeStages(req, effective, desc);
+        check(desc.enableSr && desc.finalSrQuality() == medium && desc.hdrWorking(),
+              "reprojection retains native HDR deblur at Medium");
+
+        describeStages(req, s, desc);
+        req.stillImage = true;
+        check(!protectedCase(nvidia, rtx5070), "still pictures keep the user's choice");
+        req.stillImage = false;
+        req.exportJob = true;
+        check(!protectedCase(nvidia, rtx5070), "offline export keeps the user's choice");
+        req.exportJob = false;
+        auto disabled = req;
+        disabled.sr = false;
+        describeStages(disabled, s, desc);
+        check(!protectedCase(nvidia, rtx5070), "disabled SR never changes its saved tier");
+
+        req.width = 1920;
+        req.height = 1080;
+        req.liveSource = false;
+        s.srTarget = SrTarget::Qhd;
+        describeStages(req, s, desc);
+        check(desc.enableSr && !protectedCase(nvidia, rtx5070), "1440p Deblur Ultra stays selectable");
+        s.srTarget = SrTarget::Uhd4K;
+        s.srOutput = SrOutput::Qhd;
+        describeStages(req, s, desc);
+        check(desc.workWidth == 2560 && desc.srOutputWidth == 3840 && protectedCase(nvidia, rtx5070),
+              "4K evaluation still falls back when the output is reduced to 1440p");
+
+        s.dualSrEnabled = true;
+        s.srPrescale = SrPrescale::P1080;
+        s.dualSrTarget = SrTarget::Qhd;
+        describeStages(req, s, desc);
+        effective = s;
+        check(desc.dualSr && desc.firstSrWidth == 3840 &&
+              applyPreviewDeblurFallback(req, desc, nvidia, rtx5070, effective) &&
+              effective.videoSrQuality == medium && effective.dualSrQuality == ultra,
+              "a UHD first pass falls back independently of a lower-resolution second pass");
+        s.srTarget = SrTarget::Qhd;
+        s.dualSrTarget = SrTarget::Uhd4K;
+        describeStages(req, s, desc);
+        effective = s;
+        check(desc.dualSr && desc.firstSrWidth == 2560 &&
+              applyPreviewDeblurFallback(req, desc, nvidia, rtx5070, effective) &&
+              effective.videoSrQuality == ultra && effective.dualSrQuality == medium,
+              "a UHD final pass falls back independently of a lower-resolution first pass");
+        s.srTarget = SrTarget::Uhd4K;
+        req.width = 3840;
+        req.height = 2160;
+        describeStages(req, s, desc);
+        effective = s;
+        check(desc.dualSr && !desc.firstSrEnlarges() &&
+              applyPreviewDeblurFallback(req, desc, nvidia, rtx5070, effective) &&
+              effective.videoSrQuality == medium && effective.dualSrQuality == medium,
+              "the 1:1 first pass still evaluates before a UHD final pass");
+    }
+
     EnhancementSettings vsr;vsr.sr=true;vsr.videoSrQuality=23;vsr.srTarget=SrTarget::Qhd;
     EnhancementSettings second;second.sr=true;second.videoSrQuality=4;second.dualSrEnabled=true;second.dualSrQuality=18;second.srPrescale=SrPrescale::P900;
     EnhancementSettings both=vsr;both.videoSrQuality=19;both.dualSrEnabled=true;both.dualSrQuality=21;both.srPrescale=SrPrescale::P1080;

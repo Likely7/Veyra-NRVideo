@@ -1,5 +1,17 @@
 # 当前工作日志
 
+## 2026-12-02 2.2.3 预览 GPU 停滞与超高去模糊防护
+
+隔离分支 `codex/gpu-effect-freeze-20261202`，基线 `638e318b`。现场 RTX 5070（PCI `0x2F04`，驱动 `32.0.16.2101`）用 4K HDR 采集，60→30，日志最后成功的图为原生 NGX 1.8.3、去模糊中档、NR 与 FG 关闭，2:20:44 仍约 30 FPS 提交。2:22 重启后记录 Kernel-Power 41 与事件 6008，本次缺少与停机时间相符的内核 GPU 转储。崩溃前最后一次超高请求没有落盘。历史同卡 4K 单开去模糊中/高/超高的 SR P95 为约 9.94/21.24/39.05 ms，超高时 GPU 99%。现场日志和重启事件保存在 `E:/项目/Veyra/logs/codex-gpu-effect-freeze-20261202`。
+
+实时预览使用实际 NGX 评估尺寸。NVIDIA UHD 或更大超高请求在无法验证当前图预算时，提交前应用中档。RTX 5070 的 UHD 已知风险组合直接回退至中档，其它卡用同一图、同帧率的连续完成帧验证预算后可使用超高。超高预估按中档 SR 的五倍，加上当前图其余 GPU 工作，留 20% 帧周期余量。激活后连续四组超过预算阈值会重新走准入。双级超分共用计时无法分辨两段时，继续使用保守档位。冷启动、热切换、预览输入尺寸变化和采集异步开图统一处理，界面显示实际生效的档位。
+
+完整回归覆盖公用路径。文件在冷启动、恢复或 GPU 代价未测时等待现有工作完成后才提交下一组。已退出呈现队列的帧仍由完成 fence 监督，超时触发已有播放故障处理。自动优先级需要已知独立翻转或硬件叠加，未知状态使用 High。NR 热切换排空成功后才更新描述符，排空失败传播到设置事务。
+
+构建入口为同任务 `tmp/build.cmd` 和 `tmp/build-effect-probes.cmd`，MSVC、Ninja 与 Qt 6.8.3。Video AI 设置 383 项、效果链、调度队列、实时计时、修复合同（391 项）、截止时间等待均通过。9 语词表检查通过。测试版程序从 2.2.3 审核运行时暂存生成。Qt 首次验收将冷 JIT 的 21.7 秒初始化提前当作超时，按原有 35 秒构图宽限调整测试窗口后通过。
+
+实机入口 `tmp/verify_deblur_playback.py`，验收记录 `E:/项目/Veyra/tests/codex-gpu-effect-freeze-20261202/playback-regression-final/verification.json`。RTX 5070 的 4K60 PQ 文件热切请求超高，图和界面均确认中档，HDR10 继续约 60 FPS 提交，关闭、重开和停止通过。1440p SDR 的实际超高评估、关闭和退出均通过。生产引擎的 NR、超分、DLSS FG 多轮热切和跳转事务通过，使用 `VEYRA_TEST_GPU_FAILURE=60:-1` 的超时注入在预期失败后完成停机和设备清理。使用同机 4K30 私有回放执行 `veyra_presentation_pacing_tests` 的 VFG 高 3×，16 秒保持媒体速度 0.996 倍、有实际生成帧并正常停止。AMD Radeon 核显的 DirectML VFG SDR/HDR10 与厂商拒绝 75/75 通过。其它独显的保护由策略测试覆盖，现场采集卡信号和实际驱动挂起没有再次触发。GPU 超时与单帧实时预算的定义见 [Microsoft WDDM TDR](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/timeout-detection-and-recovery)。
+
 ## 2026-12-02 2.2.3 本地 AMD VFG 测试包
 
 在 `codex/release-223-amdvfg-20261202` 上整合本地 `main` `764bcc6e`、满档试探退避 `92180955` 和 Antigravity AMD VFG `302cc083`。AMD VFG 使用 AMD 适配器上的 DirectML/HLSL，NVIDIA VFG 保持原生 CUDA 路径。

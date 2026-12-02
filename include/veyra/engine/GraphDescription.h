@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 #include "veyra/engine/EnhancementSettings.h"
 #include "veyra/engine/ExportFeaturePolicy.h"
 #include "veyra/pipeline/EnhanceGraph.h"
@@ -86,6 +87,43 @@ struct StageRequest {
     bool liveSource=false; // capture, screen and console streams
     pipeline::Extent baseCap{}; // G2b: monitor size when 处理尺寸 follows the display (else invalid)
 };
+
+// UHD Deblur Ultra needs an established timing budget for the active preview
+// on NVIDIA. The RTX 5070 field hang leaves Ultra disabled at this size even
+// with budget headroom. Use the dimensions of each actual SDK evaluation.
+inline bool previewDeblurFitsBudget(double groupMs,double srMs,double intervalMs,bool atUltra) {
+    if(!std::isfinite(groupMs)||!std::isfinite(srMs)||!std::isfinite(intervalMs)||
+       srMs<=0||groupMs<srMs||intervalMs<=0)return false;
+    return groupMs+(atUltra?0.0:4.0*srMs)<=intervalMs*.8;
+}
+
+inline bool applyPreviewDeblurFallback(const StageRequest& request,
+                                       const pipeline::EnhanceGraphDesc& desc,
+                                       uint32_t vendorId, uint32_t deviceId,
+                                       EnhancementSettings& settings, bool budgetVerified = false) {
+    if (vendorId != 0x10de || (deviceId != 0x2f04 && budgetVerified) || request.stillImage || request.exportJob ||
+        desc.stillImage || !desc.enableSr || desc.noFeatures || desc.noNgx || desc.ngxCoreOnly) return false;
+
+    const auto reduce = [](uint32_t& quality, pipeline::Extent input, pipeline::Extent output) {
+        constexpr uint64_t uhdPixels = 3840ull * 2160;
+        constexpr auto ultra = videoSrQualityFor(VideoSrFamily::Deblur, 4);
+        if (quality != ultra ||
+            std::max(uint64_t(input.width) * input.height, uint64_t(output.width) * output.height) < uhdPixels)
+            return false;
+        quality = videoSrQualityFor(VideoSrFamily::Deblur, 2);
+        return true;
+    };
+    const pipeline::Extent source{desc.sourceWidth, desc.sourceHeight};
+    const bool first = desc.dualSr && reduce(settings.videoSrQuality, source,
+        {desc.firstSrWidth, desc.firstSrHeight});
+    const pipeline::Extent lastInput{desc.srInputWidth ? desc.srInputWidth : source.width,
+                                    desc.srInputHeight ? desc.srInputHeight : source.height};
+    const pipeline::Extent lastOutput{desc.srOutputWidth ? desc.srOutputWidth : desc.workWidth,
+                                     desc.srOutputHeight ? desc.srOutputHeight : desc.workHeight};
+    auto& lastQuality = desc.dualSr ? settings.dualSrQuality : settings.videoSrQuality;
+    const bool last = reduce(lastQuality, lastInput, lastOutput);
+    return first || last;
+}
 
 // Both passes must be supported by the graph adapter. FSR still requires a
 // video source. An inactive second pass keeps its saved settings.

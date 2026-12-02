@@ -943,11 +943,9 @@ int main(int argc, char** argv)
             // by the adapter's SEH, run aborted, teardown skipped - t10-NF).
             nrToggleWorks = false;
             if (graph.nrCreated()) {
-                graph.setNrEnabled(false);
-                (void)ring.waitIdle();
+                if (!graph.setNrEnabled(false)) break;
                 if (!runPlayback(1.0, 1)) break;
-                graph.setNrEnabled(true);
-                (void)ring.waitIdle();
+                if (!graph.setNrEnabled(true)) break;
                 if (!runPlayback(1.0, 1)) break;
                 nrToggleWorks = g_graphNrEval > 0;
             }

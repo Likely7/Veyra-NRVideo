@@ -74,6 +74,15 @@ int main(){
     scheduler.push([](int64_t){return Scheduler::Step{State::Complete};},[&]{++failedFinished;});scheduler.advance(600);
     check(scheduler.failed()&&failedFinished==2&&scheduler.occupancy()==0,"failure propagates and finalizes queued work");
     check(!scheduler.push([](int64_t){return Scheduler::Step{State::Complete};},[]{}),"failed scheduler rejects new work");
+    {
+        Scheduler pending;
+        unsigned ran=0,finished=0;
+        pending.push([&](int64_t){++ran;return Scheduler::Step{State::Pending,100};},[&]{++finished;});
+        pending.fail();
+        pending.advance(100);
+        check(pending.failed()&&pending.occupancy()==0&&ran==0&&finished==1,
+              "GPU completion failure cancels presentation leases even when the presentation step did not fail");
+    }
     veyra::engine::TimingWindow timing;for(unsigned i=0;i<100;++i)timing.add(i);check(timing.p95()==94,"percentile order statistic");timing.clear();timing.add(6);check(timing.p95()==6,"reset removes old timing window");
     veyra::engine::FgRecoveryBudget budget;
     {
@@ -551,26 +560,32 @@ int main(){
         check(scanoutRun(slowPanel,0,10*S,30.0,16.7)==0&&!slowPanel.engaged(),"two periods at 60 Hz is no harm signal");
         G unknown;
         check(scanoutRun(unknown,0,10*S,-1.0,4.167)==0&&!unknown.engaged(),"no scanout statistics engage nothing");
-        // AutoRealtimeGate: composed or failure holds High, overlay/independent flip/unknown confirm after 2 s.
+        // AutoRealtimeGate requires an affirmative, sustained direct-presentation report.
         veyra::engine::AutoRealtimeGate gate;
         bool changed=false;for(int64_t t=0;t<3*S;t+=S/10)changed|=gate.update(t,0);
         check(!changed&&!gate.confirmed(),"reported DWM composition keeps Auto at High");
         changed=false;for(int64_t t=3*S;t<6*S;t+=S/10)changed|=gate.update(t,-1);
-        check(changed&&gate.confirmed(),"no composition report: Auto fullscreen uses Realtime after 2 s (user's choice)");
-        changed=false;for(int64_t t=6*S;t<6*S+5*S/10;t+=S/10)changed|=gate.update(t,0);
+        check(!changed&&!gate.confirmed(),"an unavailable DXGI composition report keeps fullscreen Auto at High");
+        gate.update(6*S,1);
+        check(gate.update(8*S,1)&&gate.confirmed(),"a confirmed overlay enables fullscreen Realtime");
+        check(!gate.update(8*S+1,-1)&&gate.confirmed(),"a transient missing report preserves the confirmed mode");
+        check(gate.update(10*S,-1)&&!gate.confirmed(),"a sustained missing report returns fullscreen Auto to High");
+        gate.update(11*S,2);
+        check(gate.update(13*S,2)&&gate.confirmed(),"a confirmed independent flip enables fullscreen Realtime");
+        changed=false;for(int64_t t=13*S;t<13*S+5*S/10;t+=S/10)changed|=gate.update(t,0);
         check(!changed&&gate.confirmed(),"half a second of composition does not switch");
-        for(int64_t t=6*S+5*S/10;t<8*S;t+=S/10)changed|=gate.update(t,3);
+        for(int64_t t=13*S+5*S/10;t<15*S;t+=S/10)changed|=gate.update(t,3);
         check(changed&&!gate.confirmed(),"a second of composition failure returns to High");
-        gate.update(8*S,-1);
-        check(gate.update(10*S,-1)&&gate.confirmed(),"clean fullscreen restores Realtime");
-        check(gate.update(10*S+1,-1,true)&&!gate.confirmed(),"known window occlusion immediately restores High");
+        gate.update(16*S,2);
+        check(gate.update(18*S,2)&&gate.confirmed(),"clean fullscreen restores Realtime");
+        check(gate.update(18*S+1,2,true)&&!gate.confirmed(),"known window occlusion immediately restores High");
         check(!gate.reportSlowScanout()&&!gate.latchedHigh(),"one active Realtime scanout trip can recover");
-        gate.update(11*S,-1);
-        check(gate.update(13*S,-1)&&gate.confirmed(),"exposed window can confirm Realtime again");
-        check(gate.reportSlowScanout()&&gate.update(13*S+1,-1)&&!gate.confirmed(),"second scanout trip latches High");
+        gate.update(19*S,2);
+        check(gate.update(21*S,2)&&gate.confirmed(),"exposed window can confirm Realtime again");
+        check(gate.reportSlowScanout()&&gate.update(21*S+1,2)&&!gate.confirmed(),"second scanout trip latches High");
         gate.reset();
-        gate.update(16*S,-1);
-        check(!gate.update(19*S,-1)&&gate.latchedHigh()&&!gate.confirmed(),"latch survives a fullscreen toggle in this session");
+        gate.update(22*S,2);
+        check(!gate.update(25*S,2)&&gate.latchedHigh()&&!gate.confirmed(),"latch survives a fullscreen toggle in this session");
     }
     return failures?1:0;
 }

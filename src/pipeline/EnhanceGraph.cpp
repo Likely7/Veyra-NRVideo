@@ -3703,7 +3703,7 @@ bool EnhanceGraph::createViews()
             }
         }
     }
-    if(nrPreparing_)setNrEnabled(pendingNrEnabled_);
+    if(nrPreparing_&&!setNrEnabled(pendingNrEnabled_))return false;
     return true;
 }
 
@@ -4047,7 +4047,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             // base frames before replacing descriptors still used by the GPU.
             if(!ring_->drainQueue()){failedBackend_=engine::FailedBackend::Infrastructure;return false;}
             nrPreparing_=false;
-            setNrEnabled(pendingNrEnabled_);
+            if(!setNrEnabled(pendingNrEnabled_))return false;
             if(!createNrHoldPass()||!createNrReusePass())return false;
             reset=true;
         }
@@ -6483,6 +6483,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const Enha
     // Switching the referenced .cube re-stages a descriptor, which needs the
     // queue drained: treat it as a rebuild (parameters stay live).
     if(s.color.enabled&&(s.color.afterNr!=desc_.color.afterNr||s.color.lutNameString()!=desc_.color.lutNameString()||s.color.lutInputSpace!=desc_.color.lutInputSpace))return false;
+    if(!setNrEnabled(s.nr))return false;
     pausedNrResidualOnly_=false;
     if(pausedNrSettings_){
         auto residualEdit=*pausedNrSettings_;residualEdit.revision=s.revision;
@@ -6612,33 +6613,38 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const Enha
     desc_.fgMultiplier=std::max(2u,s.multiplier);
     const bool temporalMotion=s.usesNrTemporal();
     desc_.enableNvofStandalone=s.nr&&!desc_.stillImage&&(desc_.nrUsesFlow()||temporalMotion);nvofStandalone_=desc_.enableNvofStandalone;
-    setNrEnabled(s.nr);setFgEnabled(s.multiplier>1&&!engine::presentSinkFrameGeneration(s.frameGenerationBackend));
+    setFgEnabled(s.multiplier>1&&!engine::presentSinkFrameGeneration(s.frameGenerationBackend));
     veyra::log::info("settings",std::format("requested revision={} intensity={} tone={} structure={} skin={} style={} autoMask={} UI={} residual={}/{}/{}/{}/{} multiplier={}",s.revision,s.model.intensity,s.model.tone,s.model.structure,s.model.skin,s.model.style,s.model.autoMask,s.model.uiCorrection,s.residual.total,s.residual.darken,s.residual.brighten,s.residual.color,s.residual.luminance,s.multiplier));
     return true;
 }
-void EnhanceGraph::setNrEnabled(bool on)
+bool EnhanceGraph::setNrEnabled(bool on)
 {
-    const bool wasEnabled=nrEnabled_;
-    if(nrPreparing_)pendingNrEnabled_=on;
-    nrEnabled_=on&&!nrPreparing_&&nrCreated();
+    const bool enabled=on&&!nrPreparing_&&nrCreated();
     // Live colour edits also call this setter with NR unchanged: the views
     // already name the right input, and lists still in flight read them, so
     // nothing is rewritten. A genuine NR bypass toggle retires those lists
     // first, as the NR-preparation handover does.
-    if(wasEnabled==nrEnabled_)return;
-    if(ring_&&!ring_->drainQueue())veyra::log::warn("nr","queue drain before NR bypass view change failed");
+    if(enabled!=nrEnabled_&&ring_&&!ring_->drainQueue()){
+        failedBackend_=engine::FailedBackend::Infrastructure;
+        veyra::log::error("nr","queue drain before NR bypass view change failed; keeping the current views");
+        return false;
+    }
+    if(nrPreparing_)pendingNrEnabled_=on;
+    if(enabled==nrEnabled_)return true;
+    nrEnabled_=enabled;
     auto* input=nrEnabled_&&desc_.finalNrAfterSr()?residualRgba_.Get():(preNrColorOutput_?preNrColorOutput_:workRgba_.Get());
     if(tailColorOutput_){
         // Keep the final blit bound to the tail, rather than silently bypassing
         // every downstream grade. The bypass changes only the first tail pass's input.
         if(!tailPasses_.empty())bindSlotPassInput(tailPasses_.front(),input);
-        return;
+        return true;
     }
     // The section-5 blit SRV, through the staging heap (GpuPassUtils.h driver note).
     D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
     srv.Format=DXGI_FORMAT_R16G16B16A16_FLOAT;srv.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
     srv.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;srv.Texture2D.MipLevels=1;
     stager_.stageSrv(input,&srv,blitPass_.heap.Get(),2);
+    return true;
 }
 
 ID3D12Fence* EnhanceGraph::contextFence()const{return context_.fence();}

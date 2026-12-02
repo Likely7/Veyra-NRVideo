@@ -1039,7 +1039,7 @@ public:
     // Scenario toggles (probe/UI): gates only; the feature handles stay alive.
     // setNrEnabled also refreshes the section-5 blit SRV (slot 2) so the
     // videoFrame source follows workRgba (NR off) or finalRgba (NR on).
-    void setNrEnabled(bool on);
+    bool setNrEnabled(bool on);
     void setFgEnabled(bool on) { fgEnabled_ = on && !desc_.stillImage; }
     bool fgCreated() const;
     bool vfgFastReady() const;

@@ -154,6 +154,30 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
         veyra::log::info("ui-fg-rollback",std::format("rejectedRevision={} restoredBackend={} restoredMultiplier={}",
             snapshot.rejectedRevision,int(pending_.frameGenerationBackend),pending_.multiplier));
     }
+    // A source open can assign a fresh revision to a saved SR choice. Wait
+    // for the safe tier to be applied and leave any newer request alone.
+    if (pendingSrRevision_ && snapshot.rejectedRevision >= pendingSrRevision_ &&
+        snapshot.applied.revision >= snapshot.rejectedRevision &&
+        snapshot.applied.revision == snapshot.desired.revision && !snapshot.applying &&
+        pending_.sr && snapshot.applied.sr) {
+        using namespace veyra::engine;
+        constexpr auto ultra = videoSrQualityFor(VideoSrFamily::Deblur, 4);
+        constexpr auto medium = videoSrQualityFor(VideoSrFamily::Deblur, 2);
+        const auto restoreTier = [&](uint32_t& pending, uint32_t desired, uint32_t applied) {
+            if (pending != ultra || desired != medium || applied != medium) return false;
+            pending = medium;
+            return true;
+        };
+        const bool primary = restoreTier(pending_.videoSrQuality,
+            snapshot.desired.videoSrQuality, snapshot.applied.videoSrQuality);
+        const bool secondary = pending_.dualSrEnabled && snapshot.applied.dualSrEnabled &&
+            restoreTier(pending_.dualSrQuality, snapshot.desired.dualSrQuality, snapshot.applied.dualSrQuality);
+        if (primary || secondary) {
+            pendingSrRevision_ = snapshot.applied.revision;
+            veyra::log::info("ui-sr-rollback", std::format("rejectedRevision={} quality={} dualQuality={}",
+                snapshot.rejectedRevision, pending_.videoSrQuality, pending_.dualSrQuality));
+        }
+    }
     Frame frame;
     frame.snapshot = snapshot;
     frame.changed = !haveLast_ || !sameSnapshot(snapshot, last_);
@@ -179,6 +203,7 @@ bool PlayerUiFacade::applySettings(const veyra::engine::EnhancementSettings& sav
     pending_ = settings;
     pendingFgRevision_=acceptedRevision;
     pendingNrRevision_=acceptedRevision;requestedNrRuntime_=settings.nrRuntime;
+    pendingSrRevision_=acceptedRevision;
     requestedFgBackend_=settings.frameGenerationBackend;requestedFgMultiplier_=settings.multiplier;
     requestedVfgQuality_=settings.vfgQuality;
     requestedAmdVfgFlowResolution_=settings.amdVfgFlowResolution;

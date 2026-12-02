@@ -970,6 +970,7 @@ struct QmlPlayerBridge::Impl {
             before.amdVfgFlowResolution!=restored.amdVfgFlowResolution;
         const bool nrRollback=before.nrRuntime!=restored.nrRuntime;
         const bool nrLabRollback=before.nrModelLab!=restored.nrModelLab;
+        const bool srRollback=before.videoSrQuality!=restored.videoSrQuality||before.dualSrQuality!=restored.dualSrQuality;
         if (nrLabRollback && draftGlobals.nrModelLab == before.nrModelLab)
             draftGlobals.nrModelLab=restored.nrModelLab;
         if(nrRollback) {
@@ -987,9 +988,17 @@ struct QmlPlayerBridge::Impl {
             if(draftGlobals.vfgQuality==before.vfgQuality)draftGlobals.vfgQuality=restored.vfgQuality;
             if(draftGlobals.amdVfgFlowResolution==before.amdVfgFlowResolution)
                 draftGlobals.amdVfgFlowResolution=restored.amdVfgFlowResolution;
-            options=engine::PlayerOptions::from(restored,engine::runtimeOrder(acceptedChain));
         }
-        if (!frame.changed && haveSnapshot) return fgRollback||nrRollback||nrLabRollback;
+        if (srRollback) {
+            if (draftGlobals.videoSrQuality == before.videoSrQuality)
+                draftGlobals.videoSrQuality = restored.videoSrQuality;
+            if (draftGlobals.dualSrQuality == before.dualSrQuality)
+                draftGlobals.dualSrQuality = restored.dualSrQuality;
+        }
+        if (fgRollback || srRollback)
+            options=engine::PlayerOptions::from(restored,engine::runtimeOrder(acceptedChain));
+        const bool rolledBack = fgRollback || nrRollback || nrLabRollback || srRollback;
+        if (!frame.changed && haveSnapshot) return rolledBack;
         snapshot = frame.snapshot;
         publishedRevision = frame.revision;
         haveSnapshot = true;
@@ -998,7 +1007,7 @@ struct QmlPlayerBridge::Impl {
              snapshot.transport == engine::TransportState::Empty ||
              snapshot.transport == engine::TransportState::Stopping))
             openingSource = false;
-        return fgRollback||nrRollback||nrLabRollback;
+        return rolledBack;
     }
 
     bool rifeHdrPreview(const engine::EnhancementSettings& settings) const {

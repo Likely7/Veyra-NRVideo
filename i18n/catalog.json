@@ -25352,6 +25352,19 @@
    "ru": "Не адаптер NVIDIA: NR, супер разрешение NVIDIA и DLSS отключены; XeSS предварительный просмотр и оптический поток AMD доступны"
   },
   {
+   "zh": "当前预览的超高去模糊未通过 GPU 安全预算，已应用中档",
+   "src": "src/engine/EngineController.cpp",
+   "zh-TW": "目前預覽的超高去模糊未通過 GPU 安全預算，已套用中檔",
+   "en": "The preview is using Medium Deblur to stay within the GPU budget.",
+   "ja": "GPU の処理予算に収めるため、プレビューのぼけ除去を中に設定しました。",
+   "ko": "GPU 처리 예산을 지키기 위해 미리보기의 흐림 제거를 중간으로 설정했습니다.",
+   "es": "La vista previa usa la eliminación de desenfoque media para respetar el presupuesto de la GPU.",
+   "fr": "L’aperçu utilise le niveau moyen de réduction du flou pour respecter le budget du GPU.",
+   "de": "Die Vorschau verwendet die mittlere Unschärfereduzierung, um das GPU-Budget einzuhalten.",
+   "pt-BR": "A prévia usa a redução de desfoque média para respeitar o orçamento da GPU.",
+   "ru": "Для соблюдения бюджета GPU в предпросмотре используется средний уровень устранения размытия."
+  },
+  {
    "zh": "当前：%1",
    "src": "qml/ConsoleKeymapOverlay.qml",
    "zh-TW": "目前：%1",

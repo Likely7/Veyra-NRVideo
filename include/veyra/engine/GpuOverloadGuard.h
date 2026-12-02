@@ -104,12 +104,10 @@ private:
     Reason reason_=Reason::None;
     double lastP95_=-1;
 };
-// D1 (2.2.3 plan): "Auto" asks for Realtime in fullscreen (user, 2026-11-29). Where the
-// display reports DWM composition (DXGI_FRAME_PRESENTATION_MODE 0 composed, 3 failure)
-// for 1 s it is held at High; it applies after 2 s of an overlay plane (1), independent
-// flip (2) or no report (-1). The mode query is unavailable on many systems (every log on
-// the RTX 5070 test machine reads -1, windowed and fullscreen); there the user's choice
-// stands and the overload guard's scanout condition covers the composed case.
+// Auto requests Realtime in fullscreen. Require 2 s of a reported overlay (1)
+// or independent flip (2) before confirming that request. A composed, failed
+// or unavailable DXGI report keeps Auto at High, or drops a confirmed request
+// after 1 s. Explicit Realtime settings do not use this gate.
 class AutoRealtimeGate {
 public:
     static constexpr int64_t kConfirm100ns=2*GpuOverloadGuard::kSecond100ns,kDrop100ns=GpuOverloadGuard::kSecond100ns;
@@ -122,7 +120,7 @@ public:
             reset();
             return changed;
         }
-        const bool direct=compositionMode!=0&&compositionMode!=3;
+        const bool direct=compositionMode==1||compositionMode==2;
         if(direct==confirmed_){since_=0;return false;}
         if(!since_)since_=now;
         if(now-since_<(direct?kConfirm100ns:kDrop100ns))return false;
