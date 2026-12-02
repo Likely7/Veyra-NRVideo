@@ -1,5 +1,15 @@
 # 当前工作日志
 
+## 2026-12-02 Veyra 2.2.3 正式发布
+
+以用户验收的 NVIDIA 和 AMD 测试包为基准制作正式便携包和安装器。标签 `v2.2.3` 和 `v2.2.3-sources` 对应产品提交 `a5934c853bcd4235401e70f4af0a9e1bac09de5d`。正式化仅更新包说明、渠道和运行时清单，程序、着色器与模型沿用验收版本。AMD VFG 随 AMD 两种包交付。公开主分支同步说明与 QQ 群码，精确产品源码保存在发行标签。
+
+运行 `package.py packages`、`package.py sources` 与 `sign-and-checksums.py`。Inno 安装器离线验包核对 NVIDIA 1,875 个、AMD 2,514 个文件。Ed25519 更新索引独立验签。用 `test-production-update-223.py` 通过实际 2.2.2 NVIDIA 更新工作器先准备再激活，验过 1,870 个文件，旧版回滚入口、偏好、预设和 LUT 保留。首轮将准备与激活放在一次调用中，按工作器的两步协议复测通过。
+
+发布说明核对 2.2.2 后的 108 个提交，附中英文 NR 与 VFG 实际界面、增强链路图和用户提供的 1:1 去糊对照。Release 和主分支社区入口使用 QQ 群 1135616840，微信赞助图按原样保留。 [本地发行制品](<E:/项目/Veyra/releases/codex-publish-223-20261202>) · [打包验证](<E:/项目/Veyra/logs/codex-publish-223-20261202/package-verification.json>) · [更新测试](<E:/项目/Veyra/logs/codex-publish-223-20261202/update/prepare-and-activate/production-update-smoke.json>) · [图文报告](RELEASE_NOTES_2.2.3.md)
+
+公开前用 `verify-publication.py draft` 核对应用和对应源码共 18 项资产、GitHub 摘要、标签与正文。通过 `gh release edit` 公开两个发行，其中应用设为最新版。 [正式发布](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.3) · [对应源码](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.3-sources) · [发布前核验](<E:/项目/Veyra/logs/codex-publish-223-20261202/release-draft-verified.json>)
+
 ## 2026-11-28 Veyra 2.2.2 正式构建与发布
 
 合入 Y210／P210 `0103cec1` 和实时翻译下载备用线路 `52481824`。应用与源码标签对应产品提交 `52481824847b6ad20c9872af1fa3575ff8b74141`。复用 2.2.2 构建目录，以 `tmp/codex-release-2.2.2-20261128/build-local.py --ffmpeg-9.0.2` 并发 2 构建 13 个目标，保留正式更新公钥及已审查供应商运行组件。

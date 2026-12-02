@@ -69,7 +69,7 @@ A user verified 3× on an RTX 5070 in a 4K workload after lowering the internal 
 - 文件变帧率按相邻原帧的真实时间排布生成帧。改善固定 60→30、自动去重、静止画面重刷和补帧过期时的原帧送显。GPU 就绪等待使用事件唤醒。
 - 「补帧保护」加入细节防闪烁与独立边缘修补开关，两项均默认关闭。改善 HUD 锁定、保护与剔除区域、运动矢量和多后端的耗时统计。RIFE 组件按需获取并验证实际启用，同时修整 XeSS 4× 缓冲与 FSR 的版本、驱动识别。
 
-High-quality 3× can keep its multiplier by mixing one High and one Medium generated frame when the budget is tight. Recovery probes, actual-mode badges and fallback reasons reflect the measured workload. Variable frame rates use the real interval between source frames. Fixed 60-to-30 cadence, deduplication, shot transitions, deadline waits and source-frame presentation are updated. Optional detail anti-flicker and edge repair both default off. Improvements also cover HUD protection, on-demand RIFE activation, XeSS 4× buffering and FSR detection also receive changes.
+High-quality 3× can keep its multiplier by mixing one High and one Medium generated frame when the budget is tight. Recovery probes, actual-mode badges and fallback reasons reflect the measured workload. Variable frame rates use the real interval between source frames. Fixed 60-to-30 cadence, deduplication, shot transitions, deadline waits and source-frame presentation are updated. Optional detail anti-flicker and edge repair both default off. Additional changes cover HUD protection, on-demand RIFE activation, XeSS 4× buffering and FSR detection.
 
 ## AMD VFG
 
