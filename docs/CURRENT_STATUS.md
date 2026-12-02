@@ -1,6 +1,6 @@
 # 当前项目状态
 
-更新于 2026-11-29（本地 main 已含 2.2.3 开发内容，未发版）。[Veyra 2.2.2](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.2)提供 NVIDIA 和 AMD 安装器及便携版。[完整更新与实测数据](RELEASE_NOTES_2.2.2.md) · [构建与对应源码](BUILD_2.2.2.md)。
+更新于 2026-12-01（本地 main 已含 2.2.3 开发内容与发布前准备，未发版）。[Veyra 2.2.2](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.2)提供 NVIDIA 和 AMD 安装器及便携版。[完整更新与实测数据](RELEASE_NOTES_2.2.2.md) · [构建与对应源码](BUILD_2.2.2.md)。
 
 [2.2.1 历史发行](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.1) · [构建记录](BUILD_2.2.1.md)。
 
@@ -8,6 +8,7 @@
 
 ## 2.2.3（开发中，本地 main，未发版）
 
+- 2026-12-01：beta1–beta4、深度性能、GPU/超分优化、界面刷新与 Codex 12-01 修复已经发布前准备审查合入 main，NR 精调工作台拖动问题已修。[发布前准备记录](RELEASE_PREP_2.2.3_2026-12-01.md)（含待拍板事项与未测范围）。
 - 合入 Antigravity 的 2.2.3 改造、Claude 的稳定化修复（按 Codex 交接实施）、采集卡一键适配与专业模式自动配置、2.2.3 性能方案（两轮 Fable 5.2 复审），以及 Codex 的原生 NR 调节与模型实验室（A/B 权重轴、逐层画质微调、NR 前后调色、NR 残差层、NVIDIA 光流网格、配方与导出）。整合时的取舍、验证和 GPU 占用核对见 [整合记录](MAIN_INTEGRATION_2.2.3_2026-11-29.md)。
 - 分项记录：[稳定化](STABILIZATION_2.2.3_2026-11-29.md) · [一键适配 / 自动配置](AUTO_CONFIG_2026-11-29.md) · [性能方案](PERF_PLAN_2.2.3_2026-11-29.md) · [性能方案实施](PERF_IMPL_2.2.3_2026-11-29.md)。
 - 仍待处理：热切换最长停住约 10 s、采集卡开播初始化停顿、U2（1:1 RTX 视频超分修复）待定，以及整合记录里 Codex NR 代码的审查跟进项。
