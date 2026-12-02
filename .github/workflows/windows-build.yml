@@ -1,28 +1,28 @@
-name: Windows build (reproducible)
+name: GameSub Windows x64
 
-# Builds veyra_qml_ui.exe and the virtual camera on a clean GitHub-hosted
-# runner. Every dependency is fetched from its upstream source at a pinned
-# commit (see scripts/ci/fetch-sdks.ps1); FFmpeg 9.0.2 is built from source by
-# vcpkg at this repository's builtin-baseline with scripts/ffmpeg/*.patch.
-# Outputs: a portable zip without proprietary runtime DLLs, SHA256SUMS and,
-# outside pull requests, a signed build-provenance attestation so users can
-# check that a download came from this workflow:
-#   gh attestation verify <zip> -R Likely7/Veyra-NRVideo
+# Compile, test and package on GitHub's Windows runner. Optional vendor GPU
+# runtimes and the GameSub data library are deployed separately.
 
 on:
   workflow_dispatch:
   push:
-    # Branch pushes run only when the CI files change; version tags always run
-    # (GitHub does not apply path filters to tag pushes).
-    branches: ['**']
-    tags: ['v*']
+    branches: [main]
     paths:
       - '.github/workflows/windows-build.yml'
+      - 'apps/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'i18n/**'
+      - 'include/**'
+      - 'qml/**'
       - 'scripts/ci/**'
-  pull_request:
-    paths:
-      - '.github/workflows/windows-build.yml'
-      - 'scripts/ci/**'
+      - 'scripts/ffmpeg/**'
+      - 'scripts/gamesub/**'
+      - 'shaders/**'
+      - 'src/**'
+      - 'tests/unit/GameSubSubtitlePolicyTests.cpp'
+      - 'vcpkg.json'
 
 permissions:
   contents: read
@@ -39,7 +39,7 @@ env:
 jobs:
   build:
     runs-on: windows-2022
-    timeout-minutes: 300
+    timeout-minutes: 150
     permissions:
       contents: read
       id-token: write
@@ -52,10 +52,42 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+
+      - name: Test GameSub Python engine and subtitle translations
+        env:
+          PYTHONPATH: scripts/gamesub/python
+          PYTHONDONTWRITEBYTECODE: '1'
+          GAMESUB_OBS_PORT: '0'
+        run: |
+          python -m pip install uv==0.10.8
+          uv pip install --system -r scripts/gamesub/requirements.txt
+          python -m unittest discover -s scripts/gamesub/tests -v
+          python -B scripts/i18n/extract.py --check
+
       - name: Stage pinned SDK headers and import libraries
         run: |
           if (Test-Path third_party_local) { throw 'third_party_local must not be tracked in Git' }
           scripts/ci/fetch-sdks.ps1 -VeyraRoot . -WorkRoot C:\sdk-src -ManifestOut C:\sdk-manifest.json
+
+      - name: Stage ONNX Runtime and DirectML headers
+        run: |
+          $packages = @(
+            @{ name = 'microsoft.ml.onnxruntime.directml'; version = '1.24.4'; folder = 'ort'; hash = '57e9f11b73437bef7a309496135d4c1f96b1a8e9ddba60013fa27bfc1d788681' },
+            @{ name = 'microsoft.ai.directml'; version = '1.15.4'; folder = 'dml'; hash = '4e7cb7ddce8cf837a7a75dc029209b520ca0101470fcdf275c1f49736a3615b9' }
+          )
+          New-Item -ItemType Directory -Force C:\ort-sdk | Out-Null
+          foreach ($p in $packages) {
+            $name = $p.name
+            $version = $p.version
+            $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
+            curl.exe -fLsS --retry 3 -o $zip "https://api.nuget.org/v3-flatcontainer/$name/$version/$name.$version.nupkg"
+            if ((Get-FileHash $zip).Hash -ine $p.hash) { throw "Checksum mismatch: $name $version" }
+            Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path 'C:\ort-sdk' $p.folder)
+            Remove-Item -LiteralPath $zip
+          }
 
       - name: Install Qt ${{ env.QT_VERSION }}
         uses: jurplel/install-qt-action@d325aaf2a8baeeda41ad0b5d39f84a6af9bcf005 # v4.3.0
@@ -113,9 +145,9 @@ jobs:
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: C:\vcache
-          key: vcpkg-${{ env.VCPKG_COMMIT }}-${{ env.OVERLAY_HASH }}-v1
+          key: gamesub-vcpkg-${{ env.VCPKG_COMMIT }}-${{ env.OVERLAY_HASH }}-v1
 
-      - name: Build FFmpeg 9.0.2 (slices256, deinterlace, D3D12VA reference pool), dav1d, zlib and libass
+      - name: Build patched FFmpeg 9.0.2, dav1d, zlib, OpenSSL and libass
         env:
           VCPKG_BINARY_SOURCES: clear;files,C:\vcache,readwrite
           VCPKG_DISABLE_METRICS: '1'
@@ -124,7 +156,7 @@ jobs:
           # --classic: vcpkg.json in the repo root would otherwise force manifest mode.
           C:\v\vcpkg.exe install --classic --overlay-ports=C:\vcpkg-overlay --clean-after-build `
             'ffmpeg[core,avcodec,avformat,avfilter,swresample,swscale,dav1d,zlib]:x64-windows' `
-            'libass:x64-windows-static'
+            'libass:x64-windows-static' 'openssl:x64-windows'
           $list = C:\v\vcpkg.exe list --classic
           $list | Set-Content -Encoding utf8 C:\vcpkg-list.txt
           $list | Write-Host
@@ -135,31 +167,38 @@ jobs:
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: C:\vcache
-          key: vcpkg-${{ env.VCPKG_COMMIT }}-${{ env.OVERLAY_HASH }}-v1
+          key: gamesub-vcpkg-${{ env.VCPKG_COMMIT }}-${{ env.OVERLAY_HASH }}-v1
 
       - name: Configure (preset x64-release)
         run: |
           cmake --preset x64-release -B C:\b `
             -DVEYRA_BUILD_QML_UI=ON `
+            -DCMAKE_AUTOGEN_PARALLEL=2 `
+            -DVEYRA_DISPLAY_VERSION=2.2.2-GameSub.CI `
+            -DVEYRA_UPDATE_PUBLIC_KEY= `
             -DVEYRA_ENABLE_EXPERIMENTAL_DLSSNR=ON `
             "-DVEYRA_DLSS_SDK_ROOT=$((Resolve-Path third_party_local/nvidia/DLSS_SDK_310.9.16).Path)" `
             -DVEYRA_FFMPEG_ROOT=C:/v/installed/x64-windows `
             -DVEYRA_LIBASS_ROOT=C:/v/installed/x64-windows-static `
             -DVEYRA_LIBDOVI_ROOT=C:/dovi `
+            -DOPENSSL_ROOT_DIR=C:/v/installed/x64-windows `
+            -DVEYRA_ORT_DML_ROOT=C:/ort-sdk `
             "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
 
       - name: Build veyra_qml_ui, virtual camera and shaders
         run: |
-          cmake --build C:\b --parallel --target veyra_qml_ui veyra_virtualcam_components
+          cmake --build C:\b --parallel 4 --target veyra_qml_ui veyra_virtualcam_components veyra_gamesub_host_tests
+          & C:\b\veyra_gamesub_host_tests.exe
           $shaders = ninja -C C:\b -t targets all | ForEach-Object { ($_ -split ':')[0] } | Where-Object { $_ -match '^veyra_shader_' } | Sort-Object -Unique
-          if ($shaders) { cmake --build C:\b --parallel --target @shaders }
+          if ($shaders) { cmake --build C:\b --parallel 4 --target @shaders }
 
       - name: Stage portable package
         run: |
-          $name = "Veyra-$($env:GITHUB_SHA.Substring(0, 10))-win64-ci-no-gpu-runtimes"
+          $name = "Veyra-GameSub-$($env:GITHUB_SHA.Substring(0, 10))-win64-ci"
           $stage = "C:\out\$name"
           New-Item -ItemType Directory -Force $stage, "$stage\qml", "$stage\licenses" | Out-Null
-          Copy-Item C:\b\veyra_qml_ui.exe $stage
+          Copy-Item C:\b\veyra_qml_ui.exe,C:\b\veyra_frame_analyzer.exe $stage
+          New-Item -ItemType Directory -Force "$stage\runtime_local" | Out-Null
           Copy-Item C:\b\qml\Veyra "$stage\qml\Veyra" -Recurse
           $shaderRoot = (Resolve-Path C:\b\shaders).Path
           Get-ChildItem $shaderRoot -Recurse -Filter *.dxil | ForEach-Object {
@@ -178,6 +217,7 @@ jobs:
           try {
             $env:PATH = "$env:QT_ROOT_DIR\bin;$env:SystemRoot\System32;$env:SystemRoot"
             & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --qmldir qml --no-translations `
+              --no-system-d3d-compiler --no-system-dxc-compiler --no-compiler-runtime `
               --skip-plugin-types qmltooling,generic "$stage\veyra_qml_ui.exe"
             if ($LASTEXITCODE -ne 0) { throw "windeployqt failed with exit code $LASTEXITCODE" }
           } finally {
@@ -198,28 +238,46 @@ jobs:
           Copy-Item "$env:VCToolsRedistDir\x64\Microsoft.VC143.CRT\*.dll" $stage
           foreach ($f in 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'README_EN.md') { Copy-Item $f $stage }
           @'
-          Veyra Windows CI build for development testing.
-          The official release packages are on the project's GitHub Releases page.
-          DLSS, XeSS and other proprietary GPU runtimes, RIFE models, and optional audio packages are absent.
-          '@ | Set-Content -Encoding utf8 "$stage\CI-BUILD.txt"
+          Veyra GameSub Edition | Windows x64 GitHub Actions test build
+          Extract to a new writable directory. Run veyra_qml_ui.exe directly.
+          Supply your separately managed library.sqlite in GameSub\, next to engine.json.
+          Enable GameSub under Settings > Playback, or press Shift+F7.
+          Vendor GPU runtimes (DLSS, XeSS, etc.), model files and optional audio packages are not included.
+          '@ | Set-Content -Encoding utf8 "$stage\START-HERE.txt"
           Copy-Item licenses\* "$stage\licenses" -Recurse
           Copy-Item C:\v\installed\x64-windows\share\ffmpeg\copyright "$stage\licenses\FFMPEG-COPYRIGHT.txt"
           Copy-Item C:\v\installed\x64-windows\share\dav1d\copyright "$stage\licenses\DAV1D-COPYRIGHT.txt"
+          Copy-Item C:\v\installed\x64-windows\share\openssl\copyright "$stage\licenses\OPENSSL-COPYRIGHT.txt"
           Copy-Item C:\v\installed\x64-windows-static\share\libass\copyright "$stage\licenses\LIBASS-COPYRIGHT.txt"
           Copy-Item (Join-Path $env:DOVI_SOURCE 'LICENSE') "$stage\licenses\LIBDOVI-LICENSE.txt"
           [ordered]@{
-            commit = $env:GITHUB_SHA; runId = $env:GITHUB_RUN_ID; runner = "$env:ImageOS $env:ImageVersion"
+            commit = $env:GITHUB_SHA; source = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA"
+            runId = $env:GITHUB_RUN_ID; runner = "$env:ImageOS $env:ImageVersion"
             msvc = $env:VCToolsVersion; windowsSdk = $env:WindowsSDKVersion; qt = $env:QT_VERSION
             vcpkgCommit = $env:VCPKG_COMMIT; vcpkgPackages = (Get-Content C:\vcpkg-list.txt)
             sdks = (Get-Content C:\sdk-manifest.json -Raw | ConvertFrom-Json)
-            notIncluded = 'Proprietary GPU runtimes (runtime/, runtime_local/), BGM, VB-CABLE package'
+            notIncluded = 'GameSub subtitle/fingerprint database, optional GPU runtimes, models, BGM, VB-CABLE package'
           } | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$stage\BUILD-INFO.json"
+          "STAGE=$stage" >> $env:GITHUB_ENV
+
+      - name: Stage Windows GameSub runtime and run audio-to-subtitle smoke test
+        run: |
+          python scripts/gamesub/stage_runtime.py --player-dir $env:STAGE --cache C:\game-sub-runtime-cache --prepare
+          $probe = Join-Path $env:RUNNER_TEMP 'gamesub-ci-probe'
+          & "$env:STAGE\GameSub\runtime\python.exe" -X utf8 scripts/gamesub/ci_smoke.py --stage $env:STAGE --work $probe
+          Copy-Item "$probe\gamesub-smoke.json" C:\out\GameSub-smoke.json
+          if (Test-Path -LiteralPath "$env:STAGE\GameSub\library.sqlite") { throw 'Test database was not removed before packaging' }
+
+      - name: Zip the verified software bundle
+        run: |
+          $stage = $env:STAGE
+          $name = Split-Path -Leaf $stage
           Compress-Archive -Path $stage -DestinationPath "C:\out\$name.zip"
           Get-ChildItem C:\out\*.zip | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName).Hash.ToLowerInvariant(), $_.Name } |
             Set-Content -Encoding utf8 C:\out\SHA256SUMS.txt
           Write-Host '--- SHA256SUMS.txt'; Get-Content C:\out\SHA256SUMS.txt | Write-Host
           Write-Host "veyra_qml_ui.exe  $((Get-FileHash "$stage\veyra_qml_ui.exe").Hash.ToLowerInvariant())"
-          "STAGE=$stage" >> $env:GITHUB_ENV
+
 
       - name: Microsoft Defender scan
         run: |
@@ -231,13 +289,16 @@ jobs:
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: veyra-windows-ci-no-gpu-runtimes
+          name: veyra-gamesub-win64-ci
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
           path: |
             C:\out\*.zip
             C:\out\SHA256SUMS.txt
+            C:\out\GameSub-smoke.json
 
       - name: Attest build provenance
-        if: github.event_name != 'pull_request'
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
           subject-path: |
