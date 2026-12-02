@@ -1,5 +1,5 @@
 // Beauty node: constants, colour domain, skin selection and face masks shared by
-// the node passes (BeautyRoi / BeautyStats / BeautyBlur / BeautyApply).
+// the node passes (BeautyRoi / BeautyLiquify / BeautyStats / BeautyBlur / BeautyApply).
 //
 // Working textures are linear FP16: SDR BT.709 with white = 1.0, or HDR scRGB
 // (1 = 80 cd/m2) whose 203-nit reference white bWorkingToWhite maps to 1.0. The
@@ -27,7 +27,11 @@ cbuffer BeautyParams : register(b0) {
     float bBrighten; float bSigma; float bEpsilon; float bMinConfidence;
     float bHueCenter; float bHueRange; float bSatMin; float bSatMax;
     float bLumaMin; float bLumaMax; float bSoftness; uint bPass;
-    uint bMaxFaces; uint bReserved0; uint bReserved1; uint bReserved2;
+    uint bMaxFaces; float bJawSlim; float bEyeZoom; float bBrowLift;
+    float bSkullTopLift; float bNoseSlim; float bMidfaceHighlight; float bEyelinerBoost;
+    float bLipTint; float bReserved1; float bReserved2; float bReserved3;
+    float4 bTargetWeight0;              // faces 0..3 target weights in 0..1
+    float4 bTargetWeight1;              // faces 4..7 target weights in 0..1
 };
 static const uint kBeautyRestore = 1u;     // face restore active
 static const uint kBeautySmooth = 2u;      // skin smoothing active
@@ -35,6 +39,11 @@ static const uint kBeautyRestoreSkin = 4u; // restore only the skin of the face
 static const uint kBeautyAllSkin = 8u;     // smooth every skin-coloured pixel, not only faces
 static const uint kBeautyShowMask = 16u;
 static const uint kBeautyOriginal = 32u;   // the original texture holds this frame
+static const uint kBeautyLiquify = 64u;    // sparse-landmark liquify active
+static const uint kBeautyMakeup = 128u;    // perceptual makeup active
+static const uint kBeautyTargetOnly = 256u; // apply only to target-matched faces
+static const uint kBeautySkipRestoreInApply = 512u; // restore already folded during liquify
+static const uint kBeautySwap = 1024u;      // zero-copy GPU face swap active
 
 SamplerState bPointSampler : register(s0);  // point, clamp
 SamplerState bLinearSampler : register(s1); // bilinear, clamp
@@ -48,6 +57,13 @@ StructuredBuffer<float2> Shapes : register(t5);
 // (forehead, chin, neck) and relies on the skin selection for its edge.
 static const float kBeautyOvalX = 1.0, kBeautyOvalY = 1.12, kBeautyOvalLift = 0.06;
 static const float kSmoothExpand = 0.10, kSmoothFeather = 0.12;
+
+float BeautyTargetWeight(uint slot) {
+    if ((bFlags & kBeautyTargetOnly) == 0u) return 1.0;
+    if (slot < 4u) return slot == 0u ? bTargetWeight0.x : slot == 1u ? bTargetWeight0.y : slot == 2u ? bTargetWeight0.z : bTargetWeight0.w;
+    if (slot < 8u) return slot == 4u ? bTargetWeight1.x : slot == 5u ? bTargetWeight1.y : slot == 6u ? bTargetWeight1.z : bTargetWeight1.w;
+    return 0.0;
+}
 
 float BeautyEncode(float relative) {
     const float y = abs(relative);
@@ -164,7 +180,21 @@ float BeautyFaces(StructuredBuffer<BeautyFace> faces, float2 p, float expand, fl
     float mask = 0.0;
     for (uint i = 0; i < count; ++i) {
         const BeautyFace f = faces[1 + i];
+        const float weight = f.shape.w * BeautyTargetWeight(i);
+        if (f.shape.z < bMinConfidence || weight <= 0.0) continue;
+        mask = max(mask, weight * BeautyFaceRegion(i, f, p, expand, feather));
+    }
+    return mask;
+}
+// Largest region over unmatched faces when `kBeautyTargetOnly` is enabled (used to keep non-target faces untouched in AllSkin scope).
+float BeautyUnmatchedFaceRegion(StructuredBuffer<BeautyFace> faces, float2 p, float expand, float feather) {
+    if ((bFlags & kBeautyTargetOnly) == 0u) return 0.0;
+    const uint count = min(faces[0].meta.x, kBeautyMaxFaces);
+    float mask = 0.0;
+    for (uint i = 0; i < count; ++i) {
+        const BeautyFace f = faces[1 + i];
         if (f.shape.z < bMinConfidence || f.shape.w <= 0.0) continue;
+        if (BeautyTargetWeight(i) > 0.001) continue;
         mask = max(mask, f.shape.w * BeautyFaceRegion(i, f, p, expand, feather));
     }
     return mask;
@@ -180,11 +210,12 @@ BeautyMaskSet BeautyFaceMasks(StructuredBuffer<BeautyFace> faces, float2 p, bool
     const float2 size = float2(bWidth, bHeight);
     for (uint i = 0; i < count; ++i) {
         const BeautyFace f = faces[1 + i];
-        if (f.shape.z < bMinConfidence || f.shape.w <= 0.0) continue;
+        const float weight = f.shape.w * BeautyTargetWeight(i);
+        if (f.shape.z < bMinConfidence || weight <= 0.0) continue;
         const uint base = i * kShapeEntries;
         if (Shapes[base].x < 0.5) {
-            m.restore = max(m.restore, f.shape.w * BeautyFaceOval(f, p, bRegionExpand, bFeather));
-            if (smoothing) m.smooth = max(m.smooth, f.shape.w * BeautyFaceOval(f, p, kSmoothExpand + bRegionExpand, kSmoothFeather));
+            m.restore = max(m.restore, weight * BeautyFaceOval(f, p, bRegionExpand, bFeather));
+            if (smoothing) m.smooth = max(m.smooth, weight * BeautyFaceOval(f, p, kSmoothExpand + bRegionExpand, kSmoothFeather));
             continue;
         }
         const float width = BeautyFaceWidth(f);
@@ -193,10 +224,10 @@ BeautyMaskSet BeautyFaceMasks(StructuredBuffer<BeautyFace> faces, float2 p, bool
         const float reach = max(max(restoreGrow, 0.0) + restoreSoft, smoothing ? max(smoothGrow, 0.0) + smoothSoft : 0.0);
         if (any(p < Shapes[base + 2] * size - reach) || any(p > Shapes[base + 3] * size + reach)) continue;
         const float d = BeautyOutlineDistance(base + kShapeContour, kShapeContourCount, p);
-        m.restore = max(m.restore, f.shape.w * (1.0 - smoothstep(-0.5 * restoreSoft, 0.5 * restoreSoft, d - restoreGrow)));
+        m.restore = max(m.restore, weight * (1.0 - smoothstep(-0.5 * restoreSoft, 0.5 * restoreSoft, d - restoreGrow)));
         if (smoothing) {
-            m.smooth = max(m.smooth, f.shape.w * (1.0 - smoothstep(-0.5 * smoothSoft, 0.5 * smoothSoft, d - smoothGrow)));
-            m.features = max(m.features, f.shape.w * BeautyFeatures(i, f, p));
+            m.smooth = max(m.smooth, weight * (1.0 - smoothstep(-0.5 * smoothSoft, 0.5 * smoothSoft, d - smoothGrow)));
+            m.features = max(m.features, weight * BeautyFeatures(i, f, p));
         }
     }
     return m;
@@ -207,8 +238,9 @@ float BeautyFeatureMask(StructuredBuffer<BeautyFace> faces, float2 p) {
     float mask = 0.0;
     for (uint i = 0; i < count; ++i) {
         const BeautyFace f = faces[1 + i];
-        if (f.shape.z < bMinConfidence || f.shape.w <= 0.0) continue;
-        mask = max(mask, f.shape.w * BeautyFeatures(i, f, p));
+        const float weight = f.shape.w * BeautyTargetWeight(i);
+        if (f.shape.z < bMinConfidence || weight <= 0.0) continue;
+        mask = max(mask, weight * BeautyFeatures(i, f, p));
     }
     return mask;
 }
@@ -226,7 +258,7 @@ static const uint kRoiLowOrigin = 40u, kRoiLowSize = 48u, kRoiFaces = 56u, kRoiB
 float3 BeautyRestoredIn(Texture2D<float4> input, Texture2D<float4> original, int2 p, float region, out float mask) {
     const float3 c = input.Load(int3(p, 0)).rgb;
     mask = 0.0;
-    if ((bFlags & kBeautyRestore) == 0 || (bFlags & kBeautyOriginal) == 0) return c;
+    if ((bFlags & kBeautyRestore) == 0 || (bFlags & kBeautyOriginal) == 0 || (bFlags & kBeautySkipRestoreInApply) != 0) return c;
     mask = region * bRestoreStrength;
     if (mask <= 0.0) return c;
     // Same size as the source: the original texel itself; otherwise bilinear.
@@ -237,7 +269,7 @@ float3 BeautyRestoredIn(Texture2D<float4> input, Texture2D<float4> original, int
     return mask >= 1.0 ? o : lerp(c, o, mask);   // a full restore is the original texel itself
 }
 float3 BeautyRestored(Texture2D<float4> input, Texture2D<float4> original, StructuredBuffer<BeautyFace> faces, int2 p, out float mask) {
-    const bool restoring = (bFlags & kBeautyRestore) != 0 && (bFlags & kBeautyOriginal) != 0;
+    const bool restoring = (bFlags & kBeautyRestore) != 0 && (bFlags & kBeautyOriginal) != 0 && (bFlags & kBeautySkipRestoreInApply) == 0;
     const float region = restoring ? BeautyFaceMasks(faces, float2(p) + 0.5, false).restore : 0.0;
     return BeautyRestoredIn(input, original, p, region, mask);
 }

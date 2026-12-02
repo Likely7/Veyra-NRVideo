@@ -108,6 +108,18 @@ void main(uint3 group : SV_GroupID, uint t : SV_GroupIndex) {
         Shapes[shape + 3u] = hi;
         Shapes[shape + 4u] = featureLo;
         Shapes[shape + 5u] = featureHi;
+        Shapes[shape + kShapeNoseTip] = gPoint[4];
+        Shapes[shape + kShapeNoseLeft] = gPoint[129];
+        Shapes[shape + kShapeNoseRight] = gPoint[358];
+        Shapes[shape + kShapeEyeLeftCenter] = 0.5 * (gPoint[33] + gPoint[133]);
+        Shapes[shape + kShapeEyeRightCenter] = 0.5 * (gPoint[362] + gPoint[263]);
+        Shapes[shape + kShapeJawLeft] = gPoint[172];
+        Shapes[shape + kShapeJawRight] = gPoint[397];
+        Shapes[shape + kShapeChin] = gPoint[152];
+        Shapes[shape + kShapeHairline] = gPoint[10];
+        Shapes[shape + kShapeCheekLeft] = gPoint[118];
+        Shapes[shape + kShapeCheekRight] = gPoint[347];
+        Shapes[shape + kShapeNoseBridge] = gPoint[6];
         State[nextHalf + face * kStateFace] = float4(asfloat(f.meta.x), valid ? 1.0 : 0.0, logit, 0.0);
     }
 }

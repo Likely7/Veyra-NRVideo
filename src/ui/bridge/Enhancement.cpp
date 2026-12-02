@@ -1,5 +1,6 @@
 // QML bridge: Enhancement responsibilities.
 #include "../QmlPlayerBridge_p.h"
+#include "veyra/beauty/BeautyFaceIdStore.h"
 #include "veyra/sink/AudioGain.h"
 #include <optional>
 
@@ -891,8 +892,12 @@ namespace {
 QString beautySummary(const engine::BeautySettings& b, bool enabled) {
     if (!enabled) return QmlPlayerBridge::tr("已关闭");
     QStringList parts;
+    if (b.targetOnly) parts << QmlPlayerBridge::tr("定向目标");
+    if (b.swapEnabled) parts << QmlPlayerBridge::tr("换脸 %1%").arg(std::lround(b.swapStrength * 100.0f));
     if (b.restore) parts << QmlPlayerBridge::tr("原画保护 %1%").arg(std::lround(b.restoreStrength * 100.0f));
     if (b.smooth) parts << QmlPlayerBridge::tr("磨皮 %1%").arg(std::lround(b.smoothAmount * 100.0f));
+    if (b.liquifyActive()) parts << QmlPlayerBridge::tr("液化");
+    if (b.makeupActive()) parts << QmlPlayerBridge::tr("妆容");
     return parts.isEmpty() ? QmlPlayerBridge::tr("未启用子功能") : parts.join(QStringLiteral(" · "));
 }
 QVariantMap beautyMap(const engine::ChainNode* node, int index, int layer) {
@@ -906,6 +911,14 @@ QVariantMap beautyMap(const engine::ChainNode* node, int index, int layer) {
             {"hueCenter", double(b.hueCenter)}, {"hueRange", double(b.hueRange)}, {"satMin", double(b.satMin)},
             {"satMax", double(b.satMax)}, {"lumaMin", double(b.lumaMin)}, {"lumaMax", double(b.lumaMax)},
             {"softness", double(b.softness)}, {"minConfidence", double(b.minConfidence)}, {"showMask", b.showMask},
+            {"targetOnly", b.targetOnly}, {"faceIdThreshold", double(b.faceIdThreshold)},
+            {"faceIdExcludeMargin", double(b.faceIdExcludeMargin)},
+            {"jawSlim", double(b.jawSlim)}, {"eyeZoom", double(b.eyeZoom)}, {"browLift", double(b.browLift)},
+            {"skullTopLift", double(b.skullTopLift)}, {"noseSlim", double(b.noseSlim)},
+            {"midfaceHighlight", double(b.midfaceHighlight)}, {"eyelinerBoost", double(b.eyelinerBoost)},
+            {"lipTint", double(b.lipTint)},
+            {"swapEnabled", b.swapEnabled}, {"swapStrength", double(b.swapStrength)},
+            {"swapColorMatch", double(b.swapColorMatch)},
             {"summary", beautySummary(b, node && node->enabled)}};
 }
 bool applyBeautyKey(engine::BeautySettings& b, bool& enabled, const QString& key, double value) {
@@ -915,6 +928,8 @@ bool applyBeautyKey(engine::BeautySettings& b, bool& enabled, const QString& key
     if (key == "restore") { b.restore = value != 0; return true; }
     if (key == "smooth") { b.smooth = value != 0; return true; }
     if (key == "showMask") { b.showMask = value != 0; return true; }
+    if (key == "targetOnly") { b.targetOnly = value != 0; return true; }
+    if (key == "swapEnabled") { b.swapEnabled = value != 0; return true; }
     if (key == "restoreScope") { if (whole < 0 || whole > 1) return false; b.restoreScope = engine::BeautyRestoreScope(whole); return true; }
     if (key == "scope") { if (whole < 0 || whole > 1) return false; b.scope = engine::BeautyScope(whole); return true; }
     const std::pair<const char*, float engine::BeautySettings::*> floats[] = {
@@ -926,7 +941,16 @@ bool applyBeautyKey(engine::BeautySettings& b, bool& enabled, const QString& key
         {"hueRange", &engine::BeautySettings::hueRange}, {"satMin", &engine::BeautySettings::satMin},
         {"satMax", &engine::BeautySettings::satMax}, {"lumaMin", &engine::BeautySettings::lumaMin},
         {"lumaMax", &engine::BeautySettings::lumaMax}, {"softness", &engine::BeautySettings::softness},
-        {"minConfidence", &engine::BeautySettings::minConfidence}};
+        {"minConfidence", &engine::BeautySettings::minConfidence},
+        {"faceIdThreshold", &engine::BeautySettings::faceIdThreshold},
+        {"faceIdExcludeMargin", &engine::BeautySettings::faceIdExcludeMargin},
+        {"jawSlim", &engine::BeautySettings::jawSlim}, {"eyeZoom", &engine::BeautySettings::eyeZoom},
+        {"browLift", &engine::BeautySettings::browLift}, {"skullTopLift", &engine::BeautySettings::skullTopLift},
+        {"noseSlim", &engine::BeautySettings::noseSlim},
+        {"midfaceHighlight", &engine::BeautySettings::midfaceHighlight},
+        {"eyelinerBoost", &engine::BeautySettings::eyelinerBoost}, {"lipTint", &engine::BeautySettings::lipTint},
+        {"swapStrength", &engine::BeautySettings::swapStrength},
+        {"swapColorMatch", &engine::BeautySettings::swapColorMatch}};
     for (const auto& [name, field] : floats)
         if (key == QLatin1String(name)) { b.*field = float(value); return true; }
     return false;
@@ -1109,6 +1133,80 @@ bool QmlPlayerBridge::resetBeautyLayer(int index) {
     }
     emit settingsChanged(); emitChainChanged();
     return true;
+}
+QString QmlPlayerBridge::beautyFaceIdPositiveDir() const {
+    return QString::fromStdWString(beauty::BeautyFaceIdStore::load().positiveDir.wstring());
+}
+QString QmlPlayerBridge::beautyFaceIdExcludeDir() const {
+    return QString::fromStdWString(beauty::BeautyFaceIdStore::load().excludeDir.wstring());
+}
+QString QmlPlayerBridge::beautyFaceIdStatus() const {
+    const auto cfg = beauty::BeautyFaceIdStore::load();
+    const auto pos = beauty::BeautyFaceIdStore::listImages(cfg.positiveDir);
+    const auto effExc = beauty::BeautyFaceIdStore::effectiveExcludeDir(cfg);
+    const auto neg = beauty::BeautyFaceIdStore::listImages(effExc);
+    if (cfg.positiveDir.empty()) return tr("未选择正样本参考文件夹");
+    QString text = tr("正样本 %1 张").arg(pos.size());
+    if (!neg.empty()) text += tr(" · 排斥样本 %1 张").arg(neg.size());
+    return text;
+}
+bool QmlPlayerBridge::pickBeautyFaceIdFolder(bool exclude) {
+    auto cfg = beauty::BeautyFaceIdStore::load();
+    const auto start = exclude
+        ? (!cfg.excludeDir.empty() ? cfg.excludeDir : cfg.positiveDir)
+        : cfg.positiveDir;
+    const QString picked = QFileDialog::getExistingDirectory(
+        nullptr,
+        exclude ? tr("选择排斥人物参考图片文件夹（防误伤）") : tr("选择目标人物参考图片文件夹（正样本）"),
+        QString::fromStdWString(start.wstring()));
+    if (picked.isEmpty()) return false;
+    if (exclude) cfg.excludeDir = std::filesystem::path(picked.toStdWString());
+    else cfg.positiveDir = std::filesystem::path(picked.toStdWString());
+    beauty::BeautyFaceIdStore::setConfig(cfg);
+    emit beautyChanged();
+    return true;
+}
+void QmlPlayerBridge::clearBeautyFaceIdFolder(bool exclude) {
+    auto cfg = beauty::BeautyFaceIdStore::load();
+    if (exclude) cfg.excludeDir.clear();
+    else cfg.positiveDir.clear();
+    beauty::BeautyFaceIdStore::setConfig(cfg);
+    emit beautyChanged();
+}
+void QmlPlayerBridge::reloadBeautyFaceId() {
+    beauty::BeautyFaceIdStore::bumpRevision();
+    emit beautyChanged();
+}
+QString QmlPlayerBridge::beautyFaceSwapSourceImage() const {
+    return QString::fromStdWString(beauty::BeautyFaceIdStore::load().swapSourceImage.wstring());
+}
+QString QmlPlayerBridge::beautyFaceSwapStatus() const {
+    const auto cfg = beauty::BeautyFaceIdStore::load();
+    if (cfg.swapSourceImage.empty()) return tr("未选择换脸源图片");
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(cfg.swapSourceImage, ec))
+        return tr("换脸源图片不存在：%1").arg(QString::fromStdWString(cfg.swapSourceImage.filename().wstring()));
+    return tr("已选择源图：%1").arg(QString::fromStdWString(cfg.swapSourceImage.filename().wstring()));
+}
+bool QmlPlayerBridge::pickBeautySwapSourceImage() {
+    auto cfg = beauty::BeautyFaceIdStore::load();
+    const auto start = !cfg.swapSourceImage.empty() ? cfg.swapSourceImage.parent_path() : cfg.positiveDir;
+    const QString picked = QFileDialog::getOpenFileName(
+        nullptr,
+        tr("选择换脸源人物正面照片"),
+        QString::fromStdWString(start.wstring()),
+        tr("图片文件 (*.png *.jpg *.jpeg *.webp *.bmp)"));
+    if (picked.isEmpty()) return false;
+    cfg.swapSourceImage = std::filesystem::path(picked.toStdWString());
+    beauty::BeautyFaceIdStore::setConfig(cfg);
+    emit beautyChanged();
+    return true;
+}
+void QmlPlayerBridge::clearBeautySwapSourceImage() {
+    auto cfg = beauty::BeautyFaceIdStore::load();
+    cfg.swapSourceImage.clear();
+    beauty::BeautyFaceIdStore::setConfig(cfg);
+    emit beautyChanged();
 }
 QVariantMap QmlPlayerBridge::videoHdrParams() const {
     for (uint32_t i = 0; i < impl_->chain.nodeCount; ++i)

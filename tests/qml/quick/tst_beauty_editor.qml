@@ -12,7 +12,9 @@ Item {
                                  restoreScope: 0, regionExpand: 0.05, feather: 0.08, smooth: false, strength: 1,
                                  smoothAmount: 0.5, radius: 4, detail: 0.65, texture: 0.3, brighten: 0, scope: 0,
                                  hueCenter: 0.08, hueRange: 0.1, satMin: 0.08, satMax: 0.8, lumaMin: 0.04, lumaMax: 0.95,
-                                 softness: 0.35, minConfidence: 0.6, showMask: false, summary: ""})
+                                 softness: 0.35, minConfidence: 0.6, showMask: false,
+                                 targetOnly: false, swapEnabled: false, swapStrength: 0.85, swapColorMatch: 0.80,
+                                 summary: ""})
     property var params: off
     property var edits: []
     property var presets: []
@@ -52,13 +54,27 @@ Item {
         function child(name) { const c = findChild(editor, "t-beauty-" + name); verify(c !== null, name); return c }
         function test_both_off_shows_only_switches() {
             compare(child("preset").visible, true)
+            compare(child("swapEnabled").visible, true)
             compare(child("restore").visible, true)
             compare(child("smooth").visible, true)
-            for (const key of ["restoreStrength", "restoreScope", "regionExpand", "feather", "strength", "smoothAmount",
-                               "radius", "detail", "texture", "brighten", "scope", "skin-group", "minConfidence", "showMask"])
+            for (const key of ["swapStrength", "swapColorMatch", "restoreStrength", "restoreScope", "regionExpand", "feather",
+                               "strength", "smoothAmount", "radius", "detail", "texture", "brighten", "scope",
+                               "skin-group", "minConfidence", "showMask"])
                 compare(child(key).visible, false, key)
             compare(child("detection-group").visible, true)
             compare(child("status").visible, true)
+        }
+        function test_swap_rows() {
+            withParams({swapEnabled: true, swapStrength: 0.9, swapColorMatch: 0.75})
+            for (const key of ["swapStrength", "swapColorMatch", "minConfidence", "showMask"])
+                compare(child(key).visible, true, key)
+            for (const key of ["restoreStrength", "smoothAmount", "skin-group"])
+                compare(child(key).visible, false, key)
+            fuzzyCompare(child("swapStrength").value, 0.9, 1e-6)
+            fuzzyCompare(child("swapColorMatch").value, 0.75, 1e-6)
+            child("swapStrength").moved(0.823)
+            compare(root.edits.length, 1)
+            compare(root.edits[0].key, "swapStrength"); fuzzyCompare(root.edits[0].amount, 0.82, 1e-9)
         }
         function test_restore_rows() {
             withParams({restore: true})
