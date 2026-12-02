@@ -1,5 +1,11 @@
 # 当前工作日志
 
+## 2026-12-02 2.2.3 修复版本地重打包
+
+用户确认先交付测试包。应用源码归档固定于 `858a3f10`，实际应用代码为 `5150c29e`。用 `tmp/codex-release-223-capture-retest-20261202/build-rdna-worker.cmd` 补编 AMD RDNA3 工作进程，主程序保持已验二进制身份。执行同目录 `package.py stage`、`archive` 和 `installers`。NVIDIA 便携版及 Inno 安装版各校验 1875 项，AMD 两种包各 2514 项。安装器 PE 为 2.2.3.0，均离线解包逐文件核对。四份制品、应用与依赖对应源码、`package-verification.json`、`SHA256SUMS.txt` 位于 `E:/项目/Veyra/test-packages/codex-release-223-capture-retest-20261202`，八份制品和源码重新计算的 SHA-256 全部匹配。
+
+从两个 ZIP 解包后的 `Veyra.exe` 启动，版本 2.2.3、播放和正常退出通过。RTX 5070 实际生成 NVIDIA 原生 VFG 2×，约 60 FPS 提交。AMD Radeon 核显使用随包组件生成 DirectML VFG 2×，720p 高档用例中位提交约 8 FPS。AMD 的 5×、7×、8× 设置及相反厂商拒绝通过。AMD 包含四个 VFG 运行文件、五个 DXIL、清单与许可。构建和包验日志位于 `E:/项目/Veyra/logs/codex-release-223-capture-retest-20261202`，便携实播记录位于同任务 `verify`。再次连接原 HWS 采集场景时实际回调仍约 2 FPS，采集验收中的超高回退和关闭效果待有效原 HDMI 信号。
+
 ## 2026-12-02 2.2.3 现场 4K HDR 采集复测
 
 在 RTX 5070 上使用 `5150c29e` 构建和原现场采集配置。通过私有 profile 运行 `tmp/codex-release-223-capture-retest-20261202/verify_capture_deblur.py`，第二轮加 `--screenshot`。两轮均成功打开 HWS UHD Video 1，协商 3840×2160 Y210、60.000 Hz、PQ HDR10，使用原帧 60→30。实际卡回调约 2 FPS，画面为采集卡的 No Video 占位图。两轮都在开启去模糊前结束，程序退出码 0，采集卡与 D3D12 释放日志齐全。
