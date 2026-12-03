@@ -36,6 +36,7 @@ ColumnLayout {
     signal edited(int nodeIndex, string key, double amount)
     signal duplicateRequested(int nodeIndex)
     signal removeRequested(int nodeIndex)
+    signal resetRequested(int nodeIndex)
     signal orderEdited(bool enabled)
     readonly property bool amdNr: layerData.runtime === 4
     readonly property string amdRuntimeLabel: {
@@ -104,7 +105,7 @@ ColumnLayout {
         VButton {
             objectName: "nr-reset"
             text: qsTr("恢复默认"); ghost: true
-            onClicked: if (editor.enabled) veyra.resetNrLayer(editor.layerData.index)
+            onClicked: if (editor.enabled) editor.resetRequested(editor.layerData.index)
         }
         VButton {
             objectName: "nr-remove"

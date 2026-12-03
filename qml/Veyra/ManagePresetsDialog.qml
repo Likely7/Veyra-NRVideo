@@ -147,7 +147,8 @@ DialogLayer {
                         icon: true; ghost: true; iconName: "trash"
                         tip: qsTr("删除")
                         enabled: !modelData.builtin
-                        onClicked: presetRow.remove()
+                        onClicked: manageDialog.dialogHost.confirm.askRemove(qsTr("预设「%1」").arg(modelData.name),
+                            qsTr("预设文件会被删除，无法撤销。"), () => presetRow.remove())
                     }
                 }
             }

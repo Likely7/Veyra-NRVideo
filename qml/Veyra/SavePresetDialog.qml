@@ -7,6 +7,7 @@ DialogLayer {
     id: saveDialog
     objectName: "preset-save-dialog"
     key: "save"
+    enterTriggersPrimary: true
     glyph: "plus"
     readonly property string kindLabel: veyra.nodeMode === 1 ? qsTr("节点") : qsTr("列表")
     title: qsTr("另存为") + kindLabel + qsTr("预设")

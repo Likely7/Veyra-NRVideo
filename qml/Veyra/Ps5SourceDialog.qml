@@ -11,6 +11,9 @@ DialogLayer {
     title: qsTr("PS5 串流")
     sub: qsTr("局域网 Remote Play · 凭据加密保存在本机")
     dialogWidth: 680
+    // Shown under the header (DialogLayer), always in view.
+    status: veyra.ps5.status || ""
+    statusBusy: veyra.ps5.busy === true
     actions: [
         { label: veyra.ps5.active ? qsTr("断开") : qsTr("取消") },
         { label: veyra.ps5.active ? qsTr("应用设置并重连") : qsTr("连接"), primary: true }
@@ -76,7 +79,8 @@ DialogLayer {
         VRow {
             label: qsTr("删除配对")
             hint: qsTr("只删除本机保存的这台主机；以后需要重新配对")
-            VButton { text: qsTr("删除"); ghost: true; enabled: !veyra.ps5.busy && veyra.ps5.profile.length > 0; onClicked: veyra.ps5Forget() }
+            VButton { text: qsTr("删除"); ghost: true; enabled: !veyra.ps5.busy && veyra.ps5.profile.length > 0; onClicked: ps5Dialog.dialogHost.confirm.askRemove(qsTr("与 %1 的配对").arg(veyra.ps5.host || "PS5"),
+                qsTr("以后连接需要重新输入 8 位配对码。"), () => veyra.ps5Forget()) }
         }
     }
 
@@ -172,5 +176,4 @@ DialogLayer {
             }
         }
     }
-    DialogNote { visible: (veyra.ps5.status || "").length > 0; text: (veyra.ps5.busy ? qsTr("处理中 · ") : "") + (veyra.ps5.status || "") }
 }

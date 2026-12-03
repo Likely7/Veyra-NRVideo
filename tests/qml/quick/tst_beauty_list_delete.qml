@@ -75,11 +75,40 @@ Item {
             findChild(page,"list-beauty-stage").open=true
             wait(650)
         }
+        // Deleting a layer asks first (no undo); accept through the real button.
+        function confirmDelete() {
+            const box=findChild(page,"pro-destroy-confirm")
+            verify(box);tryVerify(()=>box.shown,500)
+            wait(250)
+            const accept=findChild(box,"pro-destroy-confirm-accept")
+            verify(accept);mouseClick(accept)
+            verify(!box.shown)
+        }
+        function test_delete_waits_for_confirmation() {
+            const button=findChild(page,"beauty-card-delete-1")
+            mouseClick(button)
+            compare(backend.removed.length,0)
+            const box=findChild(page,"pro-destroy-confirm")
+            tryVerify(()=>box.shown,500);wait(250)
+            mouseClick(findChild(box,"pro-destroy-confirm-reject"))
+            verify(!box.shown)
+            compare(backend.removed.length,0)
+            compare(backend.beautyLayers.length,2)
+            // Esc cancels too; Enter must not confirm a delete.
+            wait(300)  // the scrim fades out first
+            mouseClick(button)
+            tryVerify(()=>box.shown,500)
+            keyClick(Qt.Key_Return)
+            verify(box.shown);compare(backend.removed.length,0)
+            keyClick(Qt.Key_Escape)
+            verify(!box.shown);compare(backend.removed.length,0)
+        }
         function test_menu_delete_does_not_hide_reused_card() {
             backend.reset(3);wait(60)
             const card=findChild(page,"beauty-card-2"),menu=findChild(page,"beauty-layer-menu")
             verify(card);verify(menu)
             menu.layer=card;menu.picked(4,{act:"del"})
+            confirmDelete()
             tryVerify(()=>backend.beautyLayers.length===2,1000)
             wait(400)
             const remaining=findChild(page,"beauty-card-2")
@@ -96,6 +125,7 @@ Item {
             const button=findChild(page,"beauty-card-delete-1")
             verify(button);verify(button.visible);verify(button.width>0)
             mouseClick(button)
+            confirmDelete()
             compare(backend.beautyLayers.length,0)
             compare(backend.removed[0],4)
         }
@@ -103,6 +133,7 @@ Item {
             backend.reject=true
             const menu=findChild(page,"beauty-layer-menu")
             menu.layer=findChild(page,"beauty-card-1");menu.picked(4,{act:"del"})
+            confirmDelete()
             wait(400)
             compare(backend.beautyLayers.length,2)
             fuzzyCompare(findChild(page,"beauty-card-1").opacity,1,.001)

@@ -637,7 +637,8 @@ ColumnLayout {
                             text: qsTr("清除记忆")
                             ghost: true
                             enabled: veyra.hdrDisplayProfileCount > 0
-                            onClicked: veyra.forgetHdrDisplayProfiles()
+                            onClicked: hdrForgetConfirm.ask(qsTr("清除 %1 台显示设备的曲线记忆？").arg(veyra.hdrDisplayProfileCount),
+                                qsTr("记住的曲线配置会被删除，无法撤销。"), qsTr("清除"), () => veyra.forgetHdrDisplayProfiles())
                         }
                     }
                     VRow {
@@ -673,7 +674,19 @@ ColumnLayout {
                             text: qsTr("清除")
                             ghost: true
                             enabled: veyra.hdrTitleCount > 0
-                            onClicked: veyra.forgetHdrTitles()
+                            onClicked: hdrForgetConfirm.ask(qsTr("清除 %1 部影片的曲线记忆？").arg(veyra.hdrTitleCount),
+                                qsTr("记住的曲线配置会被删除，无法撤销。"), qsTr("清除"), () => veyra.forgetHdrTitles())
+                        }
+                    }
+                    // The hidden holder keeps the box out of this layout until it
+                    // is reparented over the whole window.
+                    Item {
+                        visible: false
+                        VConfirm {
+                            id: hdrForgetConfirm
+                            objectName: "hdr-forget-confirm"
+                            parent: displayCol.Window.window ? displayCol.Window.window.contentItem : null
+                            glyph: "trash"
                         }
                     }
                     }
