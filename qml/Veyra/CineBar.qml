@@ -437,8 +437,15 @@ Rectangle {
                     tip: qsTr("后退 10 秒")
                     onTapped: veyra.seekBy(-10)
                 }
+                // Live console streams use the existing transport slot for disconnect.
+                Ps5StreamStopButton {
+                    id: stopStream
+                    backend: veyra
+                    implicitWidth: 28; implicitHeight: 28; radius: 14
+                    onRequestStop: bar.requestDialog("ps5-stop")
+                }
                 BarIconBtn {
-                    visible: bar.hasTimeline && !bar.compact && !bar.narrowWorkspace
+                    visible: !stopStream.visible && bar.hasTimeline && !bar.compact && !bar.narrowWorkspace
                     glyph: "fwd10"
                     tip: qsTr("前进 10 秒")
                     onTapped: veyra.seekBy(10)

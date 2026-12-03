@@ -96,6 +96,12 @@ QtObject {
     property bool hasCaptureSession: false
     property string captureSessionSummary: ""
     property string remotePlayHost: ""
+    property var ps5: ({available:false, active:false, canEndStream:false, canStandby:false, ending:false, endMessage:"", mic:false, micMuted:false, connection:"local", psnDuid:""})
+    property var psn: null
+    property var ps5LoginPrompt: ({})
+    function ps5EndStream(standby) { return false }
+    function ps5CancelLoginPin(requestId) { return false }
+    function ps5ToggleMicMute() {}
     property var ps5Control: ({enabled:false})
     property var lastSource: ({})
     property var recentFiles: []

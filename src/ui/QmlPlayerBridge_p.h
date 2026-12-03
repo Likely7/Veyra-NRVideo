@@ -92,6 +92,7 @@
 #ifdef VEYRA_ENABLE_REMOTEPLAY
 #include "veyra/remoteplay/Discovery.h"
 #include "veyra/remoteplay/ProfileStore.h"
+#include "veyra/ui/PsnService.h"
 #include "veyra/source/RemotePlaySource.h"
 #endif
 #ifdef VEYRA_ENABLE_XBOX
@@ -539,10 +540,15 @@ struct QmlPlayerBridge::Impl {
     std::optional<std::wstring> ps5FormProfile;
     QString ps5Status;
     std::wstring ps5Profile;                 // file name inside profileDirectory()
+    int ps5OpenGen = -1;                     // owns only this deferred/opening source
     QVariantList ps5ProfileList;
     bool ps5Watching = false;
+    bool ps5MicMuted = false;
     remoteplay::SessionInbox::LoginPinPrompt ps5Prompt,ps5ControlPrompt;
     bool ps5PromptControlOnly=false;
+    QVariantMap ps5LastEndStatus;
+    QString ps5EndNoticed;
+    uint64_t ps5ControlPinCanceledSession = 0;
     struct Ps5Outcome { std::wstring message; std::vector<std::pair<std::string, std::string>> hosts; std::wstring savedPath; bool refreshProfiles = false; };
     std::mutex ps5Mutex;
     Ps5Outcome ps5Outcome;
@@ -556,6 +562,9 @@ struct QmlPlayerBridge::Impl {
     QString ps5ControlNoticed;               // state the last notice was shown for
     int ps5ControlTicks = 0;
     bool ps5ControlNoPair = false;           // switched on without a pairing; cleared once pairings exist
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+    std::unique_ptr<PsnService> psn;
+#endif
 #if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_XBOX)
     remoteplay::ControllerInput controller;
     // One SDL pad reader shared by PS5 stream, PS5 手柄控制, PC and Xbox streaming.

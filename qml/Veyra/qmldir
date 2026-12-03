@@ -99,6 +99,8 @@ DynamicHudRow 1.0 DynamicHudRow.qml
 Ps5SourceDialog 1.0 Ps5SourceDialog.qml
 Ps5LoginPinDialog 1.0 Ps5LoginPinDialog.qml
 Ps5LoginPinField 1.0 Ps5LoginPinField.qml
+Ps5StopDialog 1.0 Ps5StopDialog.qml
+Ps5StreamStopButton 1.0 Ps5StreamStopButton.qml
 ControllerPanelWindow 1.0 ControllerPanelWindow.qml
 ControllerPanelButton 1.0 ControllerPanelButton.qml
 ControllerConnectionPage 1.0 ControllerConnectionPage.qml

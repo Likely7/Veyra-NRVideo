@@ -800,6 +800,11 @@ VPage {
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: veyra.togglePlayPause() }
                 }
+                Ps5StreamStopButton {
+                    backend: veyra
+                    implicitWidth: 28; implicitHeight: 28
+                    onRequestStop: root.requestDialog("ps5-stop")
+                }
                 Item {
                     visible: veyra.timelineSeekable && !veyra.liveTimeshift.available
                     implicitWidth: 22; implicitHeight: 28

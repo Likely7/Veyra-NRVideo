@@ -106,6 +106,14 @@ Rectangle {
             font.pixelSize: 11
         }
         Text {
+            objectName: "stream-hud-ps5-mic"
+            visible: hud.ps5On && !!hud.player.ps5 && hud.player.ps5.mic === true
+            text: (hud.player.ps5 && hud.player.ps5.micMuted ? qsTr("麦克风已静音") : qsTr("麦克风开启")) + " · Ctrl+Alt+Shift+M"
+            color: hud.player.ps5 && hud.player.ps5.micMuted ? Theme.warn : Theme.ok
+            font.family: Theme.fontUi
+            font.pixelSize: 11
+        }
+        Text {
             text: hud.consoleOn ? qsTr("Ctrl+Alt+Shift+S 隐藏") :
                   hud.player.moonlightCaptured ? qsTr("键盘鼠标已交给主机 · Ctrl+Alt+Shift+Z 释放 · +Q 断开") : qsTr("键盘鼠标未捕获 · 点击画面捕获")
             color: !hud.consoleOn && hud.player.moonlightCaptured ? Theme.ok : Theme.t3

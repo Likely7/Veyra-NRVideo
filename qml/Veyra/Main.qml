@@ -1017,6 +1017,12 @@ Window {
                  || (veyra.xbox && veyra.xbox.state.streaming === true)
         onActivated: veyra.moonlightStatsVisible = !veyra.moonlightStatsVisible
     }
+    // PS5 voice chat: mute or unmute the PC microphone without reconnecting.
+    Shortcut {
+        sequence: "Ctrl+Alt+Shift+M"
+        enabled: veyra.sourceKind === "ps5" && veyra.ps5.active === true && veyra.ps5.mic === true
+        onActivated: veyra.ps5ToggleMicMute()
+    }
     Shortcut {
         sequence: "Ctrl+Alt+F1"
         enabled: !!veyra.ps5Input && !root.ps5InputLocked && !veyra.moonlightCaptured
@@ -1114,7 +1120,7 @@ Window {
         // Windowed cinema: floats 14px inside the picture's bottom edge, matching fullscreen.
         cinema: root.cinema && !root.fullscreen
         pictureBottom: root.maximized ? root.height : root.pictureHeight
-        shown: !root.ps5InputLocked && !veyra.moonlightCaptured && !root.onboardingActive && veyra.hasSource && !screenCrop.editing && !root.pillHidden && (root.fullscreen ? root.fullControls && !root.fullLocked
+        shown: dialogs.dialog === "" && !root.ps5InputLocked && !veyra.moonlightCaptured && !root.onboardingActive && veyra.hasSource && !screenCrop.editing && !root.pillHidden && (root.fullscreen ? root.fullControls && !root.fullLocked
                                                    : root.cinema && root.shownPage === "min"
                                                      && root.leavingPage === "" && dialogs.dialog === ""
                                                      && root.visibility !== Window.Minimized

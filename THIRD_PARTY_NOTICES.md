@@ -603,7 +603,7 @@ FRUC was evaluated during development and has been removed from the product. No 
 
 The optional `VEYRA_ENABLE_REMOTEPLAY` build compiles chiaki-ng at
 `0e16950165f06e5c3291537c2eeba6e852be7120` from https://github.com/streetpea/chiaki-ng,
-with the two reviewed patches in `scripts/remoteplay/patches/`. Chiaki code and
+with the reviewed patches listed in `scripts/remoteplay/dependency-lock.json`. Chiaki code and
 these derived patches retain AGPL-3.0-only with the upstream OpenSSL exception;
 see `licenses/remoteplay/CHIAKI_AGPL3_OPENSSL.txt`. The metadata patch was adapted
 from the user-supplied Code 01 change description and checked against this pin.
@@ -621,7 +621,7 @@ Veyra calls the pinned Chiaki orientation tracker API (AGPL-3.0-only with OpenSS
 
 ### PSN browser authorization adapter (2026-09-12)
 
-Historical attribution: this adapter was removed on 2026-11-11. Current Veyra opens its own Account ID guide (docs/PSN_ACCOUNT_ID.md), which points to Sony's own sign-in through chiaki-ng, for manual Account ID lookup; it does not implement the old OAuth/token flow. Existing Chiaki protocol and dependency notices below still apply.
+Historical attribution: the original adapter was removed upstream on 2026-11-11. Veyra adds a new browser authorization and PSN remote connection implementation described below; manual Account ID lookup (`docs/PSN_ACCOUNT_ID.md`) remains available for LAN pairing. Existing Chiaki protocol and dependency notices below still apply.
 
 `src/remoteplay/PsnAuth.cpp` adapts the OAuth request contract and public client identifiers from chiaki-ng, commit `0e16950165f06e5c3291537c2eeba6e852be7120`, `gui/src/psnaccountid.cpp`, `gui/include/psnaccountid.h`, and `gui/src/psntoken.cpp`. Upstream credits the Account ID script to grill2010. License: AGPL-3.0-only with the upstream OpenSSL exception. The Windows HTTP, protected storage and UI integration are Veyra code. This is an unofficial client, not Sony endorsement. json-c remains an existing Chiaki dependency; its license/notice must remain in binary distributions.
 
@@ -1467,3 +1467,7 @@ Veyra uses its own time-weighted motion reports, radial deadzones, eased
 interpolation and C++ session integration. [Source](https://github.com/SWTiCC/XY-CtoPS5/blob/6c816d5356abdc7a7577f980a7c1186fe853c44d/ps5kbm/mapping.py) · [License](https://github.com/SWTiCC/XY-CtoPS5/blob/6c816d5356abdc7a7577f980a7c1186fe853c44d/LICENSE)
 
 Subtitle Hold is adapted from DosukaSOL/PushFPS at commit 731589e2 (original implementation 2de9d233), GPL-3.0-or-later. Source: https://github.com/DosukaSOL/PushFPS/tree/731589e2 . Veyra uses its SubtitleHoldRule, three PushOverlay shaders and the adapted SubtitleHold GPU pass. The pass shares cleaned input with reticle protection, reads the original frame for all-effects detection, and keeps masks on the GPU.
+
+### PSN remote streaming adapter (PR #262)
+
+`src/ui/PsnService.cpp` uses the public client identity, OAuth scopes, authorization/token endpoints and device-list JSON contract from chiaki-ng at `0e16950165f06e5c3291537c2eeba6e852be7120` (`gui/include/psnaccountid.h`, `gui/src/psnaccountid.cpp`, `gui/src/psntoken.cpp`, `lib/src/remote/holepunch.c`). Upstream credits the Account ID script to grill2010. Authentication state validation, Qt asynchronous requests, Windows DPAPI storage and Veyra UI integration were implemented for this fork. The existing Chiaki AGPL-3.0-only/OpenSSL-exception attribution applies to the combined program and derived protocol work. Additional cancellation patches under `scripts/remoteplay/patches/` retain that same license; exact pins and patch provenance are recorded in `dependency-lock.json`. No user credential, NVIDIA SDK or runtime binary is included in the Git changes.

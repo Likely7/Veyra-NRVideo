@@ -422,40 +422,104 @@ void EngineController::setRemotePlayTouchpadPressOnly(bool enabled) {
     if (activeRemote_) activeRemote_->setTouchpadPressOnly(enabled);
     if (controlRemote_) controlRemote_->setTouchpadPressOnly(enabled);
 }
+void EngineController::remotePlayMicrophoneMuted(bool muted){std::lock_guard lock(mutex_);if(activeRemote_)activeRemote_->microphoneMuted(muted);}
 bool EngineController::remotePlayLoginPin(uint64_t requestId,std::string_view pin){
     std::lock_guard lock(mutex_);
     if(snapshot_.transport==TransportState::Stopping)return false;
     const auto& target=snapshot_.remotePlay?activeRemote_:controlRemote_;
     return target&&target->loginPin(requestId,pin);
 }
+bool EngineController::cancelRemotePlayLoginPin(uint64_t requestId,bool& controllerOnly){
+    if(!requestId)return false;
+    {
+        std::lock_guard lock(mutex_);
+        if(snapshot_.remotePlay&&activeRemote_&&!snapshot_.failed&&!stop_&&snapshot_.sessionId==activeRemoteSessionId_){
+            const auto s=activeRemote_->sessionSnapshot();
+            if(s.state==remoteplay::SessionState::LoginPinRequired&&s.loginPin.requestId==requestId){
+                controllerOnly=false;
+                stop_=true;pending_={};snapshot_.transport=busy_?TransportState::Stopping:TransportState::Empty;
+                snapshot_.captureEnhancementLoading=false;
+                if(!busy_)pending_=[this]{prewarmed_.reset();};
+                wake_.notify_one();
+                return true;
+            }
+        }
+        if(controlRemote_&&!controlCancel_&&controlRemoteRequestId_==controlRequestId_.load()){
+            const auto s=controlRemote_->sessionSnapshot();
+            if(s.state==remoteplay::SessionState::LoginPinRequired&&s.loginPin.requestId==requestId){
+                std::lock_guard controlLock(controlMutex_);
+                if(controlRemoteRequestId_!=controlRequestId_.load())return false;
+                controllerOnly=true;
+                ++controlRequestId_;controlCancel_=true;controlPending_=std::shared_ptr<source::RemotePlayConnectDesc>{};
+                controlWake_.notify_all();
+                return true;
+            }
+        }
+    }
+    return false;
+}
+EngineController::RemoteStreamEndStatus EngineController::remotePlayEndStatusLocked()const{
+    if(!activeRemote_||!snapshot_.remotePlay||snapshot_.sessionId!=activeRemoteSessionId_){
+        auto out=lastRemoteEndStatus_.sessionId==snapshot_.sessionId?lastRemoteEndStatus_:RemoteStreamEndStatus{};
+        if(snapshot_.remotePlay&&!snapshot_.failed&&!stop_&&snapshot_.transport==TransportState::Opening){out.sessionId=snapshot_.sessionId;out.canEnd=true;}
+        return out;
+    }
+    RemoteStreamEndStatus out;out.sessionId=activeRemoteSessionId_;
+    const auto stop=activeRemote_->stopStatus();
+    out.requested=stop.requested;out.finished=stop.finished;out.standby=stop.standby;out.commandSent=stop.commandSent;
+    out.disconnected=stop.disconnected;out.error=stop.error;out.attempt=stop.attempt;
+    out.ending=stop.requested&&!stop.finished;
+    const auto session=activeRemote_->sessionSnapshot();
+    out.connected=session.state==remoteplay::SessionState::WaitingFirstFrame||session.state==remoteplay::SessionState::Streaming;
+    out.canEnd=!stop_&&!snapshot_.failed&&!activeRemote_->failed()&&!out.ending&&!out.disconnected&&
+        (activeRemote_->alive()||snapshot_.transport==TransportState::Opening);
+    return out;
+}
+EngineController::RemoteStreamEndStatus EngineController::remotePlayEndStatus()const{
+    std::lock_guard lock(mutex_);return remotePlayEndStatusLocked();
+}
+bool EngineController::endRemotePlay(bool standby){
+    std::lock_guard lock(mutex_);const auto state=remotePlayEndStatusLocked();
+    if(!state.canEnd||(standby&&!state.connected))return false;
+    if(activeRemote_&&activeRemoteSessionId_==snapshot_.sessionId&&activeRemote_->stopStreaming(standby))return true;
+    // Before the native owner is ready, an ordinary disconnect cancels the
+    // queued/opening run. Standby is never sent through this fallback.
+    if(!standby&&snapshot_.remotePlay&&snapshot_.transport==TransportState::Opening){
+        stop_=true;pending_={};snapshot_.transport=busy_?TransportState::Stopping:TransportState::Empty;
+        snapshot_.captureEnhancementLoading=false;
+        if(!busy_)pending_=[this]{prewarmed_.reset();};wake_.notify_one();return true;
+    }
+    return false;
+}
 void EngineController::startRemoteControl(source::RemotePlayConnectDesc desc){
     desc.controlOnly=true;desc.request.viewOnly=false;
     auto request=std::make_shared<source::RemotePlayConnectDesc>(std::move(desc));
-    {std::lock_guard lock(controlMutex_);controlPending_=std::move(request);
+    {std::lock_guard lock(controlMutex_);++controlRequestId_;controlCancel_=true;controlPending_=std::move(request);
         if(!controlThread_.joinable())controlThread_=std::jthread([this](std::stop_token stop){controlLoop(stop);});}
     controlWake_.notify_all();
 }
 void EngineController::stopRemoteControl(){
     {std::lock_guard lock(controlMutex_);if(!controlThread_.joinable())return;
-        controlPending_=std::shared_ptr<source::RemotePlayConnectDesc>{};}
+        ++controlRequestId_;controlCancel_=true;controlPending_=std::shared_ptr<source::RemotePlayConnectDesc>{};}
     controlWake_.notify_all();
 }
 void EngineController::controlLoop(std::stop_token stop){
     for(;;){
         std::shared_ptr<source::RemotePlayConnectDesc> request;
+        uint64_t requestId=0;
         {std::unique_lock lock(controlMutex_);
             if(!controlWake_.wait(lock,stop,[&]{return controlPending_.has_value();}))break;
-            request=std::move(*controlPending_);controlPending_.reset();controlBusy_=true;controlStarting_=bool(request);}
+            request=std::move(*controlPending_);requestId=controlRequestId_;controlPending_.reset();controlCancel_=false;controlBusy_=true;controlStarting_=bool(request);}
         // One Remote Play slot per console: the old session ends before a new one starts.
         std::shared_ptr<source::RemotePlaySessionSource> old;
         {std::lock_guard lock(mutex_);old=std::move(controlRemote_);}
         if(old){const auto closing=Clock::now();old->close();veyra::log::info("remoteplay-control",std::format("controller-only session closed in {:.0f} ms",elapsedMs(closing)));}
         if(request&&!stop.stop_requested()){
             auto session=std::make_shared<source::RemotePlaySessionSource>();
-            const bool ok=session->connect(std::move(*request));
+            const bool ok=session->connect(std::move(*request),stop,&controlCancel_);
             veyra::log::info("remoteplay-control",std::format("controller-only session start ok={} alive={}",ok,session->alive()));
             // Kept even when the start failed: its status carries the reason.
-            std::lock_guard lock(mutex_);controlRemote_=std::move(session);
+            std::lock_guard lock(mutex_);controlRemote_=std::move(session);controlRemoteRequestId_=requestId;
         }
         {std::lock_guard lock(controlMutex_);controlBusy_=controlStarting_=false;}
         controlIdle_.notify_all();
@@ -956,7 +1020,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     auto remote=remoteRequest?std::make_shared<source::RemotePlaySessionSource>(true):nullptr;
     const bool isRemote=bool(remote);
-    {std::lock_guard lock(mutex_);activeRemote_=remote;}
+    {std::lock_guard lock(mutex_);activeRemote_=remote;activeRemoteSessionId_=snapshot_.sessionId;}
+    const auto reportRemoteStop=[&]{
+        if(!remote)return false;
+        const auto ending=remote->stopStatus();
+        if(!ending.finished||!ending.disconnected)return false;
+        status(ending.standby&&ending.commandSent?L"已发送主机待机请求，串流已断开。":
+               ending.standby?L"串流已结束，未能确认主机待机请求已发送。":L"串流已断开，主机保持运行。");
+        return true;
+    };
 #else
     (void)remoteRequest;const bool isRemote=false;
 #endif
@@ -1106,17 +1178,26 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
 #endif
 #ifdef VEYRA_ENABLE_REMOTEPLAY
                 if(remote){
-                    status(L"正在连接 PS5…");
+                    status(remoteRequest->request.ps5?L"正在连接 PS5…":L"正在连接 PS4…");
                     ctx.device()->AddRef();remoteRequest->decodeDevice=std::shared_ptr<ID3D12Device>(ctx.device(),[](ID3D12Device* device){device->Release();});
-                    if(!remote->connect(std::move(*remoteRequest))){status(L"PS5 连接失败，请查看诊断",true);break;}
+                    if(!remote->connect(std::move(*remoteRequest),{},&stop_)){if(!stop_.load())status(L"PlayStation 连接失败，请查看诊断",true);break;}
                     remoteRequest.reset();
                     while(!stop_){
                         const AVFrame* first=nullptr;const auto result=remote->read(cachedPacket,&first);
-                        const auto state=remote->sessionSnapshot().state;
+                        const auto session=remote->sessionSnapshot();const auto state=session.state;
                         {std::lock_guard lock(mutex_);snapshot_.remotePlayState=int(state);}
                         if(result==source::SourceReadStatus::Frame){cachedFrame=av_frame_clone(first);break;}
-                        if(result==source::SourceReadStatus::Error){const auto recovery=remote->recoveryStatus();status(recovery.message.empty()?L"PS5 未返回可解码画面，请检查主机及网络后重新连接。":recovery.message,true);break;}
-                        if(state==remoteplay::SessionState::LoginPinRequired)status(L"PS5 要求登录 PIN，请在串流面板输入");
+                        if(result==source::SourceReadStatus::Error){
+                            if(!reportRemoteStop()){const auto recovery=remote->recoveryStatus();status(recovery.message.empty()?L"PS5 未返回可解码画面，请检查主机及网络后重新连接。":recovery.message,true);}
+                            break;
+                        }
+                        if(state==remoteplay::SessionState::LoginPinRequired){
+                            status(session.loginPin.pending?L"登录 PIN 已提交，等待主机确认…":
+                                   session.loginPin.submitFailed?L"登录 PIN 提交失败，请重试或重新连接。":
+                                   session.loginPin.incorrect?L"主机提示登录 PIN 不正确，请重新输入。":
+                                   L"PlayStation 要求登录 PIN，请在弹出的登录窗口输入");
+                        }else if(session.dataConnecting)status(L"正在建立 PlayStation 串流数据连接…");
+                        else if(session.loginPinAccepted)status(L"登录 PIN 已通过，等待串流画面…");
                         std::this_thread::sleep_for(std::chrono::milliseconds(2));
                     }
                     if(stop_||!cachedFrame)break;
@@ -2966,6 +3047,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             OnExit stopPresentation{[&]{liveScheduler.reset();finishReset(stop_?diagnostics::ResetOutcome::Cancelled:diagnostics::ResetOutcome::Failed);std::lock_guard lock(mutex_);if(snapshot_.sessionId==runSessionId){if(frameFlow)snapshot_.metrics.flow=frameFlow->snapshot(host100ns());activeFlow_.reset();snapshot_.captureEnhancementLoading=false;}}};
             while(!stop_){
                 watchdog_->beat();
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+                // A paused presenter may not read another frame. Observe the
+                // owner's completed disconnect independently of media reads.
+                if(reportRemoteStop())break;
+#endif
                 if(testHangMs&&testHangsLeft&&frames>=testHangAt){
                     if(testCaptureHang)watchdog_->setCaptureDriverStage(source::CaptureDriverStage::Stop);
                     veyra::log::warn("engine-test",std::format("blocking owner thread for {} ms captureDriver={}",testHangMs,testCaptureHang));
@@ -3850,7 +3936,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             continue;
                         }
 #ifdef VEYRA_ENABLE_REMOTEPLAY
-                        if(remote){const auto recovery=remote->recoveryStatus();status(recovery.message.empty()?L"PS5 串流异常，请检查主机状态后重新连接。":recovery.message,true);break;}
+                        if(remote){
+                            if(!reportRemoteStop()){const auto recovery=remote->recoveryStatus();status(recovery.message.empty()?L"PS5 串流异常，请检查主机状态后重新连接。":recovery.message,true);}
+                            break;
+                        }
 #endif
 #ifdef VEYRA_ENABLE_MOONLIGHT
                         if(moon){const auto message=moon->stats().message;status(message.empty()?L"串流中断，请检查主机和网络后重新连接。":message,true);break;}
@@ -6141,7 +6230,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
         status(L"引擎异常，请查看诊断",true);failed=true;}
     (void)failed;
 #ifdef VEYRA_ENABLE_REMOTEPLAY
-    {std::lock_guard lock(mutex_);activeRemote_.reset();}
+    {std::lock_guard lock(mutex_);
+        if(activeRemote_==remote){
+            lastRemoteEndStatus_=remotePlayEndStatusLocked();lastRemoteEndStatus_.canEnd=false;lastRemoteEndStatus_.connected=false;
+            if(lastRemoteEndStatus_.disconnected&&snapshot_.sessionId==activeRemoteSessionId_)snapshot_.transport=TransportState::Empty;
+            activeRemote_.reset();
+        }
+    }
     if(remote)remote->close();
 #endif
 #ifdef VEYRA_ENABLE_MOONLIGHT

@@ -166,6 +166,14 @@ Item {
     }
 
     Loader {
+        active: host.dialog === "ps5-stop"
+        sourceComponent: Ps5StopDialog {
+            dialogHost: host
+            backend: veyra
+        }
+    }
+
+    Loader {
         active: host.dialog === "moonlight"
         sourceComponent: PcSourceDialog {
             id: mlDialog

@@ -234,6 +234,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QVariantMap ps5LoginPrompt READ ps5LoginPrompt NOTIFY ps5LoginPromptChanged)
     Q_PROPERTY(bool ps5VideoActive READ ps5VideoActive NOTIFY mediaStateChanged)
     Q_PROPERTY(QVariantList ps5Profiles READ ps5Profiles NOTIFY ps5Changed)
+    Q_PROPERTY(QObject* psn READ psnModel NOTIFY psnChanged)
     // PS5 手柄控制 (采集卡对话框): a controller-only Remote Play session beside the
     // capture card, using the pairing selected in the PS5 dialog. {available,
     // enabled, background, state: off|starting|connected|pin|recovering|failed|
@@ -942,6 +943,7 @@ public:
     bool ps5VideoActive() const;
     Q_INVOKABLE QVariantMap ps5StreamStatistics() const;
     QVariantList ps5Profiles() const;
+    QObject* psnModel() const;
     QVariantMap ps5Control() const;
     QObject* moonlightModel() const;
     bool moonlightCaptured() const;
@@ -971,6 +973,10 @@ public:
     Q_INVOKABLE void ps5OpenAccountChecker();
     QVariantMap ps5LoginPrompt() const;
     Q_INVOKABLE bool ps5SendLoginPin(const QString& requestId,const QString& pin);
+    Q_INVOKABLE bool ps5SubmitLoginPin(const QString& pin,const QString& requestId);
+    Q_INVOKABLE bool ps5CancelLoginPin(const QString& requestId);
+    Q_INVOKABLE bool ps5EndStream(bool standby);
+    Q_INVOKABLE void ps5ToggleMicMute();
     Q_INVOKABLE void ps5Cancel();
     Q_INVOKABLE void ps5Calibrate();
     // key: enabled | background (saved preferences ps5CaptureControl / ps5ControlBackground).
@@ -1727,6 +1733,7 @@ signals:
     void playlistRequested();
     void nodeAnchorsChanged();
     void ps5Changed();
+    void psnChanged();
     void ps5PairSaved();
     void ps5LoginPromptChanged();
     void ps5ControlChanged();
@@ -1841,7 +1848,7 @@ private:
     // live source so the video viewport has time to settle.
     void openAfterLivePage(const QString& pending, std::function<void()> open,
                            const QString& homeTarget = QStringLiteral("min"), bool startupFullscreen = false);
-    void rememberSource(const QString& kind, const QString& label);
+    bool rememberSource(const QString& kind, const QString& label);
     // Edits either mask node in the active chain; rolls back when refused.
     void updateMaskOverlay();
     QVariantMap maskState(bool hud) const;
