@@ -173,6 +173,35 @@ QtObject {
     property real viewPanY: 0.5
     property bool srActive: false
     property bool srUnscaled4kNotice: false
+    property int videoSrQuality: 2
+    property bool dualSrEnabled: false
+    property int dualSrQuality: 2
+    property int srTargetIndex: 2
+    property bool srTargetFollowDisplay: false
+    property int srMotionSource: 0
+    property int srOutput: 0
+    property bool smartSr: false
+    property string smartSrStatus: ""
+    property int srPrescale: 3
+    property int dualSrTargetIndex: 2
+    property int fsrSrSharpness: 0
+    property var srBackendChoices: [{id:"rtx",label:"RTX VSR"},{id:"rtx-db",label:"1:1 AI 去模糊"},{id:"5",label:"FSR"}]
+    function srAlgorithmOf(q) {
+        if (q >= 12 && q <= 15) return "rtx-db"
+        if (q >= 1 && q <= 4) return "rtx"
+        return String(q)
+    }
+    function srTierOf(q) {
+        if (q >= 12 && q <= 15) return q - 12
+        if (q >= 1 && q <= 4) return q - 1
+        return 0
+    }
+    function srTierChoices(q) { return [{id:"0",label:"低"},{id:"1",label:"中"},{id:"2",label:"高"},{id:"3",label:"超高"}] }
+    function srQualityFor(alg, tier) {
+        if (alg === "rtx-db") return 12 + tier
+        if (alg === "rtx") return 1 + tier
+        return Number(alg)
+    }
     property int vsrStrength: 100
     property int nisSharpness: 25
     property bool nrActive: false
@@ -240,6 +269,8 @@ QtObject {
             QStringLiteral("qml/Veyra/NvidiaLowLatencyEditor.qml"))), "VeyraTest", 1, 0, "NvidiaLowLatencyEditor");
         qmlRegisterType(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).filePath(
             QStringLiteral("qml/Veyra/TopDock.qml"))), "VeyraTest", 1, 0, "TopDock");
+        qmlRegisterType(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).filePath(
+            QStringLiteral("qml/Veyra/SrStageEditor.qml"))), "VeyraTest", 1, 0, "SrStageEditor");
     }
 };
 

@@ -199,7 +199,7 @@ ColumnLayout {
         }
     }
     VRow {
-        visible: !editor.deblur && (editor.supported || editor.secondRtx)
+        visible: editor.supported || editor.secondRtx
         enabled: editor.srAvailable
         opacity: enabled ? 1 : 0.4
         label: qsTr("超分强度（RTX VSR）")
