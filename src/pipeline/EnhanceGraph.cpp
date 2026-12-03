@@ -17,6 +17,7 @@
 #include "veyra/engine/GraphDescription.h"
 #include "veyra/engine/ColorLut.h"
 #include "veyra/engine/EffectChain.h"
+#include "veyra/beauty/BeautyFaceIdStore.h"
 #include "veyra/diagnostics/CpuStallTrace.h"
 
 #include <algorithm>
@@ -673,7 +674,8 @@ bool EnhanceGraph::createBeauty(uint32_t parameter,uint32_t width,uint32_t heigh
 // Shared by every beauty node: the tracker (the detector loads once per graph and
 // costs a few milliseconds), the faces buffer and the original's texture.
 bool EnhanceGraph::createBeautyShared(){
-    beautyNotice_.clear();beautyOriginalSource_=nullptr;
+    beautyBaseNotice_.clear();beautyNotice_.clear();beautyOriginalSource_=nullptr;
+    beautyTargetWeights_={};beautyFaceIdRevision_=0;beautyFaceSwapRevision_=0;faceIdInitAttempted_=false;faceSwapInitAttempted_=false;
     if(!beautyNodesActive_)return true;
     if(colorActive_){
         beautyOriginal_=makeTexture(context_.device(),srcW_,srcH_,DXGI_FORMAT_R16G16B16A16_FLOAT,false);
@@ -687,12 +689,15 @@ bool EnhanceGraph::createBeautyShared(){
         veyra::log::error("beauty-detect",std::format("face detector unavailable ({}); beauty nodes see no faces",error));
         faceTracker_.reset();
         if(desc_.beautyRequireDetector)return false;
-        beautyNotice_=model.empty()?L"美颜：人脸模型文件缺失，人脸原画保护与人脸区域美颜暂不生效"
-                                   :L"美颜：人脸识别初始化失败，人脸原画保护与人脸区域美颜暂不生效";
+        beautyBaseNotice_=model.empty()?L"美颜：人脸模型文件缺失，人脸原画保护与人脸区域美颜暂不生效"
+                                       :L"美颜：人脸识别初始化失败，人脸原画保护与人脸区域美颜暂不生效";
     }else{
         faceTracker_->configure(desc_.beautyDetection,beautyMinConfidence());
-        if(!faceTracker_->meshReady())beautyNotice_=L"美颜：人脸网格模型缺失，人脸区域按椭圆近似，五官不单独排除";
+        if(!faceTracker_->meshReady())beautyBaseNotice_=L"美颜：人脸网格模型缺失，人脸区域按椭圆近似，五官不单独排除";
+        if(beautyTargetOnlyRequested()||!desc_.faceIdPositiveDir.empty())ensureFaceIdReady();
+        if(beautySwapRequested()||!desc_.faceSwapSourceImage.empty())ensureFaceSwapReady();
     }
+    updateBeautyNotice();
     if(!faceTracker_){
         // Zeroed stand-ins: no faces, no outlines.
         D3D12_HEAP_PROPERTIES hp{};hp.Type=D3D12_HEAP_TYPE_DEFAULT;
@@ -702,11 +707,106 @@ bool EnhanceGraph::createBeautyShared(){
         bd.Width=beauty::FaceMeshGpu::kShapeBytes;
         if(FAILED(context_.device()->CreateCommittedResource(&hp,D3D12_HEAP_FLAG_NONE,&bd,D3D12_RESOURCE_STATE_COMMON,nullptr,IID_PPV_ARGS(&beautyShapesFallback_))))return false;
     }
-    veyra::log::info("beauty",std::format("shared: original={} detector={} mesh={} quality={} faces<={} stability={:.2f}",
+    veyra::log::info("beauty",std::format("shared: original={} detector={} mesh={} faceId={} faceSwap={} quality={} faces<={} stability={:.2f}",
         colorActive_?"ungraded copy":preGradeRgba_?"pre-grade input":"converted input",faceTracker_?"ready":"unavailable",
         faceTracker_&&faceTracker_->meshReady()?"ready":"unavailable",
+        faceIdMatcher_&&faceIdMatcher_->ready()?"ready":beautyTargetOnlyRequested()?"unavailable":"idle",
+        faceSwapPass_&&faceSwapPass_->ready()?(faceSwapPass_->hasSourceEmbedding()?"ready":"no-source"):beautySwapRequested()?"unavailable":"idle",
         int(desc_.beautyDetection.quality),int(desc_.beautyDetection.maxFaces),desc_.beautyDetection.stability));
     return true;
+}
+
+void EnhanceGraph::ensureFaceIdReady(){
+    if(faceIdInitAttempted_)return;
+    faceIdInitAttempted_=true;
+    if(!faceTracker_||!faceTracker_->ready())return;
+    const auto yunetModel=desc_.beautyModelPath.empty()?beauty::locateFaceModel():std::filesystem::path(desc_.beautyModelPath);
+    const auto faceIdModel=desc_.faceIdModelPath.empty()?beauty::locateFaceIdModel():std::filesystem::path(desc_.faceIdModelPath);
+    auto matcher=std::make_unique<beauty::FaceIdMatcher>();
+    std::string error;
+    if(!matcher->initialize(context_.device(),ring_->queue(),ring_->slotCount(),faceIdModel,yunetModel,error)){
+        veyra::log::warn("face-id",std::format("Face ID unavailable: {}",error));
+        updateBeautyNotice();
+        return;
+    }
+    faceIdMatcher_=std::move(matcher);
+    syncFaceIdGallery();
+}
+
+void EnhanceGraph::syncFaceIdGallery(){
+    if(!faceIdMatcher_||!faceIdMatcher_->ready())return;
+    const bool hasOverride=!desc_.faceIdPositiveDir.empty()||!desc_.faceIdExcludeDir.empty();
+    const uint64_t rev=hasOverride?1ull:beauty::BeautyFaceIdStore::revision();
+    if(beautyFaceIdRevision_==rev)return;
+    beautyFaceIdRevision_=rev;
+    beauty::FaceIdReferenceConfig cfg;
+    if(hasOverride){
+        cfg.positiveDir=std::filesystem::path(desc_.faceIdPositiveDir);
+        cfg.excludeDir=std::filesystem::path(desc_.faceIdExcludeDir);
+    }else{
+        cfg=beauty::BeautyFaceIdStore::load();
+    }
+    std::string error;
+    if(!faceIdMatcher_->syncGallery(cfg,error)){
+        veyra::log::warn("face-id",std::format("gallery sync error: {}",error));
+    }
+    updateBeautyNotice();
+}
+
+void EnhanceGraph::ensureFaceSwapReady(){
+    if(faceSwapInitAttempted_)return;
+    faceSwapInitAttempted_=true;
+    if(!faceTracker_||!faceTracker_->ready())return;
+    const auto yunetModel=desc_.beautyModelPath.empty()?beauty::locateFaceModel():std::filesystem::path(desc_.beautyModelPath);
+    const auto swapModel=desc_.faceSwapModelPath.empty()?beauty::locateFaceSwapModel():std::filesystem::path(desc_.faceSwapModelPath);
+    const auto embedModel=desc_.faceSwapEmbedModelPath.empty()?beauty::locateSwapEmbedModel():std::filesystem::path(desc_.faceSwapEmbedModelPath);
+    auto swapPass=std::make_unique<beauty::FaceSwapPass>();
+    std::string error;
+    if(!swapPass->initialize(context_.device(),ring_->queue(),ring_->slotCount(),swapModel,embedModel,yunetModel,error)){
+        veyra::log::warn("face-swap",std::format("Face Swap unavailable: {}",error));
+        updateBeautyNotice();
+        return;
+    }
+    faceSwapPass_=std::move(swapPass);
+    syncFaceSwapSource();
+}
+
+void EnhanceGraph::syncFaceSwapSource(){
+    if(!faceSwapPass_||!faceSwapPass_->ready())return;
+    const bool hasOverride=!desc_.faceSwapSourceImage.empty();
+    const uint64_t rev=hasOverride?1ull:beauty::BeautyFaceIdStore::revision();
+    if(beautyFaceSwapRevision_==rev)return;
+    beautyFaceSwapRevision_=rev;
+    const auto srcImage=hasOverride
+        ?std::filesystem::path(desc_.faceSwapSourceImage)
+        :beauty::BeautyFaceIdStore::load().swapSourceImage;
+    std::string error;
+    if(!faceSwapPass_->syncSourceImage(srcImage,error)){
+        veyra::log::warn("face-swap",std::format("source image sync error: {}",error));
+    }
+    updateBeautyNotice();
+}
+
+void EnhanceGraph::updateBeautyNotice(){
+    beautyNotice_=beautyBaseNotice_;
+    if(beautyTargetOnlyRequested()){
+        const std::wstring idMsg=faceIdMatcher_
+            ?faceIdMatcher_->statusNotice(true)
+            :L"定向美颜：Face ID 识别引擎未就绪（缺少 w600k_mbf.onnx 或 ORT DirectML）";
+        if(!idMsg.empty()){
+            if(!beautyNotice_.empty())beautyNotice_+=L"；";
+            beautyNotice_+=idMsg;
+        }
+    }
+    if(beautySwapRequested()){
+        const std::wstring swapMsg=faceSwapPass_
+            ?faceSwapPass_->statusNotice(true)
+            :L"实时换脸：换脸引擎未就绪（缺少 hyperswap_1b_256.onnx / arcface_w600k_r50.onnx 或 ORT DirectML）";
+        if(!swapMsg.empty()){
+            if(!beautyNotice_.empty())beautyNotice_+=L"；";
+            beautyNotice_+=swapMsg;
+        }
+    }
 }
 
 void EnhanceGraph::bindSlotPassInput(const SlotPass& pass,ID3D12Resource* input){
@@ -739,7 +839,7 @@ ID3D12Resource* EnhanceGraph::chainSlotViews(const std::vector<SlotPass>& passes
     return input;
 }
 
-bool EnhanceGraph::dispatchSlotPasses(ID3D12GraphicsCommandList* list,const std::vector<SlotPass>& passes,unsigned slot,const char* where,bool log,bool reset){
+bool EnhanceGraph::dispatchSlotPasses(ID3D12GraphicsCommandList*& list,const std::vector<SlotPass>& passes,unsigned& slot,const char* where,bool log,bool reset){
     for(const auto& pass:passes){
         if(pass.type==engine::EffectType::Color){
             gpuTimer_.mark(list,diagnostics::colorNodeStage(pass.parameter));
@@ -752,7 +852,19 @@ bool EnhanceGraph::dispatchSlotPasses(ID3D12GraphicsCommandList* list,const std:
             gpuTimer_.mark(list,diagnostics::aaNodeStage(pass.parameter),true);
         }else if(pass.type==engine::EffectType::Beauty){
             gpuTimer_.mark(list,diagnostics::beautyNodeStage(pass.parameter));
-            if(!beautyPasses_[pass.parameter]->dispatch(list,tracker_,desc_.hdrWorking(),beautyOriginalValid_))return false;
+            BeautyPass::SwapContext swapCtx{};
+            const bool swapReady=faceSwapPass_&&faceSwapPass_->ready()&&faceSwapPass_->hasSourceEmbedding();
+            if(swapReady){
+                swapCtx.pass=faceSwapPass_.get();
+                swapCtx.ring=ring_;
+                swapCtx.submit=[this](uint32_t s){return submitGraph(s);};
+                swapCtx.slot=&slot;
+                if(faceTracker_&&faceTracker_->hasCollected()){
+                    swapCtx.latestFaces=&faceTracker_->latestFaces();
+                    swapCtx.hasLatestFaces=true;
+                }
+            }
+            if(!beautyPasses_[pass.parameter]->dispatch(list,tracker_,desc_.hdrWorking(),beautyOriginalValid_,swapReady?&swapCtx:nullptr))return false;
             gpuTimer_.mark(list,diagnostics::beautyNodeStage(pass.parameter),true);
         }else if(pass.type==engine::EffectType::VideoDenoise){
             gpuTimer_.mark(list,GpuStage::VideoDenoise);
@@ -3448,8 +3560,20 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     ID3D12Resource* nv12Texture = nullptr;
     ID3D12GraphicsCommandList* list = ring_->acquireNext(slot, st);
     if (list == nullptr) { veyra::log::error("graph", "ring acquire"); return false; }
-    // The ring handed this slot out after its fence: the face status it carried is ready.
+    // The ring handed this slot out after its fence: collect it plus any other completed slots
+    // immediately (non-blocking) so FaceTracker & FaceIdMatcher don't wait a full ring wrap.
+    auto collectCompletedBeauty = [&]() {
+        const uint32_t sc = ring_->slotCount();
+        for (uint32_t s = 0; s < sc; ++s) {
+            if (ring_->isSlotCompleted(s)) {
+                if (faceTracker_) faceTracker_->collect(s);
+                if (faceIdMatcher_) faceIdMatcher_->collect(s);
+            }
+        }
+    };
     if(faceTracker_)faceTracker_->collect(slot);
+    if(faceIdMatcher_)faceIdMatcher_->collect(slot);
+    collectCompletedBeauty();
     if(smartSrAuto_)collectSmartSrProbe();
     cpuTrace.mark("acquire");
     if(!captureWarmup)gpuTimer_.frame({epoch_,desc_.settingsRevision,realFrameIndex_+1},ring_->fence());
@@ -3863,6 +3987,58 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             }
             gpuTimer_.mark(list,GpuStage::BeautyDetect,true);
             if (desc_.stageMark) desc_.stageMark("beauty-faces");
+            beautyTargetWeights_={};
+            if(beautyTargetOnlyRequested()){
+                if(!faceIdMatcher_&&!faceIdInitAttempted_)ensureFaceIdReady();
+                if(faceIdMatcher_&&faceIdMatcher_->ready()){
+                    syncFaceIdGallery();
+                    if(reset||desc_.stillImage)faceIdMatcher_->resetTracks();
+                    if(desc_.stillImage){
+                        if(!faceIdMatcher_->resolveStillFrame(list,tracker_,*ring_,slot,*faceTracker_,faces,
+                                                              srcW_,srcH_,desc_.hdrWorking(),beautyMinConfidence()))return false;
+                    }else{
+                        collectCompletedBeauty();
+                        if(faceTracker_->hasCollected()){
+                            const int verifySlot=faceIdMatcher_->chooseSlotToVerify(
+                                faceTracker_->latestFaces(),beautyMinConfidence(),faceTracker_->frameCounter());
+                            if(verifySlot>=0){
+                                beauty::FaceIdMatcher::FrameSchedule req{};
+                                req.source=faces;req.width=srcW_;req.height=srcH_;req.hdr=desc_.hdrWorking();
+                                req.slot=slot;req.faces=faceTracker_->faces();req.shapes=faceTracker_->shapes();
+                                req.faceSlot=uint32_t(verifySlot);
+                                req.trackId=faceTracker_->latestFaces()[1+verifySlot].meta[0];
+                                if(faceIdMatcher_->recordCrop(list,tracker_,req)){
+                                    if(!submitGraph(slot))return false;
+                                    (void)faceIdMatcher_->runInference();
+                                    list=ring_->acquireNext(slot,st);
+                                    if(!list)return false;
+                                    faceTracker_->collect(slot);
+                                    faceIdMatcher_->collect(slot);
+                                    collectCompletedBeauty();
+                                    (void)faceIdMatcher_->recordReadback(list,slot,req.trackId,faceTracker_->frameCounter());
+                                }
+                            }
+                        }
+                    }
+                    const float dtMs=(prevValid_&&!reset&&!desc_.stillImage&&ptsMs>prevPtsMs_)
+                        ?float(std::clamp(ptsMs-prevPtsMs_,0.0,250.0)):0.0f;
+                    beautyTargetWeights_=faceIdMatcher_->stepWeights(
+                        faceTracker_->latestFaces(),beautyMinConfidence(),
+                        beautyFaceIdThreshold(),beautyFaceIdExcludeMargin(),
+                        dtMs,desc_.stillImage);
+                }
+            }
+            if(beautySwapRequested()){
+                if(!faceSwapPass_&&!faceSwapInitAttempted_)ensureFaceSwapReady();
+                if(faceSwapPass_&&faceSwapPass_->ready())syncFaceSwapSource();
+                if(desc_.stillImage&&!beautyTargetOnlyRequested()){
+                    if(!submitGraph(slot)||!ring_->waitIdle())return false;
+                    faceTracker_->collect(slot);
+                    list=ring_->acquireNext(slot,st);
+                    if(!list)return false;
+                }
+            }
+            for(auto& pass:beautyPasses_)if(pass)pass->setTargetWeights(beautyTargetWeights_);
         }
     }
     if(!sourcePostPasses_.empty()&&!sourcePostAfterFlow()){
@@ -5325,6 +5501,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
     desc_.beauty=nextNr.beauty;desc_.beautyDetection=nextNr.beautyDetection;
     for(size_t i=0;i<beautyPasses_.size();++i)if(beautyPasses_[i])beautyPasses_[i]->refresh(desc_.beauty[i]);
     if(faceTracker_)faceTracker_->configure(desc_.beautyDetection,beautyMinConfidence());
+    updateBeautyNotice();
     desc_.contentRate=s.content;desc_.model=s.model;desc_.residual=s.residual;desc_.protection=s.protection;desc_.exclusion=s.exclusion;desc_.hudProtect=s.hudProtect;desc_.settingsRevision=s.revision;
     if(hudProtect_)hudProtect_->setRegionFeather(s.exclusion.featherPixels);
     desc_.nrHoldStrength=s.nrHoldStrength;desc_.nrHoldTolerance=s.nrHoldTolerance;
@@ -5667,9 +5844,14 @@ void EnhanceGraph::shutdown()
     srHdrRestore_={};firstSrHdrRestore_={};
     for(auto& pass:beautyPasses_)pass.reset();
     beautyOutputs_={};
+    if(faceSwapPass_)faceSwapPass_->shutdown();
+    faceSwapPass_.reset();
+    if(faceIdMatcher_)faceIdMatcher_->shutdown();
+    faceIdMatcher_.reset();
+    beautyTargetWeights_={};beautyFaceIdRevision_=0;beautyFaceSwapRevision_=0;faceIdInitAttempted_=false;faceSwapInitAttempted_=false;
     if(faceTracker_)faceTracker_->shutdown();
     faceTracker_.reset();beautyOriginal_.Reset();beautyFacesFallback_.Reset();beautyShapesFallback_.Reset();beautyOriginalSource_=nullptr;
-    beautyNodesActive_=beautyOriginalValid_=beautyDetectFailureLogged_=false;beautyNotice_.clear();
+    beautyNodesActive_=beautyOriginalValid_=beautyDetectFailureLogged_=false;beautyBaseNotice_.clear();beautyNotice_.clear();
     sourcePostOutput_=nullptr;
     preSrColorOutput_=nullptr;preSrColorExecutionLogged_=false;
     interNrColorOutputs_={};interNrColorExecutionLogged_=false;

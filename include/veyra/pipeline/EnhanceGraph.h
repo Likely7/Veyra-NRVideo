@@ -9,6 +9,8 @@
 #include "veyra/pipeline/BeautyPass.h"
 #include "veyra/pipeline/HudLock.h"
 #include "veyra/pipeline/SubtitleHold.h"
+#include "veyra/beauty/FaceIdMatcher.h"
+#include "veyra/beauty/FaceSwapPass.h"
 #include "veyra/beauty/FaceTracker.h"
 #include "veyra/pipeline/NrInstance.h"
 #include "veyra/pipeline/ResolutionPlan.h"
@@ -242,6 +244,12 @@ struct EnhanceGraphDesc {
     engine::BeautyDetection beautyDetection{};
     bool beautyRequireDetector=false;    // export: a missing face detector fails the job before it starts
     std::wstring beautyModelPath;        // empty: the shipped YuNet file (beauty::locateFaceModel)
+    std::wstring faceIdModelPath;        // empty: w600k_mbf.onnx (beauty::locateFaceIdModel)
+    std::wstring faceIdPositiveDir;      // optional test/CLI override; empty loads BeautyFaceIdStore
+    std::wstring faceIdExcludeDir;       // optional negative exclusion folder override
+    std::wstring faceSwapModelPath;      // empty: hyperswap_1b_256.onnx (beauty::locateFaceSwapModel)
+    std::wstring faceSwapEmbedModelPath; // empty: arcface_w600k_r50.onnx (beauty::locateSwapEmbedModel)
+    std::wstring faceSwapSourceImage;    // optional test/CLI override; empty loads BeautyFaceIdStore
     static constexpr bool beautyExecutor=true;
     bool beautyActive() const {
         for(const auto& b:beauty)if(b.enabled)return true;
@@ -912,6 +920,13 @@ public:
     ID3D12Resource* beautyFacesBuffer() const { return beautyNodesActive_?beautyFaces():nullptr; }
     ID3D12Resource* beautyShapesBuffer() const { return beautyNodesActive_?beautyShapes():nullptr; }
     bool beautyMeshReady() const { return faceTracker_&&faceTracker_->meshReady(); }
+    bool beautyFaceIdReady() const { return faceIdMatcher_&&faceIdMatcher_->ready(); }
+    bool beautyFaceSwapReady() const { return faceSwapPass_&&faceSwapPass_->ready()&&faceSwapPass_->hasSourceEmbedding(); }
+    double beautyLastSwapMs() const { return faceSwapPass_?faceSwapPass_->lastInferenceMs():0.0; }
+    const std::array<float,8>& beautyTargetWeights() const { return beautyTargetWeights_; }
+    beauty::FaceIdMatcher::TrackDebug beautyInspectTrack(uint32_t trackId) const {
+        return faceIdMatcher_ ? faceIdMatcher_->inspectTrack(trackId) : beauty::FaceIdMatcher::TrackDebug{};
+    }
     // True when the colour stage exists in this graph (master switch on and not
     // neutral). The encoder uses it to dither its 8/10-bit conversion output.
     bool colorGradeActive() const { return colorActive_||additionalColorActiveCount_!=0||tailColorActiveCount_!=0||preNrColorActiveCount_!=0||preSrColorActiveCount_!=0||interNrColorActiveCount_!=0||sourcePostColorActiveCount_!=0; }
@@ -1170,7 +1185,7 @@ private:
         return false;
     }
     ID3D12Resource* chainSlotViews(const std::vector<SlotPass>& passes,ID3D12Resource* input,const char* where);
-    bool dispatchSlotPasses(ID3D12GraphicsCommandList* list,const std::vector<SlotPass>& passes,unsigned slot,
+    bool dispatchSlotPasses(ID3D12GraphicsCommandList*& list,const std::vector<SlotPass>& passes,unsigned& slot,
                             const char* where,bool log,bool reset);
     ComputePass videoDenoisePass_;
     ComPtr<ID3D12Resource> videoDenoiseOutput_;
@@ -1223,6 +1238,27 @@ private:
         for(const auto& b:desc_.beauty)if(b.restoreActive())return true;
         return false;
     }
+    bool beautyTargetOnlyRequested() const {
+        for(const auto& b:desc_.beauty)if(b.enabled&&b.targetOnly)return true;
+        return false;
+    }
+    bool beautySwapRequested() const {
+        for(const auto& b:desc_.beauty)if(b.swapActive())return true;
+        return false;
+    }
+    float beautyFaceIdThreshold() const {
+        for(const auto& b:desc_.beauty)if(b.enabled&&b.targetOnly)return b.faceIdThreshold;
+        return 0.45f;
+    }
+    float beautyFaceIdExcludeMargin() const {
+        for(const auto& b:desc_.beauty)if(b.enabled&&b.targetOnly)return b.faceIdExcludeMargin;
+        return 0.15f;
+    }
+    void ensureFaceIdReady();
+    void syncFaceIdGallery();
+    void ensureFaceSwapReady();
+    void syncFaceSwapSource();
+    void updateBeautyNotice();
     float beautyMinConfidence() const {
         float value=0.95f;
         for(const auto& b:desc_.beauty)if(b.enabled)value=std::min(value,b.minConfidence);
@@ -1231,10 +1267,17 @@ private:
     // Re-points one slot pass at a new input (chainSlotViews, NR bypass).
     void bindSlotPassInput(const SlotPass& pass,ID3D12Resource* input);
     std::unique_ptr<beauty::FaceTracker> faceTracker_;
+    std::unique_ptr<beauty::FaceIdMatcher> faceIdMatcher_;
+    std::unique_ptr<beauty::FaceSwapPass> faceSwapPass_;
+    std::array<float,8> beautyTargetWeights_{};
+    uint64_t beautyFaceIdRevision_=0;
+    uint64_t beautyFaceSwapRevision_=0;
+    bool faceIdInitAttempted_=false;
+    bool faceSwapInitAttempted_=false;
     ComPtr<ID3D12Resource> beautyOriginal_,beautyFacesFallback_,beautyShapesFallback_;
     ID3D12Resource* beautyOriginalSource_=nullptr;
     bool beautyNodesActive_=false,beautyOriginalValid_=false,beautyDetectFailureLogged_=false;
-    std::wstring beautyNotice_;
+    std::wstring beautyBaseNotice_,beautyNotice_;
     bool tailColorExecutionLogged_=false,preNrColorExecutionLogged_=false;
     bool preSrColorExecutionLogged_=false;
     bool interNrColorExecutionLogged_=false;

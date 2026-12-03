@@ -4,6 +4,7 @@
 #include "veyra/engine/BeautySettings.h"
 #include "veyra/pipeline/GpuPassUtils.h"
 
+#include <array>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -13,6 +14,16 @@ namespace veyra::beauty {
 // tree: packages carry it in runtime/models, development trees in runtime_local/models,
 // staged tests next to the executable in models/. Empty when none is present.
 std::filesystem::path locateFaceModel();
+
+// Mirrors shaders/BeautyFaces.hlsli BeautyFace layout (64 bytes per entry).
+struct BeautyFaceData {
+    float box[4]{};     // centre x, centre y, half width, half height (source fractions)
+    float shape[4]{};   // cos roll, sin roll, recent peak detector score, presence 0..1
+    float motion[4]{};  // filtered speed x, y (fractions/ms), ms since match, half-width speed
+    uint32_t meta[4]{}; // header: count, next id, frame counter, raw candidates;
+                        // face: id, hits, filtered centre x/y bits
+};
+static_assert(sizeof(BeautyFaceData) == 64);
 
 // Faces for every beauty node of one graph: the YuNet detector on every new frame,
 // before any effect, followed by the GPU tracking pass (shaders/BeautyTrack.hlsl)
@@ -49,10 +60,13 @@ public:
     void collect(uint32_t slot);
     uint32_t faceCount() const { return faceCount_; }
     uint32_t rawCandidates() const { return candidates_; }
+    uint32_t frameCounter() const { return frameCounter_; }
+    bool hasCollected() const { return hasCollected_; }
+    static constexpr uint32_t kFaceEntries = 9;   // header + eight faces, 64 bytes each
+    const std::array<BeautyFaceData, kFaceEntries>& latestFaces() const { return latestFaces_; }
     uint64_t detections() const { return detections_; }
     bool detectedThisFrame() const { return detectedNow_; }
     const std::string& description() const { return detector_.modelDescription(); }
-    static constexpr uint32_t kFaceEntries = 9;   // header + eight faces, 64 bytes each
 
 private:
     YuNetGpu detector_;
@@ -64,6 +78,8 @@ private:
     pipeline::ComPtr<ID3D12Resource> faces_;
     std::vector<pipeline::ComPtr<ID3D12Resource>> readbacks_;
     std::vector<bool> pending_;
+    std::vector<uint64_t> pendingSeq_;
+    uint64_t recordSeq_ = 0, collectedSeq_ = 0;
     engine::BeautyDetection detection_{};
     float threshold_ = 0.6f;      // a new face needs this score
     float keepThreshold_ = 0.45f; // a tracked face continues down to this one (the detector's own threshold)
@@ -71,6 +87,8 @@ private:
     bool ready_ = false, haveFrame_ = false, detectedNow_ = false;
     uint64_t lastFrameId_ = 0, detections_ = 0;
     double lastPts_ = 0.0;
-    uint32_t faceCount_ = 0, candidates_ = 0;
+    uint32_t faceCount_ = 0, candidates_ = 0, frameCounter_ = 0;
+    bool hasCollected_ = false;
+    std::array<BeautyFaceData, kFaceEntries> latestFaces_{};
 };
 } // namespace veyra::beauty

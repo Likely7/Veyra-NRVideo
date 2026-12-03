@@ -2,8 +2,9 @@
 // node page's beauty node, so both edit the same values through the same bridge
 // calls (as AntiAliasEditor does for anti-aliasing). Two independent sub-functions:
 // 人脸原画保护 blends the frame's original back in inside the faces, 磨皮 smooths
-// skin while keeping eyes, lashes and lips. The face detection is the chain's,
-// shared by every beauty node.
+// skin while keeping eyes, lashes and lips, plus optional Face ID targeting, GPU
+// liquify and perceptual makeup. The face detection is the chain's, shared by
+// every beauty node.
 import QtQuick
 import QtQuick.Layouts
 
@@ -25,6 +26,22 @@ ColumnLayout {
     spacing: 6
     readonly property bool restoreOn: params.restore === true
     readonly property bool smoothOn: params.smooth === true
+    readonly property bool targetOnlyOn: params.targetOnly === true
+    readonly property bool swapOn: params.swapEnabled === true
+    readonly property bool liquifyOn: Number(params.jawSlim ?? 0) > 0 || Number(params.eyeZoom ?? 0) > 0 ||
+                                      Number(params.browLift ?? 0) > 0 || Number(params.skullTopLift ?? 0) > 0 ||
+                                      Number(params.noseSlim ?? 0) > 0
+    readonly property bool makeupOn: Number(params.midfaceHighlight ?? 0) > 0 ||
+                                     Number(params.eyelinerBoost ?? 0) > 0 ||
+                                     Number(params.lipTint ?? 0) > 0
+    readonly property bool hasBridge: typeof veyra !== "undefined" && typeof veyra.beautyFaceIdPositiveDir === "string"
+    readonly property bool hasSwapBridge: typeof veyra !== "undefined" && typeof veyra.beautyFaceSwapSourceImage === "string"
+    readonly property string posFolderText: hasBridge && veyra.beautyFaceIdPositiveDir.length > 0
+        ? veyra.beautyFaceIdPositiveDir.split(/[\\/]/).pop() : qsTr("未设置")
+    readonly property string excFolderText: hasBridge && veyra.beautyFaceIdExcludeDir.length > 0
+        ? veyra.beautyFaceIdExcludeDir.split(/[\\/]/).pop() : qsTr("自动 / 未设置")
+    readonly property string swapImageText: hasSwapBridge && veyra.beautyFaceSwapSourceImage.length > 0
+        ? veyra.beautyFaceSwapSourceImage.split(/[\\/]/).pop() : qsTr("未设置")
     readonly property var presets: [
         {id: "natural", label: qsTr("自然磨皮")}, {id: "light", label: qsTr("轻度磨皮")},
         {id: "restore", label: qsTr("人脸原画保护")}, {id: "restoreNatural", label: qsTr("原画保护 + 自然磨皮")}
@@ -72,6 +89,117 @@ ColumnLayout {
             }
         }
 
+        // --- Face ID 定向锁定 --------------------------------------------
+        VRow {
+            label: qsTr("仅锁定目标人物")
+            hint: qsTr("只对参考图匹配的人物生效，其余角色保持原画")
+            VSwitch {
+                objectName: editor.namePrefix + "-targetOnly"
+                checked: editor.targetOnlyOn
+                onToggled: checked => editor.edited("targetOnly", checked ? 1 : 0)
+            }
+        }
+        VRow {
+            label: qsTr("目标参考目录")
+            hint: qsTr("放入 4-6 张多角度目标截图（取最大余弦相似度）")
+            visible: editor.targetOnlyOn
+            value: editor.posFolderText
+            RowLayout {
+                spacing: 4
+                VButton {
+                    objectName: editor.namePrefix + "-pickPos"
+                    text: qsTr("选择")
+                    onClicked: if (editor.hasBridge) veyra.pickBeautyFaceIdFolder(false)
+                }
+                VButton {
+                    ghost: true
+                    text: qsTr("清除")
+                    visible: editor.hasBridge && veyra.beautyFaceIdPositiveDir.length > 0
+                    onClicked: if (editor.hasBridge) veyra.clearBeautyFaceIdFolder(false)
+                }
+            }
+        }
+        VRow {
+            label: qsTr("排斥参考目录")
+            hint: qsTr("可选：男主/旁人截图；或放在正样本目录下的 exclude_refs")
+            visible: editor.targetOnlyOn
+            value: editor.excFolderText
+            RowLayout {
+                spacing: 4
+                VButton {
+                    objectName: editor.namePrefix + "-pickExc"
+                    text: qsTr("选择")
+                    onClicked: if (editor.hasBridge) veyra.pickBeautyFaceIdFolder(true)
+                }
+                VButton {
+                    ghost: true
+                    text: qsTr("清除")
+                    visible: editor.hasBridge && veyra.beautyFaceIdExcludeDir.length > 0
+                    onClicked: if (editor.hasBridge) veyra.clearBeautyFaceIdFolder(true)
+                }
+            }
+        }
+        PercentRow {
+            key: "faceIdThreshold"; label: qsTr("匹配阈值"); from: 0.10; to: 0.95; defaultValue: 0.45
+            visible: editor.targetOnlyOn
+        }
+        PercentRow {
+            key: "faceIdExcludeMargin"; label: qsTr("排斥差值"); from: 0.0; to: 0.60; defaultValue: 0.15
+            visible: editor.targetOnlyOn
+        }
+        Text {
+            Layout.fillWidth: true
+            visible: editor.targetOnlyOn && editor.hasBridge && veyra.beautyFaceIdStatus.length > 0
+            text: editor.hasBridge ? veyra.beautyFaceIdStatus : ""
+            color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: 11; wrapMode: Text.WordWrap
+        }
+
+        // --- 实时换脸 ----------------------------------------------------
+        VRow {
+            label: qsTr("实时换脸")
+            hint: qsTr("仅锁定目标人物开启时只替换匹配到的角色，大侧脸自动平滑淡出")
+            VSwitch {
+                objectName: editor.namePrefix + "-swapEnabled"
+                checked: editor.swapOn
+                onToggled: checked => editor.edited("swapEnabled", checked ? 1 : 0)
+            }
+        }
+        VRow {
+            label: qsTr("换脸源图片")
+            hint: qsTr("选择单张清晰正脸照片作为替换源人脸")
+            visible: editor.swapOn
+            value: editor.swapImageText
+            RowLayout {
+                spacing: 4
+                VButton {
+                    objectName: editor.namePrefix + "-pickSwapSource"
+                    text: qsTr("选择")
+                    onClicked: if (editor.hasSwapBridge) veyra.pickBeautySwapSourceImage()
+                }
+                VButton {
+                    ghost: true
+                    text: qsTr("清除")
+                    visible: editor.hasSwapBridge && veyra.beautyFaceSwapSourceImage.length > 0
+                    onClicked: if (editor.hasSwapBridge) veyra.clearBeautySwapSourceImage()
+                }
+            }
+        }
+        PercentRow {
+            key: "swapStrength"; label: qsTr("换脸强度"); defaultValue: 0.85
+            visible: editor.swapOn
+        }
+        PercentRow {
+            key: "swapColorMatch"; label: qsTr("肤色融合"); defaultValue: 0.80
+            hint: qsTr("将换脸结果肤色与明暗自动对齐到目标原画面")
+            visible: editor.swapOn
+        }
+        Text {
+            Layout.fillWidth: true
+            visible: editor.swapOn && editor.hasSwapBridge && veyra.beautyFaceSwapStatus.length > 0
+            text: editor.hasSwapBridge ? veyra.beautyFaceSwapStatus : ""
+            color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: 11; wrapMode: Text.WordWrap
+        }
+
         // --- 人脸原画保护 ------------------------------------------------
         VRow {
             label: qsTr("人脸原画保护")
@@ -110,7 +238,7 @@ ColumnLayout {
         // --- 磨皮 --------------------------------------------------------
         VRow {
             label: qsTr("磨皮")
-            hint: qsTr("在原画保护之后执行")
+            hint: qsTr("在原画保护与液化之后执行")
             VSwitch {
                 objectName: editor.namePrefix + "-smooth"
                 checked: editor.smoothOn
@@ -154,6 +282,27 @@ ColumnLayout {
                 onPicked: id => editor.edited("scope", Number(id))
             }
         }
+
+        // --- GPU 液化与轻量妆容 ------------------------------------------
+        VSubGroup {
+            objectName: editor.namePrefix + "-liquify-group"
+            Layout.fillWidth: true
+            label: qsTr("五官轮廓微调 · GPU 液化"); count: 5
+            PercentRow { key: "jawSlim"; label: qsTr("瘦下颌"); defaultValue: 0 }
+            PercentRow { key: "eyeZoom"; label: qsTr("眼裂放大"); defaultValue: 0 }
+            PercentRow { key: "browLift"; label: qsTr("挑高眉峰"); defaultValue: 0 }
+            PercentRow { key: "skullTopLift"; label: qsTr("垫高颅顶"); defaultValue: 0 }
+            PercentRow { key: "noseSlim"; label: qsTr("鼻翼收窄"); defaultValue: 0 }
+        }
+        VSubGroup {
+            objectName: editor.namePrefix + "-makeup-group"
+            Layout.fillWidth: true
+            label: qsTr("轻量妆容提亮"); count: 3
+            PercentRow { key: "midfaceHighlight"; label: qsTr("面中高光"); defaultValue: 0 }
+            PercentRow { key: "eyelinerBoost"; label: qsTr("上眼线加深"); defaultValue: 0 }
+            PercentRow { key: "lipTint"; label: qsTr("唇色提亮"); defaultValue: 0 }
+        }
+
         VSubGroup {
             objectName: editor.namePrefix + "-skin-group"
             Layout.fillWidth: true
@@ -170,12 +319,12 @@ ColumnLayout {
         PercentRow {
             key: "minConfidence"; label: qsTr("人脸置信度"); from: 0.3; to: 0.95; defaultValue: 0.6
             hint: qsTr("低于它的人脸不算；误识别时调高")
-            visible: editor.restoreOn || editor.smoothOn
+            visible: editor.restoreOn || editor.smoothOn || editor.liquifyOn || editor.makeupOn || editor.swapOn
         }
         VRow {
             label: qsTr("显示遮罩")
             hint: qsTr("蓝色为原画保护区域，品红为磨皮区域；导出时自动关闭")
-            visible: editor.restoreOn || editor.smoothOn
+            visible: editor.restoreOn || editor.smoothOn || editor.liquifyOn || editor.makeupOn || editor.swapOn
             VSwitch {
                 objectName: editor.namePrefix + "-showMask"
                 checked: editor.params.showMask === true

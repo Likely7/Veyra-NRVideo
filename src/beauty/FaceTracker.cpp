@@ -91,10 +91,12 @@ bool FaceTracker::initialize(ID3D12Device* device, const std::filesystem::path& 
         raw.Buffer.NumElements = UINT(detector_.candidateBufferBytes() / 4);
         raw.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_RAW;
         device->CreateUnorderedAccessView(detector_.candidateBuffer(s), nullptr, &raw, at(s * kDescriptorsPerSlot + 2));
-        readbacks_.push_back(makeBuffer(device, kFaceBytes, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST));
+        readbacks_.push_back(makeBuffer(device, kFaceEntries * kFaceBytes, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST));
         if (!readbacks_.back()) { error = "face status readback allocation failed"; shutdown(); return false; }
     }
     pending_.assign(ringSlots, false);
+    pendingSeq_.assign(ringSlots, 0);
+    recordSeq_ = collectedSeq_ = 0;
     slots_ = ringSlots;
     ready_ = true;
     // The face mesh is optional: without it every face keeps the oval from its box.
@@ -120,11 +122,15 @@ void FaceTracker::shutdown()
     faces_.Reset();
     readbacks_.clear();
     pending_.clear();
+    pendingSeq_.clear();
+    recordSeq_ = collectedSeq_ = 0;
     slots_ = 0;
     ready_ = haveFrame_ = detectedNow_ = false;
     lastFrameId_ = detections_ = 0;
     lastPts_ = 0.0;
-    faceCount_ = candidates_ = 0;
+    faceCount_ = candidates_ = frameCounter_ = 0;
+    hasCollected_ = false;
+    latestFaces_ = {};
 }
 
 void FaceTracker::configure(const engine::BeautyDetection& detection, float minConfidence)
@@ -181,9 +187,10 @@ bool FaceTracker::record(ID3D12GraphicsCommandList* list, pipeline::StateTracker
     list->Dispatch(1, 1, 1);
     tracker.uavBarrier(list, faces_.Get());
     tracker.transition(list, faces_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
-    list->CopyBufferRegion(readbacks_[f.slot].Get(), 0, faces_.Get(), 0, kFaceBytes);
+    list->CopyBufferRegion(readbacks_[f.slot].Get(), 0, faces_.Get(), 0, kFaceEntries * kFaceBytes);
     tracker.transition(list, faces_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     pending_[f.slot] = true;
+    pendingSeq_[f.slot] = ++recordSeq_;
     // The outlines of this frame's tracks, smoothed like the tracks themselves. While the
     // status of the last frames reports no face, the mesh's ~45 dispatches would find
     // only empty slots: its outlines are cleared once instead, and a face that appears
@@ -215,16 +222,20 @@ bool FaceTracker::record(ID3D12GraphicsCommandList* list, pipeline::StateTracker
 void FaceTracker::collect(uint32_t slot)
 {
     if (!ready_ || slot >= slots_ || !pending_[slot]) return;
+    const uint64_t seq = pendingSeq_[slot];
+    pending_[slot] = false;
+    if (seq < collectedSeq_) return;
     void* mapped = nullptr;
-    D3D12_RANGE range{0, SIZE_T(kFaceBytes)};
+    D3D12_RANGE range{0, SIZE_T(kFaceEntries * kFaceBytes)};
     if (SUCCEEDED(readbacks_[slot]->Map(0, &range, &mapped)) && mapped) {
-        uint32_t meta[4];
-        std::memcpy(meta, static_cast<const uint8_t*>(mapped) + 48, sizeof(meta));
-        faceCount_ = std::min(meta[0], 8u);
-        candidates_ = meta[3];
+        std::memcpy(latestFaces_.data(), mapped, sizeof(latestFaces_));
+        faceCount_ = std::min(latestFaces_[0].meta[0], 8u);
+        frameCounter_ = latestFaces_[0].meta[2];
+        candidates_ = latestFaces_[0].meta[3];
+        hasCollected_ = true;
+        collectedSeq_ = seq;
         D3D12_RANGE none{0, 0};
         readbacks_[slot]->Unmap(0, &none);
     }
-    pending_[slot] = false;
 }
 } // namespace veyra::beauty

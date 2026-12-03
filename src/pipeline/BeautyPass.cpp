@@ -1,4 +1,5 @@
 #include "veyra/pipeline/BeautyPass.h"
+#include "veyra/beauty/FaceSwapPass.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,6 +13,7 @@ constexpr DXGI_FORMAT kColorFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
 constexpr UINT kRegionBytes = 64;              // shaders/Beauty.hlsli kRoiBytes
 constexpr UINT kFullArgs = 0, kLowArgs = 12;
 constexpr uint32_t kRestore = 1, kSmooth = 2, kRestoreSkin = 4, kAllSkin = 8, kShowMask = 16, kOriginal = 32;
+constexpr uint32_t kLiquify = 64, kMakeup = 128, kTargetOnly = 256, kSkipRestoreInApply = 512, kSwap = 1024;
 uint32_t bitsOf(float f) { uint32_t u; std::memcpy(&u, &f, 4); return u; }
 }
 
@@ -39,6 +41,8 @@ bool BeautyPass::initialize(ID3D12Device* device, const engine::BeautySettings& 
     bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR; bd.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
     if (FAILED(device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&region_))))
         return false;
+    swapTex_ = makeTexture(device, width_, height_, kColorFormat, true);
+    liquifyTex_ = makeTexture(device, width_, height_, kColorFormat, true);
     lowA_ = makeTexture(device, lowWidth_, lowHeight_, kColorFormat, true);
     lowB_ = makeTexture(device, lowWidth_, lowHeight_, kColorFormat, true);
     D3D12_INDIRECT_ARGUMENT_DESC argument{};
@@ -47,9 +51,12 @@ bool BeautyPass::initialize(ID3D12Device* device, const engine::BeautySettings& 
     sd.ByteStride = sizeof(D3D12_DISPATCH_ARGUMENTS);
     sd.NumArgumentDescs = 1;
     sd.pArgumentDescs = &argument;
-    if (!lowA_ || !lowB_ || FAILED(device->CreateCommandSignature(&sd, nullptr, IID_PPV_ARGS(&signature_)))) return false;
-    return createStage(device, roi_, "BeautyRoi.dxil", 1) && createStage(device, stats_, "BeautyStats.dxil", 1) &&
-           createStage(device, blur_, "BeautyBlur.dxil", 2) && createStage(device, apply_, "BeautyApply.dxil", 1);
+    if (!swapTex_ || !liquifyTex_ || !lowA_ || !lowB_ || FAILED(device->CreateCommandSignature(&sd, nullptr, IID_PPV_ARGS(&signature_)))) return false;
+    return createStage(device, roi_, "BeautyRoi.dxil", 1) &&
+           createStage(device, liquify_, "BeautyLiquify.dxil", 2) &&
+           createStage(device, stats_, "BeautyStats.dxil", 3) &&
+           createStage(device, blur_, "BeautyBlur.dxil", 2) &&
+           createStage(device, apply_, "BeautyApply.dxil", 3);
 }
 
 void BeautyPass::createViews(ID3D12Device* device, DescriptorStager& stager, ID3D12Resource* input, ID3D12Resource* output,
@@ -96,13 +103,22 @@ void BeautyPass::createViews(ID3D12Device* device, DescriptorStager& stager, ID3
     regionUav.Buffer.NumElements = kRegionBytes / 4;
     regionUav.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_RAW;
     device->CreateUnorderedAccessView(region_.Get(), nullptr, &regionUav, cpuHandleOf(roi_.pass, kSrvs));
-    // Statistics of the restored picture.
+    // Liquify pass: set 0 reads input, set 1 reads swapTex_ -> liquifyTex_.
+    tex(liquify_, 0, 0, input); tex(liquify_, 0, 1, original); common(liquify_, 0); tex(liquify_, 0, 4, nullptr);
+    uav(liquify_, 0, liquifyTex_.Get());
+    tex(liquify_, 1, 0, swapTex_.Get()); tex(liquify_, 1, 1, original); common(liquify_, 1); tex(liquify_, 1, 4, nullptr);
+    uav(liquify_, 1, liquifyTex_.Get());
+    // Statistics of the picture (set 0 = input, set 1 = liquifyTex_, set 2 = swapTex_).
     tex(stats_, 0, 0, input); tex(stats_, 0, 1, original); common(stats_, 0); tex(stats_, 0, 4, nullptr); uav(stats_, 0, lowA_.Get());
+    tex(stats_, 1, 0, liquifyTex_.Get()); tex(stats_, 1, 1, original); common(stats_, 1); tex(stats_, 1, 4, nullptr); uav(stats_, 1, lowA_.Get());
+    tex(stats_, 2, 0, swapTex_.Get()); tex(stats_, 2, 1, original); common(stats_, 2); tex(stats_, 2, 4, nullptr); uav(stats_, 2, lowA_.Get());
     // Blur sets: 0 reads A writes B, 1 reads B writes A.
     tex(blur_, 0, 0, lowA_.Get()); tex(blur_, 0, 1, nullptr); common(blur_, 0); tex(blur_, 0, 4, nullptr); uav(blur_, 0, lowB_.Get());
     tex(blur_, 1, 0, lowB_.Get()); tex(blur_, 1, 1, nullptr); common(blur_, 1); tex(blur_, 1, 4, nullptr); uav(blur_, 1, lowA_.Get());
-    // Final pass: the coefficients end in A.
+    // Final pass: set 0 reads input, set 1 reads liquifyTex_, set 2 reads swapTex_.
     tex(apply_, 0, 0, input); tex(apply_, 0, 1, original); common(apply_, 0); tex(apply_, 0, 4, lowA_.Get()); uav(apply_, 0, output);
+    tex(apply_, 1, 0, liquifyTex_.Get()); tex(apply_, 1, 1, original); common(apply_, 1); tex(apply_, 1, 4, lowA_.Get()); uav(apply_, 1, output);
+    tex(apply_, 2, 0, swapTex_.Get()); tex(apply_, 2, 1, original); common(apply_, 2); tex(apply_, 2, 4, lowA_.Get()); uav(apply_, 2, output);
 }
 
 float BeautyPass::sigmaPixels() const
@@ -121,6 +137,10 @@ void BeautyPass::constants(uint32_t* c, bool hdrWorking, bool originalValid) con
     if (s.scope == engine::BeautyScope::AllSkin) flags |= kAllSkin;
     if (s.enabled && s.showMask) flags |= kShowMask;
     if (originalValid && original_) flags |= kOriginal;
+    if (s.liquifyActive()) flags |= kLiquify;
+    if (s.makeupActive()) flags |= kMakeup;
+    if (s.enabled && s.targetOnly) flags |= kTargetOnly;
+    if (s.swapActive()) flags |= kSwap;
     c[0] = width_; c[1] = height_; c[2] = sourceWidth_; c[3] = sourceHeight_;
     c[4] = lowWidth_; c[5] = lowHeight_; c[6] = scale_; c[7] = flags;
     // "1.0 = white": SDR white, or the 203-nit reference white of scRGB HDR working.
@@ -136,42 +156,136 @@ void BeautyPass::constants(uint32_t* c, bool hdrWorking, bool originalValid) con
     c[19] = bitsOf(s.minConfidence);
     c[20] = bitsOf(s.hueCenter); c[21] = bitsOf(s.hueRange); c[22] = bitsOf(s.satMin); c[23] = bitsOf(s.satMax);
     c[24] = bitsOf(s.lumaMin); c[25] = bitsOf(s.lumaMax); c[26] = bitsOf(s.softness); c[27] = 0;
-    c[28] = 8; c[29] = c[30] = c[31] = 0;
+    c[28] = 8;
+    c[29] = bitsOf(s.jawSlim);
+    c[30] = bitsOf(s.eyeZoom);
+    c[31] = bitsOf(s.browLift);
+    c[32] = bitsOf(s.skullTopLift);
+    c[33] = bitsOf(s.noseSlim);
+    c[34] = bitsOf(s.midfaceHighlight);
+    c[35] = bitsOf(s.eyelinerBoost);
+    c[36] = bitsOf(s.lipTint);
+    c[37] = c[38] = c[39] = 0;
+    for (size_t i = 0; i < 8; ++i) c[40 + i] = bitsOf(targetWeights_[i]);
 }
 
-bool BeautyPass::dispatch(ID3D12GraphicsCommandList* list, StateTracker& tracker, bool hdrWorking, bool originalValid)
+bool BeautyPass::dispatch(ID3D12GraphicsCommandList*& list, StateTracker& tracker, bool hdrWorking, bool originalValid,
+                          const SwapContext* swapCtx)
 {
     if (!list || !input_ || !output_ || input_ == output_ || !faces_ || !shapes_) return false;
-    // The output starts as the input: outside this frame's region nothing changes.
-    tracker.transition(list, input_, D3D12_RESOURCE_STATE_COPY_SOURCE);
-    tracker.transition(list, output_, D3D12_RESOURCE_STATE_COPY_DEST);
-    list->CopyResource(output_, input_);
+    const bool swapRequested = settings_.swapActive() && swapCtx && swapCtx->pass && swapCtx->pass->ready() &&
+                               swapCtx->pass->hasSourceEmbedding() && swapCtx->ring && swapCtx->submit && swapCtx->slot;
     const bool restore = settings_.restoreActive() && originalValid && original_;
     const bool smooth = settings_.smoothActive();
+    const bool liquify = settings_.liquifyActive();
+    const bool makeup = settings_.makeupActive();
     const bool mask = settings_.enabled && settings_.showMask;
-    if (!restore && !smooth && !mask) {
+    if (!swapRequested && !restore && !smooth && !liquify && !makeup && !mask) {
+        tracker.transition(list, input_, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        tracker.transition(list, output_, D3D12_RESOURCE_STATE_COPY_DEST);
+        list->CopyResource(output_, input_);
         tracker.transition(list, output_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         return true;
     }
+
+    // 1. Real-time Face Swap runs first so downstream Liquify & Smooth/Makeup act naturally on swapped features.
+    bool swapped = false;
+    if (swapRequested) {
+        beauty::FaceSwapPass::ExecuteRequest sreq{};
+        sreq.input = input_;
+        sreq.output = swapTex_.Get();
+        sreq.scratch = liquifyTex_.Get();
+        sreq.faces = faces_;
+        sreq.shapes = shapes_;
+        sreq.width = width_;
+        sreq.height = height_;
+        sreq.hdrWorking = hdrWorking;
+        sreq.swapStrength = settings_.swapStrength;
+        sreq.colorMatch = settings_.swapColorMatch;
+        sreq.minConfidence = settings_.minConfidence;
+        sreq.targetOnly = settings_.targetOnly;
+        sreq.targetWeights = targetWeights_;
+        if (swapCtx->hasLatestFaces && swapCtx->latestFaces) {
+            sreq.latestFaces = *swapCtx->latestFaces;
+            sreq.hasLatestFaces = true;
+        }
+        if (!swapCtx->pass->execute(list, tracker, *swapCtx->ring, swapCtx->submit, *swapCtx->slot, sreq, swapped))
+            return false;
+    }
+
+    if (!swapped && !restore && !smooth && !liquify && !makeup && !mask) {
+        tracker.transition(list, input_, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        tracker.transition(list, output_, D3D12_RESOURCE_STATE_COPY_DEST);
+        list->CopyResource(output_, input_);
+        tracker.transition(list, output_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        return true;
+    }
+
+    ID3D12Resource* stageInput = swapped ? swapTex_.Get() : input_;
+    if (swapped && !liquify && !smooth && !makeup && !mask) {
+        tracker.transition(list, swapTex_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
+        tracker.transition(list, output_, D3D12_RESOURCE_STATE_COPY_DEST);
+        list->CopyResource(output_, swapTex_.Get());
+        tracker.transition(list, output_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        return true;
+    }
+
+    if (liquify) {
+        // Initialize liquifyTex_ with stageInput so outside ROI and coarse-grid edges hold exact pixels.
+        tracker.transition(list, stageInput, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        tracker.transition(list, liquifyTex_.Get(), D3D12_RESOURCE_STATE_COPY_DEST);
+        list->CopyResource(liquifyTex_.Get(), stageInput);
+    } else {
+        // The output starts as stageInput: outside this frame's region nothing changes.
+        tracker.transition(list, stageInput, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        tracker.transition(list, output_, D3D12_RESOURCE_STATE_COPY_DEST);
+        list->CopyResource(output_, stageInput);
+    }
+
     uint32_t c[kConstantCount]{};
     constants(c, hdrWorking, originalValid);
+    if (swapped) {
+        // Never overwrite freshly swapped face pixels with pre-swap Original.
+        c[7] = (c[7] & ~kRestore) | kSkipRestoreInApply;
+    }
     const auto* constants = reinterpret_cast<const float*>(c);
     const auto bind = [&](Stage& stage, UINT set) {
         stage.pass.bind(list, constants, gpuHandleOf(stage.pass, set * kSet).ptr, gpuHandleOf(stage.pass, set * kSet + kSrvs).ptr);
     };
-    tracker.transition(list, input_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.transition(list, stageInput, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     if (original_) tracker.transition(list, original_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     tracker.transition(list, faces_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     tracker.transition(list, shapes_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+
     // Region of this frame, as dispatch arguments.
     tracker.transition(list, region_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     bind(roi_, 0);
     list->Dispatch(1, 1, 1);
     tracker.uavBarrier(list, region_.Get());
     tracker.transition(list, region_.Get(), D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+
+    UINT inputSet = swapped ? 2u : 0u;
+    if (liquify) {
+        tracker.transition(list, liquifyTex_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        bind(liquify_, swapped ? 1u : 0u);
+        list->ExecuteIndirect(signature_.Get(), 1, region_.Get(), kFullArgs, nullptr, 0);
+        tracker.uavBarrier(list, liquifyTex_.Get());
+        tracker.transition(list, liquifyTex_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
+        tracker.transition(list, output_, D3D12_RESOURCE_STATE_COPY_DEST);
+        list->CopyResource(output_, liquifyTex_.Get());
+        tracker.transition(list, liquifyTex_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        if (!smooth && !makeup && !mask) {
+            tracker.transition(list, output_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            return true;
+        }
+        // Restore was folded into BeautyLiquify using matching unwarped pSrc; skip re-blending Original later.
+        c[7] |= kSkipRestoreInApply;
+        inputSet = 1;
+    }
+
     if (smooth) {
         tracker.transition(list, lowA_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        bind(stats_, 0);
+        bind(stats_, inputSet);
         list->ExecuteIndirect(signature_.Get(), 1, region_.Get(), kLowArgs, nullptr, 0);
         tracker.uavBarrier(list, lowA_.Get());
         for (uint32_t pass = 0; pass < 4; ++pass) {
@@ -188,7 +302,7 @@ bool BeautyPass::dispatch(ID3D12GraphicsCommandList* list, StateTracker& tracker
         tracker.transition(list, lowA_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     }
     tracker.transition(list, output_, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-    bind(apply_, 0);
+    bind(apply_, inputSet);
     list->ExecuteIndirect(signature_.Get(), 1, region_.Get(), kFullArgs, nullptr, 0);
     tracker.uavBarrier(list, output_);
     tracker.transition(list, output_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -198,9 +312,11 @@ bool BeautyPass::dispatch(ID3D12GraphicsCommandList* list, StateTracker& tracker
 std::string BeautyPass::describe() const
 {
     const auto& s = settings_;
-    std::string text = std::format("restore={} {:.0f}%{} smoothing={} {:.0f}% radius={:.1f} detail={:.0f}% texture={:.0f}% scope={}",
+    std::string text = std::format("swap={} restore={} {:.0f}%{} smoothing={} {:.0f}% radius={:.1f} detail={:.0f}% texture={:.0f}% liquify={} makeup={} targetOnly={} scope={}",
+        s.swapActive(),
         s.restore, s.restoreStrength * 100.0f, s.restoreScope == engine::BeautyRestoreScope::Skin ? " skin" : "",
         s.smooth, s.smoothAmount * 100.0f, s.radius, s.detail * 100.0f, s.texture * 100.0f,
+        s.liquifyActive(), s.makeupActive(), s.targetOnly,
         s.scope == engine::BeautyScope::AllSkin ? "all-skin" : "faces");
     return text + std::format(" grid={}x{} cell={}", lowWidth_, lowHeight_, scale_);
 }

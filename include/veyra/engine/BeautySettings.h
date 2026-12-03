@@ -53,14 +53,48 @@ struct BeautySettings {
     float softness = 0.35f;                // 0 .. 1
     float minConfidence = 0.6f;            // 0.3 .. 0.95: faces below it do not count for this node
     bool showMask = false;                 // tint the restore (blue) and smoothing (magenta) areas
+    // Face ID targeting & sparse-landmark GPU liquify / perceptual makeup (thin patch).
+    bool targetOnly = false;               // apply only to the Face ID matched character
+    float faceIdThreshold = 0.45f;         // 0.10 .. 0.95 minimum cosine similarity to positive refs
+    float faceIdExcludeMargin = 0.15f;     // 0.00 .. 0.60 required lead over negative refs
+    float jawSlim = 0.0f;                  // 0 .. 1 jawline slimming
+    float eyeZoom = 0.0f;                  // 0 .. 1 vertical-biased eye enlargement
+    float browLift = 0.0f;                 // 0 .. 1 brow arch lift
+    float skullTopLift = 0.0f;             // 0 .. 1 virtual crown lift above hairline (<= 4% face height)
+    float noseSlim = 0.0f;                 // 0 .. 1 nasal alar narrowing
+    float midfaceHighlight = 0.0f;         // 0 .. 1 perceptual midface brightening
+    float eyelinerBoost = 0.0f;            // 0 .. 1 upper-eyelid lash line darkening
+    float lipTint = 0.0f;                  // 0 .. 1 perceptual lip tint brightening
+    // Real-time targeted Face Swap (thin patch v31 / v26).
+    bool swapEnabled = false;
+    float swapStrength = 0.85f;            // 0 .. 1 swap blend strength
+    float swapColorMatch = 0.80f;          // 0 .. 1 local Reinhard skin color alignment
     bool operator==(const BeautySettings&) const = default;
 
     // Untouched defaults add no node, so presets saved without beauty keep their format.
     bool configured() const { return *this != BeautySettings{}; }
     bool restoreActive() const { return enabled && restore && restoreStrength > 0.0f; }
     bool smoothActive() const { return enabled && smooth && strength > 0.0f && (smoothAmount > 0.0f || brighten > 0.0f); }
+    bool liquifyActive() const {
+        return enabled && (jawSlim > 0.0f || eyeZoom > 0.0f || browLift > 0.0f || skullTopLift > 0.0f || noseSlim > 0.0f);
+    }
+    bool makeupActive() const {
+        return enabled && (midfaceHighlight > 0.0f || eyelinerBoost > 0.0f || lipTint > 0.0f);
+    }
+    bool swapActive() const {
+        return enabled && swapEnabled && swapStrength > 0.0f;
+    }
+    bool hasSwapSettings() const {
+        return swapEnabled || swapStrength != 0.85f || swapColorMatch != 0.80f;
+    }
+    bool hasPatchSettings() const {
+        return targetOnly || faceIdThreshold != 0.45f || faceIdExcludeMargin != 0.15f ||
+               jawSlim > 0.0f || eyeZoom > 0.0f || browLift > 0.0f || skullTopLift > 0.0f || noseSlim > 0.0f ||
+               midfaceHighlight > 0.0f || eyelinerBoost > 0.0f || lipTint > 0.0f ||
+               hasSwapSettings();
+    }
     // Anything to do this frame (the node itself exists whenever it is enabled).
-    bool effective() const { return restoreActive() || smoothActive() || (enabled && showMask); }
+    bool effective() const { return swapActive() || restoreActive() || smoothActive() || liquifyActive() || makeupActive() || (enabled && showMask); }
     // The values that matter to the running effect: a disabled node compares equal
     // to the defaults, so editing it never counts as a change.
     BeautySettings active() const { return enabled ? *this : BeautySettings{}; }
@@ -79,6 +113,14 @@ struct BeautySettings {
         if (!in(satMin, 0, 1) || !in(satMax, 0, 1) || satMin >= satMax) return "beauty skin saturation range invalid";
         if (!in(lumaMin, 0, 1) || !in(lumaMax, 0, 1) || lumaMin >= lumaMax) return "beauty skin brightness range invalid";
         if (!in(minConfidence, 0.3f, 0.95f)) return "beauty face confidence out of range";
+        if (!in(faceIdThreshold, 0.10f, 0.95f)) return "beauty face id threshold out of range";
+        if (!in(faceIdExcludeMargin, 0.0f, 0.60f)) return "beauty face id margin out of range";
+        if (!in(jawSlim, 0, 1) || !in(eyeZoom, 0, 1) || !in(browLift, 0, 1) || !in(skullTopLift, 0, 1) || !in(noseSlim, 0, 1))
+            return "beauty liquify value out of range";
+        if (!in(midfaceHighlight, 0, 1) || !in(eyelinerBoost, 0, 1) || !in(lipTint, 0, 1))
+            return "beauty makeup value out of range";
+        if (!in(swapStrength, 0, 1)) return "beauty face swap strength out of range";
+        if (!in(swapColorMatch, 0, 1)) return "beauty face swap color match out of range";
         return {};
     }
 };
@@ -129,5 +171,29 @@ inline bool readBeautyDetection(std::istream& in, BeautyDetection& d) {
     if (!(in >> quality >> faces >> d.stability) || quality < 0 || quality > 2 || faces < 1 || faces > 8) return false;
     d.quality = uint8_t(quality); d.maxFaces = uint8_t(faces);
     return d.validate().empty();
+}
+inline void writeBeautyPatch(std::ostream& out, const BeautySettings& b) {
+    out << (b.targetOnly ? 1 : 0) << ' ' << b.faceIdThreshold << ' ' << b.faceIdExcludeMargin << ' '
+        << b.jawSlim << ' ' << b.eyeZoom << ' ' << b.browLift << ' ' << b.skullTopLift << ' ' << b.noseSlim << ' '
+        << b.midfaceHighlight << ' ' << b.eyelinerBoost << ' ' << b.lipTint;
+}
+inline bool readBeautyPatch(std::istream& in, BeautySettings& b) {
+    int targetOnly = 0;
+    if (!(in >> targetOnly >> b.faceIdThreshold >> b.faceIdExcludeMargin >>
+          b.jawSlim >> b.eyeZoom >> b.browLift >> b.skullTopLift >> b.noseSlim >>
+          b.midfaceHighlight >> b.eyelinerBoost >> b.lipTint)) return false;
+    if (targetOnly != 0 && targetOnly != 1) return false;
+    b.targetOnly = targetOnly != 0;
+    return b.validate().empty();
+}
+inline void writeBeautySwap(std::ostream& out, const BeautySettings& b) {
+    out << (b.swapEnabled ? 1 : 0) << ' ' << b.swapStrength << ' ' << b.swapColorMatch;
+}
+inline bool readBeautySwap(std::istream& in, BeautySettings& b) {
+    int swapEnabled = 0;
+    if (!(in >> swapEnabled >> b.swapStrength >> b.swapColorMatch)) return false;
+    if (swapEnabled != 0 && swapEnabled != 1) return false;
+    b.swapEnabled = swapEnabled != 0;
+    return b.validate().empty();
 }
 } // namespace veyra::engine

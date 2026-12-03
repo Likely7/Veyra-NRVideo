@@ -381,6 +381,11 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QVariantMap beautyDetection READ beautyDetection NOTIFY beautyChanged)
     Q_PROPERTY(QString beautyStatus READ beautyStatus NOTIFY snapshotChanged)
     Q_PROPERTY(bool beautyAnyEnabled READ beautyAnyEnabled NOTIFY beautyChanged)
+    Q_PROPERTY(QString beautyFaceIdPositiveDir READ beautyFaceIdPositiveDir NOTIFY beautyChanged)
+    Q_PROPERTY(QString beautyFaceIdExcludeDir READ beautyFaceIdExcludeDir NOTIFY beautyChanged)
+    Q_PROPERTY(QString beautyFaceIdStatus READ beautyFaceIdStatus NOTIFY beautyChanged)
+    Q_PROPERTY(QString beautyFaceSwapSourceImage READ beautyFaceSwapSourceImage NOTIFY beautyChanged)
+    Q_PROPERTY(QString beautyFaceSwapStatus READ beautyFaceSwapStatus NOTIFY beautyChanged)
     Q_PROPERTY(bool videoDenoiseEnabled READ videoDenoiseEnabled WRITE setVideoDenoiseEnabled NOTIFY videoDenoiseChanged)
     Q_PROPERTY(QVariantMap videoDenoiseParams READ videoDenoiseParams NOTIFY videoDenoiseChanged)
     Q_PROPERTY(bool antiAliasEnabled READ antiAliasEnabled WRITE setAntiAliasEnabled NOTIFY antiAliasChanged)
@@ -1139,6 +1144,16 @@ public:
     Q_INVOKABLE bool setAllBeautyEnabled(bool enabled);
     // Back to the defaults (both sub-functions off); the switch stays as it is.
     Q_INVOKABLE bool resetBeautyLayer(int index);
+    QString beautyFaceIdPositiveDir() const;
+    QString beautyFaceIdExcludeDir() const;
+    QString beautyFaceIdStatus() const;
+    Q_INVOKABLE bool pickBeautyFaceIdFolder(bool exclude = false);
+    Q_INVOKABLE void clearBeautyFaceIdFolder(bool exclude = false);
+    Q_INVOKABLE void reloadBeautyFaceId();
+    QString beautyFaceSwapSourceImage() const;
+    QString beautyFaceSwapStatus() const;
+    Q_INVOKABLE bool pickBeautySwapSourceImage();
+    Q_INVOKABLE void clearBeautySwapSourceImage();
     Q_INVOKABLE bool setAntiAliasParameter(const QString& key, double value);
     Q_INVOKABLE bool setAntiAliasParameterAt(int index, const QString& key, double value);
     int nrStyle() const;

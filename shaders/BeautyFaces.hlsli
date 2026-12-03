@@ -22,4 +22,17 @@ static const uint kShapeLips = 44u, kShapeLipsCount = 20u;
 static const uint kShapeLeftEye = 64u, kShapeRightEye = 80u, kShapeEyeCount = 16u;
 static const uint kShapeLeftBrow = 96u, kShapeRightBrow = 106u, kShapeBrowCount = 10u;
 static const uint kShapeOutlinePoints = 108u;
+// Extra sparse landmarks packed into slots 116..127 (viewer-left / viewer-right).
+static const uint kShapeNoseTip = 116u;
+static const uint kShapeNoseLeft = 117u;
+static const uint kShapeNoseRight = 118u;
+static const uint kShapeEyeLeftCenter = 119u;
+static const uint kShapeEyeRightCenter = 120u;
+static const uint kShapeJawLeft = 121u;
+static const uint kShapeJawRight = 122u;
+static const uint kShapeChin = 123u;
+static const uint kShapeHairline = 124u;
+static const uint kShapeCheekLeft = 125u;
+static const uint kShapeCheekRight = 126u;
+static const uint kShapeNoseBridge = 127u;
 #endif
