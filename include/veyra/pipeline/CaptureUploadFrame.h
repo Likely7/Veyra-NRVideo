@@ -33,7 +33,11 @@
 #include <wrl/client.h>
 #include <cstdint>
 #include <cstring>
+#if defined(__aarch64__) || defined(_M_ARM64)
+#include <arm_neon.h>
+#else
 #include <emmintrin.h>
+#endif
 #include <mutex>
 extern "C" {
 #include <libavutil/buffer.h>
@@ -253,11 +257,18 @@ inline void interleaveCaptureI420(AVFrame& dst, const uint8_t* luma, size_t luma
         uint8_t* out = dst.data[1] + ptrdiff_t(flip ? chromaRows - 1 - row : row) * dst.linesize[1];
         const uint8_t* a = u + size_t(row) * chromaPitch; const uint8_t* b = v + size_t(row) * chromaPitch;
         unsigned x = 0;
+#if defined(__aarch64__) || defined(_M_ARM64)
+        for (; x + 16 <= chromaWidth; x += 16) {
+            uint8x16x2_t uv = {vld1q_u8(a + x), vld1q_u8(b + x)};
+            vst2q_u8(out + 2 * x, uv);
+        }
+#else
         for (; x + 16 <= chromaWidth; x += 16) {
             const __m128i uu = _mm_loadu_si128(reinterpret_cast<const __m128i*>(a + x)), vv = _mm_loadu_si128(reinterpret_cast<const __m128i*>(b + x));
             _mm_storeu_si128(reinterpret_cast<__m128i*>(out + 2 * x), _mm_unpacklo_epi8(uu, vv));
             _mm_storeu_si128(reinterpret_cast<__m128i*>(out + 2 * x + 16), _mm_unpackhi_epi8(uu, vv));
         }
+#endif
         for (; x < chromaWidth; ++x) { out[2 * x] = a[x]; out[2 * x + 1] = b[x]; }
     }
 }

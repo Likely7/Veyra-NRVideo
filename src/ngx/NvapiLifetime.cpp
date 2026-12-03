@@ -1,5 +1,6 @@
 #include "veyra/ngx/NvapiLifetime.h"
 #include "veyra/Log.h"
+#include "veyra/gfx/SystemNvapiLibrary.h"
 #include <format>
 #include <string>
 
@@ -16,7 +17,7 @@ HMODULE processNvapi()
             log::error("nvapi-lifetime", std::format("system directory lookup failed error={} length={}", GetLastError(), length));
             return nullptr;
         }
-        const std::wstring path = std::wstring(directory) + L"\\nvapi64.dll";
+        const std::wstring path = std::wstring(directory) + gfx::systemNvapiLibrarySuffix;
         HMODULE loaded = LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (!loaded) {
             log::error("nvapi-lifetime", std::format("system NVAPI load failed error={}", GetLastError()));

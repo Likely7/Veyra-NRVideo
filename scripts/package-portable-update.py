@@ -9,12 +9,24 @@ import re
 import stat
 import subprocess
 import tempfile
+from typing import NamedTuple
 import zipfile
 
 FLAVORS = ("NVIDIA", "AMD")
 PLAYER = "veyra_qml_ui.exe"
 WORKER = "veyra_update_worker.exe"
-INDEX = "Veyra-portable-update-v1.json"
+
+
+class Platform(NamedTuple):
+    machine: int
+    archive_suffix: str
+    manifest: str
+
+
+PLATFORMS = {
+    "windows-x64": Platform(0x8664, "win64", "Veyra-portable-update-v1.json"),
+    "windows-arm64": Platform(0xAA64, "win-arm64", "Veyra-portable-update-arm64-v1.json"),
+}
 
 
 def canonical_version(value):
@@ -24,8 +36,19 @@ def canonical_version(value):
     return value
 
 
-def stem(version, flavor):
-    return f"Veyra-{version}-{flavor}-win64-portable"
+def stem(version, flavor, arch="windows-x64"):
+    return f"Veyra-{version}-{flavor}-{PLATFORMS[arch].archive_suffix}-portable"
+
+
+def check_architecture(stream, arch, name):
+    dos = stream.read(64)
+    if len(dos) == 64 and dos[:2] == b"MZ":
+        offset = int.from_bytes(dos[60:64], "little")
+        if 64 <= offset <= 1024 * 1024:
+            stream.seek(offset)
+            if stream.read(6) == b"PE\0\0" + PLATFORMS[arch].machine.to_bytes(2, "little"):
+                return
+    raise ValueError(f"{name} is not a {arch} executable")
 
 
 def numeric_version(value):
@@ -79,7 +102,10 @@ def wrap(args):
     get_trust(trust, args.test)
     if digest(args.stage / PLAYER) != digest(args.build / PLAYER):
         raise ValueError("use the stage, player, launcher and worker from the same build")
-    prefix = stem(args.version, flavor)
+    for name in (PLAYER, WORKER, "veyra_portable_launcher.exe"):
+        with (args.build / name).open("rb") as binary:
+            check_architecture(binary, args.arch, name)
+    prefix = stem(args.version, flavor, args.arch)
     destination = args.output / f"{prefix}.zip"
     rows = manifest["files"]
     names = {row["path"].casefold() for row in rows}
@@ -115,8 +141,8 @@ def wrap(args):
     print(destination)
 
 
-def inspect_bundle(path, version, flavor, test_build, public_key):
-    prefix = stem(version, flavor)
+def inspect_bundle(path, version, flavor, test_build, public_key, arch="windows-x64"):
+    prefix = stem(version, flavor, arch)
     if path.name != prefix + ".zip":
         raise ValueError(f"wrong portable ZIP name: {path}")
     version_path = f"{prefix}/versions/{version}/"
@@ -139,6 +165,9 @@ def inspect_bundle(path, version, flavor, test_build, public_key):
                                           "current-version.txt", "portable-update-trust.json")}
         if version_path + PLAYER not in files or set(names) != set(files) | base | {metadata_path, version_path + WORKER}:
             raise ValueError("portable ZIP is missing audited files or contains extra files")
+        for name in (version_path + PLAYER, version_path + WORKER, prefix + "/Veyra.exe"):
+            with bundle.open(name) as binary:
+                check_architecture(binary, arch, name)
         if not test_build and (audit.get("localOnly") or not audit.get("releaseReady")):
             raise ValueError("refusing to sign a stage without publisher approval")
         if (bundle.read(prefix + "/portable-package.txt") != f"VEYRA_PORTABLE_V1\n{flavor}\n".encode()
@@ -162,12 +191,14 @@ def sign(args):
     public_der = subprocess.check_output([openssl, "pkey", "-in", key, "-pubout", "-outform", "DER"], timeout=120)
     if len(public_der) != 44 or public_der[:12].hex() != "302a300506032b6570032100":
         raise ValueError("expected an Ed25519 private key")
-    rows = [inspect_bundle(path, args.version, flavor, args.test, public_der[12:].hex())
-            for path, flavor in zip((args.nvidia, args.amd), FLAVORS, strict=True)]
+    if args.arch == "windows-x64" and args.amd is None:
+        raise ValueError("--amd is required for the x64 release")
+    rows = [inspect_bundle(path, args.version, flavor, args.test, public_der[12:].hex(), args.arch)
+            for path, flavor in zip((args.nvidia, args.amd), FLAVORS, strict=True) if path is not None]
     notes = args.notes.read_text(encoding="utf-8-sig").strip() if args.notes else ""
     if len(notes) > 480:
         raise ValueError("in-app release summary must be at most 480 characters")
-    payload = json.dumps(dict(schema=1, product="Veyra-portable", arch="windows-x64",
+    payload = json.dumps(dict(schema=1, product="Veyra-portable", arch=args.arch,
                               channel="stable", version=args.version, notes=notes, packages=rows),
                          separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     args.output.mkdir(parents=True, exist_ok=True)
@@ -180,7 +211,7 @@ def sign(args):
         raise ValueError("invalid Ed25519 signature length")
     envelope = dict(payload=base64.b64encode(payload).decode("ascii"),
                     signature=base64.b64encode(signature).decode("ascii"))
-    output = args.output / INDEX
+    output = args.output / PLATFORMS[args.arch].manifest
     with new_artifact(output) as temporary, temporary.open("x", encoding="utf-8", newline="\n") as file:
         json.dump(envelope, file, separators=(",", ":"))
         file.write("\n")
@@ -192,16 +223,18 @@ def main():
     modes = parser.add_subparsers(dest="mode", required=True)
     for name, action, paths in (
         ("wrap", wrap, ("stage", "build")),
-        ("sign", sign, ("nvidia", "amd", "key", "openssl")),
+        ("sign", sign, ("nvidia", "key", "openssl")),
     ):
         command = modes.add_parser(name)
         command.set_defaults(action=action)
         command.add_argument("--version", type=canonical_version, required=True)
+        command.add_argument("--arch", choices=PLATFORMS, default="windows-x64")
         command.add_argument("--output", type=Path, required=True)
         command.add_argument("--test", action="store_true", help="only allow isolated loopback test builds")
         for option in paths:
             command.add_argument("--" + option, type=Path, required=True)
     modes.choices["sign"].add_argument("--notes", type=Path)
+    modes.choices["sign"].add_argument("--amd", type=Path, help="audited AMD ZIP (required for x64)")
     args = parser.parse_args()
     args.action(args)
 

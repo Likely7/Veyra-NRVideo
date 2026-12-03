@@ -95,7 +95,7 @@ void QmlPlayerBridge::setFgBackendName(const QString& value) {
                     : value == QLatin1String("rife") ? engine::FrameGenerationBackend::Rife
                     : engine::FrameGenerationBackend::Dlss;
     if (s.frameGenerationBackend == want) return;
-    if(want==engine::FrameGenerationBackend::Vfg&&(!vfgHardwarePossible()||!pipeline::VfgBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring()))){
+    if(want==engine::FrameGenerationBackend::Vfg&&(!vfgHardwarePossible()||!vfgRuntimeAvailableForAdapter())){
         emit notice(!vfgHardwarePossible()?tr("VFG 需要 NVIDIA RTX 30 / 40 / 50（30 系为实验兼容）"):tr("未找到 VFG 运行组件，请在组件页核对路径"),true);emit settingsChanged();return;
     }
     if (want == engine::FrameGenerationBackend::Fsr4 && !fsr4Possible()) {

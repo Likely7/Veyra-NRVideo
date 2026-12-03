@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "veyra/gfx/RifeDmlBackend.h"
+#include "veyra/gfx/RifeRuntimeFiles.h"
 
 #include "veyra/Log.h"
 #include "veyra/RuntimePaths.h"
@@ -58,7 +59,11 @@ const Runtime& runtime() {
     static Runtime r;
     static std::once_flag once;
     std::call_once(once, [] {
-        const auto dir = runtimeDirectory();
+        const auto dir = rife::libraryDirectory(runtimeDirectory());
+        if (dir.empty()) {
+            r.error = "runtime\\rife is missing a compatible ONNX Runtime / DirectML pair";
+            return;
+        }
         // DirectML first, from runtime\rife by absolute path: onnxruntime.dll then
         // binds the already loaded module, never the older System32 DirectML.dll.
         HMODULE directMl = LoadLibraryExW((dir / L"DirectML.dll").c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -182,7 +187,7 @@ RifeDmlBackend::~RifeDmlBackend() { shutdown(); }
 bool RifeDmlBackend::runtimeInstalled() {
     const auto dir = runtimeDirectory();
     std::error_code ec;
-    return std::filesystem::exists(dir / L"onnxruntime.dll", ec) && std::filesystem::exists(dir / L"DirectML.dll", ec) &&
+    return !rife::libraryDirectory(dir).empty() &&
            std::filesystem::exists(dir / (defaultModel(2) + "_fp16.onnx"), ec) && std::filesystem::exists(dir / (defaultModel(3) + "_fp16.onnx"), ec);
 }
 

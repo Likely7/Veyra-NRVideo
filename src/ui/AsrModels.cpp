@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "veyra/base/WindowsArchitecture.h"
 #include "AsrModels.h"
 
 #include <QDir>
@@ -6,6 +7,36 @@
 
 namespace veyra::ui::asr {
 namespace {
+#if VEYRA_NATIVE_WINDOWS_ARM64
+constexpr ModelFile legacyRuntimeFiles[]{
+    {"onnxruntime.dll", "2963d99a75d7f68234c2ce6241e30657f2276aedf33dc3d405a1430cb420a76f", 15094784},
+    {"onnxruntime_providers_shared.dll", "8de152192b3235e8b251e480113bd109ff8d9a72193ffe764abdc581067d6f32", 10752},
+    {"sherpa-onnx-c-api.dll", "2cb572fe163f106945fd1c157fa5ebbfd403128068cc4e8912bfffd14396f89c", 3491328},
+};
+constexpr ModelSource legacyRuntimeSources[]{
+    {"https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.2/sherpa-onnx-v2.0.2-win-arm64-shared-MD-MinSizeRel-no-tts-lib.tar.bz2"},
+};
+constexpr ModelAsset legacyRuntime{
+    "arm64/runtime-2.0.2",
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.2/sherpa-onnx-v2.0.2-win-arm64-shared-MD-MinSizeRel-no-tts-lib.tar.bz2",
+    5908476, "3db3a8e98d6b8f89d45894e6f2f10f80dc2b5f644600b74c0c8278ed6915fb03",
+    legacyRuntimeFiles, "sherpa-onnx-v2.0.2-win-arm64-shared-MD-MinSizeRel-no-tts-lib/lib/", 2, true, legacyRuntimeSources
+};
+constexpr ModelFile runtimeFiles[]{
+    {"onnxruntime.dll", "2963d99a75d7f68234c2ce6241e30657f2276aedf33dc3d405a1430cb420a76f", 15094784},
+    {"onnxruntime_providers_shared.dll", "8de152192b3235e8b251e480113bd109ff8d9a72193ffe764abdc581067d6f32", 10752},
+    {"sherpa-onnx-c-api.dll", "3959b07ad65747b5456cb469be216f115893e27c518183e751d6bff9b8ab7727", 4221952},
+};
+constexpr ModelSource runtimeSources[]{
+    {"https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-win-arm64-shared-MD-MinSizeRel-no-tts-lib.tar.bz2"},
+};
+constexpr ModelAsset runtime{
+    "arm64/runtime-2.0.3",
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-win-arm64-shared-MD-MinSizeRel-no-tts-lib.tar.bz2",
+    6203283, "03584d06d879814b1d2a584682defb90e02763b1eff508bfff717e60d5263b8e",
+    runtimeFiles, "sherpa-onnx-v2.0.3-win-arm64-shared-MD-MinSizeRel-no-tts-lib/lib/", 2, true, runtimeSources
+};
+#else
 constexpr ModelFile legacyRuntimeFiles[]{
     {"sherpa-onnx-c-api.dll", "6ec3f171edabd8778c698befc11e44b21e7c93651ad4e83733f742044564da88", 3257344},
     {"onnxruntime.dll", "9ab1e925c610b42410b1ebacc61306436282522221bf3b3c6ea5950d000d44be", 14203904},
@@ -34,6 +65,7 @@ constexpr ModelAsset runtime{
     6405460, "cb2322080eb765f16b58deb25b5469fd02634fed23e71035c38ac0a27ce4b5c0",
     runtimeFiles, "sherpa-onnx-v2.0.3-win-x64-shared-MD-MinSizeRel-no-tts-lib/lib/", 2, true, runtimeSources
 };
+#endif
 // This pinned upstream Silero V5 is also supported by sherpa-onnx's CPU VAD.
 constexpr ModelSource vadSources[]{
     {"https://raw.githubusercontent.com/snakers4/silero-vad/5cd2ba54db059f961e7545d4f211b44f005a6dfb/files/silero_vad.onnx",

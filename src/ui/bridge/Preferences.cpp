@@ -98,7 +98,7 @@ QVariantList QmlPlayerBridge::readComponentList() const {
         {"detail",QString::fromStdWString((runtime::applicationRoot()/L"runtime"/L"rife").wstring())},
         {"loaded",gfx::RifeDmlBackend::runtimeInstalled()},{"experimental",true}};
     const auto vfgDirectory=pipeline::VfgBackend::runtimeDirectory(runtime::localRuntimeDirectory().wstring());
-    const bool vfgAvailable=pipeline::VfgBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring());
+    const bool vfgAvailable=vfgRuntimeAvailableForAdapter();
     out<<QVariantMap{{"name",QStringLiteral("NVIDIA VFG")},{"detail",QString::fromStdWString(vfgDirectory)},
         {"loaded",vfgAvailable},{"experimental",true}};
     const auto manifest = runtime::localRuntimeDirectory() / L"release-runtime-manifest.json";

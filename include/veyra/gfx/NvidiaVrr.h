@@ -1,5 +1,6 @@
 #pragma once
 #include <windows.h>
+#include "veyra/gfx/SystemNvapiLibrary.h"
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
@@ -18,7 +19,7 @@ namespace veyra::gfx {
 // Minimal ABI declarations checked against NVIDIA/nvapi public interfaces
 // (nvapi_interface.h function IDs, NV_GET_VRR_INFO_V1 and
 // NV_MONITOR_CAPABILITIES_V1 layouts), MIT; same source and loading rules as
-// ReflexSession: System32 nvapi64.dll only, pinned for the life of the
+// ReflexSession: System32 NVAPI only, pinned for the life of the
 // process. No SDK header or runtime is distributed.
 struct VrrState {
     bool known=false;      // NVIDIA driver answered for this monitor
@@ -164,7 +165,7 @@ inline VrrState queryNvidiaVrr(HWND window){
     static std::once_flag once;static IdByName idByName=nullptr;static GetVrr getVrr=nullptr;static GetCaps getCaps=nullptr;static bool ready=false;
     std::call_once(once,[]{
         wchar_t system[MAX_PATH]{};GetSystemDirectoryW(system,MAX_PATH);
-        const std::wstring path=std::wstring(system)+L"\\nvapi64.dll";
+        const std::wstring path=std::wstring(system)+systemNvapiLibrarySuffix;
         HMODULE module=LoadLibraryExW(path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
         if(!module)return;
         HMODULE pinned=nullptr;GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,reinterpret_cast<LPCWSTR>(module),&pinned);

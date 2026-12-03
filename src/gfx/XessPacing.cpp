@@ -1,5 +1,21 @@
 #include "veyra/gfx/XessPacing.h"
 
+#if defined(__aarch64__) || defined(_M_ARM64)
+namespace veyra::gfx {
+XessPacing::State XessPacing::install(HMODULE provider, uint32_t generatedFrames) {
+    State state;
+    state.providerLoaded = provider != nullptr;
+    state.generatedFrames = generatedFrames;
+    state.detail = L"Optional x64 XeSS pacing extension unavailable on ARM64";
+    return state;
+}
+void XessPacing::release() {}
+XessPacing::State XessPacing::snapshot() { return {}; }
+bool XessPacing::installed() { return false; }
+bool XessPacing::providerIsAudited(const std::wstring&) { return false; }
+} // namespace veyra::gfx
+#else
+
 #include "veyra/Log.h"
 #include "veyra/ThunkHook.h"
 
@@ -479,3 +495,5 @@ bool XessPacing::providerIsAudited(const std::wstring& path) {
 }
 
 } // namespace veyra::gfx
+
+#endif

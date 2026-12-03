@@ -1,4 +1,9 @@
 #include "veyra/ngx/NgxCoreHost.h"
+#include "NgxDeviceCalls.h"
+#include "veyra/base/WindowsArchitecture.h"
+#if VEYRA_NATIVE_WINDOWS_ARM64
+#include "veyra/ngx/NgxCoreCache.h"
+#endif
 
 #include <windows.h>
 
@@ -16,6 +21,9 @@ void NVSDK_CONV runtimeLog(const char* message, NVSDK_NGX_Logging_Level, NVSDK_N
 {
     if (message) log::info("ngx-runtime", message);
 }
+} // namespace
+
+namespace detail {
 
 // SEH boundary: no C++ objects with destructors may live in a __try scope,
 // so the external call sits in its own frame (Playbook section 7.2).
@@ -58,6 +66,9 @@ __declspec(noinline) NVSDK_NGX_Result CallShutdown1(ID3D12Device* device, uint32
     return result;
 }
 
+} // namespace detail
+
+namespace {
 // Every NGX external entry point sits behind SEH (Playbook 7.2), including
 // the parameter-block allocation calls.
 __declspec(noinline) NVSDK_NGX_Result CallAllocateParameters(NVSDK_NGX_Parameter** outParameters, uint32_t& sehCode)
@@ -124,8 +135,15 @@ bool NgxCoreHost::initialize(ID3D12Device* device,
         common.LoggingInfo.DisableOtherLoggingSinks = true;
     }
 
+#if VEYRA_NATIVE_WINDOWS_ARM64
+    if (!NgxCoreCache::reserveDevice(device, NgxCoreCache::DeviceSession::Core)) {
+        status = Status::DeviceFailure;
+        log::error("ngx", "cannot reserve the device for NGX initialization");
+        return false;
+    }
+#endif
     uint32_t sehCode = 0;
-    const NVSDK_NGX_Result result = CallInitWithProjectId(projectId, NVSDK_NGX_ENGINE_TYPE_CUSTOM,
+    const NVSDK_NGX_Result result = detail::CallInitWithProjectId(projectId, NVSDK_NGX_ENGINE_TYPE_CUSTOM,
         engineVersion, runtimeDir.c_str(), device, &common, NVSDK_NGX_Version_API, sehCode);
     initResult_ = static_cast<uint64_t>(result);
 
@@ -133,6 +151,9 @@ bool NgxCoreHost::initialize(ID3D12Device* device,
         veyra::ngxResultString(initResult_), sehCode, runtimeDir.size(), projectId, priorityDirectory.size()));
 
     if (result != NVSDK_NGX_Result_Success) {
+#if VEYRA_NATIVE_WINDOWS_ARM64
+        if (!sehCode) NgxCoreCache::releaseDevice(device, NgxCoreCache::DeviceSession::Core);
+#endif
         status = Status::DeviceFailure;
         return false;
     }
@@ -159,11 +180,15 @@ void NgxCoreHost::shutdown()
     veyra::log::info("ngx", "core-host: Shutdown1 begin");
     const auto started = std::chrono::steady_clock::now();
     uint32_t sehCode = 0;
-    const NVSDK_NGX_Result result = CallShutdown1(device_, sehCode);
+    const NVSDK_NGX_Result result = detail::CallShutdown1(device_, sehCode);
     veyra::log::info("ngx", std::format("core-host: Shutdown1 result={} seh={} elapsedMs={:.3f}",
         veyra::ngxResultString(static_cast<uint64_t>(result)), sehCode,
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count()));
 
+#if VEYRA_NATIVE_WINDOWS_ARM64
+    if (NVSDK_NGX_SUCCEED(result) && !sehCode)
+        NgxCoreCache::releaseDevice(device_, NgxCoreCache::DeviceSession::Core);
+#endif
     device_ = nullptr;
     initialized_ = false;
     healthy_ = false;

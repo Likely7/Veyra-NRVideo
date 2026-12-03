@@ -1,4 +1,8 @@
+#include "veyra/base/WindowsArchitecture.h"
 #include "veyra/pipeline/VfgBackend.h"
+#if VEYRA_NATIVE_WINDOWS_ARM64
+#include "veyra/base/Arm64Dll.h"
+#endif
 #include "veyra/pipeline/VfgAmpereCompat.h"
 #include "veyra/pipeline/FrameBatch.h"
 #include "veyra/pipeline/GpuPassUtils.h"
@@ -35,6 +39,15 @@ void transition(D3D12_RESOURCE_BARRIER& barrier,ID3D12Resource* resource,D3D12_R
 }
 constexpr DWORD kDllFlags=LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_USER_DIRS;
 bool regularFile(const fs::path& path){std::error_code error;return fs::is_regular_file(path,error);}
+#if VEYRA_NATIVE_WINDOWS_ARM64
+constexpr std::array<const wchar_t*, 5> nativeDependencies = {
+    L"cudart64_13.dll", L"NVCVImage.dll", L"nvngxruntime.dll", L"NVVideoEffects.dll", L"nvVFXVideoFrameGeneration.dll"
+};
+bool hasNativeProvider(const fs::path& directory) {
+    return std::all_of(nativeDependencies.begin(), nativeDependencies.end(),
+        [&](const wchar_t* name) { return isNativeArm64Dll(directory / name); });
+}
+#endif
 HMODULE load(const fs::path& path){
     const auto dll=LoadLibraryExW(path.c_str(),nullptr,kDllFlags);
     if(!dll){const auto error=GetLastError();const auto bytes=path.u8string();
@@ -57,12 +70,23 @@ std::wstring VfgBackend::runtimeDirectory(const std::wstring& root){
     const auto size=GetEnvironmentVariableW(L"VEYRA_VFG_RUNTIME",overridePath.data(),DWORD(overridePath.size()));
     if(size){
         if(size>=overridePath.size()||!fs::path(overridePath.data()).is_absolute())return {};
+#if VEYRA_NATIVE_WINDOWS_ARM64
+        if (!hasNativeProvider(overridePath.data())) return {};
+#endif
         return fs::path(overridePath.data()).lexically_normal().wstring();
     }
     if(!fs::path(root).is_absolute())return {};
+#if VEYRA_NATIVE_WINDOWS_ARM64
+    const fs::path base(root);
+    for (const auto& candidate : {base / L"vfg" / L"runtime-arm64", base / L"runtime-arm64", base / L"vfg", base}) {
+        if (hasNativeProvider(candidate)) return candidate.lexically_normal().wstring();
+    }
+    return {};
+#else
     const std::array<fs::path,3> choices={fs::path(root)/L"vfg",fs::path(root).parent_path()/L"nvidia-vfg",fs::path(root)};
     for(const auto& directory:choices)if(regularFile(directory/L"NVVideoEffects.dll"))return directory.lexically_normal().wstring();
     return choices[0].lexically_normal().wstring();
+#endif
 }
 bool VfgBackend::runtimeAvailable(const std::wstring& root){
 #ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
@@ -124,7 +148,9 @@ struct VfgBackend::Impl {
     std::array<Effect,2> effects{};
     bool mixed=false;
     std::vector<HMODULE> libraries;
+#if !VEYRA_NATIVE_WINDOWS_ARM64
     VfgAmpereCompat ampereCompat;
+#endif
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
     uint64_t bytes=0,signalValue=0;
     unsigned width=0,height=0,maxMultiplier=2;
@@ -539,9 +565,17 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     int major=0,minor=0;
     if(!p.cu(p.cuDeviceGetAttributeFn(&major,CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR,p.device),"compute major")||
        !p.cu(p.cuDeviceGetAttributeFn(&minor,CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MINOR,p.device),"compute minor"))return false;
+#if VEYRA_NATIVE_WINDOWS_ARM64
+    constexpr bool ampere = false;
+    if (!vfgNativeArchitecture(major, minor)) {
+        log::error("vfg", std::format("ARM64 VFG requires native CUDA support; compute={}.{}", major, minor));
+        return false;
+    }
+#else
     if(VfgAmpereCompat::restoreUncertain()){log::error("vfg","VFG import restoration uncertain; restart before using VFG");return false;}
     const bool ampere=vfgAmpereArchitecture(major,minor);
     if(!ampere&&!vfgNativeArchitecture(major,minor)){log::error("vfg",std::format("Windows VFG requires SM86 (experimental), Ada or Blackwell; compute={}.{}",major,minor));return false;}
+#endif
     const bool adaMedium=major==8&&minor==9&&
         (p.effects[0].mode==1||(p.mixed&&p.effects[1].mode==1)||(fastFallback&&quality==2));
     p.adaMedium=adaMedium;
@@ -574,15 +608,21 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     // these pixels without NvCVImage_Transfer or other NPP conversion effects.
     // Keep the original core/plugin/CUDA bytes; unrelated SDK image-processing
     // DLLs are not dependencies of this path (native 8/10-bit tests cover it).
+#if VEYRA_NATIVE_WINDOWS_ARM64
+    constexpr const auto& dependencies = nativeDependencies;
+#else
     const std::array<const wchar_t*,5> dependencies={L"cudart64_12.dll",L"NVCVImage.dll",L"nvngxruntime.dll",L"NVVideoEffects.dll",L"nvVFXVideoFrameGeneration.dll"};
+#endif
     HMODULE core=nullptr,image=nullptr,vfg=nullptr;
     for(auto name:dependencies){auto dll=load(runtime/name);if(!dll)return false;p.libraries.push_back(dll);
         if(std::wstring_view(name)==L"NVVideoEffects.dll")core=dll;if(std::wstring_view(name)==L"NVCVImage.dll")image=dll;
         if(std::wstring_view(name)==L"nvVFXVideoFrameGeneration.dll")vfg=dll;}
+#if !VEYRA_NATIVE_WINDOWS_ARM64
     if(ampere){
         std::string why;
         if(!p.ampereCompat.install(vfg,driver,p.device,why)){log::error("vfg-ampere",why);return false;}
     }
+#endif
     log::info("vfg",std::format("compatibility={} compute={}.{}",ampere?"SM86-experimental":"native-no-patches",major,minor));
 #define BIND_VFX(member,name) if(!bind(core,name,p.member))return false
     BIND_VFX(create,"NvVFX_CreateEffect");BIND_VFX(destroy,"NvVFX_DestroyEffect");BIND_VFX(setU32,"NvVFX_SetU32");BIND_VFX(setImage,"NvVFX_SetImage");
@@ -774,7 +814,9 @@ void VfgBackend::shutdown(){
     }
     if(p.retained)p.cu(p.cuDevicePrimaryCtxReleaseFn(p.device),"cuDevicePrimaryCtxRelease");
     if(p.privateContext&&p.cudaContext)p.cu(p.cuCtxDestroyFn(p.cudaContext),"cuCtxDestroy (VFG isolated)");
+#if !VEYRA_NATIVE_WINDOWS_ARM64
     if(!p.ampereCompat.reset())log::error("vfg-ampere","cannot prove restoration; compatibility modules retained until process exit");
+#endif
     p.producer.Reset();p.completion.Reset();
     for(auto i=p.libraries.rbegin();i!=p.libraries.rend();++i)FreeLibrary(*i);
     impl_=std::make_unique<Impl>();

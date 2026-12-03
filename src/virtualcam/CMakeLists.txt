@@ -51,29 +51,62 @@ if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   add_library(veyra_virtualcam_transport STATIC ${VCAM_IPC_SOURCES})
   target_include_directories(veyra_virtualcam_transport PUBLIC "${VCAM_VENDOR}/ipc")
   target_compile_definitions(veyra_virtualcam_transport PRIVATE UNICODE _UNICODE)
-  include(ExternalProject)
-  ExternalProject_Add(veyra_virtualcam_x86
-    SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}"
-    BINARY_DIR "${CMAKE_BINARY_DIR}/virtualcam-x86"
-    DOWNLOAD_COMMAND "" UPDATE_COMMAND ""
-    BUILD_ALWAYS TRUE
-    CMAKE_GENERATOR "Visual Studio 17 2022"
-    CMAKE_GENERATOR_PLATFORM Win32
-    CMAKE_ARGS
-      -DCMAKE_BUILD_TYPE=Release
-      "-DVCAM_VERSION_MAJOR=${VCAM_VERSION_MAJOR}"
-      "-DVCAM_VERSION_MINOR=${VCAM_VERSION_MINOR}"
-      "-DVCAM_VERSION_PATCH=${VCAM_VERSION_PATCH}"
-      "-DVCAM_DISPLAY_VERSION=${VCAM_DISPLAY_VERSION}"
-    BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --config Release --parallel 1 --target veyra_virtualcam_module
-    INSTALL_COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-      <BINARY_DIR>/virtualcam/veyra-virtualcam32.dll "${CMAKE_BINARY_DIR}/virtualcam/veyra-virtualcam32.dll")
+  # DirectShow loads each filter into the client application's process. The
+  # setup tool runs natively and installs the Win32 and x64 client filters.
+  function(veyra_add_camera_client arch platform bits)
+    include(ExternalProject)
+    ExternalProject_Add(veyra_virtualcam_${arch}
+      SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}"
+      BINARY_DIR "${CMAKE_BINARY_DIR}/virtualcam-${arch}"
+      DOWNLOAD_COMMAND "" UPDATE_COMMAND ""
+      BUILD_ALWAYS TRUE
+      CMAKE_GENERATOR "Visual Studio 17 2022"
+      CMAKE_GENERATOR_PLATFORM ${platform}
+      CMAKE_ARGS
+        -DCMAKE_BUILD_TYPE=Release
+        "-DVCAM_VERSION_MAJOR=${VCAM_VERSION_MAJOR}"
+        "-DVCAM_VERSION_MINOR=${VCAM_VERSION_MINOR}"
+        "-DVCAM_VERSION_PATCH=${VCAM_VERSION_PATCH}"
+        "-DVCAM_DISPLAY_VERSION=${VCAM_DISPLAY_VERSION}"
+      BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --config Release --parallel 1 --target veyra_virtualcam_module
+      INSTALL_COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/virtualcam"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        <BINARY_DIR>/virtualcam/veyra-virtualcam${bits}.dll "${CMAKE_BINARY_DIR}/virtualcam/veyra-virtualcam${bits}.dll")
+  endfunction()
+  set(VEYRA_VIRTUALCAM_CLIENT_DIR "" CACHE PATH "Optional directory of prebuilt Veyra DirectShow filters for other client architectures")
+  set(camera64 "$<TARGET_FILE:veyra_virtualcam_module>")
+  set(camera_clients veyra_virtualcam_module)
+  set(external_bits 32)
+  if(VEYRA_WINDOWS_ARM64)
+    set_target_properties(veyra_virtualcam_module PROPERTIES EXCLUDE_FROM_ALL TRUE OUTPUT_NAME "veyra-virtualcam-arm64")
+    set(camera64 "${CMAKE_BINARY_DIR}/virtualcam/veyra-virtualcam64.dll")
+    set(camera_clients "")
+    list(APPEND external_bits 64)
+  endif()
+  if(VEYRA_VIRTUALCAM_CLIENT_DIR)
+    foreach(bits IN LISTS external_bits)
+      list(APPEND client_sources "${VEYRA_VIRTUALCAM_CLIENT_DIR}/veyra-virtualcam${bits}.dll")
+      list(APPEND staged_clients "${CMAKE_BINARY_DIR}/virtualcam/veyra-virtualcam${bits}.dll")
+    endforeach()
+    add_custom_command(OUTPUT ${staged_clients}
+      COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${VEYRA_VIRTUALCAM_CLIENT_DIR}" "-DOUTPUT=${CMAKE_BINARY_DIR}/virtualcam"
+        "-DBITS=${external_bits}" -P "${CMAKE_CURRENT_SOURCE_DIR}/StageCameraClients.cmake"
+      DEPENDS ${client_sources} "${CMAKE_CURRENT_SOURCE_DIR}/StageCameraClients.cmake" VERBATIM)
+    list(APPEND camera_clients ${staged_clients})
+  else()
+    veyra_add_camera_client(x86 Win32 32)
+    list(APPEND camera_clients veyra_virtualcam_x86)
+    if(VEYRA_WINDOWS_ARM64)
+      veyra_add_camera_client(x64 x64 64)
+      list(APPEND camera_clients veyra_virtualcam_x64)
+    endif()
+  endif()
   set(VCAM_HASH_HEADER "${CMAKE_CURRENT_BINARY_DIR}/CameraPayloadHashes.h")
   add_custom_command(OUTPUT "${VCAM_HASH_HEADER}"
-    COMMAND "${CMAKE_COMMAND}" "-DVCAM64=$<TARGET_FILE:veyra_virtualcam_module>"
+    COMMAND "${CMAKE_COMMAND}" "-DVCAM64=${camera64}"
       "-DVCAM32=${CMAKE_BINARY_DIR}/virtualcam/veyra-virtualcam32.dll" "-DOUTPUT=${VCAM_HASH_HEADER}"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/GeneratePayloadHashes.cmake"
-    DEPENDS veyra_virtualcam_module veyra_virtualcam_x86 "${CMAKE_CURRENT_SOURCE_DIR}/GeneratePayloadHashes.cmake")
+    DEPENDS ${camera_clients} "${CMAKE_CURRENT_SOURCE_DIR}/GeneratePayloadHashes.cmake")
   set(VCAM_FILETYPE VFT_APP)
   set(VCAM_FILE_DESCRIPTION "Veyra Virtual Camera Setup")
   set(VCAM_INTERNAL_NAME "veyra-camera-setup")
