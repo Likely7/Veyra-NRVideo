@@ -230,6 +230,7 @@ struct ChainGlobalSettings {
     pipeline::SrTarget srTarget = pipeline::SrTarget::Uhd4K;
     uint32_t videoSrQuality = kDefaultVideoSrQuality;
     uint32_t dlssSrModel = 0;   // EnhancementSettings::dlssSrModel
+    FsrSrVersion fsrSrVersion = FsrSrVersion::Auto; // EnhancementSettings::fsrSrVersion
     uint32_t fsrSrSharpness = 0; // EnhancementSettings::fsrSrSharpness
     uint32_t vsrStrength = 100;  // EnhancementSettings::vsrStrength
     uint32_t nisSharpness = 25;  // EnhancementSettings::nisSharpness

@@ -222,6 +222,7 @@ add_library(veyra_gfx STATIC
   src/gfx/AmfVideoSrBackend.cpp
   src/gfx/FsrSrBackend.cpp
   src/gfx/XessSrBackend.cpp
+  src/gfx/Fsr4SrBackend.cpp
 )
 veyra_apply_warnings(veyra_gfx)
 target_compile_features(veyra_gfx PUBLIC cxx_std_20)
@@ -1170,6 +1171,9 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   add_executable(veyra_fsr_dispatch_tests tests/integration/FsrFgDispatchTests.cpp)
   target_compile_features(veyra_fsr_dispatch_tests PRIVATE cxx_std_20)
   target_link_libraries(veyra_fsr_dispatch_tests PRIVATE veyra_gfx d3d12 dxgi dxguid)
+  add_executable(veyra_fsr4_vendor_gate_tests tests/integration/Fsr4VendorGateTests.cpp)
+  target_compile_features(veyra_fsr4_vendor_gate_tests PRIVATE cxx_std_20)
+  target_link_libraries(veyra_fsr4_vendor_gate_tests PRIVATE veyra_gfx d3d12 dxgi dxguid)
 # Everything that touches media headers (NetworkInput, Dovi, the audio tests) needs these.
 # Upstream relies on its own build environment exporting them; we add them globally.
 include_directories(${FFMPEG_INCLUDE_DIRS})
@@ -2086,6 +2090,13 @@ target_link_options(veyra_hdr_tuning_tests PRIVATE /STACK:33554432)
   add_executable(veyra_effect_availability_tests tests/unit/EffectAvailabilityTests.cpp)
   target_compile_features(veyra_effect_availability_tests PRIVATE cxx_std_20)
   target_include_directories(veyra_effect_availability_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
+  # FSR SR provider version parsing/match/ranking: header-only and pure std, so it
+  # needs neither FFX nor the engine.
+  add_executable(veyra_ffx_version_select_tests tests/unit/FfxVersionSelectTests.cpp)
+  target_compile_features(veyra_ffx_version_select_tests PRIVATE cxx_std_20)
+  target_include_directories(veyra_ffx_version_select_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_test(NAME veyra_ffx_version_select_tests COMMAND veyra_ffx_version_select_tests)
 
   add_executable(veyra_effect_chain_tests tests/unit/EffectChainTests.cpp src/engine/EffectChain.cpp)
   target_compile_features(veyra_effect_chain_tests PRIVATE cxx_std_20)

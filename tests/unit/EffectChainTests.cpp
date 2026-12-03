@@ -2078,8 +2078,40 @@ static void testNrResidualStackPlan() {
           "switching to a true NR layer requires new graph resources");
 }
 
+void testFsrSrVersionGlobals() {
+    EnhancementSettings s;s.sr=true;s.videoSrQuality=kVideoSrFsr;
+    s.fsrSrVersion=FsrSrVersion::Fsr4;s.fsrSrSharpness=50u;
+    const auto g=ChainGlobalSettings::capture(s);
+    check(g.fsrSrVersion==FsrSrVersion::Fsr4&&g.fsrSrSharpness==50u,
+          "chain globals carry the FSR SR provider version and the RCAS sharpening");
+    EnhancementSettings restored;g.apply(restored);
+    check(restored.fsrSrVersion==FsrSrVersion::Fsr4&&restored.fsrSrSharpness==50u,
+          "applying chain globals restores the FSR SR provider and sharpening");
+    ChainConfiguration a{};a.fsrSrVersion=FsrSrVersion::Fsr4;a.fsrSrSharpness=50u;
+    auto b=a;check(a==b,"equal FSR SR globals compare equal");
+    b=a;b.fsrSrVersion=FsrSrVersion::Fsr31;check(!(a==b),"a different FSR SR provider compares unequal");
+    b=a;b.fsrSrSharpness=25u;check(!(a==b),"a different FSR SR sharpening compares unequal");
+    auto sharpOnly=s;sharpOnly.fsrSrSharpness=90u;
+    check(!requiresGraphRebuild(s,sharpOnly),"FSR SR sharpening is a dispatch uniform and never rebuilds the SR feature");
+    auto otherProvider=s;otherProvider.fsrSrVersion=FsrSrVersion::Fsr31;
+    check(requiresGraphRebuild(s,otherProvider),"a different FSR SR provider generation rebuilds the SR feature");
+    auto autoProvider=s;autoProvider.fsrSrVersion=FsrSrVersion::Auto;
+    check(requiresGraphRebuild(s,autoProvider),"returning the FSR SR provider to automatic rebuilds as well");
+    auto nonFsr=s;nonFsr.videoSrQuality=kVideoSrNis;
+    auto nonFsrOther=nonFsr;nonFsrOther.fsrSrVersion=FsrSrVersion::Fsr31;
+    check(!requiresGraphRebuild(nonFsr,nonFsrOther),"inactive FSR SR provider changes do not rebuild non-FSR SR");
+    StageRequest req;req.sr=true;req.width=1280;req.height=720;req.amdAdapter=true;
+    veyra::pipeline::EnhanceGraphDesc desc;
+    describeStages(req,s,desc);
+    check(desc.enableSr&&desc.fsrSrVersion==FsrSrVersion::Fsr4,"describeStages forwards fsrSrVersion into EnhanceGraphDesc");
+    auto arcFsr4=s;arcFsr4.videoSrQuality=kVideoSrFsr4;
+    check(arcFsr4.temporalSr()&&requiresGraphRebuild(s,arcFsr4),
+          "kVideoSrFsr4 = 28 is temporal and switching to it rebuilds the graph");
+}
+
 int main() {
     testNrResidualStackPlan();
+    testFsrSrVersionGlobals();
     {
         EnhancementSettings previous;
         auto next=previous;next.nvidiaFlowGrid=2;

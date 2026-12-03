@@ -63,6 +63,7 @@ bool sameSnapshot(const veyra::engine::PlayerSnapshot& a, const veyra::engine::P
         a.desired == b.desired && a.applied == b.applied && a.nrActive == b.nrActive &&
         a.nrModelLabModels == b.nrModelLabModels &&
         a.srActive == b.srActive && a.fgActive == b.fgActive && a.failed == b.failed &&
+        a.fsrSrProviderVersion == b.fsrSrProviderVersion &&
         a.fgStepDownActive == b.fgStepDownActive && a.fgStepDownRequested == b.fgStepDownRequested &&
         a.fgStepDownEffective == b.fgStepDownEffective && a.fgStepDownFasterModel == b.fgStepDownFasterModel &&
         a.fgStepDownMixed == b.fgStepDownMixed && a.fgStepDownAutoRegulate == b.fgStepDownAutoRegulate &&

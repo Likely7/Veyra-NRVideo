@@ -256,6 +256,8 @@ struct PlayerSnapshot {
     // 1 = 2X). 0 = no FSR session has reported yet.
     int fsrMaxGeneratedFrames=0;
     std::string fsrProviderVersion;
+    // Version of the active FSR / FSR4 SR provider ("" when none runs);
+    // reports the actual provider, never the requested mode.
     std::string fsrSrProviderVersion;
     bool running=false,failed=false,image=false,capture=false,remotePlay=false;
     // The session ended because the GPU stopped completing work (frame-ready timeout or a

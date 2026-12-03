@@ -468,6 +468,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int videoSrQuality READ videoSrQuality WRITE setVideoSrQuality NOTIFY settingsChanged)
     Q_PROPERTY(int dlssSrModel READ dlssSrModel WRITE setDlssSrModel NOTIFY settingsChanged)
     Q_PROPERTY(int fsrSrSharpness READ fsrSrSharpness WRITE setFsrSrSharpness NOTIFY settingsChanged)
+    Q_PROPERTY(int fsrSrVersion READ fsrSrVersion WRITE setFsrSrVersion NOTIFY settingsChanged)
+    Q_PROPERTY(QString fsrSrProviderText READ fsrSrProviderText NOTIFY mediaStateChanged)
     Q_PROPERTY(int vsrStrength READ vsrStrength WRITE setVsrStrength NOTIFY settingsChanged)
     Q_PROPERTY(int nisSharpness READ nisSharpness WRITE setNisSharpness NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList dlssSrModelChoices READ dlssSrModelChoices CONSTANT)
@@ -1240,6 +1242,9 @@ public:
     void setDlssSrModel(int value);
     int fsrSrSharpness() const;
     void setFsrSrSharpness(int value);
+    int fsrSrVersion() const;
+    void setFsrSrVersion(int value);
+    QString fsrSrProviderText() const;
     int vsrStrength() const;
     void setVsrStrength(int value);
     int nisSharpness() const;

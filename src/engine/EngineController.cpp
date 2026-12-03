@@ -1356,9 +1356,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                        bool preserveWorkingNr=false,bool deblurBudgetVerified=false){
                 backendRecoveryWarning.clear();
                 auto supported=selected.snapshot();
-                if(disableUnsupportedNvidiaEffects(supported,nvidiaAdapter,amdNrAdapter)){
+                const bool disabled=disableUnsupportedNvidiaEffects(supported,nvidiaAdapter,amdNrAdapter);
+                if(disabled||supported!=selected.snapshot()){
                     selected=PlayerOptions::from(supported,selected.nodeOrder,&selected);
                     describeStages(stageRequest(selected),selected.snapshot(),desc);
+                }
+                if(disabled){
                     backendRecoveryWarning=L"当前 GPU 不支持部分所选增强，已关闭不兼容的效果";
                     veyra::log::warn("capability","normalized requested NVIDIA effects before graph creation; applied settings reflect actual disabled stages");
                 }
@@ -1441,6 +1444,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // (missing local runtime, unsupported layout) degrades
                         // to the plain scale path with a visible warning.
                         if(opened&&graph->fsrSrRequested()&&!graph->fsrSrEnabled()){opened=false;failure=FailedBackend::Sr;}
+                        if(opened&&graph->fsr4SrRequested()&&!graph->fsr4SrEnabled()){opened=false;failure=FailedBackend::Sr;}
                     }
                 if(stop_)return false;
                 if(opened){
@@ -1537,6 +1541,16 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     {
                         backendRecoveryWarning+=L"FSR 4 ML 提供方不可用（需要支持的 RX 9000 和驱动），已改用 FSR 3.1；原因见日志";
                         veyra::log::warn("fsr-fg","FSR 4 ML unavailable on this adapter/driver; switching to FSR 3.1 at 2X");
+                    }
+                    else if(selected.settings.fsrSrVersion==FsrSrVersion::Fsr4&&reduced.fsrSrVersion==FsrSrVersion::Fsr31&&failure==FailedBackend::Sr)
+                    {
+                        backendRecoveryWarning+=L"FSR 4 ML 超分提供方不可用（需要支持的 RX 9000 和驱动），已改用 FSR 3.1；原因见日志";
+                        veyra::log::warn("fsr-sr","FSR 4 ML SR unavailable on this adapter/driver; switching to FSR 3.1");
+                    }
+                    else if((selected.settings.videoSrQuality==kVideoSrFsr4||(selected.settings.dualSrEnabled&&selected.settings.dualSrQuality==kVideoSrFsr4))&&failure==FailedBackend::Sr)
+                    {
+                        backendRecoveryWarning+=L"FSR 4 ML 超分（Intel Arc）未能启用（需要 Intel Arc 显卡，并将 amdxcffx64.dll 放入 runtime_local/amd/fidelityfx），已关闭超分；原因见日志";
+                        veyra::log::warn("fsr4-sr","Intel Arc FSR4 ML SR unavailable on this adapter/runtime; SR disabled");
                     }
                     else if((ngxResult&0xFFF00000u)==0xBAD00000u)
                         backendRecoveryWarning+=std::wstring(backendFailureName(failure))+L"："+ngxFailureHint(ngxResult)+std::format(L"（NGX 0x{:08X}，驱动 {}），已关闭依赖效果",ngxResult,ctx.adapter().driverVersion);
@@ -3485,7 +3499,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     else {
                         finishReset(diagnostics::ResetOutcome::RolledBack);
                         std::lock_guard lock(mutex_);if(desired_.revision==requested.revision)desiredNodeOrder_=previousOrder;desired_.rejectVideoRequest(requested,previous);snapshot_.desired=desired_;snapshot_.rejectedRevision=requested.revision;snapshot_.applying=desired_!=previous;snapshot_.status=L"设置应用失败，已恢复上一套参数";snapshot_.backendWarning=labChanged?L"NR 模型权重未能应用，已恢复上一套参数；详见诊断日志":requested.nrRuntime!=previous.nrRuntime?L"NR运行版本切换失败，已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::Vfg&&pipeline::VfgBackend::cudaProcessPoisoned()?(std::wstring(L"NVIDIA VFG 无法在当前进程启用，已恢复上一套参数")+vfgCudaPoisonSuffix):requested.frameGenerationBackend==FrameGenerationBackend::XeSS?L"XeSS 未能启用，已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::AmdFrc?L"AMD FRC 未能启用（需要 AMD 显卡和驱动自带的 AMF 运行库），已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::AmdVfg?L"AMD VFG 未能启用（仅限 AMD 显卡，需要 DirectML / ONNX Runtime 与 nvVFXVideoFrameGeneration.dll 运行组件），已恢复上一套参数":
-                            requested.frameGenerationBackend==FrameGenerationBackend::Fsr4?L"FSR 4 ML 未能启用（需要支持的 RX 9000 和驱动），已恢复上一套参数":fsrFrameGeneration(requested.frameGenerationBackend)?L"FSR 3.1 帧生成未能启用，已恢复上一套参数":L"后端切换失败，已恢复上一套参数";}
+                            requested.frameGenerationBackend==FrameGenerationBackend::Fsr4?L"FSR 4 ML 未能启用（需要支持的 RX 9000 和驱动），已恢复上一套参数":requested.fsrSrVersion==FsrSrVersion::Fsr4&&requested.usesFsrSr()?L"FSR 4 ML 超分未能启用（需要支持的 RX 9000 和驱动），已恢复上一套参数":(requested.sr&&(requested.videoSrQuality==kVideoSrFsr4||(requested.dualSrEnabled&&requested.dualSrQuality==kVideoSrFsr4)))?L"FSR 4 ML 超分（Intel Arc）未能启用，已恢复上一套参数":fsrFrameGeneration(requested.frameGenerationBackend)?L"FSR 3.1 帧生成未能启用，已恢复上一套参数":L"后端切换失败，已恢复上一套参数";}
                 }
                 // Live uniform update. The revision identifies the graph *shape*
                 // (NR/SR/FG/resolution and the colour master switch); colour
@@ -5057,10 +5071,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             publishFrameGenerationCapabilities();
                             const bool mlToFsr3=failedComponent==FailedBackend::Fg&&attempted.frameGenerationBackend==FrameGenerationBackend::Fsr4&&
                                 options.settings.frameGenerationBackend==FrameGenerationBackend::Fsr;
+                            const bool mlSrToFsr3=failedComponent==FailedBackend::Sr&&attempted.fsrSrVersion==FsrSrVersion::Fsr4&&
+                                attempted.usesFsrSr()&&options.settings.fsrSrVersion==FsrSrVersion::Fsr31;
                             const bool poisonedNow=cudaPoisoned||pipeline::VfgBackend::cudaProcessPoisoned();
                             backendRecoveryWarning=(retryStock?std::wstring(L"NR 模型权重运行失败，已使用原权重；详见诊断日志"):
                                 retryVfgLow?vfgFaultWarningText(attempted.vfgQuality==2,poisonedNow):
                                 mlToFsr3?std::wstring(L"FSR 4 ML 运行失败，已改用 FSR 3.1；错误码见日志"):
+                                mlSrToFsr3?std::wstring(L"FSR 4 ML 超分运行失败，已改用 FSR 3.1；错误码见日志"):
                                 (std::wstring(backendFailureName(failedComponent))+L"运行失败，已关闭对应效果；错误码见日志"+
                                  (failedComponent==FailedBackend::Fg&&attempted.frameGenerationBackend==FrameGenerationBackend::Vfg&&poisonedNow?std::wstring(vfgCudaPoisonSuffix):std::wstring())))+
                                 (backendRecoveryWarning.empty()?L"":L"；"+backendRecoveryWarning);

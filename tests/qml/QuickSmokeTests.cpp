@@ -194,6 +194,8 @@ QtObject {
     property int srPrescale: 3
     property int dualSrTargetIndex: 2
     property int fsrSrSharpness: 0
+    property int fsrSrVersion: 0
+    property string fsrSrProviderText: ""
     property var srBackendChoices: [{id:"rtx",label:"RTX VSR"},{id:"rtx-db",label:"1:1 AI 去模糊"},{id:"5",label:"FSR"}]
     function srAlgorithmOf(q) {
         if (q >= 12 && q <= 15) return "rtx-db"

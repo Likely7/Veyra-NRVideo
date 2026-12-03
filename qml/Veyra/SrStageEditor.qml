@@ -232,6 +232,21 @@ ColumnLayout {
         visible: editor.finalFsr
         enabled: Support.available(veyra, "sr5")
         opacity: enabled ? 1 : 0.4
+        label: qsTr("FSR 超分版本")
+        hint: (veyra.fsrSrProviderText && veyra.fsrSrProviderText.length > 0)
+              ? qsTr("当前运行版本：%1 · 自动优先驱动支持的最高版本，也可手动锁定 FSR 3.1 或 FSR 4（需硬件/驱动支持）").arg(veyra.fsrSrProviderText)
+              : qsTr("自动优先驱动支持的最高版本；锁定 FSR 4 需 RX 9000 与支持 FSR 4 的驱动，否则明确报错并可回退")
+        VSeg {
+            objectName: editor.namePrefix + "-fsr-sr-version"
+            options: [{ id: "0", label: qsTr("自动") }, { id: "1", label: "FSR 3.1" }, { id: "2", label: "FSR 4" }]
+            current: String(veyra.fsrSrVersion || 0)
+            onPicked: id => veyra.fsrSrVersion = Number(id)
+        }
+    }
+    VRow {
+        visible: editor.finalFsr
+        enabled: Support.available(veyra, "sr5")
+        opacity: enabled ? 1 : 0.4
         label: qsTr("画面锐化（FSR 内置）")
         hint: qsTr("提升纹理清晰度；画面偏糊调至 20–40%，文字出现白边则调低或设 0。")
         value: Math.round(sharpness.displayedValue) + "%"

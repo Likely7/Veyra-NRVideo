@@ -737,6 +737,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 prevSnap.capture != s.capture || prevSnap.applying != s.applying ||
                 prevSnap.captureEnhancementLoading != s.captureEnhancementLoading ||
                 prevSnap.nrPreparing != s.nrPreparing ||
+                prevSnap.fsrSrProviderVersion != s.fsrSrProviderVersion ||
                 prevSnap.sourceWidth != s.sourceWidth || prevSnap.sourceHeight != s.sourceHeight ||
                 std::abs(prevSnap.nominalSourceFps - s.nominalSourceFps) > 0.01 ||
                 prevSnap.sourceRotationDegrees != s.sourceRotationDegrees ||

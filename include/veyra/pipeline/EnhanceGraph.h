@@ -62,6 +62,7 @@ class XessSrBackend;
 class D3D12DeviceContext;
 class CommandSlotRing;
 class FsrSrBackend;
+class Fsr4SrBackend;
 class AmfVideoSrBackend;
 class FsrFgPresenter;
 class AmfFrcBackend;
@@ -101,6 +102,7 @@ struct EnhanceGraphDesc {
     uint32_t workHeight = 2160;
     uint32_t videoSrQuality=0;
     uint32_t dlssSrModel=0;      // engine::EnhancementSettings::dlssSrModel (DLSS SR only)
+    engine::FsrSrVersion fsrSrVersion=engine::FsrSrVersion::Auto; // FSR SR provider generation
     float fsrSrSharpness=0.0f;   // The optional SDK RCAS pass on the final FSR SR stage.
     float vsrStrength=1.0f;      // [0..1] VSR.ModelStrength for nvngx_vsr 1.8.3.0.
     float nisSharpness=0.25f;    // [0..1] NVIDIA NIS sharpness.
@@ -946,6 +948,11 @@ public:
         (desc_.finalSrQuality()==engine::kVideoSrFsr || desc_.firstSrRuns(engine::kVideoSrFsr)); }
     // Out of line: the backend type is only forward declared here.
     bool fsrSrEnabled() const;
+    // AMD FSR4 ML upscaling via user-supplied driver DLL: Intel Arc only;
+    // temporal, same low-resolution motion harness as FSR/XeSS.
+    bool fsr4SrRequested() const { return desc_.enableSr && !desc_.stillImage &&
+        (desc_.finalSrQuality()==engine::kVideoSrFsr4 || desc_.firstSrRuns(engine::kVideoSrFsr4)); }
+    bool fsr4SrEnabled() const;
     // Requested output multiplier (2 = one generated frame). Consumed by the
     // present sink so the XeSS provider knows how many frames to generate.
     uint32_t fgMultiplier() const { return desc_.fgMultiplier; }
@@ -1072,6 +1079,7 @@ private:
     bool initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel);
     bool initFsrSr();
     bool initXessSr();
+    bool initFsr4Sr();
     bool initSpatialSr();
     bool initFsrFg();
     bool initVfg();
@@ -1447,6 +1455,7 @@ private:
     std::unique_ptr<ngx::DlssSrBackend> firstDlssSrBackend_;
     std::unique_ptr<gfx::FsrSrBackend> firstFsrSrBackend_;
     std::unique_ptr<gfx::XessSrBackend> xessSrBackend_,firstXessSrBackend_;
+    std::unique_ptr<gfx::Fsr4SrBackend> fsr4SrBackend_,firstFsr4SrBackend_;
     // Index 0 is the optional first pass, index 1 is the final or only pass.
     std::array<std::unique_ptr<NisScaler>, 2> nisSr_;
     std::array<std::unique_ptr<gfx::AmfVideoSrBackend>, 2> amfSr_;

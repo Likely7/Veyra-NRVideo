@@ -9,6 +9,7 @@
 #include "veyra/gfx/RifeDmlBackend.h"
 #include "veyra/gfx/AmfVideoSrBackend.h"
 #include "veyra/gfx/XessSrBackend.h"
+#include "veyra/gfx/Fsr4SrBackend.h"
 
 namespace veyra::ui {
 
@@ -145,6 +146,19 @@ static QVariantMap scanEffectCapabilities() {
     const auto shaders = runtime::shaderDirectory();
     add(srId(engine::kVideoSrXess), H::CrossVendor, gfx::XessSrBackend::runtimeAvailable(),
         QObject::tr("需要支持 DirectX 12 的硬件显卡"));
+    // FSR4 ML upscaling via user-supplied driver DLL: Intel Arc (0x8086) only,
+    // amdxcffx64.dll beside the signed FFX SDK loader (never redistributed).
+    {
+        const bool intelGpu = gpu.vendor == 0x8086;
+        const bool fsr4SrFiles = gfx::Fsr4SrBackend::runtimeAvailable();
+        QString reason;
+        if (!intelGpu) {
+            reason = QObject::tr("仅限 Intel Arc 显卡");
+        } else if (!fsr4SrFiles) {
+            reason = QObject::tr("缺少 amdxcffx64.dll 或 FidelityFX 组件（请将 amdxcffx64.dll 放入 runtime_local/amd/fidelityfx）");
+        }
+        out[srId(engine::kVideoSrFsr4)] = QVariantMap{{"available", intelGpu && fsr4SrFiles}, {"reason", reason}};
+    }
     add(srId(engine::kVideoSrNis), H::CrossVendor, exists(shaders / "NisSdr.dxil") && exists(shaders / "NisHdr.dxil"),
         QObject::tr("需要支持 DirectX 12 的硬件显卡"));
     add(srId(engine::kVideoSrAmf10), H::AmdFrc, gfx::AmfVideoSrBackend::available(),
@@ -371,6 +385,7 @@ QVariantList QmlPlayerBridge::srBackendChoices() const {
             {"rtx-db", 13, tr("RTX 视频超分 · 1:1 AI 去模糊")},
             {"5", 5, effectGpu().vendor == 0x1002 ? tr("FSR 3.1 / 4 · 自动兼容") : QString("FSR 3.1")},
             {QString::number(engine::kVideoSrXess), engine::kVideoSrXess, tr("Intel XeSS 超分 · 实验")},
+            {QString::number(engine::kVideoSrFsr4), engine::kVideoSrFsr4, tr("FSR 4 ML（Intel Arc）")},
             {QString::number(engine::kVideoSrNis), engine::kVideoSrNis, "NVIDIA NIS"},
             {QString::number(engine::kVideoSrAmf10), engine::kVideoSrAmf10, "AMD VideoSR 1.0"}}) {
         const auto cap = caps.value("sr" + QString::number(entry.capability)).toMap();

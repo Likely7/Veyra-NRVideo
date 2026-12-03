@@ -41,7 +41,8 @@ struct Shared {
     // 19: NR editing settings including the requested NVIDIA optical-flow grid.
     // 20: 2.2.3 integration: the 18 and 19 layouts together.
     // 21: fgAntiFlicker post-FG detail anti-flicker toggle.
-    static constexpr DWORD kVersion=21;
+    // 22: FSR SR provider version selection (fsrSrVersion) and Intel Arc FSR4 SR (kVideoSrFsr4 = 28).
+    static constexpr DWORD kVersion=22;
     DWORD signature=magic,version=kVersion,bytes=sizeof(Shared);
     EnhancementSettings settings;
     EffectChain chain;
