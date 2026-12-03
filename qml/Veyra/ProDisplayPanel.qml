@@ -101,6 +101,15 @@ ColumnLayout {
             hint: qsTr("补帧路径固定 HDR10；需要 Windows HDR 开启")
             VSeg { objectName: "display-hdr-output"; options: [{id:"0",label:"HDR10"},{id:"1",label:qsTr("scRGB 浮点")}]; current: String(veyra.hdrOutputMode); onPicked: id => veyra.hdrOutputMode = Number(id) }
         }
+        VRow {
+            label: qsTr("全屏自动开启系统 HDR")
+            hint: qsTr("全屏播放 HDR 片源（或开启 RTX Video HDR）时自动开启 Windows HDR，退出全屏后恢复")
+            VSwitch {
+                objectName: "display-auto-windows-hdr"
+                checked: veyra.preferences.autoWindowsHdr === true
+                onToggled: checked => veyra.setPreference("autoWindowsHdr", checked)
+            }
+        }
 
                 // HDR 亮度曲线: a static curve. Unlike a plain exposure the
                 // highlights are protected by construction.

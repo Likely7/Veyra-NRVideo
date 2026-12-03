@@ -590,6 +590,92 @@ void QmlPlayerBridge::updateRunStatus() {
     i.displayHdr=hdr;i.displayRefreshHz=refreshHz;
     if (changed) emit perfChanged();
     if (!recheckNotice.isEmpty()) emit notice(recheckNotice, recheckFailed);
+    syncAutoWindowsHdr();
+}
+
+void QmlPlayerBridge::syncAutoWindowsHdr(bool immediate) {
+    auto& i = *impl_;
+    const auto now = std::chrono::steady_clock::now();
+    constexpr auto kDebounce = std::chrono::milliseconds(1000);
+    constexpr auto kCooldown = std::chrono::milliseconds(2500);
+
+    const bool enabled = i.prefBool("autoWindowsHdr", false);
+    const auto& s = i.snapshot;
+    const auto curSettings = settings();
+
+    // Keep last known HDR-signal state during transient opening/rebuild windows
+    // so display mode reconfiguration never triggers an on/off oscillation loop.
+    const bool opening = i.openingSource || s.transport == engine::TransportState::Opening;
+    if (!s.running) {
+        i.autoHdrLastSignal = false;
+    } else if (!opening) {
+        i.autoHdrLastSignal = s.sourceHdr || curSettings.videoHdr.enabled;
+    }
+
+    const bool want = enabled && i.presentation.fullscreen && s.running &&
+                      !curSettings.forceSdrPreview && i.autoHdrLastSignal;
+
+    auto restoreManaged = [&](const char* reason) {
+        if (!i.autoHdrManaged) return;
+        const HMONITOR mon = i.autoHdrMonitor;
+        const bool shouldDisable = i.autoHdrSavedState.has_value() && !*i.autoHdrSavedState;
+        i.autoHdrManaged = false;
+        i.autoHdrMonitor = nullptr;
+        i.autoHdrSavedState.reset();
+        i.autoHdrPendingWant.reset();
+        if (shouldDisable && mon && gfx::PresentSink::setMonitorHdrEnabled(mon, false)) {
+            i.autoHdrCooldownUntil = now + kCooldown;
+            i.engine.displayStates().invalidate(reason);
+            veyra::log::info("display-color", std::format("auto-windows-hdr disabled ({})", reason));
+        }
+    };
+
+    if (!enabled) {
+        restoreManaged("auto-windows-hdr-off");
+        return;
+    }
+
+    if (want == i.autoHdrManaged) {
+        i.autoHdrPendingWant.reset();
+        return;
+    }
+
+    if (!immediate) {
+        if (!i.autoHdrPendingWant || *i.autoHdrPendingWant != want) {
+            i.autoHdrPendingWant = want;
+            i.autoHdrPendingSince = now;
+            return;
+        }
+        if (now - i.autoHdrPendingSince < kDebounce || now < i.autoHdrCooldownUntil) return;
+    }
+    i.autoHdrPendingWant.reset();
+
+    if (want) {
+        HWND wnd = i.videoWindow ? GetAncestor(i.videoWindow, GA_ROOT) : nullptr;
+        if (!wnd && i.videoWindow) wnd = i.videoWindow;
+        if (!wnd) if (auto* focus = QGuiApplication::focusWindow()) wnd = reinterpret_cast<HWND>(focus->winId());
+        if (!wnd) { for (auto* w : QGuiApplication::topLevelWindows()) { if (w && w->isVisible()) { wnd = reinterpret_cast<HWND>(w->winId()); break; } } }
+        const HMONITOR mon = wnd ? MonitorFromWindow(wnd, MONITOR_DEFAULTTONEAREST) : nullptr;
+        const auto current = gfx::PresentSink::queryMonitorHdrEnabled(mon);
+        if (!current) return;
+        if (*current) {
+            // User already had Windows HDR on: leave it untouched on exit.
+            i.autoHdrManaged = false;
+            i.autoHdrSavedState.reset();
+            i.autoHdrMonitor = nullptr;
+            return;
+        }
+        if (gfx::PresentSink::setMonitorHdrEnabled(mon, true)) {
+            i.autoHdrManaged = true;
+            i.autoHdrMonitor = mon;
+            i.autoHdrSavedState = false;
+            i.autoHdrCooldownUntil = now + kCooldown;
+            i.engine.displayStates().invalidate("auto-windows-hdr-on");
+            veyra::log::info("display-color", "auto-windows-hdr enabled on fullscreen HDR");
+        }
+    } else {
+        restoreManaged("auto-windows-hdr-restore");
+    }
 }
 
 

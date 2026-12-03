@@ -480,6 +480,15 @@ VPage {
                             VSeg { options: [{id:"0",label:"HDR10"},{id:"1",label:qsTr("scRGB 浮点")}]; current: String(veyra.hdrOutputMode); onPicked: id => veyra.hdrOutputMode = Number(id) }
                         }
                         VRow {
+                            label: qsTr("全屏自动开启系统 HDR")
+                            hint: qsTr("仅在全屏播放 HDR 片源（或开启 RTX Video HDR）且未强制 SDR 预览时自动开启 Windows HDR，退出全屏或关闭后恢复")
+                            VSwitch {
+                                objectName: "set-auto-windows-hdr"
+                                checked: veyra.preferences.autoWindowsHdr === true
+                                onToggled: checked => veyra.setPreference("autoWindowsHdr", checked)
+                            }
+                        }
+                        VRow {
                             label: qsTr("自动去隔行")
                             hint: veyra.deinterlaceAvailable ? qsTr("只处理标记为隔行的视频，优先使用 GPU；软解使用兼容算法。下次打开视频生效。") : qsTr("当前软件包未包含去隔行组件")
                             VSwitch { enabled: veyra.deinterlaceAvailable; checked: veyra.preferences.deinterlace !== false; onToggled: checked => veyra.setPreference("deinterlace",checked) }
