@@ -255,7 +255,9 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         ? exportFrameGenerationSupported(fgBackend, request.nvidiaAdapter, request.amdAdapter)
         : fgBackend == FrameGenerationBackend::AmdVfg
             ? request.amdAdapter
-            : request.nvidiaAdapter || crossVendorFrameGeneration(fgBackend);
+            : fgBackend == FrameGenerationBackend::Vfg
+                ? (request.nvidiaAdapter || request.amdAdapter)
+                : request.nvidiaAdapter || crossVendorFrameGeneration(fgBackend);
     desc.enableFg = request.fg && fgSupported;
     desc.fgMultiplier=request.fgMultiplier;
     desc.videoSrQuality=currentVideoSrQuality(settings.videoSrQuality);
@@ -265,11 +267,15 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.vsrStrength=float(settings.vsrStrength)*0.01f;
     desc.nisSharpness=float(settings.nisSharpness)*0.01f;
     desc.frameGenerationBackend=settings.frameGenerationBackend;
-    desc.vfgQuality=settings.vfgQuality;
+    const bool amdOnlyAdapter = request.amdAdapter && !request.nvidiaAdapter;
+    // Unified VFG: AMD always runs the DirectML + HLSL optimized engine (High tier in Phase 1).
+    desc.vfgPerfOptimized = (amdOnlyAdapter || fgBackend == FrameGenerationBackend::AmdVfg)
+        ? true : settings.vfgPerfOptimized;
+    desc.vfgQuality = (amdOnlyAdapter && fgBackend == FrameGenerationBackend::Vfg)
+        ? 2u : settings.vfgQuality;
     desc.vfgFlowResolution=settings.vfgFlowResolution;
     desc.vfgHighFlowResolution = fgBackend == FrameGenerationBackend::AmdVfg
         ? settings.amdVfgFlowResolution : settings.vfgHighFlowResolution;
-    const bool amdOnlyAdapter = request.amdAdapter && !request.nvidiaAdapter;
     const auto effectiveFlowBackend = settings.effectiveOpticalFlowBackend(amdOnlyAdapter);
     const uint32_t amdFlowDiv = settings.amdFlowHalfResolution ? 2u : 1u;
     const uint32_t amdFlowW = amdFlowDiv > 1u ? std::max(2u, (request.width / 2u) & ~1u) : request.width;

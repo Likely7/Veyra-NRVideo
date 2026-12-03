@@ -1004,7 +1004,7 @@ struct QmlPlayerBridge::Impl {
         }
         const auto restored=facade.pendingSettings();
         const bool fgRollback=before.frameGenerationBackend!=restored.frameGenerationBackend||before.multiplier!=restored.multiplier||before.vfgQuality!=restored.vfgQuality||before.vfgAutoRegulate!=restored.vfgAutoRegulate||
-            before.amdVfgFlowResolution!=restored.amdVfgFlowResolution;
+            before.vfgPerfOptimized!=restored.vfgPerfOptimized||before.amdVfgFlowResolution!=restored.amdVfgFlowResolution;
         const bool nrRollback=before.nrRuntime!=restored.nrRuntime;
         const bool nrLabRollback=before.nrModelLab!=restored.nrModelLab;
         const bool srRollback=before.videoSrQuality!=restored.videoSrQuality||before.dualSrQuality!=restored.dualSrQuality;
@@ -1023,11 +1023,16 @@ struct QmlPlayerBridge::Impl {
             restoreFg(chain);restoreFg(acceptedChain);
             if(draftGlobals.fgBackend==before.frameGenerationBackend)draftGlobals.fgBackend=restored.frameGenerationBackend;
             if(draftGlobals.vfgQuality==before.vfgQuality)draftGlobals.vfgQuality=restored.vfgQuality;
+            if(draftGlobals.vfgPerfOptimized==before.vfgPerfOptimized)draftGlobals.vfgPerfOptimized=restored.vfgPerfOptimized;
             if(draftGlobals.amdVfgFlowResolution==before.amdVfgFlowResolution)
                 draftGlobals.amdVfgFlowResolution=restored.amdVfgFlowResolution;
             if(before.vfgAutoRegulate!=restored.vfgAutoRegulate){
                 prefs[QStringLiteral("vfgAutoRegulate")]=restored.vfgAutoRegulate;
                 if(!savePrefs())veyra::log::warn("ui-prefs","rolled-back VFG auto regulation not saved");
+            }
+            if(before.vfgPerfOptimized!=restored.vfgPerfOptimized){
+                prefs[QStringLiteral("vfgPerfOptimized")]=restored.vfgPerfOptimized;
+                if(!savePrefs())veyra::log::warn("ui-prefs","rolled-back VFG perf-optimized preference not saved");
             }
         }
         if (srRollback) {

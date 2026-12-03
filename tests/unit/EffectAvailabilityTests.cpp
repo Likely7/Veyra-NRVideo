@@ -18,7 +18,7 @@ int main() {
         {0x10DE,false,false,false,false},{0x1002,false,false,false,true},
         {0x1002,false,false,false,false},{0x8086,false,false,false,false}};
     const bool expected[][7] = {{0,0,0,0,0,0,0},{1,1,1,1,0,0,1},{1,0,1,1,0,0,1},
-        {1,0,1,0,0,0,1},{0,0,0,0,0,0,1},{0,0,0,0,1,1,1},{0,0,0,0,0,0,1},{0,0,0,0,0,0,1}};
+        {1,0,1,0,0,0,1},{0,0,0,0,0,0,1},{0,0,0,1,1,1,1},{0,0,0,1,0,0,1},{0,0,0,0,0,0,1}};
     for (unsigned device=0;device<8;++device) {
         for (int feature=0;feature<7;++feature) {
             ++checks;
@@ -81,13 +81,13 @@ int main() {
     EffectGpu ampereGpu{};ampereGpu.vendor=0x10DE;ampereGpu.rtx=true;ampereGpu.ampere=true;
     verify(hardwareSupports(HardwareEffect::Vfg,ampereGpu));
     verify(!hardwareSupports(HardwareEffect::NvidiaNr50,ampereGpu));
-    verify(!hardwareSupports(HardwareEffect::AmdVfg,ampereGpu));
-    ampereGpu.vendor=0x1002;verify(!hardwareSupports(HardwareEffect::Vfg,ampereGpu));
     verify(hardwareSupports(HardwareEffect::AmdVfg,ampereGpu));
-    // STRICT SEPARATION: AMD VFG DirectML is AMD-only (0x1002), never NVIDIA (0x10DE) or Intel (0x8086).
+    ampereGpu.vendor=0x1002;verify(hardwareSupports(HardwareEffect::Vfg,ampereGpu));
+    verify(hardwareSupports(HardwareEffect::AmdVfg,ampereGpu));
+    // Unified VFG DirectML+HLSL ("性能优化版"): supported on AMD (0x1002) and NVIDIA RTX 30/40/50 (0x10DE), never Intel (0x8086) or pre-Ampere.
     verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[0]));
-    verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[1]));
-    verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[2]));
+    verify(hardwareSupports(HardwareEffect::AmdVfg,devices[1]));
+    verify(hardwareSupports(HardwareEffect::AmdVfg,devices[2]));
     verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[3]));
     verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[4]));
     verify(hardwareSupports(HardwareEffect::AmdVfg,devices[5]));

@@ -90,6 +90,11 @@ class QmlPlayerBridge : public QObject {
     // --- frame generation settings ----------------------------------------
     Q_PROPERTY(QString fgBackendName READ fgBackendName WRITE setFgBackendName NOTIFY settingsChanged)
     Q_PROPERTY(int vfgQuality READ vfgQuality WRITE setVfgQuality NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList vfgQualityChoices READ vfgQualityChoices NOTIFY effectCapabilitiesChanged)
+    Q_PROPERTY(bool vfgPerfOptimized READ vfgPerfOptimized WRITE setVfgPerfOptimized NOTIFY settingsChanged)
+    Q_PROPERTY(bool vfgPerfOptimizedLocked READ vfgPerfOptimizedLocked NOTIFY effectCapabilitiesChanged)
+    Q_PROPERTY(bool vfgPerfOptimizedAvailable READ vfgPerfOptimizedAvailable NOTIFY effectCapabilitiesChanged)
+    Q_PROPERTY(bool vfgPerfOptimizedActive READ vfgPerfOptimizedActive NOTIFY mediaStateChanged)
     Q_PROPERTY(int vfgFlowResolution READ vfgFlowResolution WRITE setVfgFlowResolution NOTIFY settingsChanged)
     Q_PROPERTY(int vfgHighFlowResolution READ vfgHighFlowResolution WRITE setVfgHighFlowResolution NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList fgBackendChoices READ fgBackendChoices NOTIFY effectCapabilitiesChanged)
@@ -798,6 +803,12 @@ public:
     void setFgBackendName(const QString& value);
     int vfgQuality() const;
     void setVfgQuality(int value);
+    QVariantList vfgQualityChoices() const;
+    bool vfgPerfOptimized() const;
+    void setVfgPerfOptimized(bool value);
+    bool vfgPerfOptimizedLocked() const;
+    bool vfgPerfOptimizedAvailable() const;
+    bool vfgPerfOptimizedActive() const;
     int vfgFlowResolution() const;
     void setVfgFlowResolution(int value);
     int vfgHighFlowResolution() const;

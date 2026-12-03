@@ -2271,8 +2271,21 @@ int main() {
         request.amdAdapter = false;
         request.nvidiaAdapter = true;
         describeStages(request, nvidiaVfg, graph);
-        check(graph.enableFg && graph.vfgHighFlowResolution == 480,
-            "native VFG retains its own flow resolution when AMD VFG is configured");
+        check(graph.enableFg && graph.vfgHighFlowResolution == 480 && graph.vfgPerfOptimized,
+            "unified VFG defaults to Perf Optimized ON and retains its flow resolution on NVIDIA");
+        nvidiaVfg.vfgPerfOptimized = false;
+        describeStages(request, nvidiaVfg, graph);
+        check(graph.enableFg && !graph.vfgPerfOptimized,
+            "turning Perf Optimized OFF on NVIDIA routes back to original CUDA VFG");
+        request.amdAdapter = true;
+        request.nvidiaAdapter = false;
+        nvidiaVfg.vfgQuality = 1;
+        describeStages(request, nvidiaVfg, graph);
+        check(graph.enableFg && graph.vfgPerfOptimized && graph.vfgQuality == 2u,
+            "unified VFG on AMD forces Perf Optimized ON and High tier (Phase 1)");
+        request.amdAdapter = false;
+        describeStages(request, nvidiaVfg, graph);
+        check(!graph.enableFg, "unified VFG remains disabled on Intel adapters");
     }
     testPerLayerAntiFlickerSnapshot();
     testNrCorrectionDescription();

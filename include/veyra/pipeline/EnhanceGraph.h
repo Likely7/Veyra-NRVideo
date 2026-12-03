@@ -182,7 +182,8 @@ struct EnhanceGraphDesc {
     engine::FrameGenerationBackend frameGenerationBackend=engine::FrameGenerationBackend::Dlss;
     uint32_t vfgQuality=1;
     uint32_t vfgFlowResolution=540;     // Medium/mixed internal flow short edge (540/720/864/1080)
-    uint32_t vfgHighFlowResolution=540; // High opt-in experimental flow short edge (540 default)
+    uint32_t vfgHighFlowResolution=540; // High flow short edge (540 default; DML supports 540/480/448/416/384 natively)
+    bool vfgPerfOptimized=true;         // DirectML + HLSL optimized VFG engine (default ON; locked ON on AMD)
     bool vfgAsyncSubmission=false; // preview-only; export retains synchronous SDK verdicts
     bool vfgAutoRegulate=false;
     bool vfgFastFallback=false; // live 2X with vfgAutoRegulate: also load the next faster VFG model
@@ -936,6 +937,7 @@ public:
     bool rifeActive() const;
     bool amdVfgEnabled() const { return desc_.enableFg && !desc_.noFeatures && !desc_.stillImage && desc_.frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg; }
     bool amdVfgActive() const;
+    bool vfgShouldUseDml() const;
     const char* fsrProviderVersion() const;
     const char* fsrSrProviderVersion() const;
     // XeSS generates in the present sink; FSR and DLSSG generate in the graph.

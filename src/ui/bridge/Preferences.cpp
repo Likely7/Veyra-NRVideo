@@ -104,11 +104,11 @@ QVariantList QmlPlayerBridge::readComponentList() const {
         {"loaded",rifeInstalled},{"experimental",true}};
     const auto vfgDirectory=pipeline::VfgBackend::runtimeDirectory(runtime::localRuntimeDirectory().wstring());
     const bool vfgAvailable=pipeline::VfgBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring());
-    out<<QVariantMap{{"name",QStringLiteral("NVIDIA VFG")},{"detail",QString::fromStdWString(vfgDirectory)},
+    out<<QVariantMap{{"name",QStringLiteral("VFG (CUDA 原版)")},{"detail",QString::fromStdWString(vfgDirectory)},
         {"loaded",vfgAvailable},{"experimental",true}};
     const auto amdVfgDirectory=pipeline::VfgAmdDmlBackend::runtimeDirectory(runtime::localRuntimeDirectory().wstring());
     const bool amdVfgAvailable=pipeline::VfgAmdDmlBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring());
-    out<<QVariantMap{{"name",QStringLiteral("AMD VFG (DirectML)")},{"detail",QString::fromStdWString(amdVfgDirectory)},
+    out<<QVariantMap{{"name",QStringLiteral("VFG (性能优化版 · DirectML)")},{"detail",QString::fromStdWString(amdVfgDirectory)},
         {"loaded",amdVfgAvailable},{"experimental",true}};
     const auto manifest = runtime::localRuntimeDirectory() / L"release-runtime-manifest.json";
     QFile file(QString::fromWCharArray(manifest.c_str()));
@@ -386,7 +386,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
                                    // 设置 → 外观 → 启动动画 / 启动音乐 / 剔除遮罩（2.1.9）
                                    "introAnimation", "introMusic", "exclusionOverlay", "fullscreenFrameStats",
                                    "sourcePresetMemory", "playlistPinned", "fgBorderGuard", "fgAntiFlicker", "amdFlowPyramid", "amdFlowObject",
-                                   "fsr4Win10Unlock", "autoWindowsHdr"};
+                                   "vfgPerfOptimized", "fsr4Win10Unlock", "autoWindowsHdr"};
     QVariant stored;
     if (ranges.contains(key)) {
         bool ok = false; const int n = value.toInt(&ok);

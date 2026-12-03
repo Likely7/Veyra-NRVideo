@@ -16,8 +16,7 @@ function option(api, id, label, key) {
 
 function fgBackendShortLabel(option) {
     if (!option) return ""
-    if (option.id === "vfg") return "NVIDIA VFG 👑"
-    if (option.id === "amdvfg") return "AMD VFG"
+    if (option.id === "vfg" || option.id === "amdvfg") return "VFG 👑"
     if (option.id === "anr") return "ANR FG"
     return option.label || ""
 }

@@ -1590,8 +1590,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     else if(reduced.frameGenerationBackend==FrameGenerationBackend::Rife){
                         capabilityGeneratedFrames=graph->rifeActive()?graph->fgMultiFrameCountMax():0;
                     }
-                    else if(reduced.frameGenerationBackend==FrameGenerationBackend::AmdVfg){
-                        capabilityGeneratedFrames=graph->amdVfgActive()?graph->fgMultiFrameCountMax():0;
+                    else if(reduced.frameGenerationBackend==FrameGenerationBackend::AmdVfg||reduced.frameGenerationBackend==FrameGenerationBackend::Vfg){
+                        capabilityGeneratedFrames=graph->fgCreated()?graph->fgMultiFrameCountMax():0;
                     }
                 }
                 if(capabilityGeneratedFrames>0&&int(reduced.multiplier)-1>capabilityGeneratedFrames){
@@ -1617,11 +1617,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::Anr&&failure==FailedBackend::Fg)
                         backendRecoveryWarning+=L"ANR 帧生成未能启用，已关闭补帧；请检查运行组件、驱动与工作尺寸（至少 640×360），详细原因见日志";
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&failure==FailedBackend::Fg)
-                        backendRecoveryWarning+=cudaPoisonedBeforeShutdown
-                            ?std::wstring(L"NVIDIA VFG 无法在当前进程启用，已关闭补帧")+vfgCudaPoisonSuffix
-                            :std::wstring(L"NVIDIA VFG 未能启用（需要 Ada / Blackwell 显卡、VFG 运行组件和支持的输出格式），已关闭补帧；原因见日志");
+                        backendRecoveryWarning+=ctx.adapter().vendorId==0x1002
+                            ?std::wstring(L"VFG（性能优化版）未能启用（需要 DirectML / ONNX Runtime 与 nvVFXVideoFrameGeneration.dll 运行组件），已关闭补帧；原因见日志")
+                            :cudaPoisonedBeforeShutdown
+                                ?std::wstring(L"VFG 无法在当前进程启用，已关闭补帧")+vfgCudaPoisonSuffix
+                                :std::wstring(L"VFG 未能启用（需要 RTX 30/40/50 或 AMD 显卡、VFG 运行组件和支持的输出格式），已关闭补帧；原因见日志");
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::AmdVfg&&failure==FailedBackend::Fg)
-                        backendRecoveryWarning+=L"AMD VFG 未能启用（仅限 AMD 显卡，需要 DirectML / ONNX Runtime 与 nvVFXVideoFrameGeneration.dll 运行组件），已关闭补帧；原因见日志";
+                        backendRecoveryWarning+=L"VFG（性能优化版）未能启用（需要 DirectML / ONNX Runtime 与 nvVFXVideoFrameGeneration.dll 运行组件），已关闭补帧；原因见日志";
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::AmdFrc&&failure==FailedBackend::Fg)
                         backendRecoveryWarning+=L"AMD FRC 未能启用（需要 AMD 显卡和驱动自带的 AMF 运行库），已关闭补帧；原因见日志";
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::Rife&&failure==FailedBackend::Fg)
@@ -1671,6 +1673,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 snapshot_.fgMultiFrameMax=fgMultiFrameMaxCap_;
                 snapshot_.fgCapabilityKnown=fgMultiFrameMaxCap_>0;
                 snapshot_.dlssgLiteState=graph->dlssgLiteState();
+                snapshot_.vfgDmlActive=graph->amdVfgActive();
                 const auto xessState=gfx::XessMfgUnlock::snapshot();
                 // Unknown until the XeSS provider actually ran: a DLSS-only
                 // session must not restrict the XeSS choices in the UI.
@@ -3469,7 +3472,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(!accepted){finishReset(diagnostics::ResetOutcome::Failed);status(L"设置切换排空失败，已停止",true);break;}
                     backendRecoveryWarning.clear();
                     const bool preserveWorkingFg=previous.multiplier>1&&requested.multiplier>1&&
-                        (previous.frameGenerationBackend!=requested.frameGenerationBackend||previous.multiplier!=requested.multiplier||previous.vfgQuality!=requested.vfgQuality||previous.vfgAutoRegulate!=requested.vfgAutoRegulate);
+                        (previous.frameGenerationBackend!=requested.frameGenerationBackend||previous.multiplier!=requested.multiplier||previous.vfgQuality!=requested.vfgQuality||previous.vfgAutoRegulate!=requested.vfgAutoRegulate||previous.vfgPerfOptimized!=requested.vfgPerfOptimized);
                     const bool labChanged=previous.nrModelLab.effective(previous.selectedNrLabModels())!=
                         requested.nrModelLab.effective(requested.selectedNrLabModels());
                     const bool preserveWorkingNr=previous.nr&&requested.nr&&(previous.nrRuntime!=requested.nrRuntime||labChanged);
@@ -3592,7 +3595,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                     else {
                         finishReset(diagnostics::ResetOutcome::RolledBack);
-                        std::lock_guard lock(mutex_);if(desired_.revision==requested.revision)desiredNodeOrder_=previousOrder;desired_.rejectVideoRequest(requested,previous);snapshot_.desired=desired_;snapshot_.rejectedRevision=requested.revision;snapshot_.applying=desired_!=previous;snapshot_.status=L"设置应用失败，已恢复上一套参数";snapshot_.backendWarning=labChanged?L"NR 模型权重未能应用，已恢复上一套参数；详见诊断日志":requested.nrRuntime!=previous.nrRuntime?L"NR运行版本切换失败，已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::Vfg&&pipeline::VfgBackend::cudaProcessPoisoned()?(std::wstring(L"NVIDIA VFG 无法在当前进程启用，已恢复上一套参数")+vfgCudaPoisonSuffix):requested.frameGenerationBackend==FrameGenerationBackend::XeSS?L"XeSS 未能启用，已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::AmdFrc?L"AMD FRC 未能启用（需要 AMD 显卡和驱动自带的 AMF 运行库），已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::AmdVfg?L"AMD VFG 未能启用（仅限 AMD 显卡，需要 DirectML / ONNX Runtime 与 nvVFXVideoFrameGeneration.dll 运行组件），已恢复上一套参数":
+                        std::lock_guard lock(mutex_);if(desired_.revision==requested.revision)desiredNodeOrder_=previousOrder;desired_.rejectVideoRequest(requested,previous);snapshot_.desired=desired_;snapshot_.rejectedRevision=requested.revision;snapshot_.applying=desired_!=previous;snapshot_.status=L"设置应用失败，已恢复上一套参数";snapshot_.backendWarning=labChanged?L"NR 模型权重未能应用，已恢复上一套参数；详见诊断日志":requested.nrRuntime!=previous.nrRuntime?L"NR运行版本切换失败，已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::Vfg&&pipeline::VfgBackend::cudaProcessPoisoned()?(std::wstring(L"VFG 无法在当前进程启用，已恢复上一套参数")+vfgCudaPoisonSuffix):requested.frameGenerationBackend==FrameGenerationBackend::XeSS?L"XeSS 未能启用，已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::AmdFrc?L"AMD FRC 未能启用（需要 AMD 显卡和驱动自带的 AMF 运行库），已恢复上一套参数":(requested.frameGenerationBackend==FrameGenerationBackend::AmdVfg||(requested.frameGenerationBackend==FrameGenerationBackend::Vfg&&ctx.adapter().vendorId==0x1002))?L"VFG（性能优化版）未能启用（需要 DirectML / ONNX Runtime 与 nvVFXVideoFrameGeneration.dll 运行组件），已恢复上一套参数":
                             requested.frameGenerationBackend==FrameGenerationBackend::Fsr4?L"FSR 4 ML 未能启用（需要支持的 RX 9000 和驱动），已恢复上一套参数":requested.fsrSrVersion==FsrSrVersion::Fsr4&&requested.usesFsrSr()?L"FSR 4 ML 超分未能启用（需要支持的 RX 9000 和驱动），已恢复上一套参数":(requested.sr&&(requested.videoSrQuality==kVideoSrFsr4||(requested.dualSrEnabled&&requested.dualSrQuality==kVideoSrFsr4)))?L"FSR 4 ML 超分（Intel Arc）未能启用，已恢复上一套参数":fsrFrameGeneration(requested.frameGenerationBackend)?L"FSR 3.1 帧生成未能启用，已恢复上一套参数":L"后端切换失败，已恢复上一套参数";}
                 }
                 // Live uniform update. The revision identifies the graph *shape*

@@ -34,8 +34,10 @@ inline bool disableUnsupportedNvidiaEffects(EnhancementSettings& settings,bool n
 // the AMD runtime, unsupported SR, and frame generation other than the
 // cross-vendor XeSS/FSR providers.
 inline bool nvidiaOnlyStagesRequested(bool nr,bool sr,bool fg,const EnhancementSettings& settings,bool amdNr){
+    const bool fgOk = crossVendorFrameGeneration(settings.frameGenerationBackend) ||
+        (amdNr && settings.frameGenerationBackend == FrameGenerationBackend::Vfg);
     return (nr&&!amdNr)||(sr&&!videoSrRunsOn(settings.videoSrQuality,false,amdNr))||
-        (fg&&!crossVendorFrameGeneration(settings.frameGenerationBackend));
+        (fg&&!fgOk);
 }
 inline const wchar_t* backendFailureName(FailedBackend backend) {
     switch(backend){

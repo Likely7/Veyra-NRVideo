@@ -2173,7 +2173,7 @@ VPage {
                             AnrDownloadRow {}
                             VRow {
                                 label: qsTr("补帧运动来源")
-                                visible: veyra.fgBackendName !== "vfg" && veyra.fgBackendName !== "amdvfg"
+                                visible: veyra.fgBackendName !== "vfg"
                                 hint: veyra.amdFlowObjectForcesMotion ? qsTr("AMD 前景稳流已选用光流") :
                                     qsTr("XeSS 默认零运动；FSR 仍有自身的光流计算")
                                 VSeg {
@@ -2190,17 +2190,36 @@ VPage {
                                 hint: veyra.fgDisplayHint.length > 0 ? veyra.fgDisplayHint : veyra.fgMaxMultiplier + qsTr("X 为上限")
                                 hintColor: veyra.fgDisplayHint.length > 0 ? Theme.warn : Theme.t3
                                 VSeg {
-                                    visible: veyra.fgBackendName !== "vfg" && veyra.fgBackendName !== "amdvfg"
+                                    visible: veyra.fgBackendName !== "vfg"
                                     options: veyra.fgMultiplierChoices
                                     current: String(veyra.fgMultiplier)
                                     onPicked: id => veyra.fgMultiplier = parseInt(id)
                                 }
                                 VSelect {
                                     objectName: "list-vfg-multiplier"
-                                    visible: veyra.fgBackendName === "vfg" || veyra.fgBackendName === "amdvfg"
+                                    visible: veyra.fgBackendName === "vfg"
                                     options: veyra.fgMultiplierChoices
                                     value: String(veyra.fgMultiplier) + "X"
                                     onPicked: id => veyra.fgMultiplier = Number(id)
+                                }
+                            }
+                            VRow {
+                                label: qsTr("性能优化版")
+                                visible: veyra.fgBackendName === "vfg"
+                                enabled: !veyra.vfgPerfOptimizedLocked && veyra.vfgPerfOptimizedAvailable
+                                opacity: enabled ? 1 : 0.72
+                                hint: veyra.vfgPerfOptimizedLocked
+                                    ? qsTr("AMD 显卡固定使用性能优化版（DirectML + HLSL 缓存引擎），不支持关闭")
+                                    : !veyra.vfgPerfOptimizedAvailable
+                                        ? qsTr("未检测到 DirectML / ONNX Runtime 运行组件，当前自动回退原版 CUDA VFG")
+                                        : veyra.vfgPerfOptimized
+                                            ? qsTr("默认开启 · 高档使用 DirectML + HLSL 缓存引擎（3X 及以上大幅提速、免补丁调节光流分辨率）；关闭可回到原版 CUDA VFG")
+                                            : qsTr("已关闭 · 当前使用原版 NVIDIA CUDA VFG；开启后高档将改用 DirectML + HLSL 缓存引擎提速")
+                                VSwitch {
+                                    objectName: "list-vfg-perf-optimized"
+                                    checked: veyra.vfgPerfOptimized
+                                    enabled: !veyra.vfgPerfOptimizedLocked && veyra.vfgPerfOptimizedAvailable
+                                    onToggled: checked => veyra.vfgPerfOptimized = checked
                                 }
                             }
                             VRow {
@@ -2218,11 +2237,17 @@ VPage {
                             VRow {
                                 label: qsTr("VFG 补帧画质")
                                 visible: veyra.fgBackendName === "vfg"
-                                hint: qsTr("高：边缘最稳（30→60 推荐）· 混合：关键帧高画质、过渡帧省性能（3X/4X 推荐）· 中 / 低：显卡吃紧时用")
+                                hint: veyra.vfgPerfOptimizedLocked
+                                    ? qsTr("AMD 显卡当前支持 VFG 高档（DirectML + HLSL 性能优化版）")
+                                    : qsTr("高：边缘最稳（30→60 推荐）· 混合：关键帧高画质、过渡帧省性能（3X/4X 推荐）· 中 / 低：显卡吃紧时用")
                                 VSelect {
                                     objectName: "list-vfg-quality"
-                                    options: [{id:"0",label:qsTr("低")},{id:"1",label:qsTr("中")},{id:"2",label:qsTr("高")},{id:"3",label:qsTr("高+中")},{id:"4",label:qsTr("高+低")},{id:"5",label:qsTr("中+低")}]
-                                    value: options[veyra.vfgQuality].label
+                                    options: veyra.vfgQualityChoices
+                                    value: {
+                                        const cur = String(veyra.vfgQuality)
+                                        const hit = options.find(o => o.id === cur)
+                                        return hit ? hit.label : (options[0] ? options[0].label : "")
+                                    }
                                     onPicked: id => veyra.vfgQuality = Number(id)
                                 }
                             }
@@ -2369,10 +2394,19 @@ VPage {
                             VRow {
                                 label: qsTr("VFG 渲染分辨率")
                                 visible: veyra.fgBackendName === "vfg" && veyra.vfgQuality === 2
-                                hint: qsTr("实验选项：降低「高」档内部光流短边以节省显卡占用（默认 540p 原画质；如发现果冻或鬼影请切回 540p 默认）")
+                                readonly property bool nativeDmlScale: veyra.vfgPerfOptimized && veyra.vfgPerfOptimizedAvailable
+                                hint: nativeDmlScale
+                                    ? qsTr("调节「高」档内部光流短边（性能优化版原生支持，无需修改二进制）：540p 为原画质默认；480p/384p 可显著降低显卡负载")
+                                    : qsTr("实验选项：降低「高」档内部光流短边以节省显卡占用（默认 540p 原画质；如发现果冻或鬼影请切回 540p 默认）")
                                 VSelect {
                                     objectName: "list-vfg-high-flow-resolution"
-                                    options: [
+                                    options: parent.nativeDmlScale ? [
+                                        {id:"540", label:qsTr("540p（默认）")},
+                                        {id:"480", label:qsTr("480p（节能推荐）")},
+                                        {id:"448", label:qsTr("448p（省显卡）")},
+                                        {id:"416", label:qsTr("416p（轻载）")},
+                                        {id:"384", label:qsTr("384p（极速）")}
+                                    ] : [
                                         {id:"540", label:qsTr("540p（默认）")},
                                         {id:"480", label:qsTr("480p（节能 · 实验）")},
                                         {id:"448", label:qsTr("448p（省显卡 · 实验）")}
@@ -2386,32 +2420,11 @@ VPage {
                                 }
                             }
                             VRow {
-                                label: qsTr("AMD VFG 渲染分辨率")
-                                visible: veyra.fgBackendName === "amdvfg"
-                                hint: qsTr("调节 DirectML 内部光流短边（原生支持，无需修改二进制）：540p 为原画质默认；480p/384p 可显著降低显卡负载")
-                                VSelect {
-                                    objectName: "list-amd-vfg-flow-resolution"
-                                    options: [
-                                        {id:"540", label:qsTr("540p（默认）")},
-                                        {id:"480", label:qsTr("480p（节能推荐）")},
-                                        {id:"448", label:qsTr("448p（省显卡）")},
-                                        {id:"416", label:qsTr("416p（轻载）")},
-                                        {id:"384", label:qsTr("384p（极速）")}
-                                    ]
-                                    value: {
-                                        const cur = String(veyra.vfgHighFlowResolution)
-                                        const hit = options.find(o => o.id === cur)
-                                        return hit ? hit.label : options[0].label
-                                    }
-                                    onPicked: id => veyra.vfgHighFlowResolution = Number(id)
-                                }
-                            }
-                            VRow {
                                 label: qsTr("VFG 自动调控")
-                                visible: veyra.fgBackendName === "vfg"
-                                enabled: veyra.vfgQuality !== 0 && veyra.fgMultiplier === 2
+                                visible: veyra.fgBackendName === "vfg" && !veyra.vfgPerfOptimizedLocked
+                                enabled: veyra.vfgQuality !== 0 && veyra.fgMultiplier === 2 && !(veyra.vfgQuality === 2 && veyra.vfgPerfOptimized && veyra.vfgPerfOptimizedAvailable)
                                 opacity: enabled ? 1 : 0.5
-                                hint: qsTr("实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效")
+                                hint: qsTr("实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效（性能优化版高档不适用）")
                                 VSwitch {
                                     objectName: "list-vfg-auto-regulate"
                                     checked: veyra.vfgAutoRegulate
@@ -2431,7 +2444,7 @@ VPage {
                             VRow {
                                 objectName: "list-fg-adaptive"
                                 label: qsTr("自适应倍率")
-                                visible: veyra.fgMultiplier > 2 && (veyra.fgBackendName === "dlss" || veyra.fgBackendName === "anr" || veyra.fgBackendName === "vfg" || veyra.fgBackendName === "amdvfg")
+                                visible: veyra.fgMultiplier > 2 && (veyra.fgBackendName === "dlss" || veyra.fgBackendName === "anr" || veyra.fgBackendName === "vfg")
                                 hint: qsTr("把所选倍率当上限，按游戏实时帧率逐对选用最接近目标帧率（输出上限或屏幕刷新率）的倍率，游戏掉帧时输出仍保持平稳；不重建补帧 · 默认关闭")
                                 VSwitch {
                                     objectName: "list-fg-adaptive-switch"

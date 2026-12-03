@@ -1042,11 +1042,11 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     if(const auto target=desc_.interNrProtectionTarget();target<engine::kMaxNrInstances){
         const auto extent=desc_.nrFullExtent(target);interProtectionBytes=uint64_t(extent.width)*extent.height*8;
     }
-    const bool vfg=fgEnabled_&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg;
-    const bool amdVfg=fgEnabled_&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg;
+    const bool vfgDml=vfgShouldUseDml();
+    const bool vfg=fgEnabled_&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&!vfgDml;
     const uint64_t vfgSharedBytes=vfg?uint64_t((workW_*4u+255u)&~255u)*workH_*(2u+2u*(desc_.fgMultiplier-1u)):0;
-    const uint64_t amdVfgBytes=amdVfg&&!desc_.ngxCoreOnly?VfgAmdDmlBackend::estimatedVramBytes(workW_,workH_,desc_.vfgHighFlowResolution):0;
-    const unsigned generatedTextures=fgEnabled_?(fsrEnabled()?2u:(vfg||amdVfg)?2u*(desc_.fgMultiplier-1u):10u):0;
+    const uint64_t amdVfgBytes=vfgDml&&!desc_.ngxCoreOnly?VfgAmdDmlBackend::estimatedVramBytes(workW_,workH_,desc_.vfgHighFlowResolution):0;
+    const unsigned generatedTextures=fgEnabled_?(fsrEnabled()?2u:(vfg||vfgDml)?2u*(desc_.fgMultiplier-1u):10u):0;
     // Constant depth / zero motion for the temporal SR passes: the source extent
     // for a single FSR pass, the largest DLSS SR / FSR input or motion extent of
     // a double SR (a first DLSS pass takes motion at its result, a second DLSS
@@ -2347,13 +2347,40 @@ void EnhanceGraph::composeHudLock(ID3D12GraphicsCommandList* list,unsigned gener
         veyra::log::warn("hud-lock",std::format("compose skipped slot={} held={}",generatedSlot,heldParity));
 }
 
+bool EnhanceGraph::vfgShouldUseDml() const
+{
+    if(!fgEnabled_||desc_.noFeatures||desc_.stillImage)return false;
+    if(desc_.frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg)return true;
+    if(desc_.frameGenerationBackend!=engine::FrameGenerationBackend::Vfg)return false;
+    if(context_.adapter().vendorId==0x1002u)return true;
+    // NVIDIA: when Perf Optimized ("性能优化版") is ON, route supported tiers to DirectML + HLSL.
+    // Phase 1 supports High (quality == 2); Low/Medium/Mixed remain on native CUDA VfgBackend.
+    return context_.adapter().vendorId==0x10DEu&&desc_.vfgPerfOptimized&&desc_.vfgQuality==2u;
+}
+
 bool EnhanceGraph::initVfg()
 {
     if(!fgEnabled_||desc_.frameGenerationBackend!=engine::FrameGenerationBackend::Vfg)return true;
     failedBackend_=engine::FailedBackend::Fg;
+    if(vfgShouldUseDml()){
+        amdVfgBackend_=std::make_unique<VfgAmdDmlBackend>();
+        if(amdVfgBackend_->initialize(context_,ring_->queue(),desc_.runtimeAbsPath,workW_,workH_,outputFormat(),desc_.fgMultiplier,desc_.vfgHighFlowResolution)){
+            fgCapsAvailable_=true;fgMultiFrameMax_=int(FrameBatch::Capacity)-1;
+            failedBackend_=engine::FailedBackend::None;
+            return true;
+        }
+        amdVfgBackend_.reset();
+        if(context_.adapter().vendorId!=0x10DEu)return false;
+        veyra::log::warn("vfg","VFG DirectML+HLSL optimized engine unavailable or failed on NVIDIA; falling back to native CUDA VFG");
+    }
+    if(context_.adapter().vendorId!=0x10DEu){
+        veyra::log::error("vfg",std::format("refused native CUDA VFG on non-NVIDIA adapter vendor={}",context_.adapter().vendorIdHex));
+        return false;
+    }
     vfgBackend_=std::make_unique<VfgBackend>();
     if(!vfgBackend_->initialize(context_,desc_.runtimeAbsPath,workW_,workH_,outputFormat(),desc_.fgMultiplier,desc_.vfgQuality,desc_.vfgAsyncSubmission,desc_.vfgFastFallback,desc_.vfgFlowResolution,desc_.vfgHighFlowResolution))return false;
     fgCapsAvailable_=true;fgMultiFrameMax_=int(FrameBatch::Capacity)-1;
+    failedBackend_=engine::FailedBackend::None;
     return true;
 }
 
@@ -2362,9 +2389,8 @@ bool EnhanceGraph::initAmdVfg()
 {
     if(!fgEnabled_||!amdVfgEnabled())return true;
     failedBackend_=engine::FailedBackend::Fg;
-    // HARD SEPARATION: AMD VFG DirectML is strictly AMD-only (0x1002); NVIDIA MUST stay on native CUDA VfgBackend.
-    if(context_.adapter().vendorId!=0x1002){
-        veyra::log::error("amd-vfg",std::format("refused AMD VFG on non-AMD adapter vendor={}; NVIDIA GPUs must use native CUDA VFG",context_.adapter().vendorIdHex));
+    if(context_.adapter().vendorId!=0x1002u){
+        veyra::log::error("amd-vfg",std::format("refused legacy AmdVfg backend on non-AMD adapter vendor={}",context_.adapter().vendorIdHex));
         return false;
     }
     amdVfgBackend_=std::make_unique<VfgAmdDmlBackend>();
@@ -6695,7 +6721,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const Enha
     if((s.fsrSrVersion!=desc_.fsrSrVersion&&(srUsesFsr||nextUsesFsr))||
        (desc_.enableNr&&s.nrRuntime!=desc_.nrRuntime)||
        (desc_.enableFg&&(std::max(2u,s.multiplier)!=desc_.fgMultiplier||s.frameGenerationBackend!=desc_.frameGenerationBackend||
-        (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&(s.vfgQuality!=desc_.vfgQuality||s.vfgAutoRegulate!=desc_.vfgAutoRegulate||s.vfgFlowResolution!=desc_.vfgFlowResolution||s.vfgHighFlowResolution!=desc_.vfgHighFlowResolution))||
+        (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&(s.vfgQuality!=desc_.vfgQuality||s.vfgAutoRegulate!=desc_.vfgAutoRegulate||s.vfgPerfOptimized!=desc_.vfgPerfOptimized||s.vfgFlowResolution!=desc_.vfgFlowResolution||s.vfgHighFlowResolution!=desc_.vfgHighFlowResolution))||
         (desc_.frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg&&s.amdVfgFlowResolution!=desc_.vfgHighFlowResolution)))||
        (desc_.enableSr&&(engine::currentVideoSrQuality(s.videoSrQuality)!=desc_.videoSrQuality||
          ((desc_.videoSrQuality==0||(desc_.dualSr&&desc_.dualSrQuality==0))&&s.dlssSrModel!=desc_.dlssSrModel)))||

@@ -163,6 +163,10 @@ int wmain(int argc,wchar_t** argv){
         auto edited = applied;
         edited.amdVfgFlowResolution = 448;
         check(!requiresGraphRebuild(applied, edited), "an inactive AMD setting does not rebuild native VFG");
+        edited = applied;
+        edited.vfgPerfOptimized = false;
+        check(applied.vfgPerfOptimized == true && requiresGraphRebuild(applied, edited),
+              "VFG Perf Optimized defaults ON and toggling it rebuilds VFG");
         edited = before;
         edited.amdVfgFlowResolution = 448;
         check(requiresGraphRebuild(before, edited), "an active AMD flow resolution change rebuilds AMD VFG");

@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// AMD-ONLY VFG DirectML + HLSL frame generation backend (VendorId == 0x1002).
+// DirectML + HLSL VFG frame generation backend ("性能优化版").
 //
-// STRICT SEPARATION CONTRACT (see AGENTS.md & docs/AMD_VFG_DML_2026-12-02.md):
-//   - AMD GPUs (0x1002) ONLY. initialize() hard-refuses NVIDIA (0x10DE),
-//     Intel (0x8086), and any non-AMD adapter.
-//   - NVIDIA GPUs (0x10DE) MUST continue using native CUDA VfgBackend exclusively.
-//     Never route or fall back NVIDIA GPUs to VfgAmdDmlBackend, and never mix
-//     the two backends.
+// Supported adapters:
+//   - AMD GPUs (0x1002): mandatory / locked ON under unified VFG.
+//   - NVIDIA GPUs (0x10DE): default ON under unified VFG ("性能优化版" toggle);
+//     when toggled OFF, EnhanceGraph routes to original native CUDA VfgBackend.
 //   - Reads FGXEMA32 FP16 weights in read-only mode directly from an untouched
 //     nvVFXVideoFrameGeneration.dll (never modifies the DLL on disk or memory),
 //     executes a 9-segment hybrid DirectML backbone + Tile-7 Flash-LDS HLSL
@@ -46,7 +44,7 @@ public:
 
     static uint64_t estimatedVramBytes(uint32_t width, uint32_t height, uint32_t flowResolution = 540u);
 
-    // Strictly AMD-only (context.adapter().vendorId == 0x1002).
+    // Supported on AMD (0x1002) and NVIDIA (0x10DE) D3D12 adapters.
     // Supports R8G8B8A8_UNORM (8-bit SDR) and R10G10B10A2_UNORM (10-bit HDR10),
     // multipliers 2..8, and native flow short-edge 540/480/448/416/384.
     bool initialize(gfx::D3D12DeviceContext& context,

@@ -80,6 +80,7 @@ bool sameSnapshot(const veyra::engine::PlayerSnapshot& a, const veyra::engine::P
         a.captureReconnectAttempts == b.captureReconnectAttempts && a.captureDriverWaitMs == b.captureDriverWaitMs &&
         a.playbackRate == b.playbackRate && a.vramRunawayMiB == b.vramRunawayMiB && a.vramFullscreenUnsafe == b.vramFullscreenUnsafe &&
         a.hudLockState == b.hudLockState && a.dynamicHudState == b.dynamicHudState && a.dlssgLiteState == b.dlssgLiteState &&
+        a.vfgDmlActive == b.vfgDmlActive &&
         a.metrics.resolution.base.width == b.metrics.resolution.base.width &&
         a.metrics.resolution.base.height == b.metrics.resolution.base.height &&
         a.metrics.resolution.nr.width == b.metrics.resolution.nr.width &&
@@ -149,10 +150,12 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
         !snapshot.backendWarning.empty();
     if(pendingFgRevision_&&(snapshot.rejectedRevision==pendingFgRevision_||recoveredGraphFg)&&
        pending_.frameGenerationBackend==requestedFgBackend_&&pending_.multiplier==requestedFgMultiplier_&&
-       pending_.vfgQuality==requestedVfgQuality_&&pending_.amdVfgFlowResolution==requestedAmdVfgFlowResolution_){
+       pending_.vfgQuality==requestedVfgQuality_&&pending_.amdVfgFlowResolution==requestedAmdVfgFlowResolution_&&
+       pending_.vfgPerfOptimized==requestedVfgPerfOptimized_){
         pending_.frameGenerationBackend=snapshot.desired.frameGenerationBackend;
         pending_.multiplier=snapshot.desired.multiplier;
         pending_.vfgQuality=snapshot.desired.vfgQuality;pending_.vfgAutoRegulate=snapshot.desired.vfgAutoRegulate;
+        pending_.vfgPerfOptimized=snapshot.desired.vfgPerfOptimized;
         pending_.amdVfgFlowResolution=snapshot.desired.amdVfgFlowResolution;pendingFgRevision_=0;
         lastHandledFgRejection_=snapshot.rejectedRevision;
         veyra::log::info("ui-fg-rollback",std::format("rejectedRevision={} restoredBackend={} restoredMultiplier={}",
@@ -232,6 +235,7 @@ bool PlayerUiFacade::applySettings(const veyra::engine::EnhancementSettings& sav
     pendingSrRevision_=acceptedRevision;
     requestedFgBackend_=settings.frameGenerationBackend;requestedFgMultiplier_=settings.multiplier;
     requestedVfgQuality_=settings.vfgQuality;
+    requestedVfgPerfOptimized_=settings.vfgPerfOptimized;
     requestedAmdVfgFlowResolution_=settings.amdVfgFlowResolution;
     return true;
 }

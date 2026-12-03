@@ -33,15 +33,23 @@ def numeric_version(value):
 
 
 def check_vendor_vfg_paths(flavor, version, paths):
-    if tuple(map(int, numeric_version(version).split("."))) < (2, 2, 3):
+    ver = tuple(map(int, numeric_version(version).split(".")))
+    if ver < (2, 2, 3):
         return
 
     names = {name.casefold() for name in paths}
     amd_runtime = {name for name in names if name.startswith("runtime/amd-vfg/")}
+    dml_runtime = {name for name in names if name.startswith("runtime/vfg-dml/")}
     amd_manifest = "runtime/amd-vfg-runtime-manifest.json"
     if flavor == "NVIDIA":
-        if amd_runtime or amd_manifest in names:
+        # 2.2.4+ unifies VFG ("性能优化版" DirectML + HLSL) across NVIDIA and AMD;
+        # NVIDIA packages may include DirectML/ORT DLLs in runtime/vfg-dml/ or runtime/amd-vfg/.
+        if ver < (2, 2, 4) and (amd_runtime or amd_manifest in names):
             raise ValueError("NVIDIA package contains AMD VFG runtime files")
+        allowed_dml = {"directml.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll", "nvvfxvideoframegeneration.dll"}
+        for rel in (amd_runtime | dml_runtime):
+            if rel.rsplit("/", 1)[-1] not in allowed_dml:
+                raise ValueError(f"NVIDIA package contains unexpected DirectML VFG file: {rel}")
         return
 
     required_runtime = {"runtime/amd-vfg/" + name for name in (

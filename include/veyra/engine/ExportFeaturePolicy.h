@@ -44,7 +44,8 @@ inline EnhancementSettings freezeExportSettings(EnhancementSettings settings) {
 // integration. Every other backend writes application-owned graph textures.
 constexpr bool exportFrameGenerationSupported(FrameGenerationBackend backend,bool nvidia,bool amd=false) {
     if(backend==FrameGenerationBackend::AmdVfg)return amd;
+    if(backend==FrameGenerationBackend::Vfg)return nvidia||amd;
     if(fsrFrameGeneration(backend)||backend==FrameGenerationBackend::Anr||backend==FrameGenerationBackend::AmdFrc||backend==FrameGenerationBackend::Rife)return true;
-    return nvidia&&(backend==FrameGenerationBackend::Dlss||backend==FrameGenerationBackend::Vfg);
+    return nvidia&&backend==FrameGenerationBackend::Dlss;
 }
 }

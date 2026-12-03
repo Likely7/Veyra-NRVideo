@@ -712,6 +712,7 @@ ChainGlobalSettings ChainGlobalSettings::capture(const EnhancementSettings& s) {
     c.vfgFlowResolution=s.vfgFlowResolution;
     c.vfgHighFlowResolution=s.vfgHighFlowResolution;
     c.amdVfgFlowResolution=s.amdVfgFlowResolution;
+    c.vfgPerfOptimized=s.vfgPerfOptimized;
     c.opticalFlowBackend = s.opticalFlowBackend; c.amdFlowHalfResolution = s.amdFlowHalfResolution;
     c.nvidiaFlowGrid = s.nvidiaFlowGrid;
     c.nrPolicy = s.nrPolicy;
@@ -737,6 +738,7 @@ void ChainGlobalSettings::apply(EnhancementSettings& s) const {
     s.vfgFlowResolution=vfgFlowResolution;
     s.vfgHighFlowResolution=vfgHighFlowResolution;
     s.amdVfgFlowResolution=amdVfgFlowResolution;
+    s.vfgPerfOptimized=vfgPerfOptimized;
     s.opticalFlowBackend = opticalFlowBackend; s.amdFlowHalfResolution = amdFlowHalfResolution;
     s.nvidiaFlowGrid = nvidiaFlowGrid;
 }
@@ -760,6 +762,7 @@ bool ChainConfiguration::operator==(const ChainConfiguration& other) const {
         dualSrEnabled==other.dualSrEnabled&&dualSrTarget==other.dualSrTarget&&dualSrQuality==other.dualSrQuality&&
         fgBackend == other.fgBackend && vfgQuality == other.vfgQuality && vfgFlowResolution == other.vfgFlowResolution &&
         vfgHighFlowResolution == other.vfgHighFlowResolution && amdVfgFlowResolution == other.amdVfgFlowResolution &&
+        vfgPerfOptimized == other.vfgPerfOptimized &&
         flow == other.flow && opticalFlowBackend == other.opticalFlowBackend &&
         amdFlowHalfResolution == other.amdFlowHalfResolution && nvidiaFlowGrid == other.nvidiaFlowGrid &&
         nrPolicy == other.nrPolicy &&
@@ -894,6 +897,7 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if (previous.fgAntiFlicker != next.fgAntiFlicker) return true;
     if (previous.dlssgLite != next.dlssgLite) return true;
     if (previous.vfgAutoRegulate != next.vfgAutoRegulate) return true;
+    if (previous.vfgPerfOptimized != next.vfgPerfOptimized) return true;
     if (previous.hudAllEffects != next.hudAllEffects || previous.subtitleHold != next.subtitleHold) return true;
     // Live HUD Lock owns its mask and compose passes (pipeline/HudLock.h).
     if ((next.hudAllEffects || (previous.multiplier > 1 && next.multiplier > 1)) &&
