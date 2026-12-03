@@ -28,13 +28,18 @@ constexpr const wchar_t* kEmbedModelNames[] = {
     L"arcface_w600k_r50.onnx",
     L"w600k_r50.onnx",
 };
+constexpr const wchar_t* kXsegModelNames[] = {
+    L"xseg_3.onnx",
+    L"xseg_2.onnx",
+    L"xseg_1.onnx",
+};
 
 constexpr UINT kCropConstants = 8;
-constexpr UINT kCropSetSize = 4;    // t0 Source, t1 Faces, t2 Shapes, u0 OutTensor
+constexpr UINT kCropSetSize = 5;    // t0 Source, t1 Faces, t2 Shapes, u0 OutTensor, u1 OutXsegTensor
 constexpr UINT kStatsConstants = 8;
 constexpr UINT kStatsSetSize = 4;   // t0 Target, t1 SwapOut, t2 SwapMask, u0 SwapStats
 constexpr UINT kBlendConstants = 12;
-constexpr UINT kBlendSetSize = 7;   // t0 Input, t1 Faces, t2 Shapes, t3 SwapOut, t4 SwapMask, t5 SwapStats, u0 Output
+constexpr UINT kBlendSetSize = 8;   // t0 Input, t1 Faces, t2 Shapes, t3 SwapOut, t4 SwapMask, t5 SwapStats, t6 XsegMask, u0 Output
 constexpr UINT kArcCropConstants = 20;
 constexpr UINT kArcCropSetSize = 4;
 
@@ -76,6 +81,13 @@ struct FaceSwapPass::Impl {
     std::string maskName = "mask";
 
     detail::DmlTensor sourceTensor, targetTensor, outputTensor, maskTensor;
+
+    OrtSession* xsegSession = nullptr;
+    OrtIoBinding* xsegIoBinding = nullptr;
+    std::string xsegInputName = "input";
+    std::string xsegOutputName = "output";
+    detail::DmlTensor xsegInputTensor, xsegMaskTensor;
+    bool xsegReady = false;
 #endif
 
     ID3D12Device* device = nullptr;
@@ -98,7 +110,7 @@ struct FaceSwapPass::Impl {
 
     ComPtr<ID3D12Resource> statsBuffer;
     ComPtr<ID3D12Resource> sourceUploadBuf;
-    ComPtr<ID3D12Resource> dummyFaces, dummyShapes;
+    ComPtr<ID3D12Resource> dummyFaces, dummyShapes, dummyXseg;
 
     bool hasSourceEmbedding = false;
     std::filesystem::path cachedSourcePath;
@@ -247,14 +259,48 @@ bool FaceSwapPass::initialize(ID3D12Device* device, ID3D12CommandQueue* queue, u
         return false;
     }
 
+    // Optional XSeg occlusion mask (xseg_3.onnx / xseg_1.onnx) on the same DML device & queue.
+    const auto xsegModel = locateFromCandidates(kXsegModelNames, std::size(kXsegModelNames));
+    if (!xsegModel.empty()) {
+        const int64_t xsegInShape[4] = {1, int64_t(kCropSize), int64_t(kCropSize), 3};
+        const int64_t xsegOutShape[4] = {1, int64_t(kCropSize), int64_t(kCropSize), 1};
+        if (p.checkOrt(api->CreateSession(p.rt->env, xsegModel.c_str(), p.options, &p.xsegSession), "CreateSession(xseg)")) {
+            char* xin = nullptr;
+            char* xout = nullptr;
+            if (p.checkOrt(api->SessionGetInputName(p.xsegSession, 0, alloc, &xin), "XSegInputName") && xin) {
+                p.xsegInputName = xin;
+                (void)api->AllocatorFree(alloc, xin);
+            }
+            if (p.checkOrt(api->SessionGetOutputName(p.xsegSession, 0, alloc, &xout), "XSegOutputName") && xout) {
+                p.xsegOutputName = xout;
+                (void)api->AllocatorFree(alloc, xout);
+            }
+            if (detail::allocDmlTensor(p.rt, device, p.memory, p.xsegInputTensor, xsegInShape, 4) &&
+                detail::allocDmlTensor(p.rt, device, p.memory, p.xsegMaskTensor, xsegOutShape, 4) &&
+                p.checkOrt(api->CreateIoBinding(p.xsegSession, &p.xsegIoBinding), "CreateIoBinding(xseg)") &&
+                p.checkOrt(api->BindInput(p.xsegIoBinding, p.xsegInputName.c_str(), p.xsegInputTensor.value), "BindInput(xseg)") &&
+                p.checkOrt(api->BindOutput(p.xsegIoBinding, p.xsegOutputName.c_str(), p.xsegMaskTensor.value), "BindOutput(xseg)")) {
+                p.xsegReady = true;
+                log::info("face-swap", std::format("occlusion mask ready: {} (256x256, ORT-DML)", xsegModel.filename().string()));
+            } else {
+                log::warn("face-swap", "XSeg tensor binding failed; continuing without occlusion mask");
+                if (p.xsegIoBinding) { api->ReleaseIoBinding(p.xsegIoBinding); p.xsegIoBinding = nullptr; }
+                detail::freeDmlTensor(p.rt, p.xsegInputTensor);
+                detail::freeDmlTensor(p.rt, p.xsegMaskTensor);
+                api->ReleaseSession(p.xsegSession);
+                p.xsegSession = nullptr;
+            }
+        }
+    }
+
     std::vector<uint8_t> cropCs, statsCs, blendCs;
     if (!p.cropPass.loadShader("BeautySwapCrop.dxil", cropCs) ||
-        !p.cropPass.create(device, cropCs, p.totalSets * kCropSetSize, 3, 1, kCropConstants) ||
+        !p.cropPass.create(device, cropCs, p.totalSets * kCropSetSize, 3, 2, kCropConstants) ||
         !p.statsPass.loadShader("BeautySwapStats.dxil", statsCs) ||
         !p.statsPass.create(device, statsCs, kStatsSetSize, 3, 1, kStatsConstants) ||
         !p.blendPass.loadShader("BeautySwapBlend.dxil", blendCs) ||
-        !p.blendPass.create(device, blendCs, p.totalSets * kBlendSetSize, 6, 1, kBlendConstants) ||
-        !p.stager.initialize(device, p.totalSets * 10u + 16u)) {
+        !p.blendPass.create(device, blendCs, p.totalSets * kBlendSetSize, 7, 1, kBlendConstants) ||
+        !p.stager.initialize(device, p.totalSets * 12u + 32u)) {
         error = "Face Swap compute shader pass creation failed";
         shutdown();
         return false;
@@ -268,7 +314,10 @@ bool FaceSwapPass::initialize(ID3D12Device* device, ID3D12CommandQueue* queue, u
                                          D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COMMON);
     p.dummyShapes = detail::makeD3D12Buffer(device, FaceMeshGpu::kShapeBytes, D3D12_HEAP_TYPE_DEFAULT,
                                           D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COMMON);
-    if (!p.statsBuffer || !p.sourceUploadBuf || !p.dummyFaces || !p.dummyShapes) {
+    p.dummyXseg = detail::makeD3D12Buffer(device, 64, D3D12_HEAP_TYPE_DEFAULT,
+                                        D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+                                        D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    if (!p.statsBuffer || !p.sourceUploadBuf || !p.dummyFaces || !p.dummyShapes || !p.dummyXseg) {
         error = "Face Swap GPU buffer allocation failed";
         shutdown();
         return false;
@@ -295,9 +344,11 @@ bool FaceSwapPass::initialize(ID3D12Device* device, ID3D12CommandQueue* queue, u
     constexpr UINT imageElems = 3u * kCropSize * kCropSize;
     constexpr UINT maskElems = kCropSize * kCropSize;
 
-    // Crop pass: u0 always points to persistent targetTensor buffer.
+    // Crop pass: u0 points to targetTensor, u1 points to xsegInputTensor (or dummyXseg).
     for (UINT s = 0; s < p.totalSets; ++s) {
         makeStructUav(p.targetTensor.buffer.Get(), imageElems, 4, p.cropPass, s * kCropSetSize + 3);
+        makeStructUav(p.xsegReady ? p.xsegInputTensor.buffer.Get() : p.dummyXseg.Get(),
+                      p.xsegReady ? imageElems : 16u, 4, p.cropPass, s * kCropSetSize + 4);
     }
 
     // Stats pass (1 fixed set): t0 targetTensor, t1 outputTensor, t2 maskTensor, u0 statsBuffer.
@@ -306,11 +357,13 @@ bool FaceSwapPass::initialize(ID3D12Device* device, ID3D12CommandQueue* queue, u
     makeStructSrv(p.maskTensor.buffer.Get(), maskElems, 4, p.statsPass.heap.Get(), 2);
     makeStructUav(p.statsBuffer.Get(), 4, 16, p.statsPass, 3);
 
-    // Blend pass: t3..t5 always point to persistent DML tensors + statsBuffer.
+    // Blend pass: t3..t6 point to persistent DML tensors + statsBuffer + xsegMaskTensor.
     for (UINT s = 0; s < p.totalSets; ++s) {
         makeStructSrv(p.outputTensor.buffer.Get(), imageElems, 4, p.blendPass.heap.Get(), s * kBlendSetSize + 3);
         makeStructSrv(p.maskTensor.buffer.Get(), maskElems, 4, p.blendPass.heap.Get(), s * kBlendSetSize + 4);
         makeStructSrv(p.statsBuffer.Get(), 4, 16, p.blendPass.heap.Get(), s * kBlendSetSize + 5);
+        makeStructSrv(p.xsegReady ? p.xsegMaskTensor.buffer.Get() : p.maskTensor.buffer.Get(),
+                      maskElems, 4, p.blendPass.heap.Get(), s * kBlendSetSize + 6);
     }
 
     p.modelDescription = std::format("{} ({}, ORT-DML)", swapModel.filename().string(), embedModel.filename().string());
@@ -332,12 +385,17 @@ void FaceSwapPass::shutdown() {
     p.sourceUploadBuf.Reset();
     p.dummyFaces.Reset();
     p.dummyShapes.Reset();
+    p.dummyXseg.Reset();
     p.cropPass = {};
     p.statsPass = {};
     p.blendPass = {};
     p.stager = {};
 #ifdef VEYRA_HAS_FACE_ID_DML
     if (p.rt && p.rt->api) {
+        if (p.xsegIoBinding) p.rt->api->ReleaseIoBinding(p.xsegIoBinding);
+        detail::freeDmlTensor(p.rt, p.xsegInputTensor);
+        detail::freeDmlTensor(p.rt, p.xsegMaskTensor);
+        if (p.xsegSession) p.rt->api->ReleaseSession(p.xsegSession);
         if (p.ioBinding) p.rt->api->ReleaseIoBinding(p.ioBinding);
         detail::freeDmlTensor(p.rt, p.sourceTensor);
         detail::freeDmlTensor(p.rt, p.targetTensor);
@@ -347,6 +405,9 @@ void FaceSwapPass::shutdown() {
         if (p.options) p.rt->api->ReleaseSessionOptions(p.options);
         if (p.memory) p.rt->api->ReleaseMemoryInfo(p.memory);
     }
+    p.xsegIoBinding = nullptr;
+    p.xsegSession = nullptr;
+    p.xsegReady = false;
     p.ioBinding = nullptr;
     p.session = nullptr;
     p.options = nullptr;
@@ -814,16 +875,21 @@ bool FaceSwapPass::execute(ID3D12GraphicsCommandList*& list, pipeline::StateTrac
         cc[2] = req.hdrWorking ? 1u : 0u;
         cc[3] = tf.faceSlot;
         cc[4] = tf.trackId;
+        cc[5] = p.xsegReady ? 1u : 0u;
         p.cropPass.bind(list, reinterpret_cast<const float*>(cc),
                         pipeline::gpuHandleOf(p.cropPass, cropBase).ptr,
                         pipeline::gpuHandleOf(p.cropPass, cropBase + 3).ptr);
         list->Dispatch((kCropSize + 7u) / 8u, (kCropSize + 7u) / 8u, 1);
         Impl::uavBarrier(list, p.targetTensor.buffer.Get());
+        if (p.xsegReady) Impl::uavBarrier(list, p.xsegInputTensor.buffer.Get());
 
-        // 2. Submit command list, execute ORT-DML zero-copy HyperSwap on same queue, re-acquire open list.
+        // 2. Submit command list, execute ORT-DML zero-copy HyperSwap (+ optional XSeg) on same queue, re-acquire open list.
         if (!submit(slot)) return false;
         const auto t0 = std::chrono::steady_clock::now();
-        const bool inferOk = p.checkOrt(p.rt->api->RunWithBinding(p.session, nullptr, p.ioBinding), "RunWithBinding");
+        bool inferOk = p.checkOrt(p.rt->api->RunWithBinding(p.session, nullptr, p.ioBinding), "RunWithBinding");
+        if (inferOk && p.xsegReady) {
+            inferOk = p.checkOrt(p.rt->api->RunWithBinding(p.xsegSession, nullptr, p.xsegIoBinding), "RunWithBinding(xseg)");
+        }
         const auto t1 = std::chrono::steady_clock::now();
         p.lastInferenceMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
         Status st = Status::Ok;
@@ -837,6 +903,10 @@ bool FaceSwapPass::execute(ID3D12GraphicsCommandList*& list, pipeline::StateTrac
                                  D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         Impl::transitionResource(list, p.maskTensor.buffer.Get(),
                                  D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        if (p.xsegReady) {
+            Impl::transitionResource(list, p.xsegMaskTensor.buffer.Get(),
+                                     D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        }
         tracker.transition(list, p.statsBuffer.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 
         uint32_t sc[kStatsConstants]{};
@@ -857,7 +927,7 @@ bool FaceSwapPass::execute(ID3D12GraphicsCommandList*& list, pipeline::StateTrac
         p.stager.stageSrv(facesBuf, &facesSrv, p.blendPass.heap.Get(), blendBase + 1);
         p.stager.stageSrv(shapesBuf, &shapesSrv, p.blendPass.heap.Get(), blendBase + 2);
         pipeline::makeUav(p.device, req.output, req.output->GetDesc().Format,
-                          pipeline::cpuHandleOf(p.blendPass, blendBase + 6));
+                          pipeline::cpuHandleOf(p.blendPass, blendBase + 7));
 
         tracker.transition(list, blendInput, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         if (req.faces) tracker.transition(list, req.faces, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -874,9 +944,10 @@ bool FaceSwapPass::execute(ID3D12GraphicsCommandList*& list, pipeline::StateTrac
         bc[6] = bitsOf(tf.weight);
         bc[7] = bitsOf(req.minConfidence);
         bc[8] = tf.trackId;
+        bc[9] = p.xsegReady ? 1u : 0u;
         p.blendPass.bind(list, reinterpret_cast<const float*>(bc),
                          pipeline::gpuHandleOf(p.blendPass, blendBase).ptr,
-                         pipeline::gpuHandleOf(p.blendPass, blendBase + 6).ptr);
+                         pipeline::gpuHandleOf(p.blendPass, blendBase + 7).ptr);
         list->Dispatch((req.width + 15u) / 16u, (req.height + 15u) / 16u, 1);
         tracker.uavBarrier(list, req.output);
 
@@ -887,6 +958,10 @@ bool FaceSwapPass::execute(ID3D12GraphicsCommandList*& list, pipeline::StateTrac
                                  D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         Impl::transitionResource(list, p.maskTensor.buffer.Get(),
                                  D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        if (p.xsegReady) {
+            Impl::transitionResource(list, p.xsegMaskTensor.buffer.Get(),
+                                     D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        }
         (void)imageElems; (void)maskElems;
         outSwapped = true;
     }

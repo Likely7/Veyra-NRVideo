@@ -8,7 +8,7 @@ cbuffer SwapCropParams : register(b0) {
     uint cHdr;
     uint cFaceSlot;
     uint cTargetTrackId;
-    uint cReserved0;
+    uint cWriteXseg;
     uint cReserved1;
     uint cReserved2;
 };
@@ -17,6 +17,7 @@ Texture2D<float4> Source : register(t0);
 StructuredBuffer<BeautyFace> Faces : register(t1);
 StructuredBuffer<float2> Shapes : register(t2);
 RWStructuredBuffer<float> OutTensor : register(u0);
+RWStructuredBuffer<float> OutXsegTensor : register(u1);
 
 float3 sampleDisplayTexel(int2 p) {
     const float3 c = Source.Load(int3(clamp(p, int2(0, 0), int2(cWidth, cHeight) - 1), 0)).rgb;
@@ -44,6 +45,11 @@ void main(uint3 id : SV_DispatchThreadID) {
         OutTensor[0u * plane + pixel] = 0.0;
         OutTensor[1u * plane + pixel] = 0.0;
         OutTensor[2u * plane + pixel] = 0.0;
+        if (cWriteXseg != 0u) {
+            OutXsegTensor[pixel * 3u + 0u] = 0.0;
+            OutXsegTensor[pixel * 3u + 1u] = 0.0;
+            OutXsegTensor[pixel * 3u + 2u] = 0.0;
+        }
         return;
     }
 
@@ -71,4 +77,10 @@ void main(uint3 id : SV_DispatchThreadID) {
     OutTensor[0u * plane + pixel] = normRgb.r;
     OutTensor[1u * plane + pixel] = normRgb.g;
     OutTensor[2u * plane + pixel] = normRgb.b;
+    if (cWriteXseg != 0u) {
+        // XSeg expects NHWC [1, 256, 256, 3] BGR in [0, 1].
+        OutXsegTensor[pixel * 3u + 0u] = rgb.b;
+        OutXsegTensor[pixel * 3u + 1u] = rgb.g;
+        OutXsegTensor[pixel * 3u + 2u] = rgb.r;
+    }
 }

@@ -131,6 +131,7 @@ float2 swapInverse(SwapSimilarity s, float2 q) {
 // Smoothly attenuates swap weight on extreme side profiles / low mesh confidence.
 float swapPoseConfidence(BeautyFace f, StructuredBuffer<float2> shapes, uint faceSlot,
                          float2 size, float2 src[5], bool hasMesh, float minConfidence) {
+    if (!hasMesh) return 0.0;
     const float faceW = max(2.0 * f.box.z * size.x, 1.0);
     const float2 eyeVec = src[1] - src[0];
     const float eyeDist = length(eyeVec);

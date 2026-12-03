@@ -14,7 +14,7 @@ cbuffer SwapBlendParams : register(b0) {
     float cTargetWeight;
     float cMinConfidence;
     uint cTargetTrackId;
-    float cReserved0;
+    uint cHasXseg;
     float cReserved1;
     float cReserved2;
 };
@@ -25,6 +25,7 @@ StructuredBuffer<float2> Shapes : register(t2);
 StructuredBuffer<float> SwapOutTensor : register(t3);
 StructuredBuffer<float> SwapMaskTensor : register(t4);
 StructuredBuffer<float4> SwapStats : register(t5);
+StructuredBuffer<float> XsegMaskTensor : register(t6);
 RWTexture2D<float4> Output : register(u0);
 
 float3 fetchSwapSrgb(int x, int y) {
@@ -80,6 +81,18 @@ float sampleMaskBilinear(float2 q) {
     return lerp(lerp(m00, m10, t.x), lerp(m01, m11, t.x), t.y);
 }
 
+float sampleXsegBilinear(float2 q) {
+    const int2 i0 = int2(floor(q));
+    const float2 t = q - float2(i0);
+    const int2 i0c = clamp(i0, int2(0, 0), int2(int(kSwapCropSize) - 1, int(kSwapCropSize) - 1));
+    const int2 i1c = clamp(i0 + 1, int2(0, 0), int2(int(kSwapCropSize) - 1, int(kSwapCropSize) - 1));
+    const float m00 = XsegMaskTensor[uint(i0c.y) * kSwapCropSize + uint(i0c.x)];
+    const float m10 = XsegMaskTensor[uint(i0c.y) * kSwapCropSize + uint(i1c.x)];
+    const float m01 = XsegMaskTensor[uint(i1c.y) * kSwapCropSize + uint(i0c.x)];
+    const float m11 = XsegMaskTensor[uint(i1c.y) * kSwapCropSize + uint(i1c.x)];
+    return lerp(lerp(m00, m10, t.x), lerp(m01, m11, t.x), t.y);
+}
+
 [numthreads(16, 16, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
     if (id.x >= cWidth || id.y >= cHeight) return;
@@ -125,15 +138,32 @@ void main(uint3 id : SV_DispatchThreadID) {
 
     const float edgeDist = min(min(q.x, float(kSwapCropSize - 1u) - q.x),
                                min(q.y, float(kSwapCropSize - 1u) - q.y));
-    const float borderFade = smoothstep(4.0, 26.0, edgeDist);
+    const float borderFade = smoothstep(4.0, 40.0, edgeDist);
     const float rawMask = sampleMaskBilinear(q);
-    const float learnedMask = smoothstep(0.16, 0.68, rawMask);
+    float learnedMask = smoothstep(0.18, 0.82, rawMask);
+    if (cHasXseg != 0u) {
+        const float xsegCenter = sampleXsegBilinear(q);
+        // Wide multi-ring blur softens the sharp XSeg hairline/forehead cutoff,
+        // while min() with xsegCenter keeps thin hair strands crossing the face crisp.
+        const float xsegRing1 = 0.25 * (
+            sampleXsegBilinear(q + float2( 6.0,  0.0)) +
+            sampleXsegBilinear(q + float2(-6.0,  0.0)) +
+            sampleXsegBilinear(q + float2( 0.0,  6.0)) +
+            sampleXsegBilinear(q + float2( 0.0, -6.0)));
+        const float xsegRing2 = 0.25 * (
+            sampleXsegBilinear(q + float2( 10.0,  10.0)) +
+            sampleXsegBilinear(q + float2(-10.0,  10.0)) +
+            sampleXsegBilinear(q + float2( 10.0, -10.0)) +
+            sampleXsegBilinear(q + float2(-10.0, -10.0)));
+        const float xsegBlur = 0.20 * xsegCenter + 0.45 * xsegRing1 + 0.35 * xsegRing2;
+        learnedMask *= min(smoothstep(0.15, 0.65, xsegCenter), smoothstep(0.32, 0.88, xsegBlur));
+    }
     if (borderFade <= 0.001 || learnedMask <= 0.001) return;
 
     float regionMask;
     if (hasMesh) {
         const float d = swapOutlineDistance(Shapes, base + kShapeContour, kShapeContourCount, p, size);
-        regionMask = 1.0 - smoothstep(-0.085 * faceW, -0.015 * faceW, d);
+        regionMask = 1.0 - smoothstep(-0.18 * faceW, -0.015 * faceW, d);
     } else {
         regionMask = swapFaceOval(f, p, size, -0.05, 0.14);
     }
@@ -151,9 +181,9 @@ void main(uint3 id : SV_DispatchThreadID) {
     if (cColorMatch > 0.001 && sumW >= 16.0) {
         const float3 yccS = swapRgbToYCbCr(swapDisplay);
         const float3 ratio = float3(
-            clamp(stdT.x / max(stdS.x, 1e-3), 0.55, 1.65),
-            clamp(stdT.y / max(stdS.y, 1e-3), 0.50, 1.45),
-            clamp(stdT.z / max(stdS.z, 1e-3), 0.50, 1.45));
+            clamp(stdT.x / max(stdS.x, 1e-3), 0.35, 1.65),
+            clamp(stdT.y / max(stdS.y, 1e-3), 0.35, 1.45),
+            clamp(stdT.z / max(stdS.z, 1e-3), 0.35, 1.45));
         const float3 yccMatched = (yccS - muS) * ratio + muT;
         finalDisplay = lerp(swapDisplay, saturate(swapYCbCrToRgb(yccMatched)), cColorMatch);
     }
