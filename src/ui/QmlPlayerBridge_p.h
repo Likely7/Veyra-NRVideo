@@ -501,6 +501,10 @@ struct QmlPlayerBridge::Impl {
     ui::CapturePreferences capturePrefs;
     // --- PS5 Remote Play ---
     QVariantMap ps5Form;
+    // The pairing ps5Form was loaded from. ps5Load() runs on every dialog and
+    // section open; it rebuilds the form only when the pairing changed, so
+    // edits not yet saved by a connect are kept.
+    std::optional<std::wstring> ps5FormProfile;
     QString ps5Status;
     std::wstring ps5Profile;                 // file name inside profileDirectory()
     QVariantList ps5ProfileList;
