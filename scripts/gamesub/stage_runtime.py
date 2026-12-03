@@ -112,7 +112,8 @@ def main():
         dest = stage(args.player_dir, runtime, libs)
     except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile) as exc:
         p.exit(1, f'{exc}\n')
-    print(f'GameSub runtime staged at {dest}; place your compatible library.sqlite there.')
+    print(f'GameSub runtime staged at {dest}; place Radio_library_CHS.sqlite, '
+          'Radio_library_CHT.sqlite or the legacy library.sqlite there.')
 
 
 if __name__ == '__main__':

@@ -56,8 +56,10 @@ def main():
     work = args.work.resolve()
     work.mkdir()
     db = stage / 'GameSub/library.sqlite'
-    if db.exists() or any(db.parent.glob(db.name+'-*')):
-        raise FileExistsError(f'Refusing to overwrite an existing library: {db}')
+    for name in ('Radio_library_CHS.sqlite', 'Radio_library_CHT.sqlite', 'library.sqlite'):
+        candidate = db.parent / name
+        if candidate.exists() or any(db.parent.glob(name+'-*')):
+            raise FileExistsError(f'Refusing to test against an existing library: {candidate}')
     result = work / 'gamesub-smoke.json'
     try:
         cfg = Config.load(stage / 'GameSub/engine.json')
