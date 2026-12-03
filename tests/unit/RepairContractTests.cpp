@@ -139,6 +139,13 @@ int main(){
         check(!retry.due(0,4500)&&retry.due(0,5000),"audio retry has bounded backoff instead of every video frame");
         check(!retry.due(1,5100)&&!retry.due(2,8100),"silent PCM packet progress prevents reconnect");
         check(!retry.due(2,11099)&&retry.due(2,11100),"audio-only PCM stall is detected while video may continue");
+        check(retry.due(2,12100)&&retry.due(2,14100),"subsequent stalled attempts back off");
+        check(retry.exhausted()&&!retry.due(2,20000)&&!retry.due(2,60000),"repeated failed audio recovery stops interrupting video instead of looping every 5 seconds");
+        check(!retry.due(3,61000)&&!retry.exhausted(),"later PCM progress re-arms recovery");
+        retry.disable();
+        check(retry.disabled()&&!retry.due(3,90000),"disabled audio recovery never fires after video-only fallback");
+        retry.reset(91000);
+        check(!retry.disabled()&&!retry.exhausted()&&retry.due(0,94000),"reset re-arms audio recovery for a new session");
     }
     {
         engine::EnhancementSettings s;s.nr=s.sr=true;s.multiplier=2;

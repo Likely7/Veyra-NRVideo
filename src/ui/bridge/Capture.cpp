@@ -63,7 +63,10 @@ void QmlPlayerBridge::setCaptureDeviceId(const QString& value) {
             impl_->captureDevice, impl_->captureVideo, impl_->captureAudio);
         impl_->captureAudioChoice = audio.value_or(source::kCaptureAudioDisabled);
         impl_->captureAudioMissing = false;
-        if (audio) log::info("capture-ui", "selected matching capture audio");
+        if (audio) {
+            const bool isWasapi = *audio >= 0 && size_t(*audio) < impl_->captureAudio.size() && impl_->captureAudio[size_t(*audio)].wasapi;
+            log::info("capture-ui", std::format("selected matching capture audio index={} wasapi={}", *audio, isWasapi ? 1 : 0));
+        }
     }
     if(!impl_->persistCaptureSelection())emit notice(tr("采集设置保存失败，请检查配置目录是否可写"),true);
     if (!impl_->captureDevice.empty()) queryCapture(1, impl_->captureDevice);
@@ -217,7 +220,10 @@ QVariantList QmlPlayerBridge::captureAudioInputs() const {
     if(impl_->captureAudioMissing)out<<QVariantMap{{"id",-4},{"label",tr("上次的音频输入未连接")},{"disabled",true}};
     if (const auto audio = source::CaptureCardSource::recommendCaptureAudio(
             impl_->captureDevice, impl_->captureVideo, impl_->captureAudio)) {
-        const auto target = *audio < 0 ? tr("视频设备内置音频（已检测）") : utf8Of(impl_->captureAudio[size_t(*audio)].name);
+        const auto target = *audio < 0 ? tr("视频设备内置音频（已检测）")
+            : QStringLiteral("[%1] %2").arg(
+                impl_->captureAudio[size_t(*audio)].wasapi ? QStringLiteral("WASAPI") : QStringLiteral("DirectShow"),
+                utf8Of(impl_->captureAudio[size_t(*audio)].name));
         out << QVariantMap{{"id", kMatchElgatoAudio}, {"label", tr("自动") + QStringLiteral(" · ") + target}};
     }
     for (const auto& d : impl_->captureVideo)
