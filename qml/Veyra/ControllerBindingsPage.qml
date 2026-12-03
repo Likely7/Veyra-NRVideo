@@ -169,9 +169,6 @@ ColumnLayout {
             activeFocusOnTab: enabled
             Accessible.role: Accessible.Button
             Accessible.name: qsTr("档案：%1").arg(text)
-            Accessible.onPressAction: clicked()
-            Keys.onReturnPressed: clicked()
-            Keys.onSpacePressed: clicked()
             onClicked: {
                 page.input?.cancelLearning()
                 profileList.openAt(this, "down")
@@ -301,7 +298,6 @@ ColumnLayout {
             checked: page.input?.xboxOnlyProfile === true
             activeFocusOnTab: enabled
             Accessible.name: qsTr("仅用于 Xbox")
-            Keys.onSpacePressed: toggled(!checked)
             onToggled: on => page.input?.setXboxOnlyProfile(on)
         }
         Text {
@@ -344,7 +340,6 @@ ColumnLayout {
             checked: page.input?.previewing === true
             activeFocusOnTab: enabled
             Accessible.name: qsTr("试一试")
-            Keys.onSpacePressed: toggled(!checked)
             onToggled: on => page.setPreview(on)
         }
     }
@@ -682,7 +677,6 @@ ColumnLayout {
                         enabled: page.editingEnabled
                         activeFocusOnTab: enabled
                         Accessible.name: qsTr("切换模式")
-                        Keys.onSpacePressed: toggled(!checked)
                         onToggled: on => page.input?.setToggleAction(page.selected, on)
                     }
                 }

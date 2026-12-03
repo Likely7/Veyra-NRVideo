@@ -263,9 +263,6 @@ ColumnLayout {
             Accessible.role: Accessible.CheckBox
             Accessible.name: qsTr("同时转发实体手柄")
             Accessible.checked: checked
-            Accessible.onToggleAction: toggled(!checked)
-            Keys.onReturnPressed: toggled(!checked)
-            Keys.onSpacePressed: toggled(!checked)
             onToggled: on => page.input?.setTuning("mixPhysical", on)
         }
     }

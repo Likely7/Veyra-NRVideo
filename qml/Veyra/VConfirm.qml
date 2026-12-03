@@ -4,6 +4,7 @@
 // not belong to this design.
 import QtQuick
 import QtQuick.Layouts
+import "Keyboard.js" as K
 
 Item {
     id: box
@@ -23,11 +24,67 @@ Item {
     default property alias extra: extraCol.data
     signal accepted()
     signal rejected()
-    function open() { shown = true }
-    function close() { shown = false }
-    visible: scrim.opacity > 0
+    // One-off confirmations of a destructive action (delete, reset): ask() sets
+    // the copy and runs `action` only when the user accepts.
+    property var pendingAction: null
+    function ask(titleText, bodyText, acceptLabel, action) {
+        title = titleText
+        text = bodyText || ""
+        acceptText = acceptLabel || qsTr("确定")
+        pendingAction = action || null
+        open()
+    }
+    // The shared copy for deleting or resetting a layer or node (no undo).
+    function askRemove(name, bodyText, action) {
+        ask(qsTr("删除%1？").arg(name), bodyText, qsTr("删除"), action)
+    }
+    function askReset(name, action) {
+        ask(qsTr("恢复%1的默认参数？").arg(name), qsTr("当前调整会被覆盖，无法撤销。"), qsTr("恢复默认"), action)
+    }
+    function accept() {
+        const action = pendingAction
+        close()
+        accepted()
+        if (action) action()
+    }
+    function reject() {
+        close()
+        rejected()
+    }
+    // Take focus so Esc reaches this box instead of the window's shortcuts, and
+    // give it back to whatever had it (a dialog behind, a focused button) on close.
+    property Item focusBefore: null
+    function open() {
+        focusBefore = box.Window.activeFocusItem
+        shown = true
+        box.forceActiveFocus()
+    }
+    function close() {
+        const hadFocus = K.contains(box, box.Window.activeFocusItem)
+        pendingAction = null
+        shown = false
+        if (hadFocus) K.restoreFocus(focusBefore, box.Window.window ? box.Window.window.contentItem : null)
+        focusBefore = null
+    }
+    // Visible from the moment it opens, not one frame into the fade: Qt gives no
+    // focus to a hidden item, and open() takes focus straight away.
+    visible: shown || scrim.opacity > 0
+    TabTrap { active: box.shown }
 
-    Keys.onEscapePressed: { box.close(); box.rejected() }
+    // Modal: while it is up no window shortcut (B, Ctrl+O, F11…) acts behind it.
+    Keys.onShortcutOverride: event => event.accepted = box.shown
+    // Esc cancels; Tab moves between 取消 and the action, where Space/Enter press
+    // the focused button. The box itself takes focus first, so a stray Enter
+    // does not confirm a delete, reset or restart.
+    Keys.onPressed: event => {
+        if (!box.shown) return
+        event.accepted = true
+        if (event.key === Qt.Key_Escape) box.reject()
+        // Only reached while the box itself has focus: a focused button moves
+        // Tab itself, and TabTrap keeps that inside.
+        else if (event.key === Qt.Key_Tab) rejectButton.forceActiveFocus()
+        else if (event.key === Qt.Key_Backtab) (acceptButton.enabled ? acceptButton : rejectButton).forceActiveFocus()
+    }
 
     Rectangle {
         id: scrim
@@ -35,7 +92,8 @@ Item {
         color: Qt.rgba(0, 0, 0, 0.55)
         opacity: box.shown ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.d(200) } }
-        TapHandler { onTapped: { box.close(); box.rejected() } }
+        // Consumes the click so it does not also reach what is underneath.
+        MouseArea { anchors.fill: parent; enabled: box.shown; acceptedButtons: Qt.AllButtons; onClicked: box.reject() }
     }
 
     Rectangle {
@@ -51,7 +109,8 @@ Item {
         border.width: 1
         border.color: Theme.stroke2
         opacity: box.shown ? 1 : 0
-        visible: opacity > 0
+        // As for the box: Tab skips hidden buttons, so not one frame into the fade.
+        visible: box.shown || opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.d(200) } }
         property real motionS: box.shown ? 1 : 0.9
         property real motionDy: box.shown ? 0 : 14
@@ -110,17 +169,19 @@ Item {
                 spacing: 8
                 Item { Layout.fillWidth: true }
                 VButton {
+                    id: rejectButton
                     objectName: box.objectName + "-reject"
                     text: box.rejectText
-                    onClicked: { box.close(); box.rejected() }
+                    onClicked: box.reject()
                 }
                 VButton {
+                    id: acceptButton
                     objectName: box.objectName + "-accept"
                     text: box.acceptText
                     enabled: box.acceptEnabled
                     iconName: box.acceptIcon
                     primary: true
-                    onClicked: { box.close(); box.accepted() }
+                    onClicked: box.accept()
                 }
             }
         }

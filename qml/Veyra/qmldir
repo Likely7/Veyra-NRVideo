@@ -18,6 +18,8 @@ VBackdrop 1.0 VBackdrop.qml
 VAccentFill 1.0 VAccentFill.qml
 DuskIntro 1.0 DuskIntro.qml
 VButton 1.0 VButton.qml
+VFocusRing 1.0 VFocusRing.qml
+TabTrap 1.0 TabTrap.qml
 VCard 1.0 VCard.qml
 VDot 1.0 VDot.qml
 VEyebrow 1.0 VEyebrow.qml

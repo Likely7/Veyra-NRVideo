@@ -73,9 +73,12 @@ Item {
         opacity: host.dialog !== "" && !host.onboardingActive ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.d(200) } }
+        // A MouseArea, not a passive TapHandler: the click that closes the dialog
+        // must not also reach the card or chip underneath.
         MouseArea {
             anchors.fill: parent
             enabled: host.dialog !== "" && !host.onboardingActive
+            acceptedButtons: Qt.AllButtons
             onClicked: host.close()
         }
     }
@@ -164,11 +167,6 @@ Item {
                 host.open("screen-viewing")
         }
 
-        Shortcut {
-            sequence: "Esc"
-            enabled: screenNotice.shown
-            onActivated: host.close()
-        }
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 12
