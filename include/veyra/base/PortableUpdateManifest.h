@@ -1,4 +1,5 @@
 #pragma once
+#include "veyra/base/WindowsArchitecture.h"
 
 #include <QByteArray>
 #include <QString>
@@ -10,7 +11,15 @@ namespace veyra::portable {
 inline constexpr qint64 maxManifestBytes = 64 * 1024;
 inline constexpr qint64 maxArchiveBytes = 3ll << 30;
 inline constexpr qint64 maxExpandedBytes = 8ll << 30;
+#if VEYRA_NATIVE_WINDOWS_ARM64
+inline constexpr auto manifestAsset = "Veyra-portable-update-arm64-v1.json";
+inline constexpr auto updateArchitecture = "windows-arm64";
+inline constexpr auto assetPlatform = "win-arm64";
+#else
 inline constexpr auto manifestAsset = "Veyra-portable-update-v1.json";
+inline constexpr auto updateArchitecture = "windows-x64";
+inline constexpr auto assetPlatform = "win64";
+#endif
 
 struct UpdatePackage {
     QString version;
