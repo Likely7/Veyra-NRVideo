@@ -13639,17 +13639,17 @@
    "ru": "Правый стик часто отклонён полностью. Уменьшите чувствительность преобразования или повысьте чувствительность в игре."
   },
   {
-   "zh": "右键空白添加 · 拖到连线上插入 · 拖远（上下超过一截）或按住 Alt 松手即断开 · 端口拖拽/点击连线 · 中键平移 · 滚轮缩放",
+   "zh": "右键空白添加 · 拖到连线上插入 · 拖远（上下超过一截）或按住 Alt 松手即断开 · 端口拖拽/点击连线 · 中键或 Ctrl+左键拖动平移 · 滚轮缩放",
    "src": "qml/NodePage.qml",
-   "zh-TW": "右鍵空白添加 · 拖到連線上插入 · 拖遠（上下超過一截）或按住 Alt 鬆手即斷開 · 端口拖拽/點擊連線 · 中鍵平移 · 滾輪縮放",
-   "en": "Right-click empty space to add · drop onto a link to insert · drag far (more than a step up or down) or hold Alt when releasing to disconnect · drag/click ports to link · middle button pans · wheel zooms",
-   "ja": "空白を右クリックで追加 · 接続線にドロップで挿入 · 大きく上下に離すか Alt を押しながら離すと切断 · ポートをドラッグ/クリックで接続 · 中ボタンでパン · ホイールでズーム",
-   "ko": "빈 곳을 우클릭해 노드를 추가하거나 연결선 위에 놓아 삽입하세요. 포트를 드래그하거나 클릭해 연결합니다. 멀리 드래그하거나 Alt를 누르면 연결을 끊습니다. 가운데 버튼으로 이동하고 휠로 확대·축소합니다.",
-   "es": "Haga clic con el botón derecho en el espacio vacío para añadir · dejar caer sobre un enlace para insertar · arrastrar lejos (más que un paso hacia arriba o hacia abajo) o sostener Alt cuando se libera para desconectar · arrastrar/haga clic en los puertos para enlazar · los botones medios · zoom de rueda",
-   "fr": "Faites un clic droit sur l'espace vide pour ajouter · déposer sur un lien pour insérer · glisser loin (plus qu'une marche vers le haut ou vers le bas) ou maintenez Alt en libérant pour déconnecter · glisser/cliquer sur les ports vers le lien · les boutons intermédiaires · les zooms de roue",
-   "de": "Rechtsklicken Sie auf leeren Speicherplatz zum Hinzufügen · Drop auf einen Link zum Einfügen · Ziehen Sie weit (mehr als einen Schritt nach oben oder unten) oder halten Sie Alt beim Loslassen zum Trennen · Ziehen / Klicken Sie auf Ports zum Link · Mittelknopfklappen · Radzooms",
-   "pt-BR": "Clique com o botão direito do mouse no espaço vazio para adicionar · soltar em um link para inserir · arrastar para longe (mais do que um passo para cima ou para baixo) ou segurar Alt ao liberar para desconectar · arrastar/clicar portas para link · meio botões panes · zooms de roda",
-   "ru": "Пустое пространство правого клика для добавления · падения на ссылку для вставки · перетаскивания далеко (больше, чем шаг вверх или вниз) или удержания Alt при выпуске для отключения · перетаскивания / щелчка портов для ссылки · нажатия средней кнопки · увеличение колеса"
+   "zh-TW": "右鍵空白添加 · 拖到連線上插入 · 拖遠（上下超過一截）或按住 Alt 鬆手即斷開 · 端口拖拽/點擊連線 · 中鍵或 Ctrl+左鍵拖動平移 · 滾輪縮放",
+   "en": "Right-click empty space to add · drop onto a link to insert · drag far (more than a step up or down) or hold Alt when releasing to disconnect · drag/click ports to link · middle-drag or Ctrl+drag pans · wheel zooms",
+   "ja": "空白を右クリックで追加 · 接続線にドロップで挿入 · 大きく上下に離すか Alt を押しながら離すと切断 · ポートをドラッグ/クリックで接続 · 中ボタンまたは Ctrl+左ドラッグでパン · ホイールでズーム",
+   "ko": "빈 곳을 우클릭해 노드를 추가하거나 연결선 위에 놓아 삽입하세요. 포트를 드래그하거나 클릭해 연결합니다. 멀리 드래그하거나 Alt를 누르면 연결을 끊습니다. 가운데 버튼 또는 Ctrl+왼쪽 드래그로 이동하고 휠로 확대·축소합니다.",
+   "es": "Haga clic con el botón derecho en el espacio vacío para añadir · dejar caer sobre un enlace para insertar · arrastrar lejos (más que un paso hacia arriba o hacia abajo) o sostener Alt cuando se libera para desconectar · arrastrar/haga clic en los puertos para enlazar · arrastrar con el botón central o Ctrl+arrastrar para desplazar · zoom de rueda",
+   "fr": "Faites un clic droit sur l'espace vide pour ajouter · déposer sur un lien pour insérer · glisser loin (plus qu'une marche vers le haut ou vers le bas) ou maintenez Alt en libérant pour déconnecter · glisser/cliquer sur les ports vers le lien · glisser avec le bouton central ou Ctrl+glisser pour déplacer la vue · les zooms de roue",
+   "de": "Rechtsklicken Sie auf leeren Speicherplatz zum Hinzufügen · Drop auf einen Link zum Einfügen · Ziehen Sie weit (mehr als einen Schritt nach oben oder unten) oder halten Sie Alt beim Loslassen zum Trennen · Ziehen / Klicken Sie auf Ports zum Link · Mit mittlerer Taste oder Strg+Ziehen verschieben · Radzooms",
+   "pt-BR": "Clique com o botão direito do mouse no espaço vazio para adicionar · soltar em um link para inserir · arrastar para longe (mais do que um passo para cima ou para baixo) ou segurar Alt ao liberar para desconectar · arrastar/clicar portas para link · arrastar com o botão do meio ou Ctrl+arrastar para mover · zooms de roda",
+   "ru": "Пустое пространство правого клика для добавления · падения на ссылку для вставки · перетаскивания далеко (больше, чем шаг вверх или вниз) или удержания Alt при выпуске для отключения · перетаскивания / щелчка портов для ссылки · перемещение средней кнопкой или Ctrl+перетаскиванием · увеличение колеса"
   },
   {
    "zh": "合并后无法添加补帧节点",
