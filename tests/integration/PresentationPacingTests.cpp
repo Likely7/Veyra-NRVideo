@@ -117,6 +117,9 @@ int wmain(int argc,wchar_t** argv){
         if(GetEnvironmentVariableW(L"VEYRA_TEST_VFG_NO_AUTO_REGULATE",nullptr,0)>0)effects.vfgAutoRegulate=false;
         if(physical){effects.nr=true;effects.sr=false;}
         auto options=PlayerOptions::from(effects);options.captureReplayForTest=scenario==L"replay"||replayVfg||replayRife;
+        // EngineController reads once per process whether VEYRA_TEST_VIDEO_WORK_MS exists
+        // (2.2.3 deep-perf batch 7); arm it before the first open so later values apply.
+        SetEnvironmentVariableW(L"VEYRA_TEST_VIDEO_WORK_MS",L"0");
         engine.open(window,sourcePath,options);
         auto pump=[] {MSG msg;while(PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)){TranslateMessage(&msg);DispatchMessageW(&msg);}};
         auto wait=[&](auto predicate,int ms=15000){auto end=Clock::now()+std::chrono::milliseconds(ms);while(Clock::now()<end){pump();auto s=engine.snapshot();if(s.failed)return false;if(predicate(s))return true;std::this_thread::sleep_for(std::chrono::milliseconds(2));}return false;};

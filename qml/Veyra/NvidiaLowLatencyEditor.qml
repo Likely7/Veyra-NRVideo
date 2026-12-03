@@ -23,6 +23,22 @@ ColumnLayout {
             onPicked: id => root.backend.nvidiaLowLatency=Number(id)
         }
     }
+    VRow {
+        objectName: root.namePrefix+"-latency-profile-row"
+        label: qsTr("采集延迟策略")
+        hintBelow: true
+        hint: Number(root.backend.latencyProfile || 0) === 1
+            ? qsTr("极速竞技：跳过非补帧防抖缓冲、缩短补帧滞后储备，送显更早")
+            : (Number(root.backend.latencyProfile || 0) === 2
+                ? qsTr("丝滑防抖：完整防抖与储备，适合观影或抖动较大的 USB 采集卡")
+                : qsTr("均衡低延迟：默认推荐，兼顾超低延迟与画面稳定性"))
+        VSeg {
+            objectName: root.namePrefix+"-latency-profile"
+            options: [{id:"0",label:qsTr("均衡")},{id:"1",label:qsTr("极速竞技")},{id:"2",label:qsTr("丝滑防抖")}]
+            current: String(Math.max(0, Math.min(2, Number(root.backend.latencyProfile || 0))))
+            onPicked: id => root.backend.latencyProfile=Number(id)
+        }
+    }
     Text {
         Layout.fillWidth: true
         text: root.backend.running ? root.backend.presentationStatus : qsTr("打开视频后生效")

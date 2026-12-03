@@ -44,14 +44,14 @@ int wmain(int argc,wchar_t** argv){
     if(argc!=2||!std::filesystem::path(argv[1]).is_absolute())return 2;
     const std::filesystem::path root=argv[1];if(!std::filesystem::create_directories(root))return 2;
 
-    // Stored values: 0 DLSS, 5 FSR, and the three RTX Video SR families.
+    // Stored values: 0 DLSS, 5 FSR, and the four RTX Video SR families (standard 1..4, deblur 12..15, high bitrate 16..19, streaming 21/23).
     for(uint32_t q=0;q<40;++q){
-        const bool rtx=(q>=1&&q<=4)||(q>=16&&q<=19)||q==21||q==23;
+        const bool rtx=(q>=1&&q<=4)||(q>=12&&q<=15)||(q>=16&&q<=19)||q==21||q==23;
         check(rtxVideoSr(q)==rtx,"RTX Video SR family values");
         check(validVideoSrQuality(q)==(rtx||q==0||q==kVideoSrFsr||q==24||q==25||q==26||q==kVideoSrXess),"stored SR quality table");
         EnhancementSettings s;s.sr=true;s.videoSrQuality=q;
         check(s.validate().empty()==validVideoSrQuality(q),"validation accepts exactly the stored SR qualities");
-        check(ngxVideoSr(q)==(q>=1&&q<=4)&&vfxVideoSr(q)==(rtx&&q>4),"standard runs on NGX, the others on Video Effects");
+        check(ngxVideoSr(q)==(q>=1&&q<=4)&&deblurVideoSr(q)==(q>=12&&q<=15)&&vfxVideoSr(q)==(rtx&&q>=16),"standard runs on NGX, deblur 12..15 on NGX 1.8.3, high bitrate/streaming >=16");
     }
     check(vfxVideoSrNeedsAmpere(21)&&vfxVideoSrNeedsAmpere(23)&&!vfxVideoSrNeedsAmpere(16)&&!vfxVideoSrNeedsAmpere(19)&&!vfxVideoSrNeedsAmpere(4),
           "only the streaming family needs Ampere");
@@ -85,9 +85,10 @@ int wmain(int argc,wchar_t** argv){
     // Family + tier <-> stored value.
     for(uint32_t tier=1;tier<=4;++tier){
         check(videoSrQualityFor(VideoSrFamily::Standard,tier)==tier,"standard tiers are 1..4");
+        check(videoSrQualityFor(VideoSrFamily::Deblur,tier)==11+tier,"deblur tiers are 12..15");
         check(videoSrQualityFor(VideoSrFamily::HighBitrate,tier)==15+tier,"high bitrate tiers are 16..19");
         check(videoSrQualityFor(VideoSrFamily::Streaming,tier)==(tier<=2?21u:23u),"streaming has medium and ultra only");
-        for(auto family:{VideoSrFamily::Standard,VideoSrFamily::HighBitrate}){
+        for(auto family:{VideoSrFamily::Standard,VideoSrFamily::Deblur,VideoSrFamily::HighBitrate}){
             const auto q=videoSrQualityFor(family,tier);
             check(videoSrFamily(q)==family&&videoSrTier(q)==tier,"family and tier round trip");
         }
@@ -102,7 +103,7 @@ int wmain(int argc,wchar_t** argv){
         check(s.validate().empty(),"high bitrate base with a streaming second pass");
         auto active=s.activeVideoSettings();
         check(active.dualSrEnabled&&active.dualSrQuality==23&&active.srPrescale==SrPrescale::P1080,"double SR stays active on high bitrate");
-        for(uint32_t bad2:{6u,15u,20u,22u,28u}){auto bad=s;bad.dualSrQuality=bad2;check(!bad.validate().empty(),"second SR must be a stored SR value");}
+        for(uint32_t bad2:{6u,11u,20u,22u,28u}){auto bad=s;bad.dualSrQuality=bad2;check(!bad.validate().empty(),"second SR must be a stored SR value");}
         for(uint32_t good2:{0u,kVideoSrFsr,kVideoSrNis,kVideoSrAmf10,kVideoSrAmf11,kVideoSrXess}){auto good=s;good.dualSrQuality=good2;check(good.validate().empty(),"temporal and spatial SR are valid second passes");}
         s.videoSrQuality=4;s.dualSrQuality=17;check(s.validate().empty()&&s.activeVideoSettings().dualSrEnabled,"standard base with a high bitrate second pass");
         s.videoSrQuality=0;check(s.activeVideoSettings().dualSrEnabled,"a DLSS SR base runs double SR");
@@ -151,7 +152,116 @@ int wmain(int argc,wchar_t** argv){
         check(sd.enableSr&&!sd.dualSr&&sd.srOutputWidth==3840&&sd.workWidth==2560&&sd.workHeight==1440,"high bitrate supersample: SR to 4K, shrink to 1440p");
         EnhancementSettings same;same.sr=true;same.srTarget=SrTarget::Uhd4K;same.videoSrQuality=19;
         check(!describe(same,3840,2160).enableSr,"Video Effects families do not run at the target size");
-        same.videoSrQuality=4;check(describe(same,3840,2160).enableSr,"standard family restores at the target size");
+        same.videoSrQuality=4;check(!describe(same,3840,2160).enableSr,"standard family bypasses 1:1 without Smart SR (#357)");
+        same.smartSr=true;check(describe(same,3840,2160).enableSr,"standard family runs at 1:1 when Smart SR is enabled");
+        same.smartSr=false;same.videoSrQuality=13;check(describe(same,3840,2160).enableSr,"1:1 AI Deblur family runs at the target size");
+    }
+
+    check(previewDeblurFitsBudget(5.0,4.0,33.367,false),
+          "a light UHD30 medium pass can leave real headroom for Ultra");
+    check(!previewDeblurFitsBudget(10.5,8.9,33.367,false),
+          "UHD30 does not attempt Ultra on a measured slow medium pass");
+    check(!previewDeblurFitsBudget(25.0,4.0,33.367,false),
+          "other active effects consume the same Ultra budget");
+    check(!previewDeblurFitsBudget(5.0,4.0,16.667,false),
+          "the same graph needs more headroom at UHD60");
+    check(!previewDeblurFitsBudget(5.0,0.0,33.367,false),
+          "unmeasured deblur does not qualify");
+    check(previewDeblurFitsBudget(20.0,12.0,33.367,true)&&!previewDeblurFitsBudget(35.0,12.0,33.367,true),
+          "active Ultra is judged by its actual completed workload");
+    // UHD Deblur Ultra admission follows the executed pass and each adapter's
+    // timing budget, including intermediate evaluation sizes.
+    {
+        using veyra::pipeline::EnhanceGraphDesc;
+        constexpr uint32_t nvidia = 0x10de, rtx5070 = 0x2f04;
+        constexpr auto ultra = videoSrQualityFor(VideoSrFamily::Deblur, 4);
+        constexpr auto medium = videoSrQualityFor(VideoSrFamily::Deblur, 2);
+        EnhancementSettings s;
+        s.sr = true;
+        s.videoSrQuality = s.dualSrQuality = ultra;
+        s.srTarget = SrTarget::Uhd4K;
+        StageRequest req;
+        req.sr = true;
+        req.width = 3840;
+        req.height = 2160;
+        req.liveSource = true;
+        EnhanceGraphDesc desc;
+        desc.hdrInput = desc.hdrOutput = true;
+        describeStages(req, s, desc);
+
+        const auto protectedCase = [&](uint32_t vendor, uint32_t device, bool budgetVerified = false) {
+            auto effective = s;
+            return applyPreviewDeblurFallback(req, desc, vendor, device, effective, budgetVerified);
+        };
+        check(protectedCase(nvidia, rtx5070), "RTX 5070 UHD HDR live 1:1 Deblur Ultra requires fallback");
+        check(protectedCase(nvidia, rtx5070, true), "RTX 5070 UHD remains protected with budget headroom");
+        for (uint32_t device : {0x2204u, 0x2786u, 0x2b85u, 0u}) {
+            check(protectedCase(nvidia, device), "NVIDIA UHD Ultra waits for a measured budget on each adapter");
+            check(!protectedCase(nvidia, device, true), "verified budget retains UHD Ultra on other NVIDIA adapters");
+        }
+        check(!protectedCase(0x1002, rtx5070) && !protectedCase(0x8086, rtx5070),
+              "the native NVIDIA Ultra guard leaves other vendors alone");
+        auto effective = s;
+        check(applyPreviewDeblurFallback(req, desc, nvidia, rtx5070, effective) &&
+              effective.videoSrQuality == medium && effective.dualSrQuality == ultra,
+              "1:1 fallback changes only the active SR pass");
+        check(!applyPreviewDeblurFallback(req, desc, nvidia, rtx5070, effective),
+              "already safe settings do not request another change");
+        describeStages(req, effective, desc);
+        check(desc.enableSr && desc.finalSrQuality() == medium && desc.hdrWorking(),
+              "reprojection retains native HDR deblur at Medium");
+
+        describeStages(req, s, desc);
+        req.stillImage = true;
+        check(!protectedCase(nvidia, rtx5070), "still pictures keep the user's choice");
+        req.stillImage = false;
+        req.exportJob = true;
+        check(!protectedCase(nvidia, rtx5070), "offline export keeps the user's choice");
+        req.exportJob = false;
+        auto disabled = req;
+        disabled.sr = false;
+        describeStages(disabled, s, desc);
+        check(!protectedCase(nvidia, rtx5070), "disabled SR never changes its saved tier");
+
+        req.width = 1920;
+        req.height = 1080;
+        req.liveSource = false;
+        s.srTarget = SrTarget::Uhd4K;
+        s.srOutput = SrOutput::Qhd;
+        s.dualSrEnabled = true;
+        s.srPrescale = SrPrescale::P720;
+        describeStages(req, s, desc);
+        check(desc.enableSr && !desc.dualSr && desc.srInputWidth == 1920 && desc.srInputHeight == 1080 &&
+              desc.srOutputWidth == 1920 && desc.srOutputHeight == 1080 && desc.workWidth == 1920 &&
+              !protectedCase(nvidia, rtx5070), "old 4K Deblur presets use the actual 1080p source");
+        check(s.srTarget == SrTarget::Uhd4K && s.srOutput == SrOutput::Qhd && s.dualSrEnabled,
+              "the native graph keeps saved preferences for other SR algorithms");
+
+        req.exportJob = true;
+        describeStages(req, s, desc);
+        check(desc.enableSr && !desc.dualSr && desc.srInputWidth == 1920 && desc.srOutputWidth == 1920 &&
+              desc.workWidth == 3840 && !protectedCase(nvidia, rtx5070),
+              "export evaluates Deblur in 1080p before resizing to the selected 4K output");
+        req.exportJob = false;
+        req.width = 3840;
+        req.height = 2160;
+        req.liveSource = true;
+        s.srTarget = SrTarget::Qhd;
+        describeStages(req, s, desc);
+        check(desc.enableSr && !desc.dualSr && desc.workWidth == 3840 && protectedCase(nvidia, rtx5070),
+              "a 1440p preference does not bypass the native UHD capture guard");
+
+        req.width = 1920;
+        req.height = 1080;
+        req.liveSource = false;
+        s.videoSrQuality = 2;
+        s.srTarget = SrTarget::Uhd4K;
+        describeStages(req, s, desc);
+        check(desc.enableSr && !desc.dualSr && desc.srInputWidth == 1920 && desc.srOutputWidth == 3840 &&
+              !protectedCase(nvidia, rtx5070), "old secondary Deblur keeps the valid primary upscaling pass");
+        s.dualSrQuality = 3;
+        describeStages(req, s, desc);
+        check(desc.enableSr && desc.dualSr, "switching to an upscaling family reuses the saved dual SR choices");
     }
 
     EnhancementSettings vsr;vsr.sr=true;vsr.videoSrQuality=23;vsr.srTarget=SrTarget::Qhd;

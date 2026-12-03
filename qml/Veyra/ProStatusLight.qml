@@ -12,8 +12,8 @@ RowLayout {
     readonly property string summary: veyra.runStatus + (action.length > 0 ? " · " + action : "")
     readonly property string description: summary + (veyra.runStatusDetail.length > 0 ? " · " + veyra.runStatusDetail : "")
     readonly property color tone: veyra.runStatusLevel === "ok" ? Theme.ok
-                                : veyra.runStatusLevel === "warn" ? "#F2B941"
-                                : veyra.runStatusLevel === "err" ? Theme.err : Qt.rgba(1, 1, 1, 0.3)
+                                : veyra.runStatusLevel === "warn" ? Theme.warn
+                                : veyra.runStatusLevel === "err" ? Theme.err : Theme.tint(0.3)
     Item {
         Layout.fillWidth: true
         Layout.minimumWidth: 32
@@ -26,15 +26,15 @@ RowLayout {
             opacity: veyra.runStatusLevel === "idle" ? 0.35 : 0.9
             Behavior on color { enabled: strip.visible; ColorAnimation { duration: Theme.d(300) } }
         }
-        // A sibling MultiEffect, not layer.effect: Qt recreates a layer's effect item on
-        // a screen DPI change while it walks the parent's children, and the walk then touched
-        // the deleted item (crash moving the window to a 200 % monitor, field 2026-10-01).
-        MultiEffect {
-            source: strip
+        // Skip MultiEffect glow in software UI mode to save CPU overhead.
+        Loader {
             anchors.fill: strip
-            visible: veyra.runStatusLevel !== "idle"
-            opacity: strip.opacity
-            shadowEnabled: true; shadowColor: light.tone; shadowBlur: 0.6; shadowVerticalOffset: 0; blurMax: 12; autoPaddingEnabled: true
+            active: veyra.runStatusLevel !== "idle" && !(typeof vySoftwareUi !== "undefined" && vySoftwareUi)
+            sourceComponent: MultiEffect {
+                source: strip
+                opacity: strip.opacity
+                shadowEnabled: true; shadowColor: light.tone; shadowBlur: 0.6; shadowVerticalOffset: 0; blurMax: 12; autoPaddingEnabled: true
+            }
         }
     }
     ColumnLayout {
@@ -44,7 +44,7 @@ RowLayout {
         Text {
             objectName: "run-status"
             Layout.fillWidth: true
-            text: light.action.length > 0 ? light.summary : light.description
+            text: (light.action.length > 0 ? light.summary : light.description).replace(/ fps\b/g, "\u00A0fps")
             color: light.tone
             font.family: Theme.fontUi
             font.pixelSize: 11
@@ -65,6 +65,14 @@ RowLayout {
             font.pixelSize: 11
             horizontalAlignment: Text.AlignRight
             elide: Text.ElideRight
+        }
+        VButton {
+            objectName: "fg-one-click-downgrade"
+            Layout.alignment: Qt.AlignRight
+            visible: (veyra.fgDowngradeLabel || "").length > 0
+            primary: true
+            text: veyra.fgDowngradeLabel || ""
+            onClicked: veyra.applyFgDowngrade()
         }
         HoverHandler { id: statusHover }
         ToolTip {

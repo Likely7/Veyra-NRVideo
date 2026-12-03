@@ -109,14 +109,14 @@ double median(std::vector<double> v) { return distOf(std::move(v)).p50; }
 
 // ---------------------------------------------------------------- trace
 enum class K : uint8_t { Submitted, Ready, Present, Gpu, Reset, Cancelled, FrameReady, Discarded, XessSleep, XessBind, XessPresent,
-                         ProviderOutput, ProviderDeadline, Source, SourceSkipped, Cpu, GpuUnavailable, Mark, Other };
+                         ProviderOutput, ProviderDeadline, Source, SourceSkipped, Cpu, GpuUnavailable, Mark, GpuClock, Other };
 K kindOf(std::string_view name) {
     static const std::pair<std::string_view, K> table[] = {
         {"Submitted", K::Submitted}, {"Ready", K::Ready}, {"Present", K::Present}, {"Gpu", K::Gpu}, {"Reset", K::Reset},
         {"Cancelled", K::Cancelled}, {"FrameReady", K::FrameReady}, {"Discarded", K::Discarded}, {"XessSleep", K::XessSleep},
         {"XessBind", K::XessBind}, {"XessPresent", K::XessPresent}, {"ProviderOutput", K::ProviderOutput},
         {"ProviderDeadline", K::ProviderDeadline}, {"Source", K::Source}, {"SourceSkipped", K::SourceSkipped}, {"Cpu", K::Cpu},
-        {"GpuUnavailable", K::GpuUnavailable}, {"Mark", K::Mark}};
+        {"GpuUnavailable", K::GpuUnavailable}, {"Mark", K::Mark}, {"GpuClock", K::GpuClock}};
     for (const auto& [n, k] : table) if (n == name) return k;
     return K::Other;
 }
@@ -131,6 +131,7 @@ struct Ev {
     double ms = 0;
     int64_t decodedHost = 0, processHost = 0, readyHost = 0, presentBeginHost = 0, presentEndHost = 0;
     int64_t arrivalHost = 0, deadlineHost = 0, sourceAHost = 0, presentCallHost = 0;
+    uint64_t gpuBegin = 0, gpuEnd = 0, gpuFrequency = 0;   // Gpu stage stamps, GpuClock pairs
 };
 
 struct Trace {
@@ -150,10 +151,12 @@ bool readTrace(const fs::path& path, Trace& trace, std::string& error) {
     trace.file = path.filename().string();
     trace.partial = path.extension() == ".partial";
     enum Col { cEvent, cHost, cSession, cRevision, cEpoch, cSource, cBatch, cPts, cDetail, cCount, cMs, cDecoded, cProcess, cReady,
-               cBegin, cEnd, cQueue, cFrameKind, cStage, cArrival, cDeadline, cSourceA, cSourceAHost, cCall, cColumns };
+               cBegin, cEnd, cQueue, cFrameKind, cStage, cArrival, cDeadline, cSourceA, cSourceAHost, cCall, cGpuBegin, cGpuEnd, cGpuFrequency,
+               cColumns };
     static const char* names[] = {"event", "host", "session", "revision", "epoch", "source", "batch", "pts", "detail", "count", "ms",
                                   "decodedHost", "processHost", "readyHost", "presentBeginHost", "presentEndHost", "queueDepth",
-                                  "frameKind", "stage", "arrivalHost", "deadlineHost", "sourceA", "sourceAHost", "presentCallHost"};
+                                  "frameKind", "stage", "arrivalHost", "deadlineHost", "sourceA", "sourceAHost", "presentCallHost",
+                                  "gpuBegin", "gpuEnd", "gpuFrequency"};
     std::array<int, cColumns> col;
     col.fill(-1);
     size_t columnCount = 0;
@@ -204,6 +207,7 @@ bool readTrace(const fs::path& path, Trace& trace, std::string& error) {
         e.stage = it->second;
         e.arrivalHost = num<int64_t>(get(cArrival)); e.deadlineHost = num<int64_t>(get(cDeadline));
         e.sourceA = num<uint64_t>(get(cSourceA)); e.sourceAHost = num<int64_t>(get(cSourceAHost)); e.presentCallHost = num<int64_t>(get(cCall));
+        e.gpuBegin = num<uint64_t>(get(cGpuBegin)); e.gpuEnd = num<uint64_t>(get(cGpuEnd)); e.gpuFrequency = num<uint64_t>(get(cGpuFrequency));
         trace.events.push_back(e);
     };
     while (in) {
@@ -440,16 +444,48 @@ void buildFrames(Context& c) {
     }
 }
 
-// The expected interval: the median per settings revision (output rate can
-// change with the settings), or the override.
-std::map<uint64_t, double> expectedIntervals(Context& c) {
+// Estimate observed cadence over complete groups of frames. With mixed real
+// and generated intervals the median of individual gaps can pick only the
+// shorter interval and turn regular alternating gaps into hundreds of hitches.
+double typicalCadence(const std::vector<double>& intervals) {
+    constexpr size_t blockSize = 12;
+    if (intervals.size() < 5 * blockSize) return median(intervals);
+    std::vector<double> blocks;
+    blocks.reserve(intervals.size() / blockSize);
+    for (size_t begin = 0; begin + blockSize <= intervals.size(); begin += blockSize) {
+        blocks.push_back(std::accumulate(intervals.begin() + begin, intervals.begin() + begin + blockSize, 0.0) / blockSize);
+    }
+    return median(std::move(blocks));
+}
+
+struct CadenceReference {
+    double interval = 0;
+    double hitchLimit = 0;
+};
+
+// Estimate each settings revision independently unless the caller supplied a target.
+std::map<uint64_t, CadenceReference> expectedIntervals(Context& c) {
     std::map<uint64_t, std::vector<double>> byRevision;
+    std::set<uint64_t> withGeneratedFrames;
     std::vector<double> all;
-    for (const auto& f : c.frames) if (f.dt > 0 && f.steady) { byRevision[f.revision].push_back(f.dt); all.push_back(f.dt); }
-    std::map<uint64_t, double> out;
-    const double global = c.options.targetFps > 0 ? 1000.0 / c.options.targetFps : median(all);
+    for (const auto& f : c.frames) if (f.dt > 0 && f.steady) {
+        byRevision[f.revision].push_back(f.dt);
+        all.push_back(f.dt);
+        if (f.kind == 2) withGeneratedFrames.insert(f.revision);
+    }
+    std::map<uint64_t, CadenceReference> out;
+    const double global = c.options.targetFps > 0 ? 1000.0 / c.options.targetFps : typicalCadence(all);
     c.targetMs = global;
-    for (auto& [revision, values] : byRevision) out[revision] = c.options.targetFps > 0 || values.size() < 60 ? global : median(values);
+    for (auto& [revision, values] : byRevision) {
+        const bool sampled = c.options.targetFps <= 0 && values.size() >= 60;
+        const double interval = sampled ? typicalCadence(values) : global;
+        double limit = std::max(1.5 * interval, interval + 4.0);
+        // Mixed output can regularly land near the threshold. Allow one ms
+        // around its usual long gap without treating dropped frames as normal.
+        if (sampled && withGeneratedFrames.count(revision))
+            limit = std::max(limit, std::min(distOf(std::move(values)).p90, 1.5 * interval) + 1.0);
+        out[revision] = {interval, limit};
+    }
     return out;
 }
 
@@ -491,6 +527,24 @@ void attribute(Context& c, std::vector<HitchEvent>& out) {
         if (e.kind == K::Submitted && e.detail > 0) discards.emplace_back(ms(c, e.host), 2.0);
     }
     c.sourceIntervalMs = median(sourceIntervals);
+    // A file plays on its media time: a sample whose timestamp steps by ≥ 1.5× the
+    // median (variable frame rate recordings) makes long present intervals by itself.
+    std::set<std::pair<uint64_t, uint64_t>> longSourceSteps;   // (session, source id after the step)
+    {
+        std::map<uint64_t, std::vector<std::pair<uint64_t, int64_t>>> bySession;   // source id → pts
+        for (const auto& e : c.trace.events)
+            if (e.kind == K::Source && e.pts > 0 && c.trace.stages[e.stage] == "File") bySession[e.session].emplace_back(e.source, e.pts);
+        for (auto& [session, list] : bySession) {
+            std::sort(list.begin(), list.end());
+            const auto consecutive = [&](size_t i) { return list[i].first == list[i - 1].first + 1 && list[i].second > list[i - 1].second; };
+            std::vector<double> steps;
+            for (size_t i = 1; i < list.size(); ++i) if (consecutive(i)) steps.push_back(double(list[i].second - list[i - 1].second));
+            const double typical = median(steps);
+            if (steps.size() < 30 || !(typical > 0)) continue;
+            for (size_t i = 1; i < list.size(); ++i)
+                if (consecutive(i) && double(list[i].second - list[i - 1].second) >= 1.5 * typical) longSourceSteps.insert({session, list[i].first});
+        }
+    }
     for (size_t i = 1; i < arrivals.size(); ++i)
         arrivalExcess.emplace_back(arrivals[i], std::max(0.0, arrivals[i] - arrivals[i - 1] - c.sourceIntervalMs));
     std::sort(arrivalExcess.begin(), arrivalExcess.end());
@@ -535,10 +589,10 @@ void attribute(Context& c, std::vector<HitchEvent>& out) {
         auto& f = c.frames[i];
         if (f.dt <= 0) continue;
         const auto it = expected.find(f.revision);
-        const double target = it != expected.end() ? it->second : c.targetMs;
+        const double target = it != expected.end() ? it->second.interval : c.targetMs;
         f.target = target;
         if (!(target > 0)) continue;
-        const double limit = std::max(1.5 * target, target + 4.0);
+        const double limit = it != expected.end() ? it->second.hitchLimit : std::max(1.5 * target, target + 4.0);
         if (f.dt <= limit) continue;
         f.hitch = true;
         const double excess = f.dt - target;
@@ -562,6 +616,7 @@ void attribute(Context& c, std::vector<HitchEvent>& out) {
         // Reset and discard explain the gap by themselves; the timed stages
         // compete by how much of the extra time they account for.
         if (share[CauseReset] > 0) cause = CauseReset;
+        else if (longSourceSteps.count({f.session, f.source})) { cause = CauseSource; share[CauseSource] = excess; }
         else if (skipped) cause = CauseDiscard;
         else {
             for (int k : {CauseInput, CauseEngine, CauseGpu, CausePresent, CausePacing})
@@ -573,7 +628,8 @@ void attribute(Context& c, std::vector<HitchEvent>& out) {
         if (cause == CauseEngine) f.stage = stageExcessNear(cpuEvents, cpuStageBase, f.t - f.waitInMs - target - 5, f.t).first;
         if (open && (f.t - current.end > 1000 || f.t - current.start > 2000)) close();
         // Onsets: the first hitch after a quiet second; the period test uses these.
-        if (!open || f.t - current.end > 1000) c.hitchOnsets.push_back(f.t);
+        // Gaps that are in the file's own timestamps are content, not a beat.
+        if ((!open || f.t - current.end > 1000) && cause != CauseSource) c.hitchOnsets.push_back(f.t);
         if (!open) { open = true; current.start = p.t; current.revision = f.revision; }
         current.end = f.t;
         current.worst = std::max(current.worst, f.dt);
@@ -970,6 +1026,101 @@ Value displayMetrics(Context& c) {
     return o;
 }
 
+// ---------------------------------------------------------------- GPU timeline
+// GpuClock events pair a queue timestamp with the trace clock once a second
+// (ID3D12CommandQueue::GetClockCalibration). With them a GPU stamp can be placed
+// on the host timeline: the end of the present blit (when a frame can flip), and
+// the first GPU work of a source frame. Chain gaps need no calibration.
+Value gpuTimelineMetrics(Context& c) {
+    Object o;
+    std::map<uint64_t, std::vector<std::pair<uint64_t, int64_t>>> pairs;   // frequency → (gpu ticks, host)
+    size_t pairCount = 0;
+    for (const auto& e : c.trace.events)
+        if (e.kind == K::GpuClock && e.gpuFrequency && e.gpuBegin && e.host > 0) { pairs[e.gpuFrequency].emplace_back(e.gpuBegin, e.host); ++pairCount; }
+    for (auto& [frequency, list] : pairs) std::sort(list.begin(), list.end());
+    // Host time (100 ns) of a GPU stamp from the nearest pair of the same clock.
+    const auto toHost = [&](uint64_t ticks, uint64_t frequency) -> int64_t {
+        const auto it = pairs.find(frequency);
+        if (!ticks || it == pairs.end() || it->second.empty()) return 0;
+        const auto& list = it->second;
+        auto j = std::lower_bound(list.begin(), list.end(), std::make_pair(ticks, std::numeric_limits<int64_t>::min()));
+        if (j == list.end()) --j;
+        else if (j != list.begin() && ticks - std::prev(j)->first < j->first - ticks) --j;
+        const int64_t delta = int64_t(ticks) - int64_t(j->first);
+        return j->second + int64_t(double(delta) * 1e7 / double(frequency));
+    };
+    o["clockPairs"] = pairCount;
+    const double warmup = c.options.warmupSeconds * 1000.0;
+    struct Chain { uint64_t begin = UINT64_MAX, end = 0, frequency = 0; };
+    using Key = std::tuple<uint64_t, uint64_t, uint64_t, uint64_t>;   // session, revision, epoch, source
+    std::map<Key, Chain> chains;
+    std::map<Key, std::vector<std::tuple<uint64_t, uint64_t, uint64_t>>> blits;  // begin, end, frequency per source frame
+    std::map<Key, std::vector<const Ev*>> presents;
+    std::map<Key, int64_t> process;
+    for (const auto& e : c.trace.events) {
+        const Key key{e.session, e.revision, e.epoch, e.source};
+        if (e.kind == K::Gpu && e.gpuFrequency && e.gpuBegin && e.gpuEnd >= e.gpuBegin) {
+            if (c.trace.stages[e.stage] == "Blit") { blits[key].emplace_back(e.gpuBegin, e.gpuEnd, e.gpuFrequency); continue; }
+            auto& ch = chains[key];
+            if (ch.frequency && ch.frequency != e.gpuFrequency) continue;
+            ch.frequency = e.gpuFrequency; ch.begin = std::min(ch.begin, e.gpuBegin); ch.end = std::max(ch.end, e.gpuEnd);
+        } else if (e.kind == K::Present) presents[key].push_back(&e);
+        else if (e.kind == K::Source && e.processHost > 0) process[key] = e.processHost;
+    }
+    // Idle time of the processing engine between consecutive source frames' work.
+    std::vector<Chain> ordered;
+    for (const auto& [key, ch] : chains) if (ch.end > ch.begin) ordered.push_back(ch);
+    std::sort(ordered.begin(), ordered.end(), [](const Chain& a, const Chain& b) { return a.begin < b.begin; });
+    std::vector<double> idle;
+    double idleTotal = 0, spanTotal = 0;
+    for (size_t i = 1; i < ordered.size(); ++i) {
+        const auto& a = ordered[i - 1];
+        const auto& b = ordered[i];
+        if (a.frequency != b.frequency) continue;
+        const double gap = (double(int64_t(b.begin) - int64_t(a.end))) * 1000.0 / double(b.frequency);
+        const double span = (double(int64_t(b.begin) - int64_t(a.begin))) * 1000.0 / double(b.frequency);
+        if (!(span > 0) || span > 1000) continue;   // a pause or reset between them
+        idle.push_back(std::max(0.0, gap));
+        idleTotal += std::max(0.0, gap); spanTotal += span;
+    }
+    o["chainIdleMs"] = distJson(distOf(idle));
+    o["chainIdleShare"] = spanTotal > 0 ? round3(idleTotal / spanTotal) : 0.0;
+    if (pairs.empty()) { o["calibrated"] = false; return o; }
+    o["calibrated"] = true;
+    // Engine took the source frame → its first GPU work began.
+    std::vector<double> toFirst;
+    for (const auto& [key, ch] : chains) {
+        const auto it = process.find(key);
+        if (it == process.end() || ch.end <= ch.begin) continue;
+        if (ms(c, it->second) < warmup) continue;
+        const int64_t begin = toHost(ch.begin, ch.frequency);
+        if (begin > 0) toFirst.push_back(double(begin - it->second) / 10000.0);
+    }
+    o["processToFirstGpuMs"] = distJson(distOf(toFirst));
+    // Present call → the frame's present blit finished on the GPU (it can flip).
+    std::vector<double> real, generated;
+    for (auto& [key, list] : presents) {
+        auto bl = blits.find(key);
+        if (bl == blits.end() || bl->second.size() != list.size()) continue;
+        auto& gpu = bl->second;
+        std::sort(gpu.begin(), gpu.end());
+        std::sort(list.begin(), list.end(), [](const Ev* a, const Ev* b) { return a->presentBeginHost < b->presentBeginHost; });
+        for (size_t i = 0; i < list.size(); ++i) {
+            const Ev* p = list[i];
+            const int64_t call = p->presentCallHost > 0 ? p->presentCallHost : p->presentBeginHost;
+            if (call <= 0 || ms(c, call) < warmup) continue;
+            const int64_t end = toHost(std::get<1>(gpu[i]), std::get<2>(gpu[i]));
+            if (end <= 0) continue;
+            (p->frameKind == 2 ? generated : real).push_back(double(end - call) / 10000.0);
+        }
+    }
+    Object flippable;
+    flippable["real"] = distJson(distOf(real));
+    flippable["generated"] = distJson(distOf(generated));
+    o["presentToFlippableMs"] = flippable;
+    return o;
+}
+
 Value logMetrics(Context& c) {
     Object o;
     std::map<std::string, int> tags;
@@ -981,6 +1132,42 @@ Value logMetrics(Context& c) {
     double fgCandidates = 0, fgValid = 0, fgInvalid = 0;
     int captureLost = 0, captureReconnect = 0;
     std::vector<double> driverAge;
+    // Video window region over time (GetWindowRgn: 0 none, 2 rectangle, 3 holes cut by
+    // covers): any region keeps a fullscreen picture out of independent flip.
+    std::vector<std::pair<double, int>> regions;
+    Array priority;
+    int priorityChanges = 0, guardEngaged = 0, lastActual = -1;
+    for (const auto& l : c.log) {
+        if (l.tag == "qml-window" && l.kv.count("probe") && l.kv.count("regionType") && std::isfinite(l.t))
+            regions.emplace_back(l.t, int(l.d("regionType", -1)));
+        if (l.tag == "gpu-priority" && l.kv.count("actual")) {
+            const int actual = int(l.d("actual", -1));
+            if (actual != lastActual) {
+                if (lastActual >= 0) ++priorityChanges;
+                if (priority.size() < 16)
+                    priority.push_back(Object{{{"t", std::isfinite(l.t) ? round1(l.t / 1000.0) : -1.0}, {"requested", l.d("requested", -1)}, {"actual", actual}}});
+                lastActual = actual;
+            }
+        }
+        if (l.text.find("overload guard engaged") != std::string::npos) ++guardEngaged;
+    }
+    {
+        Object seconds;
+        double none = 0, simple = 0, complex = 0;
+        std::sort(regions.begin(), regions.end());
+        for (size_t i = 0; i < regions.size(); ++i) {
+            const double from = std::max(0.0, regions[i].first), to = i + 1 < regions.size() ? regions[i + 1].first : c.durationMs;
+            if (!(to > from)) continue;
+            const double s = (std::min(to, c.durationMs) - from) / 1000.0;
+            if (s <= 0) continue;
+            (regions[i].second == 3 ? complex : regions[i].second == 2 ? simple : none) += s;
+        }
+        seconds["none"] = round1(none); seconds["simple"] = round1(simple); seconds["complex"] = round1(complex);
+        o["videoWindowRegionSeconds"] = seconds;
+        o["gpuPriorityTimeline"] = priority;
+        o["gpuPriorityChanges"] = priorityChanges;
+        o["overloadGuardEngaged"] = guardEngaged;
+    }
     for (const auto& l : c.log) {
         ++tags[l.tag];
         if (l.level == 'E') { ++errors; if (firstErrors.size() < 12) firstErrors.push_back("[" + l.tag + "] " + l.text.substr(0, 240)); }
@@ -1119,6 +1306,13 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
             add(c, std::move(f));
         }
     }
+    // R19 The file's own timestamps make the long intervals (variable frame rate, 11-30).
+    const double sourceTimingShare = causeShare(events, CauseSource);
+    if (sourceTimingShare > 0.3)
+        add(c, Finding{"R19", "info", "长间隔来自片源本身的时间戳（变帧率片源）",
+                       "这些间隔片源里本来就有（录制或转码时丢过帧），播放器按片源时间显示；比较流畅度请换恒帧率片源。",
+                       "卡顿额外时间的 " + fmt(sourceTimingShare * 100, 0) + "% 落在片源时间戳跳变处",
+                       "File PTS step >= 1.5x the median at the long present interval (gta-native-2997, 2026-11-30).", 25});
     // R6 Capture arrival jitter (11-20 ITE 5G card).
     const bool capture = src["kind"].string() == "CaptureCard";
     const double sd = src["arrivalIntervalMs"]["sd"].number(), p99 = src["arrivalIntervalMs"]["p99"].number(), med = src["arrivalIntervalMs"]["p50"].number();
@@ -1203,6 +1397,14 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
     if (compositionTotal >= 10 && composed / compositionTotal > 0.8)
         add(c, Finding{"R14", "info", "画面由系统合成（窗口模式）", "全屏播放可减少一帧左右的显示延迟，并避免窗口下补帧被合成器丢帧。",
                        "合成方式为“composed”的时间占 " + fmt(composed / compositionTotal * 100, 0) + "%", "DXGI composition mode composed.", 15});
+    // R20 Something stays over the picture: covers keep holes cut in the video window.
+    const auto& region = lg["videoWindowRegionSeconds"];
+    const double complexRegion = region["complex"].number(0);
+    const double regionTotal = complexRegion + region["simple"].number(0) + region["none"].number(0);
+    if (regionTotal >= 10 && complexRegion / regionTotal > 0.5)
+        add(c, Finding{"R20", "info", "画面上一直盖着界面元素，画面走系统合成", "关闭盖在画面上的菜单、提示或面板；全屏时让控制栏自动隐藏。",
+                       "画面窗口被界面挖洞的时间占 " + fmt(complexRegion / regionTotal * 100, 0) + "%",
+                       "Video window regionType=3 (COMPLEXREGION): covers cut holes, no independent flip.", 15});
     // R15 First run / shader rebuild (from the log head).
     double longest = 0;
     for (const auto& l : c.logHead) for (const char* key : {"createMs", "deviceCreateMs", "pipelineMs", "compileMs"}) longest = std::max(longest, l.d(key, 0));
@@ -1219,6 +1421,12 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
     if (swingP99 > 0.2 && swingAvg < swingP99 * 0.5)
         add(c, Finding{"R17", "info", "“1% low”读数在台阶式跳动，帧时间分布本身稳定", "界面的 1% low 是最近 10 秒帧间隔的第 99 百分位；长间隔次数刚好跨过门槛时读数会成台阶跳，不代表变卡。",
                        "10 秒窗口的 P99 读数波动 " + fmt(swingP99 * 100, 0) + "%，最慢 1% 平均只波动 " + fmt(swingAvg * 100, 0) + "%", "Step artefact of the P99 readout (2026-11-26).", 10});
+    if (report["summary"]["noFrames"].boolean(false))
+        add(c, Finding{"G4", "info", "记录期间没有在播放", "请在播放或采集画面时开始诊断；这次只记录到系统负载和日志。",
+                       "整段记录没有一次送显", "No Present events in the trace.", 95});
+    if (report["summary"]["logOnly"].boolean(false))
+        add(c, Finding{"G3", "info", "只有日志，没有逐帧数据", "这个版本没有内置记录器；结论只来自每秒统计，卡顿归因需要新版的性能诊断。",
+                       "日志 " + fmt(c.durationMs / 1000.0, 0) + " 秒，送显统计 " + fmt(out["presentCallsPerSecond"]["n"].number(), 0) + " 秒", "Log-only analysis.", 2});
     // General: dropped trace events, incomplete recording.
     if (c.trace.dropped > 0 || c.trace.partial)
         add(c, Finding{"G1", "info", "记录不完整", "数据仍可分析；如反复出现，请缩短诊断时长。",
@@ -1348,21 +1556,45 @@ Value environment(const Context& c) {
 
 std::string headline(const Object& summary) {
     const Value s = Value(summary);
+    if (s["noFrames"].boolean(false)) return "记录期间没有送显的画面（没有在播放）";
+    if (s["logOnly"].boolean(false))
+        return "仅日志：每秒送显平均 " + fmt(s["averageFps"].number(), 1) + " 次 · 最低一秒 " + fmt(s["minSecondFps"].number(), 0) + " 次（没有逐帧数据）";
     std::string text = "平均 " + fmt(s["averageFps"].number(), 1) + " fps · 最慢1%平均 " + fmt(s["low1FpsSlowestAverage"].number(), 1) +
                        " · 1% low(P99) " + fmt(s["low1FpsP99"].number(), 1) + " · 卡顿 " + fmt(s["hitches"].number(), 0) + " 次";
     return text;
 }
 
 void analyzeLogOnly(Context& c, Object& summary) {
-    // Versions without the recorder: per-second log statistics only.
+    // Versions without the recorder: the periodic log statistics only. The
+    // player-timing lines carry each stage's P95 (decode, graph submit, GPU
+    // ready, NR, FG batch, present …), which is what a version comparison of
+    // processing cost needs.
     std::vector<double> calls;
-    for (const auto& l : c.log) if (l.tag == "display-stats") calls.push_back(l.d("presentCalls", 0));
+    std::map<std::string, std::vector<double>> timing;
+    double first = NAN, last = NAN;
+    for (const auto& l : c.log) {
+        if (std::isfinite(l.t)) {
+            first = std::isfinite(first) ? std::min(first, l.t) : l.t;
+            last = std::isfinite(last) ? std::max(last, l.t) : l.t;
+        }
+        if (l.tag == "display-stats") calls.push_back(l.d("presentCalls", 0));
+        if (l.tag == "player-timing")
+            for (const auto& [key, value] : l.kv)
+                if (key.size() > 5 && key.ends_with("P95Ms")) {
+                    const double v = num<double>(value, NAN);
+                    if (std::isfinite(v) && v > 0) timing[key].push_back(v);
+                }
+    }
     const Dist d = distOf(calls);
     summary["averageFps"] = round3(d.mean);
     summary["minSecondFps"] = round3(d.min);
     summary["logOnly"] = true;
+    if (std::isfinite(first) && last > first) c.durationMs = last - first;
     Object out;
     out["presentCallsPerSecond"] = distJson(d);
+    Object stages;
+    for (const auto& [key, values] : timing) stages[key] = distJson(distOf(values));
+    out["playerTimingP95Ms"] = stages;
     c.report["output"] = out;
 }
 } // namespace
@@ -1421,10 +1653,12 @@ int analyze(const fs::path& input, const fs::path& outDir, const Options& option
         buildFrames(c);
         attribute(c, events);
         c.report["output"] = outputMetrics(c, summary);
+        if (c.frames.empty()) summary["noFrames"] = true;
         c.report["byRevision"] = revisionMetrics(c);
         c.report["latency"] = latencyMetrics(c);
         c.report["source"] = sourceMetrics(c, summary);
         c.report["stages"] = stageMetrics(c);
+        c.report["gpuTimeline"] = gpuTimelineMetrics(c);
         c.report["frameGeneration"] = fgMetrics(c);
     }
     c.report["display"] = displayMetrics(c);

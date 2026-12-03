@@ -507,7 +507,7 @@ VPage {
                     id: rail
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width; height: 6; radius: 3
-                    color: Qt.rgba(1, 1, 1, 0.10)
+                    color: Theme.tint(0.12)
                 }
                 // The kept range.
                 Rectangle {
@@ -544,6 +544,8 @@ VPage {
                     objectName: "export-playhead"
                     width: 12; height: 12; radius: 6
                     color: "#FFFFFF"
+                    border.width: Theme.light ? 1.5 : 0
+                    border.color: Theme.accent
                     anchors.verticalCenter: rail.verticalCenter
                     x: timeline.head * timeline.width - width / 2
                     visible: veyra.duration > 0

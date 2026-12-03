@@ -1,5 +1,7 @@
 #include "veyra/engine/PresetStore.h"
+#include "veyra/engine/AmdVfgSettingsCodec.h"
 #include "veyra/engine/NrCorrectionCodec.h"
+#include "veyra/engine/NrEditingCodec.h"
 #include "veyra/engine/ProtectionCodec.h"
 #include <windows.h>
 #include <fstream>
@@ -36,7 +38,7 @@ std::string PresetStore::serialize()const{
     const bool fsr4=std::any_of(entries_.begin(),entries_.end(),[](const auto& p){return p.settings.frameGenerationBackend==FrameGenerationBackend::Fsr4;});
     const bool higher=std::any_of(entries_.begin(),entries_.end(),[](const auto& p){return p.settings.srTarget>pipeline::SrTarget::Uhd8K;});
     const bool rendering=std::any_of(entries_.begin(),entries_.end(),[](const auto& p){const auto& s=p.settings;return s.hdrOutputMode!=HdrOutputMode::Hdr10||s.fgMotion!=MotionSource::Automatic||s.srMotion!=MotionSource::OpticalFlow||s.nrMotion!=MotionSource::OpticalFlow;});
-    const bool vfg=std::any_of(entries_.begin(),entries_.end(),[](const auto& p){return (p.settings.frameGenerationBackend==FrameGenerationBackend::Vfg||p.settings.frameGenerationBackend==FrameGenerationBackend::Anr||p.settings.frameGenerationBackend==FrameGenerationBackend::AmdFrc||p.settings.frameGenerationBackend==FrameGenerationBackend::Rife)||p.settings.vfgQuality!=1;});
+    const bool vfg=std::any_of(entries_.begin(),entries_.end(),[](const auto& p){return (p.settings.frameGenerationBackend==FrameGenerationBackend::Vfg||p.settings.frameGenerationBackend==FrameGenerationBackend::AmdVfg||p.settings.frameGenerationBackend==FrameGenerationBackend::Anr||p.settings.frameGenerationBackend==FrameGenerationBackend::AmdFrc||p.settings.frameGenerationBackend==FrameGenerationBackend::Rife)||p.settings.vfgQuality!=1;});
     const bool correction=std::any_of(entries_.begin(),entries_.end(),[](const auto& p){
         if(p.settings.residual.extendedSchema())return true;
         for(unsigned i=0;i<p.settings.nrLayerCount;++i)if(p.settings.nrLayers[i].residual.extendedSchema())return true;
@@ -65,7 +67,23 @@ std::string PresetStore::serialize()const{
         return p.settings.videoSrQuality==kVideoSrXess||p.settings.dualSrQuality==kVideoSrXess;
     });
     // v42 appends Smart SR after the existing FSR sharpness field.
-    const bool smart=std::any_of(entries_.begin(),entries_.end(),[](const auto& p){return p.settings.smartSr;});
+    // v44 accepts AMD-only DirectML VFG (FrameGenerationBackend::AmdVfg = 8) in the existing backend slot.
+    const bool amdVfg = path_ == amdVfgPath_ || std::any_of(entries_.begin(), entries_.end(), [](const auto& p) {
+        return p.settings.frameGenerationBackend == FrameGenerationBackend::AmdVfg ||
+            p.settings.amdVfgFlowResolution != kDefaultVfgFlowResolution;
+    });
+    const bool nrEditing=amdVfg||std::any_of(entries_.begin(),entries_.end(),[](const auto& p){
+        const auto& s=p.settings;
+        if(s.nvidiaFlowGrid!=kDefaultNvidiaFlowGrid||s.nrModelLab!=NrModelLabSettings{}||
+           s.residual.fineTune!=NrFineTuneSettings{}||s.color.afterNr||
+           deblurVideoSr(s.videoSrQuality)||deblurVideoSr(s.dualSrQuality)||
+           std::any_of(s.additionalColors.begin(),s.additionalColors.begin()+s.additionalColorCount,
+               [](const auto& grade){return grade.afterNr;}))return true;
+        return std::any_of(s.nrLayers.begin(),s.nrLayers.begin()+s.nrLayerCount,
+            [](const auto& n){return n.residualStack||n.stackStrength!=1||n.stackLimit!=0||n.stackDetail!=0||
+                n.residual.fineTune!=NrFineTuneSettings{};});
+    });
+    const bool smart=nrEditing||std::any_of(entries_.begin(),entries_.end(),[](const auto& p){return p.settings.smartSr;});
     const bool newFrameOptions=std::any_of(entries_.begin(),entries_.end(),[](const auto& p){
         return p.settings.content==ContentRate::Capture60To30Original||
             p.settings.frameGenerationBackend==FrameGenerationBackend::Rife;
@@ -87,9 +105,11 @@ std::string PresetStore::serialize()const{
         for(unsigned i=0;i<p.settings.nrLayerCount;++i)if(p.settings.nrLayers[i].residual.correction.extendedControls())return true;
         return false;});
     // v26 introduces appended resolution IDs; old readers reject this schema.
-    std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(std::numeric_limits<float>::max_digits10)<<"VEYRA_PRESETS "<<(smart?42:rcas?41:xessSr?40:newFrameOptions?39:individualModes?38:exclusion?37:anySr?36:videoAi?35:dual?34:srStage?33:nrModel?32:dlss?31:correctionExtended?30:correction?29:vfg?28:rendering?27:higher?26:fsr4?25:hold?24:stack?23:multi?22:21)<<'\n'<<std::quoted(utf8(default_))<<' '<<entries_.size()<<'\n';
-    for(auto& p:entries_){const auto& s=p.settings;const auto& m=s.model;const auto& r=s.residual;o<<std::quoted(utf8(p.name))<<' '<<m.intensity<<' '<<m.tone<<' '<<m.structure<<' '<<m.skin<<' '<<m.style<<' '<<m.autoMask<<' '<<m.uiCorrection<<' '<<r.total<<' '<<r.darken<<' '<<r.brighten<<' '<<r.color<<' '<<r.luminance<<' '<<s.nr<<' '<<s.sr<<' '<<s.multiplier<<' '<<int(s.nrPolicy)<<' '<<int(s.flow)<<' '<<int(s.content)<<' '<<s.protection.enabled<<' '<<s.protection.featherPixels;for(auto q:s.protection.regions){const auto box=protectionConstants(q);for(float coordinate:box)o<<' '<<coordinate;}o<<' '<<s.videoSrQuality<<' '<<int(s.frameGenerationBackend)<<' '<<int(s.srTarget)<<' '<<int(s.opticalFlowBackend)<<' '<<s.amdFlowHalfResolution<<' '<<int(s.audioSync)<<' '<<s.audioOffsetMs<<' '<<int(s.nrRuntime)<<' '<<s.captureCompatible<<' '<<s.lowLatency<<' '<<s.forceSdrPreview<<' '<<int(s.captureAudio)<<' '<<s.exportBitrateMbps<<' '<<s.captureFlipVertical<<' '<<int(s.captureBuffer)<<' ';writeColorSettings(o,s.color,utf8(s.color.lutNameString()));o<<' '<<s.videoHdr.enabled<<' '<<s.videoHdr.contrast<<' '<<s.videoHdr.saturation<<' '<<s.videoHdr.middleGray<<' '<<s.videoHdr.peakNits<<' '<<s.nrTemporal;
-        if(multi||fullSchema){o<<' '<<s.additionalColorCount;for(unsigned i=0;i<s.additionalColorCount;++i){o<<' ';writeColorSettings(o,s.additionalColors[i],utf8(s.additionalColors[i].lutNameString()));}}
+    std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(std::numeric_limits<float>::max_digits10)<<"VEYRA_PRESETS "<<(amdVfg?44:nrEditing?43:smart?42:rcas?41:xessSr?40:newFrameOptions?39:individualModes?38:exclusion?37:anySr?36:videoAi?35:dual?34:srStage?33:nrModel?32:dlss?31:correctionExtended?30:correction?29:vfg?28:rendering?27:higher?26:fsr4?25:hold?24:stack?23:multi?22:21)<<'\n'<<std::quoted(utf8(default_))<<' '<<entries_.size()<<'\n';
+    for(auto& p:entries_){const auto& s=p.settings;const auto& m=s.model;const auto& r=s.residual;o<<std::quoted(utf8(p.name))<<' '<<m.intensity<<' '<<m.tone<<' '<<m.structure<<' '<<m.skin<<' '<<m.style<<' '<<m.autoMask<<' '<<m.uiCorrection<<' '<<r.total<<' '<<r.darken<<' '<<r.brighten<<' '<<r.color<<' '<<r.luminance<<' '<<s.nr<<' '<<s.sr<<' '<<s.multiplier<<' '<<int(s.nrPolicy)<<' '<<int(s.flow)<<' '<<int(s.content)<<' '<<s.protection.enabled<<' '<<s.protection.featherPixels;for(auto q:s.protection.regions){const auto box=protectionConstants(q);for(float coordinate:box)o<<' '<<coordinate;}o<<' '<<s.videoSrQuality<<' '<<int(s.frameGenerationBackend)<<' '<<int(s.srTarget)<<' '<<int(s.opticalFlowBackend)<<' '<<s.amdFlowHalfResolution<<' '<<int(s.audioSync)<<' '<<s.audioOffsetMs<<' '<<int(s.nrRuntime)<<' '<<s.captureCompatible<<' '<<s.lowLatency<<' '<<s.forceSdrPreview<<' '<<int(s.captureAudio)<<' '<<s.exportBitrateMbps<<' '<<s.captureFlipVertical<<' '<<int(s.captureBuffer)<<' ';
+        writeColorSettings(o,s.color,utf8(s.color.lutNameString()),nrEditing);
+        o<<' '<<s.videoHdr.enabled<<' '<<s.videoHdr.contrast<<' '<<s.videoHdr.saturation<<' '<<s.videoHdr.middleGray<<' '<<s.videoHdr.peakNits<<' '<<s.nrTemporal;
+        if(multi||fullSchema){o<<' '<<s.additionalColorCount;for(unsigned i=0;i<s.additionalColorCount;++i){o<<' ';writeColorSettings(o,s.additionalColors[i],utf8(s.additionalColors[i].lutNameString()),nrEditing);}}
         if(stack||fullSchema){
             o<<' '<<s.nrLayerCount;
             for(unsigned i=0;i<s.nrLayerCount;++i){const auto& n=s.nrLayers[i];
@@ -121,12 +141,22 @@ std::string PresetStore::serialize()const{
         if(individualModes)o<<' '<<exclusionModes(s.exclusion);
         if(rcas||smart)o<<' '<<s.fsrSrSharpness;
         if(smart)o<<' '<<s.smartSr;
+        if(nrEditing){
+            writeNrFineTune(o,s.residual.fineTune);
+            for(unsigned i=0;i<s.nrLayerCount;++i){
+                const auto& n=s.nrLayers[i];
+                writeNrFineTune(o,n.residual.fineTune);
+                o<<' '<<n.residualStack<<' '<<n.stackStrength<<' '<<n.stackLimit<<' '<<n.stackDetail;
+            }
+            writeNrEditingGlobals(o,s.nrModelLab,s.nvidiaFlowGrid);
+        }
+        if (amdVfg) writeAmdVfgFlowResolution(o, s.amdVfgFlowResolution);
         o<<'\n';
     }return o.str();
 }
 bool PresetStore::parse(const std::string& data,std::vector<UserPreset>& out,std::wstring& def){
     if(data.size()>kMaxPresetBytes)return false;std::istringstream in(data);in.imbue(std::locale::classic());std::string magic,d;int version=0;size_t count=0;
-    if(!(in>>magic>>version)||magic!="VEYRA_PRESETS"||(version<1||version>42)||!(in>>std::quoted(d)>>count)||count>64)return false;def=wide(d);if(!d.empty()&&def.empty())return false;
+    if(!(in>>magic>>version)||magic!="VEYRA_PRESETS"||(version<1||version>44)||!(in>>std::quoted(d)>>count)||count>64)return false;def=wide(d);if(!d.empty()&&def.empty())return false;
     for(size_t i=0;i<count;++i){UserPreset p;std::string n;int policy,flow,content,nr,sr;auto& s=p.settings;auto& m=s.model;auto& r=s.residual;
         if(!(in>>std::quoted(n)>>m.intensity>>m.tone>>m.structure>>m.skin>>m.style>>m.autoMask>>m.uiCorrection>>r.total>>r.darken>>r.brighten>>r.color>>r.luminance>>nr>>sr>>s.multiplier>>policy>>flow>>content))return false;
         if(version>=2){int enabled;if(!(in>>enabled>>s.protection.featherPixels)||enabled<0||enabled>1)return false;s.protection.enabled=enabled!=0;
@@ -137,7 +167,7 @@ bool PresetStore::parse(const std::string& data,std::vector<UserPreset>& out,std
         if(version>=3&&!(in>>s.videoSrQuality))return false;
         // Retired local FSR4 mode: keep the preset, use RTX Video SR high.
         if(version==20&&s.videoSrQuality==6)s.videoSrQuality=3;
-        if(version>=4){int backend;if(!(in>>backend)||backend<0||backend>(version>=39?7:version>=28?6:version>=25?3:version>=13?2:(version>=6&&version<=7?2:1)))return false;
+        if(version>=4){int backend;if(!(in>>backend)||backend<0||backend>(version>=44?8:version>=39?7:version>=28?6:version>=25?3:version>=13?2:(version>=6&&version<=7?2:1)))return false;
             // Before v8, 1 meant removed FRUC and 2 meant XeSS. New writes use v10.
             s.frameGenerationBackend=version<8
                 ?(backend==2?FrameGenerationBackend::XeSS:FrameGenerationBackend::Dlss)
@@ -157,12 +187,12 @@ bool PresetStore::parse(const std::string& data,std::vector<UserPreset>& out,std
         // v17 appends the capture video-pin buffer policy.
         if(version>=17){int buffer;if(!(in>>buffer)||buffer<0||buffer>2)return false;s.captureBuffer=static_cast<veyra::source::CaptureBufferMode>(buffer);}
         // v18 appends the full colour grade block (see ColorSettings.h).
-        if(version>=18){std::string lut;if(!readColorSettings(in,s.color,lut,version))return false;if(!lut.empty()&&!s.color.setLutName(wide(lut)))return false;}
+        if(version>=18){std::string lut;if(!readColorSettings(in,s.color,lut,version,version>=43))return false;if(!lut.empty()&&!s.color.setLutName(wide(lut)))return false;}
         if(version>=20){int enabled;if(!(in>>enabled>>s.videoHdr.contrast>>s.videoHdr.saturation>>s.videoHdr.middleGray>>s.videoHdr.peakNits)||enabled<0||enabled>1)return false;s.videoHdr.enabled=enabled!=0;} if(version>=21){int temporal=0;if(!(in>>temporal)||temporal<0||temporal>1)return false;s.nrTemporal=temporal!=0;}
         if(version>=22){
             if(!(in>>s.additionalColorCount)||s.additionalColorCount>=kMaxColorInstances)return false;
             for(unsigned c=0;c<s.additionalColorCount;++c){std::string lut;
-                if(!readColorSettings(in,s.additionalColors[c],lut,version))return false;
+                if(!readColorSettings(in,s.additionalColors[c],lut,version,version>=43))return false;
                 if(!lut.empty()&&!s.additionalColors[c].setLutName(wide(lut)))return false;
             }
         }
@@ -209,13 +239,27 @@ bool PresetStore::parse(const std::string& data,std::vector<UserPreset>& out,std
         if(version<40&&(s.videoSrQuality==kVideoSrXess||s.dualSrQuality==kVideoSrXess))return false;
         if(version>=41&&!(in>>s.fsrSrSharpness))return false;
         if(version>=42){int smart=0;if(!(in>>smart)||smart<0||smart>1)return false;s.smartSr=smart!=0;}
+        if(version>=43){
+            if(!readNrFineTune(in,s.residual.fineTune))return false;
+            for(unsigned j=0;j<s.nrLayerCount;++j){
+                auto& n=s.nrLayers[j];
+                int stack=0;
+                if(!readNrFineTune(in,n.residual.fineTune)||!(in>>stack>>n.stackStrength>>n.stackLimit>>n.stackDetail)||
+                   stack<0||stack>1||!validNrStack(n.stackStrength,n.stackLimit,n.stackDetail))return false;
+                n.residualStack=stack!=0;
+            }
+            if(!readNrEditingGlobals(in,s.nrModelLab,s.nvidiaFlowGrid))return false;
+        }
+        if (version >= 44 && !readAmdVfgFlowResolution(in, s.amdVfgFlowResolution)) return false;
         if(!s.validate().empty())return false;out.push_back(std::move(p));
     }
     in>>std::ws;if(!in.eof())return false;
     return def.empty()||std::any_of(out.begin(),out.end(),[&](auto& a){return a.name==def;});
 }
 bool PresetStore::load(){
-    if(std::filesystem::exists(smartSrPath_))path_=smartSrPath_;
+    if(std::filesystem::exists(amdVfgPath_))path_=amdVfgPath_;
+    else if(std::filesystem::exists(nrEditingPath_))path_=nrEditingPath_;
+    else if(std::filesystem::exists(smartSrPath_))path_=smartSrPath_;
     else if(std::filesystem::exists(fsrRcasPath_))path_=fsrRcasPath_;
     else if(std::filesystem::exists(xessSrPath_))path_=xessSrPath_;
     error_.clear();if(!std::filesystem::exists(path_))return true;if(std::filesystem::file_size(path_)>kMaxPresetBytes){corrupt_=true;error_=L"预设文件超过2MiB，原文件保留";return false;}std::ifstream f(path_,std::ios::binary);std::string data((std::istreambuf_iterator<char>(f)),{});std::vector<UserPreset> loaded;std::wstring def;
@@ -226,10 +270,14 @@ bool PresetStore::save(){
     if(corrupt_){error_=L"损坏原文件受保护，未写入任何设置；请先备份并移走该文件";return false;}
     const auto data=serialize();std::vector<UserPreset> check;std::wstring def;if(!parse(data,check,def)){error_=L"预设校验失败";return false;}
     auto destination=path_;
-    if(data.starts_with("VEYRA_PRESETS 42\n"))destination=smartSrPath_;
-    else if(destination!=smartSrPath_){
-        if(data.starts_with("VEYRA_PRESETS 41\n"))destination=fsrRcasPath_;
-        else if(destination!=fsrRcasPath_&&data.starts_with("VEYRA_PRESETS 40\n"))destination=xessSrPath_;
+    if(data.starts_with("VEYRA_PRESETS 44\n"))destination=amdVfgPath_;
+    else if(data.starts_with("VEYRA_PRESETS 43\n"))destination=nrEditingPath_;
+    else if(destination!=nrEditingPath_){
+        if(data.starts_with("VEYRA_PRESETS 42\n"))destination=smartSrPath_;
+        else if(destination!=smartSrPath_){
+            if(data.starts_with("VEYRA_PRESETS 41\n"))destination=fsrRcasPath_;
+            else if(destination!=fsrRcasPath_&&data.starts_with("VEYRA_PRESETS 40\n"))destination=xessSrPath_;
+        }
     }
     std::error_code ec;std::filesystem::create_directories(destination.parent_path(),ec);if(ec){error_=L"无法创建预设目录";return false;}
     auto tmp=destination;tmp+=L".tmp-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(GetTickCount64());

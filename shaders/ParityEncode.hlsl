@@ -37,7 +37,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
     }
 
     const float4 original = originalTex[dispatchThreadId.xy];
-    if(paritySettings.w>0.5){proxyTex[dispatchThreadId.xy]=float4(SrgbEncode(HdrProxy(original.rgb)),original.a);return;}
+    if(paritySettings.w>0.5){proxyTex[dispatchThreadId.xy]=float4(saturate(SrgbEncode(HdrProxy(original.rgb))+OutputDither(dispatchThreadId.xy,1.0/255.0)),original.a);return;}
     const float3 linearRgb = max(original.rgb, 0.0) / paritySettings.x;
     // shoulder(x) = 0.75 + 0.25 * (1 - exp(-5.7780 * (x - 0.75))); component-wise.
     const float3 shouldered = 0.75 + 0.25 * (1.0 - exp(-5.7780 * (linearRgb - 0.75)));

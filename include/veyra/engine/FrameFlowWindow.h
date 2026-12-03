@@ -59,6 +59,8 @@ class FrameFlowWindow {
     std::array<uint64_t,gpuCount> lastGpuEnd_{};
     mutable int64_t timingRefresh_=0;
     mutable std::array<diagnostics::TimingAggregate,stageCount> aggregates_{};
+    mutable std::vector<double> latencyScratch_;
+    mutable std::array<std::vector<double>,stageCount> timingScratch_;
     void stage(unsigned stage,double ms,int64_t now){
         if(stage>=stageCount||!std::isfinite(ms)||ms<0)return;
         while(timingSize_&&timing_[timingHead_].time<=now-10000000){timingHead_=(timingHead_+1)%timing_.size();--timingSize_;}
@@ -133,25 +135,28 @@ public:
         std::lock_guard lock(mutex_);latency_.push_back({end,double(end-begin)/10000});
         while(latency_.size()>8192||(!latency_.empty()&&latency_.front().time<=end-10000000))latency_.pop_front();
     }
-    void presented(bool generated,uint64_t fence,int64_t now,int64_t paceAt=0){
+    void presented(bool generated,uint64_t fence,int64_t now,int64_t paceAt=0,
+                   std::optional<diagnostics::FgPresentedGroup> fgGroup=std::nullopt){
         std::lock_guard lock(mutex_);
         if(generated)++metrics_.counters.generatedPresented;else ++metrics_.counters.realPresented;
         metrics_.latest.consumerFence=fence;rates_->presented(generated,now,paceAt);
         metrics_.lastPresent100ns=now;
+        if(!generated&&fgGroup)metrics_.fgPresented=fgGroup;
     }
     diagnostics::FrameFlowMetrics snapshot(int64_t now,bool includePresentPace=true)const{
         std::lock_guard lock(mutex_);auto m=metrics_;rates_->snapshot(m,now,includePresentPace);
+        if(m.fgPresented&&now-m.fgPresented->present100ns>=10000000)m.fgPresented.reset();
         if(now>=latencyRefresh_){
-            std::vector<double> values;double sum=0;
-            for(const auto& sample:latency_)if(sample.time>now-10000000){values.push_back(sample.ms);sum+=sample.ms;}
-            latencyCount_=values.size();latencyMean_.reset();latencyP95_.reset();
-            if(!values.empty()){latencyMean_=sum/values.size();const size_t p=(values.size()*95+99)/100-1;std::nth_element(values.begin(),values.begin()+p,values.end());latencyP95_=values[p];}
+            latencyScratch_.clear();double sum=0;
+            for(const auto& sample:latency_)if(sample.time>now-10000000){latencyScratch_.push_back(sample.ms);sum+=sample.ms;}
+            latencyCount_=latencyScratch_.size();latencyMean_.reset();latencyP95_.reset();
+            if(!latencyScratch_.empty()){latencyMean_=sum/latencyScratch_.size();const size_t p=(latencyScratch_.size()*95+99)/100-1;std::nth_element(latencyScratch_.begin(),latencyScratch_.begin()+p,latencyScratch_.end());latencyP95_=latencyScratch_[p];}
             latencyRefresh_=now+2500000;
         }
         if(now>=timingRefresh_){
-            std::array<std::vector<double>,stageCount> values;
-            for(size_t i=0;i<timingSize_;++i){const auto& s=timing_[(timingHead_+i)%timing_.size()];if(s.time>now-10000000)values[s.stage].push_back(s.ms);}
-            for(unsigned i=0;i<stageCount;++i){auto& a=aggregates_[i];auto& v=values[i];a={};a.samples=v.size();if(v.empty())continue;double sum=0;for(auto ms:v)sum+=ms;a.mean=sum/v.size();const auto p=(v.size()*95+99)/100-1;std::nth_element(v.begin(),v.begin()+p,v.end());a.p95=v[p];}
+            for(auto& v:timingScratch_)v.clear();
+            for(size_t i=0;i<timingSize_;++i){const auto& s=timing_[(timingHead_+i)%timing_.size()];if(s.time>now-10000000)timingScratch_[s.stage].push_back(s.ms);}
+            for(unsigned i=0;i<stageCount;++i){auto& a=aggregates_[i];auto& v=timingScratch_[i];a={};a.samples=v.size();if(v.empty())continue;double sum=0;for(auto ms:v)sum+=ms;a.mean=sum/v.size();const auto p=(v.size()*95+99)/100-1;std::nth_element(v.begin(),v.begin()+p,v.end());a.p95=v[p];}
             timingRefresh_=now+2500000;
         }
         for(unsigned i=0;i<gpuCount;++i)m.gpuTiming[i]=aggregates_[i];

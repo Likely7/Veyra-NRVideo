@@ -615,7 +615,7 @@ void testLegacyPlanDimensions() {
             request.exportJob?exportNrSizePolicy(s.nrRuntime,s.nrPolicy):s.nrPolicy,
             request.stillImage,s.revision,s.srTarget,
             !request.exportJob&&s.lowLatency&&s.nr);
-        const bool nativeVideoSr=s.sr&&!request.stillImage&&s.videoSrQuality>=1&&s.videoSrQuality<=4;
+        const bool nativeVideoSr=false;
         const bool oldNrFirst=!request.stillImage&&!request.exportJob&&s.lowLatency&&s.nr&&(oldPlan.srApplied||nativeVideoSr);
         ok = ok && legacy.fixedExecutionPlan.has_value() && legacy.validateFixedExecutionPlan().empty() &&
              plan.output == oldPlan.base && plan.output == veyra::pipeline::Extent{legacy.workWidth, legacy.workHeight} &&
@@ -656,6 +656,22 @@ void testProductionFixedPlanDescription() {
         "production plan keeps disabled parameter slots distinct from active resources");
     check(desc.nrLayersExtent==std::vector<Extent>{{3840,2160},{1920,1080}},
         "production NR allocation extents come from each compiled active layer");
+    auto manual=s;
+    manual.nrLayers[1].sizePolicy=nrSizePolicyForPercent(100);
+    EnhanceGraphDesc manualDesc;
+    describeStages(request,manual,manualDesc);
+    const bool samePlan=sameFixedNrAllocation(desc,manualDesc);
+    check(samePlan&&!requiresGraphRebuild(s,manual,samePlan),
+        "switching a full-size NR layer to manual 100 percent keeps the live graph");
+    manual.nrLayers[2].sizePolicy=nrSizePolicyForPercent(75);
+    describeStages(request,manual,manualDesc);
+    const bool sameAfterScale=sameFixedNrAllocation(desc,manualDesc);
+    check(!sameAfterScale&&requiresGraphRebuild(s,manual,sameAfterScale),
+        "resizing only the downstream NR layer still rebuilds");
+    auto autoDesc=desc;
+    autoDesc.nrLayersSizePolicy[0]=NrSizePolicy::Auto;
+    check(!sameFixedNrAllocation(desc,autoDesc),
+        "Auto still requires reevaluation at the same current extent");
     desc.nrLayersExtent[0]={640,360};
     check(!desc.validateFixedExecutionPlan().empty(),
         "resource dimensions tampering is rejected before GPU allocation");
@@ -690,9 +706,24 @@ void testProductionFixedPlanDescription() {
         };
         check(fullFlow(),"AMD flow with NR disabled uses the source extent");
         capture.nr=true;flow.nr=true;
-        check(fullFlow()&&desc.nrWidth==1920&&desc.nrHeight==1080,"AMD flow and NR have independent extents");
+        {
+            const auto nrOnly=describeStages(capture,flow,desc);
+            check(nrOnly.flow==Extent{1920,1080}&&desc.flowWidth==1920&&desc.flowHeight==1080&&desc.nrWidth==1920&&desc.nrHeight==1080,
+                "AMD flow with NR-only follows NR layer 1 extent (2.1.9 perf parity)");
+        }
         flow.amdFlowHalfResolution=true;
-        check(fullFlow()&&desc.amdFlowHalfResolution,"half resolution is applied once in the AMD graph");
+        {
+            const auto nrOnlyHalf=describeStages(capture,flow,desc);
+            check(nrOnlyHalf.flow==Extent{1920,1080}&&desc.amdFlowHalfResolution,
+                "half resolution is applied once in the AMD graph for NR-only");
+        }
+        flow.amdFlowHalfResolution=false;
+        capture.fg=true;flow.multiplier=2;flow.frameGenerationBackend=FrameGenerationBackend::Fsr;flow.fgMotion=MotionSource::OpticalFlow;
+        check(fullFlow(),"AMD flow with NR + flow-consuming FG uses full source extent");
+        capture.fg=false;flow.multiplier=1;
+        capture.sr=true;flow.sr=true;flow.videoSrQuality=kVideoSrFsr;flow.srTarget=SrTarget::Uhd8K;flow.srMotion=MotionSource::OpticalFlow;
+        check(fullFlow(),"AMD flow with NR + flow-consuming FSR SR uses full source extent");
+        capture.sr=false;flow.sr=false;flow.srTarget=SrTarget::Uhd4K;
         capture.nvidiaAdapter=true;capture.amdNr=false;flow.opticalFlowBackend=OpticalFlowBackend::Nvidia;
         const auto withNr=describeStages(capture,flow,desc);
         check(withNr.flow==Extent{1920,1080},"NVOF with realtime NR keeps the existing guidance budget");
@@ -1154,8 +1185,14 @@ __declspec(noinline) void testInactiveEffectEdits(){
     }
     for(auto backend:{FrameGenerationBackend::Dlss,FrameGenerationBackend::XeSS,FrameGenerationBackend::Fsr,FrameGenerationBackend::Anr,FrameGenerationBackend::Vfg}){
         auto active=off;active.multiplier=2;active.frameGenerationBackend=backend;active.fgMotion=MotionSource::OpticalFlow;
+        active.fgBorderGuard=false;
         auto next=active;next.flow=FlowQuality::Performance;
         check(active.sameVideoConfiguration(next)==(backend==FrameGenerationBackend::Vfg),"shared flow stays active for every external-flow FG consumer");
+        if(backend==FrameGenerationBackend::Vfg){
+            auto withBorder=active;withBorder.fgBorderGuard=true;
+            auto withBorderNext=withBorder;withBorderNext.flow=FlowQuality::Performance;
+            check(!withBorder.sameVideoConfiguration(withBorderNext),"border guard activates shared flow for VFG");
+        }
         next=active;next.nrPolicy=veyra::pipeline::NrSizePolicy::Native;next.nrRuntime=NrRuntime::LmxxfAmd;
         check(active.sameVideoConfiguration(next),"active FG does not activate stored NR parameters");
         // 边缘神盾 (fgMotionRefine) shapes every FG motion taken from optical flow (2026-11-13):
@@ -1196,7 +1233,7 @@ static void testNativeVideoSrPolicy(){
     StageRequest request;request.sr=true;request.width=3840;request.height=2160;
     veyra::pipeline::EnhanceGraphDesc d;
     describeStages(request,s,d);
-    check(d.enableSr,"native-size RTX Video SR still repairs a compressed 4K source");
+    check(!d.enableSr,"1:1 4K compressed source bypasses RTX Video SR by default (#357)");
     request.uncompressedSource=true;describeStages(request,s,d);
     check(!d.enableSr,"raw 4K capture at a 4K target skips SR as in 2.0.6");
     request.width=1920;request.height=1080;describeStages(request,s,d);
@@ -1972,7 +2009,7 @@ static void testSmartSr(){
         check(d.enableSr&&d.smartSr&&d.smartSrNativeCopy&&d.srInputWidth==3840&&d.workWidth==3840&&d.validateFixedExecutionPlan().empty(),
               "smart SR: raw 4K capture keeps the SR stage and copies until a render extent is found");
         r.uncompressedSource=false;describeStages(r,on,d);
-        check(d.enableSr&&d.smartSr&&!d.smartSrNativeCopy,"smart SR: compressed 4K keeps the same-size repair without a render extent");
+        check(d.enableSr&&d.smartSr&&d.smartSrNativeCopy,"smart SR: 4K compressed source copies pass-through until a lower render extent is detected");
         r.uncompressedSource=true;r.width=1920;r.height=1080;describeStages(r,on,d);
         check(d.enableSr&&d.smartSr&&!d.smartSrNativeCopy&&d.srInputWidth==1920&&d.workWidth==3840,"smart SR: raw 1080p capture keeps its upscale to 4K");
         r.width=3840;r.height=2160;
@@ -1987,7 +2024,78 @@ static void testSmartSr(){
     }
 }
 
+static void testNrResidualStackPlan() {
+    EffectChain chain;
+    chain.mode=ChainMode::Node;
+    chain.nodeCount=5;
+    for(uint32_t i=0;i<chain.nodeCount;++i){
+        chain.nodes[i].enabled=true;
+        chain.nodes[i].type=i==2?EffectType::Color:EffectType::NrEnhance;
+    }
+    chain.nodes[0].nr.sizePolicy=veyra::pipeline::NrSizePolicy::P480;
+    chain.nodes[1].nr.residualStack=chain.nodes[4].nr.residualStack=true;
+    chain.nodes[4].nr.stackStrength=.65f;
+    chain.nodes[4].nr.stackLimit=.7f;
+    chain.nodes[4].nr.stackDetail=.4f;
+    chain.nodes[4].nr.residual.fineTune.enabled=true;
+    chain.nodes[4].nr.residual.fineTune.maxBrighten=.25f;
+    ChainExecutionRequest request;
+    request.source={1920,1080};
+    ChainExecutionPlan plan;
+    check(compileChainExecutionPlan(chain,request,plan).accepted&&plan.stepCount==5&&
+          plan.steps[0].processing!=request.source&&plan.steps[1].processing==request.source&&
+          plan.steps[1].nrStackBase==plan.steps[0].resourceIndex&&
+          plan.steps[4].nrStackBase==plan.steps[3].resourceIndex,
+          "NR residual layers use the first real NR input in each segment at full resolution");
+
+    auto orphan=chain;
+    orphan.nodes[0].enabled=false;
+    check(!validateChain(orphan).accepted,"NR residual layer requires an earlier enabled inference layer");
+    auto separated=chain;
+    separated.nodes[3].enabled=false;
+    check(compileChainExecutionPlan(separated,request,plan).accepted&&plan.stepCount==4&&
+          plan.steps[3].nrStackBase==plan.steps[3].resourceIndex,
+          "NR residual layer separated by an enabled grade has a passthrough input");
+    separated.nodes[2].enabled=false;
+    check(compileChainExecutionPlan(separated,request,plan).accepted&&plan.stepCount==3&&
+          plan.steps[2].nrStackBase==plan.steps[0].resourceIndex,
+          "NR residual layer keeps the segment across a disabled grade");
+
+    EnhancementSettings settings;
+    fromChain(chain,settings);
+    const auto recovered=toChain(settings);
+    const auto& stack=settings.nrLayers[3];
+    check(settings.validate().empty()&&stack.residualStack&&stack.stackStrength==.65f&&
+          stack.stackLimit==.7f&&stack.stackDetail==.4f&&stack.residual.fineTune.maxBrighten==.25f&&
+          recovered.nodes[5].nr==chain.nodes[4].nr,
+          "NR residual layer controls survive the normal settings bridge");
+    auto edited=settings;
+    edited.nrLayers[3].stackStrength=.2f;
+    check(settings.sameVideoConfiguration(edited)&&!requiresGraphRebuild(settings,edited),
+          "NR residual layer strength is a live change");
+    edited.nrLayers[3].residualStack=false;
+    check(!settings.sameVideoConfiguration(edited)&&requiresGraphRebuild(settings,edited),
+          "switching to a true NR layer requires new graph resources");
+}
+
 int main() {
+    testNrResidualStackPlan();
+    {
+        EnhancementSettings previous;
+        auto next=previous;next.nvidiaFlowGrid=2;
+        check(!requiresGraphRebuild(previous,next),"NVOF grid does not rebuild when there are no flow consumers");
+        previous.nr=next.nr=true;
+        check(requiresGraphRebuild(previous,next),"NVIDIA NR optical flow rebuilds at the requested grid");
+        StageRequest request;request.width=1920;request.height=1080;request.nr=true;request.exportJob=true;
+        veyra::pipeline::EnhanceGraphDesc desc;describeStages(request,next,desc);
+        check(desc.nvidiaFlowGrid==2&&desc.enableNvofStandalone,"export graph keeps the frozen NVIDIA flow grid");
+        previous.opticalFlowBackend=next.opticalFlowBackend=OpticalFlowBackend::GpuDis;
+        check(!requiresGraphRebuild(previous,next),"NVIDIA grid does not affect the GPU DIS graph");
+        previous.opticalFlowBackend=next.opticalFlowBackend=OpticalFlowBackend::AmdFidelityFx;
+        check(!requiresGraphRebuild(previous,next),"NVIDIA grid does not affect the FidelityFX graph");
+        next.nvidiaFlowGrid=3;
+        check(!next.validate().empty(),"NVOF rejects a grid outside 1, 2 or 4");
+    }
     {
         EnhancementSettings off;
         check(!toChain(off).firstOf(EffectType::VideoDenoise),"video denoise: old settings leave the stage absent");
@@ -2098,6 +2206,41 @@ int main() {
             check(d.frameGenerationBackend==backend&&d.fgMultiplier==2,"offline planning never substitutes DLSS or silently changes multiplier");
             check(d.enableFg==fsrFrameGeneration(backend),"cross-vendor export admits actual FSR textures, rejects NVIDIA-only and present-sink stages");
         }
+        EnhancementSettings amdVfg;
+        amdVfg.frameGenerationBackend = FrameGenerationBackend::AmdVfg;
+        amdVfg.multiplier = 8;
+        amdVfg.amdVfgFlowResolution = 384;
+        amdVfg.vfgHighFlowResolution = 480;
+        StageRequest request;
+        request.width = 1920;
+        request.height = 1080;
+        request.fg = true;
+        request.fgMultiplier = amdVfg.multiplier;
+        pipeline::EnhanceGraphDesc graph;
+        for (bool exporting : {false, true}) {
+            request.exportJob = exporting;
+            for (unsigned vendor : {0x1002u, 0x10deu, 0x8086u}) {
+                request.amdAdapter = vendor == 0x1002;
+                request.nvidiaAdapter = vendor == 0x10de;
+                describeStages(request, amdVfg, graph);
+                check(graph.enableFg == request.amdAdapter, "AMD VFG admits only the AMD adapter in preview and export");
+                check(graph.frameGenerationBackend == FrameGenerationBackend::AmdVfg && graph.fgMultiplier == 8 &&
+                    graph.vfgHighFlowResolution == 384,
+                    "planning preserves the selected AMD VFG backend, multiplier and flow resolution");
+            }
+        }
+        request.amdAdapter = true;
+        request.fg = false;
+        describeStages(request, amdVfg, graph);
+        check(!graph.enableFg, "selecting AMD VFG does not turn a disabled stage on");
+        auto nvidiaVfg = amdVfg;
+        nvidiaVfg.frameGenerationBackend = FrameGenerationBackend::Vfg;
+        request.fg = true;
+        request.amdAdapter = false;
+        request.nvidiaAdapter = true;
+        describeStages(request, nvidiaVfg, graph);
+        check(graph.enableFg && graph.vfgHighFlowResolution == 480,
+            "native VFG retains its own flow resolution when AMD VFG is configured");
     }
     testPerLayerAntiFlickerSnapshot();
     testNrCorrectionDescription();
@@ -2156,6 +2299,186 @@ int main() {
         // Every SR backend runs double SR since 2026-11-08 (FSR base, standard second pass here).
         s.videoSrQuality=kVideoSrFsr;describeStages(r,s,d);check(d.dualSr&&s.activeVideoSettings().dualSrEnabled&&d.videoSrQuality==kVideoSrFsr&&d.dualSrQuality==1,
             "an FSR base runs double SR with its own second pass");
+    }
+    {
+        EnhancementSettings s;
+        s.nr=true;s.nrLayerCount=3;s.nrHoldStrength=.8f;s.protection.enabled=true;
+        s.nrReuse=NrReuseMode::Auto;
+        for(unsigned i=0;i<s.nrLayerCount;++i){
+            s.nrLayers[i].enabled=true;s.nrLayers[i].residualStack=i>0;
+        }
+        s.nrLayers[2].stackStrength=.5f;
+        s.nrLayers[2].residual.color=.5f;s.nrLayers[2].residual.brighten=.75f;s.nrLayers[2].residual.darken=1.5f;
+        s.nrLayers[2].stackLimit=.25f;s.nrLayers[2].stackDetail=.75f;
+        auto list=toChain(s);
+        EnhancementSettings restored=s;fromChain(list,restored);
+        check(restored.nrLayers==s.nrLayers,"NR stack: settings and chain round-trip all layer options");
+        auto adjusted=s;adjusted.nrLayers[2].stackStrength=.25f;adjusted.nrLayers[2].stackDetail=.5f;
+        auto switched=s;switched.nrLayers[2].residualStack=false;
+        check(!requiresGraphRebuild(s,adjusted)&&requiresGraphRebuild(s,switched),"NR stack: tuning is live and the layer type rebuilds");
+        auto noBase=s;noBase.nrLayers[0].enabled=false;
+        check(!validateChain(toChain(noBase)).accepted,"NR stack: an enabled list stack must have an original layer above it");
+        StageRequest request;request.width=3840;request.height=2160;request.nr=true;request.nvidiaAdapter=true;
+        veyra::pipeline::EnhanceGraphDesc desc;
+        describeStages(request,s,desc);
+        using Stack=veyra::pipeline::EnhanceGraphDesc::NrResidualStackControls;
+        check(desc.validateFixedExecutionPlan().empty()&&desc.nrResidualStacks.size()==3&&!desc.nrResidualStacks[0]&&
+            desc.nrResidualStacks[1]==Stack{1,0,0}&&desc.nrResidualStacks[2]==Stack{.5f,.25f,.75f}&&
+            desc.nrLayersResidual[2].color==.5f&&desc.nrLayersResidual[2].darken==1.5f&&
+            desc.nrLayersExtent==std::vector<veyra::pipeline::Extent>{{1920,1080},{3840,2160},{3840,2160}}&&
+            desc.protection.enabled&&desc.nrHoldStrength==.8f&&desc.nrReuse==s.nrReuse,
+            "NR stack: cumulative layers have full-size composites and retain global NR controls");
+        auto node=list;node.mode=ChainMode::Node;
+        const auto color=std::find_if(node.nodes.begin(),node.nodes.begin()+node.nodeCount,[](const auto& n){return n.type==EffectType::Color;});
+        const auto original=std::find_if(node.nodes.begin(),node.nodes.begin()+node.nodeCount,[](const auto& n){return n.type==EffectType::NrEnhance;});
+        auto separator=original+1;
+        std::rotate(color,color+1,separator); --separator;
+        separator->enabled=true;
+        const auto order=*runtimeOrder(node);
+        EnhancementSettings nodeSettings=s;fromChain(node,nodeSettings);
+        request.nodeOrder=&order;
+        describeStages(request,nodeSettings,desc);
+        check(desc.validateFixedExecutionPlan().empty()&&desc.nrResidualStackBase(1)==1&&desc.nrResidualStackBase(2)==2,
+            "NR stack: a color node bypasses both dependent layers and preserves protection placement");
+        const auto originalAfterColor=separator+1;
+        originalAfterColor->nr.residualStack=false;
+        fromChain(node,nodeSettings);
+        describeStages(request,nodeSettings,desc);
+        const auto& plan=*desc.fixedExecutionPlan;
+        const auto lastNr=std::find_if(plan.steps.begin(),plan.steps.begin()+plan.stepCount,[](const auto& step){
+            return step.type==EffectType::NrEnhance&&step.resourceIndex==2;
+        });
+        check(desc.validateFixedExecutionPlan().empty()&&!desc.nrResidualStacks[0]&&!desc.nrResidualStacks[1]&&
+            desc.nrResidualStacks[2]&&desc.nrResidualStacks[2]->strength==.5f&&
+            lastNr!=plan.steps.begin()+plan.stepCount&&lastNr->nrStackBase==1,
+            "NR stack: a new original NR after the separator starts a new reference");
+    }
+    {
+        // BorderGuard rebuild contract + sole-consumer own-half optical flow sizing
+        EnhancementSettings a;a.nr=false;a.sr=false;a.multiplier=2;a.frameGenerationBackend=FrameGenerationBackend::Vfg;
+        a.fgBorderGuard=true;
+        auto b=a;b.fgBorderGuard=false;
+        check(requiresGraphRebuild(a,b),"BorderGuard: toggling fgBorderGuard triggers graph rebuild");
+        StageRequest req;req.width=2560;req.height=1440;req.fg=true;req.fgMultiplier=2;req.nvidiaAdapter=true;
+        veyra::pipeline::EnhanceGraphDesc d;
+        const auto plan=describeStages(req,a,d);
+        check(d.fgBorderGuard&&d.borderGuardOwnHalfFlow&&plan.flow==veyra::pipeline::Extent{960,540}&&d.flowWidth==960&&d.flowHeight==540,
+            "BorderGuard: sole flow consumer (VFG without NR/SR) uses capped own-half flow extent (max 960x540)");
+        req.nr=true;a.nr=true;a.nrPolicy=veyra::pipeline::NrSizePolicy::P1440;
+        const auto sharedPlan=describeStages(req,a,d);
+        check(d.fgBorderGuard&&!d.borderGuardOwnHalfFlow&&sharedPlan.flow==veyra::pipeline::Extent{2560,1440},
+            "BorderGuard: shares NR optical flow when NR is enabled");
+        // AMD Flow Pyramid rebuild contract (Issue #391)
+        EnhancementSettings p0;p0.multiplier=2;p0.opticalFlowBackend=OpticalFlowBackend::AmdFidelityFx;p0.amdFlowPyramid=false;
+        auto p1=p0;p1.amdFlowPyramid=true;
+        check(requiresGraphRebuild(p0,p1),"AmdFlowPyramid: toggling amdFlowPyramid triggers graph rebuild");
+        StageRequest amdReq;amdReq.width=1920;amdReq.height=1080;amdReq.fg=true;amdReq.fgMultiplier=2;amdReq.amdAdapter=true;
+        veyra::pipeline::EnhanceGraphDesc amdDesc;
+        describeStages(amdReq,p1,amdDesc);
+        check(amdDesc.amdFlowPyramid,"AmdFlowPyramid: flows through describeStages into EnhanceGraphDesc");
+        // FgAntiFlicker rebuild contract + zero extra optical flow requirement + XeSS canonicalization
+        EnhancementSettings af0;af0.nr=false;af0.sr=false;af0.multiplier=2;af0.frameGenerationBackend=FrameGenerationBackend::Vfg;
+        af0.fgBorderGuard=false;af0.fgAntiFlicker=false;
+        auto af1=af0;af1.fgAntiFlicker=true;
+        check(requiresGraphRebuild(af0,af1),"FgAntiFlicker: toggling fgAntiFlicker triggers graph rebuild");
+        check(af1.activeVideoSettings().fgAntiFlicker,"FgAntiFlicker: active for in-graph VFG");
+        auto afXess=af1;afXess.frameGenerationBackend=FrameGenerationBackend::XeSS;
+        check(!afXess.activeVideoSettings().fgAntiFlicker,"FgAntiFlicker: inactive on present-sink XeSS");
+        auto afOff=af1;afOff.multiplier=1;
+        check(!afOff.activeVideoSettings().fgAntiFlicker,"FgAntiFlicker: inactive when FG multiplier is 1");
+        StageRequest afReq;afReq.width=1920;afReq.height=1080;afReq.fg=true;afReq.fgMultiplier=2;afReq.nvidiaAdapter=true;
+        veyra::pipeline::EnhanceGraphDesc afDesc;
+        describeStages(afReq,af1,afDesc);
+        check(afDesc.fgAntiFlicker&&!afDesc.borderGuardOwnHalfFlow,"FgAntiFlicker: propagates into EnhanceGraphDesc without forcing optical flow");
+    }
+    {
+        EnhancementSettings s;
+        s.nr=true;s.nrPolicy=veyra::pipeline::NrSizePolicy::Native;
+        s.color.enabled=true;s.videoDenoiseEnabled=true;
+        s.frameGenerationBackend=FrameGenerationBackend::Vfg;s.multiplier=2;
+        StageRequest r;
+        r.width=3840;r.height=2160;r.nr=true;r.fg=true;r.baseCap={2560,1440};
+        veyra::pipeline::EnhanceGraphDesc d;
+        auto plan=describeStages(r,s,d);
+        check(d.previewDisplayReduced&&d.validateFixedExecutionPlan().empty()&&
+              plan.source==veyra::pipeline::Extent{3840,2160}&&plan.nr==veyra::pipeline::Extent{2560,1440}&&
+              plan.output==veyra::pipeline::Extent{2560,1440}&&d.nrLayersExtent.front()==plan.nr,
+              "display cap reduces the working and NR extents while retaining the decoder extent");
+        s.lowLatency=true;
+        plan=describeStages(r,s,d);
+        check(d.previewDisplayReduced&&!d.nrBeforeSr&&plan.nr==plan.output,
+              "a saved NR-before-SR preference keeps the smaller NR extent while SR is off");
+        s.lowLatency=false;
+        auto node=toChain(s);node.mode=ChainMode::Node;
+        const auto order=runtimeOrder(node);
+        r.nodeOrder=&*order;
+        plan=describeStages(r,s,d);
+        check(d.previewDisplayReduced&&d.validateFixedExecutionPlan().empty()&&d.fixedExecutionPlan->output==plan.output,
+              "display cap preserves the compiled node and frame-generation order");
+        r.nodeOrder=nullptr;r.exportJob=true;
+        plan=describeStages(r,s,d);
+        check(!d.previewDisplayReduced&&d.validateFixedExecutionPlan().empty()&&plan.output==plan.source,
+              "display cap does not affect native export resolution");
+        r.exportJob=false;r.sr=true;s.sr=true;
+        plan=describeStages(r,s,d);
+        check(!d.previewDisplayReduced&&d.validateFixedExecutionPlan().empty()&&plan.output==plan.source,
+              "display cap leaves an enabled SR target in control");
+    }
+    {
+        EnhancementSettings stock;
+        stock.frameGenerationBackend = FrameGenerationBackend::XeSS;
+        stock.opticalFlowBackend = OpticalFlowBackend::AmdFidelityFx;
+        stock.fgMotion = MotionSource::Zero;
+        stock.multiplier = 2;
+
+        StageRequest request;
+        request.width = 1920;
+        request.height = 1080;
+        request.fg = true;
+        request.fgMultiplier = 2;
+        request.amdAdapter = true;
+        veyra::pipeline::EnhanceGraphDesc desc;
+        describeStages(request, stock, desc);
+        check(!stock.amdFlowObject && !desc.amdFlowObject && !desc.fgUsesFlow(),
+              "AMD object flow: defaults off and preserves XeSS zero motion");
+
+        auto selected = stock;
+        selected.amdFlowObject = true;
+        describeStages(request, selected, desc);
+        check(desc.amdFlowObject && desc.fgUsesFlow() && selected.fgMotion == MotionSource::Zero &&
+                  !selected.amdFlowPyramid,
+              "AMD object flow: selects optical flow without changing the saved motion or pyramid choices");
+        check(requiresGraphRebuild(stock, selected) && requiresGraphRebuild(selected, stock),
+              "AMD object flow: toggling the active mode rebuilds the graph");
+
+        auto edit = selected;
+        edit.fgMotion = MotionSource::OpticalFlow;
+        check(!requiresGraphRebuild(selected, edit),
+              "AMD object flow: equivalent effective motion avoids a rebuild");
+
+        request.fg = false;
+        describeStages(request, selected, desc);
+        check(!desc.amdFlowObject && !desc.fgUsesFlow(),
+              "AMD object flow: no effect when the graph does not enable frame generation");
+
+        request.fg = true;
+        auto unassisted = selected;
+        unassisted.frameGenerationBackend = FrameGenerationBackend::AmdFrc;
+        describeStages(request, unassisted, desc);
+        check(!desc.amdFlowObject && !desc.fgUsesFlow(),
+              "AMD object flow: leaves self-guided frame generation unchanged");
+
+        auto inactive = selected;
+        inactive.multiplier = 1;
+        check(!inactive.activeVideoSettings().amdFlowObject,
+              "AMD object flow: no active video setting when frame generation is disabled");
+
+        auto otherFlow = selected;
+        otherFlow.opticalFlowBackend = OpticalFlowBackend::Nvidia;
+        request.nvidiaAdapter = true;
+        describeStages(request, otherFlow, desc);
+        check(!desc.amdFlowObject && !desc.fgUsesFlow(),
+              "AMD object flow: leaves other optical-flow backends on the saved motion choice");
     }
     std::printf(failures ? "effect chain: %d FAILURES\n" : "effect chain: all checks passed\n", failures);
     return failures ? 1 : 0;

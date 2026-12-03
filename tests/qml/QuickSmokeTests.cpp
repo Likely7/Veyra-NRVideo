@@ -54,6 +54,41 @@ QtObject {
     property var effectCapabilities: ({nr2:{available:true},nr3:{available:true},nr4:{available:true}})
     property var nrRuntimeChoices: [{id:"2",label:"RTX 20–50 · SF 310.9.16"},{id:"3",label:"RTX 50 · NVIDIA original"},{id:"4",label:"RX 7000 · RedDuke (experimental)"}]
     property var nrLayers: [{index:1}]
+    property int nrLabPreviewMode: 0
+    property var labEdit: ({})
+    property bool paused: false
+    property bool isImage: false
+    signal nrLabPreviewChanged()
+    function nrModelLabStatus(model) { return "Stock " + model }
+    // Committed lab values by axis id; the axes read them back like the bridge.
+    property var labValues: ({})
+    function nrModelLabAxes(index, model) {
+        if (index !== 1) return []
+        const base = model === 2 ? 437 : 143
+        return Array.from({length: model === 2 ? 86 : 168}, (_, i) => ({id:base+i, key:"axis-"+(base+i),
+            label:"Fixture axis " + (base+i), group:i%7, minimum:0, maximum:2, neutral:1,
+            value:labValues[base+i] ?? 1, supported:true}))
+    }
+    function storeLabValues(edits) {
+        const next = Object.assign({}, labValues)
+        for (const e of edits) next[e.id] = e.value
+        labValues = next
+    }
+    // Like the bridge, every committed lab edit (live previews included) announces
+    // new NR layers, so the editors refresh while a slider is still held.
+    function setNrModelLabAxis(index, model, id, value) {
+        labEdit = {index:index, model:model, id:id, value:value}
+        storeLabValues([{id:id, value:value}])
+        nrLayers = nrLayers.slice()
+        return true
+    }
+    property var labBatches: []
+    function setNrModelLabAxesBatch(index, model, edits, preview) {
+        labBatches = labBatches.concat([{index:index, model:model, edits:edits, preview:preview === true}])
+        storeLabValues(edits)
+        nrLayers = nrLayers.slice()
+        return true
+    }
     property int nrMotionSource: 1
     property string nrAutoStatus: ""
     property var nodeTimings: ({})
@@ -130,6 +165,22 @@ QtObject {
     property string runStatusDetail: ""
     property string runStatusAction: ""
     property string runStatusHint: ""
+    property string fgDowngradeLabel: ""
+    property bool fgOverBudget: false
+    property var scenarioPresets: []
+    property real viewZoom: 1.0
+    property real viewPanX: 0.5
+    property real viewPanY: 0.5
+    property bool srActive: false
+    property bool srUnscaled4kNotice: false
+    property int vsrStrength: 100
+    property int nisSharpness: 25
+    property bool nrActive: false
+    property bool fgActive: false
+    property bool applying: false
+    property string backendWarning: ""
+    property string flowBackend: ""
+    property var dlssSrModelChoices: [{id:"0",label:"DLSS 4 · K"},{id:"1",label:"DLSS 4.5 · M"},{id:"2",label:"DLSS 4.5 · L"}]
     property var appliedCrop: ({})
     // Off by default, as before these existed: only the low latency test turns them on.
     property bool nvidiaLowLatencyAvailable: false
@@ -154,6 +205,20 @@ QtObject {
         appliedCrop = {left, top, right, bottom}
         return true
     }
+    function applyFgDowngrade() { return true }
+    function enableSmartSrOneClick() {}
+    function enableDeblurSrOneClick() {}
+    function applyScenarioPreset(id) { return true }
+    function applyQuickCropPreset(id) {}
+    function resetPreviewView() {}
+    function openAudioDialog() {}
+    function openSubtitleDialog() {}
+    function playAdjacentTrack(delta) { return false }
+    property string fgEffectiveBadge: ""
+    property string fgEffectiveDetail: ""
+    property var rifeDownload: ({ready: false, downloading: false, progress: 0, status: ""})
+    function downloadRife() {}
+    function cancelRifeDownload() {}
 })qml", QUrl());
         auto* model = snapshot.create(engine->rootContext());
         if (!model) qFatal("Cannot create explicit component snapshot: %s", qPrintable(snapshot.errorString()));
@@ -173,6 +238,8 @@ QtObject {
             QStringLiteral("qml/Veyra/ExportPage.qml"))), "VeyraTest", 1, 0, "ExportPage");
         qmlRegisterType(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).filePath(
             QStringLiteral("qml/Veyra/NvidiaLowLatencyEditor.qml"))), "VeyraTest", 1, 0, "NvidiaLowLatencyEditor");
+        qmlRegisterType(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).filePath(
+            QStringLiteral("qml/Veyra/TopDock.qml"))), "VeyraTest", 1, 0, "TopDock");
     }
 };
 

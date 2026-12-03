@@ -67,7 +67,7 @@ ColumnLayout {
         signal accepted()
         implicitHeight: Math.max(30, placeholderLabel.implicitHeight + 8)
         radius: 9
-        color: Qt.rgba(1, 1, 1, 0.04)
+        color: Theme.tint(0.04)
         border.width: 1
         border.color: field.activeFocus ? Theme.accent : Theme.stroke
         TextInput {
@@ -244,6 +244,16 @@ ColumnLayout {
             }
         }
     }
+    VRow {
+        visible: !panel.compact
+        label: qsTr("调色位置")
+        VSeg {
+            objectName: "colour-nr-placement"
+            options: [{id:"pre",label:qsTr("NR 前")},{id:"post",label:qsTr("NR 后")}]
+            current: panel.state.afterNr ? "post" : "pre"
+            onPicked: id => panel.api.setColourAfterNr(id === "post")
+        }
+    }
     // Colour presets: one Color node's settings (ColorLookStore), not the
     // whole-chain presets. Applying one replaces this instance only.
     VRow {
@@ -342,7 +352,7 @@ ColumnLayout {
                 color:Theme.t3;font.pixelSize:11;wrapMode:Text.WordWrap
             }
             Loader {
-                Layout.fillWidth:true;active:section.index===2;visible:active
+                Layout.fillWidth:true;active:section.index===2&&panel.visible&&section.open;visible:active
                 sourceComponent:ColumnLayout {
                 VSeg {
                     objectName:"colour-curve-mode"
@@ -359,7 +369,7 @@ ColumnLayout {
                 }
             }
             Loader {
-                Layout.fillWidth:true;active:section.index===3;visible:active
+                Layout.fillWidth:true;active:section.index===3&&panel.visible&&section.open;visible:active
                 sourceComponent:ColourMixer {
                 objectName:"colour-mixer"
                 state:panel.state
@@ -368,7 +378,7 @@ ColumnLayout {
                 }
             }
             Loader {
-                Layout.fillWidth:true;active:section.index===4;visible:active
+                Layout.fillWidth:true;active:section.index===4&&panel.visible&&section.open;visible:active
                 sourceComponent:ColumnLayout {
                 GridLayout {
                     Layout.fillWidth:true;columns:2;columnSpacing:14;rowSpacing:14
@@ -376,7 +386,6 @@ ColumnLayout {
                         model:4
                         delegate:ColourWheel {
                             property bool sliderResetEnabled: true
-                            property bool sliderValueFromModel: true
                             required property int index
                             objectName:"colour-wheel-"+index
                             Layout.fillWidth:true
@@ -396,7 +405,7 @@ ColumnLayout {
                 keys:section.index===5?["calibrationShadowTint","calibrationHue.0","calibrationSaturation.0","calibrationHue.1","calibrationSaturation.1","calibrationHue.2","calibrationSaturation.2"]:[]
             }
             Loader {
-                Layout.fillWidth:true;active:section.index===6;visible:active
+                Layout.fillWidth:true;active:section.index===6&&panel.visible&&section.open;visible:active
                 sourceComponent:ColumnLayout {
                 VRow {
                     label:qsTr("LUT 文件")

@@ -35,6 +35,7 @@
 #include <cstdint>
 #include <cstring>
 #include <emmintrin.h>
+#include <immintrin.h>
 #include <intrin.h>
 #include <smmintrin.h>
 #include <vector>
@@ -125,7 +126,108 @@ private:
                 std::memcpy(ref, planes[p].data + size_t(y) * planes[p].pitch, planes[p].rowBytes);
         valid_ = true;
     }
+    static bool hasAvx2() {
+        static const bool supported = [] {
+            int info[4]{};
+            __cpuid(info, 0);
+            if (info[0] < 7) return false;
+            __cpuid(info, 1);
+            const bool osxsave = (info[2] & (1 << 27)) != 0;
+            const bool avx = (info[2] & (1 << 28)) != 0;
+            if (!osxsave || !avx) return false;
+            if ((_xgetbv(0) & 0x6) != 0x6) return false;
+            __cpuidex(info, 7, 0);
+            return (info[1] & (1 << 5)) != 0;
+        }();
+        return supported;
+    }
+    static void compareBytesAvx2(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& max) {
+        const __m256i limit = _mm256_set1_epi8(char(band)), zero = _mm256_setzero_si256();
+        __m256i peak = zero; size_t i = 0; uint64_t count = 0;
+        for (; i + 128 <= n; i += 128) {
+            const __m256i x0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i));
+            const __m256i y0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i));
+            const __m256i d0 = _mm256_or_si256(_mm256_subs_epu8(x0, y0), _mm256_subs_epu8(y0, x0));
+            const __m256i x1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i + 32));
+            const __m256i y1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i + 32));
+            const __m256i d1 = _mm256_or_si256(_mm256_subs_epu8(x1, y1), _mm256_subs_epu8(y1, x1));
+            const __m256i x2 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i + 64));
+            const __m256i y2 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i + 64));
+            const __m256i d2 = _mm256_or_si256(_mm256_subs_epu8(x2, y2), _mm256_subs_epu8(y2, x2));
+            const __m256i x3 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i + 96));
+            const __m256i y3 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i + 96));
+            const __m256i d3 = _mm256_or_si256(_mm256_subs_epu8(x3, y3), _mm256_subs_epu8(y3, x3));
+            const __m256i m01 = _mm256_max_epu8(d0, d1);
+            const __m256i m23 = _mm256_max_epu8(d2, d3);
+            const __m256i m = _mm256_max_epu8(m01, m23);
+            peak = _mm256_max_epu8(peak, m);
+            const __m256i excess = _mm256_subs_epu8(m, limit);
+            if (!_mm256_testz_si256(excess, excess)) {
+                count += __popcnt(~unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_subs_epu8(d0, limit), zero))));
+                count += __popcnt(~unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_subs_epu8(d1, limit), zero))));
+                count += __popcnt(~unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_subs_epu8(d2, limit), zero))));
+                count += __popcnt(~unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_subs_epu8(d3, limit), zero))));
+            }
+        }
+        for (; i + 32 <= n; i += 32) {
+            const __m256i x = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i));
+            const __m256i y = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i));
+            const __m256i d = _mm256_or_si256(_mm256_subs_epu8(x, y), _mm256_subs_epu8(y, x));
+            peak = _mm256_max_epu8(peak, d);
+            const __m256i excess = _mm256_subs_epu8(d, limit);
+            if (!_mm256_testz_si256(excess, excess))
+                count += __popcnt(~unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi8(excess, zero))));
+        }
+        for (; i < n; ++i) { const unsigned d = a[i] > b[i] ? a[i] - b[i] : b[i] - a[i]; max = std::max(max, d); count += d > band; }
+        alignas(32) uint8_t lanes[32]; _mm256_store_si256(reinterpret_cast<__m256i*>(lanes), peak);
+        for (const uint8_t v : lanes) max = std::max<unsigned>(max, v);
+        over += count;
+    }
+    static void compareWordsAvx2(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& max) {
+        const __m256i limit = _mm256_set1_epi16(short(band)), zero = _mm256_setzero_si256();
+        __m256i peak = zero; size_t i = 0; uint64_t count = 0;
+        for (; i + 128 <= n; i += 128) {
+            const __m256i x0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i));
+            const __m256i y0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i));
+            const __m256i d0 = _mm256_or_si256(_mm256_subs_epu16(x0, y0), _mm256_subs_epu16(y0, x0));
+            const __m256i x1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i + 32));
+            const __m256i y1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i + 32));
+            const __m256i d1 = _mm256_or_si256(_mm256_subs_epu16(x1, y1), _mm256_subs_epu16(y1, x1));
+            const __m256i x2 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i + 64));
+            const __m256i y2 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i + 64));
+            const __m256i d2 = _mm256_or_si256(_mm256_subs_epu16(x2, y2), _mm256_subs_epu16(y2, x2));
+            const __m256i x3 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i + 96));
+            const __m256i y3 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i + 96));
+            const __m256i d3 = _mm256_or_si256(_mm256_subs_epu16(x3, y3), _mm256_subs_epu16(y3, x3));
+            const __m256i m = _mm256_max_epu16(_mm256_max_epu16(d0, d1), _mm256_max_epu16(d2, d3));
+            peak = _mm256_max_epu16(peak, m);
+            const __m256i excess = _mm256_subs_epu16(m, limit);
+            if (!_mm256_testz_si256(excess, excess)) {
+                count += __popcnt(~unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi16(_mm256_subs_epu16(d0, limit), zero)))) / 2;
+                count += __popcnt(~unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi16(_mm256_subs_epu16(d1, limit), zero)))) / 2;
+                count += __popcnt(~unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi16(_mm256_subs_epu16(d2, limit), zero)))) / 2;
+                count += __popcnt(~unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi16(_mm256_subs_epu16(d3, limit), zero)))) / 2;
+            }
+        }
+        for (; i + 32 <= n; i += 32) {
+            const __m256i x = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i));
+            const __m256i y = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i));
+            const __m256i d = _mm256_or_si256(_mm256_subs_epu16(x, y), _mm256_subs_epu16(y, x));
+            peak = _mm256_max_epu16(peak, d);
+            const __m256i excess = _mm256_subs_epu16(d, limit);
+            if (!_mm256_testz_si256(excess, excess))
+                count += __popcnt(~unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi16(excess, zero)))) / 2;
+        }
+        for (; i + 2 <= n; i += 2) {
+            const unsigned x = a[i] | (unsigned(a[i + 1]) << 8), y = b[i] | (unsigned(b[i + 1]) << 8), d = x > y ? x - y : y - x;
+            max = std::max(max, d); count += d > band;
+        }
+        alignas(32) uint16_t lanes[16]; _mm256_store_si256(reinterpret_cast<__m256i*>(lanes), peak);
+        for (const uint16_t v : lanes) max = std::max<unsigned>(max, v);
+        over += count;
+    }
     static void compareBytes(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& max) {
+        if (hasAvx2() && n >= 32) { compareBytesAvx2(a, b, n, band, over, max); return; }
         const __m128i limit = _mm_set1_epi8(char(band)), zero = _mm_setzero_si128();
         __m128i peak = zero; size_t i = 0; uint64_t count = 0;
         for (; i + 16 <= n; i += 16) {
@@ -141,6 +243,7 @@ private:
     }
     // Little-endian 16-bit components (P010/P016 and >8-bit planar frames).
     static void compareWords(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& max) {
+        if (hasAvx2() && n >= 32) { compareWordsAvx2(a, b, n, band, over, max); return; }
         const __m128i limit = _mm_set1_epi16(short(band)), zero = _mm_setzero_si128();
         __m128i peak = zero; size_t i = 0; uint64_t count = 0;
         for (; i + 16 <= n; i += 16) {

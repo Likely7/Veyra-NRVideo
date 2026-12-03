@@ -165,25 +165,29 @@ Popup {
             },
             Translate { y: motion.held ? 0 : motion.dy }
         ]
-        // box-shadow: 0 24px 50px -12px rgba(0,0,0,.8): the -12px spread insets the
-        // shadow's shape, the offset and blur come from the effect.
-        Rectangle {
-            id: shadowSrc
+        Loader {
+            active: !(typeof vySoftwareUi !== "undefined" && vySoftwareUi)
             anchors.fill: parent
-            anchors.margins: 12
-            radius: 14
-            color: "black"
-            visible: false
-        }
-        MultiEffect {
-            source: shadowSrc
-            anchors.fill: shadowSrc
-            shadowEnabled: true
-            shadowColor: Qt.rgba(0, 0, 0, 0.8)
-            shadowBlur: 1.0
-            blurMax: 50
-            shadowVerticalOffset: 24
-            autoPaddingEnabled: true
+            sourceComponent: Item {
+                Rectangle {
+                    id: shadowSrc
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    radius: 14
+                    color: "black"
+                    visible: false
+                }
+                MultiEffect {
+                    source: shadowSrc
+                    anchors.fill: shadowSrc
+                    shadowEnabled: true
+                    shadowColor: Qt.rgba(0, 0, 0, 0.8)
+                    shadowBlur: 1.0
+                    blurMax: 50
+                    shadowVerticalOffset: 24
+                    autoPaddingEnabled: true
+                }
+            }
         }
         Rectangle {
             anchors.fill: parent
@@ -253,7 +257,7 @@ Popup {
                                 implicitHeight: optRow.implicitHeight + 16
                                 radius: 9
                                 opacity: row.modelData.disabled ? 0.4 : 1
-                                color: optHover.hovered && !row.modelData.disabled ? Qt.rgba(1, 1, 1, 0.06) : "transparent"
+                                color: optHover.hovered && !row.modelData.disabled ? Theme.tint(0.06) : "transparent"
                                 RowLayout {
                                     id: optRow
                                     anchors.left: parent.left; anchors.right: parent.right

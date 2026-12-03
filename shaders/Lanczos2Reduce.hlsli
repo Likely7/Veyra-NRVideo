@@ -60,9 +60,9 @@ struct FilterSum {
     float4 finish()
     {
         float4 filtered = value/weight;
-        // Keep HDR highlights inside the positive lobe's range. This also
-        // preserves negative wide-gamut components already in the source.
-        if (peak > 1.0) filtered.rgb = clamp(filtered.rgb, lo, hi);
+        // Clamp HDR across the full luminance range (not only >80 nits) so
+        // Lanczos negative lobes never ring HDR shadows negative before NR.
+        if (hdr > 0.5) filtered.rgb = clamp(filtered.rgb, lo, hi);
         return filtered;
     }
 };
@@ -99,11 +99,13 @@ float4 Filter2x(float4 a, float4 b, float4 c, float4 d, float4 e, float4 f, floa
                           + 0.11650009*(c+f) + 0.43430327*(d+e);
     if (hdr <= 0.5) return value;
     const float3 centerHi = max(max(c.rgb, d.rgb), max(e.rgb, f.rgb));
-    const float3 hi = max(centerHi, max(max(a.rgb, b.rgb), max(g.rgb, h.rgb)));
-    if (!any(hi > 1.0)) return value;
     const float3 centerLo = min(min(c.rgb, d.rgb), min(e.rgb, f.rgb));
     return float4(clamp(value.rgb, centerLo, centerHi), value.a);
 }
+
+#ifndef VEYRA_WRITE_REDUCED
+#define VEYRA_WRITE_REDUCED(p, v) outputTex[p] = (v)
+#endif
 
 void Reduce2x(uint2 origin, uint lane, uint2 thread, bool write, int2 sourceLast)
 {
@@ -125,9 +127,9 @@ void Reduce2x(uint2 origin, uint lane, uint2 thread, bool write, int2 sourceLast
 
     if (write) {
         const uint y = thread.y*2;
-        outputTex[origin+thread] = Filter2x(horizontalTile[y][thread.x], horizontalTile[y+1][thread.x],
+        VEYRA_WRITE_REDUCED(origin+thread, Filter2x(horizontalTile[y][thread.x], horizontalTile[y+1][thread.x],
             horizontalTile[y+2][thread.x], horizontalTile[y+3][thread.x], horizontalTile[y+4][thread.x],
-            horizontalTile[y+5][thread.x], horizontalTile[y+6][thread.x], horizontalTile[y+7][thread.x]);
+            horizontalTile[y+5][thread.x], horizontalTile[y+6][thread.x], horizontalTile[y+7][thread.x]));
     }
 }
 
@@ -145,7 +147,7 @@ void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex, uint3 thread : SV
 #else
     const float2 factor = float2(sourceW,sourceH)/float2(extent);
     if (all(factor == 1.0)) {
-        if (write) outputTex[pixel] = ReadLinear(pixel);
+        if (write) VEYRA_WRITE_REDUCED(pixel, ReadLinear(pixel));
         return;
     }
     if (all(uint2(sourceW,sourceH) == 2*extent)) {
@@ -159,7 +161,7 @@ void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex, uint3 thread : SV
     const FilterSpan sx = Span(pixel.x,factor.x);
     const FilterSpan sy = Span(pixel.y,factor.y);
     if (any(size > TileCapacity)) {
-        if (write) outputTex[pixel] = ReduceLarge(sx,sy,sourceLast);
+        if (write) VEYRA_WRITE_REDUCED(pixel, ReduceLarge(sx,sy,sourceLast));
         return;
     }
 
@@ -191,7 +193,7 @@ void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex, uint3 thread : SV
             const uint i = uint(y-first.y);
             column.add(horizontalTile[i][thread.x], verticalWeights[thread.y][i]);
         }
-        outputTex[pixel] = column.finish();
+        VEYRA_WRITE_REDUCED(pixel, column.finish());
     }
 #endif
 }

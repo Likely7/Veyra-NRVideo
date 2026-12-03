@@ -13,8 +13,23 @@ Texture2D<float4> current : register(t0);
 Texture2D<float4> history : register(t1);
 RWTexture2D<float4> target : register(u0);
 
-[numthreads(8, 8, 1)]
-void main(uint3 id : SV_DispatchThreadID) {
+groupshared float3 sAaCur[18][18];
+
+[numthreads(16, 16, 1)]
+void main(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 gid : SV_GroupID, uint lane : SV_GroupIndex) {
+    if (aaHistoryValid <= 0.0 || aaHistoryWeight <= 0.0) {
+        if (id.x < aaWidth && id.y < aaHeight)
+            target[id.xy] = current.Load(int3(int2(id.xy), 0));
+        return;
+    }
+    const int2 groupOrigin = int2(gid.xy) * 16 - 1;
+    for (uint i = lane; i < 324u; i += 256u) {
+        const uint ly = i / 18u;
+        const uint lx = i - ly * 18u;
+        sAaCur[ly][lx] = current.Load(int3(AaClamp(groupOrigin + int2(int(lx), int(ly))), 0)).rgb;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
     if (id.x >= aaWidth || id.y >= aaHeight) return;
     const int2 p = int2(id.xy);
     const float4 now = current.Load(int3(p, 0));
@@ -22,10 +37,10 @@ void main(uint3 id : SV_DispatchThreadID) {
     float3 neighborhoodMax = now.rgb;
 
     [unroll]
-    for (int y = -1; y <= 1; ++y) {
+    for (uint dy = 0; dy < 3u; ++dy) {
         [unroll]
-        for (int x = -1; x <= 1; ++x) {
-            const float3 sampleColor = current.Load(int3(AaClamp(p + int2(x, y)), 0)).rgb;
+        for (uint dx = 0; dx < 3u; ++dx) {
+            const float3 sampleColor = sAaCur[gtid.y + dy][gtid.x + dx];
             neighborhoodMin = min(neighborhoodMin, sampleColor);
             neighborhoodMax = max(neighborhoodMax, sampleColor);
         }

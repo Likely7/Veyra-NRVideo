@@ -161,13 +161,14 @@ bool AntiAliasPass::dispatch(ID3D12GraphicsCommandList* list,StateTracker& track
         std::memcpy(c+8,settings_.temporal==AntiAliasTemporal::T2x?kT2xIndices[frame_&1]:kX4Indices[frame_&3],sizeof(float)*4);
     c[12]=settings_.historyRejection;c[13]=historyValid_?1.0f:0.0f;
     const UINT groupsX=(width_+7)/8,groupsY=(height_+7)/8;
-    const auto run=[&](Stage& stage,ID3D12Resource* target,ID3D12Resource* a,ID3D12Resource* b=nullptr,ID3D12Resource* d=nullptr){
+    const UINT groupsX16=(width_+15)/16,groupsY16=(height_+15)/16;
+    const auto run=[&](Stage& stage,ID3D12Resource* target,ID3D12Resource* a,ID3D12Resource* b=nullptr,ID3D12Resource* d=nullptr,bool tile16=false){
         ID3D12Resource* reads[]={a,b,d};
-        for(auto* read:reads)if(read)tracker.transition(list,read,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        tracker.transition(list,target,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        for(auto* read:reads)if(read)tracker.queueTransition(list,read,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker.queueTransition(list,target,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        tracker.flushBarriers(list);
         stage.pass.bind(list,c,gpuHandleOf(stage.pass,0).ptr,gpuHandleOf(stage.pass,stage.srvCount).ptr);
-        list->Dispatch(groupsX,groupsY,1);
-        tracker.uavBarrier(list,target);
+        list->Dispatch(tile16?groupsX16:groupsX,tile16?groupsY16:groupsY,1);
     };
     run(luma_,lumaTexture_.Get(),input_);
     switch(settings_.method){
@@ -179,11 +180,12 @@ bool AntiAliasPass::dispatch(ID3D12GraphicsCommandList* list,StateTracker& track
         run(smaaWeights_,weights_.Get(),edges_.Get(),area_.Get(),search_.Get());
         if(!current_){run(smaaBlend_,output_,input_,weights_.Get());break;}
         run(smaaBlend_,current_.Get(),input_,weights_.Get());
-        run(temporal_,output_,current_.Get(),history_.Get());
-        tracker.transition(list,output_,D3D12_RESOURCE_STATE_COPY_SOURCE);
-        tracker.transition(list,history_.Get(),D3D12_RESOURCE_STATE_COPY_DEST);
+        run(temporal_,output_,current_.Get(),history_.Get(),nullptr,true);
+        tracker.queueTransition(list,output_,D3D12_RESOURCE_STATE_COPY_SOURCE);
+        tracker.queueTransition(list,history_.Get(),D3D12_RESOURCE_STATE_COPY_DEST);
+        tracker.flushBarriers(list);
         list->CopyResource(history_.Get(),output_);
-        tracker.transition(list,history_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker.queueTransition(list,history_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         historyValid_=true;
         break;
     case AntiAliasMethod::Mlaa:
@@ -192,8 +194,14 @@ bool AntiAliasPass::dispatch(ID3D12GraphicsCommandList* list,StateTracker& track
         run(mlaaBlend_,output_,input_,lumaTexture_.Get(),counts_.Get());
         break;
     }
-    tracker.transition(list,output_,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.queueTransition(list,output_,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.flushBarriers(list);
     ++frame_;
+    // Release one-time SMAA lookup upload buffers once safely retired past the command ring.
+    if (frame_ >= 8 && (areaUpload_ || searchUpload_)) {
+        areaUpload_.Reset();
+        searchUpload_.Reset();
+    }
     return true;
 }
 }

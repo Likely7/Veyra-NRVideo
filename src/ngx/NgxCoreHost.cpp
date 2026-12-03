@@ -7,6 +7,8 @@
 
 #include "veyra/Log.h"
 #include "veyra/NgxResult.h"
+#include "veyra/RuntimePaths.h"
+#include <filesystem>
 
 namespace veyra::ngx {
 
@@ -100,7 +102,8 @@ bool NgxCoreHost::initialize(ID3D12Device* device,
                              const char* projectId,
                              const char* engineVersion,
                              Status& status,
-                             const std::wstring& priorityDirectory)
+                             const std::wstring& priorityDirectory,
+                             const std::wstring& secondaryPriorityDirectory)
 {
     if (initialized_) {
         status = Status::InvalidArgument;
@@ -113,20 +116,39 @@ bool NgxCoreHost::initialize(ID3D12Device* device,
         return false;
     }
 
-    const bool priority = !priorityDirectory.empty();
-    const wchar_t* featurePaths[] = { priority ? priorityDirectory.c_str() : runtimeDir.c_str(), runtimeDir.c_str() };
+    const wchar_t* featurePaths[3]{};
+    unsigned pathCount = 0;
+    auto pushUniquePath = [&](const std::wstring& p) {
+        if (p.empty() || pathCount >= 3) return;
+        for (unsigned i = 0; i < pathCount; ++i)
+            if (p == featurePaths[i]) return;
+        featurePaths[pathCount++] = p.c_str();
+    };
+    pushUniquePath(priorityDirectory);
+    pushUniquePath(secondaryPriorityDirectory);
+    pushUniquePath(runtimeDir);
     NVSDK_NGX_FeatureCommonInfo common{};
     common.PathListInfo.Path = const_cast<const wchar_t**>(featurePaths);
-    common.PathListInfo.Length = priority ? 2 : 1;
+    common.PathListInfo.Length = pathCount;
     if (GetEnvironmentVariableW(L"VEYRA_TEST_NGX_VERBOSE", nullptr, 0)) {
         common.LoggingInfo.LoggingCallback = runtimeLog;
         common.LoggingInfo.MinimumLoggingLevel = NVSDK_NGX_LOGGING_LEVEL_ON;
         common.LoggingInfo.DisableOtherLoggingSinks = true;
     }
 
+    // Persist NGX applicationDataPath in userDataDirectory()/cache/ngx so portable
+    // updates never invalidate NGX caches or trigger 10-second cold re-initialization.
+    std::wstring appDataPath = runtimeDir;
+    {
+        std::error_code ec;
+        const auto cacheDir = runtime::userDataDirectory() / L"cache" / L"ngx";
+        std::filesystem::create_directories(cacheDir, ec);
+        if (!ec) appDataPath = cacheDir.wstring();
+    }
+
     uint32_t sehCode = 0;
     const NVSDK_NGX_Result result = CallInitWithProjectId(projectId, NVSDK_NGX_ENGINE_TYPE_CUSTOM,
-        engineVersion, runtimeDir.c_str(), device, &common, NVSDK_NGX_Version_API, sehCode);
+        engineVersion, appDataPath.c_str(), device, &common, NVSDK_NGX_Version_API, sehCode);
     initResult_ = static_cast<uint64_t>(result);
 
     veyra::log::info("ngx", std::format("core-host: Init_with_ProjectID result={} seh={} runtimeDirLen={} projectId={} priorityDirLen={}",

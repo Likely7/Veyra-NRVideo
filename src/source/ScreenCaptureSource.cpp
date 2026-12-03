@@ -216,6 +216,8 @@ struct ScreenCaptureSource::Impl {
     ComPtr<IDXGIOutputDuplication> duplication;
     winrt::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice wrapped{nullptr};
     GraphicsCaptureItem item{nullptr};Direct3D11CaptureFramePool pool{nullptr};GraphicsCaptureSession session{nullptr};
+    winrt::event_token arrivedToken{};
+    HANDLE frameEvent=nullptr;
     winrt::Windows::Graphics::SizeInt32 poolSize{};
     // A window being resized reports a new content size on almost every frame.
     // Each new size used to recreate the pool and rebuild the whole effect graph
@@ -243,8 +245,10 @@ struct ScreenCaptureSource::Impl {
         // obtain a real new-size frame. Never repaint the target or fabricate
         // pixels/timestamps; moving sources keep their existing session.
         resizeNeedsFrame=false;
+        if(pool&&arrivedToken.value){pool.FrameArrived(arrivedToken);arrivedToken={};}
         session.Close();pool.Close();
         pool=Direct3D11CaptureFramePool::CreateFreeThreaded(wrapped,DirectXPixelFormat(format),2,poolSize);
+        if(frameEvent)arrivedToken=pool.FrameArrived([ev=frameEvent](auto&&,auto&&){SetEvent(ev);});
         session=pool.CreateCaptureSession(item);
         session.IsCursorCaptureEnabled(options.cursor);
         if(borderDisabled)session.IsBorderRequired(false);
@@ -410,6 +414,8 @@ bool ScreenCaptureSource::open(const SourceOpenDesc& desc){
             ComPtr<IDXGIDevice> dxgi;check(device.As(&dxgi),"DXGI device");winrt::com_ptr<IInspectable> inspectable;
             check(CreateDirect3D11DeviceFromDXGIDevice(dxgi.Get(),inspectable.put()),"WinRT device");p.wrapped=inspectable.as<winrt::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice>();
             p.poolSize=p.item.Size();p.pool=Direct3D11CaptureFramePool::CreateFreeThreaded(p.wrapped,DirectXPixelFormat(p.format),2,p.poolSize);
+            p.frameEvent=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+            if(p.frameEvent)p.arrivedToken=p.pool.FrameArrived([ev=p.frameEvent](auto&&,auto&&){SetEvent(ev);});
             p.session=p.pool.CreateCaptureSession(p.item);p.session.IsCursorCaptureEnabled(o.cursor);
             if(o.borderless||o.kind==ScreenTargetKind::Monitor)p.dropBorder();
             p.updateRate(monitor);p.applyMinUpdateInterval();
@@ -467,6 +473,7 @@ SourceReadStatus ScreenCaptureSource::read(pipeline::FramePacket& packet,const A
             if(!fi.LastPresentTime.QuadPart)return SourceReadStatus::Waiting;
             LARGE_INTEGER freq{};QueryPerformanceFrequency(&freq);pts=int64_t(static_cast<long double>(fi.LastPresentTime.QuadPart)*10000000/freq.QuadPart)+p.clockOffset;++p.metrics.received;
         }else{
+            if(p.frameEvent)ResetEvent(p.frameEvent);
             for(unsigned i=0;i<2;++i){auto next=p.pool.TryGetNextFrame();if(!next)break;if(captured){captured.Close();++p.metrics.dropped;}captured=std::move(next);++p.metrics.received;}
             if(!captured){
                 // Apply a settled size even when no further frame arrives.
@@ -526,8 +533,10 @@ SourceReadStatus ScreenCaptureSource::read(pipeline::FramePacket& packet,const A
 }
 void ScreenCaptureSource::close()noexcept{
     if(!p_)return;
+    try{if(p_->pool&&p_->arrivedToken.value){p_->pool.FrameArrived(p_->arrivedToken);p_->arrivedToken={};}}catch(...){}
     try{if(p_->session)p_->session.Close();}catch(...){}
     try{if(p_->pool)p_->pool.Close();}catch(...){}
+    if(p_->frameEvent){CloseHandle(p_->frameEvent);p_->frameEvent=nullptr;}
     p_->session=nullptr;p_->pool=nullptr;p_->item=nullptr;p_->wrapped=nullptr;p_->duplication.Reset();
     if(p_->exclusion){restoreOwnWindows();p_->exclusion=false;}
     av_frame_free(&p_->frame);p_->slots={};p_->fence.Reset();p_->producerFence.Reset();p_->context.Reset();p_->device.Reset();p_->consumer.Reset();p_->info.opened=false;
@@ -535,4 +544,5 @@ void ScreenCaptureSource::close()noexcept{
 const SourceInfo& ScreenCaptureSource::info()const{return p_->info;}
 std::wstring ScreenCaptureSource::status()const{return p_->message;}
 ScreenCaptureMetrics ScreenCaptureSource::metrics()const{return p_->metrics;}
+void* ScreenCaptureSource::frameEvent()const{return p_?p_->frameEvent:nullptr;}
 }

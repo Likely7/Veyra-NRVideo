@@ -1,8 +1,10 @@
 #include "veyra/engine/PresetStore.h"
+#include "veyra/engine/FrameGenerationSelection.h"
 #include "veyra/engine/PresetLibrary.h"
 #include "veyra/engine/VfgQueueBudget.h"
 #include "veyra/engine/VfgOverloadEstimate.h"
 #include "veyra/pipeline/FrameBatch.h"
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -83,6 +85,104 @@ int wmain(int argc,wchar_t** argv){
     }
     PresetStore restoredStore(root/L"settings.txt");check(restoredStore.load()&&restoredStore.entries().size()==7*kVfgQualityCount,"all VFG settings restored");
     for(const auto& e:restoredStore.entries())check(e.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&e.settings.vfgQuality<kVfgQualityCount&&e.settings.multiplier>=2&&e.settings.multiplier<=8,"stored VFG values legal");
+    {
+        auto amd = legacy;
+        amd.frameGenerationBackend = FrameGenerationBackend::AmdVfg;
+        amd.multiplier = 8;
+        amd.amdVfgFlowResolution = 384;
+        const auto multipliers = frameGenerationMultiplierChoices(amd.frameGenerationBackend);
+        check(std::ranges::equal(multipliers, kVfgMultiplierChoices) &&
+              std::ranges::find(multipliers, 5u) != multipliers.end() &&
+              std::ranges::find(multipliers, 7u) != multipliers.end() &&
+              std::ranges::find(multipliers, 8u) != multipliers.end(),
+              "AMD VFG menu and edit path accept 5X, 7X and 8X");
+        check(amd.validate().empty(), "AMD VFG accepts 8X");
+        auto invalid = amd;
+        invalid.multiplier = 9;
+        check(!invalid.validate().empty(), "AMD VFG rejects 9X");
+        invalid = amd;
+        invalid.amdVfgFlowResolution = 400;
+        check(!invalid.validate().empty(), "AMD VFG rejects unlisted flow resolutions");
+        check(!motionUsesFlow(MotionSource::OpticalFlow, amd.frameGenerationBackend),
+              "AMD VFG does not request external optical flow");
+        FrameGenerationAvailability available{};
+        available.fsr = true;
+        check(restoredFrameGenerationBackend(amd.frameGenerationBackend, available) == FrameGenerationBackend::Fsr,
+              "unavailable AMD VFG uses an available FSR fallback");
+        available.amdVfg = true;
+        check(restoredFrameGenerationBackend(amd.frameGenerationBackend, available) == amd.frameGenerationBackend &&
+              defaultFrameGenerationBackend(0x1002, true) == FrameGenerationBackend::Fsr4 &&
+              defaultFrameGenerationBackend(0x1002) == FrameGenerationBackend::Fsr,
+              "explicit AMD VFG selection is retained without changing fresh-profile defaults");
+
+        const auto flatPath = root / L"amd-flat.txt";
+        PresetStore flatWriter(flatPath);
+        check(flatWriter.load() && flatWriter.put(L"Original", legacy), "flat preset saves baseline profile");
+        const auto originalFlat = bytes(flatPath);
+        auto defaultFlow = amd;
+        defaultFlow.amdVfgFlowResolution = kDefaultVfgFlowResolution;
+        check(flatWriter.put(L"AMD VFG 8X", defaultFlow) && flatWriter.put(L"AMD VFG 8X 384p", amd),
+              "flat preset writes AMD VFG with and without the flow tag");
+        PresetStore flatReader(flatPath);
+        check(flatReader.load() && flatReader.entries().size() == 3 &&
+              flatReader.entries()[1].settings == defaultFlow && flatReader.entries()[2].settings == amd,
+              "flat preset reads original v44 layout and restores the explicit AMD flow resolution");
+        check(bytes(flatPath) == originalFlat && bytes(root / L"amd-flat.txt.amd-vfg").starts_with("VEYRA_PRESETS 44\n"),
+              "AMD VFG flat preset keeps the older file readable");
+
+        const auto libraryPath = root / L"amd.library";
+        PresetLibrary library(libraryPath);
+        library.setIncludeBuiltins(false);
+        auto entry = std::make_unique<PresetEntry>();
+        entry->name = L"AMD VFG 8X";
+        entry->chain = toChain(amd);
+        entry->fg = {amd.multiplier, amd.frameGenerationBackend};
+        entry->globals = ChainGlobalSettings::capture(amd);
+        check(library.load() && library.put(*entry), "library saves AMD VFG");
+        check(bytes(root / L"amd.library.amd-vfg").starts_with("VEYRA_PRESET_LIBRARY 32\n"),
+              "AMD VFG presets use a versioned sidecar");
+        PresetLibrary libraryReader(libraryPath);
+        libraryReader.setIncludeBuiltins(false);
+        check(libraryReader.load() && libraryReader.entries().size() == 1 && libraryReader.entries()[0] == *entry,
+              "library reloads the backend, multiplier and AMD flow resolution");
+        auto applied = legacy;
+        applied.vfgQuality = 2;
+        applied.vfgHighFlowResolution = 416;
+        PresetLibrary::apply(*entry, applied);
+        check(applied.amdVfgFlowResolution == 384 && applied.vfgQuality == 2 && applied.vfgHighFlowResolution == 416,
+              "applying the AMD VFG preset retains native VFG quality and flow settings");
+        const auto before = applied;
+        auto unrelated = std::make_unique<PresetEntry>(*entry);
+        unrelated->contents = presetContentMask(PresetContent::Chain);
+        unrelated->globals->amdVfgFlowResolution = 480;
+        PresetLibrary::apply(*unrelated, applied);
+        check(applied.amdVfgFlowResolution == before.amdVfgFlowResolution,
+              "a preset without frame generation retains AMD VFG flow settings");
+        applied = before;
+        applied.frameGenerationBackend = FrameGenerationBackend::Vfg;
+        auto edited = applied;
+        edited.amdVfgFlowResolution = 448;
+        check(!requiresGraphRebuild(applied, edited), "an inactive AMD setting does not rebuild native VFG");
+        edited = before;
+        edited.amdVfgFlowResolution = 448;
+        check(requiresGraphRebuild(before, edited), "an active AMD flow resolution change rebuilds AMD VFG");
+
+        auto session = std::make_unique<ChainSession>(ChainSession::initial(amd));
+        check(session->select(ChainMode::Node), "AMD VFG node profile initializes");
+        auto editor = std::make_shared<NodeEditorDocument>();
+        editor->nodes = session->configurations[1].chain;
+        editor->globals = ChainGlobalSettings::capture(amd);
+        check(editor->layout.initialize(editor->nodes).accepted, "AMD VFG node editor layout");
+        session->configurations[1].editor = editor;
+        const auto sessionPath = root / L"amd.session";
+        ChainSessionStore sessionWriter(sessionPath);
+        auto restored = std::make_unique<ChainSession>();
+        check(sessionWriter.save(*session) && bytes(root / L"amd.session.amd-vfg").starts_with("VEYRA_CHAIN_SESSION 27\n"),
+              "AMD VFG session uses a versioned sidecar");
+        ChainSessionStore sessionReader(sessionPath);
+        check(sessionReader.load(*restored) && *restored == *session,
+              "AMD VFG list and node selections survive restart");
+    }
     check(bytes(root/L"legacy.txt")==original,"legacy file unchanged");
     std::cout<<"VFG settings "<<checks<<" checks, "<<failures<<" failures\n";return failures?1:0;
 }

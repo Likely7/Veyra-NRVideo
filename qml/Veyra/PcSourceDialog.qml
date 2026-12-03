@@ -33,14 +33,13 @@ DialogLayer {
         if (label === qsTr("关闭")) { dialogHost.close(); return }
         if (canStart) ml.connectStream(effectiveApp)
     }
+    onOpened: if (mlDialog.ml) { mlDialog.pickedApp = -1; mlDialog.ml.load() }
     Connections {
         target: mlDialog
-        function onShownChanged() {
-            if (!mlDialog.ml) return
-            if (mlDialog.shown) { mlDialog.pickedApp = -1; mlDialog.ml.load() }
-            else mlDialog.ml.unload()
-        }
+        function onShownChanged() { if (!mlDialog.shown && mlDialog.ml) mlDialog.ml.unload() }
     }
+    // The Loader may destroy the dialog before shown turns false.
+    Component.onDestruction: if (mlDialog.ml) mlDialog.ml.unload()
     Connections {
         target: mlDialog.ml
         function onStarted() { dialogHost.close(); dialogHost.startMoonlight() }

@@ -37,7 +37,11 @@ struct Shared {
     // 15: final exclusion mask and independent output-control node payloads.
     // 16: the spatial video-denoise stage and strength controls.
     // 17: the smart SR switch (live preview only) changes the settings layout.
-    static constexpr DWORD kVersion=17;
+    // 18: NR residual stack layers + fgBorderGuard change the settings/chain layout.
+    // 19: NR editing settings including the requested NVIDIA optical-flow grid.
+    // 20: 2.2.3 integration: the 18 and 19 layouts together.
+    // 21: fgAntiFlicker post-FG detail anti-flicker toggle.
+    static constexpr DWORD kVersion=21;
     DWORD signature=magic,version=kVersion,bytes=sizeof(Shared);
     EnhancementSettings settings;
     EffectChain chain;

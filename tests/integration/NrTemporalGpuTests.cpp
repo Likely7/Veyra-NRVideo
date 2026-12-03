@@ -50,19 +50,24 @@ int main() {
     };
     engine::ProtectionSettings protection;
     engine::NrCorrectionSettings correction;
+    engine::NrFineTuneSettings fineTune;
+    bool hdrWorking=false;
     float outputMinimum=0.f;
     float outputChroma=0.f;
+    std::array<float,3> outputRgb{};
     auto run=[&](float raw,bool reset,double ms=16.6667,bool haveMotion=true,float total=1.f){
         if(!fill(pass.raw(),raw))return std::numeric_limits<float>::quiet_NaN();
         unsigned slot;auto* list=ring.acquireNext(slot,status);
-        pass.run(list,states,reset,haveMotion,ms,total,protection,correction);
+        pass.run(list,states,reset,haveMotion,ms,total,protection,correction,hdrWorking,fineTune);
         states.transition(list,output.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
         D3D12_TEXTURE_COPY_LOCATION dst{},src{};src.pResource=output.Get();src.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;dst.pResource=readback.Get();dst.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;dst.PlacedFootprint.Footprint={DXGI_FORMAT_R16G16B16A16_FLOAT,width,height,1,pitch};
         list->CopyTextureRegion(&dst,0,0,0,&src,nullptr);
         if(!ring.submitAndSignal(slot)||!ring.waitIdle())return std::numeric_limits<float>::quiet_NaN();
         void* data=nullptr;D3D12_RANGE range{0,pitch*height};readback->Map(0,&range,&data);
-        float result=XMConvertHalfToFloat(static_cast<HALF*>(data)[6*pitch/2+8*4]);
-        outputChroma=result-XMConvertHalfToFloat(static_cast<HALF*>(data)[6*pitch/2+8*4+1]);
+        for (unsigned channel=0;channel<3;++channel)
+            outputRgb[channel]=XMConvertHalfToFloat(static_cast<HALF*>(data)[6*pitch/2+8*4+channel]);
+        const float result=outputRgb[0];
+        outputChroma=result-outputRgb[1];
         uint64_t fingerprint=14695981039346656037ull;
         outputMinimum=std::numeric_limits<float>::infinity();
         for(unsigned y=0;y<height;++y)for(unsigned x=0;x<width*4;++x){
@@ -101,7 +106,7 @@ int main() {
     for(unsigned n=0;n<4;++n){
         auto layer=std::make_unique<NrInstance>();
         check("layer allocation",layer->create(ctx.device(),width,height,width*2,height*2,motion.Get(),depth.Get()));
-        for(auto* resource:{layer->input(),layer->proxy(),layer->neural(),layer->finalRgba(),layer->residual(),layer->outputFull()})
+        for(auto* resource:{layer->input(),layer->proxy(),layer->neural(),layer->finalRgba(),layer->outputFull()})
             check("layer texture distinct",resource&&resources.insert(resource).second);
         layers.push_back(std::move(layer));
         std::cout<<"allocated layers="<<layers.size()<<" distinct textures="<<resources.size()<<std::endl;
@@ -237,6 +242,50 @@ int main() {
     check("controlled missing flow rejects history",run(.77f,false,16.6667,false)==XMConvertHalfToFloat(XMConvertFloatToHalf(.77f)));
     correction.automatic=false;correction.stability=0;
     check("manual temporal zero publishes current observation",run(.74f,false)==XMConvertHalfToFloat(XMConvertFloatToHalf(.74f)));
+
+    correction={};
+    fill(base.Get(),0.5f);
+    run(0.625f,true);
+    fineTune.enabled=true;
+    fineTune.maxBrighten=0.05f;
+    const float brightLimit=0.5f*std::exp2(0.05f);
+    const float cappedBright=run(0.5078125f,false);
+    check("temporal bright bound constrains a blended old residual",
+          std::abs(cappedBright-brightLimit)<0.0005f&&cappedBright>0.508f);
+    fineTune={};
+    const float afterCap=run(0.5078125f,false);
+    check("temporal history retains the bounded output",afterCap<=brightLimit+0.0005f&&afterCap>0.5078125f);
+
+    run(0.25f,true);
+    fineTune.enabled=true;
+    fineTune.maxDarken=0.05f;
+    const float darkLimit=0.5f*std::exp2(-0.05f);
+    const float cappedDark=run(0.4921875f,false);
+    check("temporal dark bound constrains a blended old residual",
+          std::abs(cappedDark-darkLimit)<0.0005f&&cappedDark<0.492f);
+
+    fineTune={};
+    rawOffset={0.25f,-0.07f,-0.05f};
+    run(0.5f,true);
+    rawOffset={0.01f,-0.002f,0};
+    fineTune.enabled=true;
+    fineTune.maxChroma=0.015f;
+    run(0.5f,false);
+    const float y=0.2126f*outputRgb[0]+0.7152f*outputRgb[1]+0.0722f*outputRgb[2];
+    const float chromaChange=std::hypot((outputRgb[2]-y)/1.8556f,(outputRgb[0]-y)/1.5748f);
+    check("temporal chroma bound constrains a blended old residual",std::abs(chromaChange-0.015f)<0.0005f);
+    rawOffset={};
+    check("fine tune identity clears temporal history",run(0.5f,false)==0.5f);
+
+    fineTune={};
+    hdrWorking=true;
+    fill(base.Get(),2.f);
+    run(3.f,true);
+    fineTune.enabled=true;
+    fineTune.maxBrighten=0.1f;
+    check("temporal HDR bright bound retains reference-white scale",
+          std::abs(run(2.03125f,false)-2.f*std::exp2(0.1f))<0.003f);
+
     ring.drainQueue();
     ComPtr<ID3D12InfoQueue> info;
     if(FAILED(ctx.device()->QueryInterface(IID_PPV_ARGS(&info))))return 2;

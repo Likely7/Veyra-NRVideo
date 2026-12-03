@@ -45,6 +45,9 @@ public:
     bool seek(const pipeline::Rational& targetSeconds) override;
     void close() noexcept override;
 
+    // The preview owner disables speculative packets when its GPU schedule is full.
+    void setDecodeAheadAllowed(bool allowed) noexcept { decodeAheadAllowed_ = allowed; }
+
     uint64_t framesRead() const { return framesRead_; }
     uint64_t seekCount() const { return seekCount_; }
     uint64_t epoch() const { return epoch_; }
@@ -165,6 +168,16 @@ private:
     uint64_t seekCount_ = 0;
     bool pendingSeekFlag_ = false;
     bool draining_ = false;
+    // E3 (deep-perf 2026-11-30): after a frame is handed out, the next packet is sent
+    // to the hardware decoder at once, so its decode runs while the graph processes
+    // this frame instead of in front of the next one. A failure found while reading
+    // ahead is acted on at the next read(), never while the handed-out frame is in use.
+    bool decodeAheadAllowed_ = true;
+    bool decodeAheadSoftwareFallback_ = false;
+    std::wstring decodeAheadError_;
+    bool decodeAheadLogged_ = false;
+    bool decodeAheadEligible(const AVFrame* frame) const;
+    void decodeAhead();
     bool eofSignalled_ = false;
     std::wstring errorMessage_;
     int64_t lastPtsUs_ = INT64_MIN;

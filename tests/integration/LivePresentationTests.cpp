@@ -296,7 +296,24 @@ __declspec(noinline) static int runContentCadenceReplay(engine::EngineController
     const auto begin=std::chrono::steady_clock::now();
     wchar_t durationText[16]{};
     const int sampleSeconds=GetEnvironmentVariableW(L"VEYRA_TEST_CADENCE_SECONDS",durationText,16)?std::clamp(_wtoi(durationText),5,75):20;
-    pumpUntil([&]{end.reset(new engine::PlayerSnapshot(engine.snapshot()));return end->failed||std::chrono::steady_clock::now()-begin>=std::chrono::seconds(sampleSeconds);},std::chrono::seconds(sampleSeconds+5));
+    const bool capacityFault=GetEnvironmentVariableW(L"VEYRA_TEST_DXGI_CAPACITY_STALL",nullptr,0)>0;
+    auto lastRealPresent=begin;
+    auto realPresented=start->metrics.flow.counters.realPresented;
+    auto generatedAtLongestGap=start->metrics.flow.counters.generatedPresented;
+    std::chrono::steady_clock::duration maxRealPresentGap{};
+    pumpUntil([&]{
+        end=std::make_unique<engine::PlayerSnapshot>(engine.snapshot());
+        const auto now=std::chrono::steady_clock::now();
+        if(capacityFault&&end->metrics.flow.counters.realPresented>realPresented){
+            if(now-lastRealPresent>maxRealPresentGap){
+                maxRealPresentGap=now-lastRealPresent;
+                generatedAtLongestGap=end->metrics.flow.counters.generatedPresented;
+            }
+            lastRealPresent=now;
+            realPresented=end->metrics.flow.counters.realPresented;
+        }
+        return end->failed||now-begin>=std::chrono::seconds(sampleSeconds);
+    },std::chrono::seconds(sampleSeconds+5));
     std::wcout<<L"DEDUP_RESULT mode="<<mode;
     std::cout<<" frames="<<end->frames-start->frames<<" skipped="<<end->captureRateSkipped-start->captureRateSkipped<<" generated="<<end->generated-start->generated
              <<" contentFps="<<end->contentFps<<" realPresented="<<end->metrics.flow.counters.realPresented-start->metrics.flow.counters.realPresented
@@ -312,7 +329,23 @@ __declspec(noinline) static int runContentCadenceReplay(engine::EngineController
     std::cout<<(drained?"PASS ":"FAIL ")<<"content-cadence replay drains"<<std::endl;
     std::ofstream trace(output/"frame-trace.txt",std::ios::binary);trace<<Logger::instance().diagnosticReport();trace.close();
     Logger::instance().flush();
-    return started&&ran&&drained?0:1;
+    bool capacityRecovered=true;
+    if(capacityFault){
+        std::ifstream log(output/"engine.log");
+        bool held=false,rearmed=false;
+        for(std::string line;std::getline(log,line);){
+            held|=line.find("[pacing-test] holding DXGI capacity")!=std::string::npos;
+            rearmed|=held&&line.find("[pacing] recovered live DXGI capacity")!=std::string::npos;
+        }
+        maxRealPresentGap=std::max(maxRealPresentGap,begin+std::chrono::seconds(sampleSeconds)-lastRealPresent);
+        const auto& counters=end->metrics.flow.counters;
+        const auto cancelled=counters.cancelledBeforePresent-start->metrics.flow.counters.cancelledBeforePresent;
+        capacityRecovered=rearmed&&maxRealPresentGap<1s&&(!fg||(cancelled>0&&counters.generatedPresented>generatedAtLongestGap));
+        std::cout<<(capacityRecovered?"PASS ":"FAIL ")<<"real presents continue after a missing DXGI notification"
+                 <<" injected="<<held<<" rearmed="<<rearmed<<" maxGapMs="<<std::chrono::duration<double,std::milli>(maxRealPresentGap).count()
+                 <<" cancelled="<<cancelled<<std::endl;
+    }
+    return started&&ran&&drained&&capacityRecovered?0:1;
 }
 int wmain(int argc,wchar_t**argv){
     if(argc==4){
@@ -341,6 +374,7 @@ int wmain(int argc,wchar_t**argv){
         source::RemotePlayConnectDesc request;request.request=std::move(*saved);request.request.video={1920,1080,60,80000,remoteplay::Codec::H264};request.decodeMode=source::RemotePlayConnectDesc::DecodeMode::Hardware;
         if(reconnect)SetEnvironmentVariableW(L"VEYRA_TEST_REMOTEPLAY_DISCONNECT_AFTER_FRAMES",cancelReconnect?L"120":L"600");
         if(repeatOutage)SetEnvironmentVariableW(L"VEYRA_TEST_REMOTEPLAY_REPEAT_OUTAGE",L"1");
+        if(!reconnect)SetEnvironmentVariableW(L"VEYRA_TEST_VIDEO_WORK_MS",L"0");
         engine.openRemotePlay(window,std::move(request),options);
         const auto start=std::chrono::steady_clock::now();unsigned overloadSamples=0,overloadTimings=0;double early=-1,late=-1;uint64_t maxGenerated=0;bool failed=false;int lastSecond=-1;
         unsigned recoveryEpisodes=0;bool wasRecovering=false;
@@ -435,7 +469,10 @@ int wmain(int argc,wchar_t**argv){
     const bool fileOverload=argc==4&&wcscmp(argv[3],L"--file-overload")==0;
     const bool fileEndpoint=argc==4&&wcscmp(argv[3],L"--file-endpoint")==0;
     const bool fileRecovery=argc==4&&wcscmp(argv[3],L"--file-fg-recovery")==0;
-    if(fileRecovery){options.captureReplayForTest=false;options.nr=options.fg=true;options.fgMultiplier=2;engine.setVolume(0,true);}
+    if(fileRecovery){
+        options.captureReplayForTest=false;options.nr=options.fg=true;options.fgMultiplier=2;engine.setVolume(0,true);
+        SetEnvironmentVariableW(L"VEYRA_TEST_VIDEO_WORK_MS",L"0");
+    }
     const bool fileContinuity=argc==4&&wcscmp(argv[3],L"--file-continuity")==0;
     if(fileContinuity){options.captureReplayForTest=false;options.nr=options.fg=true;options.realtime=false;options.settings.frameGenerationBackend=engine::FrameGenerationBackend::XeSS;engine.setVolume(0,true);}
     if(fileEndpoint){options.captureReplayForTest=false;SetEnvironmentVariableW(L"VEYRA_TEST_FILE_ENDPOINT_LOSS",L"1");engine.setVolume(0,true);}
@@ -791,10 +828,15 @@ int wmain(int argc,wchar_t**argv){
     check(engine.snapshot().fps==0,"paused FPS is zero rather than a retained session average");
     settings=engine.snapshot().desired;settings.audioOffsetMs=90;engine.requestSettings(settings);
     check(until([&](const auto& s){return !s.applying&&s.applied.audioOffsetMs==90&&s.applied.revision==liveRevision;}),"audio edit applies while paused without rerunning video");
+    // 2.2.3 beta.2 made NR model scalars (style, intensity...) live: no rebuild, so
+    // the cached source frame is pushed through the running graph again
+    // (pausedFrameRefreshes) instead of being re-read by a rebuilt graph.
+    const auto refreshesBeforePausedEdit=engine.snapshot().pausedFrameRefreshes;
     settings=engine.snapshot().desired;settings.model.style=1;engine.requestSettings(settings);
     check(until([](const auto& s){return s.applied.model.style==1&&!s.applying;}),"settings apply while paused");
     check(until([](const auto& s){return s.metrics.flow.reset.settingsRevision==s.applied.revision&&s.metrics.flow.reset.outcome==diagnostics::ResetOutcome::Completed;}),"paused cached preview reset observes its actual GPU completion");
     const auto pausedRevision=engine.snapshot().applied.revision;
+    const bool pausedRefreshedInPlace=until([&](const auto& s){return s.pausedFrameRefreshes>refreshesBeforePausedEdit;});
     engine.pause(false);const auto before=engine.snapshot().frames;check(until([&](const auto& s){return s.frames>=before+8&&s.metrics.submitted>0;}),"resume resets history and restarts bounded presentation");
     settings=engine.snapshot().desired;settings.multiplier=4;engine.requestSettings(settings);
     check(until([](const auto& s){return s.applied.multiplier==4&&!s.applying&&s.metrics.submitted>8;}),"4x uses worker without lease overwrite");
@@ -821,7 +863,7 @@ int wmain(int argc,wchar_t**argv){
         if(line.find("cached=true revision="+std::to_string(liveRevision)+" ")!=std::string::npos)++failures;
     }
     check(liveFresh,"running capture settings process fresh source frame, never cached frame");
-    check(pausedCached,"paused settings retain cached-frame preview");
+    check(pausedCached||pausedRefreshedInPlace,"paused settings retain cached-frame preview");
     const auto report=Logger::instance().diagnosticReport();
     check(report.find("event=Submitted")!=std::string::npos&&report.find("event=Ready")!=std::string::npos&&
         report.find("event=Present")!=std::string::npos&&report.find("event=Gpu")!=std::string::npos&&report.find("event=Reset")!=std::string::npos,

@@ -85,6 +85,34 @@ bool PreviewGpuSession::prepare(EnhancementSettings settings,unsigned width,unsi
         width,height,graphBytes,after,budget,std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count()));
     return true;
 }
+bool PreviewGpuSession::coreRequestAllowed(const EnhancementSettings& settings){
+    return settings.validate().empty()&&
+        (settings.nr||(settings.sr&&rtxVideoSr(settings.videoSrQuality)))&&
+        !(settings.multiplier>1&&settings.frameGenerationBackend==FrameGenerationBackend::Dlss);
+}
+bool PreviewGpuSession::prepareCore(EnhancementSettings settings,unsigned width,unsigned height){
+    if(!coreRequestAllowed(settings)||!pipeline::Extent{width,height}.valid())return false;
+    const auto start=std::chrono::steady_clock::now();
+    if(!initialize()||!context.adapter().isNvidia||
+        ngx::FgCompatibilitySession::requested(context.adapter().vendorId,context.adapter().deviceId))return false;
+    // Only the runtime identity is needed for the device core. The next
+    // playback graph still compiles its own settings, dimensions and effects.
+    pipeline::EnhanceGraphDesc desc;
+    desc.sourceWidth=desc.workWidth=width;
+    desc.sourceHeight=desc.workHeight=height;
+    desc.enableNr=true;
+    desc.enableFg=false;
+    desc.nrRuntime=currentNrRuntime(settings.nrRuntime);
+    desc.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
+    desc.ngxCoreOnly=true;
+    const bool initialized=graph->initialize(desc);
+    graph->shutdown();
+    graph=std::make_unique<pipeline::EnhanceGraph>(context,ring,&core);
+    const bool kept=initialized&&bool(core.borrow());
+    log::info("prewarm",std::format("event={} kind=ngx-core source={}x{} buildMs={:.3f}",kept?"core-ready":"core-failed",
+        width,height,std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count()));
+    return kept;
+}
 bool PreviewGpuSession::adopt(const EnhancementSettings& settings,const pipeline::EnhanceGraphDesc& desc){
     if(!prepared)return false;
     const auto requested=RecentGraphCache::key(settings,{},desc);

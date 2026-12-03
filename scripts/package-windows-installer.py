@@ -37,6 +37,7 @@ def read_stage(stage, build, local_test):
         raise ValueError("Expected a per-GPU NVIDIA or AMD stage")
     if not local_test and (metadata.get("localOnly") or not metadata.get("releaseReady")):
         raise ValueError("The stage must pass the publisher audit, or be marked --local-test")
+    portable.check_vendor_vfg_paths(flavor, version, (row["path"] for row in metadata["files"]))
 
     payload = {}
     seen = set()

@@ -269,7 +269,7 @@ bool syncVideoGeometry(QQuickWindow* window, QQuickItem* host) {
     return placed != 0;
 }
 
-struct Cover { QRectF rect; qreal radius = 0; };
+struct Cover { QRectF rect; qreal radius = 0; QString name; };
 
 // cineIn (pages.css @keyframes cineIn, plan M21): the stage is clipped with
 // inset(12% 0 12% 0) and expands to inset(0). The picture is a native window, so
@@ -310,14 +310,66 @@ void collectCovers(QQuickItem* item, QList<Cover>& out) {
     // Only the popup's own item: its background and text are QObject children of the
     // ToolTip too, and would only add the same hole again.
     const bool toolTip = item->inherits("QQuickPopupItem") && item->parent() && item->parent()->inherits("QQuickToolTip");
-    if (toolTip || item->objectName() == QLatin1String("videoCover") || item->property("videoCover").toBool()) {
+    // An empty cover (a fullscreen pillar when the picture fills the screen, a panel
+    // collapsed to zero) must not cut the hole of its +1 px rounding below: any hole
+    // keeps the picture out of independent flip.
+    if ((toolTip || item->objectName() == QLatin1String("videoCover") || item->property("videoCover").toBool())
+        && item->width() > 0 && item->height() > 0) {
         // Scale is folded into the scene rect; the corner radius scales with it.
         const QRectF r = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
         const qreal s = item->width() > 0 ? r.width() / item->width() : 1.0;
-        out << Cover{r, item->property("coverRadius").toReal() * s};
+        QString name = item->objectName();
+        if (name.isEmpty() || name == QLatin1String("videoCover")) {
+            const QString id = item->property("coverName").toString();
+            name = !id.isEmpty() ? id : toolTip ? QStringLiteral("tooltip") : QString::fromLatin1(item->metaObject()->className());
+        }
+        if (r.width() > 0 && r.height() > 0) out << Cover{r, item->property("coverRadius").toReal() * s, name};
     }
     for (QQuickItem* child : item->childItems()) collectCovers(child, out);
 }
+
+namespace {
+HRGN createExactRoundedRectRgn(int left, int top, int right, int bottom, int radius) {
+    const int pw = right - left;
+    const int ph = bottom - top;
+    if (pw <= 0 || ph <= 0) return CreateRectRgn(0, 0, 0, 0);
+    const int r = std::min({std::max(0, radius), pw / 2, ph / 2});
+    if (r <= 0) return CreateRectRgn(left, top, right, bottom);
+    std::vector<RECT> rects;
+    rects.reserve(size_t(2 * r + 1));
+    const double rf = double(r);
+    auto rowInset = [rf](int i) {
+        const double dy = rf - (double(i) + 0.5);
+        const double hx = std::sqrt(std::max(0.0, rf * rf - dy * dy));
+        // Keep the cutout strictly inside the painted QML rounded rectangle so
+        // the black main-window surface underneath never peeks around the curve.
+        return std::max(0, int(std::ceil(rf - hx - 0.15)));
+    };
+    for (int i = 0; i < r; ++i) {
+        const int inset = rowInset(i);
+        if (left + inset < right - inset)
+            rects.push_back(RECT{left + inset, top + i, right - inset, top + i + 1});
+    }
+    if (ph > 2 * r) rects.push_back(RECT{left, top + r, right, bottom - r});
+    for (int i = r - 1; i >= 0; --i) {
+        const int inset = rowInset(i);
+        if (left + inset < right - inset)
+            rects.push_back(RECT{left + inset, bottom - 1 - i, right - inset, bottom - i});
+    }
+    if (rects.empty()) return CreateRectRgn(0, 0, 0, 0);
+    const size_t dataSize = sizeof(RGNDATAHEADER) + rects.size() * sizeof(RECT);
+    std::vector<unsigned char> buffer(dataSize);
+    auto* data = reinterpret_cast<RGNDATA*>(buffer.data());
+    data->rdh.dwSize = sizeof(RGNDATAHEADER);
+    data->rdh.iType = RDH_RECTANGLES;
+    data->rdh.nCount = DWORD(rects.size());
+    data->rdh.nRgnSize = DWORD(rects.size() * sizeof(RECT));
+    data->rdh.rcBound = RECT{left, top, right, bottom};
+    std::memcpy(data->Buffer, rects.data(), rects.size() * sizeof(RECT));
+    if (HRGN rgn = ExtCreateRegion(nullptr, DWORD(dataSize), data)) return rgn;
+    return CreateRoundRectRgn(left, top, right, bottom, r * 2, r * 2);
+}
+} // namespace
 
 // The video is a native child window, so it is drawn above the whole QML scene
 // (airspace): a menu or a dialog over the picture would sit behind it. Items named
@@ -346,12 +398,23 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset) {
     static QList<QRect> last;
     // blankVideo() set the region behind this cache's back.
     if (g_videoBlanked) { last.clear(); g_videoBlanked = false; }
-    QList<QRect> holes;       // x, y, w, h; the radius rides along as a fifth rect
+    QList<QRect> holes;       // x, y, w, h; the pixel radius rides along as a paired rect
+    QStringList holeNames;
+    const QRect client(0, 0, w, h);
     for (const Cover& c : covers) {
         const QRectF local = c.rect.translated(-origin);
-        holes << QRect(int(std::floor(local.left() * dpr)), int(std::floor(local.top() * dpr)),
-                       int(std::ceil(local.width() * dpr)) + 1, int(std::ceil(local.height() * dpr)) + 1);
-        holes << QRect(0, 0, int(std::round(c.radius * dpr * 2)), 0);
+        const int rPx = int(std::round(c.radius * dpr));
+        const int x1 = rPx > 0 ? int(std::round(local.left() * dpr)) : int(std::floor(local.left() * dpr));
+        const int y1 = rPx > 0 ? int(std::round(local.top() * dpr)) : int(std::floor(local.top() * dpr));
+        const int x2 = rPx > 0 ? int(std::round(local.right() * dpr)) : int(std::ceil(local.right() * dpr));
+        const int y2 = rPx > 0 ? int(std::round(local.bottom() * dpr)) : int(std::ceil(local.bottom() * dpr));
+        const QRect hole(x1, y1, std::max(0, x2 - x1), std::max(0, y2 - y1));
+        // A cover beside the picture (the dock slid off-screen, a pill in the margin)
+        // cuts nothing, and a region equal to the whole rectangle is still a region.
+        if (!hole.intersects(client)) continue;
+        holes << hole;
+        holes << QRect(0, 0, rPx, 0);
+        holeNames << c.name;
     }
     // cineIn rides along as a marker entry so one cache covers both, and the last
     // entry keeps its steadiness on a scene that renders without moving either.
@@ -403,10 +466,11 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset) {
     HRGN region = CreateRectRgn(0, 0, w, h);
     for (qsizetype i = 0; i + 1 < holes.size(); i += 2) {
         const QRect& hole = holes[i];
-        const int d = holes[i + 1].width();
-        HRGN cut = d > 0 ? CreateRoundRectRgn(hole.left(), hole.top(), hole.left() + hole.width() + 1,
-                                              hole.top() + hole.height() + 1, d, d)
-                         : CreateRectRgn(hole.left(), hole.top(), hole.left() + hole.width(), hole.top() + hole.height());
+        const int rPx = holes[i + 1].width();
+        HRGN cut = rPx > 0
+            ? createExactRoundedRectRgn(hole.left(), hole.top(), hole.left() + hole.width(),
+                                        hole.top() + hole.height(), rPx)
+            : CreateRectRgn(hole.left(), hole.top(), hole.left() + hole.width(), hole.top() + hole.height());
         CombineRgn(region, region, cut, RGN_DIFF);
         DeleteObject(cut);
     }
@@ -415,8 +479,8 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset) {
     const DWORD error = result ? 0 : GetLastError();
     if (!result) DeleteObject(region);
     veyra::log::info("qml-window", std::format(
-        "SetWindowRgn covers={} size={}x{} result={} error={}",
-        covers.size(), w, h, result, error));
+        "SetWindowRgn covers={} size={}x{} result={} error={} names={}",
+        holeNames.size(), w, h, result, error, holeNames.join(QLatin1Char(',')).toStdString()));
     logVideoWindowState(window, host, "region");
 }
 QString protocolTarget(const QString& argument) {
@@ -452,13 +516,36 @@ LONG WINAPI crashFilter(EXCEPTION_POINTERS* info) {
     const auto code = info && info->ExceptionRecord ? info->ExceptionRecord->ExceptionCode : 0u;
     const auto address = info && info->ExceptionRecord
         ? reinterpret_cast<uintptr_t>(info->ExceptionRecord->ExceptionAddress) : uintptr_t(0);
+    // Write the minidump first without heap allocation or the logger lock so heap
+    // corruption or a logger fault cannot abort crash capture. Exclude heap memory
+    // so dumps shared by users never leak API keys or sign-in tokens.
+    static wchar_t dumpPath[32768];
+    static wchar_t dumpName[96];
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    swprintf_s(dumpName, L"veyra-crash-%04u%02u%02u-%02u%02u%02u-%lu.dmp", unsigned(st.wYear), unsigned(st.wMonth),
+               unsigned(st.wDay), unsigned(st.wHour), unsigned(st.wMinute), unsigned(st.wSecond), GetCurrentProcessId());
+    const bool pathFits = _snwprintf_s(dumpPath, _TRUNCATE, L"%s\\%s", g_crashDumpDirectory.c_str(), dumpName) > 0;
+    BOOL dumpWritten = FALSE;
+    DWORD dumpError = 0;
+    HANDLE file = pathFits ? CreateFileW(dumpPath, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr)
+                           : INVALID_HANDLE_VALUE;
+    if (file != INVALID_HANDLE_VALUE) {
+        MINIDUMP_EXCEPTION_INFORMATION mei{GetCurrentThreadId(), info, FALSE};
+        dumpWritten = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file,
+                                        MINIDUMP_TYPE(MiniDumpWithThreadInfo | MiniDumpWithHandleData | MiniDumpWithUnloadedModules),
+                                        info ? &mei : nullptr, nullptr, nullptr);
+        CloseHandle(file);
+    } else {
+        dumpError = pathFits ? GetLastError() : ERROR_FILENAME_EXCED_RANGE;
+    }
     HMODULE module = nullptr;
     wchar_t moduleName[MAX_PATH]{};
     if (address && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                                       reinterpret_cast<LPCWSTR>(address), &module) && module)
         GetModuleFileNameW(module, moduleName, MAX_PATH);
     veyra::log::error("crash", std::format("unhandled exception code=0x{:08X} address=0x{:X} module={} offset=0x{:X} thread={}",
-        code, address, std::filesystem::path(moduleName).filename().string(),
+        code, address, veyra::runtime::pathUtf8(std::filesystem::path(moduleName).filename()),
         module ? address - reinterpret_cast<uintptr_t>(module) : uintptr_t(0), GetCurrentThreadId()));
     // The file offset alone only names the faulting instruction. A return-address
     // list, printed as module-relative offsets, names the callers too, so a field
@@ -478,7 +565,7 @@ LONG WINAPI crashFilter(EXCEPTION_POINTERS* info) {
                 && GetModuleFileNameW(frameModule, framePath, MAX_PATH);
             if (named) {
                 trace += std::format("{}+0x{:X}",
-                    QString::fromStdWString(std::filesystem::path(framePath).filename().wstring()).toStdString(),
+                    veyra::runtime::pathUtf8(std::filesystem::path(framePath).filename()),
                     frame - reinterpret_cast<uintptr_t>(frameModule));
             } else {
                 trace += std::format("0x{:X}", frame);
@@ -486,23 +573,11 @@ LONG WINAPI crashFilter(EXCEPTION_POINTERS* info) {
         }
         veyra::log::error("crash", std::format("stack(module offsets): {}", trace));
     }
-    SYSTEMTIME st{};
-    GetLocalTime(&st);
-    wchar_t name[96]{};
-    swprintf_s(name, L"veyra-crash-%04u%02u%02u-%02u%02u%02u-%lu.dmp", unsigned(st.wYear), unsigned(st.wMonth),
-               unsigned(st.wDay), unsigned(st.wHour), unsigned(st.wMinute), unsigned(st.wSecond), GetCurrentProcessId());
-    const std::wstring path = (std::filesystem::path(g_crashDumpDirectory) / name).wstring();
-    HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file != INVALID_HANDLE_VALUE) {
-        MINIDUMP_EXCEPTION_INFORMATION mei{GetCurrentThreadId(), info, FALSE};
-        const BOOL ok = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file,
-                                          MiniDumpWithIndirectlyReferencedMemory, info ? &mei : nullptr, nullptr, nullptr);
-        CloseHandle(file);
-        veyra::log::error("crash", std::format("minidump written={} file={}", ok != FALSE,
-                                               std::filesystem::path(name).string()));
-    } else {
-        veyra::log::error("crash", std::format("minidump open failed error={}", GetLastError()));
-    }
+    if (dumpError == 0)
+        veyra::log::error("crash", std::format("minidump written={} file={}", dumpWritten != FALSE,
+                                               veyra::runtime::pathUtf8(std::filesystem::path(dumpName))));
+    else
+        veyra::log::error("crash", std::format("minidump open failed error={}", dumpError));
     // What crashed and which known-risky injected components were loaded, for the next
     // start to explain (QmlPlayerBridge reads and deletes it).
     const std::wstring note = L"crash " + std::filesystem::path(moduleName).filename().wstring() + L"\n" +
@@ -516,6 +591,47 @@ LONG WINAPI crashFilter(EXCEPTION_POINTERS* info) {
     }
     veyra::Logger::instance().flush();
     return EXCEPTION_CONTINUE_SEARCH;
+}
+
+void logFatalCrt(const char* kind) {
+    void* frames[32]{};
+    const USHORT count = CaptureStackBackTrace(0, 32, frames, nullptr);
+    std::string trace;
+    for (USHORT k = 0; k < count; ++k) {
+        const auto frame = reinterpret_cast<uintptr_t>(frames[k]);
+        if (!trace.empty()) trace += ' ';
+        HMODULE frameModule = nullptr;
+        wchar_t framePath[MAX_PATH]{};
+        const bool named = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                                  GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                              reinterpret_cast<LPCWSTR>(frames[k]), &frameModule)
+            && GetModuleFileNameW(frameModule, framePath, MAX_PATH);
+        if (named) {
+            trace += std::format("{}+0x{:X}",
+                veyra::runtime::pathUtf8(std::filesystem::path(framePath).filename()),
+                frame - reinterpret_cast<uintptr_t>(frameModule));
+        } else {
+            trace += std::format("0x{:X}", frame);
+        }
+    }
+    veyra::log::error("crash", std::format("fatal runtime abort kind={} thread={} stack(module offsets): {}",
+        kind, GetCurrentThreadId(), trace));
+    veyra::Logger::instance().flush();
+}
+
+void fatalTerminateHandler() {
+    logFatalCrt("std::terminate");
+    std::abort();
+}
+
+void __cdecl fatalPurecallHandler() {
+    logFatalCrt("purecall");
+    std::abort();
+}
+
+void __cdecl fatalInvalidParameterHandler(const wchar_t*, const wchar_t*, const wchar_t*, unsigned int, uintptr_t) {
+    logFatalCrt("invalid_parameter");
+    std::abort();
 }
 } // namespace
 
@@ -648,13 +764,18 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     g_crashDumpDirectory = logPath.parent_path().wstring();
     veyra::engine::EngineWatchdog::setDumpDirectory(g_crashDumpDirectory);
     SetUnhandledExceptionFilter(crashFilter);
+    std::set_terminate(fatalTerminateHandler);
+    _set_purecall_handler(fatalPurecallHandler);
+    _set_invalid_parameter_handler(fatalInvalidParameterHandler);
     logStartupStage(startupOrigin, "log-ready");
 
     // Interface scale (设置 → 界面缩放) has to be fixed before Qt starts, so the
     // preference file is read here, from the same data directory the bridge uses.
     // "Auto" leaves Qt following the Windows display scale.
     int uiScale = saved.value(QStringLiteral("uiScale")).toInt();
-    const bool obsGameCapture = obsGameCaptureArg || saved.value(QStringLiteral("obsGameCapture")).toBool();
+    const auto legacyObs = saved.value(QStringLiteral("obsGameCapture"));
+    const auto obsMode = veyra::ui::obsCompatibilityMode(saved.value(QStringLiteral("obsCompat")).toString().toStdString(),
+        legacyObs.isBool()?std::optional(legacyObs.toBool()):std::nullopt);
     const bool overlayCompatAuto = saved.value(QStringLiteral("overlayCompat")).toString() != QStringLiteral("off");
     const bool gpuUiChosen = saved.value(QStringLiteral("uiRenderer")).toString() == QStringLiteral("gpu");
     if (uiScale == 100 || uiScale == 125 || uiScale == 150) {
@@ -683,20 +804,13 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     // Module presence does not prove an active OSD server. A user-accepted
     // compatibility restart carries its intent for this launch only, so timing
     // changes in server detection cannot turn that restart into another prompt.
-    const bool rivaTuner = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_RTSS", nullptr, 0)
-                           && veyra::gfx::rivaTunerRunning();
-    // NVIDIA's in-game overlay and GamePP (游戏加加) hook every swapchain too; with the
-    // interface on D3D12 next to the video, the two presenting threads deadlocked in the
-    // field (logs(15)) and GamePP broke every resize (see gfx/PresentationHooks.h).
-    // VEYRA_TEST_IGNORE_NVIDIA_OVERLAY / VEYRA_TEST_IGNORE_GAMEPP start as if they were off.
-    const bool nvidiaOverlay = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_NVIDIA_OVERLAY", nullptr, 0)
-                               && veyra::gfx::nvidiaOverlayRunning();
-    const bool gamePP = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_GAMEPP", nullptr, 0) && veyra::gfx::gamePPRunning();
-    // 抖音直播伴侣 captures the screen or this window while Veyra runs; with it the GPU
-    // hung in the field (gfx/PresentationHooks.h). The interface leaves the GPU like for
-    // the other capture and overlay tools; the bridge also lowers the GPU priority while
-    // it runs. VEYRA_TEST_IGNORE_DOUYIN=1 starts as if it were not running.
-    const bool douyin = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_DOUYIN", nullptr, 0) && veyra::gfx::douyinLiveCompanionRunning();
+    const auto overlays = veyra::gfx::scanPresentationOverlays();
+    const bool rivaTuner = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_RTSS", nullptr, 0) && overlays.rivaTuner;
+    const bool nvidiaOverlay = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_NVIDIA_OVERLAY", nullptr, 0) && overlays.nvidiaOverlay;
+    const bool gamePP = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_GAMEPP", nullptr, 0) && overlays.gamePP;
+    const bool douyin = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_DOUYIN", nullptr, 0) && overlays.douyin;
+    const bool obsAtStart = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_OBS", nullptr, 0) && overlays.obs;
+    const bool obsGameCapture = obsGameCaptureArg || veyra::ui::obsCompatibilityEnabled(obsMode,obsAtStart);
     // 设置 → 界面绘制 (software unless GPU is chosen) together with the compatibility
     // rules above, which are unchanged: veyra/ui/InterfaceRenderer.h.
     const auto renderer = veyra::ui::decideInterfaceRenderer({gpuUiChosen, obsGameCapture, overlayCompatAuto,
@@ -779,6 +893,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     app.setProperty("veyraLogFile", QString::fromStdWString(logPath.wstring()));
     app.setProperty("veyraUiScale", uiScale);
     app.setProperty("veyraObsGameCapture", obsGameCapture);
+    app.setProperty("veyraObsAtStartup", obsAtStart);
     app.setProperty("veyraOverlayCompat", overlayCompat);
     app.setProperty("veyraSoftwareUi", softwareUi);
     app.setProperty("veyraUiRendererForced", forcedRenderer[0] != 0);
@@ -885,14 +1000,48 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
             qgetenv("QML_DISK_CACHE_PATH"), qgetenv("QML_DISABLE_DISK_CACHE"));
         QString outcome = cache.note;
         if (!cache.directory.isEmpty()) {
-            const QString folder = QDir::toNativeSeparators(cache.directory);
-            const QByteArray local = folder.toLocal8Bit();
-            if (QString::fromLocal8Bit(local) == folder) {
+            const auto tryAnsiPath = [](const QString& target) -> QByteArray {
+                QDir().mkpath(target);
+                const QString native = QDir::toNativeSeparators(target);
+                QByteArray local = native.toLocal8Bit();
+                if (QString::fromLocal8Bit(local) == native) return local;
+                wchar_t shortBuf[32768]{};
+                const DWORD n = GetShortPathNameW(reinterpret_cast<LPCWSTR>(native.utf16()), shortBuf, 32768);
+                if (n > 0 && n < 32768) {
+                    const QString shortStr = QString::fromWCharArray(shortBuf, int(n));
+                    local = shortStr.toLocal8Bit();
+                    if (QString::fromLocal8Bit(local) == shortStr) return local;
+                }
+                return {};
+            };
+            QByteArray local = tryAnsiPath(cache.directory);
+            QString activeRoot = QFileInfo(cache.directory).absolutePath();
+            if (local.isEmpty() && testRoot.isEmpty()) {
+                // Non-ASCII user profile with 8.3 short names disabled: fall back to
+                // ASCII-safe %ProgramData%\Veyra\qmlcache so Chinese usernames keep disk cache!
+                wchar_t progData[32768]{};
+                const DWORD n = GetEnvironmentVariableW(L"ProgramData", progData, 32768);
+                if (n > 0 && n < 32768) {
+                    const QString fallbackRoot = QString::fromWCharArray(progData, int(n)) + QStringLiteral("\\Veyra\\qmlcache");
+                    const QString fallbackDir = QDir(fallbackRoot).filePath(QStringLiteral("qmlcache-") + cache.digest);
+                    local = tryAnsiPath(fallbackDir);
+                    if (!local.isEmpty()) activeRoot = fallbackRoot;
+                }
+            }
+            if (!local.isEmpty()) {
                 qputenv("QML_DISK_CACHE_PATH", local);
-                outcome = QStringLiteral("folder=") + folder;
+                outcome = QStringLiteral("folder=") + QString::fromLocal8Bit(local);
+                // Prune older qmlcache-* folders asynchronously after startup.
+                const QString keepName = QStringLiteral("qmlcache-") + cache.digest;
+                std::thread([activeRoot, keepName] {
+                    QDir dir(activeRoot);
+                    for (const auto& entry : dir.entryList({QStringLiteral("qmlcache-*")}, QDir::Dirs | QDir::NoDotAndDotDot)) {
+                        if (entry != keepName) QDir(dir.filePath(entry)).removeRecursively();
+                    }
+                }).detach();
             } else {
                 qputenv("QML_DISABLE_DISK_CACHE", "1");
-                outcome = QStringLiteral("disk cache off: the code page cannot spell ") + folder;
+                outcome = QStringLiteral("disk cache off: the code page cannot spell ") + QDir::toNativeSeparators(cache.directory);
             }
         }
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
@@ -1250,7 +1399,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     // the key is rebindable (设置 → 快捷键) and can be switched off (显示 →
     // 按住 V 查看原画). A second hard-wired V filter here used to override both.
     QObject::connect(window, &QQuickWindow::afterAnimating, &app, follow);
-    QObject::connect(&bridge, &ui::QmlPlayerBridge::snapshotChanged, &app, follow);
+    QObject::connect(&bridge, &ui::QmlPlayerBridge::mediaStateChanged, &app, follow);
     // The first frame may come before the page layout settles; one pass after the
     // event loop starts covers a scene that then never animates.
     QTimer::singleShot(0, &app, follow);
@@ -1368,7 +1517,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
             else if (!openPath.isEmpty()) bridge.openPath(openPath);
             else bridge.autoResumeLastSource(!anotherVeyraLogHolder || explicitDataDirectory);
         });
-        startupOpen.start(protocolUrl.isEmpty() ? 600 : 1500);
+        startupOpen.start(protocolUrl.isEmpty() ? 80 : 300);
     }
     profileInstance.listen(reinterpret_cast<HWND>(window->winId()), [&](const QString& target) {
         // Acknowledge the handoff before running callbacks that may open media.
@@ -1456,6 +1605,29 @@ int main(int argc, char** argv) {
                     + launcherPath.wstring();
                 MessageBoxW(nullptr, message.c_str(), L"Veyra", MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
                 return 1;
+            }
+        }
+    }
+    {
+        // D4 (2.2.3 plan): opt the player out of Windows power throttling (EcoQoS
+        // execution speed and timer-resolution throttling). Windows applies them to a
+        // process whose windows are hidden, minimised or on another screen while the
+        // user works in a foreground app; a capture player shown on a second monitor
+        // is exactly that case, and its engine and present threads must keep their
+        // pace. Opt-out only; no priority class is raised. VEYRA_TEST_POWER_THROTTLING=1
+        // leaves the Windows default.
+#ifndef PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION
+#define PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION 0x4
+#endif
+        if (GetEnvironmentVariableW(L"VEYRA_TEST_POWER_THROTTLING", nullptr, 0) == 0) {
+            PROCESS_POWER_THROTTLING_STATE state{};
+            state.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+            state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
+            state.StateMask = 0;
+            // Windows 10 before 21H2 rejects the timer bit and with it the whole call.
+            if (!SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &state, sizeof(state))) {
+                state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+                SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &state, sizeof(state));
             }
         }
     }

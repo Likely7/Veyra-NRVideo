@@ -196,11 +196,11 @@ Invoke-Robocopy $qmlTestSource (Join-Path $appPath 'qml-tests')
  foreach ($name in @('veyra_qml_ui.exe', 'veyra_qml_easing_tests.exe', 'veyra_qml_quick_tests.exe')) {
   # QtTest is imported by the test sources, not by the application QML.
   $scanSource = if ($name -eq 'veyra_qml_quick_tests.exe') { $qmlTestSource } else { $qmlSource }
-  & $windeployqt '--release' '--no-translations' '--qmldir' $scanSource '--qmlimport' $qmlSource '--dir' $appPath (Join-Path $appPath $name) | Out-Null
+  & $windeployqt '--release' '--no-translations' '--no-system-d3d-compiler' '--no-system-dxc-compiler' '--qmldir' $scanSource '--qmlimport' $qmlSource '--dir' $appPath (Join-Path $appPath $name) | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "windeployqt failed for $name with exit $LASTEXITCODE" }
 }
  } finally { $env:TEMP = $previousTemp; $env:TMP = $previousTmp; $env:PATH = $previousPath }
- foreach ($forbidden in @('dxcompiler.dll', 'dxil.dll')) {
+ foreach ($forbidden in @('dxcompiler.dll', 'dxil.dll', 'd3dcompiler_47.dll')) {
   if (Test-Path -LiteralPath (Join-Path $appPath $forbidden)) {
     throw "forbidden third-party/compiler DLL deployed into stage: $forbidden"
   }

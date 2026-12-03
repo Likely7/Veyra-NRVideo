@@ -15,6 +15,13 @@ Item {
         valueFromModel: true; inputDecimals: 2
         onMoved: value => root.amount = value
     }
+    property real narrowAmount: 0.005
+    VSlider {
+        id: narrow
+        x: 20; y: 200; width: 220
+        from: 0.005; to: 0.10; value: root.narrowAmount
+        onMoved: value => root.narrowAmount = value
+    }
     VSliderValue {
         id: number
         x: 265; y: 28; width: 70; height: 24
@@ -188,6 +195,37 @@ Item {
             verify(root.amount > data.lower && root.amount < data.upper)
             compare(pill.windowMoves, 0)
         }
+        // Field 2026-11-26 (NR 处理比例): a short, slow drag did nothing, because
+        // it never crossed the drag threshold and the tap was dropped after
+        // being held past the long-press time.
+        function test_short_slow_drag_from_knob() {
+            const knobX = 220 * 1.25 / 5
+            mousePress(slider, knobX, 10)
+            for (let i = 1; i <= 4; ++i) mouseMove(slider, knobX + i, 10, 120)
+            wait(900)
+            mouseRelease(slider, knobX + 4, 10)
+            verify(root.amount > 1.3 && root.amount < 1.4, "4 px drag must move by about 0.09, got " + root.amount)
+        }
+        function test_held_click_on_rail_jumps_there() {
+            mousePress(slider, 165, 10)
+            wait(1000)
+            mouseRelease(slider, 165, 10)
+            fuzzyCompare(root.amount, 3.75, 0.05)
+        }
+        function test_drag_from_rail_keeps_knob_under_cursor() {
+            mousePress(slider, 110, 10)
+            for (let i = 1; i <= 5; ++i) mouseMove(slider, 110 + i * 4, 10, 10)
+            mouseRelease(slider, 130, 10)
+            fuzzyCompare(root.amount, 130 / 220 * 5, 0.05)
+        }
+        function test_arrow_keys_stay_in_narrow_range() {
+            root.narrowAmount = 0.005
+            narrow.forceActiveFocus()
+            keyClick(Qt.Key_Left)
+            verify(root.narrowAmount >= 0.005, "left at the minimum must not leave the range: " + root.narrowAmount)
+            keyClick(Qt.Key_Right)
+            verify(root.narrowAmount > 0.005 && root.narrowAmount < 0.03, "one step is a tenth of the range at most: " + root.narrowAmount)
+        }
         function test_pill_volume_single_move_drag() {
             root.amount = 1
             mousePress(pillSlider, 82, 16)
@@ -196,6 +234,23 @@ Item {
             verify(root.amount > .2 && root.amount < .4,
                    "The threshold-crossing move must not be discarded")
             compare(pill.windowMoves, 0)
+        }
+        // Issue #471: VSliderValue inside a floating Qt.Tool window must activate the tool
+        // window on openEditor() and accept both main-row digits and numpad Enter cleanly.
+        function test_numpad_enter_and_value_box_focus_helper() {
+            slider.to = 3; slider.inputScale = 100; slider.inputDecimals = 0; root.amount = .5
+            type("135")
+            keyClick(Qt.Key_Enter)
+            compare(number.editing, false)
+            fuzzyCompare(root.amount, 1.35, 0.005)
+            // Re-focus helper must keep activeFocus while editing
+            number.openEditor()
+            tryCompare(number, "editing", true)
+            number.focusInput()
+            const input = findChild(number, "vslider-value-input")
+            verify(input !== null && input.activeFocus)
+            keyClick(Qt.Key_Escape)
+            compare(number.editing, false)
         }
     }
 }

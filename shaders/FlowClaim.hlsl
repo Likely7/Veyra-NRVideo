@@ -17,7 +17,7 @@ cbuffer FlowClaimConstants : register(b0)
     uint flowH;
     uint mode;       // 0 clear, 1 claim, 2 resolve
     uint indexBits;  // bits holding the claiming pixel's index; the rest rank its cost
-    uint unused0;
+    uint xBits;      // when >0, pixel index is packed as (y << xBits) | x (no div/mod)
     uint unused1;
     uint unused2;
     uint unused3;
@@ -37,15 +37,19 @@ void main(uint3 id : SV_DispatchThreadID)
         const uint rankMax = (1u << (32u - indexBits)) - 1u;
         // Lower cost ranks higher; costs above 0.25 all rank last.
         const uint rank = rankMax - uint(saturate(r.z * 4.0) * float(rankMax));
+        const uint packedIdx = xBits > 0u ? ((uint(p.y) << xBits) | uint(p.x)) : (uint(p.y) * flowW + uint(p.x));
         uint previous;
-        InterlockedMax(claims[t], (rank << indexBits) | (uint(p.y) * flowW + uint(p.x)), previous);
+        InterlockedMax(claims[t], (rank << indexBits) | packedIdx, previous);
         return;
     }
     // Outside the previous frame there is nothing to compare: keep the vector.
     float disagreement = 0;
     if (inside) {
         const uint index = claims[t] & ((1u << indexBits) - 1u);
-        disagreement = length(r.xy - refined[int2(index % flowW, index / flowW)].xy);
+        const int2 winner = xBits > 0u
+            ? int2(int(index & ((1u << xBits) - 1u)), int(index >> xBits))
+            : int2(int(index % flowW), int(index / flowW));
+        disagreement = length(r.xy - refined[winner].xy);
     }
     agreement[p] = disagreement;
 }

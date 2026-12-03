@@ -16,6 +16,10 @@ public:
     static constexpr unsigned countersPerRegion=7, regionCount=engine::HudProtectRegions{}.size();
     enum Counter : unsigned { Density, Core, Repaired, Remembered, Evidence, Trusted, CentredMark };
     using Counters=std::array<uint32_t,countersPerRegion*regionCount>;
+    HudProtect()=default;
+    ~HudProtect();
+    HudProtect(const HudProtect&)=delete;
+    HudProtect& operator=(const HudProtect&)=delete;
     bool initialize(ID3D12Device* device,DXGI_FORMAT format,uint32_t width,uint32_t height,
                     unsigned outputMode,const engine::HudProtectRegions& regions,
                     bool externalMotion,unsigned generatedCount);
@@ -65,7 +69,8 @@ private:
     ID3D12Resource* detection_[2]{};
     ID3D12Resource* denseFlow_=nullptr;
     ComPtr<ID3D12Resource> input_[2],confidence_[2],appearance_[2],mask_[2],motion_[2],density_[2];
-    ComPtr<ID3D12Resource> correctedFlow_,scratch_,diagnostics_;
+    ComPtr<ID3D12Resource> correctedFlow_,diagnostics_;
+    const uint8_t* diagnosticsMapped_=nullptr;
     std::array<DiagnosticSample,diagnosticSlots> samples_{};
     unsigned sampleRead_=0,sampleWrite_=0,sampleCount_=0;
     bool sampleRecorded_=false,confirmed_=false,everConfirmed_=false;

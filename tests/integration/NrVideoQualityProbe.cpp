@@ -1,3 +1,4 @@
+#include "veyra/engine/NrFineTuneSettings.h"
 #include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/pipeline/Lanczos2Reduce.h"
 #include "veyra/engine/EffectChain.h"
@@ -65,9 +66,12 @@ bool dumpCrop(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,
 }
 }
 int wmain(int argc,wchar_t** argv){
-    if(argc!=5&&argc!=6)return 2; // source, output, start, count, optional video-sr4k / stack2..4[-raw]
-    const bool videoSr4k=argc==6&&std::wstring_view(argv[5])==L"video-sr4k";
+    if(argc<5||argc>7)return 2; // source, output, start, count, [mode], [--timing-only]
+    const bool timingOnly=argc==7&&std::wstring_view(argv[6])==L"--timing-only";
+    if(argc==7&&!timingOnly)return 2;
+    const bool videoSr4k=argc>=6&&std::wstring_view(argv[5])==L"video-sr4k";
     unsigned stackLayers=1;
+    uint32_t requestedGrid=0;
     bool temporal=true;
     bool liveEdit=false;
     bool protectedStack=false;
@@ -75,7 +79,8 @@ int wmain(int argc,wchar_t** argv){
     bool featherStack=false,colorProtected=false,hdrProtected=false,srFirst=false,nrFirst=false;
     bool referenceOnly=false,referenceOff=false;
     bool mixedSizes=false,exportFull=false,stillFull=false,manualSizes=false;
-    if(argc==6&&!videoSr4k){
+    bool residualStack=false,neutralResidualStack=false;
+    if(argc>=6&&!videoSr4k){
         const std::wstring_view option(argv[5]);
         if(option.size()<6||option.substr(0,5)!=L"stack"||option[5]<L'1'||option[5]>L'4')return 2;
         stackLayers=unsigned(option[5]-L'0');
@@ -90,6 +95,9 @@ int wmain(int argc,wchar_t** argv){
         else if(option.size()==11&&option.substr(6)==L"-edit")liveEdit=true;
         else if(option.substr(6)==L"-protected")protectedStack=true;
         else if(option.substr(6)==L"-protected-raw"){protectedStack=true;temporal=false;}
+        else if(option.substr(6)==L"-grid1")requestedGrid=1;
+        else if(option.substr(6)==L"-grid2")requestedGrid=2;
+        else if(option.substr(6)==L"-grid4")requestedGrid=4;
         else if(option.substr(6)==L"-cycle")cycle=true;
         else if(option.substr(6)==L"-feather")featherStack=true;
         else if(option.substr(6)==L"-color-protected"){protectedStack=true;colorProtected=true;}
@@ -98,9 +106,14 @@ int wmain(int argc,wchar_t** argv){
         else if(option.substr(6)==L"-nr-first")nrFirst=true;
         else if(option.substr(6)==L"-reference")referenceOnly=true;
         else if(option.substr(6)==L"-reference-off"){referenceOnly=true;referenceOff=true;}
+        else if(option.substr(6)==L"-residual"||option.substr(6)==L"-residual-off"){
+            residualStack=true;neutralResidualStack=option.substr(6)==L"-residual-off";temporal=false;
+        }
         else if(option.size()!=6)return 2;
-        if(liveEdit&&stackLayers<2)return 2;
+        if((liveEdit||residualStack)&&stackLayers<2)return 2;
     }
+    const bool timeStack=stackLayers>1&&!temporal&&!protectedStack;
+    if(timingOnly&&!timeStack)return 2;
     const double start=_wtof(argv[3]);const unsigned count=unsigned(_wtoi(argv[4]));
     if(start<0||count<2||count>240)return 2;
     const std::filesystem::path directory=argv[2];std::filesystem::create_directories(directory);
@@ -109,6 +122,17 @@ int wmain(int argc,wchar_t** argv){
     gfx::D3D12DeviceContext ctx;gfx::CommandSlotRing ring;Status status;
     gfx::DeviceContextDesc device;device.enableDebugLayer=true;
     if(!ctx.initialize(device,status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),6,status))return 2;
+    Microsoft::WRL::ComPtr<IDXGIAdapter3> memoryAdapter;
+    if(cycle||timeStack){
+        Microsoft::WRL::ComPtr<IDXGIFactory4> factory;
+        if(FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))||
+           FAILED(factory->EnumAdapterByLuid(ctx.device()->GetAdapterLuid(),IID_PPV_ARGS(&memoryAdapter))))return 2;
+    }
+    const auto localMemoryBytes=[&](){
+        DXGI_QUERY_VIDEO_MEMORY_INFO memory{};
+        return SUCCEEDED(memoryAdapter->QueryVideoMemoryInfo(0,DXGI_MEMORY_SEGMENT_GROUP_LOCAL,&memory))?
+            memory.CurrentUsage:UINT64_MAX;
+    };
     source::MediaFileSource source;source::SourceOpenDesc open;
     open.path=argv[1];open.preferHardwareDecode=false;
     if(!source.open(open))return 2;
@@ -126,11 +150,16 @@ int wmain(int argc,wchar_t** argv){
         auto& node=chain.nodes[layer];node.type=engine::EffectType::NrEnhance;node.enabled=!referenceOff;
         node.nr.model.intensity=1.f-.2f*float(layer);node.nr.temporal=temporal;
         node.nr.lowLatencyPairing=nrFirst;
+        if(residualStack&&layer>0){
+            node.nr.residualStack=true;
+            node.nr.stackStrength=neutralResidualStack?0.f:1.f;
+        }
         if(mixedSizes){const pipeline::NrSizePolicy sizes[]={pipeline::NrSizePolicy::P480,pipeline::NrSizePolicy::P720,
             pipeline::NrSizePolicy::P1440,pipeline::NrSizePolicy::Native};
             const unsigned percents[]={50,37,75,100};node.nr.sizePolicy=manualSizes?pipeline::nrSizePolicyForPercent(percents[layer]):sizes[layer];}
     }
     engine::EnhancementSettings pending;engine::fromChain(chain,pending);
+    if(requestedGrid)pending.nvidiaFlowGrid=requestedGrid;
     if(protectedStack){pending.protection.enabled=true;pending.protection.featherPixels=12;pending.protection.regions[0]={.25f,.25f,.75f,.75f};}
     if(featherStack){pending.protection.enabled=true;pending.protection.featherPixels=32;pending.protection.regions[0]={.45f,.3f,.8f,.7f};}
     if(colorProtected){pending.color.enabled=true;pending.color.exposure=.3f;pending.color.contrast=20;}
@@ -167,10 +196,16 @@ int wmain(int argc,wchar_t** argv){
     if(request.sr&&(!settings.enableSr||settings.nrBeforeSr!=nrFirst))return 2;
     std::cout<<"mappedSr="<<settings.enableSr<<" nrBeforeSr="<<settings.nrBeforeSr<<" work="<<settings.workWidth<<'x'<<settings.workHeight<<" nr="<<settings.nrWidth<<'x'<<settings.nrHeight<<std::endl;
     settings.enableNvofStandalone=settings.enableNr;settings.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
+    unsigned fusedPrep=0,splitPrep=0;
+    if(timeStack)settings.stageMark=[&](const char* stage){
+        fusedPrep+=std::string_view(stage)=="nr-prep-fused";
+        splitPrep+=std::string_view(stage)=="nr-prep-split";
+    };
     std::set<NVSDK_NGX_Parameter*> parameterBlocks;
     std::set<ID3D12Resource*> proxies,neuralOutputs;
     bool resourceSizes=true;
     auto expectedExtents=settings.nrLayersExtent;
+    if(residualStack)expectedExtents.resize(1);
     size_t sizeProbeCalls=0;
     settings.nrParameterProbe=[&](NVSDK_NGX_Parameter* parameters,ID3D12Resource* proxy,ID3D12Resource* neural,uint32_t width,uint32_t height){
         parameterBlocks.insert(parameters);proxies.insert(proxy);neuralOutputs.insert(neural);
@@ -186,11 +221,6 @@ int wmain(int argc,wchar_t** argv){
         settings.enableSr=true;settings.videoSrQuality=3;
     }
     if(cycle){
-        Microsoft::WRL::ComPtr<IDXGIFactory4> factory;
-        Microsoft::WRL::ComPtr<IDXGIAdapter3> adapter;
-        if(FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))||
-           FAILED(factory->EnumAdapterByLuid(ctx.device()->GetAdapterLuid(),IID_PPV_ARGS(&adapter))))return 2;
-        auto usage=[&](){DXGI_QUERY_VIDEO_MEMORY_INFO m{};return SUCCEEDED(adapter->QueryVideoMemoryInfo(0,DXGI_MEMORY_SEGMENT_GROUP_LOCAL,&m))?m.CurrentUsage:UINT64_MAX;};
         std::ofstream memory(directory/L"memory.csv");memory<<"cycle,layers,nrWidth,nrHeight,before,live,after\n";
         const unsigned layers[]={1,2,3,4,4,4,4,4,4};
         const unsigned widths[]={1920,1920,1920,1920,1280,960,1920,1920,1920};
@@ -202,7 +232,7 @@ int wmain(int argc,wchar_t** argv){
             d.nrLayersTemporal.resize(layers[i]);d.nrLayersProtection.resize(layers[i]);
             parameterBlocks.clear();proxies.clear();neuralOutputs.clear();
             expectedExtents=d.nrLayersExtent;sizeProbeCalls=0;
-            const auto before=usage();
+            const auto before=localMemoryBytes();
             if(!graph.initialize(d)||!graph.createViews()||!source.seek({0,1000}))return 2;
             pass=pass&&graph.nrLayerCount()==layers[i]&&graph.nrWidth()==d.nrWidth&&graph.nrHeight()==d.nrHeight;
             const auto evaluatedBefore=graph.metrics().nrEvaluateCount;
@@ -214,7 +244,7 @@ int wmain(int argc,wchar_t** argv){
             pass=pass&&parameterBlocks.size()==layers[i]&&proxies.size()==layers[i]&&neuralOutputs.size()==layers[i]
                 &&graph.metrics().nrEvaluateCount-evaluatedBefore==3*layers[i];
             std::cout<<"parameters="<<parameterBlocks.size()<<" proxies="<<proxies.size()<<" outputs="<<neuralOutputs.size()<<" evaluateDelta="<<graph.metrics().nrEvaluateCount-evaluatedBefore<<std::endl;
-            const auto live=usage();ring.drainQueue();graph.shutdown();const auto after=usage();
+            const auto live=localMemoryBytes();ring.drainQueue();graph.shutdown();const auto after=localMemoryBytes();
             pass=pass&&graph.nrLayerCount()==0&&before!=UINT64_MAX&&live!=UINT64_MAX&&after!=UINT64_MAX;
             released.push_back(after);memory<<i<<','<<layers[i]<<','<<d.nrWidth<<','<<d.nrHeight<<','<<before<<','<<live<<','<<after<<'\n';
             std::cout<<"cycle="<<i<<" layers="<<layers[i]<<" nrExtent="<<d.nrWidth<<'x'<<d.nrHeight<<" before="<<before<<" live="<<live<<" released="<<after<<" structuralPass="<<pass<<std::endl;
@@ -231,7 +261,10 @@ int wmain(int argc,wchar_t** argv){
         std::cout<<"releaseTailSpreadBytes="<<spread<<" bounded64MiB="<<bounded<<" debugErrors="<<errors<<std::endl;
         return pass&&memory&&released.size()==std::size(layers)&&bounded&&errors==0?0:1;
     }
+    const auto memoryBefore=timeStack?localMemoryBytes():0;
     if(!graph.initialize(settings)||!graph.createViews())return 2;
+    if(timeStack||requestedGrid)graph.recordGpuTimings();
+    const auto memoryBuilt=timeStack?localMemoryBytes():0;
     // Re-run the product's exact area shader on the completed upstream output.
     // Even equal extents use floating coordinates in that shader, so comparing
     // its output directly to the source texture is not a bit-exact oracle.
@@ -239,6 +272,13 @@ int wmain(int argc,wchar_t** argv){
     std::array<Microsoft::WRL::ComPtr<ID3D12Resource>,3> expectedInputs;
     pipeline::StateTracker expectedStates;
     for(unsigned layer=1;!referenceOnly&&layer<stackLayers;++layer){
+        if(residualStack){
+            const auto controls=graph.diagnosticNrLayerSettings(layer);
+            if(!controls.residualStack||controls.stackStrength!=chain.nodes[layer].nr.stackStrength||
+               graph.diagnosticNrLayerInput(layer)||!graph.diagnosticNrLayerOutput(layer))return 2;
+            continue;
+        }
+        if(timingOnly)continue;
         auto& pass=expectedPasses[layer-1];
         std::vector<uint8_t> shader;
         const auto extent=graph.diagnosticNrLayerInput(layer)->GetDesc();
@@ -253,7 +293,7 @@ int wmain(int argc,wchar_t** argv){
     if(featherStack){
         std::vector<uint8_t> shader;
         protectionExpected=pipeline::makeTexture(ctx.device(),info.width,info.height,DXGI_FORMAT_R16G16B16A16_FLOAT,true);
-        if(!protectionExpected||!protectionOracle.loadShader("NrResidualComposite.dxil",shader)||!protectionOracle.create(ctx.device(),shader,4,3,1,40))return 2;
+        if(!protectionExpected||!protectionOracle.loadShader("NrResidualComposite.dxil",shader)||!protectionOracle.create(ctx.device(),shader,4,3,1,veyra::engine::kNrResidualConstantCount))return 2;
         pipeline::DescriptorStager staging;if(!staging.initialize(ctx.device(),3))return 2;
         staging.stageSrv(graph.diagnosticNrBase(),nullptr,protectionOracle.heap.Get(),0);
         staging.stageSrv(graph.diagnosticNrBase(),nullptr,protectionOracle.heap.Get(),1);
@@ -262,11 +302,22 @@ int wmain(int argc,wchar_t** argv){
     }
     std::array<std::ofstream,4> streams;
     const char* names[]={"base.rgba16f","raw.rgba16f","filtered.rgba16f","motion.rg16f"};
-    for(unsigned i=0;i<4;++i)streams[i].open(directory/names[i],std::ios::binary);
+    if(!timingOnly)for(unsigned i=0;i<4;++i)streams[i].open(directory/names[i],std::ios::binary);
     std::ofstream stackOutput;
     if(featherStack)stackOutput.open(directory/L"stack.rgba16f",std::ios::binary);
     std::ofstream metadata(directory/L"frames.csv");metadata<<"index,source,ptsMs,epoch\n";
+    std::ofstream gpuTiming,gpuMemory;
+    if(timeStack){
+        gpuTiming.open(directory/L"gpu-timing.csv");
+        gpuTiming<<"index,source,epoch,graphDirectQueueMs,residualMs";
+        for(unsigned layer=0;layer<stackLayers;++layer)gpuTiming<<",layer"<<layer+1<<"Ms";
+        gpuTiming<<'\n';
+        gpuMemory.open(directory/L"gpu-memory.csv");
+        gpuMemory<<"stage,index,localBytes\nbefore,0,"<<memoryBefore<<"\nbuilt,0,"<<memoryBuilt<<'\n';
+    }
     bool ok=true;unsigned captured=0;
+    std::array<bool,4> stackChanged{};
+    size_t gpuSamples=0;
     while(captured<count){
         pipeline::FramePacket packet;const AVFrame* frame=nullptr;
         if(source.read(packet,&frame)!=source::SourceReadStatus::Frame){ok=false;break;}
@@ -287,6 +338,26 @@ int wmain(int argc,wchar_t** argv){
             if(!ok)break;
         }
         if(!graph.process(frame,packet.pts.toDouble()*1000,captured==0||(!liveEdit&&(videoSr4k||stackLayers>1)&&captured==count/2),output,packet.sequence,&packet.colorInfo,nullptr,referenceOnly)||!ring.waitIdle()){ok=false;break;}
+        if(timeStack){
+            using namespace diagnostics;
+            for(const auto& frameTiming:graph.takeGpuTimings()){
+                const auto sample=[&](std::optional<double> ms){if(ms)gpuTiming<<*ms;};
+                gpuTiming<<captured<<','<<frameTiming.identity.sourceFrameId<<','<<frameTiming.identity.epoch<<',';
+                sample(graphExecutionSpanMs(frameTiming));
+                gpuTiming<<',';sample(frameTiming.gpu[size_t(GpuStage::Residual)].milliseconds);
+                for(unsigned layer=0;layer<stackLayers;++layer){
+                    gpuTiming<<',';sample(frameTiming.gpu[size_t(nrLayerStage(layer))].milliseconds);
+                }
+                gpuTiming<<'\n';
+                ++gpuSamples;
+            }
+            gpuMemory<<"frame,"<<captured<<','<<localMemoryBytes()<<'\n';
+        }
+        if(timingOnly){
+            metadata<<captured<<','<<packet.sequence<<','<<packet.pts.toDouble()*1000<<','<<output.batch.identity.epoch<<'\n';
+            ++captured;
+            continue;
+        }
         if(referenceOnly){
             const auto& lease=output.batch.frames[output.batch.count-1].lease;
             ok=lease&&lease->referencesValid&&dumpCrop(ctx,ring,lease->sourceReference.Get(),streams[0],D3D12_RESOURCE_STATE_COMMON);
@@ -302,7 +373,7 @@ int wmain(int argc,wchar_t** argv){
             unsigned slot=0;auto* list=ring.acquireNext(slot,status);if(!list)return 2;
             expectedStates.transition(list,protectionExpected.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             // Protect the complete stack, preserving signed residuals outside it.
-            float constants[40]={1,1,1,1,1,1,32,1};
+            float constants[veyra::engine::kNrResidualConstantCount]={1,1,1,1,1,1,32,1};
             constants[8]=.45f;constants[9]=.3f;constants[10]=.8f;constants[11]=.7f;
             protectionOracle.bind(list,constants,pipeline::gpuHandleOf(protectionOracle,0).ptr,pipeline::gpuHandleOf(protectionOracle,3).ptr);
             list->Dispatch((info.width+15)/16,(info.height+15)/16,1);
@@ -323,6 +394,21 @@ int wmain(int argc,wchar_t** argv){
         // Every downstream layer must have consumed the CURRENT composed output,
         // including temporal filtering, not uninitialized/previous-frame data.
         for(unsigned layer=1;layer<stackLayers;++layer){
+            if(residualStack){
+                auto* input=graph.diagnosticNrLayerOutput(layer-1);
+                auto* output=graph.diagnosticNrLayerOutput(layer);
+                std::ostringstream upstream,downstream;
+                const bool read=dumpCrop(ctx,ring,input,upstream,graph.diagnosticResourceState(input))&&
+                    dumpCrop(ctx,ring,output,downstream,graph.diagnosticResourceState(output));
+                const auto a=upstream.str(),b=downstream.str();
+                const bool exact=a==b;
+                const bool comparable=read&&!a.empty()&&a.size()==b.size();
+                stackChanged[layer]=stackChanged[layer]||(comparable&&!exact);
+                ok=ok&&comparable&&(!neutralResidualStack||exact);
+                std::cout<<"residualLayer="<<layer+1<<" frame="<<captured<<" exactUpstream="<<exact
+                         <<" bytes="<<a.size()<<std::endl;
+                continue;
+            }
             unsigned slot=0;auto* list=ring.acquireNext(slot,status);if(!list){ok=false;break;}
             auto& pass=expectedPasses[layer-1];auto* expected=expectedInputs[layer-1].Get();
             expectedStates.transition(list,expected,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -348,7 +434,10 @@ int wmain(int argc,wchar_t** argv){
         ++captured;
     }
     const auto metrics=graph.metrics();
-    const unsigned activeLayers=referenceOff?0:stackLayers;
+    const unsigned activeLayers=referenceOff?0:residualStack?1:stackLayers;
+    if(residualStack&&!neutralResidualStack&&!timingOnly){
+        for(unsigned layer=1;layer<stackLayers;++layer)ok=ok&&stackChanged[layer];
+    }
     const bool isolated=parameterBlocks.size()==activeLayers&&proxies.size()==activeLayers&&neuralOutputs.size()==activeLayers;
     const bool sharedFlow=metrics.nvofExecuteCount<=captured&&metrics.nvofFrameFailures==0;
     const bool allLayersRan=metrics.nrEvaluateCount==uint64_t(captured)*activeLayers;
@@ -356,9 +445,17 @@ int wmain(int argc,wchar_t** argv){
              <<" nrEvaluations="<<metrics.nrEvaluateCount<<" flowExecutions="<<metrics.nvofExecuteCount
              <<" flowFailures="<<metrics.nvofFrameFailures<<" sharedFlow="<<sharedFlow<<" allLayersRan="<<allLayersRan<<std::endl;
     std::cout<<"perLayerTextureSizes="<<resourceSizes<<std::endl;
+    if(requestedGrid){
+        const auto active=graph.activeNvidiaFlowGrid();
+        const bool valid=active==requestedGrid&&metrics.nvofExecuteCount>0;
+        std::cout<<"nvidiaFlowGridRequested="<<requestedGrid<<" active="<<active<<" rendered="<<valid<<std::endl;
+        ok=ok&&valid;
+    }
+    if(timeStack)std::cout<<"fusedPrepDispatches="<<fusedPrep<<" twoPassPrep="<<splitPrep<<" gpuSamples="<<gpuSamples<<std::endl;
     ok=ok&&isolated&&sharedFlow&&allLayersRan&&resourceSizes;
     if(request.sr){const bool srRan=metrics.srEvaluateCount==captured;std::cout<<"srEvaluations="<<metrics.srEvaluateCount<<" srRan="<<srRan<<std::endl;ok=ok&&srRan;}
     ring.drainQueue();graph.shutdown();source.close();
+    if(timeStack)gpuMemory<<"after,0,"<<localMemoryBytes()<<'\n';
     Microsoft::WRL::ComPtr<ID3D12InfoQueue> debug;
     unsigned errors=0;
     if(FAILED(ctx.device()->QueryInterface(IID_PPV_ARGS(&debug))))return 2;
@@ -368,7 +465,9 @@ int wmain(int argc,wchar_t** argv){
         if(FAILED(debug->GetMessage(i,message,&size)))return 2;
         if(message->Severity<=D3D12_MESSAGE_SEVERITY_ERROR){++errors;std::cerr<<message->pDescription<<'\n';}
     }
-    std::cout<<"captured="<<captured<<" requested="<<count<<" crop=640x360 centered; linear FP16; real NR/NVOF, offline only\n";
+    std::cout<<"captured="<<captured<<" requested="<<count;
+    if(!timingOnly)std::cout<<" crop=640x360 centered; linear FP16";
+    std::cout<<"; real NR/NVOF, offline only\n";
     std::cout<<"debugErrors="<<errors<<'\n';
-    return ok&&captured==count&&metadata&&errors==0?0:1;
+    return ok&&captured==count&&metadata&&(!timeStack||(gpuTiming&&gpuMemory&&gpuSamples>0))&&errors==0?0:1;
 }

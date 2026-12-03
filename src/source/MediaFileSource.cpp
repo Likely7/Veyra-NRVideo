@@ -1102,6 +1102,20 @@ SourceReadStatus MediaFileSource::readBase(pipeline::FramePacket& out, const AVF
         if (now - lastReadCall_ > std::chrono::seconds(2)) noOutputSince_ = {};
         lastReadCall_ = now;
     }
+    if (!decodeAheadError_.empty()) {
+        errorMessage_ = decodeAheadError_;
+        decodeAheadError_.clear();
+        return SourceReadStatus::Error;
+    }
+    if (decodeAheadSoftwareFallback_) {
+        // The packet sent ahead was rejected; the frame handed out last time is no
+        // longer in use, so the decoder may be replaced now.
+        decodeAheadSoftwareFallback_ = false;
+        if (!fallbackToSoftware("send-packet-error")) {
+            errorMessage_ = L"视频解码失败，已停止处理，请检查源文件是否损坏";
+            return SourceReadStatus::Error;
+        }
+    }
 readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fetch the next one
     const AVFrame* frame = nullptr;
     // Whether the packet that produced this frame carried enhancement layer data;
@@ -1123,7 +1137,13 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
             if(result==AVERROR_EOF)return SourceReadStatus::Eos;
             if(result!=AVERROR(EAGAIN)||filterDraining_){errorMessage_=L"去隔行输出失败，请查看诊断";return SourceReadStatus::Error;}
         }
-        frame = decoder_.receiveFrame();
+        auto deinterlaceInput = media::DeinterlaceInput::Disabled;
+        if (deinterlacer_.usesExtendedEdge()) {
+            deinterlaceInput = media::DeinterlaceInput::AllFrames;
+        } else if (deinterlaceEnabled_ && !deinterlacer_.active()) {
+            deinterlaceInput = media::DeinterlaceInput::InterlacedOnly;
+        }
+        frame = decoder_.receiveFrame(deinterlaceInput);
         if(frame){
             if(resumeAfterUs_!=INT64_MIN){
                 const auto pts=framePts(frame,decoder_.frameTimeBaseNum(),decoder_.frameTimeBaseDen(),startTimeUs_);
@@ -1700,7 +1720,52 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
     ++framesRead_;
     noOutputSince_ = {};
     if (decodedFrame != nullptr) { *decodedFrame = frame; }
+    if (decodeAheadEligible(frame)) decodeAhead();
     return SourceReadStatus::Frame;
+}
+
+bool MediaFileSource::decodeAheadEligible(const AVFrame* frame) const
+{
+    static const bool disabled = std::getenv("VEYRA_TEST_NO_DECODE_AHEAD") != nullptr;
+    // nonBlocking_ identifies the playback consumer. Local files use a direct
+    // demuxer even in playback; network inputs use the shared demuxer and keep
+    // their existing buffering and recovery. Leave offline readers unchanged.
+    return decodeAheadAllowed_ && !disabled && frame != nullptr && frame->format == AV_PIX_FMT_D3D12 && decoder_.usingD3D12Frames() &&
+        nonBlocking_ && !tolerant_ && !demuxer_.shared() && !elLayerEnabled_ && !elLayerOpen_ &&
+        !deinterlacer_.active() && !draining_ && errorMessage_.empty() && decodeAheadError_.empty() &&
+        !decodeAheadSoftwareFallback_ && !waitKeyframe_;
+}
+
+void MediaFileSource::decodeAhead()
+{
+    // One packet. The handed-out frame lives in the decoder's own AVFrame; sending
+    // decodes into libavcodec's internal buffer (or the wrapper's bounded queue), on
+    // another pool surface (extra hardware frames are reserved at open).
+    const auto got = demuxer_.readVideoPacketEx(50, false);
+    if (got == media::FFmpegDemuxer::ReadResult::Eof) {
+        draining_ = true;
+        if (!decoder_.sendPacket(nullptr)) decodeAheadError_ = L"视频尾帧解码失败，已停止处理";
+        return;
+    }
+    if (got == media::FFmpegDemuxer::ReadResult::Cancelled) return;   // the owner is stopping; the next read sees it
+    if (got == media::FFmpegDemuxer::ReadResult::Error) {
+        decodeAheadError_ = L"源视频读取失败，已停止处理";
+        return;
+    }
+    // Only a shared demuxer can supply a reconnect discontinuity. This call
+    // must never flush the decoder while its current frame is borrowed.
+    if (got != media::FFmpegDemuxer::ReadResult::Packet) return;
+    const AVPacket* packet = demuxer_.currentPacket();
+    if (packet->flags & AV_PKT_FLAG_CORRUPT) {
+        veyra::log::error("source-file", "corrupt video packet; refusing to skip source data");
+        decodeAheadError_ = L"源视频包含损坏数据，已停止处理";
+        return;
+    }
+    if (!decoder_.sendPacket(packet)) { decodeAheadSoftwareFallback_ = true; return; }
+    if (!decodeAheadLogged_) {
+        decodeAheadLogged_ = true;
+        veyra::log::info("source-file", "decode-ahead active: the next packet is sent to the D3D12 decoder when a frame is handed out (VEYRA_TEST_NO_DECODE_AHEAD=1 turns it off)");
+    }
 }
 
 media::NetworkStats MediaFileSource::networkStats() const
@@ -1825,6 +1890,8 @@ bool MediaFileSource::seek(const pipeline::Rational& targetSeconds)
     // convert from its own RPU, exactly like the same frame after a fresh open.
     info_.color.dolbyVisionP5 = {};
     errorMessage_.clear();
+    decodeAheadError_.clear();
+    decodeAheadSoftwareFallback_ = false;
     draining_ = false;
     eofSignalled_ = false;
     pendingSeekFlag_ = true;
@@ -1842,6 +1909,9 @@ bool MediaFileSource::seek(const pipeline::Rational& targetSeconds)
 void MediaFileSource::close() noexcept
 {
     errorMessage_.clear();
+    decodeAheadError_.clear();
+    decodeAheadSoftwareFallback_ = false;
+    decodeAheadLogged_ = false;
     deinterlacer_.close();filterDraining_=false;
     closeEnhancementLayer();       // Custom (P5): release the EL decoder and its frame
     closeEnhancementSplitter();    // Custom (P7): and the bitstream filter feeding it

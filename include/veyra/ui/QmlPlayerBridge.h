@@ -60,44 +60,50 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool doviFollow READ doviFollow WRITE setDoviFollow NOTIFY settingsChanged)
     Q_PROPERTY(bool doviP7Compose READ doviP7Compose WRITE setDoviP7Compose NOTIFY settingsChanged)
     Q_PROPERTY(bool doviFollowAverage READ doviFollowAverage WRITE setDoviFollowAverage NOTIFY settingsChanged)
-    Q_PROPERTY(QString outputSummary READ outputSummary NOTIFY snapshotChanged)
-    Q_PROPERTY(QString srStageSummary READ srStageSummary NOTIFY snapshotChanged)
-    Q_PROPERTY(QString srStageNote READ srStageNote NOTIFY snapshotChanged)
+    Q_PROPERTY(QString outputSummary READ outputSummary NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString srStageSummary READ srStageSummary NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString srStageNote READ srStageNote NOTIFY mediaStateChanged)
+    // True when SR is enabled on a >=4K video source without enlargement, Smart SR, or 1:1 Deblur.
+    Q_PROPERTY(bool srUnscaled4kNotice READ srUnscaled4kNotice NOTIFY mediaStateChanged)
     // Smart SR: what the running graph detected (empty when it does not run).
-    Q_PROPERTY(QString smartSrStatus READ smartSrStatus NOTIFY snapshotChanged)
+    Q_PROPERTY(QString smartSrStatus READ smartSrStatus NOTIFY mediaStateChanged)
     // The running graph detects render extents: list-mode anti-aliasing is behind SR.
-    Q_PROPERTY(bool smartSrRunning READ smartSrRunning NOTIFY snapshotChanged)
-    Q_PROPERTY(bool fullscreenMemorySafe READ fullscreenMemorySafe NOTIFY snapshotChanged)
-    Q_PROPERTY(double queuedFrames READ queuedFrames NOTIFY snapshotChanged)
-    Q_PROPERTY(bool queuedFramesKnown READ queuedFramesKnown NOTIFY snapshotChanged)
-    Q_PROPERTY(int skippedFrames READ skippedFrames NOTIFY snapshotChanged)
-    Q_PROPERTY(QString flowBackend READ flowBackend NOTIFY snapshotChanged)
+    Q_PROPERTY(bool smartSrRunning READ smartSrRunning NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool fullscreenMemorySafe READ fullscreenMemorySafe NOTIFY mediaStateChanged)
+    Q_PROPERTY(double queuedFrames READ queuedFrames NOTIFY telemetryChanged)
+    Q_PROPERTY(bool queuedFramesKnown READ queuedFramesKnown NOTIFY telemetryChanged)
+    Q_PROPERTY(int skippedFrames READ skippedFrames NOTIFY telemetryChanged)
+    Q_PROPERTY(QString flowBackend READ flowBackend NOTIFY telemetryChanged)
     Q_PROPERTY(int opticalFlowChoice READ opticalFlowChoice NOTIFY settingsChanged)
-    Q_PROPERTY(QVariantList stageTimings READ stageTimings NOTIFY snapshotChanged)
-    Q_PROPERTY(QVariantList cpuTimings READ cpuTimings NOTIFY snapshotChanged)
-    Q_PROPERTY(QVariantMap nodeTimings READ nodeTimings NOTIFY snapshotChanged)
+    Q_PROPERTY(QVariantList stageTimings READ stageTimings NOTIFY telemetryChanged)
+    Q_PROPERTY(QVariantList cpuTimings READ cpuTimings NOTIFY telemetryChanged)
+    Q_PROPERTY(QVariantMap nodeTimings READ nodeTimings NOTIFY telemetryChanged)
     Q_PROPERTY(QVariantMap nodeAnchors READ nodeAnchors NOTIFY nodeAnchorsChanged)
-    Q_PROPERTY(double stageBudgetMs READ stageBudgetMs NOTIFY snapshotChanged)
+    Q_PROPERTY(double stageBudgetMs READ stageBudgetMs NOTIFY telemetryChanged)
     // Existing measured enhancement-interval P95, NOT full-chain latency.
-    Q_PROPERTY(double chainTotalMs READ chainTotalMs NOTIFY snapshotChanged)
-    Q_PROPERTY(bool chainTotalMsKnown READ chainTotalMsKnown NOTIFY snapshotChanged)
-    Q_PROPERTY(double scheduleP95Ms READ scheduleP95Ms NOTIFY snapshotChanged)
+    Q_PROPERTY(double chainTotalMs READ chainTotalMs NOTIFY telemetryChanged)
+    Q_PROPERTY(bool chainTotalMsKnown READ chainTotalMsKnown NOTIFY telemetryChanged)
+    Q_PROPERTY(double scheduleP95Ms READ scheduleP95Ms NOTIFY telemetryChanged)
 
     // --- frame generation settings ----------------------------------------
     Q_PROPERTY(QString fgBackendName READ fgBackendName WRITE setFgBackendName NOTIFY settingsChanged)
     Q_PROPERTY(int vfgQuality READ vfgQuality WRITE setVfgQuality NOTIFY settingsChanged)
+    Q_PROPERTY(int vfgFlowResolution READ vfgFlowResolution WRITE setVfgFlowResolution NOTIFY settingsChanged)
+    Q_PROPERTY(int vfgHighFlowResolution READ vfgHighFlowResolution WRITE setVfgHighFlowResolution NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList fgBackendChoices READ fgBackendChoices NOTIFY effectCapabilitiesChanged)
     Q_PROPERTY(QVariantMap anrDownload READ anrDownload NOTIFY anrDownloadChanged)
+    Q_PROPERTY(QVariantMap rifeDownload READ rifeDownload NOTIFY rifeDownloadChanged)
     Q_PROPERTY(QString fgProviderText READ fgProviderText NOTIFY fgChoicesChanged)
-    Q_PROPERTY(int fgMaxMultiplier READ fgMaxMultiplier NOTIFY snapshotChanged)
+    Q_PROPERTY(int fgMaxMultiplier READ fgMaxMultiplier NOTIFY mediaStateChanged)
     Q_PROPERTY(bool fgEnabled READ fgEnabled WRITE setFgEnabled NOTIFY chainChanged)
-    Q_PROPERTY(QString submitFpsLabel READ submitFpsLabel NOTIFY snapshotChanged)
-    Q_PROPERTY(bool captureHalfRateSuggested READ captureHalfRateSuggested NOTIFY snapshotChanged)
+    Q_PROPERTY(QString submitFpsLabel READ submitFpsLabel NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool captureHalfRateSuggested READ captureHalfRateSuggested NOTIFY mediaStateChanged)
     Q_PROPERTY(QVariantList fgMultiplierChoices READ fgMultiplierChoices NOTIFY fgChoicesChanged)
     Q_PROPERTY(bool fgStrict READ fgStrict WRITE setFgStrict NOTIFY settingsChanged)
     Q_PROPERTY(bool fgLowQueue READ fgLowQueue WRITE setFgLowQueue NOTIFY settingsChanged)
     Q_PROPERTY(int nvidiaLowLatency READ nvidiaLowLatency WRITE setNvidiaLowLatency NOTIFY presentationChanged)
     Q_PROPERTY(bool nvidiaLowLatencyAvailable READ nvidiaLowLatencyAvailable NOTIFY effectCapabilitiesChanged)
+    Q_PROPERTY(int latencyProfile READ latencyProfile WRITE setLatencyProfile NOTIFY presentationChanged)
 
     // --- colour settings ---------------------------------------------------
     Q_PROPERTY(double colorExposure READ colorExposure WRITE setColorExposure NOTIFY settingsChanged)
@@ -122,7 +128,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QString currentPage READ currentPage WRITE setCurrentPage NOTIFY settingsChanged)
 
     // --- settings-page reporting -------------------------------------------
-    Q_PROPERTY(QString remotePlayState READ remotePlayState NOTIFY snapshotChanged)
+    Q_PROPERTY(QString remotePlayState READ remotePlayState NOTIFY mediaStateChanged)
     // The loaded runtime components, as the engine reports them. A hand-written
     // list here could drift from what the package actually contains.
     Q_PROPERTY(QVariantList componentList READ componentList NOTIFY componentListChanged)
@@ -167,7 +173,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QVariantList captureAudioInputs READ captureAudioInputs NOTIFY captureChanged)
     Q_PROPERTY(int captureAudioChoice READ captureAudioChoice WRITE setCaptureAudioChoice NOTIFY captureChanged)
     Q_PROPERTY(bool captureVirtualAudioInstalled READ captureVirtualAudioInstalled NOTIFY captureChanged)
-    Q_PROPERTY(bool captureVirtualAudioRemovalBlocked READ captureVirtualAudioRemovalBlocked NOTIFY snapshotChanged)
+    Q_PROPERTY(bool captureVirtualAudioRemovalBlocked READ captureVirtualAudioRemovalBlocked NOTIFY mediaStateChanged)
     Q_PROPERTY(bool captureVirtualAudioBusy READ captureVirtualAudioBusy NOTIFY captureChanged)
     Q_PROPERTY(int captureColorSpace READ captureColorSpace WRITE setCaptureColorSpace NOTIFY captureChanged)
     Q_PROPERTY(int captureColorRange READ captureColorRange WRITE setCaptureColorRange NOTIFY captureChanged)
@@ -180,7 +186,7 @@ class QmlPlayerBridge : public QObject {
     // Magewell Pro Capture low-latency mode (MagewellCapture.h): whether the selected device is
     // one, and a one-line state (active with its latency, missing runtime, or why it fell back).
     Q_PROPERTY(bool captureMagewellDevice READ captureMagewellDevice NOTIFY captureChanged)
-    Q_PROPERTY(QString captureMagewellStatus READ captureMagewellStatus NOTIFY snapshotChanged)
+    Q_PROPERTY(QString captureMagewellStatus READ captureMagewellStatus NOTIFY mediaStateChanged)
 
     // --- screen-capture dialog ---------------------------------------------
     Q_PROPERTY(QVariantList screenTargets READ screenTargets NOTIFY captureChanged)
@@ -215,7 +221,7 @@ class QmlPlayerBridge : public QObject {
     // forwarding and gyro calibration. `ps5` carries the form state.
     Q_PROPERTY(QVariantMap ps5 READ ps5 NOTIFY ps5Changed)
     Q_PROPERTY(QVariantMap ps5LoginPrompt READ ps5LoginPrompt NOTIFY ps5LoginPromptChanged)
-    Q_PROPERTY(bool ps5VideoActive READ ps5VideoActive NOTIFY snapshotChanged)
+    Q_PROPERTY(bool ps5VideoActive READ ps5VideoActive NOTIFY mediaStateChanged)
     Q_PROPERTY(QVariantList ps5Profiles READ ps5Profiles NOTIFY ps5Changed)
     // PS5 手柄控制 (采集卡对话框): a controller-only Remote Play session beside the
     // capture card, using the pairing selected in the PS5 dialog. {available,
@@ -275,6 +281,10 @@ class QmlPlayerBridge : public QObject {
     // The interface scale chosen for the next start (0 = follow Windows).
     Q_PROPERTY(int uiScaleActive READ uiScaleActive CONSTANT)
     Q_PROPERTY(bool obsGameCaptureActive READ obsGameCaptureActive CONSTANT)
+    // G2a (deep-perf 2026-11-30): SR target follows the monitor (an option; default off).
+    Q_PROPERTY(bool srTargetFollowDisplay READ srTargetFollowDisplay WRITE setSrTargetFollowDisplay NOTIFY settingsChanged)
+    // O1: 直播 / OBS 兼容 in effect now (on, or auto with OBS running).
+    Q_PROPERTY(bool obsCompatActive READ obsCompatActive NOTIFY preferencesChanged)
     // This run draws the interface in software because RivaTuner (RTSS) was running at start
     // (设置 → 监控软件兼容, main.cpp): its OSD then sits on the video only.
     Q_PROPERTY(bool overlayCompatActive READ overlayCompatActive CONSTANT)
@@ -288,7 +298,7 @@ class QmlPlayerBridge : public QObject {
     // The GPU the "GPU 占用" orb measures (设置 → 通用与外观): [{id, label}], the first
     // entry ("", 自动) picks the high-performance (discrete) GPU. Field report
     // 2026-10-02: the orb used to add the integrated and the discrete GPU together.
-    Q_PROPERTY(QVariantList gpuMonitorChoices READ gpuMonitorChoices CONSTANT)
+    Q_PROPERTY(QVariantList gpuMonitorChoices READ gpuMonitorChoices NOTIFY preferencesChanged)
     Q_PROPERTY(QString gpuMonitorName READ gpuMonitorName NOTIFY preferencesChanged)
     // 设置 -> "同时用这块显卡运算" (preference computeOnMonitorGpu): the GPU picked
     // for monitoring also runs enhancement, frame generation and export.
@@ -302,64 +312,65 @@ class QmlPlayerBridge : public QObject {
 
     // --- playback ----------------------------------------------------------
     Q_PROPERTY(bool deinterlaceAvailable READ deinterlaceAvailable CONSTANT)
-    Q_PROPERTY(QString statusText READ statusText NOTIFY snapshotChanged)
-    Q_PROPERTY(bool timelineSeekable READ timelineSeekable NOTIFY snapshotChanged)
-    Q_PROPERTY(QVariantMap liveTimeshift READ liveTimeshift NOTIFY snapshotChanged)
-    Q_PROPERTY(bool openingSource READ openingSource NOTIFY snapshotChanged)
-    Q_PROPERTY(bool captureEnhancementLoading READ captureEnhancementLoading NOTIFY snapshotChanged)
-    Q_PROPERTY(bool running READ running NOTIFY snapshotChanged)
-    Q_PROPERTY(bool paused READ paused NOTIFY snapshotChanged)
-    Q_PROPERTY(bool failed READ failed NOTIFY snapshotChanged)
-    Q_PROPERTY(bool isImage READ isImage NOTIFY snapshotChanged)
-    Q_PROPERTY(bool isCapture READ isCapture NOTIFY snapshotChanged)
-    Q_PROPERTY(bool hasSource READ hasSource NOTIFY snapshotChanged)
-    Q_PROPERTY(double position READ position NOTIFY snapshotChanged)
-    Q_PROPERTY(double duration READ duration NOTIFY snapshotChanged)
-    Q_PROPERTY(double progress READ progress NOTIFY snapshotChanged)
-    Q_PROPERTY(QString positionText READ positionText NOTIFY snapshotChanged)
-    Q_PROPERTY(QString durationText READ durationText NOTIFY snapshotChanged)
+    Q_PROPERTY(QString statusText READ statusText NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool timelineSeekable READ timelineSeekable NOTIFY mediaStateChanged)
+    Q_PROPERTY(QVariantMap liveTimeshift READ liveTimeshift NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool openingSource READ openingSource NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool captureEnhancementLoading READ captureEnhancementLoading NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool running READ running NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool paused READ paused NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool failed READ failed NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool isImage READ isImage NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool isCapture READ isCapture NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool hasSource READ hasSource NOTIFY mediaStateChanged)
+    Q_PROPERTY(double position READ position NOTIFY playbackTickChanged)
+    Q_PROPERTY(double duration READ duration NOTIFY mediaStateChanged)
+    Q_PROPERTY(double progress READ progress NOTIFY playbackTickChanged)
+    Q_PROPERTY(QString positionText READ positionText NOTIFY playbackTickChanged)
+    Q_PROPERTY(QString durationText READ durationText NOTIFY mediaStateChanged)
 
     // --- source ------------------------------------------------------------
     Q_PROPERTY(int thumbnailGeneration READ thumbnailGeneration NOTIFY thumbnailGenerationChanged)
-    Q_PROPERTY(QString sourceName READ sourceName NOTIFY snapshotChanged)
-    Q_PROPERTY(QString sourceSummary READ sourceSummary NOTIFY snapshotChanged)
-    Q_PROPERTY(int sourceWidth READ sourceWidth NOTIFY snapshotChanged)
-    Q_PROPERTY(int sourceHeight READ sourceHeight NOTIFY snapshotChanged)
-    Q_PROPERTY(double sourceFps READ sourceFps NOTIFY snapshotChanged)
-    Q_PROPERTY(int sourceRotation READ sourceRotation NOTIFY snapshotChanged)
+    Q_PROPERTY(QString sourceName READ sourceName NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString sourceSummary READ sourceSummary NOTIFY mediaStateChanged)
+    Q_PROPERTY(int sourceWidth READ sourceWidth NOTIFY mediaStateChanged)
+    Q_PROPERTY(int sourceHeight READ sourceHeight NOTIFY mediaStateChanged)
+    Q_PROPERTY(double sourceFps READ sourceFps NOTIFY mediaStateChanged)
+    Q_PROPERTY(int sourceRotation READ sourceRotation NOTIFY mediaStateChanged)
     Q_PROPERTY(int previewRotation READ previewRotation NOTIFY compareChanged)
     // The film's display aspect, so the window can snap to it in cinema mode
     // exactly as the prototype's fitAspect() does. 0 when nothing is open.
-    Q_PROPERTY(double sourceAspect READ sourceAspect NOTIFY snapshotChanged)
+    Q_PROPERTY(double sourceAspect READ sourceAspect NOTIFY mediaStateChanged)
     Q_PROPERTY(double previewAspect READ previewAspect NOTIFY compareChanged)
 
     // --- live performance --------------------------------------------------
     // Submit FPS only. There is deliberately no "display FPS": the user asked
     // for it to be left out (MSI Afterburner reads the real panel rate, and a
     // number we cannot measure must not be shown as if we measured it).
-    Q_PROPERTY(double submitFps READ submitFps NOTIFY snapshotChanged)
-    Q_PROPERTY(bool submitFpsKnown READ submitFpsKnown NOTIFY snapshotChanged)
+    Q_PROPERTY(double submitFps READ submitFps NOTIFY telemetryChanged)
+    Q_PROPERTY(bool submitFpsKnown READ submitFpsKnown NOTIFY telemetryChanged)
     // 1% low of the presents over the last ten seconds (FramePaceWindow).
-    Q_PROPERTY(double submitLowFps READ submitLowFps NOTIFY snapshotChanged)
-    Q_PROPERTY(bool submitLowFpsKnown READ submitLowFpsKnown NOTIFY snapshotChanged)
-    Q_PROPERTY(double lateMs READ lateMs NOTIFY snapshotChanged)
-    Q_PROPERTY(double lateP95Ms READ lateP95Ms NOTIFY snapshotChanged)
-    Q_PROPERTY(QString metricsSummary READ metricsSummary NOTIFY snapshotChanged)
-    Q_PROPERTY(bool nrActive READ nrActive NOTIFY snapshotChanged)
-    Q_PROPERTY(bool nrAutoActive READ nrAutoActive NOTIFY snapshotChanged)
-    Q_PROPERTY(int nrAutoPercent READ nrAutoPercent NOTIFY snapshotChanged)
-    Q_PROPERTY(QString nrAutoStatus READ nrAutoStatus NOTIFY snapshotChanged)
-    Q_PROPERTY(bool srActive READ srActive NOTIFY snapshotChanged)
-    Q_PROPERTY(bool fgActive READ fgActive NOTIFY snapshotChanged)
-    Q_PROPERTY(bool captureRecovering READ captureRecovering NOTIFY snapshotChanged)
-    Q_PROPERTY(double captureFps READ captureFps NOTIFY snapshotChanged)
-    Q_PROPERTY(double captureDropped READ captureDropped NOTIFY snapshotChanged)
-    Q_PROPERTY(QString backendWarning READ backendWarning NOTIFY snapshotChanged)
+    Q_PROPERTY(double submitLowFps READ submitLowFps NOTIFY telemetryChanged)
+    Q_PROPERTY(bool submitLowFpsKnown READ submitLowFpsKnown NOTIFY telemetryChanged)
+    Q_PROPERTY(double lateMs READ lateMs NOTIFY telemetryChanged)
+    Q_PROPERTY(double lateP95Ms READ lateP95Ms NOTIFY telemetryChanged)
+    Q_PROPERTY(QString metricsSummary READ metricsSummary NOTIFY telemetryChanged)
+    Q_PROPERTY(bool nrActive READ nrActive NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool nrAutoActive READ nrAutoActive NOTIFY mediaStateChanged)
+    Q_PROPERTY(int nrAutoPercent READ nrAutoPercent NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString nrAutoStatus READ nrAutoStatus NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool srActive READ srActive NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool fgActive READ fgActive NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool captureRecovering READ captureRecovering NOTIFY mediaStateChanged)
+    Q_PROPERTY(double captureFps READ captureFps NOTIFY telemetryChanged)
+    Q_PROPERTY(double captureDropped READ captureDropped NOTIFY telemetryChanged)
+    Q_PROPERTY(QString backendWarning READ backendWarning NOTIFY mediaStateChanged)
 
     // --- settings (what the UI shows) --------------------------------------
     Q_PROPERTY(bool nrEnabled READ nrEnabled WRITE setNrEnabled NOTIFY settingsChanged)
     Q_PROPERTY(int selectedNrLayer READ selectedNrLayer WRITE setSelectedNrLayer NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList nrLayers READ nrLayers NOTIFY nrLayersChanged)
+    Q_PROPERTY(int nrLabPreviewMode READ nrLabPreviewMode NOTIFY nrLabPreviewChanged)
     // List mode's NR master switch: true while any NR layer is on.
     Q_PROPERTY(bool nrAnyEnabled READ nrAnyEnabled NOTIFY nrLayersChanged)
     Q_PROPERTY(bool srEnabled READ srEnabled WRITE setSrEnabled NOTIFY settingsChanged)
@@ -368,8 +379,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool nrTemporal READ nrTemporal WRITE setNrTemporal NOTIFY settingsChanged)
     Q_PROPERTY(double nrHoldStrength READ nrHoldStrength WRITE setNrHoldStrength NOTIFY settingsChanged)
     Q_PROPERTY(int nrReuseMode READ nrReuseMode WRITE setNrReuseMode NOTIFY settingsChanged)
-    Q_PROPERTY(bool nrReuseActive READ nrReuseActive NOTIFY snapshotChanged)
-    Q_PROPERTY(QString nrReuseStatus READ nrReuseStatus NOTIFY snapshotChanged)
+    Q_PROPERTY(bool nrReuseActive READ nrReuseActive NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString nrReuseStatus READ nrReuseStatus NOTIFY mediaStateChanged)
     Q_PROPERTY(double nrHoldTolerance READ nrHoldTolerance WRITE setNrHoldTolerance NOTIFY settingsChanged)
     Q_PROPERTY(bool videoHdr READ videoHdr WRITE setVideoHdr NOTIFY settingsChanged)
     Q_PROPERTY(QVariantMap videoHdrParams READ videoHdrParams NOTIFY videoHdrParamsChanged)
@@ -379,7 +390,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QVariantList beautyLayers READ beautyLayers NOTIFY beautyChanged)
     // The chain's shared face detection: quality, maxFaces, stability.
     Q_PROPERTY(QVariantMap beautyDetection READ beautyDetection NOTIFY beautyChanged)
-    Q_PROPERTY(QString beautyStatus READ beautyStatus NOTIFY snapshotChanged)
+    Q_PROPERTY(QString beautyStatus READ beautyStatus NOTIFY mediaStateChanged)
     Q_PROPERTY(bool beautyAnyEnabled READ beautyAnyEnabled NOTIFY beautyChanged)
     Q_PROPERTY(bool videoDenoiseEnabled READ videoDenoiseEnabled WRITE setVideoDenoiseEnabled NOTIFY videoDenoiseChanged)
     Q_PROPERTY(QVariantMap videoDenoiseParams READ videoDenoiseParams NOTIFY videoDenoiseChanged)
@@ -399,16 +410,16 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int hdrCurveStrength READ hdrCurveStrength WRITE setHdrCurveStrength NOTIFY settingsChanged)
     Q_PROPERTY(int hdrDisplayPeakNits READ hdrDisplayPeakNits WRITE setHdrDisplayPeakNits NOTIFY settingsChanged)
     // What the system reports about the display, for the peak field's reset button.
-    Q_PROPERTY(QVariantMap hdrDisplayInfo READ hdrDisplayInfo NOTIFY snapshotChanged)
+    Q_PROPERTY(QVariantMap hdrDisplayInfo READ hdrDisplayInfo NOTIFY mediaStateChanged)
     // Custom: the source's own HDR numbers (container metadata), the one-click
     // recommendation derived from them, and the warning that compares the film's
     // peak with what the curve will actually cap.
-    Q_PROPERTY(QVariantMap hdrSourceInfo READ hdrSourceInfo NOTIFY snapshotChanged)
-    Q_PROPERTY(QVariantMap hdrRecommendation READ hdrRecommendation NOTIFY snapshotChanged)
+    Q_PROPERTY(QVariantMap hdrSourceInfo READ hdrSourceInfo NOTIFY mediaStateChanged)
+    Q_PROPERTY(QVariantMap hdrRecommendation READ hdrRecommendation NOTIFY mediaStateChanged)
     // Custom: whether the running source is SDR. Used only to word the recommendation
     // row (an SDR source has no HDR metadata, so "no metadata" would be misleading).
-    Q_PROPERTY(bool sourceIsSdr READ sourceIsSdr NOTIFY snapshotChanged)
-    Q_PROPERTY(QVariantMap hdrPeakWarning READ hdrPeakWarning NOTIFY snapshotChanged)
+    Q_PROPERTY(bool sourceIsSdr READ sourceIsSdr NOTIFY mediaStateChanged)
+    Q_PROPERTY(QVariantMap hdrPeakWarning READ hdrPeakWarning NOTIFY mediaStateChanged)
     // Custom: one remembered curve per display device, so moving the window to the
     // projector or the TV applies the settings tuned on that device.
     Q_PROPERTY(int hdrDisplayProfileCount READ hdrDisplayProfileCount NOTIFY preferencesChanged)
@@ -429,7 +440,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QVariantMap hdrCurveGraph READ hdrCurveGraph NOTIFY settingsChanged)
     // Custom: the live coverage measured by the presenter's probe (see the panel's
     // live meter). Invalid until a probe has completed.
-    Q_PROPERTY(QVariantMap hdrCurveCoverage READ hdrCurveCoverage NOTIFY snapshotChanged)
+    Q_PROPERTY(QVariantMap hdrCurveCoverage READ hdrCurveCoverage NOTIFY telemetryChanged)
     Q_PROPERTY(bool hdrTitleMemory READ hdrTitleMemory WRITE setHdrTitleMemory NOTIFY preferencesChanged)
     Q_PROPERTY(bool hdrAutoRecommend READ hdrAutoRecommend WRITE setHdrAutoRecommend NOTIFY preferencesChanged)
     Q_PROPERTY(int hdrTitleCount READ hdrTitleCount NOTIFY preferencesChanged)
@@ -443,6 +454,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int videoSrQuality READ videoSrQuality WRITE setVideoSrQuality NOTIFY settingsChanged)
     Q_PROPERTY(int dlssSrModel READ dlssSrModel WRITE setDlssSrModel NOTIFY settingsChanged)
     Q_PROPERTY(int fsrSrSharpness READ fsrSrSharpness WRITE setFsrSrSharpness NOTIFY settingsChanged)
+    Q_PROPERTY(int vsrStrength READ vsrStrength WRITE setVsrStrength NOTIFY settingsChanged)
+    Q_PROPERTY(int nisSharpness READ nisSharpness WRITE setNisSharpness NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList dlssSrModelChoices READ dlssSrModelChoices CONSTANT)
     // Three-step SR (RTX Video SR). srPrescale: 0 off, 1..4 720p/900p/1080p/1440p,
     // 150..190 a manual 50..90 %. srOutput: 0 keep the SR result, 1 source size, 2..6 2K/4K/5K/6K/7K.
@@ -462,8 +475,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int audioOffsetMs READ audioOffsetMs WRITE setAudioOffsetMs NOTIFY settingsChanged)
     // 1.4.4 声音补偿: 0 自动(软件估算) / 1 手动 / 2 关闭; live sources only.
     Q_PROPERTY(int audioSyncMode READ audioSyncMode WRITE setAudioSyncMode NOTIFY settingsChanged)
-    Q_PROPERTY(bool audioSyncLive READ audioSyncLive NOTIFY snapshotChanged)
-    Q_PROPERTY(double audioCompensationMs READ audioCompensationMs NOTIFY snapshotChanged)
+    Q_PROPERTY(bool audioSyncLive READ audioSyncLive NOTIFY mediaStateChanged)
+    Q_PROPERTY(double audioCompensationMs READ audioCompensationMs NOTIFY telemetryChanged)
     // Performance orbs and the status light (1.4.4 live status dashboard).
     Q_PROPERTY(double gpuUtilization READ gpuUtilization NOTIFY perfChanged)
     Q_PROPERTY(bool gpuUtilizationKnown READ gpuUtilizationKnown NOTIFY perfChanged)
@@ -475,6 +488,12 @@ class QmlPlayerBridge : public QObject {
     // Live FG output hint ("当前帧率…超出屏幕刷新率，建议降至…"), empty when the
     // output fits; a suggestion only, the multiplier is never changed.
     Q_PROPERTY(QString fgDisplayHint READ fgDisplayHint NOTIFY perfChanged)
+    // Effective FG tier/multiplier when auto step-down or VFG auto-regulate is active.
+    Q_PROPERTY(QString fgEffectiveBadge READ fgEffectiveBadge NOTIFY perfChanged)
+    Q_PROPERTY(QString fgEffectiveDetail READ fgEffectiveDetail NOTIFY perfChanged)
+    Q_PROPERTY(bool fgOverBudget READ fgOverBudget NOTIFY perfChanged)
+    Q_PROPERTY(QString fgDowngradeLabel READ fgDowngradeLabel NOTIFY perfChanged)
+    Q_PROPERTY(QVariantList scenarioPresets READ scenarioPresets NOTIFY effectCapabilitiesChanged)
     Q_PROPERTY(QStringList runOptions READ runOptions NOTIFY perfChanged)
     Q_PROPERTY(double effectiveOutputFps READ effectiveOutputFps NOTIFY perfChanged)
     // Achieved output rate / effective policy target; -1 while unknown.
@@ -485,8 +504,16 @@ class QmlPlayerBridge : public QObject {
     // AMD half-resolution flow, content cadence (engine::ContentRate order).
     Q_PROPERTY(int flowQuality READ flowQuality WRITE setFlowQuality NOTIFY settingsChanged)
     Q_PROPERTY(bool amdFlowHalf READ amdFlowHalf WRITE setAmdFlowHalf NOTIFY settingsChanged)
+    // 建筑/周期纹理稳流: phase-correlation pyramid + affine planes for AMD FidelityFX flow (Issue #391).
+    Q_PROPERTY(bool amdFlowPyramid READ amdFlowPyramid WRITE setAmdFlowPyramid NOTIFY settingsChanged)
+    Q_PROPERTY(bool amdFlowObject READ amdFlowObject WRITE setAmdFlowObject NOTIFY settingsChanged)
+    Q_PROPERTY(bool amdFlowObjectForcesMotion READ amdFlowObjectForcesMotion NOTIFY settingsChanged)
     // 边缘神盾: refined optical-flow motion for XeSS (EnhancementSettings::fgMotionRefine).
     Q_PROPERTY(bool edgeAegis READ edgeAegis WRITE setEdgeAegis NOTIFY settingsChanged)
+    // 画面边缘修补: post-FG border splat repair (EnhancementSettings::fgBorderGuard).
+    Q_PROPERTY(bool edgeRepair READ edgeRepair WRITE setEdgeRepair NOTIFY settingsChanged)
+    // 补帧防闪烁: post-FG detail anti-flicker (EnhancementSettings::fgAntiFlicker).
+    Q_PROPERTY(bool fgAntiFlicker READ fgAntiFlicker WRITE setFgAntiFlicker NOTIFY settingsChanged)
     // DLSS 性能模式: NVIDIA's DLSS-G performance mode (EnhancementSettings::dlssgLite);
     // available when the package carries its runtime (runtime/experimental/dlssg-lite).
     Q_PROPERTY(bool dlssgLite READ dlssgLite WRITE setDlssgLite NOTIFY settingsChanged)
@@ -502,12 +529,15 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool subtitleHold READ subtitleHold WRITE setSubtitleHold NOTIFY settingsChanged)
     Q_PROPERTY(bool dynamicHud READ dynamicHud WRITE setDynamicHud NOTIFY settingsChanged)
     Q_PROPERTY(bool dlssgLiteAvailable READ dlssgLiteAvailable CONSTANT)
-    Q_PROPERTY(QString dlssgLiteHint READ dlssgLiteHint NOTIFY snapshotChanged)
+    Q_PROPERTY(QString dlssgLiteHint READ dlssgLiteHint NOTIFY mediaStateChanged)
     Q_PROPERTY(int contentRate READ contentRate WRITE setContentRate NOTIFY settingsChanged)
     Q_PROPERTY(int hdrOutputMode READ hdrOutputMode WRITE setHdrOutputMode NOTIFY settingsChanged)
     Q_PROPERTY(int fgMotionSource READ fgMotionSource WRITE setFgMotionSource NOTIFY settingsChanged)
     Q_PROPERTY(int srMotionSource READ srMotionSource WRITE setSrMotionSource NOTIFY settingsChanged)
     Q_PROPERTY(int nrMotionSource READ nrMotionSource WRITE setNrMotionSource NOTIFY settingsChanged)
+    Q_PROPERTY(bool nrUsesOpticalFlow READ nrUsesOpticalFlow NOTIFY settingsChanged)
+    Q_PROPERTY(int nvidiaFlowGrid READ nvidiaFlowGrid WRITE setNvidiaFlowGrid NOTIFY settingsChanged)
+    Q_PROPERTY(int activeNvidiaFlowGrid READ activeNvidiaFlowGrid NOTIFY snapshotChanged)
     // Presentation: display sync 0 允许撕裂 1 垂直同步 2 自动; output cap 0 关闭
     // 1 跟随显示器 2 自定义 (+ fps). Owned by XeSS when presentationOwned.
     Q_PROPERTY(int displaySync READ displaySync WRITE setDisplaySync NOTIFY presentationChanged)
@@ -532,30 +562,33 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool displayChecking READ displayChecking NOTIFY perfChanged)
     Q_PROPERTY(int outputRateMode READ outputRateMode WRITE setOutputRateMode NOTIFY presentationChanged)
     Q_PROPERTY(double outputCustomFps READ outputCustomFps WRITE setOutputCustomFps NOTIFY presentationChanged)
-    Q_PROPERTY(bool presentationOwned READ presentationOwned NOTIFY snapshotChanged)
-    Q_PROPERTY(QString presentationStatus READ presentationStatus NOTIFY snapshotChanged)
+    Q_PROPERTY(bool presentationOwned READ presentationOwned NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString presentationStatus READ presentationStatus NOTIFY mediaStateChanged)
     // 显示: compare 0 增强 1 原画 2 分屏; base false 输入原画 / true 增强前底图;
     // split 0..1 of the picture. Aspect 0 适应 1 原始 2 填充.
     Q_PROPERTY(int compareMode READ compareMode WRITE setCompareMode NOTIFY compareChanged)
     Q_PROPERTY(bool compareBase READ compareBase WRITE setCompareBase NOTIFY compareChanged)
     Q_PROPERTY(double compareSplit READ compareSplit NOTIFY compareChanged)
     Q_PROPERTY(int aspectMode READ aspectMode WRITE setAspectMode NOTIFY compareChanged)
+    Q_PROPERTY(double viewZoom READ viewZoom WRITE setViewZoom NOTIFY compareChanged)
+    Q_PROPERTY(double viewPanX READ viewPanX WRITE setViewPanX NOTIFY compareChanged)
+    Q_PROPERTY(double viewPanY READ viewPanY WRITE setViewPanY NOTIFY compareChanged)
     Q_PROPERTY(int adaptivePreservation READ adaptivePreservation WRITE setAdaptivePreservation NOTIFY compareChanged)
     Q_PROPERTY(int adaptiveZoom READ adaptiveZoom WRITE setAdaptiveZoom NOTIFY compareChanged)
     // Measured audio/video skew of a live source (ms); unknown otherwise.
-    Q_PROPERTY(double audioSkewMs READ audioSkewMs NOTIFY snapshotChanged)
-    Q_PROPERTY(bool audioSkewKnown READ audioSkewKnown NOTIFY snapshotChanged)
+    Q_PROPERTY(double audioSkewMs READ audioSkewMs NOTIFY telemetryChanged)
+    Q_PROPERTY(bool audioSkewKnown READ audioSkewKnown NOTIFY telemetryChanged)
     // Export: an estimate of the output size ("" when there is nothing to base it on).
     Q_PROPERTY(QString exportSizeEstimate READ exportSizeEstimate NOTIFY exportChanged)
     // 继续上次: {kind: capture|ps5|screen, label, summary}; empty when none.
     Q_PROPERTY(QVariantMap lastSource READ lastSource NOTIFY preferencesChanged)
     // P5 (2026-09-29): what is playing, for the page headers.
     // sourceKind: "" | file | image | capture | ps5 | screen.
-    Q_PROPERTY(QString sourceKind READ sourceKind NOTIFY snapshotChanged)
-    Q_PROPERTY(QString sourceTitle READ sourceTitle NOTIFY snapshotChanged)
+    Q_PROPERTY(QString sourceKind READ sourceKind NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString sourceTitle READ sourceTitle NOTIFY mediaStateChanged)
     // "1080p60 · YUY2 · SDR": reported values only.
-    Q_PROPERTY(QString sourceFormatText READ sourceFormatText NOTIFY snapshotChanged)
-    Q_PROPERTY(QString sourceRateText READ sourceRateText NOTIFY snapshotChanged)
+    Q_PROPERTY(QString sourceFormatText READ sourceFormatText NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString sourceRateText READ sourceRateText NOTIFY mediaStateChanged)
     // 调色 undo / redo / copy / paste for the selected colour layer.
     Q_PROPERTY(bool colourCanUndo READ colourCanUndo NOTIFY settingsChanged)
     Q_PROPERTY(bool colourCanRedo READ colourCanRedo NOTIFY settingsChanged)
@@ -573,31 +606,31 @@ class QmlPlayerBridge : public QObject {
     // Capture dialog preview: the session's poster still (the engine's own
     // first-frame poster), as a data URL; "" when the session has none. Never a
     // periodic readback: that would stall the live capture path.
-    Q_PROPERTY(QString capturePreviewUrl READ capturePreviewUrl NOTIFY snapshotChanged)
-    Q_PROPERTY(QString captureSignalText READ captureSignalText NOTIFY snapshotChanged)
-    Q_PROPERTY(QString captureSignalLevel READ captureSignalLevel NOTIFY snapshotChanged)
+    Q_PROPERTY(QString capturePreviewUrl READ capturePreviewUrl NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString captureSignalText READ captureSignalText NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString captureSignalLevel READ captureSignalLevel NOTIFY mediaStateChanged)
     // A live source (PS5 / capture) that is still opening: what the picture area
     // says meanwhile ("" once it plays or when nothing is opening).
-    Q_PROPERTY(QString liveOpeningText READ liveOpeningText NOTIFY snapshotChanged)
+    Q_PROPERTY(QString liveOpeningText READ liveOpeningText NOTIFY mediaStateChanged)
     // Network / server playback (#48): the signal-panel line ("缓冲 18.2 s · 下载 12.4 MB/s · 重连 0"),
     // whether playback is paused to buffer, and the reason text shown while it is.
-    Q_PROPERTY(bool networkActive READ networkActive NOTIFY snapshotChanged)
-    Q_PROPERTY(bool networkHolding READ networkHolding NOTIFY snapshotChanged)
-    Q_PROPERTY(QString networkSummary READ networkSummary NOTIFY snapshotChanged)
-    Q_PROPERTY(QString networkNotice READ networkNotice NOTIFY snapshotChanged)
+    Q_PROPERTY(bool networkActive READ networkActive NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool networkHolding READ networkHolding NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString networkSummary READ networkSummary NOTIFY telemetryChanged)
+    Q_PROPERTY(QString networkNotice READ networkNotice NOTIFY telemetryChanged)
     // Protection regions as the engine holds them: [{left,top,right,bottom,ellipse}].
     Q_PROPERTY(QVariantList protectionRegions READ protectionRegions NOTIFY protectionChanged)
     Q_PROPERTY(QString protectionDrawShape READ protectionDrawShape NOTIFY protectionDrawChanged)
-    Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY snapshotChanged)
+    Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY mediaStateChanged)
     Q_PROPERTY(double maximumVolume READ maximumVolume CONSTANT)
-    Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY snapshotChanged)
-    Q_PROPERTY(double playbackSpeed READ playbackSpeed NOTIFY snapshotChanged)
-    Q_PROPERTY(double playbackRate READ playbackRate WRITE setPlaybackRate NOTIFY snapshotChanged)
+    Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY mediaStateChanged)
+    Q_PROPERTY(double playbackSpeed READ playbackSpeed NOTIFY playbackTickChanged)
+    Q_PROPERTY(double playbackRate READ playbackRate WRITE setPlaybackRate NOTIFY mediaStateChanged)
     Q_PROPERTY(double minimumPlaybackRate READ minimumPlaybackRate CONSTANT)
     Q_PROPERTY(double maximumPlaybackRate READ maximumPlaybackRate CONSTANT)
     // True while the engine has not yet applied what the UI asked for. The UI
     // shows the pending value and marks it, rather than lying about the state.
-    Q_PROPERTY(bool applying READ applying NOTIFY snapshotChanged)
+    Q_PROPERTY(bool applying READ applying NOTIFY mediaStateChanged)
 
     // --- effect chain ------------------------------------------------------
     // The chain as data. List mode renders it; node mode renders the same
@@ -617,14 +650,14 @@ class QmlPlayerBridge : public QObject {
     // The name of the preset currently in effect, or "自定义" when the
     // settings no longer match any stored preset. Derived, never guessed.
     Q_PROPERTY(QString currentPresetName READ currentPresetName NOTIFY settingsChanged)
-    Q_PROPERTY(QVariantList audioTracks READ audioTracks NOTIFY snapshotChanged)
-    Q_PROPERTY(int selectedAudioTrack READ selectedAudioTrack WRITE setSelectedAudioTrack NOTIFY snapshotChanged)
+    Q_PROPERTY(QVariantList audioTracks READ audioTracks NOTIFY mediaStateChanged)
+    Q_PROPERTY(int selectedAudioTrack READ selectedAudioTrack WRITE setSelectedAudioTrack NOTIFY mediaStateChanged)
     // The last capture session the user actually ran, for the home page's
     // "continue" row. Absent until one exists: nothing is invented.
-    Q_PROPERTY(bool hasCaptureSession READ hasCaptureSession NOTIFY snapshotChanged)
-    Q_PROPERTY(QString captureSessionSummary READ captureSessionSummary NOTIFY snapshotChanged)
-    Q_PROPERTY(QString colorStatus READ colorStatus NOTIFY snapshotChanged)
-    Q_PROPERTY(QString videoHdrStatus READ videoHdrStatus NOTIFY snapshotChanged)
+    Q_PROPERTY(bool hasCaptureSession READ hasCaptureSession NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString captureSessionSummary READ captureSessionSummary NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString colorStatus READ colorStatus NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString videoHdrStatus READ videoHdrStatus NOTIFY mediaStateChanged)
 
     // --- export ------------------------------------------------------------
     // Backed by the real ExportJobManager: state, progress and encoded counts come
@@ -691,6 +724,7 @@ class QmlPlayerBridge : public QObject {
 public:
     QObject* playlist() const;
     Q_INVOKABLE void showPlaylist();
+    Q_INVOKABLE bool playAdjacentTrack(int delta);
     Q_INVOKABLE void addPlaylistFilesDialog();
     Q_INVOKABLE void addPlaylistFolderDialog();
     Q_INVOKABLE void openDroppedUrls(const QList<QUrl>& urls);
@@ -714,6 +748,7 @@ public:
     QString outputSummary() const;
     QString srStageSummary() const;
     QString srStageNote() const;
+    bool srUnscaled4kNotice() const;
     QString smartSrStatus() const;
     bool smartSrRunning() const;
     double queuedFrames() const;
@@ -739,12 +774,19 @@ public:
     void setFgBackendName(const QString& value);
     int vfgQuality() const;
     void setVfgQuality(int value);
+    int vfgFlowResolution() const;
+    void setVfgFlowResolution(int value);
+    int vfgHighFlowResolution() const;
+    void setVfgHighFlowResolution(int value);
     int fgMaxMultiplier() const;
     bool fgEnabled() const;
     void setFgEnabled(bool enabled);
     QVariantMap anrDownload() const;
     Q_INVOKABLE void downloadAnr();
     Q_INVOKABLE void cancelAnrDownload();
+    QVariantMap rifeDownload() const;
+    Q_INVOKABLE void downloadRife();
+    Q_INVOKABLE void cancelRifeDownload();
     QString submitFpsLabel() const;
     bool captureHalfRateSuggested() const;
     QVariantList fgMultiplierChoices() const;
@@ -754,6 +796,8 @@ public:
     int nvidiaLowLatency() const;
     void setNvidiaLowLatency(int value);
     bool nvidiaLowLatencyAvailable() const;
+    int latencyProfile() const;
+    void setLatencyProfile(int value);
     void setFgLowQueue(bool value);
 
     double colorExposure() const;
@@ -836,6 +880,12 @@ public:
     Q_INVOKABLE void openCaptureVirtualAudioVendor();
     Q_INVOKABLE bool openCaptureDriverSettings(bool inputSelector = false);
     Q_INVOKABLE bool startCaptureSession();
+    // 一键适配 (veyra/source/CaptureAutoAdapt.h): capture plans for the selected card and the
+    // monitor Veyra is on. game: 0 unknown, 1 stable 60 fps, 2 stable 30, 3 30 with drops.
+    // Returns {ready, busy, deviceCount, tier, tierLabel, display{width,height,refreshHz,hdr,hdrKnown,label}, plans[...]}.
+    Q_INVOKABLE QVariantMap captureAutoAdapt(int game) const;
+    // Writes the plan's format, colour (range back to automatic) and content rate in one go.
+    Q_INVOKABLE bool applyCaptureAutoAdapt(const QString& key, int colorSpace, int contentRate);
     Q_INVOKABLE bool setScreenOption(const QString& key, const QVariant& value);
     Q_INVOKABLE bool startScreenCapture(bool cropPreview = false);
     Q_INVOKABLE bool applyScreenCrop(int left, int top, int right, int bottom);
@@ -935,6 +985,11 @@ public:
     Q_INVOKABLE void resetShortcuts();
     int uiScaleActive() const;
     bool obsGameCaptureActive() const;
+    bool srTargetFollowDisplay() const;
+    void setSrTargetFollowDisplay(bool follow);
+    // G2a: applies the monitor's SR target when following; returns the chosen UI index or 0.
+    int applyDisplaySrTarget();
+    bool obsCompatActive() const;
     bool overlayCompatActive() const;
     bool softwareUiActive() const;
     // RivaTuner Statistics Server is running now (gfx::rivaTunerRunning).
@@ -1161,6 +1216,10 @@ public:
     void setDlssSrModel(int value);
     int fsrSrSharpness() const;
     void setFsrSrSharpness(int value);
+    int vsrStrength() const;
+    void setVsrStrength(int value);
+    int nisSharpness() const;
+    void setNisSharpness(int value);
     QVariantList dlssSrModelChoices() const;
     int srPrescale() const;
     bool dualSrEnabled() const;
@@ -1174,6 +1233,8 @@ public:
     void setSrOutput(int value);
     bool smartSr() const;
     void setSmartSr(bool enabled);
+    Q_INVOKABLE void enableSmartSrOneClick();
+    Q_INVOKABLE void enableDeblurSrOneClick();
     bool protectionEnabled() const;
     void setProtectionEnabled(bool value);
     QVariantMap protectionState() const;
@@ -1219,11 +1280,24 @@ public:
     void setSrMotionSource(int value);
     int nrMotionSource() const;
     void setNrMotionSource(int value);
+    bool nrUsesOpticalFlow() const;
+    int nvidiaFlowGrid() const;
+    void setNvidiaFlowGrid(int value);
+    int activeNvidiaFlowGrid() const;
     void setFlowQuality(int value);
     bool amdFlowHalf() const;
     void setAmdFlowHalf(bool value);
+    bool amdFlowPyramid() const;
+    void setAmdFlowPyramid(bool value);
+    bool amdFlowObject() const;
+    void setAmdFlowObject(bool value);
+    bool amdFlowObjectForcesMotion() const;
     bool edgeAegis() const;
     void setEdgeAegis(bool value);
+    bool edgeRepair() const;
+    void setEdgeRepair(bool value);
+    bool fgAntiFlicker() const;
+    void setFgAntiFlicker(bool value);
     bool dlssgLite() const;
     void setDlssgLite(bool value);
     bool vfgAutoRegulate() const;
@@ -1260,6 +1334,13 @@ public:
     bool displayChecking() const;
     Q_INVOKABLE void recheckDisplay();
     QString fgDisplayHint() const;
+    QString fgEffectiveBadge() const;
+    QString fgEffectiveDetail() const;
+    bool fgOverBudget() const;
+    QString fgDowngradeLabel() const;
+    Q_INVOKABLE bool applyFgDowngrade();
+    QVariantList scenarioPresets() const;
+    Q_INVOKABLE bool applyScenarioPreset(const QString& id);
     Q_INVOKABLE void setPresentationFullscreen(bool value);
     bool fullscreenMemorySafe() const;
     int outputRateMode() const;
@@ -1275,6 +1356,14 @@ public:
     double compareSplit() const;
     int aspectMode() const;
     void setAspectMode(int value);
+    double viewZoom() const;
+    void setViewZoom(double value);
+    double viewPanX() const;
+    void setViewPanX(double value);
+    double viewPanY() const;
+    void setViewPanY(double value);
+    Q_INVOKABLE void resetPreviewView();
+    Q_INVOKABLE void applyQuickCropPreset(const QString& id);
     int adaptivePreservation() const;
     void setAdaptivePreservation(int value);
     int adaptiveZoom() const;
@@ -1342,6 +1431,18 @@ public:
     QVariantList nodeConnections() const;
     QVariantList nrLayers() const;
     Q_INVOKABLE bool setNrLayerParameter(int index, const QString& key, double value);
+    Q_INVOKABLE bool setColourAfterNr(bool after);
+    Q_INVOKABLE QVariantList nrModelLabAxes(int index, int model) const;
+    Q_INVOKABLE bool setNrModelLabEnabled(int index, int model, bool enabled);
+    Q_INVOKABLE bool setNrModelLabAxis(int index, int model, int id, double value);
+    Q_INVOKABLE bool setNrModelLabAxesBatch(int index, int model, const QVariantList& edits, bool preview = false);
+    Q_INVOKABLE bool resetNrModelLab(int index, int model, int group);
+    Q_INVOKABLE bool undoNrModelLab(int index, int model);
+    Q_INVOKABLE bool copyNrModelLabRecipe(int index, int model);
+    Q_INVOKABLE bool pasteNrModelLabRecipe(int index, int model, int legacySlot);
+    int nrLabPreviewMode() const;
+    Q_INVOKABLE bool setNrLabPreviewMode(int mode, int index, int model);
+    Q_INVOKABLE QString nrModelLabStatus(int model) const;
     Q_INVOKABLE QString nrAutoSelectionReason(int index) const;
     QVariantList effectCatalog() const;
     QString chainError() const;
@@ -1467,9 +1568,11 @@ public:
     Q_INVOKABLE void openUrl(const QUrl& url);
     // UI events the shell logs (fullscreen, lock) under the given channel.
     Q_INVOKABLE void logUi(const QString& channel, const QString& text);
-    // Limits a window's pointer input to a rectangle (QWindow::setMask); the
-    // fullscreen bar window uses it so only its pill takes the pointer.
-    Q_INVOKABLE void setWindowMask(QObject* window, const QRectF& rect);
+    // Limits a window's pointer input and clip region (QWindow::setMask); the
+    // fullscreen/minimal floating bar uses a rounded base pill plus optional
+    // headroom above it for hover tooltips, thumbnail peeks, or open menus.
+    Q_INVOKABLE void setWindowMask(QObject* window, const QRectF& rect, qreal radius = 0.0,
+                                   const QRectF& extraRect = QRectF());
     Q_INVOKABLE void stepFrame(int direction);
     Q_INVOKABLE bool takeScreenshot();
     // Recording: the 3 second countdown lives in the interface, the engine
@@ -1528,7 +1631,10 @@ public:
     // Chain editing. The validator decides whether an edit is allowed where it
     // was asked (frame generation is pinned last, RTX Video HDR immediately
     // before it) and reports why when it is not.
-    Q_INVOKABLE int addEffect(const QString& type);
+    Q_INVOKABLE int addEffect(const QString& type, bool residualStack = false);
+    // 自动配置 (AutoTuneDialog.qml): one sample of the running session - cumulative frame-flow
+    // counters (callers difference two samples), present rate, 1% low, FG step-down and GPU load.
+    Q_INVOKABLE QVariantMap autoTuneSample() const;
     Q_INVOKABLE int duplicateNrLayer(int index);
     Q_INVOKABLE int nodeIndexForId(uint id) const;
     Q_INVOKABLE int duplicateNode(uint id);
@@ -1602,11 +1708,17 @@ signals:
     void replayChanged();
     void microphoneDevicesChanged();
     void colourLibraryChanged();
-    // Emitted only when the underlying snapshot actually changed, so QML
-    // bindings do not re-evaluate 60 times a second for nothing.
+    // Emitted only when structural/media state changes (never 60 Hz frame ticks).
+    void mediaStateChanged();
+    // Emitted at ~4 Hz (or on seek/pause) for timeline position/progress/speed.
+    void playbackTickChanged();
+    // Emitted at ~4 Hz (or on state/revision change) for FPS, stage timings and counters.
+    void telemetryChanged();
+    // Legacy structural snapshot signal (emitted alongside mediaStateChanged).
     void snapshotChanged();
     void componentListChanged();
     void anrDownloadChanged();
+    void rifeDownloadChanged();
     void perfChanged();
     void protectionDrawChanged();
     void presentationChanged();
@@ -1620,6 +1732,7 @@ signals:
     // A slider edits one group's values without touching the chain's structure,
     // labels or positions; only that group notifies (audit 2026-10-15 B1).
     void nrLayersChanged();
+    void nrLabPreviewChanged();
     void videoHdrParamsChanged();
     void videoDenoiseChanged();
     void antiAliasChanged();
@@ -1663,10 +1776,15 @@ private:
     // 抖音直播伴侣 running (gfx/PresentationHooks.h): Realtime GPU priority is capped at
     // High while it runs and restored when it exits; 监控软件兼容 "off" leaves it alone.
     void updateLiveCompanionCompat();
+    // O1: applies the GPU priority cap for Douyin live companion and OBS together.
+    void applyCoRunningCap();
     // The settings the UI is showing: the facade's pending copy, which the
     // engine has been asked to apply. Every settings property reads this, so
     // they can never disagree with each other.
     engine::EnhancementSettings settings() const;
+    std::optional<ngx::NrWeightModel> nrLabModelAt(int index, int expectedModel) const;
+    bool commitNrModelLab(const engine::NrModelLabSettings& lab, ngx::NrWeightModel model, bool undo = false, bool preview = false);
+    bool restoreNrLabPreview(uint64_t* revision = nullptr);
     void startGpuSampler();
     void requestApplicationRestart(bool overlayCompatibility);
     void updateRunStatus();
@@ -1698,12 +1816,14 @@ private:
     // Pushes a stored preference to whatever consumes it (subtitle overlay,
     // audio endpoint). Called after load and after every accepted change.
     void applyPreference(const QString& key);
+    // "自动" GPU priority: High in a window, Realtime in fullscreen (no-op for an explicit choice).
+    void applyAutomaticGpuPriority();
     void scheduleEnhancementPrewarm();
     // Hold-to-compare key (press/release), handled for the whole application.
     bool eventFilter(QObject* watched, QEvent* event) override;
     void rememberPosition(bool flush);
-    void refreshSubtitles(const std::wstring& media);
-    void requestSubtitleScan(const std::wstring& path);
+    void refreshSubtitles(const std::wstring& media, const std::wstring& sidecarHint = {});
+    void requestSubtitleScan(const std::wstring& path, const std::wstring& sidecarHint = {});
     void tickSubtitles();
     void tickImageBatch();
     void tickCapture();
@@ -1728,6 +1848,8 @@ private:
                        bool startupFullscreen = false);
 
     friend struct CaptureQueryBridgeTest;
+    friend struct Ps5FormBridgeTest;
+    friend struct RifeAvailabilityBridgeTest;
     struct Impl;
     std::unique_ptr<Impl> impl_;
     QObject* nvidiaVrrProfile_ = nullptr;

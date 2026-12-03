@@ -1,5 +1,139 @@
 # 当前工作日志
 
+## 2026-12-02 截图后采集恢复与原生 1:1 去糊
+
+隔离分支 `codex/screenshot-recovery-deblur-20261202` 基于 `c115e68f`。现场 `field-veyra-qml.log` 记录 05:49:07 请求 4K HDR 截图，05:49:08 保存 JXR 后继续提交约 32 帧。05:49:12 采集回调和一组预览 fence 均经历约 3 秒停顿，D3D12 仍存活、移除码为 0，Windows 无同时间段显卡重置记录。「GPU 已重置」来自自动重连的通用文案。HWS 重连时效果关闭，DirectShow Run 成功但没有视频回调。后续实际恢复至 60 Hz 的设备为 USB3 Video。用户样片第一帧 RTX 5070 硬解完成后约 2.48 秒才完成 q13 效果创建。首个持续停顿的底层原因尚未定位。
+
+预览采集 fence 超时后，在有界的 1 秒内观察已提交工作，完成即续播，设备移除、持续停滞和用户停止各走原有对应路径。记录真实 video/gen fence 目标与完成值。共享 DirectShow 图没有收到首帧或视频有间断时，交由采集重连，不启动 PCM Stop/Run。自动重连的九语提示移除 GPU 重置断言。使用修复版再次连接 HWS UHD Video 1 的 4K60 Y210 PQ，四次 Run 成功、实际回调 0，未重复触发 PCM 恢复，进程正常退出并释放图和设备。高档截图的同输入实体场景仍待有效信号。
+
+NVIDIA VSR 的 Deblur 12–15 要求等尺寸。本次把共享规划、链、导出和 SDK 防线统一到源尺寸。实时界面只展示有效档位，旧目标留给普通超分。视频导出可另外选择最终尺寸，原生去糊完成后由现有线性缩放生成目标输出。同一帧验收使用用户 `download.mp4` 零基第 59 帧，SDR BT.709，和无损保持版本的解码像素哈希相同。旧版 q13 1920×1080→3840×2160 重现附件相同周期网格。修复版 q13 1920×1080→1920×1080，平坦区域的横纵周期峰相较旧版下降约 94% 和 96%。用户原 MP4 入口、4K 旧目标、去糊控件与切回普通超分均通过。NVENC H.264 导出在原生 q13 后生成为 3840×2160，150 帧完整。
+
+构建使用 `E:/项目/Veyra/tmp/codex-screenshot-recovery-deblur-20261202/build-fix.cmd`，MSVC、Ninja 并发 2。Video AI 设置 384 项、修复合同 395 项、效果链、实时计时、截止时间等待、九语词表均通过。RTX 5070 上 4K HDR10 文件高档去糊运行中连续两次写入有效 JXR，继续出帧、关闭效果、退出通过。实测阶段脚本和日志位于同任务 `tmp`、`logs` 及 `tests`。同帧对比为 `tests/codex-screenshot-recovery-deblur-20261202/source-frame/same-frame-grid.png`，本地可执行构建位于 `tests/codex-screenshot-recovery-deblur-20261202/NVIDIA`。导出验收从独立 worker 日志核对实际 NGX 尺寸。
+
+## 2026-12-02 2.2.3 修复版本地重打包
+
+用户确认先交付测试包。应用源码归档固定于 `858a3f10`，实际应用代码为 `5150c29e`。用 `tmp/codex-release-223-capture-retest-20261202/build-rdna-worker.cmd` 补编 AMD RDNA3 工作进程，主程序保持已验二进制身份。执行同目录 `package.py stage`、`archive` 和 `installers`。NVIDIA 便携版及 Inno 安装版各校验 1875 项，AMD 两种包各 2514 项。安装器 PE 为 2.2.3.0，均离线解包逐文件核对。四份制品、应用与依赖对应源码、`package-verification.json`、`SHA256SUMS.txt` 位于 `E:/项目/Veyra/test-packages/codex-release-223-capture-retest-20261202`，八份制品和源码重新计算的 SHA-256 全部匹配。
+
+从两个 ZIP 解包后的 `Veyra.exe` 启动，版本 2.2.3、播放和正常退出通过。RTX 5070 实际生成 NVIDIA 原生 VFG 2×，约 60 FPS 提交。AMD Radeon 核显使用随包组件生成 DirectML VFG 2×，720p 高档用例中位提交约 8 FPS。AMD 的 5×、7×、8× 设置及相反厂商拒绝通过。AMD 包含四个 VFG 运行文件、五个 DXIL、清单与许可。构建和包验日志位于 `E:/项目/Veyra/logs/codex-release-223-capture-retest-20261202`，便携实播记录位于同任务 `verify`。再次连接原 HWS 采集场景时实际回调仍约 2 FPS，采集验收中的超高回退和关闭效果待有效原 HDMI 信号。
+
+## 2026-12-02 2.2.3 现场 4K HDR 采集复测
+
+在 RTX 5070 上使用 `5150c29e` 构建和原现场采集配置。通过私有 profile 运行 `tmp/codex-release-223-capture-retest-20261202/verify_capture_deblur.py`，第二轮加 `--screenshot`。两轮均成功打开 HWS UHD Video 1，协商 3840×2160 Y210、60.000 Hz、PQ HDR10，使用原帧 60→30。实际卡回调约 2 FPS，画面为采集卡的 No Video 占位图。两轮都在开启去模糊前结束，程序退出码 0，采集卡与 D3D12 释放日志齐全。
+
+记录位于 `E:/项目/Veyra/tests/codex-release-223-capture-retest-20261202/physical-hdr` 与同级 `physical-hdr-retry`。第二轮的 `capture/screenshots/input-preview.png` 记录采集卡画面。原 HDMI 4K HDR 信号恢复后重跑超高回退、关闭效果和退出验收，通过后生成 NVIDIA 与 AMD 本地测试包。
+
+## 2026-12-02 2.2.3 预览 GPU 停滞与超高去模糊防护
+
+隔离分支 `codex/gpu-effect-freeze-20261202`，基线 `638e318b`。现场 RTX 5070（PCI `0x2F04`，驱动 `32.0.16.2101`）用 4K HDR 采集，60→30，日志最后成功的图为原生 NGX 1.8.3、去模糊中档、NR 与 FG 关闭，2:20:44 仍约 30 FPS 提交。2:22 重启后记录 Kernel-Power 41 与事件 6008，本次缺少与停机时间相符的内核 GPU 转储。崩溃前最后一次超高请求没有落盘。历史同卡 4K 单开去模糊中/高/超高的 SR P95 为约 9.94/21.24/39.05 ms，超高时 GPU 99%。现场日志和重启事件保存在 `E:/项目/Veyra/logs/codex-gpu-effect-freeze-20261202`。
+
+实时预览使用实际 NGX 评估尺寸。NVIDIA UHD 或更大超高请求在无法验证当前图预算时，提交前应用中档。RTX 5070 的 UHD 已知风险组合直接回退至中档，其它卡用同一图、同帧率的连续完成帧验证预算后可使用超高。超高预估按中档 SR 的五倍，加上当前图其余 GPU 工作，留 20% 帧周期余量。激活后连续四组超过预算阈值会重新走准入。双级超分共用计时无法分辨两段时，继续使用保守档位。冷启动、热切换、预览输入尺寸变化和采集异步开图统一处理，界面显示实际生效的档位。
+
+完整回归覆盖公用路径。文件在冷启动、恢复或 GPU 代价未测时等待现有工作完成后才提交下一组。已退出呈现队列的帧仍由完成 fence 监督，超时触发已有播放故障处理。自动优先级需要已知独立翻转或硬件叠加，未知状态使用 High。NR 热切换排空成功后才更新描述符，排空失败传播到设置事务。
+
+构建入口为同任务 `tmp/build.cmd` 和 `tmp/build-effect-probes.cmd`，MSVC、Ninja 与 Qt 6.8.3。Video AI 设置 383 项、效果链、调度队列、实时计时、修复合同（391 项）、截止时间等待均通过。9 语词表检查通过。测试版程序从 2.2.3 审核运行时暂存生成。Qt 首次验收将冷 JIT 的 21.7 秒初始化提前当作超时，按原有 35 秒构图宽限调整测试窗口后通过。
+
+实机入口 `tmp/verify_deblur_playback.py`，验收记录 `E:/项目/Veyra/tests/codex-gpu-effect-freeze-20261202/playback-regression-final/verification.json`。RTX 5070 的 4K60 PQ 文件热切请求超高，图和界面均确认中档，HDR10 继续约 60 FPS 提交，关闭、重开和停止通过。1440p SDR 的实际超高评估、关闭和退出均通过。生产引擎的 NR、超分、DLSS FG 多轮热切和跳转事务通过，使用 `VEYRA_TEST_GPU_FAILURE=60:-1` 的超时注入在预期失败后完成停机和设备清理。使用同机 4K30 私有回放执行 `veyra_presentation_pacing_tests` 的 VFG 高 3×，16 秒保持媒体速度 0.996 倍、有实际生成帧并正常停止。AMD Radeon 核显的 DirectML VFG SDR/HDR10 与厂商拒绝 75/75 通过。其它独显的保护由策略测试覆盖，现场采集卡信号和实际驱动挂起没有再次触发。GPU 超时与单帧实时预算的定义见 [Microsoft WDDM TDR](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/timeout-detection-and-recovery)。
+
+## 2026-12-02 2.2.3 本地 AMD VFG 测试包
+
+在 `codex/release-223-amdvfg-20261202` 上整合本地 `main` `764bcc6e`、满档试探退避 `92180955` 和 Antigravity AMD VFG `302cc083`。AMD VFG 使用 AMD 适配器上的 DirectML/HLSL，NVIDIA VFG 保持原生 CUDA 路径。
+
+修复 AMD VFG 导出时漏传显卡能力和 5×、7×、8× 选择被拒的问题。AMD 与 NVIDIA 高档分别读写光流分辨率，旧 AMD 预设缺少分辨率字段时读取 540p 默认值。补齐只读权重的文件边界与张量形状校验、GPU fence 等待错误处理和提交资源保留。设备创建与进程级 DRED 配置在同一临界区执行。
+
+AMD 包在 `runtime/amd-vfg` 随附 DirectML 1.15.4、ONNX Runtime DirectML 1.24.4 及其 providers shared DLL，以及只读权重使用的 NVIDIA 签名原版 `nvVFXVideoFrameGeneration.dll`。便携包和安装包检查 AMD 的四个组件、五个 DXIL 与组件清单，并检查厂商运行组件路径。NVIDIA 包携带其 CUDA VFG 运行组件。对应来源与许可随包提供。
+
+使用 MSVC 2022、Ninja `--parallel 2`、Qt 6.8.3、补丁版 FFmpeg 与锁定的可选 VB-Cable Pack46 构建 `2.2.3`。构建命令与本地校验入口位于 `E:/项目/Veyra/tmp/codex-release-223-amdvfg-20261202`。构建通过，日志 `build-final.log` 和 `build-final-contract.log`。实机 AMD Radeon 核显在 640×360/384p 和 1280×720/480p 各通过 75 项，包括 SDR、HDR10、3×、切镜与厂商拒绝。VFG 设置 705 项、AMD 合同 36 项均通过。完整回执写入同任务的 `logs` 与 `verify`。
+
+最终回执（应用源码 `51f114b59dc6a28efcccba0395bc087336976980`）。`run_checks.py cpu` 的 17 组回归全部通过，包括 Qt Quick 与 9 语词表。RTX 5070 的原生 CUDA VFG GPU 测试 2521 项通过。AMD Radeon 核显在产品导出链路通过 2× 和 8×，分别解码验证 18 和 40 帧，时间戳严格递增。两份便携 ZIP 解包后经 `Veyra.exe` 启动，报告版本 2.2.3、2× 实际补帧与反向厂商拒绝均通过。AMD 界面 5×、7×、8× 均可设置。RX 独显的实时速度和长期稳定性有待实机测试。
+
+使用 `package.py stage`、`package.py archive` 和 `package.py installers` 生成 AMD 与 NVIDIA 各一份便携 ZIP 和安装版，位于 `E:/项目/Veyra/test-packages/codex-release-223-amdvfg-20261202`。便携 ZIP 逐文件通过 CRC 和 SHA-256。安装器核对 PE 2.2.3.0 并离线解包逐文件通过。清单见同目录 `package-verification.json` 和 `SHA256SUMS.txt`。Qt Quick 首次启动缺少暂存测试 QML，补齐 `qml-tests` 和相对启动参数后通过。便携版首轮测试脚本使用了 Windows 环境键的错误大小写，修正脚本后两份包均通过，制品字节一致。
+
+### RTX 5090 用户日志
+
+`logs(2).rar` 来自 2.2.3-beta.4，4K 59.94 Hz 采集开启原帧减半，补帧内容周期 33.367 ms。旧日志 revision 19 的 4× 高档 VFG 批次 P95 中位数 22.72 ms，提交约 120 FPS。新日志 revision 7→8 同为 4K、3× 和两层 NR，超高去糊增加约 12.21 ms，GPU 就绪 P95 中位数从 19.10 ms 增至 32.22 ms。全高试探实测 35.159–35.418 ms，触发高＋中混合调度，仍提交约 90 FPS。revision 50/51 同为 2×，去糊开关前后 VFG 批次约 7.06/7.04 ms。revision 30 的 2× 由设置请求应用。
+
+统计脚本与输出位于 `E:/项目/Veyra/logs/codex-release-223-amdvfg-20261202/rtx5090-field`。现有日志支持 GPU 整组超预算，倍率与画质调整维持现有策略。
+
+## 2026-12-02 AMD 专属 VFG（DirectML + HLSL）集成与 NV-VFG-Turbo 上游推送（Antigravity）
+
+将完成优化的 AMD VFG DirectML + HLSL 引擎（Tile-7 Flash-LDS 窗口交叉注意力 + 融合 `FlowMidWarp` + 零 CPU 等待 96 槽命令环 + 3X–8X 缓存主干 + SDR/HDR10 + GPU 场景切换检测）推送至上游仓库 `https://github.com/Likely7/NV-VFG-Turbo`（`main` `792213e`），并从本地 `main`（`764bcc6e`）新开隔离分支 `antigravity/amd-vfg-20261202`（未合 `main`、未 push Veyra）完整接入 Veyra。
+
+严格执行**AMD / NVIDIA VFG 永不混用规则**（同步写入 `AGENTS.md` 与 `docs/AMD_VFG_DML_2026-12-02.md`）：新增独立后端 `FrameGenerationBackend::AmdVfg = 8`（`"amdvfg"` / `HardwareEffect::AmdVfg` / `pipeline::VfgAmdDmlBackend`）与 5 个 DXC `cs_6_0` 着色器，仅限 AMD 显卡（`0x1002`）启用；NVIDIA 显卡（`0x10DE`）继续完全走原版原生 CUDA `VfgBackend`（`"vfg"`），五层硬门控拒绝任何跨厂商路由或回退。同步接入预设/会话/设置持久化（v32 / v27 / v44，仅使用 `AmdVfg` 时升版）、QML 列表/节点/自动配置界面、渲染分辨率档位（原生零补丁 `540p/480p/448p/416p/384p`）与 9 语词表（4466 条 0 缺译）。
+
+实机排查发现 `D3D12DeviceContext` 对 AMD 适配器强制启用 DRED `PageFault` 会触发 `amdxc64.dll` 栈溢出（`0xC00000FD`）；已在 `src/gfx/D3D12DeviceContext.cpp` 中精准修正为仅在 AMD (`0x1002`) 关闭 `PageFault`（保留 `AutoBreadcrumbs`），NVIDIA 与 Intel 的 DRED 保持完全不变。验证结果：`veyra_vfg_amd_dml_tests`（`640x360 flow=384p` 与 `1280x720 flow=480p`，D3D12 调试层开启）均 67/67 通过（含实机 RTX 5070 拒绝、实机 AMD 拒绝 CUDA VFG、AMD SDR/HDR10 3X 质心单调递增与 `cutMAD=0.000`）；RTX 5070 原生 `veyra_vfg_gpu_tests` 通过；`veyra_vfg_settings_tests` 683/683、`veyra_qml_quick_tests` 338/0/1、`veyra_qml_rife_availability_tests` 11/11、其余单元与 i18n 全过；私有暂存真实 `veyra_qml_ui.exe` 在 RTX 5070（原生 CUDA `vfg` 60 fps、`amdvfg` 拦截）与 AMD Radeon 核显（`amdvfg` 2X 384p 10 fps 0 错误、`vfg` 拦截）双卡 11/11 全通过。未测：AMD RX 7000/9000 独显实时帧率与长跑、实体采集卡与 RIFE 共存下载。 [集成记录](AMD_VFG_DML_2026-12-02.md)
+
+## 2026-12-01 2.2.3 发布前准备（Claude）
+
+在 beta4（`d05df4d5`）上建 `claude/release-prep-20261201`。审查 11-29 以后的全部分支：都已在 beta4 顶端；旧分支中未在 main 的只剩此前决定留分支的 1080i 候选、Lecram、AverMedia 诊断和原生音频原型。修复 NR 精调工作台：均衡器推子被页面滚动接管（加 `preventStealing`），神经主控与主面板实验室列表每次实时预览都整列重建、拖动被打断（列表只随模型变化），`VSlider` 松手值被当作预览发出。另修测试：残差分量上限 3.5、美颜删除按钮落在测试窗口外、15 个引擎测试缺 8 MiB 栈、暂停预览新路径、测试钩子需在开播前启用。
+
+全量构建 0 错误。单元 23 组、Qt Quick、GPU 着色器、NR 模型实验室真实回归 89 项、引擎级 5 组和真实程序效果器矩阵（51 步 0 错误）通过，用户亲手拖动确认。未测 RIFE（需下载）、实体采集卡、AMD/Intel 独显。VFG 高 480p/448p 内存补丁、满档试探退避、热重载拖动时视频约 7 帧/秒等待用户拍板。 [记录](RELEASE_PREP_2.2.3_2026-12-01.md)
+
+## 2026-12-01 AMD 前景稳流（Issue #391）
+
+从本地 2.2.3 主线 `6d0b9bda` 建立 `codex/issue391-amd-object-20261201`。将 elefterian 的 GPL-3.0 `veyra-amd-222-object-8`（`32bd05cbbfbe2454e6bc5a488d5e147394e0d90e`）接入独立的「AMD 前景稳流」开关。列表和节点模式共享同一偏好，初始关闭，关闭后恢复原补帧运动选项。正常模式沿用原 AMD 着色器。前景模式使用作者的轨迹记忆、置信度、对象遮罩和背景平滑，XeSS 使用四分之一尺寸的运动场，变换视图和历史重置时使用平面深度。普通调色值按同一有效运动来源就地更新。前景图初始化失败或尺寸不支持时使用已有 AMD 光流。来源和修改见 [第三方说明](../THIRD_PARTY_NOTICES.md)。
+
+在 E 盘独立工作树以 MSVC、Qt 6.8.3 和 Ninja 二并发构建 `veyra_qml_ui`、`veyra_xess_motion_quality_tests`、`veyra_amf_frc_tests`、`veyra_effect_chain_tests`、`veyra_qml_quick_tests` 和 `veyra_ui_i18n_tests`。首次构建发现无 NVIDIA Optical Flow SDK 时占位实现缺少 `prepare`，补齐后单独无 SDK 编译、链接和运行检查通过。MSVC 长命令的中文路径通过本任务的 UTF-16 响应文件包装处理。 [构建、SDK 和翻译日志](<E:/项目/Veyra/logs/codex-issue391-amd-object-20261201>)
+
+AMD Radeon 核显上的 `veyra_xess_motion_quality_tests <outdir> object-flow amd` 通过。覆盖默认路线、1080p 实际对象遮罩和有界运动场、720p 兼容回退、实时调色及历史重置，D3D12 调试层报告 0 错误。实际程序复测 1440p XeSS 的 640×360 运动与前景深度，1080p FSR 3.1.6 的共同运动场，以及 720p、900p 回退。真实应用配置探针三次启动的 11 项检查通过，涵盖默认关闭、列表和节点联动、关闭后恢复零运动、重启保存开关。 [图形测试](<E:/项目/Veyra/logs/codex-issue391-amd-object-20261201/amd-headless-contract-final.log>) · [实际播放](<E:/项目/Veyra/tests/codex-issue391-amd-object-20261201/app-probe/amd-app-pass2/summary.json>) · [界面回执](<E:/项目/Veyra/logs/codex-issue391-amd-object-20261201/amd-object-ui-20261201-021947/receipt.json>)
+
+首次同步开启时，AMD 驱动编译着色器约 19.9 秒并触发看门狗。改为后台预编译，着色器准备妥当前保留当前播放，完成后使用同设备的 PSO 建图，各图保留各自描述符。冷复验使用同一 HLSL 另编的未缓存测试 DXIL，后台编译约 20.25 秒，其间记录 238 次软件 Present，最长间隔 164.011 ms，随后启用前景模式，未触发看门狗。试用目录仍使用原优化编译的产品着色器。 [冷启动对照](<E:/项目/Veyra/tests/codex-issue391-amd-object-20261201/app-probe/cold-first-o1/cold-toggle/result.json>) · [本地试用](<E:/项目/Veyra/tests/codex-issue391-amd-object-20261201/Try-Veyra-AMD-Object.cmd>)
+
+使用另外两个未缓存的 DXIL 变体复测。后台开始 768 ms 后关闭开关，期间有 10 次软件提交，最长间隔 118.699 ms，随后在编译完成前正常退出。配置保存为开时，后台编译约 25.07 秒，期间记录 243 次软件提交，最长间隔 384.459 ms（含首开），完成后自动启用。正式 O3 试用版复测默认关闭时没有启动后台编译，暖缓存全屏开启后约 314 ms 生效。EffectChain 614 项通过，九种语言无缺译。实机范围为本机 AMD 核显，RX 9070 XT 的 4K 实际游戏画质和稳态性能留待该硬件验证。 [中途关闭与退出](<E:/项目/Veyra/tests/codex-issue391-amd-object-20261201/app-probe/cold-cancel-o2/cold-cancel/result.json>) · [保存开启后冷启动](<E:/项目/Veyra/tests/codex-issue391-amd-object-20261201/app-probe/cold-saved-o1strict/cold-saved/result.json>) · [正式着色器复验](<E:/项目/Veyra/tests/codex-issue391-amd-object-20261201/app-probe/final-warm-smoke/summary.json>)
+
+Qt Quick 完整离屏实跑为 309 通过、1 失败、1 跳过。失败的是统计读数动画的计时用例。单测重跑 1 过 1 失败，未接入本功能的对照构建三次为 1 过 2 失败，组件与用例都和本地 main 一致。 [全量结果](<E:/项目/Veyra/logs/codex-issue391-amd-object-20261201/qml-quick-final.txt>) · [旧版复现](<E:/项目/Veyra/logs/codex-issue391-amd-object-20261201/qml-telemetry-baseline-2.txt>)
+
+## 2026-11-30 2.2.3 满载调度回退
+
+用户要求继续处理深度性能验收缺口。原测试版的 4K60 VFG 高档 2X 增加了约 16% 的每源帧 3D 成本，并使并发 D3D11 窗口的低点下降。关闭提前解码、预合成、完成事件和精确唤醒后，GPU 成本接近旧路径。再将预算不足时的 VFG 边缘光流恢复到旧提交顺序，保留有余量时的新路径。修改与动态解码切换回归提交在隔离分支 `2699fc09`。
+
+用 `build.ps1 -Jobs 2` 构建程序及运行契约、送显、硬解、实际播放和边缘修补目标。最终增量构建用时 56 秒。用 `stage_sync.py` 同步便携测试入口。原始日志在 `E:/项目/Veyra/logs/codex-deep-perf-repair-20261130`，逐帧报告在 `E:/项目/Veyra/tests/codex-deep-perf-repair-20261130`，驱动脚本在 `E:/项目/Veyra/tmp/codex-deep-perf-repair-20261130`。
+
+`compare.py accepted-border-4k60` 和 `accepted-border-heartbeat` 各执行三组交替对照。4K60 高档 2X 的每源帧 GPU 3D 时间 13.350 → 13.367 ms，整卡功耗 198.8 → 198.6 W，提交 104.44 → 104.80 fps。并发 D3D11 窗口仍未稳定达到 290 次／秒，DWM 等待完成计数中位保持 320 次／秒。GPU 负担较轻的两条 NR 文件链路保持就绪收益。
+
+`verify_repair.py final-build` 通过。提前解码关闭、开启和途中切换各 53 个像素、PTS 和标记校验点一致。文件过载恢复和 60→约 33 fps 内容采集节拍回放通过。用 `verify_border.py` 验证 VFG 2X、4X 共十个边缘修补用例，两种顺序像素相同。新版运行 `final-72-switches`，完成 72 次混合设置切换，最长无提交 2.785 秒。当前随包 VFG 的高档 effect 不接受公开的 `CudaGraph` selector，实测返回 `-5`。
+
+`stress.py final-soak-30m` 以 4K30、双层 1440p NR 和 VFG 高档 2X 完成六段共 1800 秒。GPU 占用中位为 88%–89%，1758/1784 个采样达到 85%，无零提交采样或引擎错误，退出码为 0。补做带 48 kHz AAC 测试音轨的实际 WASAPI 过载恢复，音频等待计数保持，补帧恢复。以 `stage_sync.py --check` 核对最终暂存一致。4K60 的并发护栏和整体 10% 提升仍未通过。
+
+[满载回退与实测记录](PERF_DEEP_2026-11-30.md) · [原始结果目录](<E:/项目/Veyra/tests/codex-deep-perf-repair-20261130>)
+
+## 2026-11-30 接续 2.2.3 深度性能
+
+按原深度性能方案第 7 节接续已停止的 AndyGravity 会话。施工分支 `claude/deep-perf-20261130`，接手点 `7ba76d3a`，对照基点 `6d0b9bda`。原工作树和构建目录在 E 盘沿用，交付入口使用单独的本地测试配置。
+
+以 `build.ps1 -Jobs 2` 全量构建，`stage_sync.py --check` 核对测试版程序、着色器和 QML。原始构建日志、逐帧报告和测试录制分别保存在 `E:/项目/Veyra/logs/codex-deep-perf-handoff-20261130` 和 `E:/项目/Veyra/tests/codex-deep-perf-handoff-20261130`。测试脚本放在 `E:/项目/Veyra/tmp/codex-deep-perf-handoff-20261130`。
+
+已验证本地 D3D12VA 解码提前提交的 53 个帧校验点、19 种局部合成、OBS 多入口实录、311 个 Qt Quick 用例、4074 条翻译和预合成送显的逐像素对照。虚拟摄像机的每用户登记指向本轮测试版目录。4K 到显示器尺寸的路径最初误判为超分预缩放，修正后实际截图、录像、回放和摄像机均按选定尺寸输出，D3D12 几何测试覆盖该分支。使用测试版运行时执行 4K NVENC 导出探针，得到 3840×2160 的 12 帧。
+
+热切换连续取消会使预览迟迟得不到可送显的图，冷 NGX 键切换时还会合并两次等待。限制连续取消、完成冷键切换并让恢复的图先提交一帧。最终 72 次混合切换最长停顿 2.80 秒，72 次密集切换倍数为 1.02 秒。GPU 回归中，原文件过载测试在开播后更新延迟，但旧测试钩子只读一次。改为只对开播前已启用钩子的测试进程读取动态值，复测注入阶段跳过 144 个预览机会，撤去延迟后补帧恢复且音频连续。图片尺寸用例改走已验证的便携运行时入口，完整用例通过。
+
+运行 `run_cases.py final4k30`、`run_cases.py final1080sr`、`run_cases.py final4k60`、`run_cases.py matched60` 及 `capture_final.py` 完成各场景三组对照。4K60 高档的外部 D3D11 心跳未达到验收目标，单独关闭提前解码或预合成后仍低于 290 次。执行 `soak.py` 持续播放 1800 秒，1783 个 GPU 采样全部达到 85%，进程正常退出。启动器短测与暂存比对通过。暂存目录内的本轮探针可执行文件已清除，OBS 解压副本的递归清理被自动审批拦截，录制和日志仍可查看。
+
+[施工与指标](PERF_DEEP_2026-11-30.md) · [验收证据索引](<E:/项目/Veyra/reports/codex-deep-perf-handoff-20261130/RESULTS.md>)
+
+## 2026-11-29 2.2.3 并入本地 main（Claude）
+
+用户要求整合 Google（Antigravity）、Codex 与 Claude 的分支并合入 main。整合分支 `claude/integrate-main-20261129`（工作树、构建均为 `claude-223-stabilize-20261129`）合入 `claude/auto-config-20261129`（含 `feat/veyra-2.2.3-overhaul`、稳定化、一键适配与 2.2.3 性能方案）、`codex/nr-model-lab-20261129` 和 `claude/perf-diagnostics-followup-20261128`；11-26/27 的 1080i 候选按 2.2.2 整合结论继续留在分支。NR 叠层统一为 Codex 的残差层实现（兼容读取 2.2.3 测试版的 v30/v25），其余 2.2.3 改动保留；处理细节、构建代码页问题和验证结果见 [整合记录](MAIN_INTEGRATION_2.2.3_2026-11-29.md)。
+
+## 2026-11-29 原生 NR 调节和 Model Lab
+
+从 main `b49fd2b7` 建立 `codex/nr-model-lab-20261129`，在 `E:/项目/Veyra/worktrees/nr-native-model-lab-20261129` 独立施工。原生接入 A 的 168 轴、B 的 86 轴、逐层 Fine-tune、前后调色、真实推理／低成本残差层、同帧预览、配方与图片／视频导出。开发和验收使用已审查的 SF 310.9.16 及 310.8.0 运行时原件，修改权重仅发生在本进程内存。
+
+并发 2 使用 `E:/项目/Veyra/tmp/codex-nr-model-lab-20261129/build.py` 构建，产物在 `E:/项目/Veyra/build/nr-native-model-lab-20261129/host`。Windows 链接器把 Ninja 响应文件内的中文依赖路径解为错误编码，构建参数改为指向同一 E 盘 SDK 和 Qt 的现有依赖别名，应用和 Qt 测试链接通过。CPU 模型设置测试的 8K AMD 光流断言依据主线既有源尺寸合同修正，NR 输入预算独立校验。
+
+RTX 5070 上执行 254 轴的 4,992 次逐轴推理、真实播放和 QML 同帧回归、前后调色十项、4×4 分块大图、RTX Video SR／DLSS SR／DLSS FG 组合、八组真实截图、五组保留 VFR PTS 的 NVENC 导出、HDR／时域／复合 Shader 与低成本残差对照。NVOF 4／2／1 档均有实际驱动资源。HWS 4K 功能验证通过，驱动无增强基线仅约 1.4 FPS，稳态 4K60 待正常输入。低成本残差路径在本机 1080p 对照将 GPU P50 由 8.29 ms 降至 4.85 ms，显存采样峰值由 1268.37 MiB 降至 805.80 MiB。
+
+交叉审查补齐大图以像素设置和节点顺序确认完成后保存、静态截图等待同一修订号的参数实际出图，以及快速预览保留所选的真实层。调色用例从预览历史和冷重渲染各取中性帧时产生差异，统一为缓存帧重新渲染后，中性前后逐像素相同。普通图片的测试图显式保留末端 FG 节点，复核载入视频配方时应用采用图片参数。
+
+主程序、真实入口测试与截图组合通过 `build.py veyra_qml_ui veyra_nr_lab_playback_tests veyra_screenshot_combination_tests veyra_live_presentation_tests` 构建。也运行了 `veyra_image_dimension_tests --tiled-lab-compare`、`--tiled-color`、`NrLabExportTests.ps1`、CPU 配方/预设/节点回归、Qt Quick 和 `scripts/i18n/extract.py --check`。测试和本地试用入口位于 `E:/项目/Veyra/tests/nr-native-model-lab-20261129`。全量参数、日志和对照见验收报告。 [验收结果](<E:/项目/Veyra/reports/nr-native-model-lab-20261129/RESULTS.md>) · [应用构建](<E:/项目/Veyra/logs/codex-nr-model-lab-20261129/build-20261129-090531/receipt.json>) · [独立试用入口](<E:/项目/Veyra/tests/nr-native-model-lab-20261129/player-stage/Start-Veyra-NR-Lab.cmd>)
+
+## 2026-11-28 性能诊断发布后跟进（Claude）
+
+2.2.2 已收录性能诊断（`19e11bcd` 原样整合 Claude 的未完成分支，`9fd7c244` 加固 ZIP 解包与偏好导出）。本分支 `claude/perf-diagnostics-followup-20261128` 自 main `b49fd2b7` 修正发布后发现的问题：诊断对话框在窗口弹出层重开时按隐含尺寸缩小、长文本把对话框撑宽，改为隐含尺寸并约束换行文本；PS5 键鼠映射锁定时 Ctrl+Alt+M 只在诊断记录进行中留给程序；没有记录器的旧版本只分析日志时给出日志时长、说明和 `player-timing` 各阶段 P95（含 `gpuNrP95Ms`），不再显示 0；记录期间没有播放时报 G4。`docs/PERF_DIAGNOSTICS.md` 补数据包格式、分析方法、规则 R1–R18 与隐私说明。
+
+构建 `build/claude-perf-diagnostics-followup-20261128`，测试目录 `tests/claude-perf-diagnostics-followup-20261128/app` 的运行库硬链接自 2.2.2 终版测试目录。分析器 23 项、逐帧记录 13 项、Qt Quick 309 项通过（1 项可选对照跳过），对话框测试按状态校验宽度并存截图，翻译 3739 条无缺失。界面测试在测试目录里卡死是因为目录只有 `qwindows.dll`，离屏平台缺插件时弹出隐藏错误框；测试进程指定 deps 的平台插件目录即可。
+
+真实程序界面核对、4 分钟实录和记录开销对比需要独占 GPU，用户的 Veyra 当时在运行，未做。开发用跑分工具在 `E:/项目/Veyra/private/perf-lab`，只在本机，不进仓库和安装包。[回执](<E:/项目/Veyra/reports/claude-perf-diagnostics-followup-20261128/FINAL.json>)
+
 ## 2026-11-28 Veyra 2.2.2 正式构建与发布
 
 合入 Y210／P210 `0103cec1` 和实时翻译下载备用线路 `52481824`。应用与源码标签对应产品提交 `52481824847b6ad20c9872af1fa3575ff8b74141`。复用 2.2.2 构建目录，以 `tmp/codex-release-2.2.2-20261128/build-local.py --ffmpeg-9.0.2` 并发 2 构建 13 个目标，保留正式更新公钥及已审查供应商运行组件。
@@ -2393,3 +2527,35 @@ e68c597e 缩减稠密光流搜索的粗排采样，保留完整颜色验证。�
 Windows Release 使用 `build-local.py` 和 `-j2`，授权与性能测试使用独立配置。节点预设初次适配误用了主线已删除的字段，修正为保全现有 VFG 后端、档位及倍数。更新 PS5 会话指针后同步修复产品边界测试的旧字段名。最终 `build-20261127-014724` 的 11 个目标通过，3,568 条文案九语无缺失。 [构建日志](<E:/项目/Veyra/logs/codex-github-fixes-20261126/build-20261127-014724/compile.log>) · [预设、回环与 UI 回归](<E:/项目/Veyra/tests/codex-github-completion-20261127/candidate-cpu-20261127-014815/result.json>)
 
 4K60 文件截图四轮的预览跳帧 16 → 0，PNG 后台完成中位 121.4 → 146.0 ms。GTA 1440p29.97 加 VFG 2× 的最终 A–B–B–A 均约 59.67 FPS，候选 1% Low 58.66–58.83 FPS，无超过 50 ms 的送显间隔。CFR 30/60、F9、32 位/64 位虚拟摄像机、D3D11VA、PS5 静音 WASAPI、Whisper/Parakeet 全模型都有原始验收记录。实体采集卡、主机、Arc、管理员安装和缺现场证据的报告保留复测。 [最终实片与 HDR 截图](<E:/项目/Veyra/logs/codex-github-fixes-20261126/final-abba-20261127-014913>)
+
+## 2026-12-01 补帧启用、送显状态与热切换
+
+从 AntiGravity 2.3.0-beta.2 的 `b1ad97c0` 建立 `codex/fg-activation-20261201`。工作树、Windows Release 构建和试验材料分别位于 `E:/项目/Veyra/worktrees/codex-fg-activation-20261201`、`E:/项目/Veyra/build/codex-fg-activation-20261201-win64` 和 `E:/项目/Veyra/tests/codex-fg-activation-20261201`。
+
+RIFE 在图分配前检查 SDR 输出，并按实际选中模型的输入结构计入 64 对齐的张量缓冲。模型元数据无法读取时按七通道布局预留。HDR 输入通过 SDR 预览时允许 RIFE，选择 HDR 预览时在下载和启用入口说明限制。档位提示使用同一设置版本最近提交到 Present 的生成帧计数，预算降档原因仍单独保留。
+
+排空和复用 GPU 槽位时检查本次 fence 目标值。RTX 5070 上用独立队列屏障与已经置位的旧通知验证，旧版的上传等待与整队列排空均提前返回，修复后两项通过。固定 NR 策略只在完整处理计划和各层实际尺寸一致时沿用当前图，Auto 仍按原规则评估。4K30 SDR 回放模拟采集，双 NR、AMD 前景光流和 XeSS 2X 同时开启。首层由原尺寸切到手动 100% 后保持原图，切到 75% 后重建为 2880×1620 加 1920×1080，两轮均持续生成帧并正常退出。现场 RTX 5090 的 4K60 Y210 HDR 采集退出缺异常栈，本次实测覆盖 5070 的 SDR 回放。
+
+使用 `scripts/acceptance/build-recording-handoff.py` 构建，日志位于 `E:/项目/Veyra/logs/codex-fg-activation-20261201`。MSVC 链接器读取含中文的 Qt 和 vcpkg 库路径时出现编码错误，改用已有兼容入口指向 E 盘物理依赖。回放夹具使用产品的 8 MiB 栈，XeSS 夹具补齐同一便携包的 NGX 配置。现场与回放均保留 SDK 提交统计，屏幕实际扫描刷新不在此次测试范围。
+
+720p30 SDR 回放中，下载版 RIFE 2X 与 3X 均完成六秒稳定测量，分别提交 180 与 359 张生成帧，生成帧跳过、过期和预算降级均为 0。VFG 2X 回放在自动调控往返切换后继续出帧。4K 模型预算夹具覆盖下载版和两种旧三输入文件命名共六项。原始记录见 `tests/codex-fg-activation-20261201/{rife-2x-720p,rife-3x-720p,vfg-toggle-720p,xess-native-manual-final}`，fence A/B 日志在 `tmp/codex-fg-activation-20261201/fence-baseline`。
+
+Windows Release 主程序和六个测试目标构建通过，记录在 `logs/codex-fg-activation-20261201/build-20261201-110748`。效果链 627 项、实时调度 595 项、补帧节奏 21 项、DXGI 等待 13 项、GPU 时序与 fence 8 项、RIFE 界面 11 项全部通过。RIFE 界面测试覆盖 HDR 文件、HDR 采集、切回 SDR、直接下载、节点和倍率入口。九语目录校验通过。
+
+## 2026-12-01 实时采集 DXGI 送显等待恢复
+
+在基于 beta.3 `66f51350` 的独立分支 `codex/dxgi-capacity-recovery-20261201` 修复采集卡预览的真实帧容量等待。已就绪的真实帧在容量门等待 250 ms 后，撤下滞留批次，保留在途 GPU 完成跟踪。下一次取得呈现容量后读取最新采集帧并重建时序，恢复批次优先呈现原帧。原生 VSync 交换链仅在 DXGI 两项统计均成功并确认最后一次提交已退休时补一次容量。采集停止、设置切换和原生容量信号继续由现有调用链处理。
+
+`E:/项目/Veyra/tmp/codex-dxgi-capacity-recovery-20261201/build-fixed.cmd` 构建 Qt Release、实时呈现回放、调度与帧同步目标。独立构建启用 MSVC UTF-16 响应文件适配，解决首次链接对中文依赖路径的编码问题。调度、实时节奏、帧同步及 Windows 等待句柄回归通过。 [最终构建](<E:/项目/Veyra/logs/codex-dxgi-capacity-recovery-20261201/build-fresh-frame.log>) · [Qt 启动和退出](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/app-startup/result.json>)
+
+RTX 5070 使用 `run-replay.py --fault` 经正式实时调度和原生 DXGI 呈现对照。在最多遮挡 3.565 秒容量通知的夹具中，逐帧记录的最长真实帧呈现间隔由 3,585.08 ms 降为 296.94 ms。基线中会滞留的 241 号帧被撤下，恢复后的首个提交是 243 号原帧，约 10 ms 后恢复生成帧提交。关闭补帧时，读帧前的同类故障由一次容量恢复重新推进，最长真实帧间隔 286.62 ms。 [故障基线](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/red-withheld-capacity/console.log>) · [修复回归](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/fixed-withheld-capacity/console.log>) · [无补帧回归](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/fixed-vsync-without-fg/console.log>)
+
+无故障的 4K60 HDR VFG 对照中，完整 trace 两组均提交 1,111 张原帧与 1,110 张生成帧，最长真实帧间隔分别为 19.78 与 19.95 ms。XeSS 2× 回放正常结束，SDK 报告 991 张生成帧。报告者的 RTX 5090 实卡环境尚未复测，11:33 日志截断的原因仍未定位。 [VFG 基线](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/normal-vfg-base/console.log>) · [VFG 修复版](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/normal-vfg-fixed/console.log>) · [XeSS 流程日志](<E:/项目/Veyra/tests/codex-dxgi-capacity-recovery-20261201/normal-xess-fixed/engine.log>)
+
+## 2026-12-01 VFG 满档试探退避还原
+
+按用户决定从本地 main `764bcc6e` 另开 `codex/vfg-probe-backoff-20261201`。采集和文件预览恢复 beta.2 的 8/16/32/64 秒退避及 45 秒成本判断。一次满档实测超过预算 2% 停止试探，连续 10 秒处于预算内清除退避。去掉 beta.3 的 30 秒强制重试，由设置、倍率和场景成本变化驱动重新判断。
+
+使用 `E:/项目/Veyra/tmp/codex-vfg-probe-backoff-20261201/build-engine-only.py` 隔离编译引擎并重新链接呈现测试。`test-policy.py` 以实际满档试探代码做固定成本和时间输入对照，原策略不满足断言，还原后断言通过，包括 80 秒内保持停试。 [构建回执](<E:/项目/Veyra/logs/codex-vfg-probe-backoff-20261201/build-result.json>) · [策略验证](<E:/项目/Veyra/tmp/codex-vfg-probe-backoff-20261201/policy-probe/restored.txt>)
+
+`run-vfg.py` 在 RTX 5070 上完成 66 秒 4K30 VFG 高档 3× 回放并正常退出。两次实际满档试探的成本分别为 34.123 和 33.748 ms，预算 33.478 ms，记录的退避为 16 和 64 秒。超过预算 2% 的停试条件由定向策略验证覆盖。本轮交付源码与验证。 [回放结果](<E:/项目/Veyra/tests/codex-vfg-probe-backoff-20261201/vfg-high-3x-4k30/console.log>)

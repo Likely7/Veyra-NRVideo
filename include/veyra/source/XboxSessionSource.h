@@ -83,6 +83,7 @@ public:
     void close() noexcept override;
 
     XboxStats stats() const;
+    void* frameEvent() const { return frameEvent_; }
     uint64_t skipped() const;
     uint64_t unitsReceived() const;
     bool inputReady() const;
@@ -120,6 +121,7 @@ private:
     bool openFlagPending_ = true;
     XboxStats stats_;
     sink::CaptureAudioSession audio_;
+    void* frameEvent_ = nullptr;
     std::jthread owner_;
 };
 

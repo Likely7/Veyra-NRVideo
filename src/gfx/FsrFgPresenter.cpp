@@ -97,7 +97,7 @@ bool FsrFgPresenter::initializeIndependent(ID3D12Device* device, uint32_t width,
     p.loader = loadResidentFidelityFxModule(loaderPath, "fsr-fg");
     const auto provider = loadResidentFidelityFxModule(providerPath, "fsr-fg");
     if (!p.loader || !provider) {
-        log::error("fsr-fg", std::format("independent runtime load failed root={}", root.string()));
+        log::error("fsr-fg", std::format("independent runtime load failed root={}", veyra::runtime::pathUtf8(root)));
         p.failed = true; return false;
     }
     ffxLoadFunctions(&p.functions, p.loader);
@@ -125,11 +125,11 @@ bool FsrFgPresenter::initializeIndependent(ID3D12Device* device, uint32_t width,
         p.failed = true; return false;
     }
     uint64_t selected = 0;
-    const char* family = requireMl ? "4.0." : "3.1.";
+    const char* family = requireMl ? "4." : "3.1.";
     for (size_t i = 0; i < size_t(count); ++i) {
         const std::string_view name = names[i] ? names[i] : "unknown";
         log::info("fsr-fg", std::format("inventory id=0x{:X} name={} request={}", ids[i], name, family));
-        if (!selected && name.find(family) != std::string_view::npos) selected = ids[i];
+        if (name.find(family) != std::string_view::npos && (!selected || ids[i] > selected)) selected = ids[i];
     }
     if (!selected) {
         log::error("fsr-fg", std::format("requested FSR {} provider unavailable on this adapter; no version fallback", family));
@@ -154,6 +154,17 @@ bool FsrFgPresenter::initializeIndependent(ID3D12Device* device, uint32_t width,
     desc.displaySize = desc.maxRenderSize = {width, height};
     desc.backBufferFormat = surfaceFormatFromDxgi(format);
     result = p.functions.CreateContext(&p.fgContext, &desc.header, nullptr);
+    if (result == FFX_API_RETURN_ERROR_PARAMETER) {
+        // PR #412 (issues #404/#434): a provider older than the compiled headers (SDK 2.4
+        // headers request 4.0.2, a 2.3 runtime ships 4.0.1) rejects the API version
+        // descriptor. Retry with only the provider override: the selected id is kept,
+        // and the actual-provider check below still refuses any other provider.
+        log::warn("fsr-fg", std::format("CreateContext id=0x{:X} rejected header version 0x{:X} (provider older than SDK headers); retrying without it",
+            selected, unsigned(FFX_FRAMEGENERATION_VERSION)));
+        if (p.fgContext) { p.functions.DestroyContext(&p.fgContext, nullptr); p.fgContext = nullptr; }
+        backend.header.pNext = &overrideVersion.header;
+        result = p.functions.CreateContext(&p.fgContext, &desc.header, nullptr);
+    }
     if (result != FFX_API_RETURN_OK || !p.fgContext) {
         log::error("fsr-fg", std::format("independent CreateContext id=0x{:X} result={} code=0x{:X}", selected, returnName(result), unsigned(result)));
         p.failed = true; return false;

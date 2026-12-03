@@ -65,6 +65,7 @@ void main(uint index : SV_GroupIndex)
     }
     GroupMemoryBarrierWithGroupSync();
     if (compare != 0) {
+        uint localSad = 0;
         for (uint i = index; i < kSamples; i += 256) {
             const uint x = (i % kColumns) * width / kColumns;
             const uint y = (i / kColumns) * height / kRows;
@@ -72,12 +73,15 @@ void main(uint index : SV_GroupIndex)
             const uint b = lumaAt(currentFrame, x, y);
             InterlockedAdd(histogramPrevious[a], 1);
             InterlockedAdd(histogramCurrent[b], 1);
-            InterlockedAdd(sadSum, a > b ? a - b : b - a);
+            localSad += (a > b ? a - b : b - a);
         }
+        const uint waveSad = WaveActiveSum(localSad);
+        if (WaveIsFirstLane() && waveSad != 0u) InterlockedAdd(sadSum, waveSad);
     }
     GroupMemoryBarrierWithGroupSync();
     const uint p = histogramPrevious[index], c = histogramCurrent[index];
-    InterlockedAdd(histogramL1, p > c ? p - c : c - p);
+    const uint waveL1 = WaveActiveSum(p > c ? p - c : c - p);
+    if (WaveIsFirstLane() && waveL1 != 0u) InterlockedAdd(histogramL1, waveL1);
     GroupMemoryBarrierWithGroupSync();
     if (index == 0) {
         const float sad = float(sadSum) / (255.0 * kSamples);

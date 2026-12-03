@@ -22,7 +22,8 @@ FORBIDDEN = {'.pdb', '.lib', '.obj', '.h', '.hpp', '.cpp', '.c', '.zip', '.7z',
              '.pth', '.onnx', '.log', '.dmp', '.mp4', '.mkv', '.partial', '.addon64'}
 # Optional shader compilers on a build host's PATH (for example Chromium/Dawn
 # apps) must never leak into release stages; Veyra ships precompiled .dxil.
-FORBIDDEN_FILES = {'dxcompiler.dll', 'dxil.dll'}
+# Qt's d3dcompiler_47 (6.3.9600) shadows the system copy and breaks AMF FRC and AMD NR (#436).
+FORBIDDEN_FILES = {'dxcompiler.dll', 'dxil.dll', 'd3dcompiler_47.dll'}
 # Approved Authenticode subject prefixes for signed third-party binaries.
 APPROVED_SIGNERS = (
     'CN=The Qt Company',
@@ -327,9 +328,15 @@ def main():
     copy(args.build / 'virtualcam/veyra-camera-setup.exe', 'virtualcam/veyra-camera-setup.exe')
     for f in sorted((args.build / 'shaders').rglob('*.dxil')):
         copy(f, 'shaders/' + f.relative_to(args.build / 'shaders').as_posix())
+    # --no-system-d3d-compiler (issue #436, 2.2.3 plan G4): windeployqt otherwise ships an
+    # old d3dcompiler_47.dll (6.3.9600) next to the program. It loads before the system
+    # copy (10.0.x) and fails AMD NR's cs_5_1 shaders on the first frame (X3506) and AMF's
+    # D3DReflect (E_NOINTERFACE, docs/AMD_AMF_FRC_2026-11-14.md). Every supported Windows
+    # has d3dcompiler_47.dll in System32.
     with (args.output / ('windeployqt-' + args.label + '.log')).open('xb') as log:
         subprocess.run([str(args.qt / 'bin/windeployqt.exe'), '--release', '--qmldir', str(ROOT / 'qml'),
                         '--no-compiler-runtime', '--no-translations', '--no-patchqt', '--no-opengl-sw',
+                        '--no-system-d3d-compiler', '--no-system-dxc-compiler',
                         '--skip-plugin-types', 'qmltooling,generic', str(stage / 'veyra_qml_ui.exe')],
                        env=deploy_env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=290)
     (stage / 'qt.conf').write_text('[Paths]\nPrefix=.\nPlugins=.\nQmlImports=qml\nTranslations=translations\n', encoding='utf8')

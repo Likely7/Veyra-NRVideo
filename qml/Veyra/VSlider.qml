@@ -17,21 +17,28 @@ Item {
     // A containing parameter widget can opt in without changing non-parameter sliders.
     property bool resettable: parent && typeof parent.sliderResetEnabled !== "undefined" && parent.sliderResetEnabled
     property real defaultValue: 0
-    // Model-owned parameters must never lose their value binding on user input.
-    // Standalone sliders retain their existing locally owned value behavior.
-    property bool valueFromModel: parent && typeof parent.sliderValueFromModel !== "undefined" && parent.sliderValueFromModel
+    // The value stays bound to its model on user input: the owner writes the new
+    // value back in onMoved. Every slider in the app is model-bound; one that
+    // owns its value outright sets false (the binding then breaks on first use).
+    property bool valueFromModel: true
     property real dragValue: 0
     property Gradient trackGradient: null // Opt-in; existing effect sliders keep their track.
     signal moved(real value)
-    // Live: the owner hears the value while the knob is dragged (every 40 ms)
+    // Live: the owner hears the value while the knob is dragged (every liveInterval ms)
     // and once more on release, instead of only on release.
     property bool live: true
-    // True while the knob is held (tests read it; the owner may too).
-    readonly property bool dragging: drag.active
+    property int liveInterval: 40
+    // True while the knob is held (tests read it; the owner may too). The drag
+    // handler clears it before it commits the released value, so a moved()
+    // handler that reads it sees false for that final commit. A plain binding to
+    // drag.active could still read true there, and the NR lab sent its release
+    // as one more live preview (2026-12-01).
+    readonly property bool dragging: dragState.held
+    QtObject { id: dragState; property bool held: false }
     readonly property bool pressed: drag.active || trackTap.pressed
     Timer {
         id: liveTimer
-        interval: 40
+        interval: slider.liveInterval
         onTriggered: if (drag.active) slider.moved(slider.valueFromModel ? slider.dragValue : slider.value)
     }
     function commitValue(amount) {
@@ -51,13 +58,25 @@ Item {
         return span >= 50 ? 0 : span >= 2 ? 1 : span >= 0.2 ? 2 : 3
     }
     readonly property bool editing: editor.visible
+    function focusEditor() {
+        if (!editor.visible) return
+        editorInput.forceActiveFocus()
+        editorInput.selectAll()
+    }
     function openEditor() {
         if (!editable || !enabledControl) return
         editorInput.text = Number((value * inputScale).toFixed(inputDecimals)).toString()
         editor.visible = true
         if (slider.Window.window) slider.Window.window.requestActivate()
-        editorInput.forceActiveFocus()
-        editorInput.selectAll()
+        focusEditor()
+    }
+    Connections {
+        target: slider.Window.window
+        enabled: editor.visible
+        function onActiveChanged() {
+            if (slider.Window.window && slider.Window.window.active && editor.visible)
+                slider.focusEditor()
+        }
     }
     function closeEditor(apply) {
         if (!editor.visible) return
@@ -80,11 +99,17 @@ Item {
     // range so wide ranges still move. While focused the arrows belong to the slider, not
     // to the window's seek and volume shortcuts; Esc gives them back.
     activeFocusOnTab: enabledControl
-    readonly property real keyStep: Math.max(stepSize, Number(typeof veyra !== "undefined" && veyra.preferences ? (veyra.preferences.sliderKeyStep || 0.1) : 0.1), (to - from) / 1000)
+    // At most a tenth of the range, so a narrow range (0.005–0.10) still has
+    // steps instead of jumping from end to end.
+    readonly property real keyStep: Math.max(stepSize, Math.min(
+        Math.max(Number(typeof veyra !== "undefined" && veyra.preferences ? (veyra.preferences.sliderKeyStep || 0.1) : 0.1), (to - from) / 1000),
+        (to - from) / 10))
     function nudge(direction) {
-        const next = Math.max(from, Math.min(to, value + direction * keyStep))
-        // Snap to the step grid so 0.1 steps do not drift into 0.30000000000000004.
-        commitValue(Math.round(next / keyStep) * keyStep)
+        // Snap to the step grid counted from `from` (so 0.1 steps do not drift into
+        // 0.30000000000000004), then clamp: snapping after the clamp could leave the
+        // range, e.g. 0 for a slider that starts at 0.005.
+        const snapped = from + Math.round((value + direction * keyStep - from) / keyStep) * keyStep
+        commitValue(Math.max(Math.min(from, to), Math.min(Math.max(from, to), snapped)))
     }
     Keys.onShortcutOverride: event => {
         if (event.key === Qt.Key_Left || event.key === Qt.Key_Right || event.key === Qt.Key_Up
@@ -111,7 +136,7 @@ Item {
         width: Math.max(1, parent.width - (slider.resettable ? 28 : 0))
         height: 4
         radius: 9
-        color: Qt.rgba(1, 1, 1, 0.12)
+        color: Theme.tint(Theme.light ? 0.14 : 0.12)
         gradient: slider.trackGradient
     }
     // The accent, or the sunset gradient laid along the whole track.
@@ -135,23 +160,25 @@ Item {
         anchors.verticalCenter: track.verticalCenter
         x: track.width * slider.frac - width / 2
         scale: drag.active || hover.hovered ? 1.25 : 1.0
-        border.width: slider.activeFocus ? 2 : 0
-        border.color: Theme.accent
+        border.width: slider.activeFocus ? 2 : (Theme.light ? 1.5 : 0)
+        border.color: slider.activeFocus ? Theme.accent : Theme.tint(0.24)
         Behavior on scale { NumberAnimation { duration: Theme.d(350); easing.bezierCurve: Theme.spring } }
     }
-    // box-shadow: 0 2px 6px rgba(0,0,0,.5). A sibling MultiEffect, not layer.effect: Qt recreates a layer's effect item on
-    // a screen DPI change while it walks the parent's children, and the walk then touched
-    // the deleted item (crash moving the window to a 200 % monitor, field 2026-10-01).
-    MultiEffect {
-        source: knob
+    // Skip MultiEffect instantiation in software UI mode (software backend ignores shader effects).
+    Loader {
+        active: !(typeof vySoftwareUi !== "undefined" && vySoftwareUi)
         anchors.fill: knob
-        scale: knob.scale
-        shadowEnabled: true
-        shadowColor: Qt.rgba(0, 0, 0, 0.5)
-        shadowVerticalOffset: 2
-        shadowBlur: 0.5
-        blurMax: 12
-        autoPaddingEnabled: true
+        sourceComponent: MultiEffect {
+            source: knob
+            anchors.fill: parent
+            scale: knob.scale
+            shadowEnabled: true
+            shadowColor: Qt.rgba(0, 0, 0, 0.5)
+            shadowVerticalOffset: 2
+            shadowBlur: 0.5
+            blurMax: 12
+            autoPaddingEnabled: true
+        }
     }
     Item {
     id: trackInput
@@ -161,26 +188,34 @@ Item {
     x: -hitPadding
     width: track.width + 2 * hitPadding
     height: parent.height
+    // The value at a rail position (track pixels, clamped to the rail).
+    function valueAt(x) {
+        return slider.from + (Math.max(0, Math.min(track.width, x)) / track.width) * (slider.to - slider.from)
+    }
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor; enabled: slider.enabledControl }
     DragHandler {
         id: drag
         target: null
         enabled: slider.enabledControl
+        // Any movement drags. With the platform threshold (~10 px, about 9
+        // steps on a 110 px slider) a short careful drag never activated, and
+        // the tap that took over was dropped when held past the long-press time.
+        dragThreshold: 0
+        // Horizontal only, so a vertical drag still scrolls the panel around it.
+        yAxis.enabled: false
         // Measure from the original press, including the move which crossed the
         // drag threshold; activeTranslation starts at activation and can be zero
         // for that move.
         property real startX: 0
         function updateDragValue() {
-            const delta = centroid.position.x - centroid.pressPosition.x
-            const x = Math.max(0, Math.min(track.width, startX + delta))
-            slider.dragValue = slider.from + (x / track.width) * (slider.to - slider.from)
+            slider.dragValue = trackInput.valueAt(startX + centroid.position.x - centroid.pressPosition.x)
             if (!slider.valueFromModel) slider.value = slider.dragValue
             if (slider.live && !liveTimer.running) liveTimer.start()
         }
         onActiveTranslationChanged: if (active) updateDragValue()
         onActiveChanged: {
+            dragState.held = active
             if (active) {
-                slider.forceActiveFocus()
                 // The threshold-crossing move may be the only move in a quick
                 // drag. Apply it now, using the value captured at press time.
                 updateDragValue()
@@ -194,11 +229,28 @@ Item {
         // activating an inspector button on a card underneath this slider.
         gesturePolicy: TapHandler.WithinBounds
         property real beforeTap: 0
+        property real lastTapTime: 0
+        property bool pressedOnKnob: false
+        // Press on the knob grabs it where it is; press on the rail jumps there
+        // at once (not on release, so a held click still counts) and a drag
+        // carries on from the pressed point, keeping the knob under the cursor.
         onPressedChanged: if (pressed) {
-            drag.startX = track.width * slider.frac
-            slider.dragValue = slider.value
+            if (Date.now() - lastTapTime > Qt.styleHints.mouseDoubleClickInterval) beforeTap = slider.value
+            const knobX = track.width * slider.frac
+            const px = point.pressPosition.x - trackInput.hitPadding
+            const onKnob = Math.abs(px - knobX) <= knob.width / 2 + 2
+            pressedOnKnob = onKnob
+            drag.startX = onKnob ? knobX : Math.max(0, Math.min(track.width, px))
+            slider.forceActiveFocus()
+            if (onKnob) {
+                slider.dragValue = slider.value
+            } else {
+                slider.dragValue = trackInput.valueAt(drag.startX)
+                slider.commitValue(slider.dragValue)
+            }
         }
         onTapped: (point, button) => {
+            lastTapTime = Date.now()
             // The second tap of a double-click opens the editor and undoes the first
             // tap's jump, so typing starts from the value the slider had.
             if (tapCount === 2 && slider.editable) {
@@ -206,10 +258,9 @@ Item {
                 slider.openEditor()
                 return
             }
-            beforeTap = slider.value
-            slider.forceActiveFocus()
-            const x = Math.max(0, Math.min(track.width, point.position.x - trackInput.hitPadding))
-            slider.commitValue(slider.from + (x / track.width) * (slider.to - slider.from))
+            // A click on the knob that did not drag still sets the clicked point
+            // (dragging the knob keeps its offset instead).
+            if (pressedOnKnob) slider.commitValue(trackInput.valueAt(point.position.x - trackInput.hitPadding))
         }
     }
     }
@@ -242,18 +293,21 @@ Item {
             Keys.onReturnPressed: event => { event.accepted = true; slider.closeEditor(true) }
             Keys.onEnterPressed: event => { event.accepted = true; slider.closeEditor(true) }
             Keys.onEscapePressed: event => { event.accepted = true; slider.closeEditor(false) }
-            onActiveFocusChanged: if (!activeFocus && editor.visible) slider.closeEditor(true)
+            onActiveFocusChanged: if (!activeFocus && editor.visible && (!slider.Window.window || slider.Window.window.active)) slider.closeEditor(true)
         }
     }
-    // Empty space often does not take focus. Observe outside presses passively,
-    // so they commit without swallowing the next control's click or drag.
-    TapHandler {
-        parent: slider.Window.window ? slider.Window.window.contentItem : slider
-        enabled: slider.editing
-        gesturePolicy: TapHandler.DragThreshold
-        onPressedChanged: if (pressed) {
-            const p = editor.mapFromItem(parent, point.position.x, point.position.y)
-            if (!editor.contains(p)) slider.closeEditor(true)
+    // Only attach the window-level outside-click TapHandler while the inline numeric editor is open
+    // (avoids 60+ permanently active TapHandlers on window.contentItem).
+    Loader {
+        active: slider.editing
+        sourceComponent: TapHandler {
+            parent: slider.Window.window ? slider.Window.window.contentItem : slider
+            enabled: slider.editing
+            gesturePolicy: TapHandler.DragThreshold
+            onPressedChanged: if (pressed) {
+                const p = editor.mapFromItem(parent, point.position.x, point.position.y)
+                if (!editor.contains(p)) slider.closeEditor(true)
+            }
         }
     }
     ToolButton {
@@ -271,9 +325,11 @@ Item {
             text: parent.text; color: parent.enabled ? Theme.t2 : Theme.t3
             font.pixelSize: 16; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         }
-        background: Rectangle { radius: 4; color: parent.hovered ? Qt.rgba(1,1,1,0.08) : "transparent" }
+        background: Rectangle { radius: 4; color: parent.hovered ? Theme.tint(0.08) : "transparent" }
         onClicked: {
-            slider.commitValue(slider.defaultValue)
+            // Preserve exact defaultValue including out-of-range sentinels (e.g. skin = -1).
+            if (!slider.valueFromModel) slider.value = slider.defaultValue
+            slider.moved(slider.defaultValue)
         }
     }
 }

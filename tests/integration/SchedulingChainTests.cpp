@@ -45,6 +45,9 @@ int wmain(int argc,wchar_t** argv){
             const bool xess=std::wstring_view(argv[3])==L"xess";
             EnhancementSettings settings;
             if(xess){settings.multiplier=2;settings.frameGenerationBackend=FrameGenerationBackend::XeSS;}
+            // EngineController reads once per process whether VEYRA_TEST_VIDEO_WORK_MS exists
+            // (2.2.3 deep-perf batch 7); arm it before the first open so later values apply.
+            SetEnvironmentVariableW(L"VEYRA_TEST_VIDEO_WORK_MS",L"0");
             engine.open(window,argv[1],PlayerOptions::from(settings));
             check(wait([](const auto& s){return s.frames>=10;}),"first frames");
             check(engine.snapshot().audioTracks.empty(),"fixture has no audio clock");

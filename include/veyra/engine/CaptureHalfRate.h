@@ -58,6 +58,14 @@ public:
         if(sequence&&!nextSequence_)nextSequence_=sequence;
         const bool beforeDue=sequence?sequence<nextSequence_:pts+transportInterval/4<next_;
         if(beforeDue){
+            // After holding a still picture (pause/menu), motion can resume on the
+            // odd slot before nextSequence_. Accept that first copy immediately and
+            // re-anchor the grid onto it so we don't lock onto second copies (#401).
+            if(holding_&&picture&&!repeat){
+                holding_=false;waiting_=false;shift_=false;secondCopies_=0;
+                next_=pts+transportInterval*2;nextSequence_=sequence?sequence+2:0;
+                ++grid_;kept(pts,picture,sequence);return true;
+            }
             if(!shift_||!picture||repeat||!adjacent)return false;
             // The first copy of the next picture: move the grid onto it.
             shift_=false;secondCopies_=0;next_=pts+transportInterval*2;nextSequence_=sequence?sequence+2:0;++shifts_;

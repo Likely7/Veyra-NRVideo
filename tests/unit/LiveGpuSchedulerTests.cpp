@@ -1,9 +1,11 @@
 #include "veyra/engine/LiveGpuScheduler.h"
 #include "veyra/engine/TimingWindow.h"
 #include "veyra/engine/FgRecoveryBudget.h"
+#include "veyra/engine/GpuOverloadGuard.h"
 #include "veyra/engine/LivePairLatency.h"
 #include "veyra/engine/PreviewFrameReadiness.h"
 #include "veyra/engine/PresentationGeometry.h"
+#include <cmath>
 #include <iostream>
 #include <memory>
 #include <atomic>
@@ -55,6 +57,16 @@ int main(){
     check(!scheduler.preciseWake(),"cancellation clears a pending precision wake");
     scheduler.push([](int64_t){return Scheduler::Step{State::Complete};},[&]{++finished;});scheduler.advance(400);
     check(finished==3,"new work accepted after cancellation");
+    unsigned discarded=0,oldJobRuns=0;
+    scheduler.push([](int64_t){return Scheduler::Step{State::DiscardQueued};},[&]{++discarded;});
+    scheduler.push([&](int64_t){++oldJobRuns;return Scheduler::Step{State::Complete};},[&]{++discarded;});
+    scheduler.advance(450);
+    check(discarded==2&&oldJobRuns==0&&scheduler.occupancy()==0&&!scheduler.failed()&&scheduler.wakeAt()==0,
+          "a stale head discards all queued batches without failing the scheduler");
+    check(scheduler.push([](int64_t){return Scheduler::Step{State::Complete};},[&]{++discarded;}),
+          "the scheduler accepts a fresh batch after display capacity returns");
+    scheduler.advance(460);
+    check(discarded==3,"the fresh batch finalizes once");
     std::atomic<bool> rejected=false;std::thread foreign([&]{try{scheduler.advance(500);}catch(const std::logic_error&){rejected=true;}});foreign.join();
     check(rejected,"foreign thread cannot advance GPU owner state");
     unsigned failedFinished=0;
@@ -62,6 +74,15 @@ int main(){
     scheduler.push([](int64_t){return Scheduler::Step{State::Complete};},[&]{++failedFinished;});scheduler.advance(600);
     check(scheduler.failed()&&failedFinished==2&&scheduler.occupancy()==0,"failure propagates and finalizes queued work");
     check(!scheduler.push([](int64_t){return Scheduler::Step{State::Complete};},[]{}),"failed scheduler rejects new work");
+    {
+        Scheduler pending;
+        unsigned ran=0,finished=0;
+        pending.push([&](int64_t){++ran;return Scheduler::Step{State::Pending,100};},[&]{++finished;});
+        pending.fail();
+        pending.advance(100);
+        check(pending.failed()&&pending.occupancy()==0&&ran==0&&finished==1,
+              "GPU completion failure cancels presentation leases even when the presentation step did not fail");
+    }
     veyra::engine::TimingWindow timing;for(unsigned i=0;i<100;++i)timing.add(i);check(timing.p95()==94,"percentile order statistic");timing.clear();timing.add(6);check(timing.p95()==6,"reset removes old timing window");
     veyra::engine::FgRecoveryBudget budget;
     {
@@ -190,14 +211,15 @@ int main(){
         check(settling.observe(false,true,t)&&settling.observe(false,true,t+=pair)&&!settling.observe(false,true,t+=pair),"after a second without an evaluation the next two are warmup");
         check(!settling.holding(t),"a probe holds nothing until it fails");
         const auto failProbe=[&]{
-            for(int i=0;i<60&&settling.holding(t);++i)t+=pair;
+            for(int i=0;i<120&&settling.holding(t);++i)t+=pair;
             t+=FgCostSettling::kIdle100ns;
             settling.observe(false,true,t);settling.observe(false,true,t+=pair);settling.observe(false,true,t+=pair);
             settling.observe(true,false,t+=pair);
             return settling.holdUntil()-t;
         };
         check(settling.observe(true,false,t+=pair)==false&&settling.holdUntil()-t==20000000,"a probe rejected right after settling retries after 2 s");
-        check(failProbe()==40000000&&failProbe()==80000000&&failProbe()==80000000,"further failed probes retry after 4 s, then every 8 s");
+        // B1 (2.2.3 plan): the 2.2.1/2.2.2 cap of 8 s, not the 2.2.3 overhaul's 32 s.
+        check(failProbe()==40000000&&failProbe()==80000000&&failProbe()==80000000,"further failed probes retry after 4, then every 8 s");
         check(settling.holding(t)&&!settling.holding(t+80000000),"the hold ends on time");
         t+=80000000+FgCostSettling::kIdle100ns;
         settling.observe(false,true,t);settling.observe(false,true,t+=pair);
@@ -207,6 +229,13 @@ int main(){
         t+=FgCostSettling::kIdle100ns;
         settling.observe(false,true,t);settling.observe(false,true,t+=pair);settling.observe(false,true,t+=pair);settling.observe(true,false,t+=pair);
         check(settling.holdUntil()-t==20000000,"the next failed probe starts over at 2 s");
+        // B1: a probe skip that is not about cost (a short pair after a hitch) ends no probe.
+        t+=20000000+FgCostSettling::kIdle100ns;
+        settling.observe(false,true,t);settling.observe(false,true,t+=pair);settling.observe(false,true,t+=pair);
+        settling.observe(true,false,t+=pair,false);
+        check(!settling.holding(t),"a short-pair skip during a probe holds nothing");
+        settling.observe(true,false,t+=pair);
+        check(settling.holdUntil()-t==40000000,"a cost skip in the same probe still fails it (the backoff goes on at 4 s)");
         settling.reset();check(!settling.holding(t)&&settling.observe(false,true,t+FgCostSettling::kIdle100ns),"settings revision reset rearms the first interpolation");
         // Field log 2026-10-31, 4K30 VFG High on an RTX 5060 Ti: base 3.4 ms with FG and
         // 1.45 ms without, 23.1 ms running continuously, 39.6 ms (fullscreen) or 28.5 ms
@@ -364,22 +393,199 @@ int main(){
         check(!any&&!hold.held(),"under a second of rejections keeps the FG phase");
         bool held=false;for(int i=0;i<3;++i){held=hold.observe(now,false);now+=pair;}
         check(held&&hold.held(),"a second of rejections shows real frames without the FG phase");
-        check(hold.observe(now,true)&&hold.held(),"a lone admitted probe stays held, its generated frames expire");now+=pair;
-        check(hold.observe(now,false),"rejections after the probe are held at once");now+=pair;
-        using veyra::engine::FgCostSettling;
-        check(LiveFgRejectionHold::kResumePairs>FgCostSettling::kEvaluations+FgCostSettling::kProbeGroups,
-              "resuming needs more admitted pairs in a row than one budget probe runs");
-        bool probeHeld=true;
-        for(unsigned i=0;i<FgCostSettling::kEvaluations+FgCostSettling::kProbeGroups;++i){probeHeld&=hold.observe(now,true);now+=pair;}
-        probeHeld&=hold.observe(now,false);now+=pair;
-        check(probeHeld&&hold.held(),"a whole budget probe (2 warmup + 4 measured pairs) stays held");
+        // B3 (2.2.3 plan): while held the caller runs no FG; admitted = the dry run fits.
+        check(hold.observe(now,true)&&hold.held(),"a lone feasible dry run stays held");now+=pair;
+        check(hold.observe(now,false),"rejections after it are held at once");now+=pair;
         bool resumed=false;
         for(unsigned i=0;i<LiveFgRejectionHold::kResumePairs;++i){resumed=!hold.observe(now,true);now+=pair;}
-        check(resumed&&!hold.held(),"a few admitted pairs in a row resume FG on its phase");
+        check(resumed&&!hold.held()&&LiveFgRejectionHold::kResumePairs==3,"three feasible dry runs in a row resume FG on its phase");
         bool partial=false;for(int i=0;i<120;++i){partial|=hold.observe(now,i%3==2);now+=pair;}
         check(!partial,"FG admitted every third pair is never held");
         for(int i=0;i<40;++i){hold.observe(now,false);now+=pair;}
         hold.reset();check(!hold.held()&&!hold.observe(now,false),"reset clears the hold and the rejection streak");
+        // A hold entered on short pairs (hitch or overlay samples) leaves at the first feasible pair.
+        LiveFgRejectionHold shortHold;now=90000000;
+        for(int i=0;i<40;++i){shortHold.observe(now,false,false,i%3!=0);now+=pair;}
+        check(shortHold.held(),"a second of mostly short-pair rejections holds too");
+        check(!shortHold.observe(now,true)&&!shortHold.held(),"a short-pair hold resumes at the first feasible full pair");
+        // B3 (revised): a held pair is a dry run only while the FG estimate has samples;
+        // once they aged out (nothing runs while held) the pair is run to measure again.
+        veyra::engine::FgRecoveryBudget dry;int64_t d=95000000;
+        for(int i=0;i<8;++i){dry.complete(36.0,true,false,d,30.0);d+=333333;}
+        check(dry.fgEstimateFresh(d),"a recent FG measurement is fresh");
+        d+=210000000;
+        for(int i=0;i<8;++i){dry.complete(6.0,false,false,d);d+=333333;}
+        check(!dry.fgEstimateFresh(d)&&dry.canAdmit(d,d+200000,0,0.3),
+              "2 s without FG leave the estimate stale and admission sees the base alone (measure, do not trust)");
+    }
+    {// B5 (2.2.3 plan): the FG phase allowance switches off above 1.00x and back on after 2 s below 0.95x.
+        veyra::engine::PhaseAllowanceHysteresis gate;int64_t now=200000000;const int64_t fg=160000;
+        check(gate.apply(now,0.98,fg)==fg,"a group within its interval keeps the FG phase allowance");
+        check(gate.apply(now+=333333,1.01,fg)==0,"over one interval the allowance is off");
+        check(gate.apply(now+=333333,0.98,fg)==0,"just back under 1.00x it stays off");
+        bool back=false;int pairs=0;
+        while(!back&&pairs<200){back=gate.apply(now+=333333,0.99,fg)==fg;++pairs;}
+        check(back&&pairs>=58&&pairs<=62,"2 s in a row at or under 1.00x restore the allowance");
+        check(gate.apply(now+=333333,1.01,fg)==0&&gate.apply(now+=333333,0.99,fg)==0,"one pair over 1.00x switches it off again");
+        check(gate.apply(now+=333333,std::nullopt,fg)==0,"no cost measured, no allowance");
+        // B4: the fastest beat of the last minute.
+        veyra::engine::RecentShortestInterval recent;int64_t r=300000000;
+        for(int i=0;i<900;++i){recent.observe(r,333333);r+=333333;}
+        for(int i=0;i<600;++i){recent.observe(r,384615);r+=384615;}
+        check(recent.shortest()==333333,"a game slowed to 26 fps is still judged on its 30 fps beat");
+        for(int i=0;i<1600;++i){recent.observe(r,384615);r+=384615;}
+        check(recent.shortest()==384615,"after a minute at 26 fps the slower beat is the reference");
+        recent.reset();check(recent.shortest()==0,"reset forgets the beat");
+        // Review P0: a moment of faster content within a second does not count.
+        int64_t q=500000000;
+        for(int i=0;i<600;++i){recent.observe(q,i%30<10?166667:333333);q+=333333;}
+        check(recent.shortest()==333333,"a third of a second at 60 fps each second keeps the 30 fps beat");
+    }
+    {// Wave 9A+9B: tapered phaseAllowance, Live Base-Cost Thermometer, sustainableForInterval, and 80-90% LiveDeadlineMargin.
+        veyra::engine::FgRecoveryBudget taper;
+        taper.fgCost(16,80000000);taper.complete(35.0,true,false,80000000,16); // 35.0 / 33.33 = 1.05x
+        // P0-5 (2.2.3 stabilisation, user-approved handoff): the 1.00-1.10x taper is gone;
+        // a pair 5% over budget gets no phase allowance, so capture cannot keep admitting it.
+        check(taper.phaseAllowance(80000000,333333)==0,"a pair 1.05x over budget earns no phase allowance");
+        check(!taper.sustainableForInterval(80000000,333333,0.5,2.0),"over-budget pair with queued GPU work fails sustainability check");
+        check(taper.sustainableForInterval(80000000,400000,0.5,0.0),"within-budget pair passes sustainability check");
+        // Live Base-Cost Thermometer: base drop >= 1.5 ms sets baseCooled() and clears FgCostSettling hold.
+        veyra::engine::FgRecoveryBudget thermo;
+        int64_t t=90000000;
+        for(int i=0;i<12;++i){thermo.complete(22.0,false,false,t);t+=333333;}
+        thermo.noteStepDown(t);
+        // B2 (revised): the snapshot is the mean of the 8 groups after the step-down.
+        for(int i=0;i<8;++i){thermo.complete(22.0,false,false,t);t+=333333;}
+        check(!thermo.baseCooled(),"steady base cost does not report cooled");
+        for(int i=0;i<12;++i){thermo.complete(17.0,false,false,t);t+=333333;}
+        check(thermo.baseCooled(),"a sustained base cost drop below the post-step-down level reports cooled");
+        thermo.noteFullEval(t);
+        check(!thermo.baseCooled(),"noteFullEval clears cooled snapshot");
+        // B2 (2.2.3 plan): relative threshold. With no NR the base is 1-2 ms and never
+        // fell by a fixed 1.5 ms; 15% (at least 0.3 ms) of the snapshot now counts.
+        veyra::engine::FgRecoveryBudget light;
+        for(int i=0;i<12;++i){light.complete(2.0,false,false,t);t+=333333;}
+        light.noteStepDown(t);
+        for(int i=0;i<8;++i){light.complete(2.0,false,false,t);t+=333333;}
+        for(int i=0;i<3;++i){light.complete(1.9,false,false,t);t+=333333;}
+        check(!light.baseCooled(),"a 0.1 ms dip of a 2 ms base is no cool-down");
+        for(int i=0;i<12;++i){light.complete(1.4,false,false,t);t+=333333;}
+        check(light.baseCooled(),"a light base that fell by 0.6 ms reports cooled");
+        // Review P1: stopping FG lowers the measured base by itself (field log: 3.4 ms with
+        // FG, 1.45 ms without). That drop right after the step-down is no cool-down.
+        veyra::engine::FgRecoveryBudget fgOff;
+        for(int i=0;i<12;++i){fgOff.complete(3.4,false,false,t);t+=333333;}
+        fgOff.noteStepDown(t);
+        bool woke=false;for(int i=0;i<60;++i){fgOff.complete(1.45,false,false,t);t+=333333;woke|=fgOff.baseCooled();}
+        check(!woke,"the base drop of FG stopping does not read as a cool-down");
+        veyra::engine::FgCostSettling settling;
+        settling.observe(false,true,t);settling.observe(false,true,t+20000000);
+        settling.observe(true,false,t+21000000);
+        check(settling.holding(t+21000001),"settling holds after failed probe");
+        settling.clearHoldOnCooling();
+        check(!settling.holding(t+21000001),"clearHoldOnCooling wakes FG immediately");
+        // Load-aware LiveDeadlineMargin: expands past 1.0 ms at 88% load, stays capped at 1.2 ms in UltraLow.
+        veyra::engine::LiveDeadlineMargin heavy,heavyUltra;
+        int64_t hn=100000000,un=100000000;
+        for(int i=0;i<400;++i){
+            hn+=166667;const auto ex=heavy.extra(),dl=hn+ex;
+            heavy.observe(hn,dl,dl-ex+22000,ex,0.88,false);
+            un+=166667;const auto uex=heavyUltra.extra(),udl=un+uex;
+            heavyUltra.observe(un,udl,udl-uex+22000,uex,0.88,true);
+        }
+        check(heavy.extra()>18000&&heavy.extra()<=veyra::engine::LiveDeadlineMargin::kHeavyMax100ns,
+              "88% GPU load expands LiveDeadlineMargin past 1.0 ms up to 3.0 ms");
+        check(heavyUltra.extra()<=12000,"UltraLow keeps heavy-load margin capped at 1.2 ms");
+    }
+    {// FgRecoveryBudget keeps the last measured full group after a step-down (P0-2).
+        veyra::engine::FgRecoveryBudget kept;int64_t t=120000000;
+        kept.fgCost(32.85,t);kept.complete(33.06,true,false,t,32.85);
+        check(kept.predictedFull(t)&&std::abs(*kept.predictedFull(t)-33.06)<0.01,"a full 4K VFG 3X group reports its whole cost");
+        for(int i=0;i<90;++i){t+=333333;kept.complete(16.4,true,false,t,16.2,false);}  // 3 s of reduced 2X groups
+        check(kept.predicted(t).value_or(0)<1.0,"the admission estimate still lets the old FG cost expire (2.2.2 design)");
+        check(kept.predictedFull(t)&&std::abs(*kept.predictedFull(t)-33.06)<0.01&&kept.lastFullCostAt()==120000000,
+              "logs, the interface and probe decisions keep the measured 33.06 ms instead of the 0.2 ms base");
+        kept.reset();check(!kept.predictedFull(t),"a new settings revision forgets it");
+    }
+    {// GpuOverloadGuard (2.2.3 stabilisation P0-1): manual Realtime falls back to High under overload.
+        using G=veyra::engine::GpuOverloadGuard;
+        const int64_t S=G::kSecond100ns,frame=333333;const double interval=33.333;
+        auto feed=[&](G& g,int64_t from,int64_t to,double readyMs,bool stepped,double util,bool steady,int& events){
+            for(int64_t t=from;t<to;t+=frame){g.observeReady(t,readyMs);G::Input in;in.now=t;in.intervalMs=interval;in.fgSteppedDown=stepped;in.gpuUtil=util;in.steady=steady;events+=g.update(in)!=0;}
+        };
+        int events=0;G light;feed(light,0,30*S,20.0,false,70.0,true,events);
+        check(!light.engaged()&&events==0,"a load that fits (ready 20 ms of 33 ms, 70% GPU) never leaves Realtime");
+        G ready;events=0;feed(ready,0,S/2,57.0,false,-1,true,events);
+        check(!ready.engaged(),"half a second of queued GPU work does not switch yet");
+        feed(ready,S/2,3*S/2,57.0,false,-1,true,events);
+        check(ready.engaged()&&ready.reason()==G::Reason::Ready&&events==1,"ready P95 57 ms on a 33 ms interval for 1 s drops to High once");
+        events=0;feed(ready,3*S/2,6*S,20.0,false,60.0,true,events);
+        check(ready.engaged()&&events==0,"under 10 clean seconds it stays at High");
+        feed(ready,6*S,13*S,20.0,false,60.0,true,events);
+        check(!ready.engaged()&&events==1,"10 clean seconds restore Realtime");
+        G stepped;events=0;feed(stepped,0,2*S,25.0,true,55.0,true,events);
+        check(stepped.engaged()&&stepped.reason()==G::Reason::FgStepDown,"frame generation stepping down for over a second drops to High");
+        events=0;feed(stepped,2*S,20*S,25.0,true,55.0,true,events);
+        check(stepped.engaged()&&events==0,"it stays at High while FG keeps stepping down");
+        G util;events=0;feed(util,0,2*S,25.0,false,96.0,true,events);
+        check(util.engaged()&&util.reason()==G::Reason::GpuUtil,"96% GPU utilisation for over a second drops to High");
+        events=0;feed(util,2*S,20*S,25.0,false,88.0,true,events);
+        check(util.engaged()&&events==0,"88% utilisation is not clean enough to go back (hysteresis)");
+        G transient;events=0;feed(transient,0,5*S,80.0,true,99.0,false,events);
+        check(!transient.engaged()&&events==0,"opening / applying settings (not steady) never switches");
+        G flicker;events=0;
+        for(int64_t t=0;t<20*S;t+=frame){const bool hot=t%(2*S)<S*15/100;flicker.observeReady(t,hot?57.0:15.0);G::Input in;in.now=t;in.intervalMs=interval;in.steady=true;events+=flicker.update(in)!=0;}
+        check(!flicker.engaged()&&events==0,"0.15 s hiccups every 2 s never hold for the 1 s needed to switch");
+        G heldState;events=0;feed(heldState,0,2*S,57.0,false,-1,true,events);
+        feed(heldState,2*S,20*S,10.0,false,30.0,false,events);
+        check(heldState.engaged()&&events==1,"transient states hold the current state instead of counting as clean");
+        // D1 (2.2.3 plan, #437): Present -> scanout P95 over 3 refresh periods (and 8 ms) engages.
+        const auto scanoutRun=[&](G& guard,int64_t from,int64_t to,double scanoutMs,double refreshMs){
+            int changes=0;
+            for(int64_t t=from;t<to;t+=S/10){
+                guard.observeReady(t,8.0);
+                G::Input in;in.now=t;in.intervalMs=16.7;in.gpuUtil=40.0;in.steady=true;in.scanoutP95Ms=scanoutMs;in.refreshMs=refreshMs;
+                changes+=guard.update(in)!=0;
+            }
+            return changes;
+        };
+        G composed;
+        check(scanoutRun(composed,0,3*S,28.1,4.167)==1&&composed.engaged()&&composed.reason()==G::Reason::ScanoutWait,
+              "composed flip at Realtime (28 ms at 240 Hz) holds High");
+        check(scanoutRun(composed,3*S,20*S,12.1,4.167)==0&&composed.engaged(),"12 ms at High (2.9 periods) is not clean: High stays");
+        check(scanoutRun(composed,20*S,40*S,3.0,4.167)==1&&!composed.engaged(),"independent flip again (one period) releases after 10 s");
+        G direct;
+        check(scanoutRun(direct,0,10*S,4.0,4.167)==0&&!direct.engaged(),"one refresh of scanout wait never engages");
+        G slowPanel;
+        check(scanoutRun(slowPanel,0,10*S,30.0,16.7)==0&&!slowPanel.engaged(),"two periods at 60 Hz is no harm signal");
+        G unknown;
+        check(scanoutRun(unknown,0,10*S,-1.0,4.167)==0&&!unknown.engaged(),"no scanout statistics engage nothing");
+        // AutoRealtimeGate requires an affirmative, sustained direct-presentation report.
+        veyra::engine::AutoRealtimeGate gate;
+        bool changed=false;for(int64_t t=0;t<3*S;t+=S/10)changed|=gate.update(t,0);
+        check(!changed&&!gate.confirmed(),"reported DWM composition keeps Auto at High");
+        changed=false;for(int64_t t=3*S;t<6*S;t+=S/10)changed|=gate.update(t,-1);
+        check(!changed&&!gate.confirmed(),"an unavailable DXGI composition report keeps fullscreen Auto at High");
+        gate.update(6*S,1);
+        check(gate.update(8*S,1)&&gate.confirmed(),"a confirmed overlay enables fullscreen Realtime");
+        check(!gate.update(8*S+1,-1)&&gate.confirmed(),"a transient missing report preserves the confirmed mode");
+        check(gate.update(10*S,-1)&&!gate.confirmed(),"a sustained missing report returns fullscreen Auto to High");
+        gate.update(11*S,2);
+        check(gate.update(13*S,2)&&gate.confirmed(),"a confirmed independent flip enables fullscreen Realtime");
+        changed=false;for(int64_t t=13*S;t<13*S+5*S/10;t+=S/10)changed|=gate.update(t,0);
+        check(!changed&&gate.confirmed(),"half a second of composition does not switch");
+        for(int64_t t=13*S+5*S/10;t<15*S;t+=S/10)changed|=gate.update(t,3);
+        check(changed&&!gate.confirmed(),"a second of composition failure returns to High");
+        gate.update(16*S,2);
+        check(gate.update(18*S,2)&&gate.confirmed(),"clean fullscreen restores Realtime");
+        check(gate.update(18*S+1,2,true)&&!gate.confirmed(),"known window occlusion immediately restores High");
+        check(!gate.reportSlowScanout()&&!gate.latchedHigh(),"one active Realtime scanout trip can recover");
+        gate.update(19*S,2);
+        check(gate.update(21*S,2)&&gate.confirmed(),"exposed window can confirm Realtime again");
+        check(gate.reportSlowScanout()&&gate.update(21*S+1,2)&&!gate.confirmed(),"second scanout trip latches High");
+        gate.reset();
+        gate.update(22*S,2);
+        check(!gate.update(25*S,2)&&gate.latchedHigh()&&!gate.confirmed(),"latch survives a fullscreen toggle in this session");
     }
     return failures?1:0;
 }

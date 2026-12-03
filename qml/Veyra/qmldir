@@ -16,6 +16,8 @@ DialogHost 1.0 DialogHost.qml
 StreamHud 1.0 StreamHud.qml
 VBackdrop 1.0 VBackdrop.qml
 VAccentFill 1.0 VAccentFill.qml
+ClassicIntro 1.0 ClassicIntro.qml
+LightIntro 1.0 LightIntro.qml
 DuskIntro 1.0 DuskIntro.qml
 VButton 1.0 VButton.qml
 VCard 1.0 VCard.qml
@@ -61,6 +63,9 @@ VSpinner 1.0 VSpinner.qml
 VEqBars 1.0 VEqBars.qml
 VTelemetryValue 1.0 VTelemetryValue.qml
 AnrDownloadRow 1.0 AnrDownloadRow.qml
+NrBlockEqMatrix 1.0 NrBlockEqMatrix.qml
+NrDepthEq 1.0 NrDepthEq.qml
+NrTuningWindow 1.0 NrTuningWindow.qml
 SponsorPanel 1.0 SponsorPanel.qml
 RotateButton 1.0 RotateButton.qml
 
@@ -84,6 +89,8 @@ DialogNote 1.0 DialogNote.qml
 DialogTextField 1.0 DialogTextField.qml
 NetworkSourceDialog 1.0 NetworkSourceDialog.qml
 CaptureSourceDialog 1.0 CaptureSourceDialog.qml
+CaptureAutoAdaptPanel 1.0 CaptureAutoAdaptPanel.qml
+AutoTuneDialog 1.0 AutoTuneDialog.qml
 CaptureGuideDialog 1.0 CaptureGuideDialog.qml
 OnboardingGuide 1.0 OnboardingGuide.qml
 DynamicHudRow 1.0 DynamicHudRow.qml

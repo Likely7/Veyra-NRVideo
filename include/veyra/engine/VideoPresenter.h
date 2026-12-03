@@ -35,6 +35,8 @@ public:
         pipeline::GraphicsPass blit;
         pipeline::ComputePass motion;
         std::array<Microsoft::WRL::ComPtr<ID3D12Resource>,2> motionTextures;
+        pipeline::ComputePass amdObjectDepth;
+        std::array<Microsoft::WRL::ComPtr<ID3D12Resource>,2> amdObjectDepthTextures;
         std::unique_ptr<gfx::XessPresenter> xess;
     };
     // CPU/driver pipeline creation only. The rendering owner still opens and
@@ -43,6 +45,20 @@ public:
     bool open(gfx::D3D12DeviceContext&, HWND, pipeline::EnhanceGraph&, bool captureCompatible=false,
               bool mediaClockPaced=false,std::unique_ptr<PreparedOpening> prepared={},HWND temporarySurface=nullptr);
     bool present(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid=true,int comparison=0,bool baseReference=false,float split=.5f,pipeline::FrameIdentity identity={},PreviewView view={},int64_t sourcePts100ns=-1,bool retainUnchanged=false);
+    // P1 (deep-perf 2026-11-30): record and submit a GPU-ready frame's present blit
+    // into the current back buffer ahead of its deadline; the matching present() then
+    // only flips. The blit used to start 1.7-2 ms after the deadline whenever a VFG
+    // job held the GPU. Same commands, same buffer: only their time moves. Returns
+    // false (nothing done) when not eligible: no independent presentation queue,
+    // XeSS, comparison, the stats corner, a recording/camera tap, Dolby Vision or
+    // HDR10+ dynamic metadata, a pending resize or move, or no DXGI capacity yet.
+    // A prepared frame that is not presented next is simply re-blitted over (no
+    // Present happened). VEYRA_TEST_NO_PREBLIT=1 turns it off.
+    bool prepareAhead(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns);
+    void dropPrepared(){prepared_.valid=false;}
+    uint64_t preblitPrepared()const{return preblitPrepared_;}
+    uint64_t preblitFlips()const{return preblitFlips_;}
+    uint64_t preblitDiscards()const{return preblitDiscards_;}
     void close();
     // Owner-thread graph replacement boundary. Native DXGI remains attached to
     // its HWND; provider-owned presentation must be shut down before its graph.
@@ -67,8 +83,11 @@ public:
     const pipeline::DoviFrameInfo& frameDovi() const {return latestDovi_;}
     PresentationSettings configurePresentation(gfx::D3D12DeviceContext&,PresentationSettings,bool fg,std::wstring& status);
     bool presentationReady(){return sink_.presentationReady();}
+    void markPresentationReady(){sink_.markPresentationReady();}
+    HANDLE latencyHandle()const{return sink_.latencyHandle();}
     gfx::PresentSink::RefreshGrid refreshGrid()const{return sink_.refreshGrid();}
     bool waitPresentationReady(unsigned ms){return sink_.waitPresentationReady(ms);}
+    void recoverPresentationCapacity(){sink_.recoverPresentationCapacity();}
     uint64_t beginReflex(){const auto id=reflexInputFrame_;reflexInputFrame_=0;reflex_.renderStart(id);return id;}
     void endReflex(uint64_t id){reflex_.renderEnd(id);}
     void cancelReflexInput(){if(reflexInputFrame_)reflex_.mark(reflexInputFrame_,1);reflexInputFrame_=0;}
@@ -79,6 +98,7 @@ public:
     // Native presentation has its own command ring and a GPU-side producer
     // fence wait. XeSS shares the graph ring and must not re-enter it.
     bool independentQueue()const{return presentationQueue_!=nullptr;}
+    ID3D12CommandQueue* presentationQueue()const{return presentationQueue_.Get();}
 
     bool reflexActive()const{return reflex_.active();}
     bool reflexDisablePending()const{return reflex_.disablePending();}
@@ -128,6 +148,10 @@ public:
     bool vrrSync()const{return vrrSync_;}
     TearingHint tearingHint()const { return tearingHint_; }
     int displayCompositionMode()const{return displayCompositionMode_;}
+    bool videoWindowOccluded();
+    // Present -> scanout P95 of the last ~1 s display sample (VSync and Automatic DXGI
+    // presents, at least 10 samples), -1 unknown. For the GPU overload guard (D1).
+    double displayScanoutP95Ms()const{return displayScanoutP95Ms_;}
     void setFullscreenFrameStats(int corner){frameStatsCorner_=corner;}
     bool frameStatsNeedsUpdate() const {
         return frameStatsCorner_>=0&&frameStats_.needsUpdate();
@@ -158,6 +182,7 @@ private:
     uint64_t reflexFrame_=0,reflexInputFrame_=0,generation_=0;
     int64_t lastPresentCallHost100ns_=0;
     int displayCompositionMode_=-1;
+    double displayScanoutP95Ms_=-1;
     bool providerOwnedPresentation_=false;
     PresentCapture* capture_=nullptr;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> presentationQueue_;
@@ -173,6 +198,9 @@ private:
     bool adaptivePassesAttempted_=false;
     pipeline::ComputePass presentMotionPass_;
     std::array<Microsoft::WRL::ComPtr<ID3D12Resource>,2> presentMotion_;
+    pipeline::ComputePass amdObjectDepthPass_;
+    std::array<Microsoft::WRL::ComPtr<ID3D12Resource>,2> amdObjectDepth_;
+    int amdObjectDepthView_=-1;
     PreviewView previousXessView_{};
     unsigned previousXessWidth_=0,previousXessHeight_=0;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> rtvs_;
@@ -225,6 +253,31 @@ private:
         bool operator==(const RetainedFrame&)const=default;
     };
     std::optional<RetainedFrame> retainedFrame_;
+    // P1: one frame whose blit is already submitted into backBuffer, waiting to flip.
+    struct PreparedFrame {
+        bool valid=false;
+        unsigned slot=0;bool generated=false,referencesValid=false,baseReference=false;
+        int comparison=0;float split=.5f;
+        pipeline::FrameIdentity identity{};
+        PreviewView view{};               // as requested, before pixel alignment
+        int64_t pts=-1;
+        unsigned width=0,height=0,sinkWidth=0,sinkHeight=0;
+        uint32_t backBuffer=0;
+        uint64_t generation=0,reflexFrame=0;
+        HMONITOR monitor=nullptr;
+        RetainedFrame retained{};
+    };
+    PreparedFrame prepared_{};
+    uint64_t preblitPrepared_=0,preblitFlips_=0,preblitDiscards_=0;
+    bool windowInMotion()const;
+    std::chrono::steady_clock::time_point regionCheckedAt_{};
+    bool windowOccluded_=false;
+    bool presentImpl(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly);
+    bool preparedStillCurrent();
+    bool finishPresent(gfx::D3D12DeviceContext&,gfx::CommandSlotRing& ring,std::chrono::steady_clock::time_point presentStart,double slotWaitStart,
+                       bool resized,std::chrono::steady_clock::time_point resizeEnd,std::chrono::steady_clock::time_point beginEnd,
+                       uint64_t reflexFrame,bool generated,pipeline::FrameIdentity identity,bool observePresent,const RetainedFrame& retained,
+                       unsigned backBufferIndex,bool prepared);
     HWND window_=nullptr;
     HWND temporarySurface_=nullptr;
     ID3D12Device* presentationDevice_=nullptr;
@@ -263,5 +316,7 @@ private:
     FullscreenFrameStats frameStats_;
     int frameStatsCorner_=-1;
     bool xessFrameStatsFailed_=false;
+    bool highQualityScaling_=true;
+    std::array<ID3D12Resource*,4> boundComparisonRefs_{};
 };
 }

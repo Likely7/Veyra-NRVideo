@@ -19,7 +19,7 @@ std::atomic<uint64_t> nextTraceInstance{0};
 // Native and modified sessions can share the same module during an adapter switch.
 enum class ProviderMode { Stock, Intel, Unlocked };
 std::mutex providerModeMutex;
-unsigned nativeContexts=0, unlockedContexts=0;
+unsigned nativeContexts=0, unlockedContexts=0, legacyContexts=0;
 
 uint32_t renderVendor(ID3D12Device* device) {
     Microsoft::WRL::ComPtr<IDXGIFactory4> factory;
@@ -110,14 +110,19 @@ struct XessPresenter::Impl {
     ~Impl(){
         if(fg&&xefgSwapChainDestroyFn)check(xefgSwapChainDestroyFn(fg),"Destroy",true);
         if(ll&&xellDestroyContextFn)check(xellDestroyContextFn(ll),"XeLL destroy",true);
-        // Intel's native session does not own either legacy hook.
-        if(usesLegacyState){XessMfgUnlock::release();XessPacing::release();}
-        if(fgDll)FreeLibrary(fgDll);if(llDll)FreeLibrary(llDll);
-        if(mode!=ProviderMode::Stock){
+        bool releaseLegacy=false;
+        {
             std::lock_guard lock(providerModeMutex);
-            if(mode==ProviderMode::Intel)--nativeContexts;
-            else --unlockedContexts;
+            if(usesLegacyState&&legacyContexts>0){
+                --legacyContexts;
+                releaseLegacy=(legacyContexts==0);
+            }
+            if(mode==ProviderMode::Intel&&nativeContexts>0)--nativeContexts;
+            else if(mode==ProviderMode::Unlocked&&unlockedContexts>0)--unlockedContexts;
         }
+        // Intel's native session does not own either legacy hook; release only when last legacy context closes.
+        if(releaseLegacy){XessMfgUnlock::release();XessPacing::release();}
+        if(fgDll)FreeLibrary(fgDll);if(llDll)FreeLibrary(llDll);
     }
 #endif
 };
@@ -139,19 +144,23 @@ bool XessPresenter::prepare(ID3D12Device* device,uint32_t fgMultiplier,bool lowL
         log::warn("xess-mfg","render adapter could not be identified for multi-frame generation");
         return false;
     }
-    if(intel||p.requestedGenerated>1){
+    {
         std::lock_guard lock(providerModeMutex);
-        if(intel?unlockedContexts!=0:nativeContexts!=0){
-            log::warn("xess-mfg","active XeSS context uses a different provider mode");
-            return false;
+        if(intel||p.requestedGenerated>1){
+            if(intel?unlockedContexts!=0:nativeContexts!=0){
+                log::warn("xess-mfg","active XeSS context uses a different provider mode");
+                return false;
+            }
+            if(intel){++nativeContexts;p.mode=ProviderMode::Intel;}
+            else{++unlockedContexts;p.mode=ProviderMode::Unlocked;}
         }
-        if(intel){++nativeContexts;p.mode=ProviderMode::Intel;}
-        else{++unlockedContexts;p.mode=ProviderMode::Unlocked;}
+        p.usesLegacyState=!intel;
+        if(p.usesLegacyState)++legacyContexts;
     }
-    p.usesLegacyState=!intel;
     auto load=[&](const wchar_t* name){auto path=std::filesystem::absolute(root/name);
         auto module=LoadLibraryExW(path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_APPLICATION_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
-        log::info("xess-fg",std::format("load {} result={} win32={}",path.string(),module!=nullptr,module?0:GetLastError()));return module;};
+        if(module){HMODULE pinned=nullptr;GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,reinterpret_cast<LPCWSTR>(module),&pinned);}
+        log::info("xess-fg",std::format("load {} result={} win32={}",veyra::runtime::pathUtf8(path),module!=nullptr,module?0:GetLastError()));return module;};
     p.llDll=load(L"libxell.dll");if(!p.llDll)return false;
     p.fgDll=load(L"libxess_fg.dll");if(!p.fgDll)return false;
 #define LOAD(module,name) p.name##Fn=reinterpret_cast<decltype(p.name##Fn)>(GetProcAddress(p.module,#name));if(!p.name##Fn){log::error("xess-fg","missing export " #name);return false;}

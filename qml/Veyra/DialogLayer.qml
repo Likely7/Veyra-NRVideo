@@ -34,7 +34,27 @@ Rectangle {
     // scrim's .2s fade; closing runs the same back while the scrim fades out.
     property real motionS: 0.9
     property real motionDy: 14
+    // Each time the dialog is shown, including when its Loader creates it already shown.
+    // The 2.2.3 lazy dialogs are created by the open itself, so a dialogChanged /
+    // shownChanged handler never saw that open: device, host and window lists were not
+    // refreshed (stabilisation 2026-11-29). Open-time work hooks onOpened instead.
+    signal opened()
+    Component.onCompleted: {
+        if (shown) Qt.callLater(dlg.opened)
+        if (shown) {
+            if (instantTransition) {
+                motionS = 1
+                motionDy = 0
+                dialogHost.motionScale = 1
+            } else {
+                motionS = 0.9
+                motionDy = 14
+                enterAnim.restart()
+            }
+        }
+    }
     onShownChanged: {
+        if (shown) opened()
         if (instantTransition) {
             enterAnim.stop()
             exitAnim.stop()
@@ -112,7 +132,7 @@ Rectangle {
             spacing: 12
             Rectangle {
                 implicitWidth: 34; implicitHeight: 34; radius: 10
-                color: Qt.rgba(1, 1, 1, 0.06)
+                color: Theme.tint(0.06)
                 VIcon { anchors.centerIn: parent; name: dlg.glyph }
             }
             ColumnLayout {

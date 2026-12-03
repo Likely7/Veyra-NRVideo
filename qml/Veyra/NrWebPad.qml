@@ -23,7 +23,8 @@ ColumnLayout {
 
     function valueAt(i) {
         const a = axes[i]
-        return Math.max(a.min, Math.min(a.max, Number(values[a.key] ?? a.defaultValue)))
+        const raw = values ? values[a.key] : undefined
+        return Math.max(a.min, Math.min(a.max, Number(raw ?? a.defaultValue)))
     }
     function fractionAt(i, defaults) {
         const a = axes[i]

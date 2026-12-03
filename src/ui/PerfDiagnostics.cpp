@@ -141,6 +141,7 @@ std::pair<QString, QString> findingText(const QString& id, const QJsonObject& pa
     if (id == QLatin1String("R18")) return {P::tr("卡顿主要发生在 GPU 处理"), P::tr("降低增强档位或分辨率；报告的“GPU 阶段”里可以看到哪一步最耗时。")};
     if (id == QLatin1String("G0")) return {P::tr("整体流畅"), P::tr("这段记录里没有发现明显问题。")};
     if (id == QLatin1String("G1")) return {P::tr("记录不完整"), P::tr("数据仍可分析；如果反复出现，请缩短诊断时长。")};
+    if (id == QLatin1String("G4")) return {P::tr("记录期间没有在播放"), P::tr("请在播放或采集画面时开始诊断；这次只记录到系统负载和日志。")};
     if (id == QLatin1String("G2")) return {P::tr("卡顿主要发生在：%1").arg(causeText(params.value(QStringLiteral("cause")).toString())), P::tr("请把诊断包发给开发者以便定位。")};
     return {};
 }
@@ -224,9 +225,9 @@ QString PerfDiagnostics::outputRoot() const {
 
 bool PerfDiagnostics::analyzerAvailable() const { return QFileInfo::exists(analyzerExe()); }
 
-bool PerfDiagnostics::start(int minutes) { return begin(outputRoot(), std::clamp(minutes, 1, 30) * 60); }
+bool PerfDiagnostics::start(int minutes) { return begin(outputRoot(), std::clamp(minutes, 1, 30) * 60, false); }
 
-bool PerfDiagnostics::startIn(const QString& root, int seconds) { return begin(root, std::clamp(seconds, 30, 1800)); }
+bool PerfDiagnostics::startIn(const QString& root, int seconds) { return begin(root, std::clamp(seconds, 30, 1800), true); }
 
 void PerfDiagnostics::setState(const QString& state, const QString& message) {
     state_ = state;
@@ -234,10 +235,11 @@ void PerfDiagnostics::setState(const QString& state, const QString& message) {
     emit changed();
 }
 
-bool PerfDiagnostics::begin(const QString& root, int seconds) {
+bool PerfDiagnostics::begin(const QString& root, int seconds, bool quiet) {
     if (state_ == QLatin1String("recording") || state_ == QLatin1String("analyzing")) return false;
     if (worker_.joinable()) worker_.join();
     findings_.clear(); headline_.clear(); zip_.clear(); events_ = {}; marks_ = 0; changeCounts_.clear();
+    quiet_ = quiet;
     QDir rootDir(root);
     QString name = QStringLiteral("Veyra诊断_%1").arg(stamp());
     for (int n = 2; rootDir.exists(name) || QFileInfo::exists(rootDir.filePath(name + QStringLiteral(".zip"))); ++n)
@@ -427,7 +429,8 @@ void PerfDiagnostics::finished_(bool ok, QString message, QString zip) {
         const QJsonObject report = QJsonDocument::fromJson(file.readAll()).object();
         const QJsonObject summary = report.value(QStringLiteral("summary")).toObject();
         const bool chinese = i18n::current().startsWith(QLatin1String("zh"));
-        headline_ = tr("平均 %1 fps · 最慢 1% 平均 %2 fps · 卡顿 %3 次")
+        if (summary.value(QStringLiteral("noFrames")).toBool()) headline_ = tr("记录期间没有在播放，没有帧数据");
+        else headline_ = tr("平均 %1 fps · 最慢 1% 平均 %2 fps · 卡顿 %3 次")
                         .arg(summary.value(QStringLiteral("averageFps")).toDouble(), 0, 'f', 1)
                         .arg(summary.value(QStringLiteral("low1FpsSlowestAverage")).toDouble(), 0, 'f', 1)
                         .arg(summary.value(QStringLiteral("hitches")).toInt());

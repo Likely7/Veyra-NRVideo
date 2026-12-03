@@ -11,7 +11,7 @@ Rectangle {
     implicitWidth: segRow.implicitWidth + 6
     implicitHeight: 30
     radius: Theme.rCtl
-    color: Qt.rgba(1, 1, 1, 0.05)
+    color: Theme.tint(0.05)
     border.width: 1
     border.color: Theme.stroke
 
@@ -38,11 +38,14 @@ Rectangle {
         width: seg.currentItem ? seg.currentItem.width : 0
         height: 24
         radius: 7
-        color: Theme.card3
+        color: Theme.light ? Theme.card : Theme.card3
         Behavior on x { NumberAnimation { duration: Theme.d(500); easing.bezierCurve: Theme.spring } }
         Behavior on width { NumberAnimation { duration: Theme.d(500); easing.bezierCurve: Theme.spring } }
+        border.width: Theme.light ? 1 : 0
+        border.color: Theme.stroke
         // box-shadow 0 1px 0 rgba(255,255,255,.06) inset: the lit top edge.
         Rectangle {
+            visible: !Theme.light
             anchors.left: parent.left; anchors.right: parent.right
             anchors.leftMargin: 4; anchors.rightMargin: 4
             height: 1
@@ -50,18 +53,21 @@ Rectangle {
         }
     }
 
-    // box-shadow 0 4px 10px rgba(0,0,0,.35): card3 alone is the same grey as the seg
-    // background, so the shadow is what makes the indicator visible (G1.5).
-    MultiEffect {
-        source: indicator
+    // Skip MultiEffect in software UI mode; use a crisp subtle border instead.
+    Loader {
+        active: !(typeof vySoftwareUi !== "undefined" && vySoftwareUi)
         anchors.fill: indicator
-        visible: indicator.visible
-        shadowEnabled: true
-        shadowColor: Qt.rgba(0, 0, 0, 0.35)
-        shadowVerticalOffset: 4
-        shadowHorizontalOffset: 0
-        blurMax: 16
-        shadowBlur: 0.625
+        sourceComponent: MultiEffect {
+            source: indicator
+            anchors.fill: parent
+            visible: indicator.visible
+            shadowEnabled: true
+            shadowColor: Qt.rgba(0, 0, 0, 0.35)
+            shadowVerticalOffset: 4
+            shadowHorizontalOffset: 0
+            blurMax: 16
+            shadowBlur: 0.625
+        }
     }
 
     RowLayout {

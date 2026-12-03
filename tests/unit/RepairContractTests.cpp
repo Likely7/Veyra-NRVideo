@@ -37,6 +37,7 @@ int thunkReplacementFunction(int value) { ++thunkHookCalls; return thunkOriginal
 #include "veyra/source/DolbyVision.h"
 #include "veyra/source/DolbyVisionRpu.h"
 #include "veyra/source/AudioInputRecovery.h"
+#include "veyra/engine/PreviewGpuCompletion.h"
 #include "veyra/engine/Subtitles.h"
 #include "veyra/engine/PresentationSettings.h"
 #include "veyra/engine/PresentationGeometry.h"
@@ -104,6 +105,33 @@ int main(){
     for(bool lowQueue:{false,true})for(bool fullscreen:{false,true})for(auto sync:{engine::DisplaySync::Tearing,engine::DisplaySync::Vsync,engine::DisplaySync::Automatic}) {
         engine::PresentationSettings s;s.enabled=lowQueue;s.fullscreen=fullscreen;s.display=sync;
         check(engine::presentationVsync(s)==(sync==engine::DisplaySync::Vsync)&&engine::presentationTearing(s)==(sync==engine::DisplaySync::Tearing),"Automatic neither waits for VSync nor tears (Present(0,0) replaces unshown frames), independently of low queue/fullscreen; only explicit Vsync waits and only explicit Tearing tears");
+    }
+    {
+        using namespace std::chrono_literals;
+        using Result = engine::PreviewGpuCompletionResult;
+        using TimePoint = std::chrono::steady_clock::time_point;
+        auto verifyWait = [&](TimePoint readyAt, TimePoint removedAt, TimePoint cancelAt) {
+            TimePoint current{};
+            const auto deadline = current + 100ms;
+            const auto result = engine::waitForPreviewGpuCompletion(deadline,
+                [&]{return current;}, [&]{return current >= cancelAt;},
+                [&]{return current < removedAt;}, [&]{return current >= readyAt;},
+                [&](TimePoint until){current = until;});
+            return std::pair{result, current};
+        };
+        const auto never = TimePoint::max();
+        const auto ready = verifyWait(TimePoint{} + 50ms, never, never);
+        check(ready.first == Result::Ready && ready.second < TimePoint{} + 100ms,
+              "overdue capture resumes when its submitted GPU fence completes");
+        const auto expired = verifyWait(never, never, never);
+        check(expired.first == Result::TimedOut && expired.second == TimePoint{} + 100ms,
+              "pending capture GPU fence cannot extend the fixed recovery window");
+        const auto removed = verifyWait(TimePoint{} + 50ms, TimePoint{} + 25ms, never);
+        check(removed.first == Result::DeviceLost && removed.second < TimePoint{} + 50ms,
+              "removed GPU device ends capture completion recovery");
+        const auto stopped = verifyWait(TimePoint{} + 25ms, never, TimePoint{} + 25ms);
+        check(stopped.first == Result::Cancelled && stopped.second < TimePoint{} + 100ms,
+              "stop cancels capture completion recovery even when the fence is ready");
     }
     {
         source::AudioInputRecovery retry;retry.reset(1000);
@@ -564,7 +592,9 @@ int main(){
     auto attempted=audioOnly;attempted.model.style=1;
     check(attempted.sameVideoConfiguration(s),"bypassed NR model changes retain video configuration");
     auto activeNr=s;activeNr.nr=true;auto activeEdit=activeNr;activeEdit.model.style=1;
-    check(!activeEdit.sameVideoConfiguration(activeNr),"active NR model changes still invalidate video configuration");
+    check(activeEdit.sameVideoConfiguration(activeNr)&&!activeEdit.sameActiveVideoParameters(activeNr),"active NR style edits update live without rebuilding the graph");
+    auto activeBinary=activeNr;activeBinary.model.performance=!activeNr.model.performance;
+    check(!activeBinary.sameVideoConfiguration(activeNr),"active NR model binary changes still invalidate video configuration");
     auto latest=attempted;latest.audioOffsetMs=100;latest.rejectVideoRequest(attempted,s);
     check(latest.revision==s.revision&&latest.model==s.model&&latest.audioOffsetMs==100,"video failure preserves a newer independent audio request");
     latest=attempted;latest.rejectVideoRequest(attempted,s);
@@ -807,6 +837,10 @@ int main(){
     cadence.reset();for(int i=0;i<120;++i)cadence.observe(i*20.0,.01,true);check(cadence.measuredRate()==50,"moving 50fps cadence");
     cadence.reset();for(int i=0;i<120;++i)cadence.observe(i*1000.0/60,.01,true);check(cadence.measuredRate()==60,"moving 60fps cadence");check(cadence.confirmedRate(engine::ContentRate::Fps60)==60&&cadence.confirmedRate(engine::ContentRate::Fps30)==0&&cadence.conflicts(engine::ContentRate::Fps30),"manual identification target is not a resampling fiction");
     check(diagnostics::redact("failure C:\\Users\\private-user\\media file.mp4\nserial=DEVICE123\nuser=private-user").find("private-user")==std::string::npos,"redact Windows paths, usernames and serials");
+    {
+        const auto r=diagnostics::redact("GET /v1?key=SECRET1&q=1 failed\nAuthorization: Bearer SECRET2\nbearer SECRET3\nCookie: sid=SECRET4");
+        check(r.find("SECRET")==std::string::npos&&r.find("q=1")!=std::string::npos,"redact query keys, bearer tokens and auth/cookie headers");
+    }
     engine::CfrTimeline high(1000,1,.000001,0);bool highOk=true;for(unsigned i=0;i<1000;++i)highOk &= high.accepts(i,i/1000.0);check(highOk&&!high.accepts(1000,1.001),"1000fps preserves exact timestamps and rejects dropped frame");
     engine::CfrTimeline cfr(60,1,.001,0);bool quantized=true;
     for(unsigned i=0;i<6000;++i)quantized &= cfr.accepts(i,std::round(i*1000.0/60)/1000);

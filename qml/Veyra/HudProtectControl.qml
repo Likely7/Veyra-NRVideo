@@ -6,8 +6,8 @@ VSubGroup {
     property var bridge: veyra
     property string namePrefix: objectName
     Layout.fillWidth: true
-    label: qsTr("HUD 保护")
-    expanded: false
+    label: qsTr("补帧保护")
+    expanded: true
     VRow {
         label: qsTr("剔除所有效果")
         hintBelow: true
@@ -63,4 +63,17 @@ VSubGroup {
         }
     }
     DynamicHudRow { backend: root.bridge; namePrefix: root.namePrefix }
+    VRow {
+        label: qsTr("补帧防闪烁")
+        enabled: root.bridge.fgBackendName !== "xess"
+        opacity: enabled ? 1 : 0.45
+        hint: root.bridge.fgBackendName === "xess"
+              ? qsTr("当前补帧方式（XeSS）不支持，切换其他补帧方式可用。")
+              : qsTr("抑制 30 帧补帧移动时树叶、细纹理的明暗闪烁与发糊（SDR / HDR 均适用）。")
+        VSwitch {
+            objectName: root.namePrefix + "-fg-anti-flicker"
+            checked: root.bridge.fgAntiFlicker === true
+            onToggled: on => root.bridge.fgAntiFlicker = on
+        }
+    }
 }

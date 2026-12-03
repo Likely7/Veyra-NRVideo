@@ -58,6 +58,10 @@ public:
     // kCaptureAudioFromVideoDevice, and may be absent if the match is ambiguous.
     static std::optional<int> recommendElgatoCaptureAudio(std::wstring_view videoPath,
         std::span<const CaptureDevice> videoDevices, std::span<const CaptureDevice> audioDevices);
+    // General audio matcher for all capture cards (Elgato, AVerMedia, Magewell, HWS,
+    // Blackmagic, generic USB/PCIe cards): hardware instance -> embedded video audio -> unique name match.
+    static std::optional<int> recommendCaptureAudio(std::wstring_view videoPath,
+        std::span<const CaptureDevice> videoDevices, std::span<const CaptureDevice> audioDevices);
     static std::wstring makeCapturePath(unsigned videoIndex,const CaptureDevice& video,
         int format,int audioMode,const CaptureDevice* audio,unsigned colorOverride=0,double requestedFps=0,std::wstring_view formatKey={});
     static std::vector<CaptureFormat> formats(unsigned device);

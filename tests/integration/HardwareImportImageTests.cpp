@@ -9,12 +9,64 @@
 #include <fstream>
 #include <iterator>
 extern "C" {
+#include <libavutil/adler32.h>
 #include <libavutil/frame.h>
 #include <libavutil/hwcontext_d3d12va.h>
 }
 using namespace veyra;
 #include "HardwareImportFixtures.h"
 #include "D3D11FrameLeaseFixture.h"
+
+static bool decodeAheadFixture(const wchar_t* clip,gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,
+                               bool toggleDecodeAhead){
+ source::SourceOpenDesc sd;
+ sd.path=clip;
+ sd.preferHardwareDecode=sd.nonBlocking=true;
+ sd.d3d12Device=ctx.device();
+ sd.d3d12Queue=ctx.directQueue();
+ sd.d3d12AdapterLuid=ctx.adapter().luid;
+ source::MediaFileSource source;
+ if(!source.open(sd))return false;
+ pipeline::EnhanceGraph graph(ctx,ring);
+ pipeline::EnhanceGraphDesc gd;
+ gd.sourceWidth=gd.workWidth=source.info().width;
+ gd.sourceHeight=gd.workHeight=source.info().height;
+ gd.enableNr=gd.enableSr=gd.enableFg=false;
+ if(!graph.initialize(gd)||!graph.createViews())return false;
+
+ constexpr int partial=5;
+ constexpr int fixtureFrames=24;
+ for(int pass=0;pass<3;++pass){
+  if(pass&&!source.seek(pipeline::Rational{0,1}))return false;
+  unsigned count=0;
+  for(int read=0;read<200;++read){
+   // Exercise resuming the ordinary read with a prefetched B-frame packet still queued.
+   if(toggleDecodeAhead)source.setDecodeAheadAllowed(count%4<2);
+   pipeline::FramePacket packet;
+   const AVFrame* frame=nullptr;
+   const auto result=source.read(packet,&frame);
+   if(result==source::SourceReadStatus::Waiting)continue;
+   if(result==source::SourceReadStatus::Eos)break;
+   if(result!=source::SourceReadStatus::Frame||!frame||frame->format!=AV_PIX_FMT_D3D12)return false;
+   if(pass&&!count&&(!pipeline::hasFrameFlag(packet.flags,pipeline::FrameFlagBits::Seek)||packet.sourceEpoch!=source.epoch()))return false;
+   pipeline::EnhanceGraph::FrameOutputs out;
+   if(!graph.process(frame,1000.0*packet.pts.toDouble(),count==0,out,packet.sequence,&packet.colorInfo,&packet.hardwareSurface))return false;
+   sink::RgbaImage image;
+   if(!sink::readRgba8(ctx,ring,graph.videoFrameResource(out.videoSlot),image))return false;
+   const auto digest=av_adler32_update(1,image.pixels.data(),image.pixels.size());
+   std::cout<<"DECODE_COMPARE "<<pass<<' '<<count<<' '<<packet.pts.to100ns()<<' '<<packet.flags<<' '<<digest<<'\n';
+   if(++count==partial&&pass==0)break;
+  }
+  if(count!=(pass?fixtureFrames:partial))return false;
+  if(pass){
+   pipeline::FramePacket finalPacket;
+   if(source.read(finalPacket,nullptr)!=source::SourceReadStatus::Eos)return false;
+  }
+ }
+ std::cout<<"DECODE_COMPARE_PASS=1\n";
+ return true;
+}
+
 // Explicit diagnostic readback. Compare the entire GPU-converted image, not
 // merely successful decode/evaluate return codes or one non-black pixel.
 int wmain(int argc,wchar_t** argv){
@@ -31,6 +83,8 @@ int wmain(int argc,wchar_t** argv){
   return direct&&compute&&missing?0:12;
  }
  const bool lease=argc==4&&std::wstring_view(argv[3])==L"--d3d11-lease";
+ const bool toggleDecodeAhead=argc==3&&std::wstring_view(argv[2])==L"--decode-ahead-toggle";
+ const bool decodeAhead=toggleDecodeAhead||(argc==3&&std::wstring_view(argv[2])==L"--decode-ahead");
  if(argc!=3&&!lease)return 2;
  CoInitializeEx(nullptr,COINIT_MULTITHREADED);
  gfx::D3D12DeviceContext ctx;gfx::CommandSlotRing ring;Status st;
@@ -39,6 +93,11 @@ int wmain(int argc,wchar_t** argv){
   const bool passed=d3d11FrameLeaseFixture(argv[1],argv[2],ctx,ring);
   ring.shutdown();ctx.shutdown();CoUninitialize();
   return passed?0:12;
+ }
+ if(decodeAhead){
+  const bool passed=decodeAheadFixture(argv[1],ctx,ring,toggleDecodeAhead);
+  ring.shutdown();ctx.shutdown();CoUninitialize();
+  return passed?0:13;
  }
  std::vector<sink::RgbaImage> reference;double worst=0;
  for(bool hardware:{false,true}){

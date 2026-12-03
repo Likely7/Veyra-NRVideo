@@ -156,13 +156,15 @@ void MinifyAxis8(float p,float scale,out float4 pos0,out float4 w0,out float4 po
 void MinifyRow8(float y,float wy,bool center,float4 px0,float4 px1,float4 wx0,float4 wx1,float2 size,
                 inout float4 sum,inout float4 lo,inout float4 hi,inout float peak)
 {
+    if(wy==0.0)return;
     [unroll]for(int i=0;i<8;++i){
         const float w=(i<4?wx0[i]:wx1[i-4])*wy;
-        const float4 c=sourceTex.SampleLevel(linearClamp,(float2(i<4?px0[i]:px1[i-4],y)+0.5)/size,0);
-        sum+=c*w;
-        const bool used=w!=0.0;
-        peak=used?max(peak,max(c.r,max(c.g,c.b))):peak;
-        if(center&&i>=2&&i<=5&&used){lo=min(lo,c);hi=max(hi,c);}
+        if(w!=0.0){
+            const float4 c=sourceTex.SampleLevel(linearClamp,(float2(i<4?px0[i]:px1[i-4],y)+0.5)/size,0);
+            sum+=c*w;
+            peak=max(peak,max(c.r,max(c.g,c.b)));
+            if(center&&i>=2&&i<=5){lo=min(lo,c);hi=max(hi,c);}
+        }
     }
 }
 
@@ -201,19 +203,17 @@ float4 MagnifySample(float2 p,int2 last)
     int2 base=int2(floor(p));float2 t=frac(p);
     float4 wx=CubicWeights(t.x),wy=CubicWeights(t.y);
     float4 result=0;
+    float4 cMin=float4(1e30,1e30,1e30,1e30),cMax=float4(-1e30,-1e30,-1e30,-1e30);
     [unroll]for(int y=0;y<4;++y){
         [unroll]for(int x=0;x<4;++x){
             int2 q=clamp(base+int2(x-1,y-1),int2(0,0),last);
-            result+=sourceTex.Load(int3(q,0))*wx[x]*wy[y];
+            float4 s=sourceTex.Load(int3(q,0));
+            result+=s*wx[x]*wy[y];
+            if((x==1||x==2)&&(y==1||y==2)){cMin=min(cMin,s);cMax=max(cMax,s);}
         }
     }
-    // Bound cubic lobes to the local 2x2 neighborhood to avoid bright/dark
-    // halos. Keep negative/HDR values when present in the actual neighborhood.
-    float4 a=sourceTex.Load(int3(clamp(base,int2(0,0),last),0));
-    float4 b=sourceTex.Load(int3(clamp(base+int2(1,0),int2(0,0),last),0));
-    float4 c=sourceTex.Load(int3(clamp(base+int2(0,1),int2(0,0),last),0));
-    float4 d=sourceTex.Load(int3(clamp(base+int2(1,1),int2(0,0),last),0));
-    return clamp(result,min(min(a,b),min(c,d)),max(max(a,b),max(c,d)));
+    // Bound cubic lobes to the local 2x2 neighborhood captured above (-4 Loads).
+    return clamp(result,cMin,cMax);
 }
 
 // Ordered dither for the 12 -> 10 bit quantisation.

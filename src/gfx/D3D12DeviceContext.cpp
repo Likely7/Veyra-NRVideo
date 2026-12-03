@@ -1,4 +1,5 @@
 #include "veyra/gfx/D3D12DeviceContext.h"
+#include "FenceEventWait.h"
 #include <cwchar>
 
 #include <windows.h>
@@ -6,6 +7,7 @@
 #pragma comment(lib, "wevtapi.lib")
 
 #include <format>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -94,7 +96,7 @@ std::wstring queryNvidiaDriverVersion()
     return {};
 }
 
-bool fillAdapterInfo(const DXGI_ADAPTER_DESC1& desc, AdapterInfo& info)
+bool fillAdapterInfo(IDXGIAdapter1* adapter, const DXGI_ADAPTER_DESC1& desc, AdapterInfo& info)
 {
     info.description = desc.Description;
     info.vendorId = desc.VendorId;
@@ -110,6 +112,15 @@ bool fillAdapterInfo(const DXGI_ADAPTER_DESC1& desc, AdapterInfo& info)
     info.isSoftware = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
     info.driverVersion = info.isNvidia?queryNvidiaDriverVersion():std::wstring{};
     info.driverVersionSource = info.driverVersion.empty() ? L"unavailable" : L"registry";
+    if (info.driverVersion.empty() && adapter) {
+        LARGE_INTEGER umdVer{};
+        if (SUCCEEDED(adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &umdVer)) && umdVer.QuadPart != 0) {
+            info.driverVersion = std::format(L"{}.{}.{}.{}",
+                HIWORD(umdVer.HighPart), LOWORD(umdVer.HighPart),
+                HIWORD(umdVer.LowPart), LOWORD(umdVer.LowPart));
+            info.driverVersionSource = L"dxgi-umd";
+        }
+    }
     return !info.isSoftware;
 }
 
@@ -139,20 +150,6 @@ bool D3D12DeviceContext::initialize(const DeviceContextDesc& desc, Status& statu
         shutdown();
     }
 
-    // Microsoft DRED settings apply only to subsequently created devices.
-    // Enable before even the adapter's D3D12 capability probe below.
-    wchar_t disableDred[2]{};
-    const bool dredOff=GetEnvironmentVariableW(L"VEYRA_DISABLE_DRED",disableDred,2)==1&&disableDred[0]==L'1';
-    const auto enablement=dredOff?D3D12_DRED_ENABLEMENT_FORCED_OFF:D3D12_DRED_ENABLEMENT_FORCED_ON;
-    ComPtr<ID3D12DeviceRemovedExtendedDataSettings1> dredSettings;
-    const auto dredHr=D3D12GetDebugInterface(IID_PPV_ARGS(&dredSettings));
-    if(SUCCEEDED(dredHr)) {
-        dredSettings->SetAutoBreadcrumbsEnablement(enablement);
-        dredSettings->SetPageFaultEnablement(enablement);
-    }
-    const bool dredEnabled=SUCCEEDED(dredHr)&&!dredOff;
-    veyra::log::info("dred",std::format("configured before device creation hr=0x{:X} breadcrumbs={} pageFault={} requestedOff={}",
-        unsigned(dredHr),dredEnabled,dredEnabled,dredOff));
     // 1. Optional debug layer.
     if (desc.enableDebugLayer) {
         ComPtr<ID3D12Debug> debug;
@@ -232,10 +229,41 @@ bool D3D12DeviceContext::initialize(const DeviceContextDesc& desc, Status& statu
         (luid == preferred ? veyra::log::info : veyra::log::warn)("gfx", std::format("compute adapter preference={:016X} used={} desc={}",
             preferred, luid == preferred ? "yes" : "no (unavailable; default order)", narrow(chosenDesc.Description)));
     }
-    fillAdapterInfo(chosenDesc, adapterInfo_);
+    fillAdapterInfo(adapter_.Get(), chosenDesc, adapterInfo_);
 
-    // 4. Device at minimum feature level 12_0, reporting the highest level.
-    result = D3D12CreateDevice(adapter_.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device_));
+    // Microsoft DRED settings apply to subsequently created devices.
+    // Keep DRED always on (AutoBreadcrumbs + PageFault) on NVIDIA and Intel as in
+    // 2.2.2 (U5). On AMD (0x1002), PageFault FORCED_ON triggers a driver stack
+    // overflow (0xC00000FD) inside amdxc64.dll when DirectML compiles compute graphs
+    // (AMD VFG DirectML / RIFE), so keep PageFault off on AMD adapters while
+    // retaining AutoBreadcrumbs diagnostics unless VEYRA_DISABLE_DRED=1.
+    wchar_t disableDred[2]{};
+    const bool dredOff = GetEnvironmentVariableW(L"VEYRA_DISABLE_DRED", disableDred, 2) == 1 && disableDred[0] == L'1';
+    const bool amdDmlDredWorkaround = (chosenDesc.VendorId == 0x1002u);
+    const auto breadcrumbsEnablement = dredOff
+        ? D3D12_DRED_ENABLEMENT_FORCED_OFF : D3D12_DRED_ENABLEMENT_FORCED_ON;
+    const auto pageFaultEnablement = (dredOff || amdDmlDredWorkaround)
+        ? D3D12_DRED_ENABLEMENT_FORCED_OFF : D3D12_DRED_ENABLEMENT_FORCED_ON;
+    HRESULT dredHr;
+    {
+        // DRED enablement is process-wide. Apply it and create the device together
+        // so concurrent NVIDIA and AMD contexts cannot pick up each other's settings.
+        static std::mutex deviceCreationMutex;
+        const std::lock_guard lock(deviceCreationMutex);
+        ComPtr<ID3D12DeviceRemovedExtendedDataSettings1> dredSettings;
+        dredHr = D3D12GetDebugInterface(IID_PPV_ARGS(&dredSettings));
+        if (SUCCEEDED(dredHr)) {
+            dredSettings->SetAutoBreadcrumbsEnablement(breadcrumbsEnablement);
+            dredSettings->SetPageFaultEnablement(pageFaultEnablement);
+        }
+        // 4. Device at minimum feature level 12_0, reporting the highest level.
+        result = D3D12CreateDevice(adapter_.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device_));
+    }
+    const bool breadcrumbsEnabled = SUCCEEDED(dredHr) && !dredOff;
+    const bool pageFaultEnabled = SUCCEEDED(dredHr) && !dredOff && !amdDmlDredWorkaround;
+    veyra::log::info("dred", std::format("configured before device creation hr=0x{:X} breadcrumbs={} pageFault={} requestedOff={} amdWorkaround={}",
+        unsigned(dredHr), breadcrumbsEnabled, pageFaultEnabled, dredOff, amdDmlDredWorkaround));
+
     if (FAILED(result)) {
         status = Status::DeviceFailure;
         veyra::log::error("gfx", std::format("D3D12CreateDevice failed hr={}", veyra::hresultString(result)));
@@ -326,10 +354,10 @@ bool D3D12DeviceContext::waitForFenceValue(uint64_t value, uint32_t timeoutMs)
         veyra::log::error("gfx", std::format("SetEventOnCompletion failed hr={} value={}", veyra::hresultString(result), value));
         return false;
     }
-    const auto wait=WaitForSingleObject(fenceEvent_, timeoutMs);
+    const auto wait=detail::waitForFenceEvent(device_.Get(),fence_.Get(),fenceEvent_,value,timeoutMs);
     if(wait!=WAIT_OBJECT_0){reportDeviceFailure("fence-wait",value);return false;}
     uint32_t reason=0;
-    return fence_->GetCompletedValue()!=UINT64_MAX&&checkDeviceAlive(reason);
+    return checkDeviceAlive(reason);
 }
 
 bool D3D12DeviceContext::checkDeviceAlive(uint32_t& removedReason) const

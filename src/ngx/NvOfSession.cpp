@@ -8,6 +8,7 @@
 #include <nvOpticalFlowCommon.h>
 #include <nvOpticalFlowD3D12.h>
 
+#include <algorithm>
 #include <format>
 #include <memory>
 
@@ -33,35 +34,15 @@ NvOfSession::~NvOfSession()
     shutdown();
 }
 
-bool NvOfSession::initialize(ID3D12Device* device,
-                             ID3D12Resource* inputA,
-                             ID3D12Resource* inputB,
-                             ID3D12Resource* flowOut,
-                             ID3D12Resource* costOut,
-                             const Desc& desc,
-                             Status& status)
+bool NvOfSession::prepare(ID3D12Device* device, uint32_t width, uint32_t height,
+                          uint32_t requestedGrid, Status& status, bool allowDefaultFallback)
 {
-    // Entry contract (s9-A + s10-IV): ALL required pointers checked BEFORE
-    // ANY side effect - including the shutdown() of a previously-valid
-    // session. A null-argument call on a live session must be rejected
-    // WITHOUT destroying or altering that session.
-    if (device == nullptr || inputA == nullptr || inputB == nullptr ||
-        flowOut == nullptr || costOut == nullptr ||
-        desc.inFence == nullptr || desc.outFence == nullptr ||
-        ((desc.reverseFlow == nullptr) != (desc.reverseCost == nullptr))) {
-        log::error("nvof-session", std::format(
-            "initialize rejected: device={} inputA={} inputB={} flowOut={} costOut={} inFence={} outFence={} reversePairValid={}",
-            device ? 1 : 0, inputA ? 1 : 0, inputB ? 1 : 0, flowOut ? 1 : 0,
-            costOut ? 1 : 0, desc.inFence ? 1 : 0, desc.outFence ? 1 : 0,
-            (desc.reverseFlow == nullptr) == (desc.reverseCost == nullptr)));
+    if (device == nullptr) {
         status = Status::InvalidArgument;
         return false;
     }
-    if (initialized_) {
-        shutdown();
-    }
-    inFence_ = desc.inFence;
-    outFence_ = desc.outFence;
+    shutdown();
+    caps_ = {};
 
     // Absolute System32 load with restricted search flags (Playbook 5.4).
     dll_ = LoadLibraryExW(L"nvofapi64.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -119,8 +100,7 @@ bool NvOfSession::initialize(ID3D12Device* device,
     // Capability query (contract, s7): two-call protocol. First call with
     // nullptr returns the ELEMENT COUNT; then allocate exactly that many
     // elements and read. Scalar caps use element count 1. Never divide by
-    // sizeof(uint32_t). Query failure, an empty list, or an unsupported
-    // requested grid all fail closed - no silent fallback.
+    // sizeof(uint32_t). Query failure or an empty list fails closed.
     if (fn_->list.nvOFGetCaps == nullptr) {
         log::error("nvof-session", "nvOFGetCaps missing from function table (fail closed)");
         status = Status::MissingExport;
@@ -140,7 +120,7 @@ bool NvOfSession::initialize(ID3D12Device* device,
         uint32_t filled = elemCount;
         gSt = fn_->list.nvOFGetCaps(ofHandle,
             NV_OF_CAPS_SUPPORTED_OUTPUT_GRID_SIZES, caps_.supportedGrids.data(), &filled);
-        if (gSt != NV_OF_SUCCESS || filled == 0) {
+        if (gSt != NV_OF_SUCCESS || filled == 0 || filled > elemCount) {
             log::error("nvof-session", std::format(
                 "grids caps second call failed st={} filled={} (fail closed)", (int)gSt, filled));
             status = Status::DeviceFailure;
@@ -171,35 +151,76 @@ bool NvOfSession::initialize(ID3D12Device* device,
         caps_.queried = true;
         std::string list;
         for (uint32_t g : caps_.supportedGrids) list += std::to_string(g) + " ";
-        const bool widthOk = caps_.minWidth <= desc.width && desc.width <= caps_.maxWidth;
-        const bool heightOk = caps_.minHeight <= desc.height && desc.height <= caps_.maxHeight;
+        const bool widthOk = caps_.minWidth <= width && width <= caps_.maxWidth;
+        const bool heightOk = caps_.minHeight <= height && height <= caps_.maxHeight;
         log::info("nvof-session", std::format(
             "caps: elemCount={} grids=[{}] width=[{},{}] height=[{},{}] | requested {}x{} widthOk={} heightOk={}",
             elemCount, list, caps_.minWidth, caps_.maxWidth, caps_.minHeight, caps_.maxHeight,
-            desc.width, desc.height, widthOk, heightOk));
+            width, height, widthOk, heightOk));
         if (!widthOk || !heightOk) {
             log::error("nvof-session", std::format(
-                "requested extent {}x{} outside capability range (fail closed)", desc.width, desc.height));
+                "requested extent {}x{} outside capability range (fail closed)", width, height));
             status = Status::InvalidArgument;
             return false;
         }
     }
-    const uint32_t grid = desc.gridSize;
-    bool gridSupported = false;
-    for (uint32_t g : caps_.supportedGrids) {
-        if (g == grid) { gridSupported = true; break; }
+    const auto supports = [&](uint32_t grid) {
+        return std::ranges::find(caps_.supportedGrids, grid) != caps_.supportedGrids.end();
+    };
+    const uint32_t defaultGrid = Desc{}.gridSize;
+    uint32_t grid = requestedGrid;
+    if (!supports(grid)) {
+        if (!allowDefaultFallback || grid == defaultGrid || !supports(defaultGrid)) {
+            log::error("nvof-session", std::format("requested grid {} unsupported", grid));
+            status = Status::InvalidArgument;
+            return false;
+        }
+        grid = defaultGrid;
+        log::warn("nvof-session", std::format("requested grid {} unsupported; using {}", requestedGrid, grid));
     }
-    if (!gridSupported) {
-        std::string list;
-        for (uint32_t g : caps_.supportedGrids) list += std::to_string(g) + " ";
+    gridW_ = (width + grid - 1) / grid;
+    gridH_ = (height + grid - 1) / grid;
+    caps_.selectedGrid = grid;
+    preparedDevice_ = device;
+    preparedWidth_ = width;
+    preparedHeight_ = height;
+    status = Status::Ok;
+    return true;
+}
+
+bool NvOfSession::initialize(ID3D12Device* device,
+                             ID3D12Resource* inputA,
+                             ID3D12Resource* inputB,
+                             ID3D12Resource* flowOut,
+                             ID3D12Resource* costOut,
+                             const Desc& desc,
+                             Status& status)
+{
+    // Entry contract (s9-A + s10-IV): ALL required pointers checked BEFORE
+    // ANY side effect - including the shutdown() of a previously-valid
+    // session. A null-argument call on a live session must be rejected
+    // WITHOUT destroying or altering that session.
+    if (device == nullptr || inputA == nullptr || inputB == nullptr ||
+        flowOut == nullptr || costOut == nullptr ||
+        desc.inFence == nullptr || desc.outFence == nullptr ||
+        ((desc.reverseFlow == nullptr) != (desc.reverseCost == nullptr))) {
         log::error("nvof-session", std::format(
-            "requested grid {} NOT in capability list [{}] (fail closed)", grid, list));
+            "initialize rejected: device={} inputA={} inputB={} flowOut={} costOut={} inFence={} outFence={} reversePairValid={}",
+            device ? 1 : 0, inputA ? 1 : 0, inputB ? 1 : 0, flowOut ? 1 : 0,
+            costOut ? 1 : 0, desc.inFence ? 1 : 0, desc.outFence ? 1 : 0,
+            (desc.reverseFlow == nullptr) == (desc.reverseCost == nullptr)));
         status = Status::InvalidArgument;
         return false;
     }
-    gridW_ = (desc.width + grid - 1) / grid;
-    gridH_ = (desc.height + grid - 1) / grid;
-    caps_.selectedGrid = grid;
+    if (preparedDevice_ != device || preparedWidth_ != desc.width ||
+        preparedHeight_ != desc.height || caps_.selectedGrid != desc.gridSize) {
+        if (!prepare(device, desc.width, desc.height, desc.gridSize, status)) return false;
+    }
+    preparedDevice_ = nullptr;
+    inFence_ = desc.inFence;
+    outFence_ = desc.outFence;
+    const auto ofHandle = reinterpret_cast<NvOfHandleT>(ofHandle_);
+    const uint32_t grid = caps_.selectedGrid;
 
     // ---- 3. GetDesc validation of every registered resource -------------
     {
@@ -403,7 +424,7 @@ bool NvOfSession::initialize(ID3D12Device* device,
     return true;
 }
 
-bool NvOfSession::execute(uint64_t inValue, Status& status)
+bool NvOfSession::execute(uint64_t inValue, Status& status, bool swapInputs)
 {
     if (!initialized_) {
         status = Status::InvalidArgument;
@@ -417,8 +438,8 @@ bool NvOfSession::execute(uint64_t inValue, Status& status)
     NV_OF_FENCE_POINT outFencePoint{};
     const NvOfHandleT ofHandle = reinterpret_cast<NvOfHandleT>(ofHandle_);
 
-    in.inputFrame = reinterpret_cast<NvOfBufferT>(hInputB_);    // current
-    in.referenceFrame = reinterpret_cast<NvOfBufferT>(hInputA_); // previous
+    in.inputFrame = reinterpret_cast<NvOfBufferT>(swapInputs ? hInputA_ : hInputB_);     // current
+    in.referenceFrame = reinterpret_cast<NvOfBufferT>(swapInputs ? hInputB_ : hInputA_); // previous
     // Direction (P0.4 item 10): input = current (B), reference = previous
     // (A) -> SDK vectors point current -> previous. The densify pass has an
     // explicit negate flag; the +8px test pins the sign before DLSSG.
@@ -519,6 +540,7 @@ void NvOfSession::shutdown()
         dll_ = nullptr;
     }
     initialized_ = false;
+    preparedDevice_ = nullptr;
     inFence_ = outFence_ = nullptr;
     nextOutValue_ = 1;
 }

@@ -136,6 +136,8 @@ bool PresentSink::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
     // fallible creation: a failed reopen must never signal the previous queue.
     queue_ = queue;
     shutdownCalled_ = false;
+    testCapacityHold_=GetEnvironmentVariableW(L"VEYRA_TEST_DXGI_CAPACITY_STALL",nullptr,0)>0;
+    testCapacityHoldUntil_=0;
     desc_ = desc;
     presentContractDirty_=true;
     width_ = desc.width;
@@ -206,7 +208,16 @@ bool PresentSink::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
     scd.Format = desc.hdr10?DXGI_FORMAT_R10G10B10A2_UNORM:desc.hdr?DXGI_FORMAT_R16G16B16A16_FLOAT:DXGI_FORMAT_R8G8B8A8_UNORM;
     scd.SampleDesc.Count = 1;
     scd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    scd.BufferCount = 3;
+    // XeSS 4X+ bursts 3 generated frames per source frame; 4 swapchain buffers
+    // prevent buffer-starvation stalls (Veyra-AMD #391). Env override supported.
+    bufferCount_ = (desc.xess && desc.fgMultiplier >= 4) ? 4u : 3u;
+    if (desc.xess) {
+        wchar_t v[4]{};
+        if (GetEnvironmentVariableW(L"VEYRA_AMD_XESS_BUFFERS", v, 4) > 0 && v[0] >= L'2' && v[0] <= L'4')
+            bufferCount_ = UINT(v[0] - L'0');
+    }
+    if (bufferCount_ != 3) log::info("present", std::format("XeSS swapchain buffers={} (fgMultiplier={})", bufferCount_, desc.fgMultiplier));
+    scd.BufferCount = bufferCount_;
     // Opt-in capture experiment; actual capture support depends on the
     // external capture API. Neither mode changes the pixel format.
     scd.SwapEffect = desc.captureCompatible ? DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL : DXGI_SWAP_EFFECT_FLIP_DISCARD;
@@ -294,7 +305,7 @@ bool PresentSink::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
     DXGI_SWAP_CHAIN_DESC1 actual{};
     const HRESULT descResult=swapChain_->GetDesc1(&actual);
     const bool flip=actual.SwapEffect==DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL||actual.SwapEffect==DXGI_SWAP_EFFECT_FLIP_DISCARD;
-    if(FAILED(descResult)||!flip||actual.Format!=scd.Format||actual.BufferCount!=3||
+    if(FAILED(descResult)||!flip||actual.Format!=scd.Format||actual.BufferCount!=bufferCount_||
        actual.Width!=scd.Width||actual.Height!=scd.Height||actual.SampleDesc.Count!=1||actual.SampleDesc.Quality!=0){
         log::error("present",std::format("swapchain contract rejected hr=0x{:X} requestedMode={} actualMode={} format={} buffers={} extent={}x{} samples={}/{}",unsigned(descResult),unsigned(scd.SwapEffect),unsigned(actual.SwapEffect),unsigned(actual.Format),actual.BufferCount,actual.Width,actual.Height,actual.SampleDesc.Count,actual.SampleDesc.Quality));
         status=Status::WindowFailure;return false;
@@ -312,15 +323,15 @@ bool PresentSink::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
     displayLatencyEnabled_=GetEnvironmentVariableW(L"VEYRA_TEST_NO_DISPLAY_STATS",nullptr,0)==0;
     pendingPresents_={};lastDisplayedPresent_=0;lastSyncRefresh_=0;lastPresentRefresh_=0;replacedPresents_=0;lastSyncQpc_=0;refreshQpc_=0;displayLatencyMs_.clear();
     log::info("display-refresh",std::format("monitor refresh={:.3f} Hz at swapchain creation (0 = unknown); submissions above this rate cannot all be scanned out",displayRefreshHz_));
-    log::info("present", std::format("present-sink: window {}x{} swapEffect={} buffers=3 vsync={} tearing={} captureCompatible={} (capture not verified)",
-        width_, height_, actual.SwapEffect==DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL?"flip-sequential":"flip-discard", desc_.vsync ? 1 : 0, (desc_.tearing && tearingSupported_) ? 1 : 0, desc.captureCompatible));
+    log::info("present", std::format("present-sink: window {}x{} swapEffect={} buffers={} vsync={} tearing={} captureCompatible={} (capture not verified)",
+        width_, height_, actual.SwapEffect==DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL?"flip-sequential":"flip-discard", bufferCount_, desc_.vsync ? 1 : 0, (desc_.tearing && tearingSupported_) ? 1 : 0, desc.captureCompatible));
     return true;
 }
 
 bool PresentSink::refetchBackBuffers()
 {
     for (auto& b : backBuffers_) b.Reset();
-    for (UINT i = 0; i < 3; ++i) {
+    for (UINT i = 0; i < bufferCount_; ++i) {
         if (FAILED(swapChain_->GetBuffer(i, IID_PPV_ARGS(&backBuffers_[i])))) {
             log::error("present", std::format("GetBuffer({}) failed", i));
             return false;
@@ -365,7 +376,7 @@ ID3D12Resource* PresentSink::currentBackBuffer(uint32_t* acquiredIndex)
     // Provider proxy swapchains own their buffer rotation. Acquire once for
     // both the resource barriers and the matching render-target descriptor.
     backBufferIndex_=swapChain_->GetCurrentBackBufferIndex();
-    if(backBufferIndex_>=3)return nullptr;
+    if(backBufferIndex_>=bufferCount_)return nullptr;
     if(acquiredIndex)*acquiredIndex=backBufferIndex_;
     return backBuffers_[backBufferIndex_].Get();
 }
@@ -387,19 +398,33 @@ bool PresentSink::present(Status& status)
     // Vsync and Automatic Present(0,0) frames are shown at a vblank; a torn
     // frame has no single vblank to date it by.
     const bool trackScanout=displayLatencyEnabled_&&!xess_&&!(flags&DXGI_PRESENT_ALLOW_TEARING);
-    if(trackScanout)sampleDisplayLatency();
     LARGE_INTEGER presentQpc{};QueryPerformanceCounter(&presentQpc);
     const HRESULT hr = swapChain_->Present(syncInterval, flags);
     presentTiming_.callMs=split();presentTiming_.result=hr;
     UINT presentId=0;
-    if(SUCCEEDED(hr)&&trackScanout&&SUCCEEDED(swapChain_->GetLastPresentCount(&presentId)))
-        pendingPresents_[pendingPresentNext_++%pendingPresents_.size()]={presentId,presentQpc.QuadPart,syncInterval==0};
+    if(SUCCEEDED(hr)&&trackScanout){
+        if(SUCCEEDED(swapChain_->GetLastPresentCount(&presentId)))
+            pendingPresents_[pendingPresentNext_++%pendingPresents_.size()]={presentId,presentQpc.QuadPart,syncInterval==0};
+        // Query GetFrameStatistics AFTER Present() so synchronous DXGI stats
+        // overhead never adds to capture-to-display latency.
+        sampleDisplayLatency();
+    }
     if(presentContractDirty_||attemptedPresentCount_<=3||attemptedPresentCount_%120==0){
         log::info("present-contract",std::format("backend={} sync={} flags=0x{:X} hr=0x{:X}",xess_?"XeSS":"DXGI",syncInterval,flags,unsigned(hr)));
         presentContractDirty_=false;
     }
     if (SUCCEEDED(hr)) {
         ++presentCount_;
+        if(testCapacityHold_){
+            // Hide only this frame's notification. After the next successful
+            // Present, DXGI supplies the subsequent notifications normally.
+            testCapacityHoldUntil_=0;
+            if(pacing_&&presentCount_==480){
+                testCapacityHoldUntil_=GetTickCount64()+3565;
+                const auto host=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count()/100;
+                log::info("pacing-test",std::format("holding DXGI capacity notification for up to 3565 ms host={}",host));
+            }
+        }
         backBufferIndex_ = swapChain_->GetCurrentBackBufferIndex();
         presentTiming_.bufferMs=split();
         const bool afterOk=!xess_||xess_->afterPresent();
@@ -481,6 +506,11 @@ PresentSink::FrameStatisticsDelta PresentSink::sampleFrameStatistics(){
 
 void PresentSink::sampleDisplayLatency(){
     static const double frequency=[]{LARGE_INTEGER f{};QueryPerformanceFrequency(&f);return double(f.QuadPart);}();
+    if(displayRefreshHz_>90.0){
+        LARGE_INTEGER nowQpc{};QueryPerformanceCounter(&nowQpc);
+        if(lastLatencySampleQpc_&&(nowQpc.QuadPart-lastLatencySampleQpc_)*1000.0<8.0*frequency)return;
+        lastLatencySampleQpc_=nowQpc.QuadPart;
+    }
     DXGI_FRAME_STATISTICS stats{};
     if(!swapChain_||FAILED(swapChain_->GetFrameStatistics(&stats))||!stats.SyncQPCTime.QuadPart)return;
     // Measured vblank period from successive statistics, else the monitor rate.
@@ -579,30 +609,46 @@ bool PresentSink::configurePacing(bool enabled,bool vsync,bool tearing){
 }
 bool PresentSink::waitPresentationReady(unsigned ms){
     if(!pacing_||!latencyHandle_||capacityAcquired_)return true;
-    const auto result=WaitForSingleObject(latencyHandle_,ms);
+    const auto handle=latencyHandle();
+    if(!handle){if(ms)Sleep(ms);return false;} // injected timeout
+    const auto result=WaitForSingleObject(handle,ms);
     if(result==WAIT_OBJECT_0)capacityAcquired_=true;
     if(result==WAIT_FAILED){log::warn("pacing",std::format("DXGI capacity wait failed error={}",GetLastError()));configurePacing(false,desc_.vsync,desc_.tearing);return true;}
     return capacityAcquired_;
 }
 
+void PresentSink::recoverPresentationCapacity(){
+    if(waitPresentationReady(0))return;
+    UINT submitted=0;
+    DXGI_FRAME_STATISTICS stats{};
+    if(swapChain_->GetLastPresentCount(&submitted)!=S_OK||
+       swapChain_->GetFrameStatistics(&stats)!=S_OK||submitted==0||submitted!=stats.PresentCount)return;
+    // A present retired without a usable notification. Consume any count that
+    // arrived during the queries so this one allowance does not duplicate it.
+    if(WaitForSingleObject(latencyHandle_,0)==WAIT_FAILED)return;
+    capacityAcquired_=true;
+    log::info("pacing",std::format("recovered live DXGI capacity submitted={} retired={}",submitted,stats.PresentCount));
+}
+
 bool PresentSink::waitForQueueIdle()
 {
     if (queue_ == nullptr || device_ == nullptr) return true;
-    ComPtr<ID3D12Fence> idleFence;
-    if (FAILED(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&idleFence)))) return false;
-    HANDLE ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    if (ev == nullptr) return false;
-    bool completed=false;
-    const HRESULT signal = queue_->Signal(idleFence.Get(), 1);
-    const HRESULT wait = SUCCEEDED(signal) ? idleFence->SetEventOnCompletion(1, ev) : signal;
+    if (!idleFence_ && FAILED(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&idleFence_)))) return false;
+    if (!idleEvent_) {
+        idleEvent_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if (idleEvent_ == nullptr) return false;
+    }
+    bool completed = false;
+    const uint64_t target = ++idleFenceValue_;
+    const HRESULT signal = queue_->Signal(idleFence_.Get(), target);
+    const HRESULT wait = SUCCEEDED(signal) ? idleFence_->SetEventOnCompletion(target, idleEvent_) : signal;
     if (SUCCEEDED(wait)) {
-        const DWORD result = WaitForSingleObject(ev, 5000);
-        completed=result==WAIT_OBJECT_0;
+        const DWORD result = WaitForSingleObject(idleEvent_, 5000);
+        completed = result == WAIT_OBJECT_0;
         if (result != WAIT_OBJECT_0) log::warn("present", std::format("queue idle wait result={}", result));
     } else {
         log::warn("present", std::format("queue idle setup failed hr=0x{:X}", static_cast<unsigned>(wait)));
     }
-    CloseHandle(ev);
     return completed;
 }
 
@@ -627,7 +673,7 @@ void PresentSink::resize(uint32_t width, uint32_t height)
     trace.mark("queueIdle");
     for (auto& b : backBuffers_) b.Reset();
     trace.mark("releaseBuffers");
-    HRESULT hr = swapChain_->ResizeBuffers(3, width, height,
+    HRESULT hr = swapChain_->ResizeBuffers(bufferCount_, width, height,
         desc_.hdr10?DXGI_FORMAT_R10G10B10A2_UNORM:desc_.hdr?DXGI_FORMAT_R16G16B16A16_FLOAT:DXGI_FORMAT_R8G8B8A8_UNORM, flags);
     trace.mark("resizeBuffers");
     if (FAILED(hr)) {
@@ -671,6 +717,9 @@ void PresentSink::shutdown()
     // XeSS owns a proxy swapchain and may have copied tagged inputs on the
     // presenting queue. Its shutdown contract requires that work to finish.
     waitForQueueIdle();
+    idleFence_.Reset();
+    if (idleEvent_) { CloseHandle(idleEvent_); idleEvent_ = nullptr; }
+    idleFenceValue_ = 0;
     log::info("present", "sink-shutdown: sub-step backbuffers-release");
     for (auto& b : backBuffers_) b.Reset();
     log::info("present", "sink-shutdown: sub-step swapchain-release");

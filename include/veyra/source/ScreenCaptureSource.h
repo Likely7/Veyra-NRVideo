@@ -56,6 +56,7 @@ public:
     void close()noexcept override;
     std::wstring status()const;
     ScreenCaptureMetrics metrics()const;
+    void* frameEvent()const;
 private:
     struct Impl;std::unique_ptr<Impl> p_;
 };

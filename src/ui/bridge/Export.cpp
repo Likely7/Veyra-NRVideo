@@ -11,16 +11,15 @@ QString QmlPlayerBridge::imageBatchStatus() const { return impl_->imageStatus; }
 void QmlPlayerBridge::saveFrameDialog() {
     if(!impl_->pendingFrameExport.isEmpty()||!impl_->pendingScreenshot.isEmpty()||imageBatchActive()){emit notice(tr("请等待当前图片导出完成"),true);return;}
     if (!hasSource()) { emit notice(tr("没有可保存的画面"), true); return; }
-    if (impl_->chain.mode == engine::ChainMode::Node) {
-        emit notice(tr("图片导出只接受列表模式；请切回列表模式再导出"), true); return;
-    }
     const QString suggested = QDir(screenshotDirectory()).filePath(
         QFileInfo(QString::fromStdWString(impl_->sourceLabel)).completeBaseName() + QStringLiteral("-veyra.png"));
     const QString path = QFileDialog::getSaveFileName(nullptr, tr("导出当前画面"), suggested,
                                                       tr("PNG 图片 (*.png);;JPEG 图片 (*.jpg)"));
     if (path.isEmpty()) return;
     if (QFileInfo::exists(path)) { emit notice(tr("目标文件已存在，请换一个文件名"), true); return; }
-    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)));
+    uint64_t revision=0;
+    if(!restoreNrLabPreview(&revision))return;
+    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)),revision);
     impl_->pendingFrameExport=path;impl_->pendingFrameDeadline=QDateTime::currentMSecsSinceEpoch()+30000;
     emit notice(tr("正在保存：%1").arg(QDir::toNativeSeparators(path)), false);
 }
@@ -233,7 +232,7 @@ void QmlPlayerBridge::setExportTrimEnd(double seconds) {
 }
 
 QString QmlPlayerBridge::srTargetLabel() const {
-    // The label follows the SR target, because that is what sets the output size.
+    if(engine::deblurVideoSr(settings().videoSrQuality))return tr("源尺寸");
     switch (srTargetIndex()) {
     case 1: return QStringLiteral("2K");
     case 2: return QStringLiteral("4K");
@@ -243,6 +242,44 @@ QString QmlPlayerBridge::srTargetLabel() const {
     case 6: return QStringLiteral("7K");
     default: return tr("源尺寸");
     }
+}
+
+// G2a (deep-perf 2026-11-30). Measured 2026-11-30 (RTX 5070, 1440p monitor, 1080p source,
+// RTX Video SR + NR + VFG High 2X): SR to QHD instead of 4K took 4.7 % less GPU time and the
+// present became 1:1. Following picks the smallest listed target that covers the monitor the
+// main window is on (QHD on 1440p, 4K on 4K or 3440x1440); picking a size turns it off.
+bool QmlPlayerBridge::srTargetFollowDisplay() const {
+    return impl_->prefs.value(QStringLiteral("srTargetFollowDisplay")).toBool();
+}
+void QmlPlayerBridge::setSrTargetFollowDisplay(bool follow) {
+    if (follow == srTargetFollowDisplay()) { if (follow) applyDisplaySrTarget(); return; }
+    const auto previous=impl_->prefs;
+    impl_->prefs[QStringLiteral("srTargetFollowDisplay")] = follow;
+    if(!impl_->savePrefs()){
+        impl_->prefs=previous;
+        return;
+    }
+    if (follow) applyDisplaySrTarget();
+    emit settingsChanged();
+}
+int QmlPlayerBridge::applyDisplaySrTarget() {
+    if (!srTargetFollowDisplay()) return 0;
+    QSize size;
+    MONITORINFO info{sizeof(info)};
+    const auto monitor=MonitorFromWindow(impl_->videoWindow,MONITOR_DEFAULTTOPRIMARY);
+    if(monitor&&GetMonitorInfoW(monitor,&info))
+        size=QSize(info.rcMonitor.right-info.rcMonitor.left,info.rcMonitor.bottom-info.rcMonitor.top);
+    if(size.isEmpty())return 0;
+    struct Choice { int index; int width, height; };
+    static constexpr Choice choices[] = {{1, 2560, 1440}, {2, 3840, 2160}, {4, 5120, 2880}, {5, 6144, 3456}, {6, 7168, 4032}, {3, 7680, 4320}};
+    int index = 3;
+    for (const auto& c : choices)
+        if (c.width >= size.width() && c.height >= size.height()) { index = c.index; break; }
+    if (index != srTargetIndex()) {
+        veyra::log::info("sr-target", std::format("follow display: monitor {}x{} -> SR target index {}", size.width(), size.height(), index));
+        setSrTargetIndex(index);
+    }
+    return index;
 }
 
 int QmlPlayerBridge::srTargetIndex() const {

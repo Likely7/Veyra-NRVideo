@@ -2,6 +2,7 @@
 #include "veyra/gfx/AmfVideoSrBackend.h"
 #include "veyra/gfx/AmfFrcBackend.h"
 #include "veyra/Log.h"
+#include <array>
 
 #ifdef VEYRA_HAS_AMF_HQ_SCALER
 #include "AmfDx12Interop.h"
@@ -29,11 +30,13 @@ bool dxOk(const char* step, HRESULT result) {
 
 struct AmfVideoSrBackend::Impl {
 #ifdef VEYRA_HAS_AMF_HQ_SCALER
+    static constexpr int kInputs = 3;
     amf::AMFContext2Ptr context;
     amf::AMFComponentPtr scaler;
     ComPtr<ID3D12CommandQueue> queue;
-    ComPtr<ID3D12Resource> input;
-    ComPtr<ID3D12Fence> inputFence;
+    std::array<ComPtr<ID3D12Resource>, kInputs> input;
+    std::array<ComPtr<ID3D12Fence>, kInputs> inputFence;
+    int next = 0, copied = -1;
     amf::AMFSurfacePtr output;
     ID3D12Resource* outputTexture = nullptr;
     ComPtr<ID3D12Fence> outputFence;
@@ -47,7 +50,7 @@ struct AmfVideoSrBackend::Impl {
         // still have left work on the scaler queue.
         output = nullptr;
         if (scaler) scaler->Terminate();
-        if (inputFence) waitFence(inputFence.Get(), fenceValue(inputFence.Get()));
+        for (auto& f : inputFence) if (f) waitFence(f.Get(), fenceValue(f.Get()));
         if (context) context->Terminate();
     }
 #endif
@@ -103,18 +106,21 @@ bool AmfVideoSrBackend::initialize(ID3D12Device* device, ID3D12CommandQueue* que
     texture.DepthOrArraySize = texture.MipLevels = 1;
     texture.Format = format;
     texture.SampleDesc.Count = 1;
-    if (!dxOk("create input", device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &texture,
-                 D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&p.input))) ||
-        !dxOk("create input fence", device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&p.inputFence))) ||
-        !dxOk("attach input fence", p.input->SetPrivateDataInterface(AMFFenceGUID, p.inputFence.Get()))) return false;
-    setResourceState(p.input.Get(), D3D12_RESOURCE_STATE_COMMON);
-    setFenceValue(p.inputFence.Get(), 0);
-    p.input->SetName(L"Veyra AMF VideoSR input");
+    for (int i = 0; i < Impl::kInputs; ++i) {
+        if (!dxOk("create input", device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &texture,
+                     D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&p.input[i]))) ||
+            !dxOk("create input fence", device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&p.inputFence[i]))) ||
+            !dxOk("attach input fence", p.input[i]->SetPrivateDataInterface(AMFFenceGUID, p.inputFence[i].Get()))) return false;
+        setResourceState(p.input[i].Get(), D3D12_RESOURCE_STATE_COMMON);
+        setFenceValue(p.inputFence[i].Get(), 0);
+        p.input[i]->SetName(std::format(L"Veyra AMF VideoSR input {}", i).c_str());
+    }
+    p.next = 0; p.copied = -1;
     p.queue = queue;
     p.width = outWidth;
     p.height = outHeight;
-    log::info("amf-video-sr", std::format("ready algorithm={} runtime={} {}x{} -> {}x{} dxgiFormat={} fromLinearToSrgb={}",
-        version11 ? "1.1" : "1.0", rt.version, inWidth, inHeight, outWidth, outHeight, unsigned(format), fromLinearToSrgb));
+    log::info("amf-video-sr", std::format("ready algorithm={} runtime={} {}x{} -> {}x{} dxgiFormat={} fromLinearToSrgb={} ring={}",
+        version11 ? "1.1" : "1.0", rt.version, inWidth, inHeight, outWidth, outHeight, unsigned(format), fromLinearToSrgb, Impl::kInputs));
     return true;
 #else
     (void)device; (void)queue; (void)inWidth; (void)inHeight; (void)outWidth; (void)outHeight; (void)version11; (void)fromLinearToSrgb; (void)format;
@@ -126,12 +132,17 @@ bool AmfVideoSrBackend::initialize(ID3D12Device* device, ID3D12CommandQueue* que
 bool AmfVideoSrBackend::copyIn(ID3D12GraphicsCommandList* list, ID3D12Resource* input) {
 #ifdef VEYRA_HAS_AMF_HQ_SCALER
     auto& p = *p_;
-    const auto wait = fenceValue(p.inputFence.Get());
-    if (wait && !dxOk("wait for input reuse", p.queue->Wait(p.inputFence.Get(), wait))) return false;
-    barrier(list, p.input.Get(), resourceState(p.input.Get()), D3D12_RESOURCE_STATE_COPY_DEST);
-    list->CopyResource(p.input.Get(), input);
-    barrier(list, p.input.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON);
-    setResourceState(p.input.Get(), D3D12_RESOURCE_STATE_COMMON);
+    const int slot = p.next;
+    p.next = (p.next + 1) % Impl::kInputs;
+    auto* tex = p.input[slot].Get();
+    auto* fence = p.inputFence[slot].Get();
+    const auto wait = fenceValue(fence);
+    if (wait && !dxOk("wait for input reuse", p.queue->Wait(fence, wait))) return false;
+    barrier(list, tex, resourceState(tex), D3D12_RESOURCE_STATE_COPY_DEST);
+    list->CopyResource(tex, input);
+    barrier(list, tex, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON);
+    setResourceState(tex, D3D12_RESOURCE_STATE_COMMON);
+    p.copied = slot;
     return true;
 #else
     (void)list; (void)input;
@@ -142,12 +153,17 @@ bool AmfVideoSrBackend::copyIn(ID3D12GraphicsCommandList* list, ID3D12Resource* 
 bool AmfVideoSrBackend::evaluate() {
 #ifdef VEYRA_HAS_AMF_HQ_SCALER
     auto& p = *p_;
+    if (p.copied < 0) return false;
+    const int slot = p.copied;
+    p.copied = -1;
+    auto* tex = p.input[slot].Get();
+    auto* fence = p.inputFence[slot].Get();
     // The producer list holding copyIn has already been submitted.
-    const auto written = fenceValue(p.inputFence.Get()) + 1;
-    if (!dxOk("signal input copy", p.queue->Signal(p.inputFence.Get(), written))) return false;
-    setFenceValue(p.inputFence.Get(), written);
+    const auto written = fenceValue(fence) + 1;
+    if (!dxOk("signal input copy", p.queue->Signal(fence, written))) return false;
+    setFenceValue(fence, written);
     amf::AMFSurfacePtr surface;
-    if (!amfOk("wrap input", p.context->CreateSurfaceFromDX12Native(p.input.Get(), &surface, nullptr)) || !surface)
+    if (!amfOk("wrap input", p.context->CreateSurfaceFromDX12Native(tex, &surface, nullptr)) || !surface)
         return false;
     surface->SetPts(++p.sequence);
     if (!amfOk("SubmitInput", p.scaler->SubmitInput(surface))) return false;

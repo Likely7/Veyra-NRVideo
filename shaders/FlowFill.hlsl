@@ -44,13 +44,17 @@ void main(uint3 id : SV_DispatchThreadID)
     float bestScore = 1e9;
     float2 vector = own.xy;
     [loop] for (int r = 0; r < 9; ++r) {
+        const float radiusPenalty = distanceWeight * float(kRadii[r]);
+        // Color L1 delta is non-negative and kRadii is strictly increasing, so once
+        // the distance penalty alone reaches bestScore no outer ring can improve it.
+        if (radiusPenalty >= bestScore) break;
         [unroll] for (int d = 0; d < 8; ++d) {
             const int2 q = p + kDirections[d] * kRadii[r];
             if (any(q < 0) || q.x >= int(flowW) || q.y >= int(flowH)) continue;
             const float4 candidate = refined[q];
             if (!confident(q, candidate)) continue;
             const float3 delta = currentColor[q].rgb - colour;
-            const float score = dot(abs(delta), float3(1, 1, 1)) + distanceWeight * kRadii[r];
+            const float score = dot(abs(delta), float3(1, 1, 1)) + radiusPenalty;
             if (score < bestScore) { bestScore = score; vector = candidate.xy; }
         }
     }

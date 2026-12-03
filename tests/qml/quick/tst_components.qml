@@ -70,12 +70,12 @@ Item {
         onPicked: id => current = id
     }
 
-    VSlider { id: slider; x: 10; y: 100; width: 200; from: 0; to: 100; value: 50 }
+    VSlider { id: slider; valueFromModel: false; x: 10; y: 100; width: 200; from: 0; to: 100; value: 50 }
     SignalSpy { id: sliderSpy; target: slider; signalName: "moved" }
     VButton { id: underSlider; x: 680; y: 100; width: 200; height: 20; text: "underlying inspector" }
     SignalSpy { id: underSliderSpy; target: underSlider; signalName: "clicked" }
-    VSlider { id: overSlider; x: 680; y: 100; width: 200; from: 0; to: 100; value: 50 }
-    VSlider { id: resetSlider; x: 10; y: 135; width: 200; from: 0; to: 100; value: 25; resettable: true; defaultValue: 50 }
+    VSlider { id: overSlider; valueFromModel: false; x: 680; y: 100; width: 200; from: 0; to: 100; value: 50 }
+    VSlider { id: resetSlider; valueFromModel: false; x: 10; y: 135; width: 200; from: 0; to: 100; value: 25; resettable: true; defaultValue: 50 }
     SignalSpy { id: resetSpy; target: resetSlider; signalName: "moved" }
 
     QtObject { id: boundState; property real amount: 25; property bool acceptEdits: true }
@@ -704,7 +704,7 @@ Item {
             }
             compare(fixture.rows[1].skin,-1)
             pickOption(findChild(card,"nr-skin-mode"),1)
-            compare(fixture.rows[1].skin,0)
+            compare(fixture.rows[1].skin,1)
             wait(100);verify(waitForPolish(root.Window.window))
             const skin=findChild(card,"nr-skin")
             compare(skin.from,0); compare(skin.to,2)
@@ -712,7 +712,7 @@ Item {
             fuzzyCompare(fixture.rows[1].skin,0.5,0.02)
             const skinReset=findChild(skin,"vslider-reset")
             mouseClick(skinReset,skinReset.width/2,skinReset.height/2)
-            compare(fixture.rows[1].skin,-1)
+            compare(fixture.rows[1].skin,1)
             for(const key of ["autoMask","uiCorrection"]) {
                 mouseClick(findChild(card,"nr-"+key))
                 compare(fixture.rows[1][key],1)
@@ -732,7 +732,7 @@ Item {
                 const control=findChild(card,"nr-"+key)
                 verify(control.width>50)
                 mouseClick(control,control.trackWidth/4,control.height/2)
-                fuzzyCompare(fixture.rows[1][key],key==="total"?1.25:0.5,0.035)
+                fuzzyCompare(fixture.rows[1][key],key==="total"?1.25:0.875,0.04)
                 const reset=findChild(control,"vslider-reset")
                 mouseClick(reset,reset.width/2,reset.height/2)
                 compare(fixture.rows[1][key],1)

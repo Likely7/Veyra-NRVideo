@@ -614,13 +614,9 @@ bool tiledMatches(const char* label, const engine::EnhancementSettings& settings
         }
     std::atomic<bool> cancel{false};
     engine::TiledImageProcessor::Stats stats, statsOff;
-    pipeline::EnhanceGraphDesc desc; desc.enableNr = false; desc.noFeatures = true; desc.settingsRevision = 1; desc.outputDitherStep = 0;
-    desc.runtimeAbsPath = runtime::localRuntimeDirectory().wstring();
-    engine::describeAntiAlias(settings, desc);
-    desc.videoDenoiseEnabled=settings.videoDenoiseEnabled;
-    desc.videoDenoise=settings.videoDenoise;
-    desc.color=settings.color;
-    pipeline::EnhanceGraphDesc descOff = desc; descOff.antiAlias = {}; descOff.videoDenoiseEnabled=false;
+    engine::TiledImageProcessor::Request desc{settings, {}, runtime::localRuntimeDirectory().wstring(), 0};
+    desc.settings.nr = false;
+    auto descOff = desc; descOff.settings.antiAlias = {}; descOff.settings.videoDenoiseEnabled = false;
     ok = ok && engine::TiledImageProcessor::process(gpu->ctx, gpu->ring, input, tiled, desc, cancel, stats, {}) &&
          engine::TiledImageProcessor::process(gpu->ctx, gpu->ring, input, tiledOff, descOff, cancel, statsOff, {});
     check(ok && stats.tiles > 1 && tiled.pixels.size() == whole.pixels.size(), std::string(label) + ": the tiled path runs the effect per tile");

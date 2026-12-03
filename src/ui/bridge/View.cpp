@@ -358,6 +358,88 @@ void QmlPlayerBridge::setAspectMode(int value) {
     applyAspect(true);
     emit compareChanged();
 }
+double QmlPlayerBridge::viewZoom() const { return double(impl_->engine.previewView().zoom); }
+void QmlPlayerBridge::setViewZoom(double value) {
+    if (!std::isfinite(value)) return;
+    auto view = impl_->engine.previewView();
+    const float next = float(std::clamp(value, 0.5, 4.0));
+    if (std::abs(view.zoom - next) < 1e-4f) return;
+    view.zoom = next;
+    impl_->engine.previewView(view);
+    updateMaskOverlay();
+    emit compareChanged();
+}
+double QmlPlayerBridge::viewPanX() const { return double(impl_->engine.previewView().centerX); }
+void QmlPlayerBridge::setViewPanX(double value) {
+    if (!std::isfinite(value)) return;
+    auto view = impl_->engine.previewView();
+    const float next = float(std::clamp(value, 0.0, 1.0));
+    if (std::abs(view.centerX - next) < 1e-4f) return;
+    view.centerX = next;
+    impl_->engine.previewView(view);
+    updateMaskOverlay();
+    emit compareChanged();
+}
+double QmlPlayerBridge::viewPanY() const { return double(impl_->engine.previewView().centerY); }
+void QmlPlayerBridge::setViewPanY(double value) {
+    if (!std::isfinite(value)) return;
+    auto view = impl_->engine.previewView();
+    const float next = float(std::clamp(value, 0.0, 1.0));
+    if (std::abs(view.centerY - next) < 1e-4f) return;
+    view.centerY = next;
+    impl_->engine.previewView(view);
+    updateMaskOverlay();
+    emit compareChanged();
+}
+void QmlPlayerBridge::resetPreviewView() {
+    auto view = impl_->engine.previewView();
+    view.zoom = 1.0f;
+    view.centerX = 0.5f;
+    view.centerY = 0.5f;
+    impl_->engine.previewView(view);
+    updateMaskOverlay();
+    emit compareChanged();
+}
+void QmlPlayerBridge::applyQuickCropPreset(const QString& id) {
+    if (id == QLatin1String("reset")) {
+        setAspectMode(0);
+        resetPreviewView();
+        return;
+    }
+    if (id == QLatin1String("overscan2")) {
+        setAspectMode(0);
+        auto view = impl_->engine.previewView();
+        view.zoom = 1.04f; view.centerX = 0.5f; view.centerY = 0.5f;
+        impl_->engine.previewView(view);
+        updateMaskOverlay();
+        emit compareChanged();
+        return;
+    }
+    if (id == QLatin1String("overscan5")) {
+        setAspectMode(0);
+        auto view = impl_->engine.previewView();
+        view.zoom = 1.10f; view.centerX = 0.5f; view.centerY = 0.5f;
+        impl_->engine.previewView(view);
+        updateMaskOverlay();
+        emit compareChanged();
+        return;
+    }
+    if (id == QLatin1String("fill16x9")) {
+        setAspectMode(2);
+        resetPreviewView();
+        return;
+    }
+    if (id == QLatin1String("fill21x9")) {
+        setAspectMode(6);
+        resetPreviewView();
+        return;
+    }
+    if (id == QLatin1String("fit4x3")) {
+        setAspectMode(5);
+        resetPreviewView();
+        return;
+    }
+}
 int QmlPlayerBridge::adaptivePreservation() const { return impl_->adaptivePreservation; }
 void QmlPlayerBridge::setAdaptivePreservation(int value) {
     auto& i = *impl_;
@@ -463,12 +545,35 @@ QVariantMap QmlPlayerBridge::lastSource() const {
 }
 void QmlPlayerBridge::rememberSource(const QString& kind, const QString& label) {
     if(kind!=QLatin1String("file")){impl_->liveKind = kind;impl_->liveLabel = label;}
+    const bool kindChanged = impl_->lastSourceMemoryKind != kind;
+    impl_->lastSourceMemoryKind = kind;
     QVariantMap value{{"kind", kind}, {"label", label}};
     if (kind == QLatin1String("screen")) value[QStringLiteral("screenKind")] = screenOptions().value(QStringLiteral("kind")).toInt();
-    if (impl_->prefs.value(QStringLiteral("lastSource")).toMap() == value) return;
-    impl_->prefs[QStringLiteral("lastSource")] = value;
-    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "last source not saved");
-    emit preferencesChanged();
+    if (impl_->prefs.value(QStringLiteral("lastSource")).toMap() != value) {
+        impl_->prefs[QStringLiteral("lastSource")] = value;
+        if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "last source not saved");
+        emit preferencesChanged();
+    }
+    if (kindChanged && !impl_->restoringSourcePreset && impl_->prefBool("sourcePresetMemory", false)) {
+        const auto savedMap = impl_->prefs.value(QStringLiteral("sourcePresets")).toMap();
+        const QString token = savedMap.value(kind).toString();
+        if (!token.isEmpty()) {
+            impl_->restoringSourcePreset = true;
+            if (token.startsWith(QLatin1String("scenario:"))) {
+                applyScenarioPreset(token.mid(9));
+            } else if (token.startsWith(QLatin1String("preset:"))) {
+                const auto name = wideOf(token.mid(7));
+                const auto& entries = impl_->facade.presets().entries();
+                for (size_t i = 0; i < entries.size(); ++i) {
+                    if (entries[i].name == name && entries[i].kind == impl_->chain.mode) {
+                        applyPresetIndex(int(i));
+                        break;
+                    }
+                }
+            }
+            impl_->restoringSourcePreset = false;
+        }
+    }
 }
 void QmlPlayerBridge::autoResumeLastSource(bool allowCapture) {
     if(!impl_->prefBool("autoResume",false)||impl_->openingSource||impl_->snapshot.running)return;
@@ -554,12 +659,14 @@ bool QmlPlayerBridge::resetNrLayer(int index) {
     if (c.mode != engine::ChainMode::List || index < 0 || index >= int(c.nodeCount) ||
         c.nodes[size_t(index)].type != engine::EffectType::NrEnhance) return false;
     auto& node = c.nodes[size_t(index)];
+    if(node.nr.residualStack)return setNrLayerParameter(index,"resetStack",1);
     const auto before = node;
     const engine::NrLayerSettings defaults;
     // The model and residual parameters, the size and the temporal option go
     // back to their defaults; the shared runtime and the on/off state stay.
     node.nr.model = defaults.model; node.nr.residual = defaults.residual;
     node.nr.temporal = defaults.temporal; node.nr.sizePolicy = defaults.sizePolicy;
+    node.nr.stackStrength=defaults.stackStrength;node.nr.stackLimit=defaults.stackLimit;node.nr.stackDetail=defaults.stackDetail;
     if (node == before) return true;
     if (!impl_->revalidate(true)) {
         const auto error = impl_->validation.message; node = before; impl_->revalidate();

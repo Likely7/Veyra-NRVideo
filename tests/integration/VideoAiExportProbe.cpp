@@ -3,7 +3,7 @@
 // SR, interpolation or encoding implementation here.
 // Usage: input output [--sr QUALITY] [--target 1440|4k] [--sr-output source|1440|4k]
 //        [--dual-quality Q --dual-target 1440|4k --dual-prescale 720|900|1080|1440]
-//        [--vfg M [--vfg-quality Q]] [--frames N]
+//        [--vfg M [--vfg-quality Q] | --amdvfg M [--amdvfg-flow P]] [--frames N]
 #include "veyra/engine/VideoExportJob.h"
 #include <windows.h>
 #include <timeapi.h>
@@ -29,7 +29,11 @@ int wmain(int argc,wchar_t** argv){
             else if(flag==L"--dual-target"){s.dualSrEnabled=true;s.dualSrTarget=target(value);}
             else if(flag==L"--dual-prescale"){s.dualSrEnabled=true;s.srPrescale=value==L"720"?SrPrescale::P720:value==L"900"?SrPrescale::P900:value==L"1440"?SrPrescale::P1440:SrPrescale::P1080;}
             else if(flag==L"--vfg"){s.frameGenerationBackend=FrameGenerationBackend::Vfg;s.multiplier=std::stoul(value);}
+            else if(flag==L"--amdvfg"){s.frameGenerationBackend=FrameGenerationBackend::AmdVfg;s.multiplier=std::stoul(value);}
             else if(flag==L"--vfg-quality")s.vfgQuality=std::stoul(value);
+            else if(flag==L"--amdvfg-flow")s.amdVfgFlowResolution=std::stoul(value);
+            else if(flag==L"--vsr-strength")s.vsrStrength=std::stoul(value);
+            else if(flag==L"--nis-sharpness")s.nisSharpness=std::stoul(value);
             else if(flag==L"--frames")frames=std::stoul(value);
             else return 2;
         }
