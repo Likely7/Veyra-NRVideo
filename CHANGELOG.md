@@ -6,6 +6,7 @@
 - Fixed the installer shipped with 2.2.5 and 2.2.6: it still expected a 2.2.4 payload on an official 2.2.1 base, so `Install.cmd` stopped with "This installer expects payload 2.2.4" before installing. Setup now reads the patch version from `payload.json` and the official base package from `base.json`, so it needs no edit per release.
 - The patch now sits on official Veyra 2.2.3. The package script compares the player's QML module with that official package and ships every file that differs, so the player never loads QML from another version. The separate DLSS Super Resolution download is gone: official 2.2.3 already ships 310.9.16.
 - CI checks `base.json`, rejects a hardcoded installer version, and requires the fork number to stay above the official base.
+- Known issue (upstream 2.2.3 engine): the new frame-generation admission steps 8× down to 2× when a group's predicted cost nears the 33 ms budget. On the 1440p30 fixture (RTX 4080 SUPER) `GTA 6 - Smooth 240` held 240 fps in 5/5 runs on fork 2.2.6, 1/5 on official 2.2.3 and about 1 in 6 on 2.2.7. Balanced 120, Clean 60 and High Quality 90 hold their rates. Keep 2.2.6 installed beside 2.2.7 if 240 fps matters more than the 2.2.3 features.
 - The fork number stays above upstream (2.2.3) so the launcher and the in-app update check keep the fork player.
 
 ## 2.2.6
