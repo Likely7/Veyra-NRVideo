@@ -31,6 +31,7 @@ public:
     void close() noexcept override;
     void controller(remoteplay::ControllerState state);
     void setMappedController(std::weak_ptr<remoteplay::MappedController>, bool touchpadPressOnly);
+    void setTouchpadPressOnly(bool enabled);
     bool loginPin(uint64_t requestId,std::string_view pin);
     remoteplay::ControllerFeedback takeFeedback();
     remoteplay::SessionInbox::Snapshot sessionSnapshot() const;

@@ -65,7 +65,7 @@ struct PlayerOptions { bool nr=false,sr=false,fg=false,realtime=true; uint32_t f
         PlayerOptions o;o.nr=s.nr;o.sr=s.sr;o.fg=s.multiplier>1;o.fgMultiplier=std::max(2u,s.multiplier);o.realtime=s.nrPolicy!=pipeline::NrSizePolicy::Native;o.settings=s;o.nodeOrder=order;
         // Per-open state that EnhancementSettings does not carry: a rebuild would
         // otherwise drop the DASH audio address and the site's request headers.
-        if(keep){o.audioPath=keep->audioPath;o.network.requestHeaders=keep->network.requestHeaders;o.network.userAgent=keep->network.userAgent;}
+        if(keep){o.deinterlace=keep->deinterlace;o.audioPath=keep->audioPath;o.network.requestHeaders=keep->network.requestHeaders;o.network.userAgent=keep->network.userAgent;}
         return o;}
 };
 enum class TransportState { Empty, Opening, Playing, Paused, Ended, Stopping, Failed };
@@ -283,7 +283,7 @@ public:
     void remotePlayController(const remoteplay::ControllerState&);
     bool remotePlayMappedController(uint64_t destination, std::weak_ptr<remoteplay::MappedController>);
     bool remotePlayInputActive() const;
-    void setRemotePlayTouchpadPressOnly(bool enabled){remotePlayTouchpadPressOnly_=enabled;}
+    void setRemotePlayTouchpadPressOnly(bool enabled);
     bool remotePlayLoginPin(uint64_t requestId,std::string_view pin);
     // PS5 手柄控制 beside a capture card: a controller-only Remote Play session
     // (the console's keepalive video and audio are dropped on receipt). Start and
@@ -377,6 +377,9 @@ public:
     // Refresh/VRR state of monitors, shared by every session's presenter and
     // the UI; queried in the background on events only. Any thread.
     DisplayStateService& displayStates(){return displayStates_;}
+    // VFG Ada (RTX 40) Medium fault lock (`vfg-ada-*.low` in userDataDirectory).
+    bool vfgAdaFaultLockActive() const;
+    bool clearVfgAdaFaultLock();
 private:
 #ifdef VEYRA_ENABLE_XBOX
     std::shared_ptr<source::XboxSessionSource> xboxInputSession(uint64_t target = 0) const;
@@ -463,6 +466,7 @@ private:
     std::atomic<bool> remotePlayTouchpadPressOnly_{false};
 #endif
     std::atomic<bool> hdrCoverageObserved_{false};
+    std::atomic<uint64_t> vfgFaultLockGeneration_{0};
     int pendingAudioTrack_=-1;uint64_t pendingAudioSession_=0; // mutex_
     std::atomic<int> comparisonMode_{0};std::atomic<bool> comparisonBase_{false};std::atomic<float> comparisonSplit_{.5f};
     // Guarded by mutex_: DLSSG MultiFrameCountMax of the active session.

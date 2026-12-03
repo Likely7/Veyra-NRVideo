@@ -2,6 +2,7 @@
 #include <cmath>
 #include "veyra/engine/EnhancementSettings.h"
 #include "veyra/engine/ExportFeaturePolicy.h"
+#include "veyra/pipeline/AmdFlowPyramid.h"
 #include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/pipeline/ResolutionPlan.h"
 
@@ -266,8 +267,16 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.vfgFlowResolution=settings.vfgFlowResolution;
     desc.vfgHighFlowResolution = fgBackend == FrameGenerationBackend::AmdVfg
         ? settings.amdVfgFlowResolution : settings.vfgHighFlowResolution;
-    desc.amdFlowObject = desc.enableFg && desc.fgMultiplier > 1 && settings.usesAmdObjectFlow();
-    desc.fgMotion = desc.amdFlowObject ? settings.effectiveFgMotion() : settings.fgMotion;
+    const bool amdOnlyAdapter = request.amdAdapter && !request.nvidiaAdapter;
+    const auto effectiveFlowBackend = settings.effectiveOpticalFlowBackend(amdOnlyAdapter);
+    const uint32_t amdFlowDiv = settings.amdFlowHalfResolution ? 2u : 1u;
+    const uint32_t amdFlowW = amdFlowDiv > 1u ? std::max(2u, (request.width / 2u) & ~1u) : request.width;
+    const uint32_t amdFlowH = amdFlowDiv > 1u ? std::max(2u, (request.height / 2u) & ~1u) : request.height;
+    const bool amdPyrSupported = pipeline::AmdFlowPyramid::supportsPyramidExtent(amdFlowW, amdFlowH);
+    desc.amdFlowObject = desc.enableFg && desc.fgMultiplier > 1 && settings.usesAmdObjectFlow(amdOnlyAdapter);
+    const bool amdPlaneRequested = desc.enableFg && desc.fgMultiplier > 1 && settings.usesAmdPlaneFlow(amdOnlyAdapter);
+    desc.fgMotion = (amdPlaneRequested && amdPyrSupported) ? settings.effectiveFgMotion(amdOnlyAdapter) : settings.fgMotion;
+    desc.fgMotionFallback = amdPlaneRequested ? std::optional<MotionSource>(settings.fgMotion) : std::nullopt;
     desc.srMotion=settings.srMotion;desc.nrMotion=settings.nrMotion;
     desc.color=settings.color;
     desc.additionalColors=settings.additionalColors;
@@ -294,7 +303,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.flowQuality=settings.flow;
     desc.nvidiaFlowGrid=settings.nvidiaFlowGrid;
     desc.contentRate=settings.content;
-    desc.opticalFlowBackend=settings.opticalFlowBackend;
+    desc.opticalFlowBackend=effectiveFlowBackend;
     desc.amdFlowHalfResolution=settings.amdFlowHalfResolution;desc.amdFlowPyramid=settings.amdFlowPyramid;desc.fgMotionRefine=settings.fgMotionRefine;desc.fgBorderGuard=settings.fgBorderGuard;desc.fgAntiFlicker=settings.fgAntiFlicker;desc.borderGuardOwnHalfFlow=false;desc.dlssgLite=settings.dlssgLite;desc.vfgAutoRegulate=settings.vfgAutoRegulate;desc.hudLock=settings.hudLock;desc.hudProtect=settings.hudProtect;
     desc.subtitleHold=settings.subtitleHold;desc.dynamicHud=settings.dynamicHud;desc.hudAllEffects=settings.hudAllEffects;
     desc.nrLayersExtent.clear();

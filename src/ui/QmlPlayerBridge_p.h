@@ -993,6 +993,10 @@ struct QmlPlayerBridge::Impl {
             if(draftGlobals.vfgQuality==before.vfgQuality)draftGlobals.vfgQuality=restored.vfgQuality;
             if(draftGlobals.amdVfgFlowResolution==before.amdVfgFlowResolution)
                 draftGlobals.amdVfgFlowResolution=restored.amdVfgFlowResolution;
+            if(before.vfgAutoRegulate!=restored.vfgAutoRegulate){
+                prefs[QStringLiteral("vfgAutoRegulate")]=restored.vfgAutoRegulate;
+                if(!savePrefs())veyra::log::warn("ui-prefs","rolled-back VFG auto regulation not saved");
+            }
         }
         if (srRollback) {
             if (draftGlobals.videoSrQuality == before.videoSrQuality)

@@ -124,6 +124,7 @@ private:
     veyra::engine::PlayerSnapshot last_{};
     veyra::engine::EnhancementSettings pending_{};
     uint64_t pendingFgRevision_=0;
+    uint64_t lastHandledFgRejection_=0;
     uint64_t pendingNrRevision_=0;
     uint64_t pendingSrRevision_=0;
     veyra::engine::NrRuntime requestedNrRuntime_=veyra::engine::NrRuntime::Ampere;

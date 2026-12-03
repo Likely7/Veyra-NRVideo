@@ -47,9 +47,11 @@
 #endif
 #include "veyra/pipeline/CaptureUploadFrame.h"
 #include "veyra/pipeline/EnhanceGraph.h"
+#include "veyra/pipeline/VfgBackend.h"
 #include "veyra/pipeline/AmdFlowPyramid.h"
 #include "veyra/pipeline/ResetCoordinator.h"
 #include "veyra/gfx/XessMfgUnlock.h"
+#include "veyra/ngx/AdaMfgUnlock.h"
 #include "veyra/ngx/AmpereMfgUnlock.h"
 #include "veyra/ngx/DlssgTransfusion.h"
 #include "veyra/ngx/NgxCoreCache.h"
@@ -79,6 +81,7 @@
 #include <deque>
 #include <algorithm>
 #include <utility>
+#include <vector>
 extern "C" {
 #include <libavutil/frame.h>
 #include <libavutil/pixfmt.h>
@@ -147,10 +150,30 @@ bool needsAmdObjectShader(const pipeline::EnhanceGraphDesc& desc) {
     return pipeline::AmdFlowPyramid::supportsObjectExtent(width/divisor,height/divisor);
 }
 
-bool usesVfgMedium(const EnhancementSettings& s) {
-    return s.frameGenerationBackend==FrameGenerationBackend::Vfg&&s.multiplier>1&&
-        (vfgPrimaryMode(s.vfgQuality)==1||(vfgMixedQuality(s.vfgQuality)&&vfgSecondaryMode(s.vfgQuality)==1)||
-            (s.vfgQuality==2&&(s.vfgAutoRegulate||s.multiplier>=3)));
+bool adapterIsAda(const gfx::AdapterInfo& adapter) {
+    if (!adapter.isNvidia) return false;
+    if (ngx::AdaMfgUnlock::adapterIsAda(adapter.vendorId, adapter.deviceId)) return true;
+    return adapter.description.find(L"RTX 40") != std::wstring::npos ||
+        adapter.description.find(L"Ada Generation") != std::wstring::npos;
+}
+bool vfgWantsFastFallback(const EnhancementSettings& s, bool isImage, bool avoidVfgMedium, bool isAda) {
+    if (isImage || s.frameGenerationBackend != FrameGenerationBackend::Vfg || s.multiplier < 2) return false;
+    if (GetEnvironmentVariableW(L"VEYRA_TEST_VFG_SYNC_SUBMIT", nullptr, 0) != 0) return false;
+    if (GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_LIVE_PACING", nullptr, 0) != 0) return false;
+    if (vfgMixedQuality(s.vfgQuality) || s.vfgQuality == 0) return false;
+    const bool adaAllowFastMedium = GetEnvironmentVariableW(L"VEYRA_TEST_VFG_ADA_ALLOW_FAST_MEDIUM", nullptr, 0) > 0;
+    // Never silently load Medium (models=1) on Ada or when Medium is fault-locked (#145/#454).
+    if (s.vfgQuality == 2 && (avoidVfgMedium || (isAda && !adaAllowFastMedium))) return false;
+    const bool autoReg = s.vfgAutoRegulate && s.multiplier == 2;
+    const bool highMultiFallback = (s.vfgQuality == 2 && s.multiplier >= 3);
+    return autoReg || highMultiFallback;
+}
+bool usesVfgMedium(const EnhancementSettings& s, bool isImage) {
+    if (s.frameGenerationBackend != FrameGenerationBackend::Vfg || s.multiplier <= 1) return false;
+    if (vfgPrimaryMode(s.vfgQuality) == 1 || (vfgMixedQuality(s.vfgQuality) && vfgSecondaryMode(s.vfgQuality) == 1))
+        return true;
+    // High (quality=2) only loads Medium as an explicit 2X auto-regulation fallback (never 3X+).
+    return s.vfgQuality == 2 && !isImage && s.vfgAutoRegulate && s.multiplier == 2;
 }
 std::filesystem::path vfgFaultRecord(const gfx::AdapterInfo& adapter) {
     if(!adapter.isNvidia||adapter.driverVersion.empty()||adapter.driverVersion.size()>64||
@@ -298,12 +321,49 @@ void EngineController::setFullscreenMemoryProtection(bool enabled){
     fullscreenMemoryProtection_=enabled;
     if(!enabled){std::lock_guard lock(mutex_);snapshot_.vramFullscreenUnsafe=false;}
 }
+bool EngineController::vfgAdaFaultLockActive() const {
+    std::error_code ec;
+    const auto dir=runtime::userDataDirectory();
+    if(dir.empty()||!std::filesystem::is_directory(dir,ec))return false;
+    for(const auto& entry:std::filesystem::directory_iterator(dir,ec)){
+        if(ec)break;
+        if(!entry.is_regular_file(ec))continue;
+        const auto name=entry.path().filename().wstring();
+        if(name.starts_with(L"vfg-ada-")&&name.ends_with(L".low"))return true;
+    }
+    return false;
+}
+bool EngineController::clearVfgAdaFaultLock() {
+    std::error_code ec;
+    const auto dir=runtime::userDataDirectory();
+    bool removedAny=false;
+    if(!dir.empty()&&std::filesystem::is_directory(dir,ec)){
+        std::vector<std::filesystem::path> targets;
+        for(const auto& entry:std::filesystem::directory_iterator(dir,ec)){
+            if(ec)break;
+            if(!entry.is_regular_file(ec))continue;
+            const auto name=entry.path().filename().wstring();
+            if(name.starts_with(L"vfg-ada-")&&name.ends_with(L".low"))targets.push_back(entry.path());
+        }
+        for(const auto& path:targets){
+            std::error_code removeEc;
+            if(std::filesystem::remove(path,removeEc)){
+                removedAny=true;
+                veyra::log::info("vfg",std::format("cleared VFG Ada Medium fault lock: {}",path.filename().string()));
+            }else if(removeEc){
+                veyra::log::warn("vfg",std::format("failed to remove VFG Ada Medium fault lock {}: {}",path.filename().string(),removeEc.message()));
+            }
+        }
+    }
+    vfgFaultLockGeneration_.fetch_add(1,std::memory_order_release);
+    return removedAny;
+}
 void EngineController::open(HWND video,const std::wstring& path,PlayerOptions opts){
     const bool captureReplay=opts.captureReplayForTest;
     // Diagnostics-only PlayerOptions fields never enter EnhancementSettings;
     // keep them across the snapshot round-trip below.
     const bool captureCpuUnpack=opts.captureCpuUnpack;
-    const bool softwareDecode=opts.softwareDecode;const bool hardwareDecodeOnly=opts.hardwareDecodeOnly;
+    const bool softwareDecode=opts.softwareDecode;const bool deinterlace=opts.deinterlace;const bool hardwareDecodeOnly=opts.hardwareDecodeOnly;
     const media::NetworkSettings network=opts.network; // #48: buffering / reconnect choices
     // Per-open state that EnhancementSettings does not carry, so the snapshot round-trip
     // below would drop it: the DASH audio address is the difference between a Bilibili
@@ -319,7 +379,7 @@ void EngineController::open(HWND video,const std::wstring& path,PlayerOptions op
     {std::lock_guard lock(mutex_);snapshot_={};requestedPlaybackRate_=1;activeFlow_.reset();previewView_={};fgMultiFrameMaxCap_=0;xessMaxInterpolatedFramesCap_=0;fsrMaxGeneratedFramesCap_=0;snapshot_.sessionId=++sessionId_;snapshot_.transport=TransportState::Opening;savePath_.clear();desired_=opts.snapshot();desiredNodeOrder_=opts.nodeOrder;desired_.revision=++nextRevision_;snapshot_.desired=desired_;opts=PlayerOptions::from(desired_,desiredNodeOrder_,&opts);}
     opts.captureReplayForTest=captureReplay;
     opts.captureCpuUnpack=captureCpuUnpack;
-    opts.softwareDecode=softwareDecode;opts.hardwareDecodeOnly=hardwareDecodeOnly;
+    opts.softwareDecode=softwareDecode;opts.deinterlace=deinterlace;opts.hardwareDecodeOnly=hardwareDecodeOnly;
     opts.network=network;
     opts.audioPath=audioPath;
     post([this,video,path,opts]{paused_=false;seekSeconds_=-1;run(video,path,opts);});
@@ -353,6 +413,12 @@ bool EngineController::remotePlayMappedController(uint64_t destination, std::wea
 bool EngineController::remotePlayInputActive() const {
     std::lock_guard lock(mutex_);
     return snapshot_.remotePlay && (snapshot_.running || snapshot_.transport == TransportState::Opening);
+}
+void EngineController::setRemotePlayTouchpadPressOnly(bool enabled) {
+    std::lock_guard lock(mutex_);
+    remotePlayTouchpadPressOnly_ = enabled;
+    if (activeRemote_) activeRemote_->setTouchpadPressOnly(enabled);
+    if (controlRemote_) controlRemote_->setTouchpadPressOnly(enabled);
 }
 bool EngineController::remotePlayLoginPin(uint64_t requestId,std::string_view pin){
     std::lock_guard lock(mutex_);
@@ -1180,6 +1246,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             gd.packedInput=isCapture?pipeline::packedInputCode(activeSource->info().color.pixelFormat):0;
             auto captureGraphColor=activeSource->info().color;
             const bool nvidiaAdapter=ctx.adapter().isNvidia;
+            const bool adaAdapter=adapterIsAda(ctx.adapter());
             // AMD adapters run NR on the lmxxf runtime. Both the normalization
             // and the stage description used to drop NR on every non-NVIDIA
             // adapter, so AMD NR never ran in the product (field log 2026-10-05,
@@ -1223,8 +1290,25 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             const auto vfgFaultFile=vfgFaultRecord(ctx.adapter());
             std::error_code vfgRecordError;
             bool avoidVfgMedium=!vfgFaultFile.empty()&&std::filesystem::is_regular_file(vfgFaultFile,vfgRecordError);
+            uint64_t seenVfgLockGen=vfgFaultLockGeneration_.load(std::memory_order_acquire);
+            const auto refreshAvoidVfgMedium=[&]{
+                const uint64_t gen=vfgFaultLockGeneration_.load(std::memory_order_acquire);
+                std::error_code ec;
+                if(gen!=seenVfgLockGen){
+                    seenVfgLockGen=gen;
+                    avoidVfgMedium=!vfgFaultFile.empty()&&std::filesystem::is_regular_file(vfgFaultFile,ec);
+                }else if(!avoidVfgMedium&&!vfgFaultFile.empty()&&std::filesystem::is_regular_file(vfgFaultFile,ec)){
+                    avoidVfgMedium=true;
+                }
+            };
             constexpr auto vfgLowWarning=L"当前显卡和驱动的 VFG 中档发生显存访问错误，已避开中档（改用低档或关闭自动调控）。";
             constexpr auto vfgHighAutoWarning=L"当前显卡和驱动的 VFG 中档发生显存访问错误，已关闭自动降档以保持高档运行。";
+            constexpr auto vfgCudaPoisonSuffix=L"；本次进程内 CUDA 上下文已受损，请重启 Veyra 后即可正常使用 VFG 高档或低档";
+            const auto vfgFaultWarningText=[&](bool keptHigh,bool poisoned){
+                std::wstring msg=keptHigh?vfgHighAutoWarning:vfgLowWarning;
+                if(poisoned)msg+=vfgCudaPoisonSuffix;
+                return msg;
+            };
             const auto lowerVfg=[&](EnhancementSettings& settings){
                 // High loads Medium only as the auto-regulation fallback: turning that off keeps High (#454).
                 if(settings.vfgQuality!=2)settings.vfgQuality=0;
@@ -1270,24 +1354,35 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     veyra::log::warn("capability","normalized requested NVIDIA effects before graph creation; applied settings reflect actual disabled stages");
                 }
                 guardPreviewDeblur(selected,desc,backendRecoveryWarning,deblurBudgetVerified);
-                if(avoidVfgMedium&&usesVfgMedium(selected.snapshot())){
+                refreshAvoidVfgMedium();
+                if(pipeline::VfgBackend::cudaProcessPoisoned()&&
+                   selected.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
+                   selected.snapshot().multiplier>1){
+                    if(preserveWorkingFg){
+                        backendRecoveryWarning=std::wstring(L"NVIDIA VFG 无法在当前进程启用，已恢复上一套参数")+vfgCudaPoisonSuffix;
+                        return false;
+                    }
+                    auto safe=selected.snapshot();
+                    safe.multiplier=1;
+                    selected=PlayerOptions::from(safe,selected.nodeOrder,&selected);
+                    describeStages(stageRequest(selected),selected.snapshot(),desc);
+                    if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"；";
+                    backendRecoveryWarning+=std::wstring(L"NVIDIA VFG 无法在当前进程启用，已关闭补帧")+vfgCudaPoisonSuffix;
+                }else if(avoidVfgMedium&&usesVfgMedium(selected.snapshot(),isImage)){
                     auto safe=selected.snapshot();
                     const bool keptHigh=safe.vfgQuality==2;
                     lowerVfg(safe);
                     selected=PlayerOptions::from(safe,selected.nodeOrder,&selected);
                     describeStages(stageRequest(selected),selected.snapshot(),desc);
                     if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"；";
-                    backendRecoveryWarning+=keptHigh?vfgHighAutoWarning:vfgLowWarning;
+                    backendRecoveryWarning+=vfgFaultWarningText(keptHigh,false);
                 }
                 for(unsigned attempt=0;attempt<6;++attempt){
                     if(stop_)return false;
                     desc.deferRdna3Init=!isImage;
                     desc.vfgAsyncSubmission=!isImage&&selected.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
                         GetEnvironmentVariableW(L"VEYRA_TEST_VFG_SYNC_SUBMIT",nullptr,0)==0;
-                    const bool vfgHighMultiFallback=selected.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
-                        selected.settings.vfgQuality==2&&selected.settings.multiplier>=3;
-                    desc.vfgFastFallback=desc.vfgAsyncSubmission&&(selected.settings.vfgAutoRegulate||vfgHighMultiFallback)&&!isImage&&selected.settings.multiplier>=2&&
-                        GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_LIVE_PACING",nullptr,0)==0;
+                    desc.vfgFastFallback=desc.vfgAsyncSubmission&&vfgWantsFastFallback(selected.snapshot(),isImage,avoidVfgMedium,adaAdapter);
                     // NR inference reuse belongs to the realtime preview only:
                     // export, the image path and the paused frame infer every frame.
                     desc.nrReusePreview=!isImage;
@@ -1367,7 +1462,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // session into effects-off playback when the new provider fails.
                 // FSR 4 ML that the provider does not offer switches to FSR 3.1
                 // below rather than rolling the request back.
-                const bool retryLow=failure==FailedBackend::Fg&&usesVfgMedium(selected.snapshot())&&graph->vfgAdaMediumMemoryFault();
+                const bool retryLow=failure==FailedBackend::Fg&&usesVfgMedium(selected.snapshot(),isImage)&&graph->vfgAdaMediumMemoryFault();
                 if(retryLow)rememberVfg();
                 if(preserveWorkingFg&&failure==FailedBackend::Fg&&!retryLow&&selected.settings.frameGenerationBackend!=FrameGenerationBackend::Fsr4)return false;
                 if(preserveWorkingNr&&failure==FailedBackend::Nr)return false;
@@ -1406,16 +1501,23 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     backendRecoveryWarning+=std::format(L"当前最多支持 {}X 帧生成，已按 {}X 应用",clamped,clamped);
                 }
                 if(FAILED(ctx.device()->GetDeviceRemovedReason()))return false;
-                if(retryLow)lowerVfg(reduced);
+                const bool keptHigh=selected.snapshot().vfgQuality==2;
+                const bool cudaPoisonedBeforeShutdown=pipeline::VfgBackend::cudaProcessPoisoned();
+                if(retryLow){
+                    lowerVfg(reduced);
+                    if(cudaPoisonedBeforeShutdown)reduced.multiplier=1;
+                }
                 else if(!clampedOverCapability&&!disableFailedBackend(reduced,failure))return false;
                     veyra::log::warn("backend-recovery",std::format("initialization failed component={} attempt={} revision={} -> nr={} sr={} multiplier={}; original SDK error above",unsigned(failure),attempt+1,reduced.revision,reduced.nr,reduced.sr,reduced.multiplier));
                     if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"；";
                     const uint32_t ngxResult=uint32_t(graph->failedNgxResult());
-                    if(retryLow)backendRecoveryWarning+=vfgLowWarning;
+                    if(retryLow)backendRecoveryWarning+=vfgFaultWarningText(keptHigh,cudaPoisonedBeforeShutdown);
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::Anr&&failure==FailedBackend::Fg)
                         backendRecoveryWarning+=L"ANR 帧生成未能启用，已关闭补帧；请检查运行组件、驱动与工作尺寸（至少 640×360），详细原因见日志";
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&failure==FailedBackend::Fg)
-                        backendRecoveryWarning+=L"NVIDIA VFG 未能启用（需要 Ada / Blackwell 显卡、VFG 运行组件和支持的输出格式），已关闭补帧；原因见日志";
+                        backendRecoveryWarning+=cudaPoisonedBeforeShutdown
+                            ?std::wstring(L"NVIDIA VFG 无法在当前进程启用，已关闭补帧")+vfgCudaPoisonSuffix
+                            :std::wstring(L"NVIDIA VFG 未能启用（需要 Ada / Blackwell 显卡、VFG 运行组件和支持的输出格式），已关闭补帧；原因见日志");
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::AmdVfg&&failure==FailedBackend::Fg)
                         backendRecoveryWarning+=L"AMD VFG 未能启用（仅限 AMD 显卡，需要 DirectML / ONNX Runtime 与 nvVFXVideoFrameGeneration.dll 运行组件），已关闭补帧；原因见日志";
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::AmdFrc&&failure==FailedBackend::Fg)
@@ -1436,7 +1538,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
 
                     if(!ring.drainQueue()||!ring.discardRecording())return false;
                     if(!presenter->prepareGraphChange())return false;
-                    graph->shutdown();selected=PlayerOptions::from(reduced,selected.nodeOrder,&selected);
+                    graph->shutdown();
+                    if(pipeline::VfgBackend::cudaProcessPoisoned()&&
+                       reduced.frameGenerationBackend==FrameGenerationBackend::Vfg&&
+                       reduced.multiplier>1){
+                        reduced.multiplier=1;
+                        if(backendRecoveryWarning.find(vfgCudaPoisonSuffix)==std::wstring::npos)
+                            backendRecoveryWarning+=vfgCudaPoisonSuffix;
+                    }
+                    selected=PlayerOptions::from(reduced,selected.nodeOrder,&selected);
                     describeStages(stageRequest(selected),selected.snapshot(),desc);
                 }
                 return false;
@@ -1485,6 +1595,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 std::optional<ChainRuntimeOrder> order;
                 PlayerOptions selected;
                 pipeline::EnhanceGraphDesc desc;
+                bool deferredAmdObject=false;
             };
             std::optional<StartupRequest> startupRequest;
             std::optional<EnhancementSettings> startupFallback;
@@ -3121,7 +3232,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // shader compiles. Promote it through the normal settings
                 // transaction after the job finishes, if still requested.
                 if(deferredAmdObject){
-                    if(!requested.usesAmdObjectFlow())deferredAmdObject=false;
+                    if(!requested.usesAmdObjectFlow(amdNrAdapter))deferredAmdObject=false;
                     else {
                         auto completed=gd;
                         if(prepareAmdObject(completed)){
@@ -3143,7 +3254,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // Never defer when completing a superseded rebuild (the old graph
                 // has already been torn down; line below falls back to regular AMD
                 // flow and sets deferredAmdObject until warmup completes).
-                if(!rebuildAfterSupersede&&requested.revision!=previous.revision&&requested.usesAmdObjectFlow()){
+                if(!rebuildAfterSupersede&&requested.revision!=previous.revision&&requested.usesAmdObjectFlow(amdNrAdapter)){
                     auto pending=gd;
                     auto pendingOptions=PlayerOptions::from(requested,requestedOrder,&options);
                     describeStages(stageRequest(pendingOptions),pendingOptions.snapshot(),pending);
@@ -3361,7 +3472,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                     else {
                         finishReset(diagnostics::ResetOutcome::RolledBack);
-                        std::lock_guard lock(mutex_);if(desired_.revision==requested.revision)desiredNodeOrder_=previousOrder;desired_.rejectVideoRequest(requested,previous);snapshot_.desired=desired_;snapshot_.rejectedRevision=requested.revision;snapshot_.applying=desired_!=previous;snapshot_.status=L"设置应用失败，已恢复上一套参数";snapshot_.backendWarning=labChanged?L"NR 模型权重未能应用，已恢复上一套参数；详见诊断日志":requested.nrRuntime!=previous.nrRuntime?L"NR运行版本切换失败，已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::XeSS?L"XeSS 未能启用，已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::AmdFrc?L"AMD FRC 未能启用（需要 AMD 显卡和驱动自带的 AMF 运行库），已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::AmdVfg?L"AMD VFG 未能启用（仅限 AMD 显卡，需要 DirectML / ONNX Runtime 与 nvVFXVideoFrameGeneration.dll 运行组件），已恢复上一套参数":
+                        std::lock_guard lock(mutex_);if(desired_.revision==requested.revision)desiredNodeOrder_=previousOrder;desired_.rejectVideoRequest(requested,previous);snapshot_.desired=desired_;snapshot_.rejectedRevision=requested.revision;snapshot_.applying=desired_!=previous;snapshot_.status=L"设置应用失败，已恢复上一套参数";snapshot_.backendWarning=labChanged?L"NR 模型权重未能应用，已恢复上一套参数；详见诊断日志":requested.nrRuntime!=previous.nrRuntime?L"NR运行版本切换失败，已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::Vfg&&pipeline::VfgBackend::cudaProcessPoisoned()?(std::wstring(L"NVIDIA VFG 无法在当前进程启用，已恢复上一套参数")+vfgCudaPoisonSuffix):requested.frameGenerationBackend==FrameGenerationBackend::XeSS?L"XeSS 未能启用，已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::AmdFrc?L"AMD FRC 未能启用（需要 AMD 显卡和驱动自带的 AMF 运行库），已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::AmdVfg?L"AMD VFG 未能启用（仅限 AMD 显卡，需要 DirectML / ONNX Runtime 与 nvVFXVideoFrameGeneration.dll 运行组件），已恢复上一套参数":
                             requested.frameGenerationBackend==FrameGenerationBackend::Fsr4?L"FSR 4 ML 未能启用（需要支持的 RX 9000 和驱动），已恢复上一套参数":fsrFrameGeneration(requested.frameGenerationBackend)?L"FSR 3.1 帧生成未能启用，已恢复上一套参数":L"后端切换失败，已恢复上一套参数";}
                 }
                 // Live uniform update. The revision identifies the graph *shape*
@@ -3849,6 +3960,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         prepared.graph=std::move(raw);
                         prepared.retiringPreview=true;
                         options=startupRequest->selected;gd=startupRequest->desc;graphBytes=prepared.bytes;
+                        deferredAmdObject=startupRequest->deferredAmdObject;
                         publishFrameGenerationCapabilities();
                         {
                             std::lock_guard lock(mutex_);
@@ -3882,18 +3994,26 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             if(lostPresenter)break;
                             const auto failure=prepared->ready&&prepared->graph&&prepared->graph->xessEnabled()?
                                 FailedBackend::Fg:prepared->ready?FailedBackend::Infrastructure:prepared->failure;
-                            const bool retryVfg=prepared->vfgMediumFault&&usesVfgMedium(startupRequest->selected.snapshot());
+                            const bool retryVfg=prepared->vfgMediumFault&&usesVfgMedium(startupRequest->selected.snapshot(),false);
                             const int maxGenerated=prepared->maxGeneratedFrames;
                             if(prepared->graph)capturePreparation.discard(std::move(prepared));
                             auto fallback=startupRequest->selected.snapshot();
+                            const bool keptHigh=fallback.vfgQuality==2;
+                            const bool cudaPoisoned=pipeline::VfgBackend::cudaProcessPoisoned();
                             const bool clamp=maxGenerated>0&&failure==FailedBackend::Fg&&!retryVfg&&
                                 fallback.multiplier>unsigned(maxGenerated)+1;
-                            if(retryVfg){rememberVfg();lowerVfg(fallback);}
+                            if(retryVfg){
+                                rememberVfg();lowerVfg(fallback);
+                                if(cudaPoisoned)fallback.multiplier=1;
+                            }
                             if(clamp)fallback.multiplier=unsigned(maxGenerated)+1;
                             if(++startupFailures<6&&(retryVfg||clamp||disableFailedBackend(fallback,failure))){
                                 startupFallback=fallback;
-                                startupWarning=retryVfg?vfgLowWarning:clamp?std::format(L"当前最多支持 {}X 帧生成，已按 {}X 应用",fallback.multiplier,fallback.multiplier):
-                                    std::format(L"{} 初始化失败，已改用兼容设置",backendFailureName(failure));
+                                startupWarning=retryVfg?vfgFaultWarningText(keptHigh,cudaPoisoned):
+                                    clamp?std::format(L"当前最多支持 {}X 帧生成，已按 {}X 应用",fallback.multiplier,fallback.multiplier):
+                                    (cudaPoisoned&&startupRequest->selected.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&failure==FailedBackend::Fg)
+                                        ?(std::wstring(L"NVIDIA VFG 无法在当前进程启用，已关闭补帧")+vfgCudaPoisonSuffix)
+                                        :std::format(L"{} 初始化失败，已改用兼容设置",backendFailureName(failure));
                             }else{
                                 captureStarting=false;
                                 startupWarning=startupFailedText;
@@ -3906,9 +4026,16 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(settings.revision!=target.revision){startupFallback.reset();settings=target;startupWarning.clear();startupFailures=0;}
                         if(disableUnsupportedNvidiaEffects(settings,nvidiaAdapter,amdNrAdapter))
                             startupWarning=L"当前 GPU 不支持部分所选增强，已关闭不兼容的效果";
-                        if(avoidVfgMedium&&usesVfgMedium(settings)){
+                        refreshAvoidVfgMedium();
+                        if(pipeline::VfgBackend::cudaProcessPoisoned()&&
+                           settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
+                           settings.multiplier>1){
+                            settings.multiplier=1;
+                            startupWarning=std::wstring(L"NVIDIA VFG 无法在当前进程启用，已关闭补帧")+vfgCudaPoisonSuffix;
+                        }else if(avoidVfgMedium&&usesVfgMedium(settings,false)){
+                            const bool keptHigh=settings.vfgQuality==2;
                             lowerVfg(settings);
-                            startupWarning=vfgLowWarning;
+                            startupWarning=vfgFaultWarningText(keptHigh,false);
                         }
                         // Reuse the same AMD/NVIDIA, fast-fallback and input
                         // contract as the interactive settings transaction.
@@ -3923,11 +4050,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         desc.deferRdna3Init=false;  // this preparation is already off the presentation thread
                         desc.vfgAsyncSubmission=settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
                             GetEnvironmentVariableW(L"VEYRA_TEST_VFG_SYNC_SUBMIT",nullptr,0)==0;
-                        const bool vfgHighMultiFallback=settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
-                            settings.vfgQuality==2&&settings.multiplier>=3;
-                        desc.vfgFastFallback=desc.vfgAsyncSubmission&&(settings.vfgAutoRegulate||vfgHighMultiFallback)&&settings.multiplier>=2&&
-                            GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_LIVE_PACING",nullptr,0)==0;
-                        startupRequest=StartupRequest{target,order,std::move(next),desc};
+                        desc.vfgFastFallback=desc.vfgAsyncSubmission&&vfgWantsFastFallback(settings,false,avoidVfgMedium,adaAdapter);
+                        const bool captureDeferredAmdObject=!prepareAmdObject(desc);
+                        startupRequest=StartupRequest{target,order,std::move(next),desc,captureDeferredAmdObject};
                         if(!capturePreparation.start(ctx,ring,coreCache,std::move(desc),stop_,
                                                      provisionalCaptureSurface?window:nullptr,settings.captureCompatible)){
                             captureStarting=false;startupWarning=startupFailedText;
@@ -3937,7 +4062,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         std::lock_guard lock(mutex_);
                         desired_.rejectVideoRequest(target,options.snapshot());
                         if(desired_.revision==target.revision)desiredNodeOrder_=options.nodeOrder;
-                        snapshot_.desired=desired_;snapshot_.backendWarning=startupWarning;
+                        snapshot_.desired=desired_;snapshot_.rejectedRevision=target.revision;snapshot_.backendWarning=startupWarning;
                         snapshot_.status=L"播放原画";snapshot_.applying=desired_!=options.snapshot();
                         snapshot_.captureEnhancementLoading=false;
                     }
@@ -4445,9 +4570,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     INT64_MAX;
                 const int64_t cappedAllowance=std::min(phaseAllowance,std::max<int64_t>(0,schedulerSafeCap-legacyPairDelay));
                 // Keep the normal content phase through a one-slot correction or hitch dip.
+                // While LiveFgRejectionHold is active, do not overwrite selected_ with
+                // slewed-down pre-hold phases so recovery retains full legacyPairDelay headroom (#481).
                 auto pairDelay=marginPair?
                     std::min(pairLatency.select(host100ns(),legacyPairDelay,nominalPhaseInterval,previewFgMultiplier,cappedAllowance,
-                        slewCapturePhase,!precedingHalfRatePair,ultraLowLatency),schedulerSafeCap)+pairExtra:legacyPairDelay;
+                        slewCapturePhase,!precedingHalfRatePair&&!fgRejectionHold.held(),ultraLowLatency),schedulerSafeCap)+pairExtra:legacyPairDelay;
                 // Keep any phase above the new cap while it is slewing down.
                 const auto phaseLimit=std::min(slewCapturePhase?std::max(legacyPairDelay+cappedAllowance,pairDelay-pairExtra):
                     legacyPairDelay+cappedAllowance,schedulerSafeCap);
@@ -4499,14 +4626,22 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // input pair before enhancement, so a 59.94-vs-60Hz
                         // mismatch cannot accumulate into a stale deadline.
                         // Never extend it based on processing/ready completion.
-                        // Admission asks whether this pair's own frames can make
-                        // it, so it keeps the callback; LiveArrivalSmoother moves
-                        // only the presentation anchor set below.
-                        if(pairAnchoredLive)liveTimeline.resetPair(batch.identity.epoch,batch.b100ns,liveInputReady,pairDelay);
+                        // Under Auto-Dedup (smoothContentAnchor), pollCompletions trains
+                        // pairLatency relative to presentAnchorFor(b100ns) (+transportInterval/2
+                        // ahead of liveInputReady), and late callbacks receive liveGeneratedGrace
+                        // relative to liveInputReady; align the admission anchor to
+                        // max(presentAnchor, liveInputReady) so admission and observation share
+                        // the exact same reference clock (#481).
+                        const int64_t admissionAnchor=smoothContentAnchor?
+                            std::max(presentAnchorFor(batch.b100ns),liveInputReady):liveInputReady;
+                        if(pairAnchoredLive)liveTimeline.resetPair(batch.identity.epoch,batch.b100ns,admissionAnchor,pairDelay);
                         else if(!liveTimeline.anchored(batch.identity.epoch))liveTimeline.reset(batch.identity.epoch,batch.b100ns,liveInputReady,liveSourceInterval100ns(pkt.duration,activeSource->info().averageFps));
                         const auto interval=nominalPhaseInterval;
                         const auto a=(historyReset||batch.b100ns<=batch.a100ns||batch.b100ns-batch.a100ns>10000000)?batch.b100ns-interval:batch.a100ns;
                         const auto lastGenerated=pipeline::FrameBatch::interpolate(a,batch.b100ns,previewFgMultiplier-1,previewFgMultiplier);
+                        // A warmingHistory (SceneCut / history-reseed) evaluation outputs ZERO
+                        // generated frames; it only needs to finish before real frame B is due (#481).
+                        const auto targetPts=warmingHistory?batch.b100ns:lastGenerated;
                         const auto now=host100ns();
                         const double elapsed=elapsedMs(processStart);
                         const auto earliest=now+fgBudget.requiredDeadlineLead(now,elapsed,presentP95,warmingHistory,captureQueuedGpuMs);
@@ -4518,14 +4653,18 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // is never "zero compute"; comparing with the nominal beat instead skipped
                         // every refresh of a still that had no learned beat).
                         const bool stretchedHold=dedupHoldInterval100ns>0&&batch.b100ns-batch.a100ns>dedupHoldInterval100ns*5/4;
-                        const bool adjustPhase=marginPair&&pairAnchoredLive&&!warmingHistory&&!historyReset&&!held&&!stretchedHold;
-                        const auto neededPhase=earliest-liveInputReady+batch.b100ns-lastGenerated-pairExtra;
-                        if(adjustPhase){
+                        // Allow enforceAdmissionFloor during warmingHistory too (bounded by phaseLimit)
+                        // so a low learned phase cannot permanently reject history reseeds (#481),
+                        // while keeping steady-state pairLatency.observe restricted to !warmingHistory.
+                        const bool adjustFloor=marginPair&&pairAnchoredLive&&!historyReset&&!held&&!stretchedHold&&!fgRejectionHold.held();
+                        const bool observePhase=adjustFloor&&!warmingHistory;
+                        const auto neededPhase=earliest-admissionAnchor+batch.b100ns-targetPts-pairExtra;
+                        if(adjustFloor){
                             const auto transient=precedingHalfRatePair?std::optional{pairDelay-pairExtra}:std::nullopt;
                             pairDelay=pairLatency.enforceAdmissionFloor(neededPhase,phaseLimit,transient)+pairExtra;
-                            liveTimeline.resetPair(batch.identity.epoch,batch.b100ns,liveInputReady,pairDelay);
+                            liveTimeline.resetPair(batch.identity.epoch,batch.b100ns,admissionAnchor,pairDelay);
                         }
-                        const auto deadline=liveTimeline.deadline(lastGenerated);
+                        const auto deadline=liveTimeline.deadline(targetPts);
                         const double nomMs=double(std::max<int64_t>(1,nominalPhaseInterval))/10000.0;
                         const double base=fgBudget.baseCost(now).value_or(0),progress=std::clamp(elapsed,0.0,captureQueuedGpuMs+base),blit=std::max(0.0,presentP95);
                         // Smart probe suppression: if full-tier already stepped down and measured
@@ -4559,7 +4698,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // the 2.2.2 rule.
                         const bool dryRun=!legacyRejectionHold&&marginPair&&fgRejectionHold.held()&&!historyReset;
                         const bool admitted=!stretchedHold&&!held&&!fullTierCooling&&sustainable&&fgBudget.admitBy(deadline,earliest);
-                        if(adjustPhase&&!admitted&&!dryRun&&!fullTierCooling&&!precedingHalfRatePair)pairLatency.observe(now,neededPhase);
+                        if(observePhase&&!admitted&&!dryRun&&!fullTierCooling&&!precedingHalfRatePair)pairLatency.observe(now,neededPhase);
                         if(admitted&&!warmingHistory&&!historyReset&&fullTierBackoffShift>0)fullTierProbeActive=true;
                         logAdmission(batch,now,deadline,elapsed,presentP95,admitted,warmingHistory,pairAnchoredLive?(isStream?"decoded-pair":"capture-pair"):"continuous",0,captureQueuedGpuMs);
                         auto decision=admitted?pipeline::EnhanceGraph::FgDecision::Evaluate:pipeline::EnhanceGraph::FgDecision::Skip;
@@ -4880,7 +5019,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(processed)lastProcessedPtsMs=pts;
                 if(!processed){
                     const auto failedComponent=graph->failedBackend();
-                    const bool retryVfgLow=failedComponent==FailedBackend::Fg&&usesVfgMedium(options.snapshot())&&graph->vfgAdaMediumMemoryFault();
+                    const bool retryVfgLow=failedComponent==FailedBackend::Fg&&usesVfgMedium(options.snapshot(),isImage)&&graph->vfgAdaMediumMemoryFault();
                     if(retryVfgLow)rememberVfg();
                     if(!transaction){
                         auto reduced=options.snapshot();
@@ -4893,6 +5032,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             if(!ring.drainQueue()||!ring.discardRecording()){status(L"增强故障恢复排空失败",true);break;}
                             if(!presenter->prepareGraphChange()){status(L"增强故障恢复排空失败",true);break;}
                             out={};hasOutput=false;graph->shutdown();
+                            const bool cudaPoisoned=pipeline::VfgBackend::cudaProcessPoisoned();
+                            if(cudaPoisoned&&reduced.frameGenerationBackend==FrameGenerationBackend::Vfg&&reduced.multiplier>1)
+                                reduced.multiplier=1;
                             {std::lock_guard lock(mutex_);reduced.revision=++nextRevision_;}
                             options=PlayerOptions::from(reduced,options.nodeOrder,&options);
                             describeStages(stageRequest(options),options.snapshot(),gd);
@@ -4903,10 +5045,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             publishFrameGenerationCapabilities();
                             const bool mlToFsr3=failedComponent==FailedBackend::Fg&&attempted.frameGenerationBackend==FrameGenerationBackend::Fsr4&&
                                 options.settings.frameGenerationBackend==FrameGenerationBackend::Fsr;
+                            const bool poisonedNow=cudaPoisoned||pipeline::VfgBackend::cudaProcessPoisoned();
                             backendRecoveryWarning=(retryStock?std::wstring(L"NR 模型权重运行失败，已使用原权重；详见诊断日志"):
-                                retryVfgLow?std::wstring(attempted.vfgQuality==2?vfgHighAutoWarning:vfgLowWarning):
+                                retryVfgLow?vfgFaultWarningText(attempted.vfgQuality==2,poisonedNow):
                                 mlToFsr3?std::wstring(L"FSR 4 ML 运行失败，已改用 FSR 3.1；错误码见日志"):
-                                std::wstring(backendFailureName(failedComponent))+L"运行失败，已关闭对应效果；错误码见日志")+(backendRecoveryWarning.empty()?L"":L"；"+backendRecoveryWarning);
+                                (std::wstring(backendFailureName(failedComponent))+L"运行失败，已关闭对应效果；错误码见日志"+
+                                 (failedComponent==FailedBackend::Fg&&attempted.frameGenerationBackend==FrameGenerationBackend::Vfg&&poisonedNow?std::wstring(vfgCudaPoisonSuffix):std::wstring())))+
+                                (backendRecoveryWarning.empty()?L"":L"；"+backendRecoveryWarning);
                             {std::lock_guard lock(mutex_);desired_.rejectVideoRequest(attempted,options.snapshot());snapshot_.desired=desired_;snapshot_.applied=options.snapshot();snapshot_.rejectedRevision=attempted.revision;snapshot_.applying=desired_!=snapshot_.applied;snapshot_.backendWarning=backendRecoveryWarning;}
                             veyra::log::warn("backend-recovery",std::format("runtime component={} disabled; rebuilt revision={} nr={} sr={} multiplier={}; retry next source frame",unsigned(failedComponent),options.settings.revision,options.nr,options.sr,options.snapshot().multiplier));
                             finishReset(diagnostics::ResetOutcome::Failed);reset=true;pendingResetCause=pipeline::ResetReason::Settings;
@@ -5097,9 +5242,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 *capturePairDecision!=pipeline::EnhanceGraph::FgDecision::Seed&&!capturePairHeldProbe)||capturePairDryFeasible;
                             fgHeld=fgRejectionHold.observe(host100ns(),admittedPair,ultraLowLatency,capturePairShort);
                             fgHeldPairs+=fgHeld;fgHeldProbes+=fgHeld&&admittedPair;
-                            if(wasHeld!=fgRejectionHold.held())
+                            if(wasHeld!=fgRejectionHold.held()){
+                                // Entering hold already shows real frames immediately without the FG phase;
+                                // reset pairLatency so a frozen too-low pre-hold phase can never lock FG at 1X (#481).
+                                if(fgRejectionHold.held())pairLatency.reset();
                                 veyra::log::info("live-fg-hold",std::format("revision={} held={} source={} heldPairs={} heldProbes={} (FG rejected for {:.0f} s: real frames shown when ready instead of on the FG phase; pairs admitted while held expire their generated frames; {} admitted pairs in a row resume)",
                                     options.settings.revision,fgRejectionHold.held(),out.batch.identity.sourceFrameId,fgHeldPairs,fgHeldProbes,double(LiveFgRejectionHold::kHold100ns)/1e7,LiveFgRejectionHold::kResumePairs));
+                            }
                         }
                         pairFgHeld=fgHeld;
                         // Keep the smoother learning while held.

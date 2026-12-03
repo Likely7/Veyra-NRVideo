@@ -144,7 +144,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     // this refresh (to save ~30 file checks per tick) so such options could stay greyed
     // out until a restart. Restored in the stabilisation (P1, B5).
     auto* capabilityTimer=new QTimer(this);
-    connect(capabilityTimer,&QTimer::timeout,this,[this,reported=currentEffectCapabilities(),priorityRevision=uint64_t(-1)]() mutable {
+    connect(capabilityTimer,&QTimer::timeout,this,[this,reported=currentEffectCapabilities(),reportedVfgLock=vfgAdaMediumLocked(),priorityRevision=uint64_t(-1)]() mutable {
         if(gfx::gpuPriorityStatus().state==gfx::GpuPriorityState::Pending)gfx::applyRequestedGpuPriority();
         const auto priority=gfx::gpuPriorityStatus();
         if(priority.revision!=priorityRevision){priorityRevision=priority.revision;emit preferencesChanged();}
@@ -154,10 +154,11 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             if(priority.overloadCapped)emit notice(tr("显卡满载或上屏等待变长：GPU 优先级已从“实时”临时降为“高”，避免桌面、OBS 和游戏被拖慢；恢复正常 10 秒后自动恢复"),false);
         }
         const auto next=currentEffectCapabilities(true);
+        const bool nextVfgLock=vfgAdaMediumLocked();
         // An action may have refreshed the cache before this tick. Compare with
         // the last reported map so that QML still learns about that change.
-        if(next==reported)return;
-        reported=next;emit effectCapabilitiesChanged();emit fgChoicesChanged();
+        if(next==reported&&nextVfgLock==reportedVfgLock)return;
+        reported=next;reportedVfgLock=nextVfgLock;emit effectCapabilitiesChanged();emit fgChoicesChanged();
     });
     capabilityTimer->start(2000);
     applyPreference(QStringLiteral("gpuPriority"));
@@ -496,7 +497,19 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             veyra::log::info("ui-startup", std::format("fullscreen requested after first presentation session={}", impl_->snapshot.sessionId));
             emit startupFullscreenRequested();
         }
-        if (settingsRolledBack) { emit settingsChanged(); emitChainChanged(); }
+        if (settingsRolledBack) {
+            emit settingsChanged();
+            emitChainChanged();
+            emit effectCapabilitiesChanged();
+        }
+        {
+            const auto& curSnap = impl_->snapshot;
+            const bool newVfgWarning = !curSnap.backendWarning.empty() &&
+                curSnap.backendWarning != prevSnap.backendWarning &&
+                curSnap.backendWarning.find(L"VFG") != std::wstring::npos;
+            if ((settingsRolledBack && !curSnap.backendWarning.empty()) || newVfgWarning)
+                emit warningNotice(uiText(curSnap.backendWarning));
+        }
         if(wasXeSSSrRestricted!=(impl_->snapshot.running&&(impl_->snapshot.image||impl_->snapshot.capture)))
             emit effectCapabilitiesChanged();
         if(wasSession!=impl_->snapshot.sessionId||oldSourceAspect!=sourceAspect())emit compareChanged();

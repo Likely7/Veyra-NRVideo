@@ -1250,6 +1250,40 @@ VPage {
                                 }
                             }
                         }
+                        VRow {
+                            objectName: "set-vfg-ada-lock"
+                            visible: !!veyra.vfgAdaMediumLocked || !!veyra.isAdaGpu
+                            label: qsTr("NVIDIA VFG 中档故障锁（RTX 40）")
+                            hint: !!veyra.vfgAdaMediumLocked
+                                  ? qsTr("已生效：此前检测到 VFG 中档触发 CUDA 显存故障，当前已自动避开中档（保留高档或改用低档）。更新驱动或重启显卡后可清除记录重试。")
+                                  : qsTr("当前未锁定。RTX 40 建议优先使用 VFG 高档、高+低或低档，以避开 NVIDIA SDK 中档已知显存故障。")
+                            VButton {
+                                objectName: "set-vfg-ada-clear-lock"
+                                text: qsTr("清除记录")
+                                ghost: true
+                                enabled: !!veyra.vfgAdaMediumLocked
+                                onClicked: if (veyra.clearVfgAdaMediumLock) veyra.clearVfgAdaMediumLock()
+                            }
+                        }
+                        VRow {
+                            id: fsr4Win10Row
+                            objectName: "set-fsr4-win10-unlock"
+                            readonly property var fsr4Cap: (veyra.effectCapabilities || {}).fsr4 || ({})
+                            readonly property bool agilityPresent: fsr4Cap.agilityPresent === true
+                            visible: fsr4Cap.win10Eligible === true
+                            label: qsTr("Windows 10 FSR 4 ML 补帧解锁（实验）")
+                            hint: agilityPresent
+                                  ? qsTr("已检测到 agility\\D3D12Core.dll（Shader Model 6.6）。开启并重启 Veyra 后，可在 Windows 10 + RX 9000 上尝试启用 FSR 4 ML 补帧；默认关闭。")
+                                  : qsTr("未检测到 agility\\D3D12Core.dll（DirectX 12 Agility SDK）。请先将微软签名的 D3D12Core.dll 放入程序目录的 agility 文件夹，再开启并重启 Veyra。")
+                            VSwitch {
+                                objectName: "set-fsr4-win10-unlock-switch"
+                                checked: veyra.preferences.fsr4Win10Unlock === true
+                                onToggled: v => {
+                                    if (veyra.setPreference("fsr4Win10Unlock", v))
+                                        obsRestart.open()
+                                }
+                            }
+                        }
                     }
                     VGroup {
                         objectName: "set-smooth-motion"

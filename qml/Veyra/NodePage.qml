@@ -1773,6 +1773,89 @@ VPage {
                     }
                 }
                 Rectangle {
+                    objectName: "node-vfg-ada-lock-banner"
+                    visible: veyra.fgBackendName === "vfg" && !!veyra.vfgAdaMediumLocked
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    Layout.bottomMargin: 4
+                    implicitHeight: nodeVfgAdaLockCol.implicitHeight + 16
+                    radius: Theme.rCtl
+                    color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.13 : 0.14)
+                    border.width: 1
+                    border.color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.40 : 0.42)
+                    ColumnLayout {
+                        id: nodeVfgAdaLockCol
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 4
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            VIcon { name: "alert"; size: 13; color: Theme.warn }
+                            Text {
+                                Layout.fillWidth: true
+                                text: qsTr("已记录 VFG 中档显存故障锁")
+                                color: Theme.warn
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fsBody
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+                            VButton {
+                                objectName: "node-vfg-ada-clear-lock"
+                                text: qsTr("清除锁低记录")
+                                ghost: true
+                                onClicked: if (veyra.clearVfgAdaMediumLock) veyra.clearVfgAdaMediumLock()
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: qsTr("此前检测到当前显卡和驱动运行 VFG 中档时触发 CUDA 显存访问错误，已自动避开中档（保留高档或改用低档）。更新驱动或重启显卡设备后可清除记录重试。")
+                            color: Theme.t2
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsSmall
+                        }
+                    }
+                }
+                Rectangle {
+                    objectName: "node-vfg-ada-caution-banner"
+                    visible: veyra.fgBackendName === "vfg" && !!veyra.isAdaGpu && !veyra.vfgAdaMediumLocked && (veyra.vfgQuality === 1 || veyra.vfgQuality === 3 || veyra.vfgQuality === 5)
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    Layout.bottomMargin: 4
+                    implicitHeight: nodeVfgAdaCautionCol.implicitHeight + 16
+                    radius: Theme.rCtl
+                    color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.10 : 0.11)
+                    border.width: 1
+                    border.color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.32 : 0.34)
+                    ColumnLayout {
+                        id: nodeVfgAdaCautionCol
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 3
+                        RowLayout {
+                            spacing: 6
+                            VIcon { name: "info"; size: 13; color: Theme.warn }
+                            Text {
+                                text: qsTr("RTX 40（Ada）VFG 中档兼容提示")
+                                color: Theme.warn
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fsBody
+                                font.weight: Font.DemiBold
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: qsTr("NVIDIA VFG SDK 1.3.0 的中档模型在部分 RTX 40 冷启动驱动状态下可能触发 CUDA 700 显存故障。建议优先选用「高」「高+低」或「低」档；若中档异常，可在设备管理器重启显卡设备或重启 Veyra 后改用高/低档。")
+                            color: Theme.t2
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsSmall
+                        }
+                    }
+                }
+                Rectangle {
                     objectName: "node-fg-effective-banner"
                     visible: (veyra.fgEffectiveBadge || "").length > 0
                     Layout.fillWidth: true

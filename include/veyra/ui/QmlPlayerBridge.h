@@ -145,6 +145,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool captureBlackmagicDevice READ captureBlackmagicDevice NOTIFY captureChanged)
     Q_PROPERTY(bool captureForceSdr READ captureForceSdr WRITE setCaptureForceSdr NOTIFY settingsChanged)
     Q_PROPERTY(bool amdNrGpu READ amdNrGpu CONSTANT)
+    Q_PROPERTY(bool vfgAdaMediumLocked READ vfgAdaMediumLocked NOTIFY effectCapabilitiesChanged)
+    Q_PROPERTY(bool isAdaGpu READ isAdaGpu NOTIFY effectCapabilitiesChanged)
     Q_PROPERTY(QVariantMap effectCapabilities READ effectCapabilities NOTIFY effectCapabilitiesChanged)
     Q_PROPERTY(QVariantList nrRuntimeChoices READ nrRuntimeChoices NOTIFY effectCapabilitiesChanged)
     Q_PROPERTY(QVariantList srBackendChoices READ srBackendChoices NOTIFY effectCapabilitiesChanged)
@@ -1341,6 +1343,9 @@ public:
     bool fgOverBudget() const;
     QString fgDowngradeLabel() const;
     Q_INVOKABLE bool applyFgDowngrade();
+    bool vfgAdaMediumLocked() const;
+    bool isAdaGpu() const;
+    Q_INVOKABLE bool clearVfgAdaMediumLock();
     QVariantList scenarioPresets() const;
     Q_INVOKABLE bool applyScenarioPreset(const QString& id);
     Q_INVOKABLE void setPresentationFullscreen(bool value);

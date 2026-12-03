@@ -367,6 +367,11 @@ void RemotePlaySessionSource::setMappedController(std::weak_ptr<remoteplay::Mapp
     mappedPressOnly_ = touchpadPressOnly;
 }
 
+void RemotePlaySessionSource::setTouchpadPressOnly(bool enabled) {
+    std::lock_guard lock(mutex_);
+    mappedPressOnly_ = enabled;
+}
+
 remoteplay::ControllerState RemotePlaySessionSource::takeControllerLocked(remoteplay::HostTime now){
     if(now-controllerStamp_>1000000){
         pendingControllers_.clear();

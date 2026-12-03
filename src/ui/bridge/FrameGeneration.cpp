@@ -316,7 +316,7 @@ void QmlPlayerBridge::setAmdFlowPyramid(bool value) {
     emit settingsChanged();
 }
 bool QmlPlayerBridge::amdFlowObject() const { return settings().amdFlowObject; }
-bool QmlPlayerBridge::amdFlowObjectForcesMotion() const { return settings().usesAmdObjectFlow(); }
+bool QmlPlayerBridge::amdFlowObjectForcesMotion() const { return settings().usesAmdPlaneFlow(effectGpu().vendor == 0x1002); }
 void QmlPlayerBridge::setAmdFlowObject(bool value) {
     auto s = settings();
     if (s.amdFlowObject == value) return;
@@ -569,6 +569,22 @@ bool QmlPlayerBridge::fgOverBudget() const {
     return s.running && !s.image && s.applied.multiplier > 1 &&
         (s.fgBudgetLimited || impl_->runAction == tr("性能不足"));
 }
+bool QmlPlayerBridge::vfgAdaMediumLocked() const {
+    return impl_->engine.vfgAdaFaultLockActive();
+}
+bool QmlPlayerBridge::isAdaGpu() const {
+    const auto gpu = effectGpu();
+    return gpu.ada || (gpu.vendor == 0x10DE && gpu.deviceId >= 0x2680 && gpu.deviceId <= 0x28FF);
+}
+bool QmlPlayerBridge::clearVfgAdaMediumLock() {
+    const bool removed = impl_->engine.clearVfgAdaFaultLock();
+    emit effectCapabilitiesChanged();
+    emit fgChoicesChanged();
+    emit notice(removed
+        ? tr("已清除 RTX 40（Ada）VFG 中档故障锁记录；如需再次测试中档，建议先更新驱动或重启显卡设备")
+        : tr("当前没有 VFG 中档故障锁记录"), false);
+    return removed;
+}
 QString QmlPlayerBridge::fgDowngradeLabel() const {
     if (!fgOverBudget()) return {};
     const auto s = settings();
@@ -581,7 +597,11 @@ QString QmlPlayerBridge::fgDowngradeLabel() const {
         }
         if (s.amdVfgFlowResolution > 384) return tr("一键降档：AMD VFG 光流降至 384p");
     } else if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg) {
-        if (s.vfgQuality == 2) return mult > 2 ? tr("一键降档：VFG 高 → 混合") : tr("一键降档：VFG 高 → 中");
+        const bool skipMedium = isAdaGpu() || vfgAdaMediumLocked();
+        if (s.vfgQuality == 2) {
+            if (mult > 2) return tr("一键降档：VFG 高 → 混合");
+            return skipMedium ? tr("一键降档：VFG 高 → 低") : tr("一键降档：VFG 高 → 中");
+        }
         if (mult > 2) {
             const int next = mult > 6 ? 6 : mult > 4 ? 4 : mult - 1;
             return tr("一键降档：补帧 %1X → %2X").arg(mult).arg(next);
@@ -620,9 +640,18 @@ bool QmlPlayerBridge::applyFgDowngrade() {
             return true;
         }
     } else if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg) {
+        const bool skipMedium = isAdaGpu() || vfgAdaMediumLocked();
         if (s.vfgQuality == 2) {
-            setVfgQuality(mult > 2 ? 4 : 1);
-            emit notice(mult > 2 ? tr("已将 VFG 降为混合档以保流畅") : tr("已将 VFG 降为中档以保流畅"), false);
+            if (mult > 2) {
+                setVfgQuality(4);
+                emit notice(tr("已将 VFG 降为混合档以保流畅"), false);
+            } else if (skipMedium) {
+                setVfgQuality(0);
+                emit notice(tr("已将 VFG 降为低档以保流畅"), false);
+            } else {
+                setVfgQuality(1);
+                emit notice(tr("已将 VFG 降为中档以保流畅"), false);
+            }
             return true;
         }
         if (mult > 2) {

@@ -746,7 +746,7 @@ struct EnhancementSettings {
         // while another consumer still needs it (VFG has its own flow, except
         // when screen-edge repair is enabled for in-graph FG).
         active.amdFlowObject = usesAmdObjectFlow();
-        if (active.amdFlowObject) active.fgMotion = effectiveFgMotion();
+        if (usesAmdPlaneFlow()) active.fgMotion = effectiveFgMotion();
         const bool fgFlowUsed = multiplier > 1 && motionUsesFlow(active.fgMotion, frameGenerationBackend);
         const bool borderGuardUsed=multiplier>1&&!presentSinkFrameGeneration(frameGenerationBackend)&&fgBorderGuard;
         const bool flowUsed=usesDlaa()||(nr&&(motionUsesFlow(nrMotion)||usesNrTemporal()))||
@@ -776,12 +776,22 @@ struct EnhancementSettings {
         if(multiplier<=1&&!hudAllEffects)active.hudProtect=defaults.hudProtect;
         return active;
     }
-    bool usesAmdObjectFlow() const {
-        return amdFlowObject && multiplier > 1 && opticalFlowBackend == OpticalFlowBackend::AmdFidelityFx &&
+    OpticalFlowBackend effectiveOpticalFlowBackend(bool amdAdapter = false) const {
+        return amdAdapter && opticalFlowBackend == OpticalFlowBackend::Nvidia
+            ? OpticalFlowBackend::AmdFidelityFx : opticalFlowBackend;
+    }
+    bool usesAmdObjectFlow(bool amdAdapter = false) const {
+        return amdFlowObject && multiplier > 1 &&
+            effectiveOpticalFlowBackend(amdAdapter) == OpticalFlowBackend::AmdFidelityFx &&
             motionUsesFlow(MotionSource::OpticalFlow, frameGenerationBackend);
     }
-    MotionSource effectiveFgMotion() const {
-        return usesAmdObjectFlow() ? MotionSource::OpticalFlow : fgMotion;
+    bool usesAmdPlaneFlow(bool amdAdapter = false) const {
+        return (amdFlowPyramid || amdFlowObject) && multiplier > 1 &&
+            effectiveOpticalFlowBackend(amdAdapter) == OpticalFlowBackend::AmdFidelityFx &&
+            motionUsesFlow(MotionSource::OpticalFlow, frameGenerationBackend);
+    }
+    MotionSource effectiveFgMotion(bool amdAdapter = false) const {
+        return usesAmdPlaneFlow(amdAdapter) ? MotionSource::OpticalFlow : fgMotion;
     }
     bool sameActiveVideoParameters(const EnhancementSettings& other) const {
         auto active=activeVideoSettings();const auto target=other.activeVideoSettings();

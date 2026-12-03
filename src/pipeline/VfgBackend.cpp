@@ -28,6 +28,7 @@
 namespace veyra::pipeline {
 namespace {
 namespace fs=std::filesystem;
+std::atomic<bool> g_cudaProcessPoisoned{false};
 constexpr unsigned kOutputs=2*(FrameBatch::Capacity-1);
 constexpr unsigned kShotChangeConstants=12;  // VfgShotChange.hlsl cbuffer
 constexpr UINT64 kShotChangeBytes=256;       // flags, scores and a cut count
@@ -88,6 +89,15 @@ bool VfgBackend::runtimeAvailable(const std::wstring& root){
     return false;
 #endif
 }
+bool VfgBackend::cudaProcessPoisoned(){
+#ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
+    if(GetEnvironmentVariableW(L"VEYRA_TEST_VFG_RESET_CUDA_POISON",nullptr,0)>0)
+        g_cudaProcessPoisoned.store(false,std::memory_order_relaxed);
+    return g_cudaProcessPoisoned.load(std::memory_order_relaxed);
+#else
+    return false;
+#endif
+}
 
 struct VfgBackend::Impl {
 #ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
@@ -130,6 +140,7 @@ struct VfgBackend::Impl {
     CUexternalSemaphore inputSemaphore=nullptr,outputSemaphore=nullptr;
     CUcontext cudaContext=nullptr;CUstream stream=nullptr;CUdevice device=0;
     using CreateContextV2=CUresult (CUDAAPI*)(CUcontext*,unsigned int,CUdevice);
+    CreateContextV2 cuCtxCreateFn=nullptr;
     bool retained=false,privateContext=false;
     // [0] runs every subframe, or only the middle one of a mixed tier; [1]
     // (mixed tiers only) the others. Both share the stream, so their CUDA work
@@ -242,7 +253,8 @@ struct VfgBackend::Impl {
     }
     bool cu(CUresult code,const char* name){
         if(code==CUDA_SUCCESS)return true;
-        if(adaMedium&&(code==CUDA_ERROR_ILLEGAL_ADDRESS||code==CUDA_ERROR_MISALIGNED_ADDRESS))
+        if(adaMedium&&(code==CUDA_ERROR_ILLEGAL_ADDRESS||code==CUDA_ERROR_MISALIGNED_ADDRESS||
+                       code==CUDA_ERROR_ILLEGAL_INSTRUCTION||code==CUDA_ERROR_LAUNCH_FAILED))
             adaMemoryFault.store(true);
         const char* label=nullptr;const char* detail=nullptr;
         if(cuGetErrorNameFn)cuGetErrorNameFn(code,&label);
@@ -527,6 +539,10 @@ VfgBackend::~VfgBackend(){shutdown();}
 bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring& root,unsigned width,unsigned height,DXGI_FORMAT format,unsigned multiplier,unsigned quality,bool asynchronousSubmission,bool fastFallback,unsigned mediumFlowResolution,unsigned highFlowResolution){
     shutdown();
 #ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
+    if(cudaProcessPoisoned()){
+        log::error("vfg","CUDA context poisoned in this process; restart Veyra before using VFG");
+        return false;
+    }
     auto& p=*impl_;
     if(context.adapter().vendorId!=0x10DE||!runtimeAvailable(root)||!width||!height||multiplier<2||multiplier>FrameBatch::Capacity||quality>=engine::kVfgQualityCount||
        (format!=DXGI_FORMAT_R8G8B8A8_UNORM&&format!=DXGI_FORMAT_R10G10B10A2_UNORM)){
@@ -565,6 +581,7 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     p.cuStreamCreateWithPriorityFn=reinterpret_cast<decltype(p.cuStreamCreateWithPriorityFn)>(GetProcAddress(driver,"cuStreamCreateWithPriority"));
     p.cuCtxGetStreamPriorityRangeFn=reinterpret_cast<decltype(p.cuCtxGetStreamPriorityRangeFn)>(GetProcAddress(driver,"cuCtxGetStreamPriorityRange"));
     BIND_CU(cuStreamQuery,"cuStreamQuery");BIND_CU(cuCtxDestroy,"cuCtxDestroy_v2");
+    p.cuCtxCreateFn=reinterpret_cast<Impl::CreateContextV2>(GetProcAddress(driver,"cuCtxCreate_v2"));
     BIND_CU(cuImportExternalMemory,"cuImportExternalMemory");BIND_CU(cuExternalMemoryGetMappedBuffer,"cuExternalMemoryGetMappedBuffer");
     BIND_CU(cuDestroyExternalMemory,"cuDestroyExternalMemory");BIND_CU(cuMemFree,"cuMemFree_v2");
     BIND_CU(cuImportExternalSemaphore,"cuImportExternalSemaphore");BIND_CU(cuDestroyExternalSemaphore,"cuDestroyExternalSemaphore");
@@ -590,10 +607,25 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     if(VfgAmpereCompat::restoreUncertain()){log::error("vfg","VFG import restoration uncertain; restart before using VFG");return false;}
     const bool ampere=vfgAmpereArchitecture(major,minor);
     if(!ampere&&!vfgNativeArchitecture(major,minor)){log::error("vfg",std::format("Windows VFG requires SM86 (experimental), Ada or Blackwell; compute={}.{}",major,minor));return false;}
-    const bool adaMedium=major==8&&minor==9&&
-        (p.effects[0].mode==1||(p.mixed&&p.effects[1].mode==1)||(fastFallback&&quality==2));
+    const bool isAda=(major==8&&minor==9);
+    const bool adaAllowFastMedium=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_ADA_ALLOW_FAST_MEDIUM",nullptr,0)>0;
+    bool effectiveFastFallback=fastFallback&&!p.mixed&&quality>0;
+    if(effectiveFastFallback&&quality==2&&isAda&&!adaAllowFastMedium){
+        log::info("vfg","skipping Medium (mode=1) fast-fallback model on Ada (SM 8.9) to prevent known SDK CUDA 700 fault (#145)");
+        effectiveFastFallback=false;
+    }
+    if(effectiveFastFallback){
+        uint64_t preBudget=0,preUsage=0;
+        const bool preFastFits=context.videoMemoryInfo(preBudget,preUsage)&&preBudget>preUsage+(uint64_t(4300)<<20);
+        if(!preFastFits){
+            log::info("vfg",std::format("fast model not loaded: budgetMB={} usageMB={}",preBudget>>20,preUsage>>20));
+            effectiveFastFallback=false;
+        }
+    }
+    const bool willLoadMedium=p.effects[0].mode==1||(p.mixed&&p.effects[1].mode==1)||(effectiveFastFallback&&quality==2);
+    const bool adaMedium=isAda&&willLoadMedium;
     p.adaMedium=adaMedium;
-    if(p.effects[0].mode==1||(p.mixed&&p.effects[1].mode==1)||(fastFallback&&quality==2)){
+    if(willLoadMedium){
         wchar_t test[16]{};
         const auto len=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_ADA_FAULT_RUN",test,DWORD(std::size(test)));
         if(len&&len<std::size(test))p.injectAdaFaultRun=unsigned(std::clamp(_wtoi(test),0,1000000));
@@ -603,14 +635,19 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
         // Keep the affected provider tier off the primary context that other
         // GPU features may be using. Destroying this context does not reset
         // their allocations or streams when an illegal address poisons it.
-        Impl::CreateContextV2 createContext=nullptr;
-        if(!bind(driver,"cuCtxCreate_v2",createContext)||
-           !p.cu(createContext(&p.cudaContext,CU_CTX_SCHED_AUTO,p.device),"cuCtxCreate (VFG isolated)"))return false;
+        if(!p.cuCtxCreateFn){log::error("vfg",std::format("missing API cuCtxCreate_v2 win32={}",GetLastError()));return false;}
+        const auto ctxRes=p.cuCtxCreateFn(&p.cudaContext,CU_CTX_SCHED_AUTO,p.device);
+        if(ctxRes==CUDA_ERROR_ILLEGAL_ADDRESS||ctxRes==CUDA_ERROR_MISALIGNED_ADDRESS)
+            g_cudaProcessPoisoned.store(true,std::memory_order_relaxed);
+        if(!p.cu(ctxRes,"cuCtxCreate (VFG isolated)"))return false;
         p.privateContext=true;
         CUcontext popped=nullptr;
         if(!p.cu(p.cuCtxPopCurrentFn(&popped),"cuCtxPopCurrent (VFG isolated)")||popped!=p.cudaContext)return false;
     }else{
-        if(!p.cu(p.cuDevicePrimaryCtxRetainFn(&p.cudaContext,p.device),"cuDevicePrimaryCtxRetain"))return false;
+        const auto ctxRes=p.cuDevicePrimaryCtxRetainFn(&p.cudaContext,p.device);
+        if(ctxRes==CUDA_ERROR_ILLEGAL_ADDRESS||ctxRes==CUDA_ERROR_MISALIGNED_ADDRESS)
+            g_cudaProcessPoisoned.store(true,std::memory_order_relaxed);
+        if(!p.cu(ctxRes,"cuDevicePrimaryCtxRetain"))return false;
         p.retained=true;
     }
     log::info("vfg",p.privateContext?"VFG uses a private CUDA context":"VFG uses the selected device's primary CUDA context");
@@ -704,16 +741,18 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     // Without it the chosen model runs every pair, so a failure here costs nothing else.
     // It takes about 1.9 GB at 4K, as much again as the chosen model, which D3D's usage
     // may not count (RTX 5070, 2026-11-01), so 4.3 GB of the budget must be free.
-    uint64_t memoryBudget=0,memoryUsage=0;
-    const bool fastFits=context.videoMemoryInfo(memoryBudget,memoryUsage)&&memoryBudget>memoryUsage+(uint64_t(4300)<<20);
-    if(fastFallback&&!p.mixed&&quality>0&&!fastFits)log::info("vfg",std::format("fast model not loaded: budgetMB={} usageMB={}",memoryBudget>>20,memoryUsage>>20));
-    if(fastFallback&&!p.mixed&&quality>0&&fastFits){
-        auto& e=p.effects[1];e.mode=quality-1;
-        const auto start=std::chrono::steady_clock::now();
-        if(createEffect(e,"NvVFX_Load fast model"))log::info("vfg",std::format("fast model mode={} loadMs={:.0f}",e.mode,std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count()));
+    if(effectiveFastFallback){
+        uint64_t memoryBudget=0,memoryUsage=0;
+        const bool fastFits=context.videoMemoryInfo(memoryBudget,memoryUsage)&&memoryBudget>memoryUsage+(uint64_t(4300)<<20);
+        if(!fastFits)log::info("vfg",std::format("fast model not loaded: budgetMB={} usageMB={}",memoryBudget>>20,memoryUsage>>20));
         else{
-            if(e.handle){p.destroy(e.handle);e.handle=nullptr;}
-            log::warn("vfg","fast model unavailable; the chosen model runs every pair");
+            auto& e=p.effects[1];e.mode=quality-1;
+            const auto start=std::chrono::steady_clock::now();
+            if(createEffect(e,"NvVFX_Load fast model"))log::info("vfg",std::format("fast model mode={} loadMs={:.0f}",e.mode,std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count()));
+            else{
+                if(e.handle){p.destroy(e.handle);e.handle=nullptr;}
+                log::warn("vfg","fast model unavailable; the chosen model runs every pair");
+            }
         }
     }
     if(p.gpuShotChange&&!p.createShotChangeTest())return false;
@@ -845,22 +884,51 @@ ID3D12Resource* VfgBackend::shotChangeResults()const{
 void VfgBackend::shutdown(){
 #ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
     auto& p=*impl_;p.ready=false;p.stopWorker();
+    const bool hadAdaFault=p.adaMemoryFault.load();
+    bool teardownPoisoned=false;
+    const auto isPoisonCode=[](CUresult code){
+        return code==CUDA_ERROR_ILLEGAL_ADDRESS||code==CUDA_ERROR_MISALIGNED_ADDRESS;
+    };
     if(p.cudaContext&&p.cuCtxPushCurrentFn&&p.cuCtxPopCurrentFn){
         Impl::Current current(p);
         if(current.active){
             // This is teardown, not per-frame synchronization. The graph owner
             // drains its direct queue before destroying shared staging buffers.
-            if(p.stream)p.cu(p.cuStreamSynchronizeFn(p.stream),"teardown cuStreamSynchronize");
+            if(p.stream){
+                const auto syncRes=p.cuStreamSynchronizeFn(p.stream);
+                if(isPoisonCode(syncRes))teardownPoisoned=true;
+                p.cu(syncRes,"teardown cuStreamSynchronize");
+            }
             for(auto& e:p.effects)if(e.handle){p.destroy(e.handle);e.handle=nullptr;log::info("vfg","NvVFX_DestroyEffect completed (void API)");}
             for(auto& b:p.outputs)p.releaseBuffer(b);for(auto& b:p.inputs)p.releaseBuffer(b);
             for(auto event:p.events)if(event)p.cu(p.cuEventDestroyFn(event),"cuEventDestroy profile");
             if(p.outputSemaphore)p.cu(p.cuDestroyExternalSemaphoreFn(p.outputSemaphore),"destroy output semaphore");
             if(p.inputSemaphore)p.cu(p.cuDestroyExternalSemaphoreFn(p.inputSemaphore),"destroy input semaphore");
             if(p.stream)p.cu(p.cuStreamDestroyFn(p.stream),"cuStreamDestroy");
+        }else if(hadAdaFault){
+            teardownPoisoned=true;
         }
     }
     if(p.retained)p.cu(p.cuDevicePrimaryCtxReleaseFn(p.device),"cuDevicePrimaryCtxRelease");
-    if(p.privateContext&&p.cudaContext)p.cu(p.cuCtxDestroyFn(p.cudaContext),"cuCtxDestroy (VFG isolated)");
+    if(p.privateContext&&p.cudaContext){
+        const auto destroyRes=p.cuCtxDestroyFn(p.cudaContext);
+        if(isPoisonCode(destroyRes))teardownPoisoned=true;
+        p.cu(destroyRes,"cuCtxDestroy (VFG isolated)");
+    }
+    if(hadAdaFault&&teardownPoisoned&&p.cuCtxCreateFn&&p.cuCtxDestroyFn){
+        // Do NOT call cuDevicePrimaryCtxReset_v2: NGX NR/VSR may share the primary context.
+        // Probe with a fresh isolated context to confirm sticky process-wide CUDA poison.
+        CUcontext probeCtx=nullptr;
+        const auto probeRes=p.cuCtxCreateFn(&probeCtx,CU_CTX_SCHED_AUTO,p.device);
+        if(probeRes==CUDA_SUCCESS&&probeCtx){
+            CUcontext popped=nullptr;
+            if(p.cuCtxPopCurrentFn)(void)p.cuCtxPopCurrentFn(&popped);
+            (void)p.cuCtxDestroyFn(probeCtx);
+        }else if(isPoisonCode(probeRes)){
+            g_cudaProcessPoisoned.store(true,std::memory_order_relaxed);
+            log::error("vfg-cuda",std::format("CUDA process context poisoned after Ada Medium fault (probe cuCtxCreate_v2 result={}); restart Veyra to restore VFG",unsigned(probeRes)));
+        }
+    }
     if(p.mediumEnvOwned){setVfgRuntimeEnv("FGX_LARGE_FLOW_RESOLUTION","");p.mediumEnvOwned=false;}
     if(!p.highFlowPatch.reset())log::error("vfg-flow-scale","cannot prove VFG High flow patch restoration; keeping safe state until process exit");
     if(!p.ampereCompat.reset())log::error("vfg-ampere","cannot prove restoration; compatibility modules retained until process exit");

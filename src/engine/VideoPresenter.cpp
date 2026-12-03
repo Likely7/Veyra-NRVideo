@@ -31,16 +31,20 @@ bool xessLowLatencySleep(){
     return !(GetEnvironmentVariableW(L"VEYRA_TEST_XESS_LOW_LATENCY",lowLatency,4)&&lowLatency[0]==L'0');
 }
 
-// Issue #391 object-8 uses the same normalized view mapping as ordinary XeSS.
-// At one quarter of the work extent the shader writes motion in low-res pixels.
-constexpr uint32_t kAmdObjectXeSSMotionDivisor=4;
+// Issue #391 plane/object flow uses the same normalized view mapping as ordinary XeSS.
+// At one quarter of the work extent (ceil division) the shader writes motion in low-res pixels.
+constexpr uint32_t kAmdPlaneXeSSMotionDivisor=4;
+bool amdXessDepthObjDisabled(){
+    wchar_t v[8]{};
+    return GetEnvironmentVariableW(L"VEYRA_AMD_XESS_DEPTH_OBJ",v,8)>0&&v[0]==L'0';
+}
 bool createXeSSGuideTextures(gfx::D3D12DeviceContext& ctx,pipeline::EnhanceGraph& graph,
-                             VideoPresenter::PreparedOpening& opening,bool objectDepth){
-    const uint32_t div=objectDepth?kAmdObjectXeSSMotionDivisor:1u;
-    const auto width=std::max(1u,graph.workWidth()/div);
-    const auto height=std::max(1u,graph.workHeight()/div);
+                             VideoPresenter::PreparedOpening& opening,bool quarterResGuide){
+    const uint32_t div=quarterResGuide?kAmdPlaneXeSSMotionDivisor:1u;
+    const auto width=std::max(1u,(graph.workWidth()+div-1u)/div);
+    const auto height=std::max(1u,(graph.workHeight()+div-1u)/div);
     pipeline::DescriptorStager objectViews;
-    if(objectDepth){
+    if(quarterResGuide){
         std::vector<uint8_t> cs;
         if(!objectViews.initialize(ctx.device(),1)||!pipeline::loadShaderBytes("AmdXessDepth.dxil",cs)||
            !opening.amdObjectDepth.create(ctx.device(),cs,6,2,1,8))return false;
@@ -48,21 +52,29 @@ bool createXeSSGuideTextures(gfx::D3D12DeviceContext& ctx,pipeline::EnhanceGraph
         opening.amdObjectDepth={};
         opening.amdObjectDepthTextures={};
     }
+    D3D12_SHADER_RESOURCE_VIEW_DESC maskSrv{};
+    maskSrv.Format=DXGI_FORMAT_R8_UNORM;
+    maskSrv.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
+    maskSrv.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    maskSrv.Texture2D.MipLevels=1;
+    D3D12_SHADER_RESOURCE_VIEW_DESC confSrv=maskSrv;
+    confSrv.Format=DXGI_FORMAT_R32G32B32A32_FLOAT;
     for(unsigned i=0;i<2;++i){
         auto& motion=opening.motionTextures[i];
         motion=pipeline::makeTexture(ctx.device(),width,height,DXGI_FORMAT_R16G16_FLOAT,true);
         if(!motion)return false;
         motion->SetName(L"Veyra XeSS display motion");
-        if(objectDepth)objectViews.stageSrv(graph.presentMotion(i),nullptr,opening.motion.heap.Get(),i*2);
+        if(quarterResGuide)objectViews.stageSrv(graph.presentMotion(i),nullptr,opening.motion.heap.Get(),i*2);
         else pipeline::makeSrv(ctx.device(),graph.presentMotion(i),DXGI_FORMAT_R16G16_FLOAT,pipeline::cpuHandleOf(opening.motion,i*2));
         pipeline::makeUav(ctx.device(),motion.Get(),DXGI_FORMAT_R16G16_FLOAT,pipeline::cpuHandleOf(opening.motion,i*2+1));
-        if(objectDepth){
+        if(quarterResGuide){
             auto& depth=opening.amdObjectDepthTextures[i];
             depth=pipeline::makeTexture(ctx.device(),width,height,DXGI_FORMAT_R32_FLOAT,true);
             if(!depth)return false;
-            depth->SetName(L"Veyra XeSS AMD object depth");
-            objectViews.stageSrv(graph.amdObjectMask(i),nullptr,opening.amdObjectDepth.heap.Get(),i*3);
-            objectViews.stageSrv(graph.amdObjectConfidence(i),nullptr,opening.amdObjectDepth.heap.Get(),i*3+1);
+            depth->SetName(L"Veyra XeSS AMD plane depth");
+            // Explicit SRV descriptions keep null descriptors valid in plain-blur (DEPTH_OBJ=0) mode.
+            objectViews.stageSrv(graph.amdObjectMask(i),&maskSrv,opening.amdObjectDepth.heap.Get(),i*3);
+            objectViews.stageSrv(graph.amdObjectConfidence(i),&confSrv,opening.amdObjectDepth.heap.Get(),i*3+1);
             pipeline::makeUav(ctx.device(),depth.Get(),DXGI_FORMAT_R32_FLOAT,
                 pipeline::cpuHandleOf(opening.amdObjectDepth,i*3+2));
         }
@@ -81,13 +93,15 @@ bool createPresentationPasses(gfx::D3D12DeviceContext& ctx,pipeline::EnhanceGrap
     std::vector<uint8_t> cs;
     auto& motion=opening.motion;
     if(!pipeline::loadShaderBytes("PresentMotion.dxil",cs)||!motion.create(ctx.device(),cs,4,1,1,16))return false;
-    if(graph.amdObjectMask(0)){
+    if(graph.amdPlaneMotionActive()){
         if(createXeSSGuideTextures(ctx,graph,opening,true)){
             const auto low=opening.motionTextures[0]->GetDesc();
-            veyra::log::info("amd-object-flow",std::format("XeSS motion={}x{} with object depth",low.Width,low.Height));
+            const bool objDepth=graph.amdObjectMask(0)!=nullptr&&!amdXessDepthObjDisabled();
+            veyra::log::info("amd-object-flow",std::format("XeSS motion={}x{} with {}",
+                low.Width,low.Height,objDepth?"object depth (0.1/0.9)":"flat depth (0.9)"));
             return true;
         }
-        veyra::log::warn("amd-object-flow","XeSS object depth unavailable; using normal XeSS motion mapping and flat depth");
+        veyra::log::warn("amd-object-flow","XeSS quarter-res guide unavailable; using full-res XeSS motion mapping and flat depth");
     }
     return createXeSSGuideTextures(ctx,graph,opening,false);
 }
@@ -212,6 +226,7 @@ bool VideoPresenter::open(gfx::D3D12DeviceContext& ctx,HWND window,pipeline::Enh
         presentMotion_=std::move(opening.motionTextures);
         amdObjectDepthPass_=std::move(opening.amdObjectDepth);
         amdObjectDepth_=std::move(opening.amdObjectDepthTextures);
+        amdObjectDepthEnabled_=graph.amdObjectMask(0)!=nullptr&&!amdXessDepthObjDisabled();
         amdObjectDepthView_=-1;
     }
     // Field 2026-10-09: HDR application FG flashes on an RTX5090 while the
@@ -814,24 +829,28 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
             const auto& motionPass=mappedWidth?adaptiveMotionPass_:presentMotionPass_;
             motionPass.bind(list,mapping,pipeline::gpuHandleOf(motionPass,slot*2).ptr,pipeline::gpuHandleOf(motionPass,slot*2+1).ptr);
             auto* objectDepth=amdObjectDepth_[slot].Get();
-            const uint32_t div=objectDepth?kAmdObjectXeSSMotionDivisor:1u;
-            const auto motionW=std::max(1u,graph.workWidth()/div);
-            const auto motionH=std::max(1u,graph.workHeight()/div);
+            const uint32_t div=objectDepth?kAmdPlaneXeSSMotionDivisor:1u;
+            const auto motionW=std::max(1u,(graph.workWidth()+div-1u)/div);
+            const auto motionH=std::max(1u,(graph.workHeight()+div-1u)/div);
             list->Dispatch((motionW+7)/8,(motionH+7)/8,1);
             states.transition(list,mapped,D3D12_RESOURCE_STATE_COMMON);
             states.transition(list,motion,D3D12_RESOURCE_STATE_COMMON);
             if(objectDepth){
-                // The object's mask is in source coordinates. A cropped, padded,
-                // rotated or re-mapped view still gets the provider's far plane.
-                const bool plainView=!mappedWidth&&view.quarterTurns()==0&&
-                    std::abs(view.centerX-.5f)<1e-4f&&std::abs(view.centerY-.5f)<1e-4f&&
-                    std::abs(renderW-float(rc.right))<.5f&&std::abs(renderH-float(rc.bottom))<.5f;
-                if(int(plainView)!=amdObjectDepthView_){
-                    veyra::log::info("amd-object-flow",plainView?"XeSS depth: plain view":"XeSS depth: flat for transformed view");
-                    amdObjectDepthView_=int(plainView);
+                ID3D12Resource* mask=nullptr;
+                ID3D12Resource* confidence=nullptr;
+                if(amdObjectDepthEnabled_){
+                    // The object's mask is in source coordinates. A cropped, padded,
+                    // rotated or re-mapped view still gets the provider's far plane.
+                    const bool plainView=!mappedWidth&&view.quarterTurns()==0&&
+                        std::abs(view.centerX-.5f)<1e-4f&&std::abs(view.centerY-.5f)<1e-4f&&
+                        std::abs(renderW-float(rc.right))<.5f&&std::abs(renderH-float(rc.bottom))<.5f;
+                    if(int(plainView)!=amdObjectDepthView_){
+                        veyra::log::info("amd-object-flow",plainView?"XeSS depth: plain view":"XeSS depth: flat for transformed view");
+                        amdObjectDepthView_=int(plainView);
+                    }
+                    mask=!reset&&plainView?graph.amdObjectMask(slot):nullptr;
+                    confidence=mask?graph.amdObjectConfidence(slot):nullptr;
                 }
-                auto* mask=!reset&&plainView?graph.amdObjectMask(slot):nullptr;
-                auto* confidence=mask?graph.amdObjectConfidence(slot):nullptr;
                 const auto grid=mask?mask->GetDesc():D3D12_RESOURCE_DESC{};
                 if(mask)states.transition(list,mask,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                 if(confidence)states.transition(list,confidence,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -1046,7 +1065,7 @@ void VideoPresenter::close(){
     probeStats_.Reset();probeReadback_.Reset();probeCpuViews_.Reset();probePass_={};probePending_=false;probeFailed_=false;probeNext_={};probeCurve_={};probeIdentity_={};liveCoverage_={};pass_={};boundComparisonRefs_={};sink_.shutdown();
     adaptiveBlit_.Reset();adaptiveMotionPass_={};adaptivePassesAttempted_=false;
     presentMotionPass_={};presentMotion_={};previousXessWidth_=previousXessHeight_=0;
-    amdObjectDepthPass_={};amdObjectDepth_={};amdObjectDepthView_=-1;
+    amdObjectDepthPass_={};amdObjectDepth_={};amdObjectDepthEnabled_=false;amdObjectDepthView_=-1;
     presentationRing_.shutdown();presentationFence_.Reset();presentationQueue_.Reset();
     if(presentationEvent_){CloseHandle(presentationEvent_);presentationEvent_=nullptr;}
     presentationDevice_=nullptr;presentationFormat_=DXGI_FORMAT_UNKNOWN;window_=nullptr;temporarySurface_=nullptr;

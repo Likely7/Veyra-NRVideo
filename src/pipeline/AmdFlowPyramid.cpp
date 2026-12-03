@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "veyra/pipeline/AmdFlowPyramid.h"
 #include "veyra/Log.h"
+#include <algorithm>
 #include <bit>
 #include <chrono>
 #include <format>
@@ -100,7 +101,8 @@ bool AmdFlowPyramid::initialize(ID3D12Device* device, uint32_t fullW, uint32_t f
 {
     device_ = device; W_ = fullW; H_ = fullH; gw_ = gridW; gh_ = gridH;
     objectMode_ = objectMode;
-    if (W_ % 8 || H_ % 8 || W_ < 1024 || H_ < 1024 || !inputA || !inputB || !amdRaw) {
+    historyValid_ = false;
+    if (!supportsPyramidExtent(W_, H_) || !inputA || !inputB || !amdRaw) {
         const auto message = std::format("unsupported size {}x{}", W_, H_);
         if (objectMode_) log::warn("amd-pyr", message);
         else log::error("amd-pyr", message);
@@ -179,9 +181,9 @@ bool AmdFlowPyramid::initialize(ID3D12Device* device, uint32_t fullW, uint32_t f
     if (!fft_.loadShader("AmdPhaseFft.dxil", cs) || !fft_.create(device, cs, 4, 2, 2)) return false;
     if (!crossPass_.loadShader("AmdPhaseCross.dxil", cs) || !crossPass_.create(device, cs, 2, 1, 1)) return false;
     if (!argmax_.loadShader("AmdPhaseArgmax.dxil", cs) || !argmax_.create(device, cs, 2, 1, 1)) return false;
-    if (!search_.loadShader(objectMode_ ? "AmdObjectWinSearch.dxil" : "AmdWinSearch.dxil", cs) ||
+    if (!search_.loadShader("AmdObjectWinSearch.dxil", cs) ||
         !search_.create(device, cs, 20, 3, 1, 16)) return false;
-    if (!final_.loadShader(objectMode_ ? "AmdObjectFlowFinal.dxil" : "AmdFlowFinal.dxil", cs) ||
+    if (!final_.loadShader("AmdObjectFlowFinal.dxil", cs) ||
         !final_.create(device, cs, 14, 5, 2, 16)) return false;
 
     for (UINT swap = 0; swap < 2; ++swap) {
@@ -268,6 +270,22 @@ bool AmdFlowPyramid::enablePlane(uint32_t workW, uint32_t workH, const ComputePa
         wchar_t v[16]{};
         if (GetEnvironmentVariableW(L"VEYRA_AMD_PLANE_TR", v, 16) > 0) planeTr_ = float(_wtof(v));
     }
+    uint32_t blurPx = 48u;
+    {
+        wchar_t v[16]{};
+        if (GetEnvironmentVariableW(L"VEYRA_AMD_PLANE_BLUR", v, 16) > 0) {
+            const int parsed = _wtoi(v);
+            if (parsed <= 0) blurPx = 0u;
+            else if (parsed >= 4) blurPx = uint32_t(std::clamp(parsed, 4, 128));
+        }
+    }
+    const bool depthObjOff = []() {
+        wchar_t v[8]{};
+        return GetEnvironmentVariableW(L"VEYRA_AMD_XESS_DEPTH_OBJ", v, 8) > 0 && v[0] == L'0';
+    }();
+    blurRadius_ = blurPx > 0 ? std::max(1u, blurPx / 4u) : 0u;
+    blurMaskOn_ = objectMode_ && !depthObjOff;
+
     const DXGI_FORMAT RG = DXGI_FORMAT_R32G32_FLOAT, R = DXGI_FORMAT_R16_FLOAT;
     plane_ = makeTexture(device_, gw_, gh_, RG, true);
     motion_ = makeTexture(device_, workW_, workH_, DXGI_FORMAT_R16G16_FLOAT, true);
@@ -278,10 +296,10 @@ bool AmdFlowPyramid::enablePlane(uint32_t workW, uint32_t workH, const ComputePa
     state_[plane_.Get()] = D3D12_RESOURCE_STATE_COMMON;
     state_[motion_.Get()] = D3D12_RESOURCE_STATE_COMMON;
     std::vector<uint8_t> cs;
-    if (!planeFit_.loadShader(objectMode_ ? "AmdObjectPlaneFit.dxil" : "AmdPlaneFit.dxil", cs) ||
+    if (!planeFit_.loadShader("AmdObjectPlaneFit.dxil", cs) ||
         !planeFit_.create(device_, cs, 10, 4, 1, 12) ||
-        !planeExpand_.loadShader(objectMode_ ? "AmdObjectPlaneExpand.dxil" : "AmdPlaneExpand.dxil", cs) ||
-        !planeExpand_.create(device_, cs, 2, 1, 1, objectMode_ ? 12 : 8)) {
+        !planeExpand_.loadShader("AmdObjectPlaneExpand.dxil", cs) ||
+        !planeExpand_.create(device_, cs, 2, 1, 1, 12)) {
         dropPlanes();
         return false;
     }
@@ -291,15 +309,28 @@ bool AmdFlowPyramid::enablePlane(uint32_t workW, uint32_t workH, const ComputePa
         srv(planeFit_, b + 2, temporal_[q].Get(), RG); srv(planeFit_, b + 3, levels_[4].field.Get(), RG);
         uav(planeFit_, b + 4, plane_.Get(), RG);
     }
-    if (objectMode_ && !enableObjectPlanes(prepared)) {
-        dropPlanes();
-        return false;
+    if (objectMode_) {
+        if (!enableObjectPlanes(prepared)) {
+            dropPlanes();
+            return false;
+        }
+    } else if (blurRadius_ > 0) {
+        if (!supportsTypedUavLoad(device_, RG) || !supportsTypedUavLoad(device_, DXGI_FORMAT_R16G16_FLOAT) ||
+            !enableMotionBlur(false)) {
+            log::warn("amd-pyr", "plain plane 48px motion blur unavailable; using unblurred affine planes");
+            for (auto& texture : blurTextures_) {
+                if (texture) state_.erase(texture.Get());
+                texture.Reset();
+            }
+            motionBlur_ = {};
+            blurRadius_ = 0;
+        }
     }
     auto* fittedMotion = objectMode_ ? thinUavs_[kThinFieldSlot].Get() : plane_.Get();
     srv(planeExpand_, 0, fittedMotion, RG);
     uav(planeExpand_, 1, motion_.Get(), DXGI_FORMAT_R16G16_FLOAT);
-    log::info("amd-pyr", std::format("plane models on: tiles 16x16 blocks, residual threshold {}, motion {}x{}",
-        planeTr_, workW_, workH_));
+    log::info("amd-pyr", std::format("plane models on: tiles 16x16 blocks, residual threshold {}, motion {}x{}, object={}, blur={}px, maskBlur={}",
+        planeTr_, workW_, workH_, objectMode_, planeBlurActive() ? blurRadius_ * 4u : 0u, objectMaskBlurActive()));
     return true;
 }
 
@@ -318,7 +349,48 @@ void AmdFlowPyramid::dropPlanes()
     thinGrow_ = {};
     motionBlur_ = {};
     objectMemoryParity_ = 0;
+    blurRadius_ = 0;
+    blurMaskOn_ = false;
     resetHistory();
+}
+
+bool AmdFlowPyramid::enableMotionBlur(bool masked)
+{
+    constexpr auto r = DXGI_FORMAT_R16_FLOAT;
+    constexpr auto rg = DXGI_FORMAT_R32G32_FLOAT;
+    constexpr auto rgba = DXGI_FORMAT_R32G32B32A32_FLOAT;
+    constexpr auto expandedMotion = DXGI_FORMAT_R16G16_FLOAT;
+    constexpr auto mask = DXGI_FORMAT_R8_UNORM;
+    std::vector<uint8_t> cs;
+    if (!motionBlur_.loadShader("AmdMotionBlur.dxil", cs) ||
+        !motionBlur_.create(device_, cs, 11, 1, 10, 20)) {
+        log::warn("amd-pyr", "could not initialize AmdMotionBlur compute pass");
+        return false;
+    }
+    const uint32_t blurW = (workW_ + 3) / 4, blurH = (workH_ + 3) / 4;
+    const UINT activeBlurSlots = masked ? UINT(blurTextures_.size()) : 2u;
+    for (UINT slot = 0; slot < blurTextures_.size(); ++slot) {
+        const auto format = slot < 2 ? rg : rgba;
+        auto& texture = blurTextures_[slot];
+        if (slot < activeBlurSlots) {
+            texture = makeTexture(device_, blurW, blurH, format, true);
+            if (!texture) {
+                log::warn("amd-pyr", "could not allocate AmdMotionBlur scratch textures");
+                return false;
+            }
+            state_[texture.Get()] = D3D12_RESOURCE_STATE_COMMON;
+        }
+        uav(motionBlur_, slot + 2, texture.Get(), format);
+    }
+    // Bind a valid non-null Texture2D<float> in NPSR state for unused t0 in plain mode.
+    srv(motionBlur_, 0, masked ? objectMask() : half_[0].Get(), masked ? mask : r);
+    uav(motionBlur_, 1, motion_.Get(), expandedMotion);
+    uav(motionBlur_, 6, masked ? objectConfidence() : nullptr, rgba);
+    uav(motionBlur_, 7, nullptr, expandedMotion);  // unused plain-motion texture
+    uav(motionBlur_, 8, masked ? plane_.Get() : nullptr, rg);
+    uav(motionBlur_, 9, nullptr, rg);  // optional edge-ramp mode is off
+    uav(motionBlur_, 10, nullptr, rg);
+    return true;
 }
 
 // Adapted from elefterian's #391 object-8 release (GPL-3.0-only,
@@ -332,15 +404,11 @@ bool AmdFlowPyramid::enableObjectPlanes(const ComputePass* prepared)
     constexpr auto uint1 = DXGI_FORMAT_R32_UINT;
     constexpr auto float1 = DXGI_FORMAT_R32_FLOAT;
     constexpr auto rawMotion = DXGI_FORMAT_R16G16_SINT;
-    constexpr auto expandedMotion = DXGI_FORMAT_R16G16_FLOAT;
     constexpr auto mask = DXGI_FORMAT_R8_UNORM;
-    std::vector<uint8_t> cs;
     const bool growReady = prepared ? bindPreparedThinGrowPass(device_, *prepared, thinGrow_) :
         createThinGrowPass(device_, thinGrow_);
-    if (!growReady ||
-        !motionBlur_.loadShader("AmdMotionBlur.dxil", cs) ||
-        !motionBlur_.create(device_, cs, 11, 1, 10, 20)) {
-        log::warn("amd-pyr", "object mode could not initialize its compute passes");
+    if (!growReady) {
+        log::warn("amd-pyr", "object mode could not initialize AmdThinGrow compute pass");
         return false;
     }
 
@@ -401,27 +469,35 @@ bool AmdFlowPyramid::enableObjectPlanes(const ComputePass* prepared)
     srv(thinGrow_, 4, plane_.Get(), rg);
     uav(thinGrow_, kGrowSrvCount, out_.Get(), rawMotion);
 
-    const uint32_t blurW = (workW_ + 3) / 4, blurH = (workH_ + 3) / 4;
-    for (UINT slot = 0; slot < blurTextures_.size(); ++slot) {
-        const auto format = slot < 2 ? rg : rgba;
-        auto& texture = blurTextures_[slot];
-        texture = makeTexture(device_, blurW, blurH, format, true);
-        if (!texture) {
-            log::warn("amd-pyr", "object mode could not allocate the blur textures");
-            return false;
-        }
-        state_[texture.Get()] = D3D12_RESOURCE_STATE_COMMON;
-        uav(motionBlur_, slot + 2, texture.Get(), format);
+    if (blurRadius_ > 0 && !enableMotionBlur(true)) {
+        log::warn("amd-pyr", "object mode could not initialize AmdMotionBlur");
+        return false;
     }
-    srv(motionBlur_, 0, objectMask(), mask);
-    uav(motionBlur_, 1, motion_.Get(), expandedMotion);
-    uav(motionBlur_, 6, objectConfidence(), rgba);
-    uav(motionBlur_, 7, nullptr, expandedMotion);  // unused plain-motion texture
-    uav(motionBlur_, 8, plane_.Get(), rg);
-    uav(motionBlur_, 9, nullptr, rg);  // optional edge-ramp mode is off
-    uav(motionBlur_, 10, nullptr, rg);
-    log::info("amd-pyr", "object mode ready: temporal foreground with 48-pixel masked background blur");
+    log::info("amd-pyr", std::format("object mode ready: temporal foreground with {}px {} blur",
+        planeBlurActive() ? blurRadius_ * 4u : 0u, objectMaskBlurActive() ? "masked background" : "plain"));
     return true;
+}
+
+void AmdFlowPyramid::dispatchMotionBlur(ID3D12GraphicsCommandList* list, bool masked)
+{
+    if (!planeBlurActive()) return;
+    constexpr auto write = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    for (const auto& texture : blurTextures_) {
+        if (texture) to(list, texture.Get(), write);
+    }
+    const uint32_t workGroupsX = (workW_ + 15) / 16, workGroupsY = (workH_ + 15) / 16;
+    const uint32_t blurW = (workW_ + 3) / 4, blurH = (workH_ + 3) / 4;
+    for (uint32_t stage = 0; stage < 4; ++stage) {
+        const float blur[20] = {
+            ub(workW_), ub(workH_), ub(blurW), ub(blurH), ub(stage), ub(blurRadius_), blurRadius_ / 2.0f,
+            masked ? 1.0f : 0.0f,
+            ub(gw_), ub(gh_), ub(W_), ub(H_), -1.0f, 0, 0, 0, 0.22f, 0.30f, 0.06f, 0,
+        };
+        motionBlur_.bind(list, blur, gpuHandleOf(motionBlur_, 0).ptr, gpuHandleOf(motionBlur_, 1).ptr);
+        if (stage == 3) list->Dispatch(workGroupsX, workGroupsY, 1);
+        else list->Dispatch((blurW + 15) / 16, (blurH + 15) / 16, 1);
+        uavBarrier(list, nullptr);
+    }
 }
 
 void AmdFlowPyramid::dispatchObjectPlanes(ID3D12GraphicsCommandList* list, bool temporalValid)
@@ -536,33 +612,23 @@ void AmdFlowPyramid::dispatchObjectPlanes(ID3D12GraphicsCommandList* list, bool 
     uavBarrier(list, motion_.Get());
 
     // The 48-pixel Gaussian is run at quarter resolution. The last pass
-    // preserves the object's own vectors and applies the confidence blend.
-    to(list, objectMask(), read);
-    to(list, plane_.Get(), write);
-    for (const auto& texture : blurTextures_) to(list, texture.Get(), write);
-    const uint32_t blurW = (workW_ + 3) / 4, blurH = (workH_ + 3) / 4;
-    constexpr uint32_t radius = 48 / 4;
-    for (uint32_t stage = 0; stage < 4; ++stage) {
-        const float blur[20] = {
-            ub(workW_), ub(workH_), ub(blurW), ub(blurH), ub(stage), ub(radius), radius / 2.0f, 1.0f,
-            ub(gw_), ub(gh_), ub(W_), ub(H_), -1.0f, 0, 0, 0, 0.22f, 0.30f, 0.06f, 0,
-        };
-        motionBlur_.bind(list, blur, gpuHandleOf(motionBlur_, 0).ptr, gpuHandleOf(motionBlur_, 1).ptr);
-        if (stage == 3) list->Dispatch(workGroupsX, workGroupsY, 1);
-        else list->Dispatch((blurW + 15) / 16, (blurH + 15) / 16, 1);
-        uavBarrier(list, nullptr);
+    // preserves the object's own vectors and applies the confidence blend
+    // when blurMaskOn_ is enabled (or plain 48px blur when VEYRA_AMD_XESS_DEPTH_OBJ=0).
+    if (planeBlurActive()) {
+        to(list, objectMask(), read);
+        to(list, plane_.Get(), write);
+        dispatchMotionBlur(list, blurMaskOn_);
+        to(list, plane_.Get(), read);
     }
-    to(list, plane_.Get(), read);
     to(list, motion_.Get(), common);
     to(list, objectMask(), common);
     to(list, objectConfidence(), common);
-    objectHistoryValid_ = true;
 }
 
 void AmdFlowPyramid::dispatch(ID3D12GraphicsCommandList* list, bool temporalValid, bool swapInputs)
 {
     if (!ready_) return;
-    if (objectMode_) temporalValid = temporalValid && objectHistoryValid_;
+    temporalValid = temporalValid && historyValid_;
     qn_ = 0; stamp(list);
     const auto NPSR = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, U = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
     auto batch = [&](std::initializer_list<std::pair<ID3D12Resource*, D3D12_RESOURCE_STATES>> items) {
@@ -636,9 +702,9 @@ void AmdFlowPyramid::dispatch(ID3D12GraphicsCommandList* list, bool temporalVali
         const uint32_t pny = l == 0 ? n0y_ : levels_[l - 1].ny;
         to(list, lv.field.Get(), U);
         const auto side = 2 * lv.radius + 1;
-        const uint32_t windowsPerGroup = objectMode_ ? 128 / std::bit_ceil(side * side) : 1;
+        const uint32_t windowsPerGroup = 128 / std::bit_ceil(side * side);
         const float c[16] = { ub(W_ / lv.scale), ub(H_ / lv.scale), ub(lv.scale), ub(lv.win), ub(W_), ub(H_), ub(lv.nx), ub(lv.ny),
-                              ub(pw), ub(pnx), ub(pny), ub(lv.radius), ub(lv.step), ub(objectMode_ ? windowsPerGroup : 0), 0, 0 };
+                              ub(pw), ub(pnx), ub(pny), ub(lv.radius), ub(lv.step), ub(windowsPerGroup), 0, 0 };
         search_.bind(list, c, gpuHandleOf(search_, l * 4).ptr, gpuHandleOf(search_, l * 4 + 3).ptr);
         list->Dispatch((lv.nx + windowsPerGroup - 1) / windowsPerGroup, lv.ny, 1);
         to(list, lv.field.Get(), NPSR);
@@ -669,14 +735,22 @@ void AmdFlowPyramid::dispatch(ID3D12GraphicsCommandList* list, bool temporalVali
             dispatchObjectPlanes(list, temporalValid);
         } else {
             batch({ {plane_.Get(), NPSR}, {motion_.Get(), U} });
-            const float ec[8] = { ub(gw_), ub(gh_), ub(W_), ub(H_), ub(workW_), ub(workH_), 0, 0 };
+            const float ec[12] = {
+                ub(gw_), ub(gh_), ub(W_), ub(H_), ub(workW_), ub(workH_), 0, 0,
+                0.22f, 0.30f, 0.06f, 0,
+            };
             planeExpand_.bind(list, ec, gpuHandleOf(planeExpand_, 0).ptr, gpuHandleOf(planeExpand_, 1).ptr);
             list->Dispatch((workW_ + 15) / 16, (workH_ + 15) / 16, 1);
+            if (planeBlurActive()) {
+                uavBarrier(list, motion_.Get());
+                dispatchMotionBlur(list, false);
+            }
             to(list, motion_.Get(), D3D12_RESOURCE_STATE_COMMON);
         }
         stamp(list);
     }
     if (qheap_) list->ResolveQueryData(qheap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0, qn_, qread_.Get(), 0);
+    historyValid_ = true;
     parity_ ^= 1;
 }
 } // namespace veyra::pipeline

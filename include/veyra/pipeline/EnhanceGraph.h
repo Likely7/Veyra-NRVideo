@@ -198,6 +198,10 @@ struct EnhanceGraphDesc {
     bool amdFlowHalfResolution=false;
     bool amdFlowPyramid=false;
     bool amdFlowObject=false;
+    // Saved user FG motion choice when amdFlowPyramid/amdFlowObject forced
+    // MotionSource::OpticalFlow, so an init-time pyramid fallback never overrides
+    // MotionSource::Zero with raw FidelityFX + FlowRefine.
+    std::optional<engine::MotionSource> fgMotionFallback;
     // Live preview prepares the expensive object shader before replacing a graph.
     // The offline graph can still compile it synchronously without this contract.
     bool amdObjectShaderRequired=false;
@@ -944,6 +948,7 @@ public:
     ID3D12Resource* presentMotion(uint32_t slot) const { return presentMotion_[slot%2].Get(); }
     ID3D12Resource* presentDepth() const { return depthTex_.Get(); }
     bool amdObjectFlowActive() const;
+    bool amdPlaneMotionActive() const;
     ID3D12Resource* amdObjectMask(uint32_t slot) const { return amdObjectMask_[slot%2].Get(); }
     ID3D12Resource* amdObjectConfidence(uint32_t slot) const { return amdObjectConfidence_[slot%2].Get(); }
     uint32_t amdObjectFlowWidth() const { return nvofW_; }
@@ -1393,6 +1398,8 @@ private:
     std::unique_ptr<AmdFlowPyramid> amdPyr_;
     ID3D12Resource* amdRawVectors_ = nullptr;
     uint32_t amdPyrFrames_ = 0;
+    bool fgMotionFallbackToZero_ = false;
+    bool effectiveFgUsesFlow() const { return !fgMotionFallbackToZero_ && desc_.fgUsesFlow(); }
     std::unique_ptr<guidance::GpuDisOpticalFlow> gpuDis_;
     std::unique_ptr<ngx::VideoSrBackend> videoSrBackend_;
     std::unique_ptr<ngx::VideoSrBackend> firstVideoSrBackend_;

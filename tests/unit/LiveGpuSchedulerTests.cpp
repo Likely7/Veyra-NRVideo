@@ -3,6 +3,8 @@
 #include "veyra/engine/FgRecoveryBudget.h"
 #include "veyra/engine/GpuOverloadGuard.h"
 #include "veyra/engine/LivePairLatency.h"
+#include "veyra/engine/LivePresentationTiming.h"
+#include "veyra/engine/PresentationScheduler.h"
 #include "veyra/engine/PreviewFrameReadiness.h"
 #include "veyra/engine/PresentationGeometry.h"
 #include <cmath>
@@ -586,6 +588,105 @@ int main(){
         gate.reset();
         gate.update(22*S,2);
         check(!gate.update(25*S,2)&&gate.latchedHigh()&&!gate.confirmed(),"latch survives a fullscreen toggle in this session");
+    }
+    {// Issue #481: Auto-Dedup FSR FG 2X clock alignment, warmingHistory B-deadline, and hold reset.
+        using namespace veyra::engine;
+        const int64_t transport=333333;  // 30 fps Elgato 4K X capture
+        const int64_t interval=333333;
+        const int64_t half=interval/2;
+        const int64_t pairExtra=2500;
+        const int64_t legacyDelay=interval+20000;  // 35.3 ms
+        const int64_t allowance=transport/2;       // 16.7 ms
+        const int64_t phaseLimit=legacyDelay+allowance;
+        LiveArrivalSmoother arrival;
+        LivePairLatency pairLatency;
+        FgRecoveryBudget fgBudget;
+        LiveFgRejectionHold hold;
+        PresentationScheduler timeline;
+        int64_t t=100000000;
+        int64_t pts=0;
+        int64_t steadyPhase=0;
+        // 1. Steady-state 30 fps Auto-Dedup: base=14.6 ms, fg=4.2 ms (ready=cb+19.5 ms).
+        //    With admissionAnchor aligned to max(presentAnchor, cb), pairLatency converges near
+        //    ~20.5 ms without +5.5 ms phantom inflation from comparing against raw callback time.
+        for(int i=0;i<60;++i){
+            t+=interval; pts+=interval;
+            const int64_t presentAnchor=arrival.contentAnchor(pts,pts,t,transport);
+            const int64_t admissionAnchor=std::max(presentAnchor,t);
+            const int64_t basePhase=pairLatency.select(t,legacyDelay,interval,2,allowance,true,!hold.held(),false);
+            int64_t pairDelay=basePhase+pairExtra;
+            timeline.resetPair(1,pts,admissionAnchor,pairDelay);
+            const int64_t lastGen=pts-half;
+            const int64_t earliest=t+fgBudget.requiredDeadlineLead(t,1.4,0.3,false,0.0);
+            const int64_t needed=earliest-admissionAnchor+pts-lastGen-pairExtra;
+            pairDelay=pairLatency.enforceAdmissionFloor(needed,phaseLimit)+pairExtra;
+            timeline.resetPair(1,pts,admissionAnchor,pairDelay);
+            const int64_t dl=timeline.deadline(lastGen);
+            check(fgBudget.admitBy(dl,earliest),"#481 steady Auto-Dedup pair admits with aligned anchor");
+            fgBudget.complete(14.6,false,false,t+146000);
+            fgBudget.complete(18.8,true,false,t+195000,4.2);
+            const int64_t ready=t+195000;
+            const int64_t req=ready-presentAnchor+pts-lastGen;
+            pairLatency.observe(ready,req);
+            steadyPhase=pairDelay;
+        }
+        check(steadyPhase<240000,"#481 aligned admissionAnchor avoids +5.5 ms phantom phase inflation");
+        // 2. SceneCut (warmingHistory=true) with a 26 ms warmup cost spike:
+        //    checking targetPts=batch.b100ns (no generated frame emitted) admits directly!
+        fgBudget.complete(26.0,true,true,t+10000);
+        {
+            t+=interval; pts+=interval;
+            const int64_t presentAnchor=arrival.contentAnchor(pts,pts,t,transport);
+            const int64_t admissionAnchor=std::max(presentAnchor,t);
+            const int64_t basePhase=pairLatency.select(t,legacyDelay,interval,2,allowance,true,!hold.held(),false);
+            int64_t pairDelay=basePhase+pairExtra;
+            timeline.resetPair(1,pts,admissionAnchor,pairDelay);
+            const int64_t targetPts=pts;  // warmingHistory -> real frame B deadline
+            const int64_t earliest=t+fgBudget.requiredDeadlineLead(t,1.4,0.3,true,0.0);
+            const int64_t needed=earliest-admissionAnchor+pts-targetPts-pairExtra;
+            pairDelay=pairLatency.enforceAdmissionFloor(needed,phaseLimit)+pairExtra;
+            timeline.resetPair(1,pts,admissionAnchor,pairDelay);
+            check(fgBudget.admitBy(timeline.deadline(targetPts),earliest),
+                  "#481 SceneCut warmingHistory seed admits against real frame B deadline");
+        }
+        // 3. Severe transient stall (>1 s) forces LiveFgRejectionHold entry:
+        //    resetting pairLatency on hold entry + rememberPhase=!held prevents permanent 1X lock!
+        fgBudget.complete(80.0,true,true,t+10000);
+        fgBudget.complete(80.0,false,false,t+10000);
+        bool enteredHold=false;
+        for(int i=0;i<40;++i){
+            t+=interval; pts+=interval;
+            fgBudget.complete(80.0,false,false,t);
+            const bool wasHeld=hold.held();
+            const int64_t presentAnchor=arrival.contentAnchor(pts,pts,t,transport);
+            const int64_t admissionAnchor=std::max(presentAnchor,t);
+            const int64_t basePhase=pairLatency.select(t,legacyDelay,interval,2,allowance,true,!hold.held(),false);
+            const int64_t pairDelay=basePhase+pairExtra;
+            timeline.resetPair(1,pts,admissionAnchor,pairDelay);
+            const int64_t earliest=t+fgBudget.requiredDeadlineLead(t,1.4,0.3,true,0.0);
+            const bool admitted=fgBudget.admitBy(timeline.deadline(pts),earliest);
+            hold.observe(t,admitted,false,false);
+            if(!wasHeld&&hold.held()){enteredHold=true;pairLatency.reset();}
+            if(enteredHold)break;
+        }
+        check(enteredHold&&hold.held(),"#481 sustained stall enters LiveFgRejectionHold");
+        // Now GPU load returns to normal (14.6 base + 4.2 fg) after warmup ages out (>2 s).
+        t+=25000000;  // 2.5 s later: stale 55 ms samples expired
+        fgBudget.complete(14.6,false,false,t);
+        bool recovered=false;
+        for(int i=0;i<15;++i){
+            t+=interval; pts+=interval;
+            const int64_t presentAnchor=arrival.contentAnchor(pts,pts,t,transport);
+            const int64_t admissionAnchor=std::max(presentAnchor,t);
+            const int64_t basePhase=pairLatency.select(t,legacyDelay,interval,2,allowance,true,!hold.held(),false);
+            const int64_t pairDelay=basePhase+pairExtra;
+            timeline.resetPair(1,pts,admissionAnchor,pairDelay);
+            const int64_t earliest=t+fgBudget.requiredDeadlineLead(t,1.4,0.3,true,0.0);
+            const bool admitted=fgBudget.admitBy(timeline.deadline(pts),earliest);
+            hold.observe(t,admitted,false,false);
+            if(!hold.held()){recovered=true;break;}
+        }
+        check(recovered&&!hold.held(),"#481 LiveFgRejectionHold recovers automatically once GPU cost returns to budget");
     }
     return failures?1:0;
 }

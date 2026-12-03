@@ -151,8 +151,31 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
         pending_.multiplier=snapshot.desired.multiplier;
         pending_.vfgQuality=snapshot.desired.vfgQuality;pending_.vfgAutoRegulate=snapshot.desired.vfgAutoRegulate;
         pending_.amdVfgFlowResolution=snapshot.desired.amdVfgFlowResolution;pendingFgRevision_=0;
+        lastHandledFgRejection_=snapshot.rejectedRevision;
         veyra::log::info("ui-fg-rollback",std::format("rejectedRevision={} restoredBackend={} restoredMultiplier={}",
             snapshot.rejectedRevision,int(pending_.frameGenerationBackend),pending_.multiplier));
+    }else if(snapshot.rejectedRevision!=0&&snapshot.rejectedRevision!=lastHandledFgRejection_&&
+             (pendingFgRevision_==0||snapshot.rejectedRevision>=pendingFgRevision_)&&
+             snapshot.desired.frameGenerationBackend==veyra::engine::FrameGenerationBackend::Vfg&&
+             pending_.frameGenerationBackend==veyra::engine::FrameGenerationBackend::Vfg&&
+             !snapshot.backendWarning.empty()&&
+             (snapshot.desired.vfgQuality!=pending_.vfgQuality||
+              snapshot.desired.vfgAutoRegulate!=pending_.vfgAutoRegulate||
+              (pending_.multiplier>1&&snapshot.desired.multiplier==1))){
+        // Source-open, capture-startup (`pendingFgRevision_ == 0`), or runtime Ada fault
+        // recovery may downgrade VFG quality/auto-regulate (or disable VFG on CUDA poison)
+        // under an engine-assigned revision without changing multiplier to 1 or matching
+        // requestedVfgQuality_. Reconcile once per rejection without clobbering newer edits.
+        pending_.frameGenerationBackend=snapshot.desired.frameGenerationBackend;
+        pending_.multiplier=snapshot.desired.multiplier;
+        pending_.vfgQuality=snapshot.desired.vfgQuality;
+        pending_.vfgAutoRegulate=snapshot.desired.vfgAutoRegulate;
+        pending_.amdVfgFlowResolution=snapshot.desired.amdVfgFlowResolution;
+        pendingFgRevision_=0;
+        lastHandledFgRejection_=snapshot.rejectedRevision;
+        veyra::log::info("ui-fg-rollback",std::format(
+            "vfg-downgrade rejectedRevision={} restoredQuality={} restoredAutoRegulate={} restoredMultiplier={}",
+            snapshot.rejectedRevision,pending_.vfgQuality,pending_.vfgAutoRegulate?1:0,pending_.multiplier));
     }
     // A source open can assign a fresh revision to a saved SR choice. Wait
     // for the safe tier to be applied and leave any newer request alone.
