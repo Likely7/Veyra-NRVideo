@@ -165,5 +165,56 @@ int wmain(int argc,wchar_t** argv){
     check(smallNr.openContractTest(smallDir,ctx.device(),ctx.directQueue(),w,h,true),
           "a new capture preparation starts cleanly after cancellation");
     smallNr.close();
+    // Regression (#491): persistent RDNA3 data dir must seed ComputeCache/{zluda2.db,coverage.txt}
+    // from the packaged runtime, preserve user-extended DBs, recover truncated DBs, refresh on
+    // coverage updates, and fall back to runtimeDir/cache when userDataDir is unwritable.
+    {
+        const auto pkgDir = root / L"seed-runtime";
+        const auto pkgCache = pkgDir / L"cache" / L"ComputeCache";
+        std::filesystem::create_directories(pkgCache);
+        {
+            std::ofstream(pkgCache / L"zluda2.db", std::ios::binary) << "packaged-zluda-db-v1";
+            std::ofstream(pkgCache / L"coverage.txt", std::ios::binary) << "target gfx1100\n";
+        }
+        const auto userDir = root / L"seed-userdata";
+        const auto resolved = pipeline::Rdna3NrBackend::prepareDataDirectory(pkgDir, userDir);
+        const auto dstDb = resolved / L"ComputeCache" / L"zluda2.db";
+        const auto dstCov = resolved / L"ComputeCache" / L"coverage.txt";
+        auto readStr = [](const std::filesystem::path& p) {
+            std::ifstream in(p, std::ios::binary);
+            return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        };
+        check(resolved == userDir / L"cache" / L"rdna3" &&
+              readStr(dstDb) == "packaged-zluda-db-v1" &&
+              readStr(dstCov) == "target gfx1100\n",
+              "empty userDataDir seeds ComputeCache/zluda2.db and coverage.txt (#491)");
+        // Larger persistent DB with matching coverage.txt is preserved (e.g. extra gfx1101 kernels).
+        { std::ofstream(dstDb, std::ios::binary) << "packaged-zluda-db-v1+extra-translated-kernels"; }
+        check(pipeline::Rdna3NrBackend::prepareDataDirectory(pkgDir, userDir) == resolved &&
+              readStr(dstDb) == "packaged-zluda-db-v1+extra-translated-kernels",
+              "larger persistent zluda2.db with matching coverage is preserved");
+        // Truncated/0-byte persistent DB is automatically re-seeded.
+        { std::ofstream(dstDb, std::ios::binary | std::ios::trunc); }
+        check(pipeline::Rdna3NrBackend::prepareDataDirectory(pkgDir, userDir) == resolved &&
+              readStr(dstDb) == "packaged-zluda-db-v1",
+              "truncated persistent zluda2.db is repaired from packaged cache");
+        // Updated packaged coverage refreshes persistent cache even when DB was larger.
+        {
+            std::ofstream(dstDb, std::ios::binary) << "packaged-zluda-db-v1+old-extra-kernels-longer";
+            std::ofstream(pkgCache / L"zluda2.db", std::ios::binary) << "packaged-zluda-db-v2";
+            std::ofstream(pkgCache / L"coverage.txt", std::ios::binary) << "target gfx1100\ntarget gfx1101\n";
+        }
+        check(pipeline::Rdna3NrBackend::prepareDataDirectory(pkgDir, userDir) == resolved &&
+              readStr(dstDb) == "packaged-zluda-db-v2" &&
+              readStr(dstCov) == "target gfx1100\ntarget gfx1101\n",
+              "updated packaged coverage refreshes persistent ComputeCache");
+        // Unwritable userDataDir (blocked by a regular file) falls back to packaged runtime/cache.
+        const auto blockedUser = root / L"seed-blocked";
+        { std::ofstream(blockedUser, std::ios::binary) << "file-not-dir"; }
+        const auto fallback = pipeline::Rdna3NrBackend::prepareDataDirectory(pkgDir, blockedUser);
+        check(fallback == pkgDir / L"cache" &&
+              std::filesystem::is_regular_file(fallback / L"ComputeCache" / L"zluda2.db"),
+              "unwritable userDataDir falls back to packaged runtime/cache");
+    }
     printf("%d checks %d failures (GPU protocol/parity only; no NR inference)\n",checks,failures);return failures?1:0;
 }

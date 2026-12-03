@@ -82,7 +82,8 @@ bool LmxxfNrBackend::open(const std::filesystem::path& directory, ID3D12Device* 
         const int current = gfx::gpuPriorityStatus().actual;
         // Probe at Realtime (highest class the process may later raise to, e.g. on fullscreen,
         // issue #88) so a later elevation cannot trigger an unhandled HIP crash in-process.
-        const int probePriority = std::max(current, int(gfx::GpuPriority::Realtime));
+        // Preserve current < 0 (D3DKMT scheduling query unavailable) so ladder(-1) -> {0} stays reachable.
+        const int probePriority = current < 0 ? current : std::max(current, int(gfx::GpuPriority::Realtime));
         const auto outcome = amdhip::preflightOnce(luid, probePriority);
         if (!outcome.ok) {
             error_ = "AMD HIP self-test failed, AMD NR stays off so playback continues (" + outcome.summary +
