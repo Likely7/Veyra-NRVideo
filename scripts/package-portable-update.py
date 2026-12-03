@@ -119,7 +119,7 @@ def wrap(args):
         bundle.writestr(f"{prefix}/current-version.txt", f"{args.version}\n\n")
         bundle.writestr(f"{prefix}/portable-update-trust.json", trust)
         bundle.write(args.build / "veyra_portable_launcher.exe", f"{prefix}/Veyra.exe")
-        version_path = f"{prefix}/versions/{args.version}"
+        version_path = f"{prefix}/app"
         bundle.write(args.build / WORKER, f"{version_path}/{WORKER}")
         bundle.write(metadata, f"{version_path}/package-manifest.json")
         for row in rows:
@@ -146,7 +146,6 @@ def inspect_bundle(path, version, flavor, test_build, public_key):
     prefix = stem(version, flavor)
     if path.name != prefix + ".zip":
         raise ValueError(f"wrong portable ZIP name: {path}")
-    version_path = f"{prefix}/versions/{version}/"
     with zipfile.ZipFile(path) as bundle:
         entries = bundle.infolist()
         names = [entry.filename for entry in entries]
@@ -155,6 +154,15 @@ def inspect_bundle(path, version, flavor, test_build, public_key):
                        or stat.S_IFMT(entry.external_attr >> 16) not in {0, stat.S_IFREG}
                        or entry.flag_bits & 1 for entry in entries)):
             raise ValueError("ZIP must contain unique, regular relative files in the portable directory")
+        name_set = set(names)
+        app_path = f"{prefix}/app/"
+        legacy_path = f"{prefix}/versions/{version}/"
+        if app_path + "package-manifest.json" in name_set:
+            version_path = app_path
+        elif legacy_path + "package-manifest.json" in name_set:
+            version_path = legacy_path
+        else:
+            raise ValueError("portable ZIP is missing package-manifest.json under app/ or versions/")
         metadata_path = version_path + "package-manifest.json"
         if bundle.getinfo(metadata_path).file_size > 8 * 1024 * 1024:
             raise ValueError("publisher audit is too large")

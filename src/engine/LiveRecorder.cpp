@@ -941,14 +941,35 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
     void encodeMediaFoundation(){
         const bool com=SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED));
         {
+            bool headersPublished=false;
             auto encoder=sink::createMediaFoundationLiveEncoder();
             sink::EncoderConfig config;config.hevc=hevc;config.fpsNum=fps;config.fpsDen=1;config.bitrateMbps=bitrateMbps;
             config.rateControl=sink::ExportRateControl::Vbr;config.adapterVendorId=vendor;config.drainTimeoutMs=kGpuWaitMs;
-            auto writer=[this](const uint8_t* bytes,size_t size,int64_t ptsUs,bool key){pushVideo(std::vector<uint8_t>(bytes,bytes+size),ptsUs,key);return true;};
+            auto writer=[this,encoderPtr=encoder.get(),&headersPublished](const uint8_t* bytes,size_t size,int64_t ptsUs,bool key){
+                if(!headersPublished){
+                    auto h=encoderPtr->liveHeaders();
+                    if(h.empty()){
+                        fail(L"编码器未输出视频参数集（SPS/PPS）");
+                        return false;
+                    }
+                    publishHeaders(std::move(h),encoderPtr->liveDescription());
+                    headersPublished=true;
+                }
+                pushVideo(std::vector<uint8_t>(bytes,bytes+size),ptsUs,key);
+                return true;
+            };
             if(!encoder->openLive(width,height,config,writer)){fail(L"系统硬件编码器无法开始录制："+encoder->liveError());}
             else{
-                publishHeaders(encoder->liveHeaders(),encoder->liveDescription());
-                veyra::log::info("live-recorder",std::format("encoder ready {} path={}",utf8(encoder->liveDescription()),name()));
+                auto initHeaders=encoder->liveHeaders();
+                if(!initHeaders.empty()){
+                    publishHeaders(std::move(initHeaders),encoder->liveDescription());
+                    headersPublished=true;
+                    veyra::log::info("live-recorder",std::format("encoder ready {} path={}",utf8(encoder->liveDescription()),name()));
+                }else{
+                    {std::lock_guard lock(textMutex);encoderName=encoder->liveDescription();}
+                    encoderReady=true;
+                    veyra::log::info("live-recorder",std::format("encoder ready (deferred headers) {} path={}",utf8(encoder->liveDescription()),name()));
+                }
                 HANDLE event=CreateEventW(nullptr,FALSE,FALSE,nullptr);
                 auto encode=[&](unsigned index,int64_t ptsUs){
                     auto& slot=slots[index];

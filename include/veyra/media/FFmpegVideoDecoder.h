@@ -167,11 +167,12 @@ private:
         AVBufferRef* frameLease = nullptr;
         uint32_t width = 0;
         uint32_t height = 0;
+        uint32_t sourceHeight = 0;
         uint64_t lastFenceValue = 0;
     };
 
     ID3D12Resource* importD3D11Texture(ID3D11Texture2D* texture);
-    bool createInteropSlots(const void* sourceDesc);
+    bool createInteropSlots(const void* sourceDesc, uint32_t targetHeight = 0);
     bool createInteropFence(ID3D12Device* d3d12Device);
     void releaseInteropSlots();
     void releaseInterop();

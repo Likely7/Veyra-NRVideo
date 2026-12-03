@@ -22,23 +22,36 @@ Window {
     signal clearRecentFiles()
     transientParent: owner
     flags: Qt.Tool | Qt.FramelessWindowHint | (pinned ? Qt.WindowStaysOnTopHint : 0)
+    onPinnedChanged: if (visible) Qt.callLater(function() { if (visible) { show(); raise() } })
     color: "transparent"
     width: Math.max(minimumWidth, Math.min(1600, savedWidth))
     height: Math.max(minimumHeight, Math.min(1400, savedHeight))
     minimumWidth: 420; minimumHeight: 320
+    property int lastSavedW: Math.max(minimumWidth, Math.min(1600, savedWidth))
+    property int lastSavedH: Math.max(minimumHeight, Math.min(1400, savedHeight))
+    onSavedWidthChanged: lastSavedW = Math.max(minimumWidth, Math.min(1600, savedWidth))
+    onSavedHeightChanged: lastSavedH = Math.max(minimumHeight, Math.min(1400, savedHeight))
     Timer {
         id: sizeSaveTimer
         interval: 400
-        onTriggered: if (win.visible) win.sizeSaved(Math.round(win.width), Math.round(win.height))
+        onTriggered: if (win.visible) {
+            const w = Math.round(win.width), h = Math.round(win.height)
+            win.lastSavedW = w; win.lastSavedH = h
+            win.sizeSaved(w, h)
+        }
+    }
+    function flushPendingSizeSave() {
+        const wasPending = sizeSaveTimer.running
+        sizeSaveTimer.stop()
+        const w = Math.round(width), h = Math.round(height)
+        if (wasPending || (positioned && (w !== lastSavedW || h !== lastSavedH))) {
+            lastSavedW = w; lastSavedH = h
+            sizeSaved(w, h)
+        }
     }
     onWidthChanged: if (positioned && visible) sizeSaveTimer.restart()
     onHeightChanged: if (positioned && visible) sizeSaveTimer.restart()
     readonly property var repeatLabels: [qsTr("顺序播放"), qsTr("列表循环"), qsTr("单曲循环"), qsTr("随机播放")]
-    Shortcut {
-        sequence: win.toggleShortcut
-        enabled: win.visible && win.toggleShortcut.length > 0
-        onActivated: win.hide()
-    }
     property bool positioned: false
     property string selectedPath: ""
     property string dragPath: ""
@@ -80,8 +93,13 @@ Window {
         }
         dragging = false; dragPath = ""
     }
-    onClosing: event => { event.accepted = false; hide() }
+    onClosing: event => {
+        flushPendingSizeSave()
+        event.accepted = false
+        hide()
+    }
     onVisibleChanged: if (!visible) {
+        flushPendingSizeSave()
         finishDrag(false)
         clearHistoryConfirm.close()
     }
@@ -94,20 +112,77 @@ Window {
         function onClosing(event) { win.hide() }
     }
     Timer { id: errorTimer; interval: 6000; onTriggered: win.failure = "" }
+    function matchesShortcut(event, seq) {
+        if (!seq || seq.length === 0) return false
+        const parts = seq.split("+").map(p => p.trim()).filter(p => p.length > 0)
+        if (parts.length === 0) return false
+        let wantMods = 0
+        let keyPart = ""
+        for (let i = 0; i < parts.length; ++i) {
+            const u = parts[i].toLowerCase()
+            if (u === "ctrl" || u === "control") wantMods |= Qt.ControlModifier
+            else if (u === "shift") wantMods |= Qt.ShiftModifier
+            else if (u === "alt") wantMods |= Qt.AltModifier
+            else if (u === "meta") wantMods |= Qt.MetaModifier
+            else keyPart = parts[i]
+        }
+        if (keyPart.length === 0) return false
+        const gotMods = event.modifiers & (Qt.ControlModifier | Qt.ShiftModifier | Qt.AltModifier | Qt.MetaModifier)
+        if (gotMods !== wantMods) return false
+        if (keyPart.length === 1) {
+            const code = keyPart.toUpperCase().charCodeAt(0)
+            return event.key === code
+        }
+        const fMatch = /^F(\d{1,2})$/i.exec(keyPart)
+        if (fMatch) {
+            const n = Number(fMatch[1])
+            return n >= 1 && n <= 35 && event.key === (Qt.Key_F1 + n - 1)
+        }
+        const kl = keyPart.toLowerCase()
+        if (kl === "space") return event.key === Qt.Key_Space
+        if (kl === "tab") return event.key === Qt.Key_Tab
+        if (kl === "esc" || kl === "escape") return event.key === Qt.Key_Escape
+        if (kl === "pgup" || kl === "pageup") return event.key === Qt.Key_PageUp
+        if (kl === "pgdown" || kl === "pagedown") return event.key === Qt.Key_PageDown
+        return false
+    }
     // Window.active also includes an owned activation group and can stay true
     // while hidden. Handle these keys only along this window's actual focus
-    // path; ShortcutOverride keeps the owner's fullscreen Escape out of it.
+    // path; ShortcutOverride keeps the owner's fullscreen Escape and toggle
+    // shortcut out of it (avoiding Qt transientParent Shortcut ambiguity).
     FocusScope {
         anchors.fill: parent
         focus: true
+        Shortcut {
+            objectName: "playlist-toggle-shortcut"
+            context: Qt.WindowShortcut
+            sequence: win.toggleShortcut
+            autoRepeat: false
+            enabled: false
+            onActivated: win.hide()
+        }
         Keys.onShortcutOverride: event => {
-            if (win.visible && (event.key === Qt.Key_Escape || event.key === Qt.Key_Delete ||
-                                event.key === Qt.Key_Return || event.key === Qt.Key_Enter ||
-                                event.key === Qt.Key_Up || event.key === Qt.Key_Down))
+            if (!win.visible) return
+            if (event.key === Qt.Key_Escape || event.key === Qt.Key_Delete ||
+                event.key === Qt.Key_Return || event.key === Qt.Key_Enter ||
+                event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+                event.accepted = true
+                return
+            }
+            const hasMod = (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) !== 0
+            const isFnKey = event.key >= Qt.Key_F1 && event.key <= Qt.Key_F35
+            if ((!searchField.activeFocus || hasMod || isFnKey) && win.matchesShortcut(event, win.toggleShortcut))
                 event.accepted = true
         }
         Keys.onPressed: event => {
             if (!win.visible) return
+            const hasMod = (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) !== 0
+            const isFnKey = event.key >= Qt.Key_F1 && event.key <= Qt.Key_F35
+            if ((!searchField.activeFocus || hasMod || isFnKey) && win.matchesShortcut(event, win.toggleShortcut)) {
+                if (!event.isAutoRepeat) win.hide()
+                event.accepted = true
+                return
+            }
             if (event.key === Qt.Key_Escape) {
                 if (clearHistoryConfirm.shown) clearHistoryConfirm.close()
                 else if (win.searchQuery.length > 0) win.searchQuery = ""
