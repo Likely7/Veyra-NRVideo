@@ -59,6 +59,7 @@
 #include "veyra/engine/EngineController.h"
 #include "veyra/engine/ExportJobManager.h"
 #include "veyra/engine/PresentationGeometry.h"
+#include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/gfx/PresentationHooks.h"
 #include "veyra/media/NetworkInput.h"
 #include "veyra/pipeline/AmdHipPreflight.h"
@@ -778,6 +779,11 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
         legacyObs.isBool()?std::optional(legacyObs.toBool()):std::nullopt);
     const bool overlayCompatAuto = saved.value(QStringLiteral("overlayCompat")).toString() != QStringLiteral("off");
     const bool gpuUiChosen = saved.value(QStringLiteral("uiRenderer")).toString() == QStringLiteral("gpu");
+    const bool fsr4Win10Unlock = saved.value(QStringLiteral("fsr4Win10Unlock")).toBool();
+    veyra::gfx::setWin10Fsr4UnlockOptIn(fsr4Win10Unlock);
+    if (veyra::gfx::win10Fsr4UnlockOptIn()) {
+        veyra::log::info("app", std::format("Windows 10 experimental FSR 4 ML unlock opt-in enabled (pref={})", fsr4Win10Unlock));
+    }
     if (uiScale == 100 || uiScale == 125 || uiScale == 150) {
         qputenv("QT_ENABLE_HIGHDPI_SCALING", "0");
         qputenv("QT_SCALE_FACTOR", QByteArray::number(uiScale / 100.0));

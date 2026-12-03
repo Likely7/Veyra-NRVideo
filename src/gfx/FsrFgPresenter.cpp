@@ -2,10 +2,15 @@
 
 #include "veyra/Log.h"
 #include "veyra/RuntimePaths.h"
+#include "veyra/gfx/D3D12DeviceContext.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
+#include <format>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -20,6 +25,113 @@ namespace veyra::gfx {
 
 #ifdef VEYRA_HAS_FSR
 namespace {
+
+// Opt-in Windows 10 experimental FSR 4 ML unlock (#210): AMD's frame-generation
+// DLL checks RtlGetVersion via GetProcAddress for a Windows 11 build (>= 22000).
+// Patch only that provider DLL's GetProcAddress IAT slot when explicitly opted
+// in on Windows 10 (never on Windows 11; disabled by VEYRA_NO_WIN11_SHIM=1).
+using RtlGetVersionFn = LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
+std::atomic<RtlGetVersionFn> g_realRtlGetVersion{nullptr};
+
+LONG WINAPI shimRtlGetVersion(PRTL_OSVERSIONINFOW info) {
+    const auto realFn = g_realRtlGetVersion.load(std::memory_order_acquire);
+    const LONG status = realFn ? realFn(info) : -1;
+    if (status == 0 && info && info->dwMajorVersion == 10 && info->dwBuildNumber < 22000) {
+        info->dwBuildNumber = 22631; // Windows 11 23H2, scoped to AMD's FSR FG provider only
+    }
+    return status;
+}
+
+FARPROC WINAPI shimGetProcAddress(HMODULE module, LPCSTR name) {
+    FARPROC proc = ::GetProcAddress(module, name);
+    if (proc && name && !IS_INTRESOURCE(name) && _stricmp(name, "RtlGetVersion") == 0 &&
+        module == GetModuleHandleW(L"ntdll.dll")) {
+        g_realRtlGetVersion.store(reinterpret_cast<RtlGetVersionFn>(proc), std::memory_order_release);
+        return reinterpret_cast<FARPROC>(&shimRtlGetVersion);
+    }
+    return proc;
+}
+
+bool realBuildIsBeforeWin11() {
+    const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    if (!ntdll) return false;
+    const auto fn = reinterpret_cast<RtlGetVersionFn>(::GetProcAddress(ntdll, "RtlGetVersion"));
+    RTL_OSVERSIONINFOW info{};
+    info.dwOSVersionInfoSize = sizeof(info);
+    return fn && fn(&info) == 0 && info.dwMajorVersion == 10 && info.dwBuildNumber < 22000;
+}
+
+bool patchGetProcAddressImport(HMODULE module) {
+    if (!module) return false;
+    auto* const base = reinterpret_cast<BYTE*>(module);
+    const auto* const dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
+    if (dos->e_lfanew < static_cast<LONG>(sizeof(IMAGE_DOS_HEADER)) || dos->e_lfanew > 0x100000) return false;
+
+    const auto* const nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return false;
+    if (nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR_MAGIC) return false;
+    const DWORD imageSize = nt->OptionalHeader.SizeOfImage;
+    if (imageSize < static_cast<DWORD>(dos->e_lfanew) + sizeof(IMAGE_NT_HEADERS)) return false;
+    if (nt->OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_IMPORT) return false;
+
+    const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (dir.VirtualAddress == 0 || dir.Size < sizeof(IMAGE_IMPORT_DESCRIPTOR)) return false;
+    if (dir.VirtualAddress > imageSize || dir.Size > imageSize - dir.VirtualAddress) return false;
+
+    const auto inImage = [imageSize](DWORD rva, size_t bytes) -> bool {
+        return rva != 0 && rva <= imageSize && bytes <= static_cast<size_t>(imageSize - rva);
+    };
+
+    bool patched = false;
+    const size_t maxDescriptors = dir.Size / sizeof(IMAGE_IMPORT_DESCRIPTOR);
+    const auto* const descriptors = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress);
+    for (size_t i = 0; i < maxDescriptors; ++i) {
+        const auto& desc = descriptors[i];
+        if (desc.Name == 0 && desc.FirstThunk == 0 && desc.OriginalFirstThunk == 0) break;
+        if (!inImage(desc.Name, 1) || !inImage(desc.FirstThunk, sizeof(IMAGE_THUNK_DATA))) continue;
+
+        const char* const dllName = reinterpret_cast<const char*>(base + desc.Name);
+        if (std::memchr(dllName, '\0', static_cast<size_t>(imageSize - desc.Name)) == nullptr) continue;
+        if (_stricmp(dllName, "KERNEL32.dll") != 0 &&
+            _stricmp(dllName, "api-ms-win-core-libraryloader-l1-2-0.dll") != 0) {
+            continue;
+        }
+
+        const DWORD namesRva = desc.OriginalFirstThunk ? desc.OriginalFirstThunk : desc.FirstThunk;
+        if (!inImage(namesRva, sizeof(IMAGE_THUNK_DATA))) continue;
+
+        for (size_t slotIndex = 0;; ++slotIndex) {
+            const size_t offsetBytes = slotIndex * sizeof(IMAGE_THUNK_DATA);
+            if (!inImage(namesRva, offsetBytes + sizeof(IMAGE_THUNK_DATA)) ||
+                !inImage(desc.FirstThunk, offsetBytes + sizeof(IMAGE_THUNK_DATA))) {
+                break;
+            }
+            const auto* const nameThunk = reinterpret_cast<const IMAGE_THUNK_DATA*>(base + namesRva + offsetBytes);
+            auto* const iatSlot = reinterpret_cast<IMAGE_THUNK_DATA*>(base + desc.FirstThunk + offsetBytes);
+            if (nameThunk->u1.AddressOfData == 0) break;
+            if (IMAGE_SNAP_BY_ORDINAL(nameThunk->u1.Ordinal)) continue;
+            if (nameThunk->u1.AddressOfData > imageSize) continue;
+
+            const DWORD hintRva = static_cast<DWORD>(nameThunk->u1.AddressOfData);
+            static constexpr char kGetProcAddressName[] = "GetProcAddress";
+            if (!inImage(hintRva, sizeof(WORD) + sizeof(kGetProcAddressName))) continue;
+            const auto* const byName = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + hintRva);
+            if (std::memcmp(byName->Name, kGetProcAddressName, sizeof(kGetProcAddressName)) != 0) continue;
+
+            DWORD oldProtect = 0;
+            if (!VirtualProtect(&iatSlot->u1.Function, sizeof(iatSlot->u1.Function), PAGE_READWRITE, &oldProtect)) {
+                return patched;
+            }
+            iatSlot->u1.Function = reinterpret_cast<ULONG_PTR>(&shimGetProcAddress);
+            DWORD restoreUnused = 0;
+            VirtualProtect(&iatSlot->u1.Function, sizeof(iatSlot->u1.Function), oldProtect, &restoreUnused);
+            FlushInstructionCache(GetCurrentProcess(), &iatSlot->u1.Function, sizeof(iatSlot->u1.Function));
+            patched = true;
+        }
+    }
+    return patched;
+}
 
 FfxApiSurfaceFormat surfaceFormatFromDxgi(DXGI_FORMAT format) {
     switch (format) {
@@ -99,6 +211,14 @@ bool FsrFgPresenter::initializeIndependent(ID3D12Device* device, uint32_t width,
     if (!p.loader || !provider) {
         log::error("fsr-fg", std::format("independent runtime load failed root={}", veyra::runtime::pathUtf8(root)));
         p.failed = true; return false;
+    }
+    if (realBuildIsBeforeWin11() && win10Fsr4UnlockOptIn() &&
+        GetEnvironmentVariableW(L"VEYRA_NO_WIN11_SHIM", nullptr, 0) == 0) {
+        static std::once_flag shimOnce;
+        std::call_once(shimOnce, [provider]() {
+            const bool patched = patchGetProcAddressImport(provider);
+            log::info("fsr-fg", std::format("Windows 10 experimental FSR 4 ML unlock: patched={}", patched));
+        });
     }
     ffxLoadFunctions(&p.functions, p.loader);
     if (!p.functions.CreateContext || !p.functions.DestroyContext || !p.functions.Query ||
