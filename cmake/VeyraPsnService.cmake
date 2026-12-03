@@ -9,7 +9,7 @@ target_compile_definitions(veyra_psn_service PRIVATE NOMINMAX WIN32_LEAN_AND_MEA
 if(MSVC)
     target_compile_options(veyra_psn_service PRIVATE /utf-8)
 endif()
-target_link_libraries(veyra_psn_service PUBLIC veyra_remoteplay_chiaki Qt6::Core Qt6::Gui Qt6::Network PRIVATE crypt32)
+target_link_libraries(veyra_psn_service PUBLIC veyra_remoteplay_chiaki veyra_base Qt6::Core Qt6::Gui Qt6::Network PRIVATE crypt32)
 add_executable(veyra_psn_tests "${VEYRA_ROOT}/tests/remoteplay/PsnServiceTests.cpp")
 target_compile_features(veyra_psn_tests PRIVATE cxx_std_20)
 if(MSVC)
