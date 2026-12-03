@@ -1508,6 +1508,9 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     # Custom (Chrome bridge): local HTTP endpoint the browser extension posts to.
     src/ui/bridge/PlaybackServer.cpp
     include/veyra/ui/PlaybackServer.h
+    # Local NDJSON IPC server (QLocalServer) for CLI single-instance handoff and external control.
+    src/ui/bridge/LocalIpcServer.cpp
+    include/veyra/ui/LocalIpcServer.h
     # 性能诊断 (设置 → 关于): session, system snapshot and sampler.
     src/ui/bridge/Diagnostics.cpp
     src/ui/PerfDiagnostics.cpp
@@ -1529,6 +1532,12 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   set_target_properties(veyra_playback_server_tests PROPERTIES AUTOMOC ON)
   target_compile_features(veyra_playback_server_tests PRIVATE cxx_std_20)
   target_link_libraries(veyra_playback_server_tests PRIVATE veyra_base Qt6::Core Qt6::Network)
+  add_executable(veyra_local_ipc_tests tests/unit/LocalIpcServerTests.cpp src/ui/bridge/LocalIpcServer.cpp include/veyra/ui/LocalIpcServer.h)
+  set_target_properties(veyra_local_ipc_tests PROPERTIES AUTOMOC ON)
+  target_compile_features(veyra_local_ipc_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_local_ipc_tests PRIVATE /utf-8)
+  target_include_directories(veyra_local_ipc_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_link_libraries(veyra_local_ipc_tests PRIVATE veyra_base Qt6::Core Qt6::Network)
   add_executable(veyra_ui_i18n_tests tests/unit/UiLanguageTests.cpp)
   target_compile_options(veyra_ui_i18n_tests PRIVATE /utf-8)
   target_link_libraries(veyra_ui_i18n_tests PRIVATE veyra_ui_i18n)
