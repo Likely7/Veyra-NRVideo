@@ -658,7 +658,7 @@ VPage {
                 anchors.topMargin: 10
                 z: 4
                 text: root.wireFrom >= 0 ? qsTr("请选择输入端口完成连接 · Esc 取消") :
-                      (veyra.chainValid ? qsTr("右键空白添加 · 拖到连线上插入 · 拖远（上下超过一截）或按住 Alt 松手即断开 · 端口拖拽/点击连线 · 中键平移 · 滚轮缩放") : veyra.chainError)
+                      (veyra.chainValid ? qsTr("右键空白添加 · 拖到连线上插入 · 拖远（上下超过一截）或按住 Alt 松手即断开 · 端口拖拽/点击连线 · 中键或 Ctrl+左键拖动平移 · 滚轮缩放") : veyra.chainError)
                 color: Theme.t3
                 font.family: Theme.fontUi
                 font.pixelSize: 11
@@ -927,8 +927,9 @@ VPage {
                 }
             }
 
-            // Middle-button drag pans (user decision 2026-09-28): the left button
-            // only selects. The wheel zooms (clamped so a layout cannot vanish).
+            // Middle-button drag pans (user decision 2026-09-28): a plain left drag
+            // only selects (Ctrl+left drag below pans, for trackpads).
+            // The wheel zooms (clamped so a layout cannot vanish).
             DragHandler {
                 objectName: "node-canvas-pan"
                 target: null
@@ -967,7 +968,8 @@ VPage {
             }
 
             // Rubber band: a left drag that starts on empty canvas marks every
-            // card it touches; Delete then removes them.
+            // card it touches; Delete then removes them. With Ctrl held at the start
+            // the same drag pans instead, so no middle button is needed.
             DragHandler {
                 id: marquee
                 objectName: "node-canvas-marquee"
@@ -978,14 +980,20 @@ VPage {
                 // nobody else wants (it was stealing the input box's drag).
                 grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
                 property bool live: false
+                property bool panning: false
+                property point panOrigin: Qt.point(0, 0)
                 property point from: Qt.point(0, 0)
                 property point to: Qt.point(0, 0)
                 onActiveChanged: {
                     if (active) {
-                        live = root.wireFrom < 0 && !root.hitWorld(centroid.pressPosition)
+                        const empty = !root.hitWorld(centroid.pressPosition)
+                        panning = empty && (centroid.modifiers & Qt.ControlModifier) !== 0
+                        panOrigin = Qt.point(root.panX, root.panY)
+                        live = !panning && empty && root.wireFrom < 0
                         from = centroid.pressPosition; to = from
                         return
                     }
+                    panning = false
                     if (!live) return
                     live = false
                     const a = world.mapFromItem(canvasCard, Math.min(from.x, to.x), Math.min(from.y, to.y))
@@ -1001,6 +1009,11 @@ VPage {
                     veyra.logUi("ui-node", "marquee marked=" + picked.length)
                 }
                 onCentroidChanged: if (active && live) to = centroid.position
+                onActiveTranslationChanged: {
+                    if (!active || !panning) return
+                    root.panX = panOrigin.x + activeTranslation.x
+                    root.panY = panOrigin.y + activeTranslation.y
+                }
             }
             Rectangle {
                 objectName: "node-canvas-band"
