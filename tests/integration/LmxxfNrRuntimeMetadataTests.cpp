@@ -2,6 +2,7 @@
 #include "veyra/pipeline/LmxxfNrBackend.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
 #include <iostream>
+#include <memory>
 #include <cstdlib>
 #include <string_view>
 using namespace veyra;
@@ -38,6 +39,26 @@ int wmain(int argc,wchar_t** argv){
     std::filesystem::copy_file(runtime/L"LmxxfNrRuntime-Original.dll",scratch/L"LmxxfNrRuntime.dll",std::filesystem::copy_options::overwrite_existing);
     check(!smallBackend.open(scratch,ctx.device(),ctx.directQueue(),0x1002,true)&&smallBackend.error().find("model module mismatch")!=std::string::npos,"actual swapped module refuses wrong model");
     check(original.open(runtime,ctx.device(),ctx.directQueue(),0x1002,false),"real module reopens after metadata teardown");original.close();
+    // an idle session is parked across graph rebuilds and reused only for
+    // the same device, queue, runtime directory and model.
+    {
+        auto parked=std::make_unique<pipeline::LmxxfNrBackend>();
+        check(parked->open(runtime,ctx.device(),ctx.directQueue(),0x1002,true)&&parked->idle(),"fresh session is idle");
+        const auto key=parked->parkKey();auto* identity=parked.get();
+        check(pipeline::LmxxfNrBackend::park(std::move(parked)),"idle session parks");
+        auto otherModel=key;otherModel.performance=false;
+        check(!pipeline::LmxxfNrBackend::takeParked(otherModel),"different model is not reused (and closes the parked one)");
+        check(!pipeline::LmxxfNrBackend::takeParked(key),"slot is empty after a mismatch");
+        auto again=std::make_unique<pipeline::LmxxfNrBackend>();
+        check(again->open(runtime,ctx.device(),ctx.directQueue(),0x1002,true),"reopen for the reuse check");
+        identity=again.get();
+        check(pipeline::LmxxfNrBackend::park(std::move(again)),"parks again");
+        auto reused=pipeline::LmxxfNrBackend::takeParked(key);
+        check(reused&&reused.get()==identity&&reused->ready(),"same key returns the same live session");
+        check(reused&&pipeline::LmxxfNrBackend::park(std::move(reused)),"re-park");
+        pipeline::LmxxfNrBackend::releaseParked("test");
+        check(!pipeline::LmxxfNrBackend::takeParked(key),"releaseParked empties the slot");
+    }
     uint32_t removed=0;check(ctx.checkDeviceAlive(removed),"device alive after metadata lifecycle");
     std::cout<<"Real lmxxf metadata: "<<checks<<" checks, "<<failures<<" failures. NO AMD inference/quality/performance measured.\n";
     return failures?1:0;
