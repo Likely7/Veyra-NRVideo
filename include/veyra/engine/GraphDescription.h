@@ -246,6 +246,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.smartSr=smartSr&&desc.enableSr;
     desc.smartSrNativeCopy=desc.smartSr&&!plan.srApplied;
     desc.nrBeforeSr=!request.stillImage&&!request.exportJob&&lowLatency&&desc.enableNr&&desc.enableSr;
+    desc.nrSessionParking=!request.stillImage&&!request.exportJob;
     desc.enableNvofStandalone=desc.enableNr;
     const bool temporalMotion=settings.usesNrTemporal();
     desc.enableNvofStandalone=desc.enableNr&&(motionUsesFlow(settings.nrMotion)||temporalMotion);

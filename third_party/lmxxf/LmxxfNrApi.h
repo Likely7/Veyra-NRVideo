@@ -100,7 +100,19 @@ typedef struct LmxxfNrFrameInfo
     uint32_t exposure_state; /* D3D12_RESOURCE_STATES of exposure at RecordInputs */
     float pre_exposure;   /* game pre-exposure; finite and > 0, default 1 */
     float exposure_scale; /* exposure scale; finite and > 0, default 1 */
+    /* VeyraForAMD ABI growth (same negotiation as exposure): optional motion for the runtime's
+     * Fast History (DLSS5_TEMPORAL_MODE=1). Without it, history is static (zero motion).
+     * Requires LMXXF_NR_FRAME_FLAG_MOTION. A texel's XY times motion_scale_* is the UV offset
+     * from the current pixel to the same content in the previous frame (current -> previous).
+     * Depth is not supplied; the shader keeps its raw-colour history rejection. */
+    void *motion;            /* ID3D12Resource* R16G16_FLOAT/R32G32_FLOAT, any extent; NULL = static */
+    uint32_t motion_state;   /* D3D12_RESOURCE_STATES of motion at RecordInputs */
+    float motion_scale_x;    /* e.g. 1/width for pixel-unit vectors */
+    float motion_scale_y;
 } LmxxfNrFrameInfo;
+#define LMXXF_NR_FRAME_FLAG_MOTION (1u << 3)
+/* struct_size of a host built before the motion fields (ends at exposure_scale). */
+#define LMXXF_NR_FRAME_INFO_V2_SIZE ((uint32_t)offsetof(LmxxfNrFrameInfo, motion))
 
 typedef struct LmxxfNrJob
 {

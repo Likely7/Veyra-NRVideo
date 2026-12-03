@@ -152,6 +152,10 @@ struct EnhanceGraphDesc {
     // The driver's bytes are uploaded 1:1 and unpacked by the upload shader.
     uint32_t packedInput = 0;
     bool stillImage = false;     // no temporal motion/FG history for a single image
+    // Live preview only. The graph may take the lmxxf session the previous graph
+    // parked and parks its own on shutdown; export and still-image graphs (other
+    // rings, other lifetimes) never touch the slot.
+    bool nrSessionParking = false;
     uint32_t nrWidth=0,nrHeight=0; // zero preserves legacy native working extent
     uint32_t flowWidth=0,flowHeight=0; // zero preserves legacy source-space NVOF extent
     // Three-step SR (RTX Video SR): what SR reads after the prescale and what it
@@ -1173,10 +1177,16 @@ private:
     bool presentMotionValid_[2]={};
     // FG motion with the optical-flow source (XeSS present path, and graph DLSS/FSR/ANR since
     // 2026-11-13): per-pixel refined NVOF or FidelityFX vectors with disocclusion fill
-    // (FlowRefine/FlowFill), never zeroed. NR/SR keep the validated baseFlow_.
+    // (FlowRefine/FlowFill), never zeroed. NR/SR keep the validated baseFlow_, except on
+    // RDNA4 with FidelityFX flow (refinedSharedFlow_).
     // desc.fgMotionRefine=false (or VEYRA_TEST_FLOW_REFINE=0) restores the previous input.
     bool flowRefine_=false;
+    bool refinedSharedFlow_=false; // NR/SR adapt from the refined+filled flow
+    bool srDensifiedFlow_=false;   // A/B, SR keeps the block flow at full flow extent
+    bool amdRdna4Flow_=false;      // RDNA4 + FidelityFX flow: refined shared flow, sub-pixel and median apply
+    bool amdNrMotionRefine_=false; // RDNA4 AMD NR Fast History requires FlowRefine even when AMD plane/object flow serves FG
     ComPtr<ID3D12Resource> fgFlowRefined_,fgFlowFilled_,fgBaseFlow_;
+    ComPtr<ID3D12Resource> fgFlowSubpixel_; // sub-pixel refined flow (flow extent)
     // NVOF backward output (previous->current) for the refinement's forward-backward check
     // (uncovered background). Only with flowRefine_; VEYRA_TEST_FLOW_CONSISTENCY=0 leaves
     // NVOF forward-only (photometric refinement). NR/SR never read it.
@@ -1223,6 +1233,11 @@ private:
     ComputePass firstSrRestorePass_;
     ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
     ComputePass flowRefinePass_,flowFillPass_,fgFlowAdaptPass_,flowClaimPass_;
+    ComputePass flowSubpixelPass_;
+    // 3x3 median of layer 0's motion for the AMD NR Fast History.
+    ComputePass amdMotionMedianPass_;
+    ComPtr<ID3D12Resource> amdNrMotion_;
+    bool subpixelFlow_=false;
     // Stage-5 output stabiliser (anti-flicker). Constructed only when the
     // setting is non-zero; a default (0) session never allocates it and the
     // dispatch is skipped, so the disabled path is unchanged.

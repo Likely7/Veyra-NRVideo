@@ -17,6 +17,7 @@
 #include "veyra/engine/PreviewGpuCompletion.h"
 #include "veyra/engine/LivePresentationResetPolicy.h"
 #include "veyra/engine/TimingWindow.h"
+#include "veyra/gfx/GpuKeepWarm.h"
 #include "veyra/engine/FrameFlowWindow.h"
 #include "veyra/engine/ProviderSubmissionCounter.h"
 #include "veyra/engine/AutoNrController.h"
@@ -55,6 +56,7 @@
 #include "veyra/ngx/AmpereMfgUnlock.h"
 #include "veyra/ngx/DlssgTransfusion.h"
 #include "veyra/ngx/NgxCoreCache.h"
+#include "veyra/pipeline/LmxxfNrBackend.h"
 #include "veyra/diagnostics/ResetCause.h"
 #include "veyra/diagnostics/CpuStallTrace.h"
 #include "veyra/sink/WasapiAudioSink.h"
@@ -3389,6 +3391,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                     if(accepted&&rebuild){
                         if(!presenter->prepareGraphChange()){finishReset(diagnostics::ResetOutcome::Failed);status(L"设置切换呈现排空失败，已停止",true);break;}
+                        // hold GPU clocks through the ~0.5 s rebuild (GpuKeepWarm.h).
+                        gfx::GpuKeepWarm keepWarm(ctx.device(),ctx.adapter().vendorId);
                         bool reused=false;
                         const bool mayRetain=recentCacheAllowed&&!isCapture&&!isImage&&
                             RecentGraphCache::eligible(gd)&&RecentGraphCache::effectsOff(nextDesc);
@@ -3425,6 +3429,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             accepted=reused?(graph->applySettings(nextSettings)&&openPreparedPresenter(next)):
                                 initializePreview(nextDesc,next,preserveWorkingFg,preserveWorkingNr,deblurBudgetVerified);
                         }
+                        keepWarm.stop();
                         const bool superseded=!accepted&&!reused&&graph->supersededAbort();
                         graph->setSupersededCheck({});
                         markResetStage(diagnostics::ResetStage::Create);
@@ -6142,6 +6147,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     screenSource.close();source.close();av_frame_free(&cachedFrame);av_frame_free(&imageFrame);
     veyra::log::info("engine",captureDriver?"teardown: capture detached; driver cleanup requested":"teardown: sources closed");
     capturePreparation.finish(capturePreviewWindow);
+    pipeline::LmxxfNrBackend::releaseParked("session-close");
     (void)coreCache.close();
     if(gpuFailureAwaitingRemoval){
         // Usually the drain above already waited for the reset; allow it a little longer.
