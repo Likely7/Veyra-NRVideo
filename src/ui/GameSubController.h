@@ -17,6 +17,7 @@ public:
     ~GameSubController() override;
 
     void setEnabled(bool enabled);
+    void setTraditionalChinese(bool traditionalChinese);
     void setOffsetMs(int offsetMs);
     void setAppearance(GameSubAppearance appearance);
     // Call on the UI thread. Pauses and source changes invalidate text immediately.

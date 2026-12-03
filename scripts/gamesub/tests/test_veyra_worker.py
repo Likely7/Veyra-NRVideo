@@ -40,6 +40,28 @@ def clock_us():
 
 
 class WorkerProtocolTest(unittest.TestCase):
+    def test_all_database_filenames_open_without_renaming_or_writing(self):
+        import tempfile
+        from gamesub.fingerprint import Library
+        with tempfile.TemporaryDirectory(prefix='gamesub-字幕-') as tmp:
+            for name in ('Radio_library_CHS.sqlite', 'Radio_library_CHT.sqlite', 'library.sqlite'):
+                with self.subTest(name=name):
+                    db = Path(tmp) / name
+                    lib = Library(db, Config())
+                    with lib.db:
+                        lib.db.execute("insert into tracks(id,title,duration,info) values ('x','x',1,'{}')")
+                    lib.db.close()
+                    original = db.read_bytes()
+                    args = [sys.executable, '-m', 'gamesub', '--db', str(db), 'veyra-worker']
+                    process = subprocess.run(args, input=frame(QUIT), capture_output=True,
+                                             cwd=ROOT, timeout=12,
+                                             env=dict(os.environ, GAMESUB_OBS_PORT='0'))
+                    self.assertEqual(process.returncode, 0, process.stderr)
+                    events = [json.loads(line) for line in process.stdout.splitlines()]
+                    self.assertEqual(events[0], {'event': 'ready'})
+                    self.assertEqual(db.read_bytes(), original, 'live recognition must leave the library untouched')
+                    self.assertEqual(list(Path(tmp).glob(name+'-*')), [])
+
     def test_reset_invalidates_match_in_flight_but_input_keeps_its_credit(self):
         entered = threading.Event()
         release = threading.Event()

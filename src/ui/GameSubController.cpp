@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "GameSubController.h"
+#include "GameSubDatabase.h"
 #include "veyra/base/PortableLayout.h"
 #include "GameSubSubtitlePolicy.h"
 #include "veyra/ui/GameSubLayout.h"
@@ -117,6 +118,17 @@ struct GameSubController::Impl {
         setCaption({}, {}, {}, 0);
     }
 
+    void setTraditionalChinese(bool value) {
+        if (traditionalChinese == value) return;
+        traditionalChinese = value;
+        if (!enabled) return;
+        // Never mix captions or pending matches from two language libraries.
+        detachTap();
+        resetStream();
+        stopWorker();
+        setStatus(q.tr("正在启动电台/播客字幕…"));
+    }
+
     void startWorker() {
         const auto player = QDir(QCoreApplication::applicationDirPath()).filesystemPath();
         // The official portable launcher switches versions. Keep the optional runtime
@@ -124,7 +136,8 @@ struct GameSubController::Impl {
         const auto portableRoot = portable::rootFromVersionDirectory(player);
         const QDir root((portableRoot.empty() ? player : portableRoot) / L"GameSub");
         const auto python = root.absoluteFilePath(QStringLiteral("runtime/python.exe"));
-        const auto database = root.absoluteFilePath(QStringLiteral("library.sqlite"));
+        const auto database = QString::fromStdWString(
+            findGameSubDatabase(root.filesystemPath(), traditionalChinese).wstring());
         const auto config = root.absoluteFilePath(QStringLiteral("engine.json"));
         if (!QFileInfo(python).isFile() || !QFileInfo(database).isFile() || !QFileInfo(config).isFile()) {
             fail(q.tr("电台/播客字幕未就绪：请检查 GameSub 文件夹中的运行时、字幕库和 engine.json"));
@@ -136,6 +149,7 @@ struct GameSubController::Impl {
         environment.insert(QStringLiteral("OMP_NUM_THREADS"), QStringLiteral("1"));
         process.setProcessEnvironment(environment);
         process.setWorkingDirectory(root.absolutePath());
+        log::info("gamesub", "caption library=" + QFileInfo(database).fileName().toStdString());
         stdoutLines.clear();
         stderrTail.clear();
         ready = false;
@@ -420,6 +434,7 @@ struct GameSubController::Impl {
     QString source, translated, audioId, status;
     GameSubSource captionKind = GameSubSource::Unknown;
     bool enabled = false, active = false, ready = false, stopping = false, failed = false;
+    bool traditionalChinese = false;
     bool resetPending = true, gapPending = false, waitingForGap = false;
     bool configPending = true;
     bool appearancePending = false;  // Browser presentation changes do not invalidate pending matches.
@@ -439,6 +454,7 @@ struct GameSubController::Impl {
 GameSubController::GameSubController(QObject* parent) : QObject(parent), impl_(std::make_unique<Impl>(*this)) {}
 GameSubController::~GameSubController() = default;
 void GameSubController::setEnabled(bool enabled) { impl_->setEnabled(enabled); }
+void GameSubController::setTraditionalChinese(bool value) { impl_->setTraditionalChinese(value); }
 void GameSubController::setOffsetMs(int offsetMs) { impl_->setOffsetMs(offsetMs); }
 void GameSubController::setAppearance(GameSubAppearance appearance) {
     if (impl_->appearance == appearance) return;

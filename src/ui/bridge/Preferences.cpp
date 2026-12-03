@@ -526,6 +526,7 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     else if (key == QLatin1String("language")) {
         const QString code = i18n::resolve(impl_->prefString("language"));
         if (!i18n::apply(code)) emit notice(tr("这个语言的翻译没有找到，界面保持简体中文"), true);
+        gameSub_->setTraditionalChinese(i18n::current() == QLatin1String("zh-TW"));
         if (impl_->qmlEngine) {
             impl_->qmlEngine->setUiLanguage(i18n::current());
             impl_->qmlEngine->retranslate();

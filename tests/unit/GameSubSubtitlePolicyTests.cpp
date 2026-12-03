@@ -1,10 +1,55 @@
 #include "../../src/ui/GameSubSubtitlePolicy.h"
+#include "../../src/ui/GameSubDatabase.h"
 #include "veyra/ui/GameSubLayout.h"
 
 #include <cstdio>
+#include <chrono>
+#include <fstream>
 #include <limits>
 
 using namespace veyra::ui;
+
+static bool gameSubDatabases() {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() /
+        (L"veyra-gamesub-\u5b57\u5e55-" + std::to_wstring(
+            std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directory(root);
+    const bool passed = [&] {
+        constexpr std::wstring_view chs = L"Radio_library_CHS.sqlite";
+        constexpr std::wstring_view cht = L"Radio_library_CHT.sqlite";
+        constexpr std::wstring_view old = L"library.sqlite";
+        struct Case { unsigned files; std::wstring_view simplified, traditional; };
+        // Every installed-file combination, including the legacy library's
+        // precedence over a mismatched script and two libraries coexisting.
+        const Case cases[] = {
+            {0, {}, {}}, {1, chs, chs}, {2, cht, cht}, {3, chs, cht},
+            {4, old, old}, {5, chs, old}, {6, old, cht}, {7, chs, cht},
+        };
+        for (const auto& c : cases) {
+            const auto dir = root / std::to_string(c.files);
+            fs::create_directory(dir);
+            if (c.files & 1) std::ofstream(dir / chs) << "simplified library";
+            if (c.files & 2) std::ofstream(dir / cht) << "traditional library";
+            if (c.files & 4) std::ofstream(dir / old) << "legacy library";
+            if (findGameSubDatabase(dir, false).filename() != c.simplified ||
+                findGameSubDatabase(dir, true).filename() != c.traditional) return false;
+        }
+        const auto onlyLegacy = root / "4";
+        // A directory bearing a database name is not a usable index.
+        fs::create_directory(onlyLegacy / chs);
+        fs::create_directory(onlyLegacy / cht);
+        if (findGameSubDatabase(onlyLegacy, false).filename() != old ||
+            findGameSubDatabase(onlyLegacy, true).filename() != old) return false;
+        const auto missing = root / "not-installed";
+        return findGameSubDatabase(missing, false).empty() &&
+               findGameSubDatabase(missing, true).empty() && !fs::exists(missing);
+    }();
+    std::error_code error;
+    fs::remove_all(root, error);
+    if (passed) std::puts("GameSub database filenames and language fallback passed");
+    return passed;
+}
 
 static bool gameSubLayout() {
     using P = GameSubPosition;
@@ -39,7 +84,7 @@ int main() {
                                    original, translated, display);
     };
     using Mode = SupplementalCaption;
-    const bool passed = gameSubLayout() &&
+    const bool passed = gameSubDatabases() && gameSubLayout() &&
         gameSubSourceLabel(GameSubSource::Unknown).empty() &&
         gameSubSourceLabel(GameSubSource::Radio) == L"\u7535\u53f0:\u00a0" &&
         gameSubSourceLabel(GameSubSource::Podcast) == L"\u64ad\u5ba2:\u00a0" &&

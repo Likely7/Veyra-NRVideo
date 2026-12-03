@@ -10,7 +10,17 @@ Veyra 可以用本地音频指纹识别一段已知录音，从对应的播放�
 py -3.12 scripts/gamesub/stage_runtime.py --prepare --player-dir "D:\Veyra" --cache "D:\Veyra-deps\GameSub"
 ```
 
-对使用 `Veyra.exe` 启动的分版本便携安装，传入含 `portable-package.txt` 的根目录；普通构建传入含 `veyra_qml_ui.exe` 的目录。脚本只首次下载固定版本的 Windows Python 和依赖，生成独立的 `GameSub` 文件夹，不覆盖已有内容。将兼容的 `library.sqlite` 放入该文件夹，与 `engine.json` 相邻。更新字幕时关闭播放器、单独替换数据库。便携安装切换播放器版本时仍使用根目录下的同一份库。
+对使用 `Veyra.exe` 启动的分版本便携安装，传入含 `portable-package.txt` 的根目录；普通构建传入含 `veyra_qml_ui.exe` 的目录。脚本只首次下载固定版本的 Windows Python 和依赖，生成独立的 `GameSub` 文件夹，不覆盖已有内容。将兼容的数据库放入该文件夹，与 `engine.json` 相邻，支持以下文件名：
+
+| 文件名 | 字幕库 |
+| --- | --- |
+| `Radio_library_CHS.sqlite` | 简体中文 |
+| `Radio_library_CHT.sqlite` | 繁体中文 |
+| `library.sqlite` | 兼容旧版命名 |
+
+繁体中文界面优先使用 `Radio_library_CHT.sqlite`，其他界面优先使用 `Radio_library_CHS.sqlite`。首选文件不存在时，先尝试 `library.sqlite`，再尝试另一种中文库；只安装其中一个文件即可使用。三者同时存在时只加载一份，不合并字幕或指纹。切换简繁界面会清除旧字幕、重启识别器并重新选库，无需重启 Veyra；实际使用的文件名写入日志。文件名只用于选库，不转换字幕文字，也不改变数据库格式；损坏或不兼容的首选库仍会报错，不会悄悄改用另一份。
+
+更新字幕时关闭播放器、单独替换对应数据库，文件不必改名。便携安装切换播放器版本时仍使用根目录下的同一份库。
 
 ## 使用
 
