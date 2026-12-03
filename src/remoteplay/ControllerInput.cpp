@@ -119,8 +119,8 @@ ControllerState ControllerInput::poll(bool focused){
             else if(sample.sensor==SDL_SENSOR_GYRO){std::copy_n(sample.data,3,sensorGyro_.begin());haveGyro_=true;}
             else continue;
             sensorStamp_=sample.timestamp/1000;
-            if(haveAccel_&&haveGyro_){
-                if(calibrating_&&sample.sensor==SDL_SENSOR_GYRO){
+            if(haveAccel_&&haveGyro_&&sample.sensor==SDL_SENSOR_GYRO){
+                if(calibrating_){
                     float g2=0,a2=0;for(int i=0;i<3;++i){g2+=sensorGyro_[i]*sensorGyro_[i];a2+=sensorAccel_[i]*sensorAccel_[i];}
                     if(g2<.01f&&std::abs(a2-1)<.1f){for(int i=0;i<3;++i)biasSum_[i]+=sensorGyro_[i];++calibrationSamples_;}
                     else{calibrationSamples_=0;biasSum_={};}

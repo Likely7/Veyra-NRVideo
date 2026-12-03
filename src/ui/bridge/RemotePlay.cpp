@@ -665,11 +665,13 @@ bool QmlPlayerBridge::ps5Connect(bool startupFullscreen) {
             if (!i.acquirePad(Impl::PadPs5)) veyra::log::warn("remoteplay-input", "SDL gamepad initialization failed");
             if (!i.controllerTimer) {
                 i.controllerTimer = new QTimer(this);
+                i.controllerTimer->setTimerType(Qt::PreciseTimer);
                 connect(i.controllerTimer, &QTimer::timeout, this, [this] {
                     auto& j = *impl_;
                     if (j.engine.remotePlayInputActive()) {
                         const bool focused = QGuiApplication::focusWindow() != nullptr;
-                        const auto physical = j.controller.poll(focused);
+                        auto physical = j.controller.poll(focused);
+                        j.applyGyroToStick(physical);
                         j.engine.remotePlayController(physical);
                         j.controller.feedback(j.engine.remotePlayFeedback(), focused);
                     } else {
@@ -677,7 +679,7 @@ bool QmlPlayerBridge::ps5Connect(bool startupFullscreen) {
                     }
                 });
             }
-            i.controllerTimer->start(8);
+            i.controllerTimer->start(4);
         } else {
             if (i.controllerTimer) i.controllerTimer->stop();
             i.releasePad(Impl::PadPs5);
@@ -763,8 +765,11 @@ void QmlPlayerBridge::ps5Cancel() {
 }
 void QmlPlayerBridge::ps5Calibrate() {
 #ifdef VEYRA_ENABLE_REMOTEPLAY
-    impl_->ps5Status = impl_->controller.calibrate() ? tr("将手柄平放并保持静止：采集 120 个稳定样本完成校准；10 秒内不稳定则保留原校准。")
-                                                     : tr("请先连接串流及带陀螺仪的电脑手柄。仅观看模式不使用电脑手柄。");
+    const bool ok = impl_->controller.calibrate();
+    impl_->ps5Status = ok ? tr("将手柄平放并保持静止：采集 120 个稳定样本完成校准；10 秒内不稳定则保留原校准。")
+                          : tr("请先连接串流及带陀螺仪的电脑手柄。仅观看模式不使用电脑手柄。");
+    emit notice(ok ? tr("已开始陀螺仪静止校准，请将手柄平放桌面 1 秒保持不动。")
+                   : tr("未检测到带陀螺仪的手柄，无法校准。"), !ok);
     emit ps5Changed();
 #endif
 }
@@ -866,6 +871,56 @@ QVariantMap QmlPlayerBridge::ps5Control() const {
     out[QStringLiteral("background")] = impl_->prefBool("ps5ControlBackground", false);
     return out;
 }
+QVariantMap QmlPlayerBridge::ps5GyroAim() const {
+    QVariantMap out;
+#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_XBOX)
+    if (!impl_->gyroToStickSynced) const_cast<Impl*>(impl_.get())->syncGyroToStick();
+    const auto& c = impl_->gyroToStick.config();
+    out[QStringLiteral("mode")] = c.mode;
+    out[QStringLiteral("sensX")] = c.sensitivityX;
+    out[QStringLiteral("sensY")] = c.sensitivityY;
+    out[QStringLiteral("deadzone")] = c.gameDeadzone;
+    out[QStringLiteral("curve")] = c.gameCurve;
+    out[QStringLiteral("tightening")] = c.tightening;
+    out[QStringLiteral("invertY")] = c.invertY;
+    out[QStringLiteral("playerSpace")] = c.playerSpace;
+    out[QStringLiteral("calStatus")] = impl_->l2AutoCalStatus;
+#endif
+    return out;
+}
+void QmlPlayerBridge::ps5L2AutoCalibrate() {
+#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_XBOX)
+    impl_->l2AutoCalStage = 1;
+    impl_->l2AutoCalSamples = 0;
+    impl_->l2AutoCalPeakNoise = 0.0;
+    impl_->l2AutoCalStatus = tr("请按住 L2 举枪并稳住手柄 1.5 秒（松开 L2 可随时取消）…");
+    emit ps5GyroAimChanged();
+#endif
+}
+void QmlPlayerBridge::ps5GyroAimSet(const QString& key, const QVariant& value) {
+#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_XBOX)
+    static const QHash<QString, QString> prefMap{
+        {QStringLiteral("mode"), QStringLiteral("ps5GyroAimMode")},
+        {QStringLiteral("sensX"), QStringLiteral("ps5GyroAimSensX")},
+        {QStringLiteral("sensY"), QStringLiteral("ps5GyroAimSensY")},
+        {QStringLiteral("deadzone"), QStringLiteral("ps5GyroAimDeadzone")},
+        {QStringLiteral("curve"), QStringLiteral("ps5GyroAimCurve")},
+        {QStringLiteral("tightening"), QStringLiteral("ps5GyroAimTightening")},
+        {QStringLiteral("invertY"), QStringLiteral("ps5GyroAimInvertY")},
+        {QStringLiteral("playerSpace"), QStringLiteral("ps5GyroAimPlayerSpace")},
+    };
+    const QString prefKey = prefMap.value(key);
+    if (prefKey.isEmpty()) return;
+    if (key == QLatin1String("mode")) impl_->prefs[prefKey] = value.toInt();
+    else if (key == QLatin1String("invertY") || key == QLatin1String("playerSpace")) impl_->prefs[prefKey] = value.toBool();
+    else impl_->prefs[prefKey] = value.toDouble();
+    impl_->syncGyroToStick();
+    impl_->savePrefs();
+    emit ps5GyroAimChanged();
+#else
+    (void)key; (void)value;
+#endif
+}
 // liveKind is "ps5", "screen", "moonlight" or "xbox" for those sources; a file
 // leaves it alone but does not set snapshot.capture.
 bool QmlPlayerBridge::captureCardLive() const {
@@ -935,7 +990,7 @@ void QmlPlayerBridge::startPs5Control(bool restart) {
     const auto running = i.engine.remoteControlStatus();
     if (!restart && running.requested && (running.alive || running.starting) && profile == i.ps5ControlProfile) {
         if (!(i.padUsers & Impl::PadPs5Control)) i.acquirePad(Impl::PadPs5Control);
-        if (i.ps5ControlTimer && !i.ps5ControlTimer->isActive()) i.ps5ControlTimer->start(8);
+        if (i.ps5ControlTimer && !i.ps5ControlTimer->isActive()) i.ps5ControlTimer->start(4);
         return;
     }
     // Keepalive profile, the lightest the console accepts. Never written back to the pairing.
@@ -953,6 +1008,7 @@ void QmlPlayerBridge::startPs5Control(bool restart) {
     if (!i.acquirePad(Impl::PadPs5Control)) veyra::log::warn("remoteplay-input", "SDL gamepad initialization failed");
     if (!i.ps5ControlTimer) {
         i.ps5ControlTimer = new QTimer(this);
+        i.ps5ControlTimer->setTimerType(Qt::PreciseTimer);
         connect(i.ps5ControlTimer, &QTimer::timeout, this, [this] {
             auto& j = *impl_;
             // A PS5 stream polls the pad with its own timer and takes the slot.
@@ -960,12 +1016,13 @@ void QmlPlayerBridge::startPs5Control(bool restart) {
                 j.ps5ControlTimer->stop(); j.releasePad(Impl::PadPs5Control); return;
             }
             const bool focused = QGuiApplication::focusWindow() != nullptr || j.prefBool("ps5ControlBackground", false);
-            const auto physical = j.controller.poll(focused);
+            auto physical = j.controller.poll(focused);
+            j.applyGyroToStick(physical);
             j.engine.remotePlayController(physical);
             j.controller.feedback(j.engine.remotePlayFeedback(), focused);
         });
     }
-    i.ps5ControlTimer->start(8);
+    i.ps5ControlTimer->start(4);
     tickPs5Control(true);
 #else
     (void)restart;

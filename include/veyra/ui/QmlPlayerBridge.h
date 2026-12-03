@@ -222,6 +222,7 @@ class QmlPlayerBridge : public QObject {
     // enabled, background, state: off|starting|connected|pin|recovering|failed|
     // nopair, message, keepaliveFps (-1 = not yet), pad, gyro, touch}
     Q_PROPERTY(QVariantMap ps5Control READ ps5Control NOTIFY ps5ControlChanged)
+    Q_PROPERTY(QVariantMap ps5GyroAim READ ps5GyroAim NOTIFY ps5GyroAimChanged)
     // PC streaming (Moonlight / Sunshine): hosts, pairing, apps and stream settings live in
     // `moonlight` (null when the build has no Moonlight); capture state and the stats overlay here.
     Q_PROPERTY(QObject* moonlight READ moonlightModel CONSTANT)
@@ -869,6 +870,7 @@ public:
     Q_INVOKABLE QVariantMap ps5StreamStatistics() const;
     QVariantList ps5Profiles() const;
     QVariantMap ps5Control() const;
+    QVariantMap ps5GyroAim() const;
     QObject* moonlightModel() const;
     bool moonlightCaptured() const;
     QObject* ps5Input() const;
@@ -901,6 +903,8 @@ public:
     Q_INVOKABLE void ps5Calibrate();
     // key: enabled | background (saved preferences ps5CaptureControl / ps5ControlBackground).
     Q_INVOKABLE void ps5ControlSet(const QString& key, const QVariant& value);
+    Q_INVOKABLE void ps5GyroAimSet(const QString& key, const QVariant& value);
+    Q_INVOKABLE void ps5L2AutoCalibrate();
     Q_INVOKABLE void ps5ControlRestart();
     QString remotePlayHost() const;
     void setRemotePlayHost(const QString& value);
@@ -1588,6 +1592,7 @@ signals:
     void ps5PairSaved();
     void ps5LoginPromptChanged();
     void ps5ControlChanged();
+    void ps5GyroAimChanged();
     void xboxControlChanged();
     void moonlightUiChanged();
     void imageBatchChanged();
