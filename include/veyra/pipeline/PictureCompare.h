@@ -34,9 +34,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#if defined(_M_ARM64) || defined(__aarch64__)
+#include <arm_neon.h>
+#else
 #include <emmintrin.h>
 #include <intrin.h>
 #include <smmintrin.h>
+#endif
 #include <vector>
 
 namespace veyra::pipeline {
@@ -125,6 +129,44 @@ private:
                 std::memcpy(ref, planes[p].data + size_t(y) * planes[p].pitch, planes[p].rowBytes);
         valid_ = true;
     }
+#if defined(__aarch64__) || defined(_M_ARM64)
+    static void compareBytes(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& peak) {
+        uint8x16_t maxima = vdupq_n_u8(0);
+        const uint8x16_t threshold = vdupq_n_u8(static_cast<uint8_t>(band));
+        size_t i = 0;
+        for (; i + 16 <= n; i += 16) {
+            const uint8x16_t d = vabdq_u8(vld1q_u8(a + i), vld1q_u8(b + i));
+            maxima = vmaxq_u8(maxima, d);
+            over += vaddlvq_u8(vshrq_n_u8(vcgtq_u8(d, threshold), 7));
+        }
+        peak = std::max<unsigned>(peak, vmaxvq_u8(maxima));
+        for (; i < n; ++i) {
+            const unsigned delta = a[i] >= b[i] ? a[i]-b[i] : b[i]-a[i];
+            peak = std::max(peak, delta);
+            over += delta > band;
+        }
+    }
+    static void compareWords(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& peak) {
+        uint16x8_t maxima = vdupq_n_u16(0);
+        const uint16x8_t threshold = vdupq_n_u16(static_cast<uint16_t>(band));
+        size_t i = 0;
+        for (; i + 16 <= n; i += 16) {
+            const uint16x8_t x = vreinterpretq_u16_u8(vld1q_u8(a + i));
+            const uint16x8_t y = vreinterpretq_u16_u8(vld1q_u8(b + i));
+            const uint16x8_t d = vabdq_u16(x, y);
+            maxima = vmaxq_u16(maxima, d);
+            over += vaddlvq_u16(vshrq_n_u16(vcgtq_u16(d, threshold), 15));
+        }
+        peak = std::max<unsigned>(peak, vmaxvq_u16(maxima));
+        for (; i + 2 <= n; i += 2) {
+            const unsigned x = a[i] | unsigned(a[i+1]) << 8;
+            const unsigned y = b[i] | unsigned(b[i+1]) << 8;
+            const unsigned delta = x >= y ? x-y : y-x;
+            peak = std::max(peak, delta);
+            over += delta > band;
+        }
+    }
+#else
     static void compareBytes(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& max) {
         const __m128i limit = _mm_set1_epi8(char(band)), zero = _mm_setzero_si128();
         __m128i peak = zero; size_t i = 0; uint64_t count = 0;
@@ -158,6 +200,7 @@ private:
         over += count;
     }
 
+#endif
     std::vector<uint8_t> reference_;
     size_t bytes_ = 0;
     uint64_t id_ = 0, space_ = 0;

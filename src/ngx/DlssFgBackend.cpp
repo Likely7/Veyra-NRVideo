@@ -1,3 +1,4 @@
+#include "veyra/base/WindowsArchitecture.h"
 #include "veyra/ngx/DlssFgBackend.h"
 
 #include <windows.h>
@@ -46,6 +47,13 @@ int LogDlssgException(EXCEPTION_POINTERS* exception)
     VirtualQuery(record->ExceptionAddress, &memory, sizeof(memory));
     wchar_t module[MAX_PATH]{};
     GetModuleFileNameW(static_cast<HMODULE>(memory.AllocationBase), module, MAX_PATH);
+#if VEYRA_NATIVE_WINDOWS_ARM64
+    log::error("ngx", std::format("DLSSG exception code=0x{:X} module={} rva=0x{:X} access={} address=0x{:X}",
+        record->ExceptionCode, std::filesystem::path(module).filename().string(),
+        uintptr_t(record->ExceptionAddress) - uintptr_t(memory.AllocationBase),
+        record->NumberParameters ? record->ExceptionInformation[0] : 0,
+        record->NumberParameters > 1 ? record->ExceptionInformation[1] : 0));
+#else
     log::error("ngx", std::format("DLSSG exception code=0x{:X} module={} rva=0x{:X} access={} address=0x{:X} rcx=0x{:X} rdx=0x{:X} r8=0x{:X} r9=0x{:X}",
         record->ExceptionCode, std::filesystem::path(module).filename().string(),
         uintptr_t(record->ExceptionAddress) - uintptr_t(memory.AllocationBase),
@@ -53,6 +61,7 @@ int LogDlssgException(EXCEPTION_POINTERS* exception)
         record->NumberParameters > 1 ? record->ExceptionInformation[1] : 0,
         exception->ContextRecord->Rcx, exception->ContextRecord->Rdx,
         exception->ContextRecord->R8, exception->ContextRecord->R9));
+#endif
     void* frames[24]{};
     const auto count = CaptureStackBackTrace(0, 24, frames, nullptr);
     for (USHORT i = 0; i < count; ++i) {

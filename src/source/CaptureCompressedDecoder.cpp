@@ -12,7 +12,9 @@ extern "C" {
 #include <cstring>
 #include <d3d12.h>
 #include <thread>
+#if defined(_M_X64) || defined(__SSE2__)
 #include <emmintrin.h>
+#endif
 #include <format>
 
 #include "veyra/Log.h"
@@ -109,12 +111,14 @@ struct CaptureCompressedDecoder::Impl {
             const uint8_t* v1 = is422 ? v0 + frame.linesize[2] : v0;
             uint8_t* out = target->data[1] + ptrdiff_t(row) * target->linesize[1];
             unsigned x = 0;
+#if defined(_M_X64) || defined(__SSE2__)
             for (; x + 16 <= chromaWidth; x += 16) {
                 const __m128i u = _mm_avg_epu8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(u0 + x)), _mm_loadu_si128(reinterpret_cast<const __m128i*>(u1 + x)));
                 const __m128i v = _mm_avg_epu8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(v0 + x)), _mm_loadu_si128(reinterpret_cast<const __m128i*>(v1 + x)));
                 _mm_storeu_si128(reinterpret_cast<__m128i*>(out + 2 * x), _mm_unpacklo_epi8(u, v));
                 _mm_storeu_si128(reinterpret_cast<__m128i*>(out + 2 * x + 16), _mm_unpackhi_epi8(u, v));
             }
+#endif
             for (; x < chromaWidth; ++x) {
                 out[2 * x] = uint8_t((unsigned(u0[x]) + u1[x] + 1) >> 1);
                 out[2 * x + 1] = uint8_t((unsigned(v0[x]) + v1[x] + 1) >> 1);

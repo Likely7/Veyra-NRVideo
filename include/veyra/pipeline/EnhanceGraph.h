@@ -77,6 +77,7 @@ class TrueHdrBackend;
 class DlssFgBackend;
 class FgCompatibilitySession;
 class DlssNrRuntimeAdapter;
+class NativeNrSdk;
 class NvOfSession;
 }
 
@@ -1277,6 +1278,9 @@ private:
     HANDLE nvofOutEvent_ = nullptr;
     std::shared_ptr<ngx::NgxCoreHost> coreHost_;
     std::unique_ptr<ngx::DlssNrRuntimeAdapter> nrAdapter_;
+#ifdef VEYRA_PUBLIC_ARM64_NR
+    std::unique_ptr<ngx::NativeNrSdk> publicNr_;
+#endif
     std::unique_ptr<ngx::DlssSrBackend> srBackend_;
     std::unique_ptr<guidance::AmdOpticalFlow> amdOf_;
     std::unique_ptr<guidance::GpuDisOpticalFlow> gpuDis_;

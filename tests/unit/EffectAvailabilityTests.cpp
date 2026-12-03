@@ -35,6 +35,16 @@ int main() {
     verify(hardwareSupports(HardwareEffect::Vfg,ampereGpu));
     verify(!hardwareSupports(HardwareEffect::NvidiaNr50,ampereGpu));
     ampereGpu.vendor=0x1002;verify(!hardwareSupports(HardwareEffect::Vfg,ampereGpu));
+    EffectGpu spark{};
+    spark.vendor = 0x10de;
+    spark.deviceId = 0x2e13;
+    verify(hardwareSupports(HardwareEffect::Vfg, spark));
+    verify(!hardwareSupports(HardwareEffect::NvidiaNr50, spark));
+    spark.vendor = 0x1002;
+    verify(!hardwareSupports(HardwareEffect::Vfg, spark));
+    spark.vendor = 0x10de;
+    spark.deviceId = 0;
+    verify(!hardwareSupports(HardwareEffect::Vfg, spark));
     // Both merge sides use Ampere: VFG compatibility and streaming Video SR.
     ampereGpu.vendor=0x10DE;
     verify(hardwareSupports(HardwareEffect::NvidiaAmpere,ampereGpu));

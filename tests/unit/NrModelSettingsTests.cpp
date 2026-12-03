@@ -3,6 +3,13 @@
 #include "veyra/engine/PresetLibrary.h"
 #include "veyra/engine/PresetStore.h"
 #include "veyra/engine/ExportFeaturePolicy.h"
+#include "veyra/base/WindowsArchitecture.h"
+#if VEYRA_NATIVE_WINDOWS_ARM64
+#include "veyra/engine/RecentGraphCache.h"
+#include "veyra/ngx/NgxCoreCache.h"
+#include "../fixtures/PeDllHeader.h"
+#include <cstring>
+#endif
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -13,10 +20,87 @@ namespace {
 int failures=0;
 void check(bool ok,const char* text){std::cout<<(ok?"PASS ":"FAIL ")<<text<<std::endl;failures+=!ok;}
 std::string bytes(const std::filesystem::path& p){std::ifstream f(p,std::ios::binary);return {std::istreambuf_iterator<char>(f),{}};}
+#if VEYRA_NATIVE_WINDOWS_ARM64
+// Only the D3D12 object's private-data store participates in NGX admission.
+struct DeviceData final : ID3D12Object {
+    std::optional<uint32_t> marker;
+    bool canClear = true;
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID, void**) override { return E_NOINTERFACE; }
+    ULONG STDMETHODCALLTYPE AddRef() override { return 1; }
+    ULONG STDMETHODCALLTYPE Release() override { return 1; }
+    HRESULT STDMETHODCALLTYPE SetName(LPCWSTR) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE SetPrivateDataInterface(REFGUID, const IUnknown*) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetPrivateData(REFGUID, UINT* size, void* data) override {
+        if (!marker) return DXGI_ERROR_NOT_FOUND;
+        if (!data || *size != sizeof(*marker)) return E_INVALIDARG;
+        std::memcpy(data, &*marker, *size);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE SetPrivateData(REFGUID, UINT size, const void* data) override {
+        if (!size && !data && canClear) { marker.reset(); return S_OK; }
+        if (size != sizeof(uint32_t) || !data) return E_FAIL;
+        std::memcpy(&marker.emplace(), data, size);
+        return S_OK;
+    }
+};
+
+void checkDeviceSessions() {
+    using Cache = ngx::NgxCoreCache;
+    using Owner = Cache::DeviceSession;
+    DeviceData first, second;
+    check(Cache::reserveDevice(&first, Owner::Core) && !Cache::reserveDevice(&first, Owner::NativeNr),
+          "native NR cannot enter a device already held by the standard NGX core");
+    check(Cache::reserveDevice(&second, Owner::NativeNr) && Cache::releaseDevice(&second, Owner::NativeNr),
+          "independent D3D12 devices may open independent NGX sessions");
+    check(Cache::releaseDevice(&first, Owner::Core) && Cache::reserveDevice(&first, Owner::NativeNr),
+          "a released device may switch NGX providers");
+    check(Cache::nativeNrActive(&first) && !Cache::reserveDevice(&first, Owner::NativeNr)
+          && !Cache::reserveDevice(&first, Owner::Core) && !Cache::releaseDevice(&first, Owner::Core),
+          "a retained native session excludes both initializers and refuses release by another provider");
+    first.canClear = false;
+    check(!Cache::releaseDevice(&first, Owner::NativeNr) && !Cache::reserveDevice(&first, Owner::Core),
+          "an unconfirmed native release keeps the device reserved");
+    first.canClear = true;
+    check(Cache::releaseDevice(&first, Owner::NativeNr) && !Cache::nativeNrActive(&first)
+          && Cache::reserveDevice(&first, Owner::Core) && Cache::releaseDevice(&first, Owner::Core),
+          "confirmed native release lets another graph initialize NGX");
+}
+
+void checkNativeGraphKey(const std::filesystem::path& out) {
+    namespace fs = std::filesystem;
+    const auto root = fs::absolute(out) / L"cache-identity";
+    const auto native = root / L"nr-arm64" / L"nvngx_dlssnr.dll";
+    const auto legacy = root / L"nr-ampere" / native.filename();
+    fs::create_directories(native.parent_path());
+    fs::create_directories(legacy.parent_path());
+    test::writePeHeader(native, IMAGE_FILE_MACHINE_ARM64);
+    pipeline::EnhanceGraphDesc desc;
+    desc.runtimeAbsPath = root.wstring();
+    desc.nrRuntime = NrRuntime::Ampere;
+    const auto key = [&] { return RecentGraphCache::key({}, {}, desc); };
+    const auto initial = key();
+    check(initial.nrFileBytes == fs::file_size(native), "NR cache identifies the native provider");
+    test::writePeHeader(legacy, IMAGE_FILE_MACHINE_AMD64);
+    std::ofstream(legacy, std::ios::binary | std::ios::app).put('x');
+    check(initial == key(), "NR cache ignores a co-installed x64 provider");
+    std::ofstream(native, std::ios::binary | std::ios::app).put('y');
+    check(initial != key(), "NR cache invalidates after the native provider changes");
+    fs::remove(native);
+    check(key().nrFileBytes == 0, "x64 provider alone cannot be retained in the ARM64 NR cache");
+    fs::remove(legacy);
+    fs::remove(native.parent_path());
+    fs::remove(legacy.parent_path());
+    fs::remove(root);
+}
+#endif
 }
 int wmain(int argc,wchar_t** argv){
     if(argc!=2)return 2;
     const std::filesystem::path out=argv[1];std::filesystem::create_directories(out);
+#if VEYRA_NATIVE_WINDOWS_ARM64
+    checkNativeGraphKey(out);
+    checkDeviceSessions();
+#endif
     EnhancementSettings s;s.nr=true;
     check(s.nrRuntime==NrRuntime::Ampere&&s.model.performance&&nrRenderPreset(s.nrRuntime,s.model)==2,"fresh NVIDIA settings select SF preset B");
     auto a=s;a.model.performance=false;

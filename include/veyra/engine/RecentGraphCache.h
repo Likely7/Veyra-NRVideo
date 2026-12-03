@@ -1,4 +1,8 @@
 #pragma once
+#include "veyra/base/WindowsArchitecture.h"
+#if VEYRA_NATIVE_WINDOWS_ARM64
+#include "veyra/ngx/Arm64NrRuntime.h"
+#endif
 #include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/engine/EffectChain.h"
@@ -33,8 +37,13 @@ public:
         Key result{std::move(settings),std::move(order),desc.sourceWidth,desc.sourceHeight,desc.workWidth,desc.workHeight,
             desc.nrWidth,desc.nrHeight,desc.hdrInput,desc.hdrOutput,desc.rgbInput,desc.captureBitDepth,desc.packedInput,desc.yuy2Input,desc.p210Input,desc.runtimeAbsPath};
         auto module=std::filesystem::path(desc.runtimeAbsPath);
+#if VEYRA_NATIVE_WINDOWS_ARM64
+        module = runtime::arm64NrRuntimeDirectory(module);
+        if (module.empty()) return result;
+#else
         if(currentNrRuntime(desc.nrRuntime)==NrRuntime::Ampere)module/=L"nr-ampere";
         else if(currentNrRuntime(desc.nrRuntime)==NrRuntime::NvidiaOriginal)module/=L"nr-original";
+#endif
         module/=L"nvngx_dlssnr.dll";std::error_code error;
         result.nrFileBytes=std::filesystem::file_size(module,error);
         if(error)result.nrFileBytes=0;
