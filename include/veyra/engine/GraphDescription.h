@@ -187,6 +187,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         plan.flow=plan.source;
     desc.flowWidth=plan.flow.width;desc.flowHeight=plan.flow.height;
     desc.nrBeforeSr=!request.stillImage&&!request.exportJob&&lowLatency&&desc.enableNr&&desc.enableSr;
+    desc.nrSessionParking=!request.stillImage&&!request.exportJob;
     desc.enableNvofStandalone=desc.enableNr;
     const bool temporalMotion=settings.usesNrTemporal();
     desc.enableNvofStandalone=desc.enableNr&&(motionUsesFlow(settings.nrMotion)||temporalMotion);
