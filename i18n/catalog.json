@@ -2675,32 +2675,32 @@
       "tr": "AMD GPU'lar her zaman Performans Optimizasyonlu sürümü (DirectML + HLSL önbellek motoru) kullanır ve kapatılamaz"
     },
     {
-      "zh": "AMD 显卡当前仅支持 VFG 高档",
+      "zh": "AMD 显卡当前仅支持 VFG 高档与中档",
       "src": "src/ui/bridge/FrameGeneration.cpp",
-      "zh-TW": "AMD 顯示卡目前僅支援 VFG 高檔",
-      "en": "AMD GPUs currently support VFG High tier only",
-      "ja": "AMD GPU では現在 VFG 高品質のみ対応しています",
-      "ko": "AMD GPU는 현재 VFG 높음 단계만 지원합니다",
-      "es": "Las GPU AMD actualmente solo admiten el nivel Alto de VFG",
-      "fr": "Les GPU AMD ne prennent actuellement en charge que le niveau Élevé de VFG",
-      "de": "AMD-GPUs unterstützen derzeit nur die VFG-Stufe Hoch",
-      "pt-BR": "GPUs AMD atualmente suportam apenas o nível Alto do VFG",
-      "ru": "Видеокарты AMD в настоящее время поддерживают только высокий уровень VFG",
-      "tr": "AMD GPU'lar şu anda yalnızca VFG Yüksek kademesini destekliyor"
+      "zh-TW": "AMD 顯示卡目前僅支援 VFG 高檔與中檔",
+      "en": "AMD GPUs currently only support VFG High and Medium tiers",
+      "ja": "AMD GPU は現在 VFG の高・中プリセットのみに対応しています",
+      "ko": "AMD GPU는 현재 VFG 높음 및 중간 등급만 지원합니다",
+      "es": "Las GPU AMD solo admiten actualmente los niveles Alto y Medio de VFG",
+      "fr": "Les GPU AMD ne prennent actuellement en charge que les niveaux Élevé et Moyen de VFG",
+      "de": "AMD-GPUs unterstützen derzeit nur die VFG-Stufen Hoch und Mittel",
+      "pt-BR": "GPUs AMD atualmente suportam apenas os níveis Alto e Médio do VFG",
+      "ru": "Видеокарты AMD сейчас поддерживают только высокий и средний уровни VFG",
+      "tr": "AMD GPU'lar şu anda yalnızca VFG Yüksek ve Orta seviyelerini destekler"
     },
     {
-      "zh": "AMD 显卡当前支持 VFG 高档（DirectML + HLSL 性能优化版）",
+      "zh": "AMD 显卡当前支持 VFG 高档与中档（DirectML + HLSL 性能优化版）",
       "src": "qml/NodePage.qml",
-      "zh-TW": "AMD 顯示卡目前支援 VFG 高檔（DirectML + HLSL 效能最佳化版）",
-      "en": "AMD GPUs currently support VFG High (DirectML + HLSL Performance Optimized)",
-      "ja": "AMD GPU は現在 VFG 高品質（DirectML + HLSL パフォーマンス最適化版）に対応しています",
-      "ko": "AMD GPU는 현재 VFG 높음(DirectML + HLSL 성능 최적화 버전)을 지원합니다",
-      "es": "Las GPU AMD actualmente admiten VFG Alto (versión optimizada DirectML + HLSL)",
-      "fr": "Les GPU AMD prennent actuellement en charge VFG Élevé (version optimisée DirectML + HLSL)",
-      "de": "AMD-GPUs unterstützen derzeit VFG Hoch (DirectML + HLSL leistungsoptimiert)",
-      "pt-BR": "GPUs AMD atualmente suportam VFG Alto (versão otimizada DirectML + HLSL)",
-      "ru": "Видеокарты AMD сейчас поддерживают VFG Высокий (оптимизированная версия DirectML + HLSL)",
-      "tr": "AMD GPU'lar şu anda VFG Yüksek (DirectML + HLSL Performans Optimizasyonlu) sürümünü destekliyor"
+      "zh-TW": "AMD 顯示卡目前支援 VFG 高檔與中檔（DirectML + HLSL 效能最佳化版）",
+      "en": "AMD GPUs currently support VFG High and Medium tiers (DirectML + HLSL Perf Optimized)",
+      "ja": "AMD GPU は現在 VFG 高・中に対応しています（DirectML + HLSL パフォーマンス最適化版）",
+      "ko": "AMD GPU는 현재 VFG 높음 및 중간을 지원합니다 (DirectML + HLSL 성능 최적화 버전)",
+      "es": "Las GPU AMD admiten actualmente VFG Alto y Medio (versión optimizada DirectML + HLSL)",
+      "fr": "Les GPU AMD prennent actuellement en charge VFG Élevé et Moyen (version optimisée DirectML + HLSL)",
+      "de": "AMD-GPUs unterstützen derzeit VFG Hoch und Mittel (DirectML + HLSL Performance-Optimiert)",
+      "pt-BR": "GPUs AMD suportam atualmente VFG Alto e Médio (versão otimizada DirectML + HLSL)",
+      "ru": "Видеокарты AMD поддерживают VFG Высокий и Средний (оптимизированная версия DirectML + HLSL)",
+      "tr": "AMD GPU'lar şu anda VFG Yüksek ve Orta seviyelerini destekler (DirectML + HLSL Performans Optimize)"
     },
     {
       "zh": "AMD 驱动自带低开销 2X 视频补帧，适合轻负载流畅播放",
@@ -7197,6 +7197,20 @@
       "tr": "VFG Orta · 2X"
     },
     {
+      "zh": "VFG 中 · 3X",
+      "src": "qml/AutoTuneDialog.qml",
+      "zh-TW": "VFG 中 · 3X",
+      "en": "VFG Medium · 3X",
+      "ja": "VFG 中 · 3X",
+      "ko": "VFG 중간 · 3X",
+      "es": "VFG Medio · 3X",
+      "fr": "VFG Moyen · 3X",
+      "de": "VFG Mittel · 3X",
+      "pt-BR": "VFG Médio · 3X",
+      "ru": "VFG Средний · 3X",
+      "tr": "VFG Orta · 3X"
+    },
+    {
       "zh": "VFG 中 · 4X",
       "src": "qml/AutoTuneDialog.qml",
       "zh-TW": "VFG 中 · 4X",
@@ -9323,6 +9337,20 @@
       "pt-BR": "Redução rápida: diminuir resolução de renderização VFG para 480p",
       "ru": "Быстрое снижение: уменьшить разрешение рендеринга VFG до 480p",
       "tr": "Hızlı düşürme: VFG işleme çözünürlüğünü 480p'ye düşür"
+    },
+    {
+      "zh": "一键降档：VFG 渲染分辨率降至 540p",
+      "src": "src/ui/bridge/FrameGeneration.cpp",
+      "zh-TW": "一鍵降檔：VFG 渲染解析度降至 540p",
+      "en": "One-click step-down: Lower VFG render resolution to 540p",
+      "ja": "ワンクリック軽量化：VFG レンダリング解像度を 540p に下げる",
+      "ko": "원클릭 다운그레이드: VFG 렌더링 해상도를 540p로 낮추기",
+      "es": "Reducir con un clic: bajar la resolución de renderizado VFG a 540p",
+      "fr": "Réduction en un clic : abaisser la résolution de rendu VFG à 540p",
+      "de": "Ein-Klick-Herabstufung: VFG-Renderauflösung auf 540p senken",
+      "pt-BR": "Redução em um clique: baixar a resolução de renderização VFG para 540p",
+      "ru": "Снижение в один клик: понизить разрешение рендеринга VFG до 540p",
+      "tr": "Tek tıkla düşür: VFG işleme çözünürlüğünü 540p'ye indir"
     },
     {
       "zh": "一键降档：VFG 降至低档",
@@ -23200,18 +23228,18 @@
       "tr": "Canlı yakalama"
     },
     {
-      "zh": "实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效（性能优化版高档不适用）",
+      "zh": "实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效（性能优化版高/中档不适用）",
       "src": "qml/NodePage.qml",
-      "zh-TW": "即時擷取 2X 時，目前檔位來不及趕上螢幕更新率，這一對影格就改用下一檔，不掉幀也不增延遲。多佔約 2 GB 顯存，顯存不足時不生效（效能最佳化版高檔不適用）",
-      "en": "During live 2X capture, if the selected tier cannot make display refresh, this pair steps down one tier without dropping frames or adding latency. Uses ~2 GB extra VRAM; skipped if VRAM is low (not applicable to Performance Optimized High)",
-      "ja": "リアルタイム 2X キャプチャ時、選択中の品質でリフレッシュに間に合わない場合、そのフレーム対のみ 1 段階下げてフレーム落ちや遅延増加を防ぎます。VRAM を約 2 GB 追加消費し、不足時は無効です（パフォーマンス最適化版の高品質には非適用）",
-      "ko": "실시간 2X 캡처 중 선택한 단계가 화면 주사율에 맞추지 못하면 해당 프레임 쌍만 한 단계 낮춰 프레임 드롭이나 지연 증가를 방지합니다. VRAM을 약 2 GB 추가 사용하며 부족하면 적용되지 않습니다(성능 최적화 버전 높음 제외)",
-      "es": "En captura 2X en vivo, si el nivel actual no alcanza el refresco de pantalla, ese par baja un nivel sin perder fotogramas ni añadir latencia. Usa ~2 GB extra de VRAM; no se aplica si falta VRAM (no aplica a Alto optimizado)",
-      "fr": "En capture 2X temps réel, si le niveau choisi ne suit pas le rafraîchissement, cette paire passe au niveau inférieur sans perte d'image ni latence ajoutée. Utilise ~2 Go de VRAM en plus ; ignoré si la VRAM est insuffisante (non applicable en Élevé optimisé)",
-      "de": "Bei Live-2X-Aufnahme wechselt dieses Bildpaar bei Zeitmangel eine Stufe herunter, ohne Bilder zu verlieren oder Latenz hinzuzufügen. Benötigt ca. 2 GB zusätzlichen VRAM; bei wenig VRAM inaktiv (nicht für Leistungsoptimiert Hoch)",
-      "pt-BR": "Na captura 2X ao vivo, se o nível atual não acompanhar a taxa de atualização, esse par reduz um nível sem perder quadros nem adicionar latência. Usa ~2 GB extras de VRAM; inativo com pouca VRAM (não se aplica ao Alto otimizado)",
-      "ru": "При живом захвате 2X, если текущий уровень не успевает к обновлению экрана, пара переключается на ступень ниже без пропусков и роста задержки. Требует ~2 ГБ доп. видеопамяти; неактивно при её нехватке (не применяется к оптимизированному Высокому)",
-      "tr": "Canlı 2X yakalamada seçili kademe ekran yenilemesine yetişemezse bu kare çifti kare düşürmeden ve gecikme eklemeden bir alt kademeye geçer. ~2 GB ek VRAM kullanır; VRAM yetersizse devre dışıdır (Performans Optimizasyonlu Yüksek için geçerli değildir)"
+      "zh-TW": "即時擷取 2X 時，目前檔位來不及趕上螢幕更新，這一對畫面就改用下一檔，不掉幀也不增延遲。多佔約 2 GB 顯存，顯存不足時不生效（效能最佳化版高/中檔不適用）",
+      "en": "During live 2X capture, if the current tier misses the display deadline, that frame pair falls back to the next lighter tier without dropping frames or adding latency. Uses ~2 GB extra VRAM; inactive when VRAM is low (not applicable to Perf Optimized High/Medium)",
+      "ja": "ライブキャプチャ 2X 時に現在の品質が画面リフレッシュに間に合わない場合、そのフレームペアのみ下位プリセットへ切り替えてコマ落ちや遅延増加を防ぎます。約 2 GB の追加 VRAM を使用し、不足時は無効です（パフォーマンス最適化版の高/中は非対応）",
+      "ko": "실시간 캡처 2X 중 현재 등급이 화면 주사율을 따라가지 못하면 해당 프레임 쌍만 하위 등급으로 전환해 프레임 드롭과 지연 증가를 막습니다. 약 2 GB의 추가 VRAM을 사용하며 부족 시 비활성화됩니다(성능 최적화 버전 높음/중간 미적용)",
+      "es": "En captura en vivo 2X, si el nivel actual no alcanza el refresco de pantalla, ese par de fotogramas pasa al siguiente nivel más ligero sin perder fotogramas ni añadir latencia. Usa ~2 GB extra de VRAM y se desactiva si falta memoria (no aplica a Alto/Medio optimizado)",
+      "fr": "En capture directe 2X, si le niveau actuel ne tient pas la cadence de l'écran, cette paire d'images bascule sur le niveau inférieur sans perte d'images ni latence supplémentaire. Consomme ~2 Go de VRAM en plus et se désactive si la mémoire est insuffisante (non applicable à Élevé/Moyen optimisé)",
+      "de": "Bei Live-Aufnahme mit 2X wechselt das jeweilige Bildpaar auf die nächstleichtere Stufe, falls die aktuelle Stufe das Display-Limit verpasst – ohne Bildverlust oder Zusatzlatenz. Benötigt ca. 2 GB mehr VRAM und ist bei knappem VRAM inaktiv (gilt nicht für Performance-Optimiert Hoch/Mittel)",
+      "pt-BR": "Na captura ao vivo 2X, se o nível atual não acompanhar a taxa de atualização da tela, esse par de quadros usa o nível inferior sem perder quadros nem aumentar a latência. Usa ~2 GB extras de VRAM e fica inativo se faltar memória (não aplicável a Alto/Médio otimizado)",
+      "ru": "При живом захвате 2X, если текущий уровень не успевает к обновлению экрана, эта пара кадров переключается на более лёгкий уровень без потери кадров и задержки. Требует ~2 ГБ доп. видеопамяти и отключается при нехватке (не применяется к оптимизированным Высокому/Среднему)",
+      "tr": "Canlı 2X yakalamada mevcut seviye ekran yenilemesine yetişemezse, o kare çifti kare atlamadan ve gecikme eklemeden bir alt seviyeye geçer. Yaklaşık 2 GB ek VRAM kullanır, yetersizse devre dışı kalır (Performans Optimize Yüksek/Orta için geçerli değildir)"
     },
     {
       "zh": "实时预览，设置对所有文件生效",
@@ -25160,18 +25188,18 @@
       "tr": "Kapalı · ayarlar korunuyor ama uygulanmıyor"
     },
     {
-      "zh": "已关闭 · 当前使用原版 NVIDIA CUDA VFG；开启后高档将改用 DirectML + HLSL 缓存引擎提速",
+      "zh": "已关闭 · 当前使用原版 NVIDIA CUDA VFG；开启后高/中档将改用 DirectML + HLSL 缓存引擎提速",
       "src": "qml/NodePage.qml",
-      "zh-TW": "已關閉 · 目前使用原版 NVIDIA CUDA VFG；開啟後高檔將改用 DirectML + HLSL 快取引擎提速",
-      "en": "Off · Currently using original NVIDIA CUDA VFG; enable to accelerate High tier with the DirectML + HLSL cache engine",
-      "ja": "オフ · 現在はオリジナル NVIDIA CUDA VFG を使用中。オンにすると高品質で DirectML + HLSL キャッシュエンジンによる高速化を使用します",
-      "ko": "꺼짐 · 현재 원본 NVIDIA CUDA VFG를 사용 중입니다. 켜면 높음 단계가 DirectML + HLSL 캐시 엔진으로 가속됩니다",
-      "es": "Desactivado · Usando NVIDIA CUDA VFG original; actívelo para acelerar el nivel Alto con el motor de caché DirectML + HLSL",
-      "fr": "Désactivé · Utilise NVIDIA CUDA VFG d'origine ; activez pour accélérer le niveau Élevé via le moteur de cache DirectML + HLSL",
-      "de": "Aus · Nutzt derzeit Original-NVIDIA-CUDA-VFG; aktivieren für Beschleunigung der Stufe Hoch per DirectML + HLSL-Cache-Engine",
-      "pt-BR": "Desativado · Usando NVIDIA CUDA VFG original; ative para acelerar o nível Alto com o motor de cache DirectML + HLSL",
-      "ru": "Выключено · Используется оригинальный NVIDIA CUDA VFG; включите для ускорения высокого уровня движком кэширования DirectML + HLSL",
-      "tr": "Kapalı · Şu anda orijinal NVIDIA CUDA VFG kullanılıyor; Yüksek kademeyi DirectML + HLSL önbellek motoruyla hızlandırmak için açın"
+      "zh-TW": "已關閉 · 目前使用原版 NVIDIA CUDA VFG；開啟後高/中檔將改用 DirectML + HLSL 快取引擎提速",
+      "en": "Off · Currently using original NVIDIA CUDA VFG; enable to accelerate High/Medium with the DirectML + HLSL cached engine",
+      "ja": "オフ · 現在はオリジナルの NVIDIA CUDA VFG を使用中。オンにすると高/中が DirectML + HLSL キャッシュエンジンで高速化されます",
+      "ko": "꺼짐 · 현재 원본 NVIDIA CUDA VFG 사용 중; 켜면 높음/중간이 DirectML + HLSL 캐시 엔진으로 가속됩니다",
+      "es": "Desactivado · Usando NVIDIA CUDA VFG original; actívalo para acelerar Alto/Medio con el motor en caché DirectML + HLSL",
+      "fr": "Désactivé · Utilise actuellement NVIDIA CUDA VFG d'origine ; activez-le pour accélérer Élevé/Moyen avec le moteur en cache DirectML + HLSL",
+      "de": "Aus · Derzeit wird das originale NVIDIA CUDA VFG verwendet; aktivieren, um Hoch/Mittel mit der DirectML + HLSL Cache-Engine zu beschleunigen",
+      "pt-BR": "Desativado · Usando NVIDIA CUDA VFG original; ative para acelerar Alto/Médio com o motor em cache DirectML + HLSL",
+      "ru": "Выкл · Сейчас используется оригинальный NVIDIA CUDA VFG; включите для ускорения Высокого/Среднего через кэшированный движок DirectML + HLSL",
+      "tr": "Kapalı · Şu anda orijinal NVIDIA CUDA VFG kullanılıyor; Yüksek/Orta seviyelerini DirectML + HLSL önbellekli motorla hızlandırmak için açın"
     },
     {
       "zh": "已关闭当前硬件或包不支持的效果，参数仍保留：",
@@ -25914,6 +25942,20 @@
       "pt-BR": "Resolução de renderização VFG reduzida para 480p para manter a fluidez",
       "ru": "Разрешение рендеринга VFG снижено до 480p для плавности",
       "tr": "Akıcılık için VFG işleme çözünürlüğü 480p'ye düşürüldü"
+    },
+    {
+      "zh": "已将 VFG 渲染分辨率降至 540p 以保流畅",
+      "src": "src/ui/bridge/FrameGeneration.cpp",
+      "zh-TW": "已將 VFG 渲染解析度降至 540p 以維持流暢",
+      "en": "Lowered VFG render resolution to 540p to keep playback smooth",
+      "ja": "滑らかさを維持するため VFG レンダリング解像度を 540p に下げました",
+      "ko": "부드러운 재생을 위해 VFG 렌더링 해상도를 540p로 낮췄습니다",
+      "es": "Se redujo la resolución de renderizado VFG a 540p para mantener la fluidez",
+      "fr": "Résolution de rendu VFG abaissée à 540p pour préserver la fluidité",
+      "de": "VFG-Renderauflösung für flüssige Wiedergabe auf 540p gesenkt",
+      "pt-BR": "Resolução de renderização VFG reduzida para 540p para manter a fluidez",
+      "ru": "Разрешение рендеринга VFG снижено до 540p для плавности",
+      "tr": "Akıcılığı korumak için VFG işleme çözünürlüğü 540p'ye düşürüldü"
     },
     {
       "zh": "已将 VFG 降为中档以保流畅",
@@ -33308,18 +33350,18 @@
       "tr": "Ses ayarı kaydedilemedi"
     },
     {
-      "zh": "提高「中」档内部运动计算分辨率（默认 540p）：720p/864p 可显著消除树叶与文字模糊且低占用；1080p 适合慢镜头，极快镜头下可能缩小运动捕捉范围（支持 RTX 30 / 40 / 50）",
+      "zh": "提高「中」档内部运动计算分辨率（默认 540p）：720p/864p 可显著消除树叶与文字模糊且低占用；1080p 适合慢镜头，极快镜头下可能缩小运动捕捉范围（支持 RTX 30 / 40 / 50 与 AMD 显卡）",
       "src": "qml/NodePage.qml",
-      "zh-TW": "提高「中」檔內部運動計算解析度（預設 540p）：720p/864p 可顯著消除樹葉與文字模糊且低佔用；1080p 適合慢鏡頭，極快鏡頭下可能縮小運動捕捉範圍（支援 RTX 30 / 40 / 50）",
-      "en": "Raises Medium tier internal motion resolution (default 540p): 720p/864p greatly sharpens foliage and text at low GPU cost; 1080p suits slower pans and may narrow motion range on extreme whip-pans (RTX 30 / 40 / 50)",
-      "ja": "「中」プリセット内部の動き推定解像度を引き上げます（既定540p）：720p/864pは低負荷で草木や文字のぼけを大幅に改善、1080pは緩やかな動き向きで超高速パンでは追従範囲が狭まる場合があります（RTX 30 / 40 / 50対応）",
-      "ko": "'중간' 등급 내부 모션 연산 해상도를 높입니다(기본 540p): 720p/864p는 낮은 점유율로 수풀·텍스트 흐림을 크게 줄이고, 1080p는 느린 카메라에 적합하며 초고속 패닝에서는 모션 범위가 좁아질 수 있습니다(RTX 30 / 40 / 50 지원)",
-      "es": "Aumenta la resolución interna de movimiento en nivel Medio (predeterminado 540p): 720p/864p elimina el desenfoque en vegetación y texto con bajo uso de GPU; 1080p es ideal para planos lentos y puede reducir el rango en giros extremos (RTX 30 / 40 / 50)",
-      "fr": "Augmente la résolution interne de mouvement en niveau Moyen (540p par défaut) : 720p/864p rend feuillage et texte bien plus nets à faible coût GPU ; 1080p convient aux mouvements lents et peut réduire la portée sur panoramiques extrêmes (RTX 30 / 40 / 50)",
-      "de": "Erhöht die interne Bewegungsauflösung der Stufe Mittel (Standard 540p): 720p/864p schärft Laub und Text bei geringer GPU-Last deutlich; 1080p eignet sich für ruhige Schwenks und kann den Bewegungsbereich bei extrem schnellen Schwenks einschränken (RTX 30 / 40 / 50)",
-      "pt-BR": "Aumenta a resolução interna de movimento no nível Médio (padrão 540p): 720p/864p reduz muito o desfoque em folhagens e textos com baixo uso de GPU; 1080p é melhor para cenas lentas e pode reduzir o alcance em giros extremos (RTX 30 / 40 / 50)",
-      "ru": "Повышает внутреннее разрешение оценки движения уровня «Средний» (по умолчанию 540p): 720p/864p заметно убирает размытие листвы и текста при низкой нагрузке; 1080p лучше для плавных сцен и может сужать диапазон при сверхбыстрых разворотах (RTX 30 / 40 / 50)",
-      "tr": "Orta seviye dahili hareket hesaplama çözünürlüğünü artırır (varsayılan 540p): 720p/864p düşük GPU maliyetiyle yaprak ve metin bulanıklığını belirgin biçimde azaltır; 1080p yavaş kamera hareketlerine uygundur, çok hızlı çevirmelerde hareket yakalama aralığını daraltabilir (RTX 30 / 40 / 50)"
+      "zh-TW": "提高「中」檔內部運動計算解析度（預設 540p）：720p/864p 可顯著消除樹葉與文字模糊且低佔用；1080p 適合慢鏡頭，極快鏡頭下可能縮小運動捕捉範圍（支援 RTX 30 / 40 / 50 與 AMD 顯示卡）",
+      "en": "Increase internal motion estimation resolution for Medium tier (default 540p): 720p/864p greatly reduces foliage and text blur with low overhead; 1080p suits slow motion but may narrow motion capture range on very fast pans (supports RTX 30 / 40 / 50 and AMD GPUs)",
+      "ja": "「中」プリセットの内部動き推定解像度を上げます（既定 540p）：720p/864p は低負荷で草木や文字のにじみを大幅に低減します。1080p はスローシーン向けで、非常に速い動きでは追従範囲が狭まる場合があります（RTX 30 / 40 / 50 および AMD GPU 対応）",
+      "ko": "「중간」 등급의 내부 모션 추정 해상도를 높입니다(기본 540p): 720p/864p는 낮은 부하로 나뭇잎과 텍스트 흐림을 크게 줄여주며, 1080p는 느린 장면에 적합하고 매우 빠른 화면 전환에서는 모션 포착 범위가 줄어들 수 있습니다(RTX 30 / 40 / 50 및 AMD GPU 지원)",
+      "es": "Aumenta la resolución interna de estimación de movimiento para el nivel Medio (540p por defecto): 720p/864p reduce mucho el desenfoque en follaje y texto con bajo consumo; 1080p sirve para tomas lentas, pero puede reducir el rango de seguimiento en giros muy rápidos (compatible con RTX 30 / 40 / 50 y GPU AMD)",
+      "fr": "Augmente la résolution interne d'estimation de mouvement pour le niveau Moyen (540p par défaut) : 720p/864p réduit nettement le flou sur la végétation et le texte à faible coût ; 1080p convient aux plans lents, mais peut réduire la plage de suivi lors de mouvements très rapides (compatible RTX 30 / 40 / 50 et GPU AMD)",
+      "de": "Erhöht die interne Bewegungsschätzungs-Auflösung der Stufe Mittel (Standard 540p): 720p/864p reduziert Unschärfe an Laub und Text deutlich bei geringer Last; 1080p eignet sich für langsame Szenen, kann aber bei sehr schnellen Schwenks den Bewegungsbereich verkleinern (unterstützt RTX 30 / 40 / 50 und AMD-GPUs)",
+      "pt-BR": "Aumenta a resolução interna de estimativa de movimento no nível Médio (padrão 540p): 720p/864p reduz muito o desfoque em folhagem e texto com baixo uso de GPU; 1080p é ideal para cenas lentas, mas pode reduzir o alcance de rastreamento em movimentos muito rápidos (suporta RTX 30 / 40 / 50 e GPUs AMD)",
+      "ru": "Повышает внутреннее разрешение оценки движения для среднего уровня (по умолчанию 540p): 720p/864p заметно убирают размытие листвы и текста при низкой нагрузке; 1080p подходит для плавных сцен, но на очень быстрых поворотах может сужать диапазон отслеживания (поддержка RTX 30 / 40 / 50 и AMD)",
+      "tr": "Orta seviye için dahili hareket kestirim çözünürlüğünü artırır (varsayılan 540p): 720p/864p düşük yükle yaprak ve metin bulanıklığını belirgin biçimde azaltır; 1080p yavaş sahneler için uygundur ancak çok hızlı kamera hareketlerinde izleme aralığını daraltabilir (RTX 30 / 40 / 50 ve AMD GPU destekler)"
     },
     {
       "zh": "提高更稳抗闪烁，降低则快速镜头响应更利落",
@@ -45502,18 +45544,18 @@
       "tr": "Görüntü ince ayarı"
     },
     {
-      "zh": "画质最稳的 AI 补帧（2X～8X · 支持 SDR/HDR10）；AMD 显卡固定使用性能优化版（DirectML + HLSL 特征缓存），可原生调节 540p～384p 渲染分辨率",
+      "zh": "画质最稳的 AI 补帧（2X～8X · 支持 SDR/HDR10）；AMD 显卡固定使用性能优化版（DirectML + HLSL 特征缓存），支持高/中两档与原生光流分辨率调节",
       "src": "src/ui/bridge/FrameGeneration.cpp",
-      "zh-TW": "畫質最穩的 AI 補幀（2X～8X · 支援 SDR/HDR10）；AMD 顯示卡固定使用效能最佳化版（DirectML + HLSL 特徵快取），可原生調節 540p～384p 算繪解析度",
-      "en": "Most stable AI frame generation (2X–8X · SDR/HDR10); AMD GPUs always use Performance Optimized mode (DirectML + HLSL feature caching) with native 540p–384p render resolution",
-      "ja": "最も安定した画質の AI フレーム補間（2X～8X · SDR/HDR10 対応）。AMD GPU ではパフォーマンス最適化版（DirectML + HLSL 特徴キャッシュ）が常時有効で、540p～384p のレンダリング解像度をネイティブ調整できます",
-      "ko": "가장 안정적인 화질의 AI 프레임 생성(2X~8X · SDR/HDR10 지원). AMD GPU는 성능 최적화 버전(DirectML + HLSL 특징 캐시)이 고정 적용되며 540p~384p 렌더링 해상도를 기본 조절할 수 있습니다",
-      "es": "Generación de fotogramas IA más estable (2X–8X · SDR/HDR10); las GPU AMD usan siempre la versión optimizada (caché DirectML + HLSL) con resolución de renderizado nativa 540p–384p",
-      "fr": "Génération d'images IA la plus stable (2X–8X · SDR/HDR10) ; les GPU AMD utilisent toujours la version optimisée (cache DirectML + HLSL) avec résolution de rendu native 540p–384p",
-      "de": "Stabilste KI-Bildgenerierung (2X–8X · SDR/HDR10); AMD-GPUs nutzen immer die leistungsoptimierte Version (DirectML + HLSL-Cache) mit nativer 540p–384p-Renderauflösung",
-      "pt-BR": "Geração de quadros IA mais estável (2X–8X · SDR/HDR10); GPUs AMD usam sempre a versão otimizada (cache DirectML + HLSL) com resolução de renderização nativa 540p–384p",
-      "ru": "Самая стабильная ИИ-генерация кадров (2X–8X · SDR/HDR10); на видеокартах AMD всегда работает оптимизированная версия (кэш DirectML + HLSL) с нативной настройкой разрешения 540p–384p",
-      "tr": "En kararlı yapay zekâ kare üretimi (2X–8X · SDR/HDR10); AMD GPU'larda Performans Optimizasyonlu sürüm (DirectML + HLSL önbellek) her zaman etkindir ve 540p–384p işleme çözünürlüğü yerel olarak ayarlanabilir"
+      "zh-TW": "畫質最穩的 AI 補幀（2X～8X · 支援 SDR/HDR10）；AMD 顯示卡固定使用效能最佳化版（DirectML + HLSL 特徵快取），支援高/中兩檔與原生光流解析度調節",
+      "en": "Most stable AI frame generation (2X–8X · SDR/HDR10); AMD GPUs always use Perf Optimized (DirectML + HLSL feature caching) with High/Medium tiers and native flow resolution scaling",
+      "ja": "最も画質が安定した AI フレーム補間（2X～8X · SDR/HDR10 対応）。AMD GPU ではパフォーマンス最適化版（DirectML + HLSL 特徴キャッシュ）が常時有効で、高/中プリセットとネイティブ解像度調整に対応します",
+      "ko": "화질이 가장 안정적인 AI 프레임 생성(2X~8X · SDR/HDR10 지원); AMD GPU는 성능 최적화 버전(DirectML + HLSL 특징 캐시)이 고정 적용되며 높음/중간 등급과 네이티브 플로우 해상도 조절을 지원합니다",
+      "es": "Generación de fotogramas IA más estable (2X–8X · SDR/HDR10); las GPU AMD siempre usan la versión optimizada (caché de características DirectML + HLSL) con niveles Alto/Medio y ajuste nativo de resolución de flujo",
+      "fr": "Génération d'images IA la plus stable (2X–8X · SDR/HDR10) ; les GPU AMD utilisent toujours la version optimisée (cache de caractéristiques DirectML + HLSL) avec les niveaux Élevé/Moyen et le réglage natif de résolution de flux",
+      "de": "Stabilste KI-Frame-Generation (2X–8X · SDR/HDR10); AMD-GPUs nutzen immer die Performance-Optimierte Version (DirectML + HLSL Feature-Cache) mit Hoch/Mittel und nativer Flussauflösungs-Skalierung",
+      "pt-BR": "Geração de quadros IA mais estável (2X–8X · SDR/HDR10); GPUs AMD usam sempre a versão otimizada (cache de recursos DirectML + HLSL) com níveis Alto/Médio e ajuste nativo de resolução de fluxo",
+      "ru": "Самая стабильная ИИ-генерация кадров (2X–8X · SDR/HDR10); на видеокартах AMD всегда используется оптимизированная версия (кэш признаков DirectML + HLSL) с уровнями Высокий/Средний и нативной настройкой разрешения потока",
+      "tr": "En kararlı yapay zeka kare üretimi (2X–8X · SDR/HDR10); AMD GPU'lar her zaman Performans Optimize sürümünü (DirectML + HLSL özellik önbelleği) kullanır, Yüksek/Orta seviyelerini ve yerel akış çözünürlüğü ayarını destekler"
     },
     {
       "zh": "画质最稳的 AI 补帧（2X～8X）；30→60 推荐「高」，3X/4X 推荐「混合」，6X～8X 显卡负载极高",
@@ -45530,18 +45572,18 @@
       "tr": "En kararlı AI kare üretimi (2X–8X); 30→60 için 'Yüksek', 3X/4X için 'Karma' önerilir; 6X–8X çok yüksek GPU yükü oluşturur"
     },
     {
-      "zh": "画质最稳的 AI 补帧（2X～8X）；已启用性能优化版，高档 3X 及以上复用特征缓存大幅提速，关闭可随时切回原版 CUDA VFG",
+      "zh": "画质最稳的 AI 补帧（2X～8X）；已启用性能优化版，高/中档在 3X 及以上复用特征缓存大幅提速，关闭可随时切回原版 CUDA VFG",
       "src": "src/ui/bridge/FrameGeneration.cpp",
-      "zh-TW": "畫質最穩的 AI 補幀（2X～8X）；已啟用效能最佳化版，高檔 3X 及以上重複使用特徵快取大幅提速，關閉可隨時切回原版 CUDA VFG",
-      "en": "Most stable AI frame generation (2X–8X); Performance Optimized is enabled, reusing feature cache on High 3X+ for a major speedup — turn off anytime to return to original CUDA VFG",
-      "ja": "最も安定した画質の AI フレーム補間（2X～8X）。パフォーマンス最適化版が有効で、高品質 3X 以上で特徴キャッシュを再利用して大幅に高速化します。オフにするといつでもオリジナル CUDA VFG に戻せます",
-      "ko": "가장 안정적인 화질의 AI 프레임 생성(2X~8X). 성능 최적화 버전이 켜져 있어 높음 3X 이상에서 특징 캐시 재사용으로 크게 가속되며, 끄면 언제든 원본 CUDA VFG로 돌아갈 수 있습니다",
-      "es": "Generación de fotogramas IA más estable (2X–8X); la versión optimizada reutiliza la caché en Alto 3X+ para acelerar significativamente; desactívela en cualquier momento para volver a CUDA VFG original",
-      "fr": "Génération d'images IA la plus stable (2X–8X) ; la version optimisée réutilise le cache en Élevé 3X+ pour une forte accélération ; désactivez-la à tout moment pour revenir à CUDA VFG d'origine",
-      "de": "Stabilste KI-Bildgenerierung (2X–8X); Leistungsoptimiert nutzt Feature-Caching bei Hoch 3X+ für deutliche Beschleunigung – jederzeit abschaltbar für Original-CUDA-VFG",
-      "pt-BR": "Geração de quadros IA mais estável (2X–8X); a versão otimizada reutiliza o cache no nível Alto 3X+ para grande ganho de velocidade; desative quando quiser para voltar ao CUDA VFG original",
-      "ru": "Самая стабильная ИИ-генерация кадров (2X–8X); оптимизированная версия переиспользует кэш признаков на Высоком 3X+ для значительного ускорения, отключение возвращает оригинальный CUDA VFG",
-      "tr": "En kararlı yapay zekâ kare üretimi (2X–8X); Performans Optimizasyonlu sürüm Yüksek 3X+ modunda önbellek yeniden kullanımıyla ciddi hız kazandırır, kapatarak istediğiniz zaman orijinal CUDA VFG'ye dönebilirsiniz"
+      "zh-TW": "畫質最穩的 AI 補幀（2X～8X）；已啟用效能最佳化版，高/中檔在 3X 及以上複用特徵快取大幅提速，關閉可隨時切回原版 CUDA VFG",
+      "en": "Most stable AI frame generation (2X–8X); Perf Optimized is ON, caching features on High/Medium for major 3X+ speedups—turn off anytime to revert to original CUDA VFG",
+      "ja": "最も画質が安定した AI フレーム補間（2X～8X）。パフォーマンス最適化版が有効で、高/中の 3X 以上で特徴キャッシュを再利用して大幅に高速化します。オフにすると元の CUDA VFG に戻せます",
+      "ko": "화질이 가장 안정적인 AI 프레임 생성(2X~8X); 성능 최적화 버전이 켜져 높음/중간 3X 이상에서 특징 캐시 재사용으로 크게 가속되며, 끄면 언제든 원본 CUDA VFG로 돌아갑니다",
+      "es": "Generación de fotogramas IA más estable (2X–8X); versión optimizada activa, reutilizando caché de características en Alto/Medio para acelerar mucho en 3X+; desactívala para volver al CUDA VFG original",
+      "fr": "Génération d'images IA la plus stable (2X–8X) ; version optimisée activée, réutilisant le cache de caractéristiques en Élevé/Moyen pour accélérer fortement en 3X+ ; désactivez-la pour revenir au CUDA VFG d'origine",
+      "de": "Stabilste KI-Frame-Generation (2X–8X); Performance-Optimiert aktiv, nutzt Feature-Caching für Hoch/Mittel ab 3X deutlich schneller; zum Zurückwechseln auf originales CUDA VFG einfach ausschalten",
+      "pt-BR": "Geração de quadros IA mais estável (2X–8X); versão otimizada ativada, reutilizando cache de recursos em Alto/Médio para grande ganho em 3X+; desative quando quiser para voltar ao CUDA VFG original",
+      "ru": "Самая стабильная ИИ-генерация кадров (2X–8X); оптимизированная версия включена — кэш признаков заметно ускоряет Высокий/Средний на 3X+; отключите в любой момент для возврата к оригинальному CUDA VFG",
+      "tr": "En kararlı yapay zeka kare üretimi (2X–8X); Performans Optimize açık, Yüksek/Orta 3X+ modlarında özellik önbelleğiyle büyük hız artışı sağlar; istediğiniz zaman kapatıp orijinal CUDA VFG'ye dönebilirsiniz"
     },
     {
       "zh": "画质防失真保护",
@@ -65578,18 +65620,18 @@
       "tr": "Ses varsayılan olarak yalnızca bu PC'de çalar"
     },
     {
-      "zh": "默认开启 · 高档使用 DirectML + HLSL 缓存引擎（3X 及以上大幅提速、免补丁调节光流分辨率）；关闭可回到原版 CUDA VFG",
+      "zh": "默认开启 · 高/中档使用 DirectML + HLSL 缓存引擎（3X 及以上大幅提速、免补丁调节光流分辨率）；关闭可回到原版 CUDA VFG",
       "src": "qml/NodePage.qml",
-      "zh-TW": "預設開啟 · 高檔使用 DirectML + HLSL 快取引擎（3X 及以上大幅提速、免補丁調節光流解析度）；關閉可回到原版 CUDA VFG",
-      "en": "On by default · High tier runs on the DirectML + HLSL cache engine (major 3X+ speedup & native unpatched flow resolution); turn off to revert to original CUDA VFG",
-      "ja": "デフォルト有効 · 高品質で DirectML + HLSL キャッシュエンジンを使用（3X 以上で大幅高速化・パッチ不要のフロー解像度調整）。オフにするとオリジナル CUDA VFG に戻ります",
-      "ko": "기본 켜짐 · 높음 단계에서 DirectML + HLSL 캐시 엔진을 사용합니다(3X 이상 대폭 가속 · 패치 없는 광학 흐름 해상도 조절). 끄면 원본 CUDA VFG로 돌아갑니다",
-      "es": "Activado por defecto · El nivel Alto usa el motor de caché DirectML + HLSL (gran aceleración en 3X+ y resolución de flujo nativa sin parches); desactívelo para volver a CUDA VFG original",
-      "fr": "Activé par défaut · Le niveau Élevé utilise le moteur de cache DirectML + HLSL (forte accélération 3X+ et résolution de flux native sans patch) ; désactivez pour revenir à CUDA VFG d'origine",
-      "de": "Standardmäßig ein · Stufe Hoch nutzt die DirectML + HLSL-Cache-Engine (starke Beschleunigung ab 3X & native Flussauflösung ohne Patch); ausschalten für Original-CUDA-VFG",
-      "pt-BR": "Ativado por padrão · O nível Alto usa o motor de cache DirectML + HLSL (grande aceleração em 3X+ e resolução de fluxo nativa sem patch); desative para voltar ao CUDA VFG original",
-      "ru": "Включено по умолчанию · Высокий уровень использует движок кэширования DirectML + HLSL (ускорение на 3X+ и нативное разрешение потока без патчей); выключение возвращает оригинальный CUDA VFG",
-      "tr": "Varsayılan olarak açık · Yüksek kademe DirectML + HLSL önbellek motorunu kullanır (3X+ büyük hızlanma ve yamasız yerel akış çözünürlüğü); orijinal CUDA VFG'ye dönmek için kapatın"
+      "zh-TW": "預設開啟 · 高/中檔使用 DirectML + HLSL 快取引擎（3X 及以上大幅提速、免補丁調節光流解析度）；關閉可回到原版 CUDA VFG",
+      "en": "On by default · High/Medium use the DirectML + HLSL cached engine (much faster at 3X+, native flow resolution scaling with zero binary patching); turn off to revert to original CUDA VFG",
+      "ja": "既定でオン · 高/中で DirectML + HLSL キャッシュエンジンを使用（3X 以上で大幅高速化、バイナリ改変なしで解像度調整可能）。オフで元の CUDA VFG に戻ります",
+      "ko": "기본 켜짐 · 높음/중간에서 DirectML + HLSL 캐시 엔진 사용(3X 이상 대폭 가속, 바이너리 패치 없는 해상도 조절); 끄면 원본 CUDA VFG로 돌아갑니다",
+      "es": "Activado por defecto · Alto/Medio usan el motor en caché DirectML + HLSL (mucho más rápido en 3X+, ajuste nativo de resolución sin parches); desactívalo para volver a CUDA VFG original",
+      "fr": "Activé par défaut · Élevé/Moyen utilisent le moteur en cache DirectML + HLSL (bien plus rapide en 3X+, réglage natif sans patch binaire) ; désactivez-le pour revenir au CUDA VFG d'origine",
+      "de": "Standardmäßig aktiv · Hoch/Mittel nutzen die DirectML + HLSL Cache-Engine (ab 3X deutlich schneller, native Auflösungs-Skalierung ohne Binär-Patch); zum Zurückwechseln auf originales CUDA VFG ausschalten",
+      "pt-BR": "Ativado por padrão · Alto/Médio usam o motor em cache DirectML + HLSL (muito mais rápido em 3X+, ajuste nativo de resolução sem patch binário); desative para voltar ao CUDA VFG original",
+      "ru": "Вкл. по умолчанию · Высокий/Средний используют кэшированный движок DirectML + HLSL (заметно быстрее на 3X+, нативная настройка разрешения без патчей); выключите для возврата к CUDA VFG",
+      "tr": "Varsayılan açık · Yüksek/Orta seviyeleri DirectML + HLSL önbellekli motoru kullanır (3X+ çok daha hızlı, ikili yama olmadan yerel çözünürlük ayarı); orijinal CUDA VFG'ye dönmek için kapatın"
     },
     {
       "zh": "默认显示副字幕",

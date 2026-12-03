@@ -175,7 +175,8 @@ static QVariantMap scanEffectCapabilities() {
         const bool dmlCompiled = pipeline::VfgAmdDmlBackend::compiledIn();
         const bool dmlRt = pipeline::VfgAmdDmlBackend::dmlRuntimeAvailable();
         const bool dmlModel = pipeline::VfgAmdDmlBackend::modelDllAvailable(nr.wstring());
-        const bool dmlShaders = pipeline::VfgAmdDmlBackend::shadersAvailable();
+        const bool dmlShaders = pipeline::VfgAmdDmlBackend::shadersAvailable()
+            && pipeline::VfgAmdDmlBackend::mediumShadersAvailable();
         const bool dmlReady = vfgHw && dmlCompiled && dmlRt && dmlModel && dmlShaders;
         const bool cudaReady = gpu.vendor == 0x10DE && vfgHw && pipeline::VfgBackend::runtimeAvailable(nr.wstring());
         const bool vfgReady = isAmd ? dmlReady : (cudaReady || dmlReady);
@@ -301,7 +302,8 @@ QString disableUnavailableEffects(engine::ChainConfiguration& configuration) {
         }
         if (effectGpu().vendor == 0x1002u) {
             globals.vfgPerfOptimized = true;
-            if (globals.fgBackend == engine::FrameGenerationBackend::Vfg)
+            if (globals.fgBackend == engine::FrameGenerationBackend::Vfg &&
+                globals.vfgQuality != 1 && globals.vfgQuality != 2)
                 globals.vfgQuality = 2;
         }
         // Also migrate disabled stages: keeping an unavailable DLSS selection

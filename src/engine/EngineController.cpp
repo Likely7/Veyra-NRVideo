@@ -52,6 +52,7 @@
 #endif
 #include "veyra/pipeline/CaptureUploadFrame.h"
 #include "veyra/pipeline/EnhanceGraph.h"
+#include "veyra/pipeline/VfgAmdDmlBackend.h"
 #include "veyra/pipeline/VfgBackend.h"
 #include "veyra/pipeline/AmdFlowPyramid.h"
 #include "veyra/pipeline/ResetCoordinator.h"
@@ -180,6 +181,14 @@ bool usesVfgMedium(const EnhancementSettings& s, bool isImage) {
         return true;
     // High (quality=2) only loads Medium as an explicit 2X auto-regulation fallback (never 3X+).
     return s.vfgQuality == 2 && !isImage && s.vfgAutoRegulate && s.multiplier == 2;
+}
+bool vfgRoutedToDml(const EnhancementSettings& s, uint32_t vendorId, const std::wstring& runtimeRoot) {
+    if (s.frameGenerationBackend != FrameGenerationBackend::Vfg || s.multiplier <= 1) return false;
+    const bool wantDml = (vendorId == 0x1002u) || (vendorId == 0x10DEu && s.vfgPerfOptimized);
+    if (!wantDml) return false;
+    if (s.vfgQuality == 1u) return pipeline::VfgAmdDmlBackend::mediumRuntimeAvailable(runtimeRoot);
+    if (s.vfgQuality == 2u) return pipeline::VfgAmdDmlBackend::runtimeAvailable(runtimeRoot);
+    return false;
 }
 std::filesystem::path vfgFaultRecord(const gfx::AdapterInfo& adapter) {
     if(!adapter.isNvidia||adapter.driverVersion.empty()||adapter.driverVersion.size()>64||
@@ -1456,7 +1465,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 guardPreviewDeblur(selected,desc,backendRecoveryWarning,deblurBudgetVerified);
                 refreshAvoidVfgMedium();
-                if(pipeline::VfgBackend::cudaProcessPoisoned()&&
+                const bool dmlVfg = vfgRoutedToDml(selected.snapshot(), ctx.adapter().vendorId, desc.runtimeAbsPath);
+                if(!dmlVfg&&pipeline::VfgBackend::cudaProcessPoisoned()&&
                    selected.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
                    selected.snapshot().multiplier>1){
                     if(preserveWorkingFg){
@@ -1469,7 +1479,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     describeStages(stageRequest(selected),selected.snapshot(),desc);
                     if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"；";
                     backendRecoveryWarning+=std::wstring(L"NVIDIA VFG 无法在当前进程启用，已关闭补帧")+vfgCudaPoisonSuffix;
-                }else if(avoidVfgMedium&&usesVfgMedium(selected.snapshot(),isImage)){
+                }else if(!dmlVfg&&avoidVfgMedium&&usesVfgMedium(selected.snapshot(),isImage)){
                     auto safe=selected.snapshot();
                     const bool keptHigh=safe.vfgQuality==2;
                     lowerVfg(safe);
@@ -4153,12 +4163,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(disableUnsupportedNvidiaEffects(settings,nvidiaAdapter,amdNrAdapter))
                             startupWarning=L"当前 GPU 不支持部分所选增强，已关闭不兼容的效果";
                         refreshAvoidVfgMedium();
-                        if(pipeline::VfgBackend::cudaProcessPoisoned()&&
+                        const bool dmlVfg = vfgRoutedToDml(settings, ctx.adapter().vendorId, gd.runtimeAbsPath);
+                        if(!dmlVfg&&pipeline::VfgBackend::cudaProcessPoisoned()&&
                            settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
                            settings.multiplier>1){
                             settings.multiplier=1;
                             startupWarning=std::wstring(L"NVIDIA VFG 无法在当前进程启用，已关闭补帧")+vfgCudaPoisonSuffix;
-                        }else if(avoidVfgMedium&&usesVfgMedium(settings,false)){
+                        }else if(!dmlVfg&&avoidVfgMedium&&usesVfgMedium(settings,false)){
                             const bool keptHigh=settings.vfgQuality==2;
                             lowerVfg(settings);
                             startupWarning=vfgFaultWarningText(keptHigh,false);

@@ -268,11 +268,11 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.nisSharpness=float(settings.nisSharpness)*0.01f;
     desc.frameGenerationBackend=settings.frameGenerationBackend;
     const bool amdOnlyAdapter = request.amdAdapter && !request.nvidiaAdapter;
-    // Unified VFG: AMD always runs the DirectML + HLSL optimized engine (High tier in Phase 1).
+    // Unified VFG: AMD always runs the DirectML + HLSL optimized engine (High & Medium tiers).
     desc.vfgPerfOptimized = (amdOnlyAdapter || fgBackend == FrameGenerationBackend::AmdVfg)
         ? true : settings.vfgPerfOptimized;
     desc.vfgQuality = (amdOnlyAdapter && fgBackend == FrameGenerationBackend::Vfg)
-        ? 2u : settings.vfgQuality;
+        ? (settings.vfgQuality == 1u ? 1u : 2u) : settings.vfgQuality;
     desc.vfgFlowResolution=settings.vfgFlowResolution;
     desc.vfgHighFlowResolution = fgBackend == FrameGenerationBackend::AmdVfg
         ? settings.amdVfgFlowResolution : settings.vfgHighFlowResolution;

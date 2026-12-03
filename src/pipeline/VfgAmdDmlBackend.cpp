@@ -12,6 +12,7 @@
 #include "veyra/RuntimePaths.h"
 #include "../gfx/FenceEventWait.h"
 #include "VfgEma32OnnxBuilder.h"
+#include "VfgMediumOnnxBuilder.h"
 
 #include <windows.h>
 #include <wrl/client.h>
@@ -202,8 +203,20 @@ bool VfgAmdDmlBackend::shadersAvailable() {
            regularFile(dir / L"VfgAmdShotChange.dxil");
 }
 
+bool VfgAmdDmlBackend::mediumShadersAvailable() {
+    const auto dir = runtime::shaderDirectory();
+    return regularFile(dir / L"VfgAmdMedPreprocess.dxil") &&
+           regularFile(dir / L"VfgAmdMedMidWarp.dxil") &&
+           regularFile(dir / L"VfgAmdMedFinalWarp.dxil") &&
+           regularFile(dir / L"VfgAmdShotChange.dxil");
+}
+
 bool VfgAmdDmlBackend::runtimeAvailable(const std::wstring& runtimeRoot) {
     return compiledIn() && dmlRuntimeAvailable() && modelDllAvailable(runtimeRoot) && shadersAvailable();
+}
+
+bool VfgAmdDmlBackend::mediumRuntimeAvailable(const std::wstring& runtimeRoot) {
+    return compiledIn() && dmlRuntimeAvailable() && modelDllAvailable(runtimeRoot) && mediumShadersAvailable();
 }
 
 std::wstring VfgAmdDmlBackend::runtimeDirectory(const std::wstring& runtimeRoot) {
@@ -214,10 +227,17 @@ std::wstring VfgAmdDmlBackend::runtimeDirectory(const std::wstring& runtimeRoot)
     return appAmdVfgDir().lexically_normal().wstring();
 }
 
-uint64_t VfgAmdDmlBackend::estimatedVramBytes(uint32_t width, uint32_t height, uint32_t flowResolution) {
+uint64_t VfgAmdDmlBackend::estimatedVramBytes(uint32_t width, uint32_t height, uint32_t flowResolution, uint32_t quality) {
+    const uint64_t fullInputs = uint64_t(width) * height * 4u * 2u;
+    if (quality == 1u) {
+        const uint32_t target = engine::validVfgMediumFlowResolution(flowResolution) ? flowResolution : 540u;
+        const auto geo = amd_vfg_detail::computeFgxMediumGeometry(std::max(width, 64u), std::max(height, 64u), target);
+        const uint64_t padPixels = uint64_t(geo.padW) * geo.padH;
+        // FGX_Medium FP16 weights (9 MiB) + DML workspace + intermediate activations (~160 MiB at 540p).
+        return fullInputs + padPixels * 96u + (uint64_t(140) << 20);
+    }
     const uint32_t target = engine::validVfgHighFlowResolution(flowResolution) ? flowResolution : 540u;
     const auto geo = amd_vfg_detail::computeFgxFlowGeometry(std::max(width, 64u), std::max(height, 64u), target);
-    const uint64_t fullInputs = uint64_t(width) * height * 4u * 2u;
     const uint64_t padPixels = uint64_t(geo.padW) * geo.padH;
     // FP16 weights + DML workspace + intermediate feature/attention/flow tensors (~380 MB at 540p).
     const uint64_t tensorAndWorkspace = padPixels * 160u + (uint64_t(320) << 20);
@@ -346,9 +366,10 @@ struct VfgAmdDmlBackend::Impl {
     SharedDmlRuntime rt;
     ComPtr<ID3D12Device> device;
     ComPtr<ID3D12CommandQueue> queue;
-    uint32_t width = 0, height = 0, maxMultiplier = 2, flowResolution = 540;
+    uint32_t width = 0, height = 0, maxMultiplier = 2, flowResolution = 540, quality = 2;
     DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
     amd_vfg_detail::FgxFlowGeometry geo{};
+    bool profileMedium = false;
 
     ComPtr<IDMLDevice> dmlDevice;
     OrtMemoryInfo* dmlMemInfo = nullptr;
@@ -360,6 +381,14 @@ struct VfgAmdDmlBackend::Impl {
     OrtIoBinding* fb0Binding = nullptr;
     OrtIoBinding* fb1Binding = nullptr;
 
+    // FGX_Medium (quality == 1) sessions & bindings
+    OrtSession* medBbSession = nullptr;
+    OrtSession* medS1Session = nullptr;
+    OrtSession* medS2Session = nullptr;
+    OrtIoBinding* medBbBinding = nullptr;
+    OrtIoBinding* medS1Binding = nullptr;
+    OrtIoBinding* medS2Binding = nullptr;
+
     // Input pair textures & GPU shot-change predication buffer
     std::array<ComPtr<ID3D12Resource>, 2> inputs;
     std::array<ComPtr<ID3D12Resource>, 2> captureSources;
@@ -367,12 +396,17 @@ struct VfgAmdDmlBackend::Impl {
     ComPtr<ID3D12Resource> cutResults;
     D3D12_RESOURCE_STATES cutState = D3D12_RESOURCE_STATE_COMMON;
 
-    // Zero-copy D3D12 <-> DirectML FP16 tensors
+    // Zero-copy D3D12 <-> DirectML FP16 tensors (High FGXEMA32)
     DmlTensorBuf tImgsPad;
     DmlTensorBuf tB4Mot, tB4App, tB5Mot, tB5App;
     DmlTensorBuf tTimestep;
     DmlTensorBuf tB0Out, tB1Extra;
     DmlTensorBuf tFlow, tMask;
+
+    // Zero-copy D3D12 <-> DirectML FP16 tensors (Medium FGX_Medium)
+    DmlTensorBuf tMedImg1x, tMedImg2x, tMedImg4x;
+    DmlTensorBuf tMedAttn1Ps, tMedAttn2Ps;
+    DmlTensorBuf tMedStage1, tMedMidWarp, tMedStage2;
 
     uint32_t b4NW = 0, b5NW = 0;
     std::array<DmlTensorBuf, 2> tB4Xn1, tB5Xn1;
@@ -439,6 +473,8 @@ struct VfgAmdDmlBackend::Impl {
     bool havePair = false;
     bool backboneValid = false;
     unsigned lastPairParity = 2u;
+    bool timestepUploaded = false;
+    uint16_t lastTimestepHalf = 0u;
 
     bool checkOrt(OrtStatus* st, const char* what) const {
         if (!st) return true;
@@ -523,6 +559,9 @@ struct VfgAmdDmlBackend::Impl {
             for (auto& b : bbSegBind) { if (b) { rt.ort->ReleaseIoBinding(b); b = nullptr; } }
             if (fb0Binding) { rt.ort->ReleaseIoBinding(fb0Binding); fb0Binding = nullptr; }
             if (fb1Binding) { rt.ort->ReleaseIoBinding(fb1Binding); fb1Binding = nullptr; }
+            if (medBbBinding) { rt.ort->ReleaseIoBinding(medBbBinding); medBbBinding = nullptr; }
+            if (medS1Binding) { rt.ort->ReleaseIoBinding(medS1Binding); medS1Binding = nullptr; }
+            if (medS2Binding) { rt.ort->ReleaseIoBinding(medS2Binding); medS2Binding = nullptr; }
             if (runOpts) { rt.ort->ReleaseRunOptions(runOpts); runOpts = nullptr; }
         }
 
@@ -530,6 +569,9 @@ struct VfgAmdDmlBackend::Impl {
         freeTensor(tB4Mot); freeTensor(tB4App); freeTensor(tB5Mot); freeTensor(tB5App);
         freeTensor(tTimestep); freeTensor(tB0Out); freeTensor(tB1Extra);
         freeTensor(tFlow); freeTensor(tMask);
+        freeTensor(tMedImg1x); freeTensor(tMedImg2x); freeTensor(tMedImg4x);
+        freeTensor(tMedAttn1Ps); freeTensor(tMedAttn2Ps);
+        freeTensor(tMedStage1); freeTensor(tMedMidWarp); freeTensor(tMedStage2);
         for (auto& t : tB4Xn1) freeTensor(t);
         freeTensor(tB4Qkv); freeTensor(tB4AppWin); freeTensor(tB4MotDiff);
         for (auto& t : tB4MotAcc) freeTensor(t);
@@ -546,6 +588,9 @@ struct VfgAmdDmlBackend::Impl {
             for (auto& s : bbSegSess) { if (s) { rt.ort->ReleaseSession(s); s = nullptr; } }
             if (fb0Session) { rt.ort->ReleaseSession(fb0Session); fb0Session = nullptr; }
             if (fb1Session) { rt.ort->ReleaseSession(fb1Session); fb1Session = nullptr; }
+            if (medBbSession) { rt.ort->ReleaseSession(medBbSession); medBbSession = nullptr; }
+            if (medS1Session) { rt.ort->ReleaseSession(medS1Session); medS1Session = nullptr; }
+            if (medS2Session) { rt.ort->ReleaseSession(medS2Session); medS2Session = nullptr; }
             if (dmlMemInfo) { rt.ort->ReleaseMemoryInfo(dmlMemInfo); dmlMemInfo = nullptr; }
         }
 
@@ -634,7 +679,7 @@ struct VfgAmdDmlBackend::Impl {
             ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16, &out.val), "CreateTensorWithDataAsOrtValue");
     }
 
-    bool createSessionFromBytes(const char* tag, const std::vector<uint8_t>& bytes, OrtSession*& outSession) {
+    bool createSessionFromBytes(const char* tag, const std::vector<uint8_t>& bytes, OrtSession*& outSession, bool enableGraphCapture = false) {
         auto tryCreate = [&](bool noFusion) -> bool {
             OrtSessionOptions* opts = nullptr;
             if (!checkOrt(rt.ort->CreateSessionOptions(&opts), "CreateSessionOptions")) return false;
@@ -644,7 +689,10 @@ struct VfgAmdDmlBackend::Impl {
                 !checkOrt(rt.ort->SetSessionGraphOptimizationLevel(opts, ORT_ENABLE_ALL), "SetSessionGraphOptimizationLevel")) {
                 cleanup(); return false;
             }
-            // Note: ep.dml.enable_graph_capture is intentionally NOT enabled (degrades AMD PSNR from 70 dB to 49 dB).
+            if (enableGraphCapture) {
+                if (OrtStatus* st = rt.ort->AddSessionConfigEntry(opts, "ep.dml.enable_graph_capture", "1"))
+                    rt.ort->ReleaseStatus(st);
+            }
             if (noFusion) {
                 if (OrtStatus* st = rt.ort->AddSessionConfigEntry(opts, "ep.dml.disable_graph_fusion", "1"))
                     rt.ort->ReleaseStatus(st);
@@ -768,11 +816,13 @@ struct VfgAmdDmlBackend::Impl {
     }
 
     bool uploadTimestepToGpu(float timestep) {
+        const uint16_t h = floatToHalf(timestep);
+        if (timestepUploaded && h == lastTimestepHalf) return true;
         uint32_t slot = 0;
         if (!acquireMiniSlot(slot)) return false;
 
         const uint64_t srcOff = uint64_t(slot) * 256u;
-        const uint32_t packed = uint32_t(floatToHalf(timestep));
+        const uint32_t packed = uint32_t(h);
         std::memcpy(tUploadMapped + srcOff, &packed, sizeof(packed));
 
         D3D12_RESOURCE_BARRIER b{};
@@ -781,7 +831,10 @@ struct VfgAmdDmlBackend::Impl {
         miniList->CopyBufferRegion(tTimestep.res.Get(), 0, tUploadBuf.Get(), srcOff, 4u);
         transitionBarrier(b, tTimestep.res.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         miniList->ResourceBarrier(1, &b);
-        return submitMiniSlot(slot);
+        if (!submitMiniSlot(slot)) return false;
+        timestepUploaded = true;
+        lastTimestepHalf = h;
+        return true;
     }
 
     bool dispatchWindowCrossAttn(bool isStage5, uint32_t blockIdx) {
@@ -846,6 +899,34 @@ struct VfgAmdDmlBackend::Impl {
         return submitMiniSlot(slot);
     }
 
+    bool dispatchMedMidWarp() {
+        uint32_t slot = 0;
+        if (!acquireMiniSlot(slot)) return false;
+
+        D3D12_RESOURCE_BARRIER preB[2]{};
+        transitionBarrier(preB[0], tMedImg1x.res.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        transitionBarrier(preB[1], tMedStage1.res.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        miniList->ResourceBarrier(2, preB);
+
+        ID3D12DescriptorHeap* heaps[] = {descHeap.Get()};
+        miniList->SetDescriptorHeaps(1, heaps);
+        miniList->SetComputeRootSignature(midWarpRootSig.Get());
+        miniList->SetPipelineState(midWarpPso.Get());
+        const uint32_t consts[2] = {geo.padW, geo.padH};
+        miniList->SetComputeRoot32BitConstants(0, 2, consts, 0);
+        miniList->SetComputeRootDescriptorTable(1, slotGpu(kMidWarpSlot));
+        const uint32_t w2 = geo.padW / 2u;
+        const uint32_t h2 = geo.padH / 2u;
+        miniList->Dispatch(((w2 / 2u) + 15u) / 16u, (h2 + 15u) / 16u, 1u);
+
+        D3D12_RESOURCE_BARRIER postB[3]{};
+        transitionBarrier(postB[0], tMedImg1x.res.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        transitionBarrier(postB[1], tMedStage1.res.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        postB[2].Type = D3D12_RESOURCE_BARRIER_TYPE_UAV; postB[2].UAV.pResource = tMedMidWarp.res.Get();
+        miniList->ResourceBarrier(3, postB);
+        return submitMiniSlot(slot);
+    }
+
     void recordShotChange(ID3D12GraphicsCommandList* list, unsigned parity, bool compare) {
         if (cutState != D3D12_RESOURCE_STATE_UNORDERED_ACCESS) {
             D3D12_RESOURCE_BARRIER b{};
@@ -887,7 +968,13 @@ struct VfgAmdDmlBackend::Impl {
             const uint32_t slot = kPreSlotBase + i;
             stageTexSrv(inputs[prePairs[i].first].Get(), slot, 0);
             stageTexSrv(inputs[prePairs[i].second].Get(), slot, 1);
-            createRawBufUav(tImgsPad.res.Get(), tImgsPad.alignedBytes, slot, 2);
+            if (quality == 1u) {
+                createRawBufUav(tMedImg1x.res.Get(), tMedImg1x.alignedBytes, slot, 2);
+                createRawBufUav(tMedImg2x.res.Get(), tMedImg2x.alignedBytes, slot, 3);
+                createRawBufUav(tMedImg4x.res.Get(), tMedImg4x.alignedBytes, slot, 4);
+            } else {
+                createRawBufUav(tImgsPad.res.Get(), tImgsPad.alignedBytes, slot, 2);
+            }
         }
         // ShotChange slots [4..5]: parity 0 -> (in1, in0), parity 1 -> (in0, in1)
         for (uint32_t parity = 0; parity < 2; ++parity) {
@@ -896,7 +983,14 @@ struct VfgAmdDmlBackend::Impl {
             stageTexSrv(inputs[parity].Get(), slot, 1);
             createRawBufUav(cutResults.Get(), kShotChangeBytes, slot, 2);
         }
-        // WindowCrossAttn Stage 4 [6..9] and Stage 5 [10..13]
+        if (quality == 1u) {
+            // Medium MidWarp [14]: img1x + stage1 -> midWarp
+            stageRawBufSrv(tMedImg1x.res.Get(), tMedImg1x.alignedBytes, kMidWarpSlot, 0);
+            stageRawBufSrv(tMedStage1.res.Get(), tMedStage1.alignedBytes, kMidWarpSlot, 1);
+            createRawBufUav(tMedMidWarp.res.Get(), tMedMidWarp.alignedBytes, kMidWarpSlot, 2);
+            return;
+        }
+        // WindowCrossAttn Stage 4 [6..9] and Stage 5 [10..13] (High only)
         for (uint32_t b = 0; b < 4; ++b) {
             const uint32_t s4 = kAttn4SlotBase + b;
             stageRawBufSrv(tB4Qkv.res.Get(), tB4Qkv.alignedBytes, s4, 0);
@@ -931,8 +1025,13 @@ struct VfgAmdDmlBackend::Impl {
         const unsigned currIdx = parity;
         stageTexSrv(inputs[prevIdx].Get(), slot, 0);
         stageTexSrv(inputs[currIdx].Get(), slot, 1);
-        stageRawBufSrv(tFlow.res.Get(), tFlow.alignedBytes, slot, 2);
-        stageRawBufSrv(tMask.res.Get(), tMask.alignedBytes, slot, 3);
+        if (quality == 1u) {
+            stageRawBufSrv(tMedStage2.res.Get(), tMedStage2.alignedBytes, slot, 2);
+            stageRawBufSrv(tMedStage1.res.Get(), tMedStage1.alignedBytes, slot, 3);
+        } else {
+            stageRawBufSrv(tFlow.res.Get(), tFlow.alignedBytes, slot, 2);
+            stageRawBufSrv(tMask.res.Get(), tMask.alignedBytes, slot, 3);
+        }
         stageRawBufSrv(cutResults.Get(), kShotChangeBytes, slot, 4);
         makeUav(device.Get(), outputTexture, format, slotCpu(slot, 5));
         mergeSlots.emplace(key, MergeSlot{slot, ComPtr<ID3D12Resource>(outputTexture)});
@@ -950,7 +1049,8 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
                                   unsigned height,
                                   DXGI_FORMAT format,
                                   unsigned multiplier,
-                                  unsigned flowResolution) {
+                                  unsigned flowResolution,
+                                  unsigned quality) {
     shutdown();
 
     // Supported on AMD (0x1002) and NVIDIA (0x10DE) D3D12 adapters.
@@ -959,6 +1059,11 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
             "refused unsupported adapter vendor={} ({}): VFG DirectML + HLSL requires AMD (0x1002) or NVIDIA (0x10DE)",
             context.adapter().vendorIdHex,
             runtime::pathUtf8(fs::path(context.adapter().description))));
+        return false;
+    }
+
+    if (quality != 1u && quality != 2u) {
+        log::error("amd-vfg", std::format("unsupported VFG DirectML quality={}", quality));
         return false;
     }
 
@@ -974,8 +1079,10 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
         return false;
     }
 
-    unsigned targetFlowRes = engine::validVfgHighFlowResolution(flowResolution) ? flowResolution : 540u;
-    {
+    unsigned targetFlowRes = (quality == 1u)
+        ? (engine::validVfgMediumFlowResolution(flowResolution) ? flowResolution : 540u)
+        : (engine::validVfgHighFlowResolution(flowResolution) ? flowResolution : 540u);
+    if (quality == 2u) {
         wchar_t envBuf[16]{};
         if (GetEnvironmentVariableW(L"VEYRA_TEST_AMD_VFG_FLOW_RES", envBuf, 16) > 0) {
             const unsigned v = unsigned(std::clamp(_wtoi(envBuf), 384, 540));
@@ -985,7 +1092,7 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
 
     const auto modelPath = findModelDll(runtimeRoot);
     if (modelPath.empty()) {
-        log::error("amd-vfg", "nvVFXVideoFrameGeneration.dll not found (read-only FGXEMA32 weight source required)");
+        log::error("amd-vfg", "nvVFXVideoFrameGeneration.dll not found (read-only weight source required)");
         return false;
     }
 
@@ -1009,7 +1116,14 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
     p.format = format;
     p.maxMultiplier = multiplier;
     p.flowResolution = targetFlowRes;
-    p.geo = amd_vfg_detail::computeFgxFlowGeometry(width, height, targetFlowRes);
+    p.quality = quality;
+    p.geo = (quality == 1u)
+        ? amd_vfg_detail::computeFgxMediumGeometry(width, height, targetFlowRes)
+        : amd_vfg_detail::computeFgxFlowGeometry(width, height, targetFlowRes);
+    {
+        wchar_t envBuf[16]{};
+        p.profileMedium = (quality == 1u && GetEnvironmentVariableW(L"VEYRA_TEST_MED_PROFILE", envBuf, 16) > 0 && envBuf[0] == L'1');
+    }
 
     if (!checkHr(p.rt.createDevice(p.device.Get(), DML_CREATE_DEVICE_FLAG_NONE, IID_PPV_ARGS(&p.dmlDevice)), "DMLCreateDevice")) {
         return fail();
@@ -1019,49 +1133,89 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
         return fail();
     }
 
-    // Read FGXEMA32 FP16 weights in read-only mode directly from untouched DLL and build static FP16 ONNX models in RAM.
     std::string builderErr;
     amd_vfg_detail::FgxHybridBackbonePlan hybridPlan;
-    std::vector<uint8_t> fb0Bytes, fb1Bytes;
-    try {
-        std::unordered_map<std::string, amd_vfg_detail::FgxTensor> weights;
-        if (!amd_vfg_detail::loadFgxEma32Weights(modelPath.wstring(), weights, builderErr) ||
-            !amd_vfg_detail::buildFgxEma32HybridBackbone(weights, p.geo.padH, p.geo.padW, hybridPlan, builderErr) ||
-            !amd_vfg_detail::buildFgxEma32FlowB0Onnx(weights, p.geo.padH, p.geo.padW, fb0Bytes, builderErr) ||
-            !amd_vfg_detail::buildFgxEma32FlowB1Onnx(weights, p.geo.padH, p.geo.padW, fb1Bytes, builderErr)) {
-            log::error("amd-vfg", std::format("FGXEMA32 model setup failed: {}", builderErr));
+    if (quality == 1u) {
+        bool medGraphCapture = false;
+        {
+            wchar_t envBuf[16]{};
+            if (GetEnvironmentVariableW(L"VEYRA_TEST_MED_GRAPH_CAPTURE", envBuf, 16) > 0 && envBuf[0] == L'1') {
+                medGraphCapture = true;
+            }
+        }
+        std::vector<uint8_t> bbBytes, s1Bytes, s2Bytes;
+        try {
+            std::unordered_map<std::string, amd_vfg_detail::FgxTensor> weights;
+            if (!amd_vfg_detail::loadFgxMediumWeights(modelPath.wstring(), weights, builderErr) ||
+                !amd_vfg_detail::buildFgxMediumBackboneOnnx(weights, p.geo.padH, p.geo.padW, bbBytes, builderErr) ||
+                !amd_vfg_detail::buildFgxMediumStage1Onnx(weights, p.geo.padH, p.geo.padW, s1Bytes, builderErr) ||
+                !amd_vfg_detail::buildFgxMediumStage2Onnx(weights, p.geo.padH, p.geo.padW, s2Bytes, builderErr)) {
+                log::error("amd-vfg", std::format("FGX_Medium model setup failed: {}", builderErr));
+                return fail();
+            }
+        } catch (const std::bad_alloc&) {
+            log::error("amd-vfg", "Insufficient memory for FGX_Medium model setup");
             return fail();
         }
-    } catch (const std::bad_alloc&) {
-        log::error("amd-vfg", "Insufficient memory for FGXEMA32 model setup");
-        return fail();
-    }
-
-    log::info("amd-vfg", std::format("loaded weights & built 11 ONNX graphs for {}x{} flow={}p (pad={}x{})",
-        width, height, targetFlowRes, p.geo.padW, p.geo.padH));
-    for (int i = 0; i < 9; ++i) {
-        const std::string tag = std::format("bb_s{}", i);
-        if (!p.createSessionFromBytes(tag.c_str(), hybridPlan.segOnnx[i], p.bbSegSess[i])) {
+        log::info("amd-vfg", std::format("loaded FGX_Medium weights & built 3 ONNX graphs for {}x{} flow={}p (pad={}x{}, graphCapture={})",
+            width, height, targetFlowRes, p.geo.padW, p.geo.padH, medGraphCapture ? 1 : 0));
+        if (!p.createSessionFromBytes("med_bb", bbBytes, p.medBbSession, medGraphCapture) ||
+            !p.createSessionFromBytes("med_s1", s1Bytes, p.medS1Session, medGraphCapture) ||
+            !p.createSessionFromBytes("med_s2", s2Bytes, p.medS2Session, medGraphCapture)) {
             return fail();
         }
-        hybridPlan.segOnnx[i].clear();
-        hybridPlan.segOnnx[i].shrink_to_fit();
-    }
-    if (!p.createSessionFromBytes("flow_b0", fb0Bytes, p.fb0Session) ||
-        !p.createSessionFromBytes("flow_b1", fb1Bytes, p.fb1Session)) {
-        return fail();
-    }
-    fb0Bytes.clear(); fb0Bytes.shrink_to_fit();
-    fb1Bytes.clear(); fb1Bytes.shrink_to_fit();
-    log::info("amd-vfg", "compiled 11 DirectML sessions; creating 5 HLSL compute pipelines");
+        bbBytes.clear(); bbBytes.shrink_to_fit();
+        s1Bytes.clear(); s1Bytes.shrink_to_fit();
+        s2Bytes.clear(); s2Bytes.shrink_to_fit();
+        if (!p.createPipelineFromDxil("VfgAmdMedPreprocess.dxil", 8u, 2u, 3u, true, p.preRootSig, p.prePso) ||
+            !p.createPipelineFromDxil("VfgAmdMedMidWarp.dxil", 2u, 2u, 1u, false, p.midWarpRootSig, p.midWarpPso) ||
+            !p.createPipelineFromDxil("VfgAmdMedFinalWarp.dxil", 10u, 5u, 1u, true, p.mergeRootSig, p.mergePso) ||
+            !p.createPipelineFromDxil("VfgAmdShotChange.dxil", kShotChangeConstants, 2u, 1u, false, p.cutRootSig, p.cutPso)) {
+            return fail();
+        }
+    } else {
+        // Read FGXEMA32 FP16 weights in read-only mode directly from untouched DLL and build static FP16 ONNX models in RAM.
+        std::vector<uint8_t> fb0Bytes, fb1Bytes;
+        try {
+            std::unordered_map<std::string, amd_vfg_detail::FgxTensor> weights;
+            if (!amd_vfg_detail::loadFgxEma32Weights(modelPath.wstring(), weights, builderErr) ||
+                !amd_vfg_detail::buildFgxEma32HybridBackbone(weights, p.geo.padH, p.geo.padW, hybridPlan, builderErr) ||
+                !amd_vfg_detail::buildFgxEma32FlowB0Onnx(weights, p.geo.padH, p.geo.padW, fb0Bytes, builderErr) ||
+                !amd_vfg_detail::buildFgxEma32FlowB1Onnx(weights, p.geo.padH, p.geo.padW, fb1Bytes, builderErr)) {
+                log::error("amd-vfg", std::format("FGXEMA32 model setup failed: {}", builderErr));
+                return fail();
+            }
+        } catch (const std::bad_alloc&) {
+            log::error("amd-vfg", "Insufficient memory for FGXEMA32 model setup");
+            return fail();
+        }
 
-    // Load precompiled DXIL HLSL compute pipelines
-    if (!p.createPipelineFromDxil("VfgAmdPreprocess.dxil", 6u, 2u, 1u, true, p.preRootSig, p.prePso) ||
-        !p.createPipelineFromDxil("VfgAmdWindowCrossAttn.dxil", 4u, 3u, 2u, false, p.attnRootSig, p.attnPso) ||
-        !p.createPipelineFromDxil("VfgAmdFlowMidWarp.dxil", 2u, 2u, 1u, false, p.midWarpRootSig, p.midWarpPso) ||
-        !p.createPipelineFromDxil("VfgAmdFinalMerge.dxil", 10u, 5u, 1u, true, p.mergeRootSig, p.mergePso) ||
-        !p.createPipelineFromDxil("VfgAmdShotChange.dxil", kShotChangeConstants, 2u, 1u, false, p.cutRootSig, p.cutPso)) {
-        return fail();
+        log::info("amd-vfg", std::format("loaded weights & built 11 ONNX graphs for {}x{} flow={}p (pad={}x{})",
+            width, height, targetFlowRes, p.geo.padW, p.geo.padH));
+        for (int i = 0; i < 9; ++i) {
+            const std::string tag = std::format("bb_s{}", i);
+            if (!p.createSessionFromBytes(tag.c_str(), hybridPlan.segOnnx[i], p.bbSegSess[i])) {
+                return fail();
+            }
+            hybridPlan.segOnnx[i].clear();
+            hybridPlan.segOnnx[i].shrink_to_fit();
+        }
+        if (!p.createSessionFromBytes("flow_b0", fb0Bytes, p.fb0Session) ||
+            !p.createSessionFromBytes("flow_b1", fb1Bytes, p.fb1Session)) {
+            return fail();
+        }
+        fb0Bytes.clear(); fb0Bytes.shrink_to_fit();
+        fb1Bytes.clear(); fb1Bytes.shrink_to_fit();
+        log::info("amd-vfg", "compiled 11 DirectML sessions; creating 5 HLSL compute pipelines");
+
+        // Load precompiled DXIL HLSL compute pipelines
+        if (!p.createPipelineFromDxil("VfgAmdPreprocess.dxil", 6u, 2u, 1u, true, p.preRootSig, p.prePso) ||
+            !p.createPipelineFromDxil("VfgAmdWindowCrossAttn.dxil", 4u, 3u, 2u, false, p.attnRootSig, p.attnPso) ||
+            !p.createPipelineFromDxil("VfgAmdFlowMidWarp.dxil", 2u, 2u, 1u, false, p.midWarpRootSig, p.midWarpPso) ||
+            !p.createPipelineFromDxil("VfgAmdFinalMerge.dxil", 10u, 5u, 1u, true, p.mergeRootSig, p.mergePso) ||
+            !p.createPipelineFromDxil("VfgAmdShotChange.dxil", kShotChangeConstants, 2u, 1u, false, p.cutRootSig, p.cutPso)) {
+            return fail();
+        }
     }
 
     // Create shader-visible descriptor heap + non-visible SRV stager
@@ -1127,117 +1281,153 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
         p.cutState = D3D12_RESOURCE_STATE_COMMON;
     }
 
-    // Allocate FP16 DML tensors
+    // Allocate FP16 DML tensors & bind sessions
     const int64_t H = int64_t(p.geo.padH), W = int64_t(p.geo.padW);
     const int64_t h2 = H / 2, w2 = W / 2;
     const int64_t h4 = H / 4, w4 = W / 4;
-    const int64_t H4 = H / 8, W4 = W / 8;
-    const int64_t H5 = H / 16, W5 = W / 16;
-    p.b4NW = hybridPlan.b4NW;
-    p.b5NW = hybridPlan.b5NW;
-    const int64_t nW4 = int64_t(p.b4NW), nW5 = int64_t(p.b5NW);
 
-    if (!p.allocFp16Tensor(p.tImgsPad,      {2, 3,  H,  W}) ||
-        !p.allocFp16Tensor(p.tB4Mot,        {2, 16, h2, w2}) ||
-        !p.allocFp16Tensor(p.tB4App,        {2, 16, h2, w2}) ||
-        !p.allocFp16Tensor(p.tB5Mot,        {2, 32, h4, w4}) ||
-        !p.allocFp16Tensor(p.tB5App,        {2, 32, h4, w4}) ||
-        !p.allocFp16Tensor(p.tTimestep,     {1, 1,  1,  1}) ||
-        !p.allocFp16Tensor(p.tB0Out,        {1, 12, h4, w4}) ||
-        !p.allocFp16Tensor(p.tB1Extra,      {1, 30, h2, w2}) ||
-        !p.allocFp16Tensor(p.tFlow,         {1, 8,  H,  W}) ||
-        !p.allocFp16Tensor(p.tMask,         {1, 4,  H,  W}) ||
-        !p.allocFp16Tensor(p.tB4Xn1[0],     {2, H4 * W4, 256}) ||
-        !p.allocFp16Tensor(p.tB4Xn1[1],     {2, H4 * W4, 256}) ||
-        !p.allocFp16Tensor(p.tB4Qkv,        {2, nW4, 49, 768}) ||
-        !p.allocFp16Tensor(p.tB4AppWin,     {2, nW4 * 49, 256}) ||
-        !p.allocFp16Tensor(p.tB4MotDiff,    {2, nW4 * 49, 64}) ||
-        !p.allocFp16Tensor(p.tB4MotAcc[0],  {2, H4 * W4, 64}) ||
-        !p.allocFp16Tensor(p.tB4MotAcc[1],  {2, H4 * W4, 64}) ||
-        !p.allocFp16Tensor(p.tB4MotAcc[2],  {2, H4 * W4, 64}) ||
-        !p.allocFp16Tensor(p.tB5Xn1[0],     {2, H5 * W5, 512}) ||
-        !p.allocFp16Tensor(p.tB5Xn1[1],     {2, H5 * W5, 512}) ||
-        !p.allocFp16Tensor(p.tB5Qkv,        {2, nW5, 49, 1536}) ||
-        !p.allocFp16Tensor(p.tB5AppWin,     {2, nW5 * 49, 512}) ||
-        !p.allocFp16Tensor(p.tB5MotDiff,    {2, nW5 * 49, 128}) ||
-        !p.allocFp16Tensor(p.tB5MotAcc[0],  {2, H5 * W5, 128}) ||
-        !p.allocFp16Tensor(p.tB5MotAcc[1],  {2, H5 * W5, 128}) ||
-        !p.allocFp16Tensor(p.tB5MotAcc[2],  {2, H5 * W5, 128})) {
-        return fail();
-    }
-
-    for (int s = 0; s < 2; ++s) {
-        if (!p.uploadStaticBuffer(hybridPlan.b4MaskBits[s].data(), hybridPlan.b4MaskBits[s].size() * 4u, p.b4MaskBuf[s]) ||
-            !p.uploadStaticBuffer(hybridPlan.b5MaskBits[s].data(), hybridPlan.b5MaskBits[s].size() * 4u, p.b5MaskBuf[s])) {
+    if (quality == 1u) {
+        if (!p.allocFp16Tensor(p.tMedImg1x,   {1, 6,  H,  W}) ||
+            !p.allocFp16Tensor(p.tMedImg2x,   {1, 6,  h2, w2}) ||
+            !p.allocFp16Tensor(p.tMedImg4x,   {1, 6,  h4, w4}) ||
+            !p.allocFp16Tensor(p.tMedAttn1Ps, {1, 8,  h2, w2}) ||
+            !p.allocFp16Tensor(p.tMedAttn2Ps, {1, 16, h4, w4}) ||
+            !p.allocFp16Tensor(p.tTimestep,   {1, 1,  1,  1}) ||
+            !p.allocFp16Tensor(p.tMedStage1,  {1, 12, h4, w4}) ||
+            !p.allocFp16Tensor(p.tMedMidWarp, {1, 24, h2, w2}) ||
+            !p.allocFp16Tensor(p.tMedStage2,  {1, 12, h2, w2})) {
             return fail();
         }
-    }
-    for (int bi = 0; bi < 4; ++bi) {
-        if (!p.uploadStaticBuffer(hybridPlan.b4CorFp16[bi].data(), hybridPlan.b4CorFp16[bi].size() * 2u, p.b4CorBuf[bi]) ||
-            !p.uploadStaticBuffer(hybridPlan.b5CorFp16[bi].data(), hybridPlan.b5CorFp16[bi].size() * 2u, p.b5CorBuf[bi])) {
+        if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.medBbSession, &p.medBbBinding), "CreateIoBinding(med_bb)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.medBbBinding, "img_1x", p.tMedImg1x.val), "BindInput(med_bb.img_1x)") ||
+            !p.checkOrt(p.rt.ort->BindOutput(p.medBbBinding, "attn1_ps", p.tMedAttn1Ps.val), "BindOutput(med_bb.attn1_ps)") ||
+            !p.checkOrt(p.rt.ort->BindOutput(p.medBbBinding, "attn2_ps", p.tMedAttn2Ps.val), "BindOutput(med_bb.attn2_ps)")) {
             return fail();
         }
-    }
+        if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.medS1Session, &p.medS1Binding), "CreateIoBinding(med_s1)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.medS1Binding, "attn2_ps", p.tMedAttn2Ps.val), "BindInput(med_s1.attn2_ps)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.medS1Binding, "img_4x", p.tMedImg4x.val), "BindInput(med_s1.img_4x)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.medS1Binding, "timestep", p.tTimestep.val), "BindInput(med_s1.timestep)") ||
+            !p.checkOrt(p.rt.ort->BindOutput(p.medS1Binding, "stage1_out", p.tMedStage1.val), "BindOutput(med_s1.stage1_out)")) {
+            return fail();
+        }
+        if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.medS2Session, &p.medS2Binding), "CreateIoBinding(med_s2)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.medS2Binding, "attn1_ps", p.tMedAttn1Ps.val), "BindInput(med_s2.attn1_ps)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.medS2Binding, "img_2x", p.tMedImg2x.val), "BindInput(med_s2.img_2x)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.medS2Binding, "mid_warp", p.tMedMidWarp.val), "BindInput(med_s2.mid_warp)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.medS2Binding, "timestep", p.tTimestep.val), "BindInput(med_s2.timestep)") ||
+            !p.checkOrt(p.rt.ort->BindOutput(p.medS2Binding, "stage2_out", p.tMedStage2.val), "BindOutput(med_s2.stage2_out)")) {
+            return fail();
+        }
+    } else {
+        const int64_t H4 = H / 8, W4 = W / 8;
+        const int64_t H5 = H / 16, W5 = W / 16;
+        p.b4NW = hybridPlan.b4NW;
+        p.b5NW = hybridPlan.b5NW;
+        const int64_t nW4 = int64_t(p.b4NW), nW5 = int64_t(p.b5NW);
 
-    // Bind 9 hybrid backbone segments + split flow head
-    for (int i = 0; i < 9; ++i) {
-        if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.bbSegSess[i], &p.bbSegBind[i]), "CreateIoBinding(bb_seg)")) {
+        if (!p.allocFp16Tensor(p.tImgsPad,      {2, 3,  H,  W}) ||
+            !p.allocFp16Tensor(p.tB4Mot,        {2, 16, h2, w2}) ||
+            !p.allocFp16Tensor(p.tB4App,        {2, 16, h2, w2}) ||
+            !p.allocFp16Tensor(p.tB5Mot,        {2, 32, h4, w4}) ||
+            !p.allocFp16Tensor(p.tB5App,        {2, 32, h4, w4}) ||
+            !p.allocFp16Tensor(p.tTimestep,     {1, 1,  1,  1}) ||
+            !p.allocFp16Tensor(p.tB0Out,        {1, 12, h4, w4}) ||
+            !p.allocFp16Tensor(p.tB1Extra,      {1, 30, h2, w2}) ||
+            !p.allocFp16Tensor(p.tFlow,         {1, 8,  H,  W}) ||
+            !p.allocFp16Tensor(p.tMask,         {1, 4,  H,  W}) ||
+            !p.allocFp16Tensor(p.tB4Xn1[0],     {2, H4 * W4, 256}) ||
+            !p.allocFp16Tensor(p.tB4Xn1[1],     {2, H4 * W4, 256}) ||
+            !p.allocFp16Tensor(p.tB4Qkv,        {2, nW4, 49, 768}) ||
+            !p.allocFp16Tensor(p.tB4AppWin,     {2, nW4 * 49, 256}) ||
+            !p.allocFp16Tensor(p.tB4MotDiff,    {2, nW4 * 49, 64}) ||
+            !p.allocFp16Tensor(p.tB4MotAcc[0],  {2, H4 * W4, 64}) ||
+            !p.allocFp16Tensor(p.tB4MotAcc[1],  {2, H4 * W4, 64}) ||
+            !p.allocFp16Tensor(p.tB4MotAcc[2],  {2, H4 * W4, 64}) ||
+            !p.allocFp16Tensor(p.tB5Xn1[0],     {2, H5 * W5, 512}) ||
+            !p.allocFp16Tensor(p.tB5Xn1[1],     {2, H5 * W5, 512}) ||
+            !p.allocFp16Tensor(p.tB5Qkv,        {2, nW5, 49, 1536}) ||
+            !p.allocFp16Tensor(p.tB5AppWin,     {2, nW5 * 49, 512}) ||
+            !p.allocFp16Tensor(p.tB5MotDiff,    {2, nW5 * 49, 128}) ||
+            !p.allocFp16Tensor(p.tB5MotAcc[0],  {2, H5 * W5, 128}) ||
+            !p.allocFp16Tensor(p.tB5MotAcc[1],  {2, H5 * W5, 128}) ||
+            !p.allocFp16Tensor(p.tB5MotAcc[2],  {2, H5 * W5, 128})) {
             return fail();
         }
-    }
-    auto bindIn = [&](int seg, const char* nm, const DmlTensorBuf& b) {
-        return p.checkOrt(p.rt.ort->BindInput(p.bbSegBind[seg], nm, b.val), nm);
-    };
-    auto bindOut = [&](int seg, const char* nm, const DmlTensorBuf& b) {
-        return p.checkOrt(p.rt.ort->BindOutput(p.bbSegBind[seg], nm, b.val), nm);
-    };
 
-    if (!bindIn(0, "imgs_pad", p.tImgsPad) || !bindOut(0, "xn1_out", p.tB4Xn1[0]) || !bindOut(0, "qkv_out", p.tB4Qkv)) {
-        return fail();
-    }
-    for (int k = 1; k <= 3; ++k) {
-        const int inSlot = (k - 1) & 1, outSlot = k & 1;
-        if (!bindIn(k, "xn1_in", p.tB4Xn1[inSlot]) || !bindIn(k, "app_win", p.tB4AppWin) || !bindIn(k, "mot_diff", p.tB4MotDiff) ||
-            !bindOut(k, "mot_out", p.tB4MotAcc[k - 1]) || !bindOut(k, "xn1_out", p.tB4Xn1[outSlot]) || !bindOut(k, "qkv_out", p.tB4Qkv)) {
-            return fail();
+        for (int s = 0; s < 2; ++s) {
+            if (!p.uploadStaticBuffer(hybridPlan.b4MaskBits[s].data(), hybridPlan.b4MaskBits[s].size() * 4u, p.b4MaskBuf[s]) ||
+                !p.uploadStaticBuffer(hybridPlan.b5MaskBits[s].data(), hybridPlan.b5MaskBits[s].size() * 4u, p.b5MaskBuf[s])) {
+                return fail();
+            }
         }
-    }
-    if (!bindIn(4, "xn1_in", p.tB4Xn1[1]) || !bindIn(4, "app_win", p.tB4AppWin) || !bindIn(4, "mot_diff", p.tB4MotDiff) ||
-        !bindIn(4, "mot0", p.tB4MotAcc[0]) || !bindIn(4, "mot1", p.tB4MotAcc[1]) || !bindIn(4, "mot2", p.tB4MotAcc[2]) ||
-        !bindOut(4, "b4_mot_ps", p.tB4Mot) || !bindOut(4, "b4_app_ps", p.tB4App) ||
-        !bindOut(4, "xn1_out", p.tB5Xn1[0]) || !bindOut(4, "qkv_out", p.tB5Qkv)) {
-        return fail();
-    }
-    for (int k = 1; k <= 3; ++k) {
-        const int seg = 4 + k, inSlot = (k - 1) & 1, outSlot = k & 1;
-        if (!bindIn(seg, "xn1_in", p.tB5Xn1[inSlot]) || !bindIn(seg, "app_win", p.tB5AppWin) || !bindIn(seg, "mot_diff", p.tB5MotDiff) ||
-            !bindOut(seg, "mot_out", p.tB5MotAcc[k - 1]) || !bindOut(seg, "xn1_out", p.tB5Xn1[outSlot]) || !bindOut(seg, "qkv_out", p.tB5Qkv)) {
-            return fail();
+        for (int bi = 0; bi < 4; ++bi) {
+            if (!p.uploadStaticBuffer(hybridPlan.b4CorFp16[bi].data(), hybridPlan.b4CorFp16[bi].size() * 2u, p.b4CorBuf[bi]) ||
+                !p.uploadStaticBuffer(hybridPlan.b5CorFp16[bi].data(), hybridPlan.b5CorFp16[bi].size() * 2u, p.b5CorBuf[bi])) {
+                return fail();
+            }
         }
-    }
-    if (!bindIn(8, "xn1_in", p.tB5Xn1[1]) || !bindIn(8, "app_win", p.tB5AppWin) || !bindIn(8, "mot_diff", p.tB5MotDiff) ||
-        !bindIn(8, "mot0", p.tB5MotAcc[0]) || !bindIn(8, "mot1", p.tB5MotAcc[1]) || !bindIn(8, "mot2", p.tB5MotAcc[2]) ||
-        !bindOut(8, "b5_mot_ps", p.tB5Mot) || !bindOut(8, "b5_app_ps", p.tB5App)) {
-        return fail();
-    }
 
-    if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.fb0Session, &p.fb0Binding), "CreateIoBinding(flow_b0)") ||
-        !p.checkOrt(p.rt.ort->BindInput(p.fb0Binding, "imgs_pad", p.tImgsPad.val), "BindInput(fb0.imgs_pad)") ||
-        !p.checkOrt(p.rt.ort->BindInput(p.fb0Binding, "b5_mot_ps", p.tB5Mot.val), "BindInput(fb0.b5_mot_ps)") ||
-        !p.checkOrt(p.rt.ort->BindInput(p.fb0Binding, "b5_app_ps", p.tB5App.val), "BindInput(fb0.b5_app_ps)") ||
-        !p.checkOrt(p.rt.ort->BindInput(p.fb0Binding, "timestep", p.tTimestep.val), "BindInput(fb0.timestep)") ||
-        !p.checkOrt(p.rt.ort->BindOutput(p.fb0Binding, "b0_out", p.tB0Out.val), "BindOutput(fb0.b0_out)")) {
-        return fail();
-    }
-    if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.fb1Session, &p.fb1Binding), "CreateIoBinding(flow_b1)") ||
-        !p.checkOrt(p.rt.ort->BindInput(p.fb1Binding, "b4_mot_ps", p.tB4Mot.val), "BindInput(fb1.b4_mot_ps)") ||
-        !p.checkOrt(p.rt.ort->BindInput(p.fb1Binding, "b4_app_ps", p.tB4App.val), "BindInput(fb1.b4_app_ps)") ||
-        !p.checkOrt(p.rt.ort->BindInput(p.fb1Binding, "b1_extra", p.tB1Extra.val), "BindInput(fb1.b1_extra)") ||
-        !p.checkOrt(p.rt.ort->BindInput(p.fb1Binding, "b0_out", p.tB0Out.val), "BindInput(fb1.b0_out)") ||
-        !p.checkOrt(p.rt.ort->BindInput(p.fb1Binding, "timestep", p.tTimestep.val), "BindInput(fb1.timestep)") ||
-        !p.checkOrt(p.rt.ort->BindOutput(p.fb1Binding, "flow", p.tFlow.val), "BindOutput(fb1.flow)") ||
-        !p.checkOrt(p.rt.ort->BindOutput(p.fb1Binding, "mask", p.tMask.val), "BindOutput(fb1.mask)")) {
-        return fail();
+        // Bind 9 hybrid backbone segments + split flow head
+        for (int i = 0; i < 9; ++i) {
+            if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.bbSegSess[i], &p.bbSegBind[i]), "CreateIoBinding(bb_seg)")) {
+                return fail();
+            }
+        }
+        auto bindIn = [&](int seg, const char* nm, const DmlTensorBuf& b) {
+            return p.checkOrt(p.rt.ort->BindInput(p.bbSegBind[seg], nm, b.val), nm);
+        };
+        auto bindOut = [&](int seg, const char* nm, const DmlTensorBuf& b) {
+            return p.checkOrt(p.rt.ort->BindOutput(p.bbSegBind[seg], nm, b.val), nm);
+        };
+
+        if (!bindIn(0, "imgs_pad", p.tImgsPad) || !bindOut(0, "xn1_out", p.tB4Xn1[0]) || !bindOut(0, "qkv_out", p.tB4Qkv)) {
+            return fail();
+        }
+        for (int k = 1; k <= 3; ++k) {
+            const int inSlot = (k - 1) & 1, outSlot = k & 1;
+            if (!bindIn(k, "xn1_in", p.tB4Xn1[inSlot]) || !bindIn(k, "app_win", p.tB4AppWin) || !bindIn(k, "mot_diff", p.tB4MotDiff) ||
+                !bindOut(k, "mot_out", p.tB4MotAcc[k - 1]) || !bindOut(k, "xn1_out", p.tB4Xn1[outSlot]) || !bindOut(k, "qkv_out", p.tB4Qkv)) {
+                return fail();
+            }
+        }
+        if (!bindIn(4, "xn1_in", p.tB4Xn1[1]) || !bindIn(4, "app_win", p.tB4AppWin) || !bindIn(4, "mot_diff", p.tB4MotDiff) ||
+            !bindIn(4, "mot0", p.tB4MotAcc[0]) || !bindIn(4, "mot1", p.tB4MotAcc[1]) || !bindIn(4, "mot2", p.tB4MotAcc[2]) ||
+            !bindOut(4, "b4_mot_ps", p.tB4Mot) || !bindOut(4, "b4_app_ps", p.tB4App) ||
+            !bindOut(4, "xn1_out", p.tB5Xn1[0]) || !bindOut(4, "qkv_out", p.tB5Qkv)) {
+            return fail();
+        }
+        for (int k = 1; k <= 3; ++k) {
+            const int seg = 4 + k, inSlot = (k - 1) & 1, outSlot = k & 1;
+            if (!bindIn(seg, "xn1_in", p.tB5Xn1[inSlot]) || !bindIn(seg, "app_win", p.tB5AppWin) || !bindIn(seg, "mot_diff", p.tB5MotDiff) ||
+                !bindOut(seg, "mot_out", p.tB5MotAcc[k - 1]) || !bindOut(seg, "xn1_out", p.tB5Xn1[outSlot]) || !bindOut(seg, "qkv_out", p.tB5Qkv)) {
+                return fail();
+            }
+        }
+        if (!bindIn(8, "xn1_in", p.tB5Xn1[1]) || !bindIn(8, "app_win", p.tB5AppWin) || !bindIn(8, "mot_diff", p.tB5MotDiff) ||
+            !bindIn(8, "mot0", p.tB5MotAcc[0]) || !bindIn(8, "mot1", p.tB5MotAcc[1]) || !bindIn(8, "mot2", p.tB5MotAcc[2]) ||
+            !bindOut(8, "b5_mot_ps", p.tB5Mot) || !bindOut(8, "b5_app_ps", p.tB5App)) {
+            return fail();
+        }
+
+        if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.fb0Session, &p.fb0Binding), "CreateIoBinding(flow_b0)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.fb0Binding, "imgs_pad", p.tImgsPad.val), "BindInput(fb0.imgs_pad)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.fb0Binding, "b5_mot_ps", p.tB5Mot.val), "BindInput(fb0.b5_mot_ps)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.fb0Binding, "b5_app_ps", p.tB5App.val), "BindInput(fb0.b5_app_ps)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.fb0Binding, "timestep", p.tTimestep.val), "BindInput(fb0.timestep)") ||
+            !p.checkOrt(p.rt.ort->BindOutput(p.fb0Binding, "b0_out", p.tB0Out.val), "BindOutput(fb0.b0_out)")) {
+            return fail();
+        }
+        if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.fb1Session, &p.fb1Binding), "CreateIoBinding(flow_b1)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.fb1Binding, "b4_mot_ps", p.tB4Mot.val), "BindInput(fb1.b4_mot_ps)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.fb1Binding, "b4_app_ps", p.tB4App.val), "BindInput(fb1.b4_app_ps)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.fb1Binding, "b1_extra", p.tB1Extra.val), "BindInput(fb1.b1_extra)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.fb1Binding, "b0_out", p.tB0Out.val), "BindInput(fb1.b0_out)") ||
+            !p.checkOrt(p.rt.ort->BindInput(p.fb1Binding, "timestep", p.tTimestep.val), "BindInput(fb1.timestep)") ||
+            !p.checkOrt(p.rt.ort->BindOutput(p.fb1Binding, "flow", p.tFlow.val), "BindOutput(fb1.flow)") ||
+            !p.checkOrt(p.rt.ort->BindOutput(p.fb1Binding, "mask", p.tMask.val), "BindOutput(fb1.mask)")) {
+            return fail();
+        }
     }
 
     p.populateStaticDescriptors();
@@ -1246,7 +1436,8 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
 
     const double initMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - startTime).count();
     log::info("amd-vfg", std::format(
-        "VFG DirectML+HLSL ready (FGXEMA32 High) vendor={} adapter={} size={}x{} flow={}x{} pad={}x{} format={} maxMult={}X flowShort={}p initMs={:.0f}",
+        "VFG DirectML+HLSL ready ({}) vendor={} adapter={} size={}x{} flow={}x{} pad={}x{} format={} maxMult={}X flowShort={}p initMs={:.0f}",
+        quality == 1u ? "FGX_Medium" : "FGXEMA32 High",
         context.adapter().vendorIdHex,
         runtime::pathUtf8(fs::path(context.adapter().description)),
         width, height, p.geo.flowW, p.geo.flowH, p.geo.padW, p.geo.padH,
@@ -1316,15 +1507,31 @@ bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
     list->SetDescriptorHeaps(1, heaps);
     list->SetComputeRootSignature(p.preRootSig.Get());
     list->SetPipelineState(p.prePso.Get());
-    const uint32_t consts[6] = {p.geo.flowW, p.geo.flowH, p.geo.padW, p.geo.padH, p.geo.padL, p.geo.padT};
-    list->SetComputeRoot32BitConstants(0, 6, consts, 0);
-    list->SetComputeRootDescriptorTable(1, p.slotGpu(Impl::kPreSlotBase + parity));
-    list->Dispatch(((p.geo.padW / 2u) + 15u) / 16u, (p.geo.padH + 15u) / 16u, 2u);
+    if (p.quality == 1u) {
+        const uint32_t consts[8] = {
+            p.geo.srcW, p.geo.srcH, p.geo.flowW, p.geo.flowH,
+            p.geo.padW, p.geo.padH, p.geo.padL, p.geo.padT
+        };
+        list->SetComputeRoot32BitConstants(0, 8, consts, 0);
+        list->SetComputeRootDescriptorTable(1, p.slotGpu(Impl::kPreSlotBase + parity));
+        list->Dispatch(((p.geo.padW / 4u) + 7u) / 8u, ((p.geo.padH / 4u) + 7u) / 8u, 1u);
 
-    D3D12_RESOURCE_BARRIER uavB{};
-    uavB.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
-    uavB.UAV.pResource = p.tImgsPad.res.Get();
-    list->ResourceBarrier(1, &uavB);
+        D3D12_RESOURCE_BARRIER uavB[3]{};
+        uavB[0].Type = D3D12_RESOURCE_BARRIER_TYPE_UAV; uavB[0].UAV.pResource = p.tMedImg1x.res.Get();
+        uavB[1].Type = D3D12_RESOURCE_BARRIER_TYPE_UAV; uavB[1].UAV.pResource = p.tMedImg2x.res.Get();
+        uavB[2].Type = D3D12_RESOURCE_BARRIER_TYPE_UAV; uavB[2].UAV.pResource = p.tMedImg4x.res.Get();
+        list->ResourceBarrier(3, uavB);
+    } else {
+        const uint32_t consts[6] = {p.geo.flowW, p.geo.flowH, p.geo.padW, p.geo.padH, p.geo.padL, p.geo.padT};
+        list->SetComputeRoot32BitConstants(0, 6, consts, 0);
+        list->SetComputeRootDescriptorTable(1, p.slotGpu(Impl::kPreSlotBase + parity));
+        list->Dispatch(((p.geo.padW / 2u) + 15u) / 16u, (p.geo.padH + 15u) / 16u, 2u);
+
+        D3D12_RESOURCE_BARRIER uavB{};
+        uavB.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        uavB.UAV.pResource = p.tImgsPad.res.Get();
+        list->ResourceBarrier(1, &uavB);
+    }
 
     p.haveFrame = true;
     p.havePair = true;
@@ -1339,6 +1546,51 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
     if (p.failed || reset || parity != p.lastPairParity ||
         multiplier < 2u || multiplier > p.maxMultiplier || subframe < 1u || subframe >= multiplier) {
         return false;
+    }
+
+    const float timestep = float(subframe) / float(multiplier);
+
+    if (p.quality == 1u) {
+        auto syncMs = [&](const auto& t0) -> double {
+            uint64_t f = 0;
+            (void)p.signalFence(f, "med-prof");
+            (void)p.waitForGpuFence(f, "med-prof");
+            return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        };
+        double bbMs = 0.0, s1Ms = 0.0, midMs = 0.0, s2Ms = 0.0;
+        if (!p.backboneValid) {
+            const auto t0 = std::chrono::steady_clock::now();
+            if (!p.checkOrt(p.rt.ort->RunWithBinding(p.medBbSession, p.runOpts, p.medBbBinding), "RunWithBinding(med_bb)")) {
+                p.failed = true;
+                return false;
+            }
+            if (p.profileMedium) bbMs = syncMs(t0);
+            p.backboneValid = true;
+        }
+        if (!p.uploadTimestepToGpu(timestep)) { p.failed = true; return false; }
+
+        const auto t1 = std::chrono::steady_clock::now();
+        if (!p.checkOrt(p.rt.ort->RunWithBinding(p.medS1Session, p.runOpts, p.medS1Binding), "RunWithBinding(med_s1)")) {
+            p.failed = true;
+            return false;
+        }
+        if (p.profileMedium) s1Ms = syncMs(t1);
+
+        const auto t2 = std::chrono::steady_clock::now();
+        if (!p.dispatchMedMidWarp()) { p.failed = true; return false; }
+        if (p.profileMedium) midMs = syncMs(t2);
+
+        const auto t3 = std::chrono::steady_clock::now();
+        if (!p.checkOrt(p.rt.ort->RunWithBinding(p.medS2Session, p.runOpts, p.medS2Binding), "RunWithBinding(med_s2)")) {
+            p.failed = true;
+            return false;
+        }
+        if (p.profileMedium) {
+            s2Ms = syncMs(t3);
+            log::info("amd-vfg", std::format("MED_PROFILE sub={}/{} bb={:.2f}ms s1={:.2f}ms mid={:.2f}ms s2={:.2f}ms",
+                subframe, multiplier, bbMs, s1Ms, midMs, s2Ms));
+        }
+        return true;
     }
 
     // Run 9-segment hybrid backbone ONCE per pair (subframe 1); reuse cached GPU features for subframes 2..M-1!
@@ -1356,7 +1608,6 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
         p.backboneValid = true;
     }
 
-    const float timestep = float(subframe) / float(multiplier);
     if (!p.uploadTimestepToGpu(timestep) ||
         !p.checkOrt(p.rt.ort->RunWithBinding(p.fb0Session, p.runOpts, p.fb0Binding), "RunWithBinding(flow_b0)") ||
         !p.dispatchFlowMidWarp() ||
@@ -1380,11 +1631,14 @@ bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList* list,
     const uint32_t mergeSlot = p.resolveMergeSlot(outputTexture, parity, reset);
     if (mergeSlot == UINT32_MAX) { p.failed = true; return false; }
 
-    // Transition flow/mask UAV -> SRV (and cutResults PREDICATION -> SRV for subframes 2..M-1)
+    ID3D12Resource* outBuf0 = (p.quality == 1u) ? p.tMedStage2.res.Get() : p.tFlow.res.Get();
+    ID3D12Resource* outBuf1 = (p.quality == 1u) ? p.tMedStage1.res.Get() : p.tMask.res.Get();
+
+    // Transition flow/mask (or stage2/stage1) UAV -> SRV (and cutResults PREDICATION -> SRV for subframes 2..M-1)
     std::array<D3D12_RESOURCE_BARRIER, 3> preB{};
     UINT preCount = 2;
-    transitionBarrier(preB[0], p.tFlow.res.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    transitionBarrier(preB[1], p.tMask.res.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    transitionBarrier(preB[0], outBuf0, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    transitionBarrier(preB[1], outBuf1, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     if (p.cutState != D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE) {
         transitionBarrier(preB[2], p.cutResults.Get(), p.cutState, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         p.cutState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
@@ -1405,11 +1659,11 @@ bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList* list,
     list->SetComputeRootDescriptorTable(1, p.slotGpu(mergeSlot));
     list->Dispatch((p.width + 15u) / 16u, (p.height + 15u) / 16u, 1u);
 
-    // Restore flow/mask to UAV, emit UAV barrier on outputTexture, and put cutResults in PREDICATION
+    // Restore flow/mask (or stage2/stage1) to UAV, emit UAV barrier on outputTexture, and put cutResults in PREDICATION
     // for downstream BorderGuard / FgAntiFlicker passes.
     std::array<D3D12_RESOURCE_BARRIER, 4> postB{};
-    transitionBarrier(postB[0], p.tFlow.res.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-    transitionBarrier(postB[1], p.tMask.res.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    transitionBarrier(postB[0], outBuf0, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    transitionBarrier(postB[1], outBuf1, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     postB[2].Type = D3D12_RESOURCE_BARRIER_TYPE_UAV; postB[2].UAV.pResource = outputTexture;
     transitionBarrier(postB[3], p.cutResults.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_PREDICATION);
     list->ResourceBarrier(4, postB.data());
@@ -1445,7 +1699,7 @@ bool VfgAmdDmlBackend::compiledIn() { return false; }
 struct VfgAmdDmlBackend::Impl {};
 VfgAmdDmlBackend::VfgAmdDmlBackend() = default;
 VfgAmdDmlBackend::~VfgAmdDmlBackend() = default;
-bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext&, ID3D12CommandQueue*, const std::wstring&, unsigned, unsigned, DXGI_FORMAT, unsigned, unsigned) {
+bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext&, ID3D12CommandQueue*, const std::wstring&, unsigned, unsigned, DXGI_FORMAT, unsigned, unsigned, unsigned) {
     log::error("amd-vfg", "AMD VFG DirectML unavailable: configure VEYRA_ORT_DML_ROOT");
     return false;
 }

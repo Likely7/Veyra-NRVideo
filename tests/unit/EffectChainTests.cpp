@@ -2280,9 +2280,18 @@ int main() {
         request.amdAdapter = true;
         request.nvidiaAdapter = false;
         nvidiaVfg.vfgQuality = 1;
+        nvidiaVfg.vfgFlowResolution = 720;
+        describeStages(request, nvidiaVfg, graph);
+        check(graph.enableFg && graph.vfgPerfOptimized && graph.vfgQuality == 1u && graph.vfgFlowResolution == 720u,
+            "unified VFG on AMD forces Perf Optimized ON and preserves Medium tier + flow resolution");
+        nvidiaVfg.vfgQuality = 0;
         describeStages(request, nvidiaVfg, graph);
         check(graph.enableFg && graph.vfgPerfOptimized && graph.vfgQuality == 2u,
-            "unified VFG on AMD forces Perf Optimized ON and High tier (Phase 1)");
+            "unified VFG on AMD clamps unsupported Low tier to High");
+        nvidiaVfg.vfgQuality = 3;
+        describeStages(request, nvidiaVfg, graph);
+        check(graph.enableFg && graph.vfgPerfOptimized && graph.vfgQuality == 2u,
+            "unified VFG on AMD clamps unsupported Mixed tier to High");
         request.amdAdapter = false;
         describeStages(request, nvidiaVfg, graph);
         check(!graph.enableFg, "unified VFG remains disabled on Intel adapters");

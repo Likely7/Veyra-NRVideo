@@ -36,17 +36,20 @@ public:
     static bool dmlRuntimeAvailable();
     static bool modelDllAvailable(const std::wstring& runtimeRoot);
     static bool shadersAvailable();
+    static bool mediumShadersAvailable();
     static bool runtimeAvailable(const std::wstring& runtimeRoot);
+    static bool mediumRuntimeAvailable(const std::wstring& runtimeRoot);
     static std::wstring runtimeDirectory(const std::wstring& runtimeRoot);
     static std::filesystem::path findDirectMlDll();
     static std::filesystem::path findOrtDll();
     static std::filesystem::path findModelDll(const std::wstring& runtimeRoot);
 
-    static uint64_t estimatedVramBytes(uint32_t width, uint32_t height, uint32_t flowResolution = 540u);
+    static uint64_t estimatedVramBytes(uint32_t width, uint32_t height, uint32_t flowResolution = 540u, uint32_t quality = 2u);
 
     // Supported on AMD (0x1002) and NVIDIA (0x10DE) D3D12 adapters.
     // Supports R8G8B8A8_UNORM (8-bit SDR) and R10G10B10A2_UNORM (10-bit HDR10),
-    // multipliers 2..8, and native flow short-edge 540/480/448/416/384.
+    // multipliers 2..8, quality 2 = High (FGXEMA32, 540/480/448/416/384p) and
+    // quality 1 = Medium (FGX_Medium, 540/720/864/1080p).
     bool initialize(gfx::D3D12DeviceContext& context,
                     ID3D12CommandQueue* queue,
                     const std::wstring& runtimeRoot,
@@ -54,7 +57,8 @@ public:
                     unsigned height,
                     DXGI_FORMAT format,
                     unsigned multiplier,
-                    unsigned flowResolution = 540u);
+                    unsigned flowResolution = 540u,
+                    unsigned quality = 2u);
 
     bool created() const;
     bool hasPair() const;

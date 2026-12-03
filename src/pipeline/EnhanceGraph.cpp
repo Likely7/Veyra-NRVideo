@@ -1045,7 +1045,9 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     const bool vfgDml=vfgShouldUseDml();
     const bool vfg=fgEnabled_&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&!vfgDml;
     const uint64_t vfgSharedBytes=vfg?uint64_t((workW_*4u+255u)&~255u)*workH_*(2u+2u*(desc_.fgMultiplier-1u)):0;
-    const uint64_t amdVfgBytes=vfgDml&&!desc_.ngxCoreOnly?VfgAmdDmlBackend::estimatedVramBytes(workW_,workH_,desc_.vfgHighFlowResolution):0;
+    const uint32_t dmlVfgQuality=(desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&desc_.vfgQuality==1u)?1u:2u;
+    const uint32_t dmlVfgFlowRes=(dmlVfgQuality==1u)?desc_.vfgFlowResolution:desc_.vfgHighFlowResolution;
+    const uint64_t amdVfgBytes=vfgDml&&!desc_.ngxCoreOnly?VfgAmdDmlBackend::estimatedVramBytes(workW_,workH_,dmlVfgFlowRes,dmlVfgQuality):0;
     const unsigned generatedTextures=fgEnabled_?(fsrEnabled()?2u:(vfg||vfgDml)?2u*(desc_.fgMultiplier-1u):10u):0;
     // Constant depth / zero motion for the temporal SR passes: the source extent
     // for a single FSR pass, the largest DLSS SR / FSR input or motion extent of
@@ -2352,10 +2354,10 @@ bool EnhanceGraph::vfgShouldUseDml() const
     if(!fgEnabled_||desc_.noFeatures||desc_.stillImage)return false;
     if(desc_.frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg)return true;
     if(desc_.frameGenerationBackend!=engine::FrameGenerationBackend::Vfg)return false;
-    if(context_.adapter().vendorId==0x1002u)return true;
-    // NVIDIA: when Perf Optimized ("性能优化版") is ON, route supported tiers to DirectML + HLSL.
-    // Phase 1 supports High (quality == 2); Low/Medium/Mixed remain on native CUDA VfgBackend.
-    return context_.adapter().vendorId==0x10DEu&&desc_.vfgPerfOptimized&&desc_.vfgQuality==2u;
+    if(context_.adapter().vendorId==0x1002u)return desc_.vfgQuality==1u||desc_.vfgQuality==2u;
+    // NVIDIA: when Perf Optimized ("性能优化版") is ON, route High (2) and Medium (1) to DirectML + HLSL.
+    // Low (0) and Mixed (3/4/5) remain on native CUDA VfgBackend.
+    return context_.adapter().vendorId==0x10DEu&&desc_.vfgPerfOptimized&&(desc_.vfgQuality==2u||desc_.vfgQuality==1u);
 }
 
 bool EnhanceGraph::initVfg()
@@ -2363,8 +2365,10 @@ bool EnhanceGraph::initVfg()
     if(!fgEnabled_||desc_.frameGenerationBackend!=engine::FrameGenerationBackend::Vfg)return true;
     failedBackend_=engine::FailedBackend::Fg;
     if(vfgShouldUseDml()){
+        const uint32_t dmlQuality=(desc_.vfgQuality==1u)?1u:2u;
+        const uint32_t dmlFlowRes=(dmlQuality==1u)?desc_.vfgFlowResolution:desc_.vfgHighFlowResolution;
         amdVfgBackend_=std::make_unique<VfgAmdDmlBackend>();
-        if(amdVfgBackend_->initialize(context_,ring_->queue(),desc_.runtimeAbsPath,workW_,workH_,outputFormat(),desc_.fgMultiplier,desc_.vfgHighFlowResolution)){
+        if(amdVfgBackend_->initialize(context_,ring_->queue(),desc_.runtimeAbsPath,workW_,workH_,outputFormat(),desc_.fgMultiplier,dmlFlowRes,dmlQuality)){
             fgCapsAvailable_=true;fgMultiFrameMax_=int(FrameBatch::Capacity)-1;
             failedBackend_=engine::FailedBackend::None;
             return true;

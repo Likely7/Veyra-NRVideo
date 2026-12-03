@@ -2213,8 +2213,8 @@ VPage {
                                     : !veyra.vfgPerfOptimizedAvailable
                                         ? qsTr("未检测到 DirectML / ONNX Runtime 运行组件，当前自动回退原版 CUDA VFG")
                                         : veyra.vfgPerfOptimized
-                                            ? qsTr("默认开启 · 高档使用 DirectML + HLSL 缓存引擎（3X 及以上大幅提速、免补丁调节光流分辨率）；关闭可回到原版 CUDA VFG")
-                                            : qsTr("已关闭 · 当前使用原版 NVIDIA CUDA VFG；开启后高档将改用 DirectML + HLSL 缓存引擎提速")
+                                            ? qsTr("默认开启 · 高/中档使用 DirectML + HLSL 缓存引擎（3X 及以上大幅提速、免补丁调节光流分辨率）；关闭可回到原版 CUDA VFG")
+                                            : qsTr("已关闭 · 当前使用原版 NVIDIA CUDA VFG；开启后高/中档将改用 DirectML + HLSL 缓存引擎提速")
                                 VSwitch {
                                     objectName: "list-vfg-perf-optimized"
                                     checked: veyra.vfgPerfOptimized
@@ -2238,7 +2238,7 @@ VPage {
                                 label: qsTr("VFG 补帧画质")
                                 visible: veyra.fgBackendName === "vfg"
                                 hint: veyra.vfgPerfOptimizedLocked
-                                    ? qsTr("AMD 显卡当前支持 VFG 高档（DirectML + HLSL 性能优化版）")
+                                    ? qsTr("AMD 显卡当前支持 VFG 高档与中档（DirectML + HLSL 性能优化版）")
                                     : qsTr("高：边缘最稳（30→60 推荐）· 混合：关键帧高画质、过渡帧省性能（3X/4X 推荐）· 中 / 低：显卡吃紧时用")
                                 VSelect {
                                     objectName: "list-vfg-quality"
@@ -2299,7 +2299,7 @@ VPage {
                             }
                             Rectangle {
                                 objectName: "list-vfg-ada-caution-banner"
-                                visible: veyra.fgBackendName === "vfg" && !!veyra.isAdaGpu && !veyra.vfgAdaMediumLocked && (veyra.vfgQuality === 1 || veyra.vfgQuality === 3 || veyra.vfgQuality === 5)
+                                visible: veyra.fgBackendName === "vfg" && !!veyra.isAdaGpu && !veyra.vfgAdaMediumLocked && ((veyra.vfgQuality === 1 && !(veyra.vfgPerfOptimized && veyra.vfgPerfOptimizedAvailable)) || veyra.vfgQuality === 3 || veyra.vfgQuality === 5)
                                 Layout.fillWidth: true
                                 Layout.topMargin: 4
                                 Layout.bottomMargin: 4
@@ -2374,7 +2374,7 @@ VPage {
                             VRow {
                                 label: qsTr("VFG 渲染分辨率")
                                 visible: veyra.fgBackendName === "vfg" && (veyra.vfgQuality === 1 || veyra.vfgQuality === 3 || veyra.vfgQuality === 5)
-                                hint: qsTr("提高「中」档内部运动计算分辨率（默认 540p）：720p/864p 可显著消除树叶与文字模糊且低占用；1080p 适合慢镜头，极快镜头下可能缩小运动捕捉范围（支持 RTX 30 / 40 / 50）")
+                                hint: qsTr("提高「中」档内部运动计算分辨率（默认 540p）：720p/864p 可显著消除树叶与文字模糊且低占用；1080p 适合慢镜头，极快镜头下可能缩小运动捕捉范围（支持 RTX 30 / 40 / 50 与 AMD 显卡）")
                                 VSelect {
                                     objectName: "list-vfg-flow-resolution"
                                     options: [
@@ -2422,9 +2422,9 @@ VPage {
                             VRow {
                                 label: qsTr("VFG 自动调控")
                                 visible: veyra.fgBackendName === "vfg" && !veyra.vfgPerfOptimizedLocked
-                                enabled: veyra.vfgQuality !== 0 && veyra.fgMultiplier === 2 && !(veyra.vfgQuality === 2 && veyra.vfgPerfOptimized && veyra.vfgPerfOptimizedAvailable)
+                                enabled: veyra.vfgQuality !== 0 && veyra.fgMultiplier === 2 && !((veyra.vfgQuality === 2 || veyra.vfgQuality === 1) && veyra.vfgPerfOptimized && veyra.vfgPerfOptimizedAvailable)
                                 opacity: enabled ? 1 : 0.5
-                                hint: qsTr("实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效（性能优化版高档不适用）")
+                                hint: qsTr("实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效（性能优化版高/中档不适用）")
                                 VSwitch {
                                     objectName: "list-vfg-auto-regulate"
                                     checked: veyra.vfgAutoRegulate

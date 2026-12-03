@@ -834,7 +834,8 @@ int QmlPlayerBridge::addEffect(const QString& type, bool residualStack) {
             pending.frameGenerationBackend=fgBackend;
             if (fgBackend == engine::FrameGenerationBackend::Vfg && primaryGpuVendor() == 0x1002u) {
                 pending.vfgPerfOptimized = true;
-                pending.vfgQuality = 2;
+                if (pending.vfgQuality != 1u && pending.vfgQuality != 2u)
+                    pending.vfgQuality = 2u;
             }
             c.fgMultiplier=normalizeFgMultiplier(c.fgMultiplier,fgBackend,fgCeiling);
         }
@@ -911,7 +912,8 @@ int QmlPlayerBridge::addEffect(const QString& type, bool residualStack) {
         next.frameGenerationBackend=fgBackend;
         if (fgBackend == engine::FrameGenerationBackend::Vfg && primaryGpuVendor() == 0x1002u) {
             next.vfgPerfOptimized = true;
-            next.vfgQuality = 2;
+            if (next.vfgQuality != 1u && next.vfgQuality != 2u)
+                next.vfgQuality = 2u;
         }
         impl_->validation=engine::validateChain(c);
         if(!impl_->validation.accepted||!next.validate().empty()||

@@ -95,18 +95,27 @@ DialogLayer {
         const maxMult = Math.max(2, Math.min(4, Math.floor(refresh / Math.max(1, content) + 0.05)))
         const list = []
         const add = (backend, quality, mult, name) => { if (mult <= maxMult && capOk(backend)) list.push({ backend: backend, quality: quality, mult: mult, name: name }) }
-        const avoidVfgMedium = !!(veyra.isAdaGpu || veyra.vfgAdaMediumLocked)
+        const dmlMediumSafe = !!(veyra.vfgPerfOptimized && veyra.vfgPerfOptimizedAvailable)
+        const avoidCudaMedium = !!(veyra.isAdaGpu || veyra.vfgAdaMediumLocked)
         if (veyra.vfgPerfOptimizedLocked) {
             add("vfg", 2, 2, qsTr("VFG 高 · 2X"))
             add("vfg", 2, 3, qsTr("VFG 高 · 3X"))
             add("vfg", 2, 4, qsTr("VFG 高 · 4X"))
+            add("vfg", 1, 2, qsTr("VFG 中 · 2X"))
+            add("vfg", 1, 3, qsTr("VFG 中 · 3X"))
+            add("vfg", 1, 4, qsTr("VFG 中 · 4X"))
         } else {
             add("vfg", 2, 2, qsTr("VFG 高 · 2X"))
-            if (avoidVfgMedium) {
+            if (avoidCudaMedium) {
                 add("vfg", 4, 3, qsTr("VFG 混合（高+低）· 3X"))
                 add("vfg", 4, 4, qsTr("VFG 混合（高+低）· 4X"))
-                add("vfg", 0, 2, qsTr("VFG 低 · 2X"))
-                add("vfg", 0, 4, qsTr("VFG 低 · 4X"))
+                if (dmlMediumSafe) {
+                    add("vfg", 1, 2, qsTr("VFG 中 · 2X"))
+                    add("vfg", 1, 4, qsTr("VFG 中 · 4X"))
+                } else {
+                    add("vfg", 0, 2, qsTr("VFG 低 · 2X"))
+                    add("vfg", 0, 4, qsTr("VFG 低 · 4X"))
+                }
             } else {
                 add("vfg", 3, 3, qsTr("VFG 混合（高+中）· 3X"))
                 add("vfg", 3, 4, qsTr("VFG 混合（高+中）· 4X"))
