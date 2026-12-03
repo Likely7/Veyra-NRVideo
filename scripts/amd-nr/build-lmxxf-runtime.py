@@ -9,6 +9,12 @@ p.add_argument('--model', choices=('small','original'), default='small')
 p.add_argument('--build', type=Path, required=True)
 p.add_argument('--tmp', type=Path, required=True)
 p.add_argument('--log', type=Path, required=True)
+# the output root and the MSVC environment were fixed to the
+# upstream developer's machine; both stay the default.
+p.add_argument('--root', type=Path, default=Path('E:/项目/Veyra'),
+               help='every build/tmp/log path must lie under this directory')
+p.add_argument('--vcvars', default=r'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat')
+p.add_argument('--vcvars-ver', default='', help='optional -vcvars_ver toolset, e.g. 14.43')
 a = p.parse_args()
 source = a.source.resolve()
 if (source / '.git').exists():
@@ -37,7 +43,7 @@ for file in (source/'Development/HIP').glob('*.h'):
 if not attributes or any(x != 'noinline' for x in attributes):
     raise SystemExit('Review MSVC compatibility shim for changed GNU attributes')
 for target in (a.build,a.tmp,a.log.parent):
-    target.resolve().relative_to(Path('E:/项目/Veyra').resolve())
+    target.resolve().relative_to(a.root.resolve())
     target.mkdir(parents=True,exist_ok=True)
 # Compile isolated copies of the same MIT implementation. The model selector is
 # fixed per DLL, so different NR layers never exchange a process-global mode and
@@ -55,10 +61,15 @@ for directory in ('src','include','Development/HIP'):
 patch = Path(__file__).resolve().parents[2]/'third_party/lmxxf/veyra-model-isolation.patch'
 subprocess.run(['git','apply','--check',str(patch)],cwd=build_source,check=True)
 subprocess.run(['git','apply',str(patch)],cwd=build_source,check=True)
+# optional host motion for Fast History (LmxxfNrFrameInfo growth).
+motion_patch = patch.with_name('veyraforamd-motion-history.patch')
+subprocess.run(['git','apply','--check',str(motion_patch)],cwd=build_source,check=True)
+subprocess.run(['git','apply',str(motion_patch)],cwd=build_source,check=True)
 model_source=Path(__file__).with_name('veyra-runtime-model.cpp').resolve()
 output_name='LmxxfNrRuntime.dll' if a.model=='small' else 'LmxxfNrRuntime-Original.dll'
 script = a.tmp/'lmxxf-build.cmd'
-script.write_text('@echo off\ncall "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat" >nul 2>&1\nif errorlevel 1 exit /b 4\ncd /d "%LMXXF_TASK_BUILD%"\ncl /nologo /std:c++17 /utf-8 /EHsc /O2 /LD /MD /DVEYRA_LMXXF_MODEL_MODE=%LMXXF_TASK_MODEL% /FI"%LMXXF_TASK_COMPAT%" /DNOMINMAX /D_WIN32_WINNT=0x0A00 /DLMXXF_NR_RUNTIME_EXPORTS /I"%LMXXF_TASK_SOURCE%\\include" /I"%LMXXF_TASK_SOURCE%\\src" /I"%LMXXF_TASK_SOURCE%\\Development\\HIP" "%LMXXF_TASK_SOURCE%\\src\\LmxxfNrRuntime.cpp" \"%LMXXF_TASK_MODEL_SOURCE%\" /Fe:%LMXXF_TASK_OUTPUT% /link d3d12.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib\nexit /b %errorlevel%\n',encoding='ascii')
+vcvars_args=(' -vcvars_ver='+a.vcvars_ver) if a.vcvars_ver else ''
+script.write_text('@echo off\nset "PATH=%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer;%PATH%"\ncall "'+a.vcvars+'"'+vcvars_args+' >nul 2>&1\nif errorlevel 1 exit /b 4\ncd /d "%LMXXF_TASK_BUILD%"\ncl /nologo /std:c++17 /utf-8 /EHsc /O2 /LD /MD /DVEYRA_LMXXF_MODEL_MODE=%LMXXF_TASK_MODEL% /FI"%LMXXF_TASK_COMPAT%" /DNOMINMAX /D_WIN32_WINNT=0x0A00 /DLMXXF_NR_RUNTIME_EXPORTS /I"%LMXXF_TASK_SOURCE%\\include" /I"%LMXXF_TASK_SOURCE%\\src" /I"%LMXXF_TASK_SOURCE%\\Development\\HIP" "%LMXXF_TASK_SOURCE%\\src\\LmxxfNrRuntime.cpp" \"%LMXXF_TASK_MODEL_SOURCE%\" /Fe:%LMXXF_TASK_OUTPUT% /link d3d12.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib\nexit /b %errorlevel%\n',encoding='ascii')
 env=os.environ.copy()
 env.update(LMXXF_TASK_SOURCE=str(build_source.resolve()),LMXXF_TASK_MODEL_SOURCE=str(model_source),LMXXF_TASK_MODEL="0" if a.model=="small" else "1",LMXXF_TASK_OUTPUT=output_name,LMXXF_TASK_BUILD=str(a.build.resolve()),
     LMXXF_TASK_COMPAT=str(Path(__file__).with_name('msvc-compat.h').resolve()),
@@ -66,7 +77,7 @@ env.update(LMXXF_TASK_SOURCE=str(build_source.resolve()),LMXXF_TASK_MODEL_SOURCE
 with a.log.open('xb') as log:
     code=subprocess.run(['cmd.exe','/d','/c',str(script.resolve())],cwd=source,env=env,
         stdout=log,stderr=subprocess.STDOUT,timeout=290).returncode
-receipt={'passed':code==0,'sourceCommit':PIN,'model':a.model,'command':['cmd.exe','/d','/c',str(script.resolve())],'sourceInputs':inputs,'patchSha256':hashlib.sha256(patch.read_bytes()).hexdigest(),'compatSha256':hashlib.sha256(Path(__file__).with_name('msvc-compat.h').read_bytes()).hexdigest(),'modelSourceSha256':hashlib.sha256(model_source.read_bytes()).hexdigest(),'log':str(a.log)}
+receipt={'passed':code==0,'sourceCommit':PIN,'model':a.model,'command':['cmd.exe','/d','/c',str(script.resolve())],'sourceInputs':inputs,'patchSha256':hashlib.sha256(patch.read_bytes()).hexdigest(),'motionPatchSha256':hashlib.sha256(motion_patch.read_bytes()).hexdigest(),'compatSha256':hashlib.sha256(Path(__file__).with_name('msvc-compat.h').read_bytes()).hexdigest(),'modelSourceSha256':hashlib.sha256(model_source.read_bytes()).hexdigest(),'log':str(a.log)}
 if code==0:
     dll=a.build/output_name;receipt.update(path=str(dll),bytes=dll.stat().st_size,sha256=hashlib.sha256(dll.read_bytes()).hexdigest())
 a.log.with_suffix('.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
