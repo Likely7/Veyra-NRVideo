@@ -190,5 +190,63 @@ DialogLayer {
                 onToggled: checked => xbDialog.xb.set("d3d11Decode", checked)
             }
         }
+        VRow {
+            visible: !xbDialog.chooseForCapture
+            label: qsTr("传输引擎")
+            hint: qsTr("V1 原版：原生 libdatachannel 收流，延迟略低。V2 增强版：与 XStreaming 相同的 Chromium WebRTC 收流（WebView2），抗丢包/抖动更强、复杂网络更稳。断开后重新连接生效。")
+            hintBelow: true
+            VSelect {
+                objectName: "xbox-transport-engine"
+                implicitWidth: 170
+                title: qsTr("传输引擎")
+                options: [{id:"1",label:qsTr("V1 原版")},{id:"2",label:qsTr("V2 增强版")}]
+                value: xbDialog.st.transportEngine === 1 ? qsTr("V1 原版") : qsTr("V2 增强版")
+                onPicked: id => xbDialog.xb.set("transportEngine", Number(id))
+            }
+        }
+        VRow {
+            visible: !xbDialog.chooseForCapture
+            label: qsTr("码率上限 (Mbps)")
+            hint: qsTr("0 = 由主机决定。建议 15–30；过高可能被主机钳制。")
+            DialogTextField {
+                objectName: "xbox-bitrate"
+                implicitWidth: 110
+                placeholder: "0"
+                text: String(Math.round((xbDialog.st.videoBitrateKbps || 0) / 1000))
+                onEdited: text => xbDialog.xb.set("videoBitrateKbps", Math.max(0, Math.min(40, parseInt(text) || 0)) * 1000)
+            }
+        }
+        VRow {
+            visible: !xbDialog.chooseForCapture
+            label: qsTr("自定义 TURN（可选）")
+            hint: qsTr("格式 turn:主机:端口；复杂 NAT 下的兜底中继。用户名/密码可留空。")
+            DialogTextField {
+                objectName: "xbox-turn-url"
+                implicitWidth: 190
+                placeholder: "turn:host:3478"
+                text: xbDialog.st.turnUrl || ""
+                onEdited: text => xbDialog.xb.set("turnUrl", text)
+            }
+        }
+        VRow {
+            visible: !xbDialog.chooseForCapture && (xbDialog.st.turnUrl || "").length > 0
+            label: qsTr("TURN 用户名")
+            DialogTextField {
+                objectName: "xbox-turn-user"
+                implicitWidth: 150
+                text: xbDialog.st.turnUser || ""
+                onEdited: text => xbDialog.xb.set("turnUser", text)
+            }
+        }
+        VRow {
+            visible: !xbDialog.chooseForCapture && (xbDialog.st.turnUrl || "").length > 0
+            label: qsTr("TURN 密码")
+            DialogTextField {
+                objectName: "xbox-turn-pass"
+                implicitWidth: 150
+                text: xbDialog.st.turnPass || ""
+                onEdited: text => xbDialog.xb.set("turnPass", text)
+            }
+        }
     }
 }

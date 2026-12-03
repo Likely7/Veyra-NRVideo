@@ -133,7 +133,7 @@ std::string WebRtcSession::describeCodecs(const std::string& sdp) {
     return out;
 }
 
-bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono::milliseconds timeout) {
+bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono::milliseconds timeout, const StreamProfile& profile) {
     const auto fail = [&](const std::string& why) {
         if (error) *error = why;
         log::warn("xbox", "webrtc start failed: " + why);
@@ -143,6 +143,25 @@ bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono:
     config.disableAutoNegotiation = true;
     config.maxMessageSize = 256 * 1024;
     if (!bindAddress_.empty()) config.bindAddress = bindAddress_;
+    if (!customVideoSize_) {
+        int vw = 1920, vh = 1080;
+        viewportForTier(profile.tier, &vw, &vh);
+        videoWidth_ = unsigned(vw);
+        videoHeight_ = unsigned(vh);
+    }
+    // ICE servers: the reference clients' public STUN list plus any user TURN. Without them
+    // libjuice gathers host candidates only, which fails across some NATs.
+    if (profile.useStun)
+        for (const auto& s : defaultStunServers()) config.iceServers.emplace_back(s.url);
+    for (const auto& s : profile.iceServers) {
+        std::string host; uint16_t port = 3478; bool turn = false;
+        if (!parseIceServerUrl(s.url, &host, &port, &turn)) {
+            log::warn("xbox", "ignoring invalid ICE server URL: " + s.url);
+            continue;
+        }
+        if (turn) config.iceServers.emplace_back(host, port, s.username, s.credential);
+        else config.iceServers.emplace_back(host, port);
+    }
     auto connection = std::make_shared<rtc::PeerConnection>(config);
     { std::lock_guard lock(gate_->mutex); pc_ = std::move(connection); }
 
@@ -165,18 +184,27 @@ bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono:
     // in the reference client's order: Main, Constrained Baseline, Baseline).
     rtc::Description::Audio audio("0", rtc::Description::Direction::SendRecv);
     audio.addOpusCodec(111, std::string("minptime=10;useinbandfec=1;stereo=1"));
+    // b=AS hints are a native part of the media description (Description::Media::setBitrate);
+    // the automatic offer then carries them. No hint keeps the historical offer byte for byte.
+    if (profile.audioBitrateKbps > 0) audio.setBitrate(profile.audioBitrateKbps);
     audio_ = pc_->addTrack(audio);
     rtc::Description::Video video("1", rtc::Description::Direction::RecvOnly);
     video.addH264Codec(102, std::string("level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=4d001f"));
     video.addH264Codec(104, std::string("level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f"));
     video.addH264Codec(106, std::string("level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f"));
+    if (profile.videoBitrateKbps > 0) video.setBitrate(profile.videoBitrateKbps);
     video_ = pc_->addTrack(video);
 
+    // Receive chain order (last chained runs first): RTCP + raw RTP continuity window ->
+    // loss recovery (reorder + NACK) -> depacketizer. Without the recovery stage a single lost
+    // RTP packet tears an FU-A NAL and the decoder smears every following P frame.
     auto depacketizer = std::make_shared<rtc::H264RtpDepacketizer>(rtc::NalUnit::Separator::LongStartSequence);
-    video_->setMediaHandler(depacketizer);
+    auto lossRecovery = std::make_shared<VideoLossRecovery>();
     auto videoReceiver = std::make_shared<VideoReceivingSession>();
+    video_->setMediaHandler(depacketizer);
+    video_->chainMediaHandler(lossRecovery);
     video_->chainMediaHandler(videoReceiver);
-    { std::lock_guard lock(gate_->mutex); videoReceiver_ = std::move(videoReceiver); }
+    { std::lock_guard lock(gate_->mutex); lossRecovery_ = std::move(lossRecovery); videoReceiver_ = std::move(videoReceiver); }
     video_->onFrame([this, gate=gate_](rtc::binary data, rtc::FrameInfo info) {
         std::lock_guard callbackLock(gate->mutex);if(!gate->open)return;
         ++videoUnits_;
@@ -237,7 +265,10 @@ bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono:
     pc_->setLocalDescription(rtc::Description::Type::Offer);
     {
         std::unique_lock lock(mutex_);
-        changed_.wait_for(lock, std::chrono::seconds(5), [&] { return pc_->gatheringState() == rtc::PeerConnection::GatheringState::Complete; });
+        // Public STUN queries can outlast the old 5 s budget; gathering still proceeds with
+        // whatever candidates exist when the budget runs out.
+        const auto budget = config.iceServers.empty() ? std::chrono::seconds(5) : std::chrono::seconds(8);
+        changed_.wait_for(lock, budget, [&] { return pc_->gatheringState() == rtc::PeerConnection::GatheringState::Complete; });
     }
     const auto local = pc_->localDescription();
     if (!local) return fail("no local description");
@@ -465,6 +496,12 @@ WebRtcStats WebRtcSession::stats() const {
     s.keyframeRequests = keyframeRequests_.load();
     s.videoBytes = videoBytes_.load();
     if (videoReceiver_) s.videoRtp = videoReceiver_->stats();
+    if (lossRecovery_) {
+        const auto loss = lossRecovery_->stats();
+        s.nacksSent = loss.nacksSent;
+        s.packetsRecovered = loss.packetsRecovered;
+        s.framesDroppedIncomplete = loss.framesDropped;
+    }
     s.handshakeDone = handshakeDone_.load();
     if (const auto pc = gate_->open?pc_:nullptr) {
         s.bytesReceived = pc->bytesReceived();

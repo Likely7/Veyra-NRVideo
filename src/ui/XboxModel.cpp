@@ -9,6 +9,7 @@
 #include <QMetaObject>
 #include <QSaveFile>
 #include <QUrl>
+#include <algorithm>
 #include <chrono>
 
 #include "veyra/Log.h"
@@ -74,8 +75,13 @@ void XboxModel::loadSettings() {
     lastName_ = o.value("lastName").toString();
     gamepad_ = o.value("gamepad").toBool(true);
     softwareDecode_ = o.value("softwareDecode").toBool(false);
-    d3d11Decode_ = o.value("d3d11Decode").toBool(false);
+    d3d11Decode_ = o.contains("d3d11Decode") ? o.value("d3d11Decode").toBool(false) : (o.value("decodeBackend").toInt(0) == 1);
     resolution_ = streamResolution(o.value("resolution").toInt()).value_or(xbox::StreamResolution::Auto);
+    videoBitrateKbps_ = std::clamp(o.value("videoBitrateKbps").toInt(0), 0, 40000);
+    transportEngine_ = o.value("transportEngine").toInt(2) == 1 ? 1 : 2;
+    turnUrl_ = o.value("turnUrl").toString();
+    turnUser_ = o.value("turnUser").toString();
+    turnPass_ = o.value("turnPass").toString();
 }
 
 void XboxModel::saveSettings() const {
@@ -83,9 +89,13 @@ void XboxModel::saveSettings() const {
     std::filesystem::create_directories(xbox::dataDirectory(), ec);
     QSaveFile file(settingsPath());
     if (!file.open(QIODevice::WriteOnly)) return;
-    file.write(QJsonDocument(QJsonObject{{"lastConsole", lastId_}, {"lastName", lastName_}, {"gamepad", gamepad_},
-                                        {"softwareDecode", softwareDecode_}, {"d3d11Decode", d3d11Decode_},
-                                        {"resolution", int(resolution_)}}).toJson());
+    file.write(QJsonDocument(QJsonObject{
+        {"lastConsole", lastId_}, {"lastName", lastName_}, {"gamepad", gamepad_},
+        {"softwareDecode", softwareDecode_}, {"d3d11Decode", d3d11Decode_},
+        {"resolution", int(resolution_)}, {"videoBitrateKbps", videoBitrateKbps_},
+        {"transportEngine", transportEngine_}, {"turnUrl", turnUrl_},
+        {"turnUser", turnUser_}, {"turnPass", turnPass_},
+    }).toJson());
     file.commit();
 }
 
@@ -94,7 +104,9 @@ QVariantMap XboxModel::state() const {
         {"signedIn", account_->signedIn()}, {"busy", busy_}, {"status", status_}, {"code", code_},
         {"verificationUri", verificationUri_}, {"signingIn", signingIn_}, {"selected", selected_}, {"gamepad", gamepad_},
         {"streaming", streamActive_}, {"stream", stream_}, {"lastLabel", lastName_}, {"softwareDecode", softwareDecode_},
-        {"d3d11Decode", d3d11Decode_}, {"resolution", int(resolution_)},
+        {"d3d11Decode", d3d11Decode_}, {"decodeBackend", d3d11Decode_ ? 1 : 0}, {"resolution", int(resolution_)},
+        {"videoBitrateKbps", videoBitrateKbps_}, {"transportEngine", transportEngine_},
+        {"turnUrl", turnUrl_}, {"turnUser", turnUser_}, {"turnPass", turnPass_},
     };
 }
 
@@ -221,9 +233,16 @@ void XboxModel::select(const QString& id) {
 }
 
 bool XboxModel::set(const QString& key, const QVariant& value) {
+    if (!loaded_) { loadSettings(); loaded_ = true; }
     if (key == "gamepad") { gamepad_ = value.toBool(); saveSettings(); emit changed(); return true; }
     if (key == "softwareDecode") { softwareDecode_ = value.toBool(); saveSettings(); emit changed(); return true; }
     if (key == "d3d11Decode") { d3d11Decode_ = value.toBool(); saveSettings(); emit changed(); return true; }
+    if (key == "decodeBackend") { d3d11Decode_ = value.toInt() == 1; saveSettings(); emit changed(); return true; }
+    if (key == "videoBitrateKbps") { videoBitrateKbps_ = std::clamp(value.toInt(), 0, 40000); saveSettings(); emit changed(); return true; }
+    if (key == "transportEngine") { transportEngine_ = value.toInt() == 1 ? 1 : 2; saveSettings(); emit changed(); return true; }
+    if (key == "turnUrl") { turnUrl_ = value.toString().trimmed(); saveSettings(); emit changed(); return true; }
+    if (key == "turnUser") { turnUser_ = value.toString().trimmed(); saveSettings(); emit changed(); return true; }
+    if (key == "turnPass") { turnPass_ = value.toString(); saveSettings(); emit changed(); return true; }
     if (key == "resolution") {
         bool valid = false;
         const auto selected = streamResolution(value.toInt(&valid));
@@ -248,6 +267,14 @@ bool XboxModel::launchConsole(const QString& id, const QString& name, bool start
     launch.desc.softwareDecode = softwareDecode_;
     launch.desc.d3d11Decode = d3d11Decode_;
     launch.desc.resolution = resolution_;
+    launch.desc.transportEngine = transportEngine_;
+    launch.desc.profile.decodeBackend = d3d11Decode_ ? xbox::DecodeBackend::D3D11VA : xbox::DecodeBackend::Auto;
+    launch.desc.profile.tier = xbox::QualityTier::P1080Hq;
+    launch.desc.profile.videoBitrateKbps = videoBitrateKbps_;
+    launch.desc.profile.useStun = true;
+    launch.desc.profile.fullTeredo = true;
+    if (!turnUrl_.isEmpty())
+        launch.desc.profile.iceServers.push_back({turnUrl_.toStdString(), turnUser_.toStdString(), turnPass_.toStdString()});
     launch.label = name.isEmpty() ? QStringLiteral("Xbox") : name;
     launch.startupFullscreen = startupFullscreen;
     if (!launch_(std::move(launch))) { status_ = tr("无法开始串流，请查看日志。"); emit changed(); return false; }
@@ -272,6 +299,7 @@ std::optional<source::XboxConnectDesc> XboxModel::controlRequest(const QString& 
     request.account = account_;
     request.serverId = host.toStdString();
     request.controlOnly = true;
+    request.transportEngine = 1;
     for (const auto& console : consoles_) {
         const auto fields = console.toMap();
         if (fields.value("id").toString() == host) request.consoleName = fields.value("name").toString().toStdString();
@@ -293,10 +321,13 @@ void XboxModel::updateStream(bool active, const source::XboxStats& s) {
         const char* names[] = {"idle", "starting", "connecting", "streaming", "ended", "failed"};
         now = QVariantMap{
             {"state", names[size_t(s.state)]}, {"message", veyra::ui::i18n::text(s.message)}, {"codec", "H.264"},
-            {"hardware", s.hardwareDecode}, {"width", int(s.width)}, {"height", int(s.height)},
+            {"hardware", s.hardwareDecode}, {"softwareActive", s.softwareDecodeActive}, {"tier", s.qualityTier},
+            {"transport", s.transportEngine}, {"width", int(s.width)}, {"height", int(s.height)},
             {"receivedFps", s.receivedFps}, {"decodedFps", s.decodedFps}, {"videoMbps", s.videoMbps},
             {"decodeMs", s.decodeMs}, {"rttMs", s.rttMs}, {"dropped", double(s.dropped)},
             {"decodeErrors", double(s.decodeErrors)}, {"keyframes", double(s.keyframeRequests)},
+            {"nacks", double(s.nacksSent)}, {"recovered", double(s.packetsRecovered)},
+            {"incompleteDrops", double(s.framesDroppedIncomplete)},
         };
     }
     if (now == stream_ && active == streamActive_) return;

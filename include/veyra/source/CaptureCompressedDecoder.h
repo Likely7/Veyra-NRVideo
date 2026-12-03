@@ -50,6 +50,9 @@ public:
     // the software decoder runs several low-delay threads. Capture cards keep
     // the original behaviour.
     void setStreamProfile(bool enabled);
+    // Streaming sources may prefer D3D11VA for H.264 as well (resolved through
+    // HardwareMode::D3D11Retained so queued GPU frames hold leased surfaces).
+    void setPreferD3D11VA(bool enabled);
     // Xbox targets begin with an estimate. In this mode the decoder can resize
     // an owned CPU target to the actual coded dimensions after the first frame.
     void preserveSoftwareStreamExtent(bool enabled);

@@ -16,6 +16,8 @@
 
 #include "veyra/xbox/Protocol.h"
 #include "veyra/xbox/StreamApi.h"
+#include "veyra/xbox/StreamProfile.h"
+#include "veyra/xbox/VideoLossRecovery.h"
 #include "veyra/xbox/VideoRtpReceive.h"
 
 namespace rtc {
@@ -53,6 +55,7 @@ struct WebRtcStats {
     uint64_t bytesReceived = 0;      // data channels (libdatachannel's count)
     uint64_t videoBytes = 0;         // received access units, including controller-session keepalive
     uint64_t videoUnits = 0, audioPackets = 0, keyframeRequests = 0;
+    uint64_t nacksSent = 0, packetsRecovered = 0, framesDroppedIncomplete = 0;
     VideoRtpStats videoRtp;
     double rttMs = 0;
     bool handshakeDone = false;
@@ -71,12 +74,16 @@ public:
         videoWidth_ = width;
         videoHeight_ = height;
         requestResolution_ = requestResolution;
+        customVideoSize_ = true;
     }
     // Tests: gather candidates on this address only (e.g. "127.0.0.1"). Empty: every interface.
     void setBindAddress(std::string address) { bindAddress_ = std::move(address); }
 
     // Offer, signalling, ICE; returns once connected, false (with `error`) on failure or timeout.
-    bool start(Signaling& signaling, std::string* error, std::chrono::milliseconds timeout = std::chrono::seconds(20));
+    // The profile selects the viewport report (unless overridden by preferVideoSize), b=AS hints
+    // and the ICE servers; the default reproduces the historical offer byte for byte.
+    bool start(Signaling& signaling, std::string* error, std::chrono::milliseconds timeout = std::chrono::seconds(20),
+               const StreamProfile& profile = {});
     // True once the console acknowledged the message-channel handshake (input is accepted from then on).
     bool ready() const { return handshakeDone_.load(); }
     bool waitReady(std::chrono::milliseconds timeout);
@@ -111,6 +118,7 @@ private:
     uint32_t lastFeedbackRtp_=0;
     std::shared_ptr<rtc::PeerConnection> pc_;
     std::shared_ptr<rtc::Track> audio_, video_;
+    std::shared_ptr<VideoLossRecovery> lossRecovery_;
     std::shared_ptr<VideoReceivingSession> videoReceiver_;
     std::shared_ptr<rtc::DataChannel> chat_, control_, input_, message_;
     std::mutex mutex_;
@@ -123,6 +131,7 @@ private:
     std::string bindAddress_;
     unsigned videoWidth_ = 1920, videoHeight_ = 1080;
     bool requestResolution_ = false;
+    bool customVideoSize_ = false;
 };
 
 } // namespace veyra::xbox

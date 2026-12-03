@@ -24,7 +24,7 @@
 #include "veyra/source/MoonlightSessionSource.h"
 #endif
 #ifdef VEYRA_ENABLE_XBOX
-#include "veyra/source/XboxSessionSource.h"
+#include "veyra/source/IXboxSource.h"
 #include "veyra/engine/XboxControllerSession.h"
 #endif
 #include "veyra/media/AudioTrack.h"
@@ -37,7 +37,7 @@
 #include "veyra/engine/ScreenTextCapture.h"
 #include "veyra/engine/ConsoleAimReadback.h"
 #include "veyra/engine/DisplayStateService.h"
-namespace veyra::source { struct RemotePlayConnectDesc; class RemotePlaySessionSource; struct MoonlightConnectDesc; class MoonlightSessionSource; struct XboxConnectDesc; class XboxSessionSource; }
+namespace veyra::source { struct RemotePlayConnectDesc; class RemotePlaySessionSource; struct MoonlightConnectDesc; class MoonlightSessionSource; struct XboxConnectDesc; class IXboxSource; class XboxSessionSource; }
 namespace veyra::remoteplay { struct ControllerState;struct ControllerFeedback;class MappedController; }
 namespace veyra::sink { struct RgbaImage; }
 namespace veyra::gfx { class D3D12DeviceContext; class CommandSlotRing; }
@@ -406,7 +406,7 @@ public:
     bool clearVfgAdaFaultLock();
 private:
 #ifdef VEYRA_ENABLE_XBOX
-    std::shared_ptr<source::XboxSessionSource> xboxInputSession(uint64_t target = 0) const;
+    std::shared_ptr<source::IXboxSource> xboxInputSession(uint64_t target = 0) const;
     XboxControllerSession xboxControl_;
 #endif
     void run(HWND,std::wstring,PlayerOptions,std::shared_ptr<source::RemotePlayConnectDesc> remoteRequest={},std::shared_ptr<source::MoonlightConnectDesc> moonlightRequest={},std::shared_ptr<source::XboxConnectDesc> xboxRequest={});
@@ -442,7 +442,7 @@ private:
     std::jthread controlThread_; // started on first use; joined (bounded) in the destructor
 #endif
     std::shared_ptr<source::MoonlightSessionSource> activeMoonlight_;
-    std::shared_ptr<source::XboxSessionSource> activeXbox_;
+    std::shared_ptr<source::IXboxSource> activeXbox_;
     PreviewView previewView_;
     std::wstring savePath_;
     uint64_t saveRevision_=0;

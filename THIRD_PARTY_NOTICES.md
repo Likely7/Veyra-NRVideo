@@ -1471,3 +1471,29 @@ Subtitle Hold is adapted from DosukaSOL/PushFPS at commit 731589e2 (original imp
 ### PSN remote streaming adapter (PR #262)
 
 `src/ui/PsnService.cpp` uses the public client identity, OAuth scopes, authorization/token endpoints and device-list JSON contract from chiaki-ng at `0e16950165f06e5c3291537c2eeba6e852be7120` (`gui/include/psnaccountid.h`, `gui/src/psnaccountid.cpp`, `gui/src/psntoken.cpp`, `lib/src/remote/holepunch.c`). Upstream credits the Account ID script to grill2010. Authentication state validation, Qt asynchronous requests, Windows DPAPI storage and Veyra UI integration were implemented for this fork. The existing Chiaki AGPL-3.0-only/OpenSSL-exception attribution applies to the combined program and derived protocol work. Additional cancellation patches under `scripts/remoteplay/patches/` retain that same license; exact pins and patch provenance are recorded in `dependency-lock.json`. No user credential, NVIDIA SDK or runtime binary is included in the Git changes.
+
+
+## Xbox V2 transport: WebView2 + XStreaming-player (2026-11-23)
+
+The selectable V2 engine (`-DVEYRA_ENABLE_XBOX=ON`, `XboxWebSource`) terminates
+WebRTC inside an offscreen **Microsoft Edge WebView2** and exports encoded
+H.264/Opus frames via `RTCRtpScriptTransform` before decode.
+
+- **WebView2 SDK**: vcpkg port `unofficial-webview2` (static loader
+  `WebView2LoaderStatic.lib`; no loader DLL ships). The Evergreen runtime must
+  be installed on the user's machine (standard on Windows 11). Microsoft SDK /
+  redistribution terms apply to the runtime; it is not bundled in source Git.
+  The SDK loader's BSD-style copyright is preserved in
+  `licenses/xbox/webview2.txt` and shipped in portable packages.
+- **XStreaming-player** (https://github.com/Geocld/XStreaming-player, MIT per
+  `package.json`, v0.3.4): the V2 player is a fork at base commit
+  `8e178aef067ec31625311865e5ee51a6924823e2` plus one local patch
+  `e4c12bd27f73e99b08b7f54eeccd2c27c330bff9` (attach the encoded transform before
+  negotiation; export via `self.postMessage`; wait for ICE gathering). Only the
+  **built** bundle `resources/xbox-player/veyra-xbox-player.js` is vendored;
+  provenance and rebuild steps are in `resources/xbox-player/README.md`, MIT
+  text in `licenses/xbox/xstreaming-player-MIT.txt`. The upstream repo ships no
+  LICENSE file; the MIT text is reproduced for attribution.
+- The V1 native engine (libdatachannel) and its notices above are unchanged and
+  remain selectable (and continue to power capture-side controller-only
+  sessions); V2 adds no libdatachannel usage of its own.
