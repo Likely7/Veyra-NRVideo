@@ -1,5 +1,13 @@
 # Xbox/NVIDIA fork changelog
 
+## 2.2.7
+
+- Merged upstream Veyra 2.2.3 (the `v2.2.3` release source, 106 commits: NR Tuning Studio, native-size 1:1 AI Deblur, adjustable VFG render resolution, frame-generation budget and pacing work, border guard, source-specific presets) and upstream `main`. The fork keeps its Xbox resolution request, asynchronous start and reconnect budget, streaming-token renewal, `[xbox-stats]` health line, gamepad physicality switch and installer. Upstream's Xbox frame-ready event is adopted.
+- Fixed the installer shipped with 2.2.5 and 2.2.6: it still expected a 2.2.4 payload on an official 2.2.1 base, so `Install.cmd` stopped with "This installer expects payload 2.2.4" before installing. Setup now reads the patch version from `payload.json` and the official base package from `base.json`, so it needs no edit per release.
+- The patch now sits on official Veyra 2.2.3. The package script compares the player's QML module with that official package and ships every file that differs, so the player never loads QML from another version. The separate DLSS Super Resolution download is gone: official 2.2.3 already ships 310.9.16.
+- CI checks `base.json`, rejects a hardcoded installer version, and requires the fork number to stay above the official base.
+- The fork number stays above upstream (2.2.3) so the launcher and the in-app update check keep the fork player.
+
 ## 2.2.6
 
 - Ship the curated example presets in the patch package. The package now carries the six-preset set from the repository `presets/` folder (Clean 60, High Quality 90, Balanced 120, Smooth 240, Smooth 240 HDR, Smooth 240 Ultra) instead of a stale duplicate under `scripts/xbox-portable/presets/`, which is removed so `presets/` is the single source of truth.

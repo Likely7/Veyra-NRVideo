@@ -22,6 +22,21 @@ jobs:
               (Resolve-Path "scripts/xbox-portable/$script").Path, [ref]$tokens, [ref]$errors)
             if ($errors) { $errors | Format-List; exit 1 }
           }
+      - name: Validate the official base and the version plumbing
+        shell: powershell
+        run: |
+          # The installer reads the patch version from payload.json and the official package from
+          # base.json. A hardcoded version once made setup reject every payload after 2.2.4.
+          $base = Get-Content scripts/xbox-portable/base.json -Raw | ConvertFrom-Json
+          if ($base.version -notmatch '^\d+\.\d+\.\d+$') { throw 'base.json version' }
+          if ($base.sha256 -notmatch '^[0-9A-Fa-f]{64}$') { throw 'base.json sha256' }
+          if ($base.zip -ne "Veyra-$($base.version)-NVIDIA-win64-portable.zip") { throw 'base.json zip name' }
+          if ($base.url -ne "https://github.com/Likely7/Veyra-NRVideo/releases/download/v$($base.version)/$($base.zip)") { throw 'base.json url' }
+          $installer = Get-Content scripts/xbox-portable/Install-VeyraXbox.ps1 -Raw
+          if ($installer -match '\$(version|base)\s*=\s*''\d') { throw 'Install-VeyraXbox.ps1 hardcodes a version.' }
+          $project = (Select-String CMakeLists.txt -Pattern '^project\(veyra VERSION (\d+\.\d+\.\d+) ').Matches[0].Groups[1].Value
+          if ([version]$project -le [version]$base.version) { throw "Fork $project must be numbered above official $($base.version)." }
+          "fork $project on official $($base.version)"
       - name: Validate the bundled presets
         shell: powershell
         run: |
