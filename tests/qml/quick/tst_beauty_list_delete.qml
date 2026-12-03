@@ -76,11 +76,54 @@ Item {
             findChild(page,"list-beauty-stage").open=true
             wait(650)
         }
+        // The window is capped at the screen height (1421 px on a 1440p
+        // display) while the fixture is 1800 px: lift the page so the target
+        // is inside the window, or the click lands nowhere.
+        function ensureInWindow(item) {
+            const overflow=item.mapToItem(null,0,item.height).y+40-fixture.Window.height
+            if(overflow>0){page.y-=overflow;wait(30)}
+            const top=item.mapToItem(null,0,0).y
+            if(top<0){page.y-=top-40;wait(30)}
+            verify(item.mapToItem(null,0,item.height).y<=fixture.Window.height)
+            verify(item.mapToItem(null,0,0).y>=0)
+        }
+        // Deleting a layer asks first (no undo); accept through the real button.
+        function confirmDelete() {
+            const box=findChild(page,"pro-destroy-confirm")
+            verify(box);tryVerify(()=>box.shown,500)
+            wait(250)
+            const accept=findChild(box,"pro-destroy-confirm-accept")
+            verify(accept);ensureInWindow(accept);mouseClick(accept)
+            verify(!box.shown)
+        }
+        function test_delete_waits_for_confirmation() {
+            const button=findChild(page,"beauty-card-delete-1")
+            ensureInWindow(button)
+            mouseClick(button)
+            compare(backend.removed.length,0)
+            const box=findChild(page,"pro-destroy-confirm")
+            tryVerify(()=>box.shown,500);wait(250)
+            const reject=findChild(box,"pro-destroy-confirm-reject")
+            verify(reject);ensureInWindow(reject);mouseClick(reject)
+            verify(!box.shown)
+            compare(backend.removed.length,0)
+            compare(backend.beautyLayers.length,2)
+            // Esc cancels too; Enter must not confirm a delete.
+            wait(300)  // the scrim fades out first
+            ensureInWindow(button)
+            mouseClick(button)
+            tryVerify(()=>box.shown,500)
+            keyClick(Qt.Key_Return)
+            verify(box.shown);compare(backend.removed.length,0)
+            keyClick(Qt.Key_Escape)
+            verify(!box.shown);compare(backend.removed.length,0)
+        }
         function test_menu_delete_does_not_hide_reused_card() {
             backend.reset(3);wait(60)
             const card=findChild(page,"beauty-card-2"),menu=findChild(page,"beauty-layer-menu")
             verify(card);verify(menu)
             menu.layer=card;menu.picked(4,{act:"del"})
+            confirmDelete()
             tryVerify(()=>backend.beautyLayers.length===2,1000)
             wait(400)
             const remaining=findChild(page,"beauty-card-2")
@@ -96,13 +139,9 @@ Item {
             backend.beautyLayers=[Object.assign({},backend.beautyLayers[0],{enabled:data.enabled})]
             const button=findChild(page,"beauty-card-delete-1")
             verify(button);verify(button.visible);verify(button.width>0)
-            // The window is capped at the screen height (1421 px on a 1440p
-            // display) while the fixture is 1800 px: lift the page so the button
-            // is inside the window, or the click lands nowhere.
-            const overflow=button.mapToItem(null,0,button.height).y+40-fixture.Window.height
-            if(overflow>0){page.y=-overflow;wait(30)}
-            verify(button.mapToItem(null,0,button.height).y<=fixture.Window.height)
+            ensureInWindow(button)
             mouseClick(button)
+            confirmDelete()
             compare(backend.beautyLayers.length,0)
             compare(backend.removed[0],4)
         }
@@ -110,6 +149,7 @@ Item {
             backend.reject=true
             const menu=findChild(page,"beauty-layer-menu")
             menu.layer=findChild(page,"beauty-card-1");menu.picked(4,{act:"del"})
+            confirmDelete()
             wait(400)
             compare(backend.beautyLayers.length,2)
             fuzzyCompare(findChild(page,"beauty-card-1").opacity,1,.001)

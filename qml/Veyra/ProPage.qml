@@ -18,6 +18,7 @@ import QtQuick.Effects
 
 VPage {
     id: root
+    readonly property bool nrWarmingUp: nrWarmup.active
     dragStripHeight: head.compact ? 92 : 56
     property alias videoBackgroundHost: videoArea
     signal requestPage(string page)
@@ -193,6 +194,7 @@ VPage {
         signal enabledEdited(int nodeIndex, bool enabled)
         signal duplicateRequested(int nodeIndex)
         signal removeRequested(int nodeIndex)
+        signal resetRequested(int nodeIndex)
         signal orderEdited(bool enabled)
         objectName: "nr-card-" + layerNumber
         Layout.fillWidth: true
@@ -221,7 +223,7 @@ VPage {
         }
         readonly property var timing: veyra.nodeTimings[String(layerData.id)] || ({})
         readonly property string timingText: timing.state === "measured" ? timing.ms.toFixed(2) + " ms"
-                                           : timing.state === "pending" ? qsTr("等待样本")
+                                           : timing.state === "pending" ? (root.nrWarmingUp && layerData.runtime === 4 ? qsTr("准备中") : qsTr("等待样本"))
                                            : timing.state === "failed" ? qsTr("启用失败") : ""
         summary: (layerData.residualStack ? qsTr("叠加强度 ") + layerData.stackStrength.toFixed(2)
                                         : nrEditor.sizeLabel + qsTr(" · 强度 ") + layerData.intensity.toFixed(2))
@@ -238,6 +240,7 @@ VPage {
             onEdited: (i, k, v) => card.edited(i, k, v)
             onDuplicateRequested: i => card.duplicateRequested(i)
             onRemoveRequested: i => card.removeRequested(i)
+            onResetRequested: i => card.resetRequested(i)
             onOrderEdited: e => card.orderEdited(e)
             onOpenTuningRequested: (i, tab) => root.requestNrTuning(i, tab)
         }
@@ -279,7 +282,8 @@ VPage {
                 icon: true; ghost: true; iconName: "trash"
                 implicitWidth: 26; implicitHeight: 26
                 tip: qsTr("删除这一层")
-                onClicked: veyra.removeEffect(card.layerData.index)
+                onClicked: root.confirmRemoveLayer(card,
+                                                   () => veyra.removeEffect(card.layerData.index))
             }
         }
         readonly property var timing: veyra.nodeTimings[String(layerData.index + 2)] || ({})
@@ -1219,10 +1223,14 @@ VPage {
                             Layout.preferredWidth: stageRow.parent ? stageRow.parent.stageValueWidth : 48
                             Layout.minimumWidth: Math.min(stageGrid.stageValueWidth, stageRow.width * 0.54)
                             elide: Text.ElideRight
-                            text: modelData.measured ? modelData.ms.toFixed(1) + " ms" : qsTr("未测量")
+                            text: modelData.measured ? modelData.ms.toFixed(1) + " ms" : modelData.sdk ? qsTr("SDK 内部") : qsTr("未测量")
                             HoverHandler { id: stageValueHover }
-                            ToolTip.visible: stageValueHover.hovered && modelData.measured
-                            ToolTip.text: modelData.label + " · " + qsTr("平均 ") + modelData.ms.toFixed(2) + " ms · P95 " + (modelData.p95 || 0).toFixed(2) + qsTr(" ms（最近一秒）")
+                            ToolTip.visible: stageValueHover.hovered && (modelData.measured || modelData.sdk === true)
+                            // Built only while hovered: modelData is a new map every snapshot.
+                            ToolTip.text: !stageValueHover.hovered ? ""
+                                : modelData.sdk && !modelData.measured
+                                ? qsTr("XeSS 在 SDK 内部生成帧，Veyra 无法单独计时这一步")
+                                : modelData.label + " · " + qsTr("平均 ") + modelData.ms.toFixed(2) + " ms · P95 " + (modelData.p95 || 0).toFixed(2) + qsTr(" ms（最近一秒）")
                             color: modelData.measured ? Theme.t1 : Theme.t3
                             font.family: Theme.fontMono
                             font.pixelSize: 11
@@ -1280,6 +1288,9 @@ VPage {
                             Text {
                                 objectName: "fps-low1"
                                 text: veyra.submitLowFpsKnown ? veyra.submitLowFps.toFixed(1) : "—"
+                                HoverHandler { id: lowFpsHover }
+                                ToolTip.visible: lowFpsHover.hovered && !veyra.submitLowFpsKnown
+                                ToolTip.text: qsTr("需要约 10 秒的提交记录才能计算；XeSS 自行呈现生成帧时可能无法计算")
                                 color: Theme.t1
                                 font.family: Theme.fontMono
                                 font.pixelSize: 13
@@ -1808,6 +1819,63 @@ VPage {
                                     }
                                 }
                             ]
+                            // AMD NR's first start on an RX 7000 translates every GPU
+                            // kernel (minutes on a GPU the shipped cache does not cover).
+                            // After a few seconds of waiting, say so, count the wait and
+                            // offer to go on without NR; a warm start never shows it.
+                            Rectangle {
+                                id: nrWarmup
+                                objectName: "list-nr-warmup"
+                                readonly property bool amdNrOn: veyra.nrLayers.some(l => l.enabled && l.runtime === 4)
+                                readonly property bool active: amdNrOn && (veyra.nrPreparing === true || veyra.captureEnhancementLoading === true)
+                                property int seconds: 0
+                                onActiveChanged: seconds = 0
+                                Timer { interval: 1000; repeat: true; running: nrWarmup.active; onTriggered: nrWarmup.seconds++ }
+                                visible: active && seconds >= 3
+                                Layout.fillWidth: true
+                                Layout.topMargin: 4
+                                implicitHeight: warmupCol.implicitHeight + 20
+                                radius: 10
+                                color: Theme.accentSoft
+                                border.width: 1
+                                border.color: Theme.accentGlow
+                                ColumnLayout {
+                                    id: warmupCol
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 10
+                                    spacing: 6
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        VSpinner {}
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: qsTr("正在准备 AMD NR · 已等待 %1").arg(veyra.formatTime(nrWarmup.seconds))
+                                            color: Theme.t1
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: Theme.fsSmall
+                                            font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: qsTr("首次使用可能要为这张显卡编译 GPU 内核，需要几分钟；完成后自动应用，之后启动约 1 秒。期间显示未应用 NR 的画面。")
+                                        color: Theme.t2
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: Theme.fsSmall
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    VButton {
+                                        objectName: "list-nr-warmup-off"
+                                        text: qsTr("暂不使用 NR")
+                                        ghost: true
+                                        onClicked: veyra.setAllNrEnabled(false)
+                                    }
+                                }
+                            }
                             Repeater {
                                 // Numeric count preserves delegates during slider edits.
                                 model: veyra.nrLayers.length
@@ -1824,8 +1892,10 @@ VPage {
                                     onDuplicateRequested: nodeIndex => { root.markPop(layerNumber + 1); root.selectedEffect = veyra.duplicateNrLayer(nodeIndex) }
                                     onRemoveRequested: nodeIndex => {
                                         if (layerCard.layerData.stackRequired) veyra.removeEffect(nodeIndex)
-                                        else layerCard.bye(() => veyra.removeEffect(nodeIndex))
+                                        else root.confirmRemoveLayer(layerCard,
+                                            () => layerCard.bye(() => veyra.removeEffect(nodeIndex)))
                                     }
+                                    onResetRequested: nodeIndex => destroyConfirm.askReset(layerCard.title, () => veyra.resetNrLayer(nodeIndex))
                                     onOrderEdited: enabled => veyra.lowLatency = enabled
                                 }
                             }
@@ -2346,7 +2416,8 @@ VPage {
                             VRow {
                                 label: qsTr("文件播放：严格补帧节奏")
                                 visible: veyra.sourceKind === "file"
-                                hint: qsTr("首张生成帧赶不上显示时间时跳过本组，减少晚帧，可能降低输出帧率。")
+                                // XeSS paces in its own SDK and never reads this (EngineController admitFile).
+                                hint: veyra.fgBackendName === "xess" ? qsTr("仅在播放文件时生效；采集卡和 XeSS 不使用此项") : qsTr("首张生成帧赶不上显示时间时跳过本组，减少晚帧，可能降低输出帧率。")
                                 VSwitch {
                                     checked: veyra.fgStrict
                                     onToggled: checked => veyra.fgStrict = checked
@@ -2459,7 +2530,9 @@ VPage {
                             VRow {
                                 visible: !veyra.nvidiaLowLatencyAvailable
                                 label: qsTr("低延迟队列")
-                                hint: qsTr("减少处理排队")
+                                // XeSS owns Present for its generated frames, so the
+                                // presenter turns the queue off (VideoPresenter.cpp).
+                                hint: veyra.presentationOwned ? qsTr("XeSS 自行调度呈现，此项当前不生效，选择会保留") : qsTr("减少处理排队")
                                 VSwitch {
                                     objectName: "list-low-queue"
                                     checked: veyra.fgLowQueue
@@ -2537,8 +2610,11 @@ VPage {
                     objectName: "pro-reset-current-page"
                     Layout.alignment: Qt.AlignTop
                     ghost: true
-                    text: qsTr("重置本页")
-                    onClicked: veyra.resetCurrentPage()
+                    text: qsTr("全部还原")
+                    tip: qsTr("还原画质、补帧与色彩设置")
+                    onClicked: destroyConfirm.ask(qsTr("还原全部画质设置？"),
+                        qsTr("将关闭并清除所有 NR 层、美颜层、超分、补帧、HDR、色彩、抗锯齿、遮罩与稳定设置，无法撤销。音频与显示设置不受影响。"),
+                        qsTr("全部还原"), () => veyra.resetCurrentPage())
                 }
             }
         }
@@ -2638,8 +2714,12 @@ VPage {
             if (!card) return
             const nodeIndex = card.layerData.index
             if (o.act === "dup") { root.markPop(card.layerNumber + 1); root.selectedEffect = veyra.duplicateNrLayer(nodeIndex) }
-            else if (o.act === "reset") veyra.resetNrLayer(nodeIndex)
-            else if (o.act === "del") card.bye(() => veyra.removeEffect(nodeIndex))
+            else if (o.act === "reset") destroyConfirm.askReset(card.title, () => veyra.resetNrLayer(nodeIndex))
+            else if (o.act === "del") {
+                if (card.layerData.stackRequired) veyra.removeEffect(nodeIndex)
+                else root.confirmRemoveLayer(card,
+                                             () => card.bye(() => veyra.removeEffect(nodeIndex)))
+            }
         }
     }
 
@@ -2663,10 +2743,10 @@ VPage {
             if (o.act === "dup") { root.markBeautyPop(card.layerNumber + 1); root.selectedEffect = veyra.duplicateBeautyLayer(nodeIndex) }
             else if (o.act === "up") veyra.moveBeautyLayer(nodeIndex, -1)
             else if (o.act === "down") veyra.moveBeautyLayer(nodeIndex, 1)
-            else if (o.act === "reset") veyra.resetBeautyLayer(nodeIndex)
+            else if (o.act === "reset") destroyConfirm.askReset(card.title, () => veyra.resetBeautyLayer(nodeIndex))
             // Let the model remove the card only after acceptance; a fade also
             // hides a retained layer when the engine refuses deletion.
-            else if (o.act === "del") veyra.removeEffect(nodeIndex)
+            else if (o.act === "del") root.confirmRemoveLayer(card, () => veyra.removeEffect(nodeIndex))
         }
     }
 
@@ -2729,6 +2809,16 @@ VPage {
             wrapMode: Text.WordWrap
             lineHeight: 1.25
         }
+    }
+
+    // Deleting or resetting a layer, or the whole page, cannot be undone.
+    VConfirm {
+        id: destroyConfirm
+        objectName: "pro-destroy-confirm"
+        glyph: "trash"
+    }
+    function confirmRemoveLayer(card, action) {
+        destroyConfirm.askRemove(card.title, qsTr("这一层的全部参数会一起删除，无法撤销。"), action)
     }
 
     VConfirm {

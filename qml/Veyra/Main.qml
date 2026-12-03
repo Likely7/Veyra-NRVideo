@@ -16,6 +16,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "ExportLayout.js" as ExportLayout
+import "Keyboard.js" as K
 
 Window {
     id: root
@@ -1149,8 +1150,14 @@ Window {
         && !root.capturingShortcut
     // Rebindable (设置 → 快捷键); the hold-to-compare key is handled by the bridge's
     // application event filter because it needs the key release too.
+    // A focused control keeps its own keys: buttons, switches and selects accept
+    // Space/Enter as ShortcutOverride (Keyboard.js), text fields their typing.
+    // Tab moves between focusable controls once one has focus; with nothing
+    // focused the mode shortcut keeps it, as before. Up/Down stay in a text field.
+    readonly property bool keyInFocusChain: !!root.activeFocusItem && root.activeFocusItem.activeFocusOnTab === true
+    readonly property bool keyInText: K.isTextInput(root.activeFocusItem)
     Shortcut { sequence: veyra.shortcuts.playPause; enabled: !screenCrop.editing && !root.capturingShortcut; onActivated: veyra.togglePlayPause() }
-    Shortcut { sequence: veyra.shortcuts.fullscreen; enabled: !root.capturingShortcut; onActivated: root.toggleFullscreen() }
+    Shortcut { sequence: veyra.shortcuts.fullscreen; enabled: dialogs.dialog === "" && !root.capturingShortcut; onActivated: root.toggleFullscreen() }
     Shortcut {
         sequence: veyra.shortcuts.fullscreenStats
         enabled: root.fullscreen && dialogs.dialog === "" && !screenCrop.editing && !root.capturingShortcut
@@ -1161,13 +1168,14 @@ Window {
     Shortcut { sequence: veyra.shortcuts.replay; autoRepeat: false; enabled: !root.capturingShortcut; onActivated: veyra.saveReplay("shortcut") }
     Shortcut {
         sequence: veyra.shortcuts.toggleMode
-        enabled: dialogs.dialog === "" && !root.capturingShortcut
+        enabled: dialogs.dialog === "" && !root.capturingShortcut && !(root.keyInFocusChain && String(sequence).toLowerCase() === "tab")
         onActivated: root.goPage(root.page === "min" ? "pro" : "min")
     }
     Shortcut { sequences: ["F11", "Alt+Return", "Alt+Enter"]; onActivated: root.toggleFullscreen() }
     Shortcut {
         sequence: "Esc"
-        enabled: root.fullscreen && !screenCrop.editing && !maskInput.moving && !dialogs.captureGuideOpen && dialogs.dialog !== "screen"
+        // An open dialog takes Esc itself (DialogLayer) and closes first.
+        enabled: root.fullscreen && !screenCrop.editing && !maskInput.moving && !dialogs.captureGuideOpen && dialogs.dialog === ""
         onActivated: {
             // Visible editing operations own the first Escape. Hidden pages and
             // the hidden playlist must never compete with fullscreen's shortcut.
@@ -1189,15 +1197,25 @@ Window {
     // Rebindable playback, volume, episode, rotation, open & subtitle shortcuts (Issue #116).
     Shortcut { sequence: veyra.shortcuts.seekBack || ""; enabled: !screenCrop.editing && dialogs.dialog === "" && !root.capturingShortcut; onActivated: veyra.seekBy(-5) }
     Shortcut { sequence: veyra.shortcuts.seekForward || ""; enabled: !screenCrop.editing && dialogs.dialog === "" && !root.capturingShortcut; onActivated: veyra.seekBy(5) }
-    Shortcut { sequence: veyra.shortcuts.volumeUp || ""; enabled: !dialogs.captureGuideOpen && dialogs.dialog === "" && !root.capturingShortcut; onActivated: veyra.volume = Math.min(veyra.maximumVolume, veyra.volume + 0.05) }
-    Shortcut { sequence: veyra.shortcuts.volumeDown || ""; enabled: !dialogs.captureGuideOpen && dialogs.dialog === "" && !root.capturingShortcut; onActivated: veyra.volume = Math.max(0, veyra.volume - 0.05) }
+    // Arrows in a text field move its cursor, not the volume.
+    Shortcut { sequence: veyra.shortcuts.volumeUp || ""; enabled: !dialogs.captureGuideOpen && dialogs.dialog === "" && !root.keyInText && !root.capturingShortcut; onActivated: veyra.volume = Math.min(veyra.maximumVolume, veyra.volume + 0.05) }
+    Shortcut { sequence: veyra.shortcuts.volumeDown || ""; enabled: !dialogs.captureGuideOpen && dialogs.dialog === "" && !root.keyInText && !root.capturingShortcut; onActivated: veyra.volume = Math.max(0, veyra.volume - 0.05) }
     Shortcut { sequence: veyra.shortcuts.mute || ""; enabled: !screenCrop.editing && dialogs.dialog === "" && !root.capturingShortcut; onActivated: veyra.muted = !veyra.muted }
     Shortcut { sequence: veyra.shortcuts.prevTrack || ""; autoRepeat: false; enabled: root.playlistActionEnabled; onActivated: veyra.playAdjacentTrack(-1) }
     Shortcut { sequence: veyra.shortcuts.nextTrack || ""; autoRepeat: false; enabled: root.playlistActionEnabled; onActivated: veyra.playAdjacentTrack(1) }
     Shortcut { sequence: veyra.shortcuts.rotateVideo || ""; autoRepeat: false; enabled: !screenCrop.editing && dialogs.dialog === "" && !root.capturingShortcut; onActivated: veyra.rotatePictureClockwise() }
-    Shortcut { sequence: veyra.shortcuts.openFile || ""; enabled: !root.capturingShortcut; onActivated: veyra.openFileDialog() }
-    Shortcut { sequence: veyra.shortcuts.openUrl || ""; enabled: !root.capturingShortcut; onActivated: veyra.openNetworkDialog() }
-    Shortcut { sequence: veyra.shortcuts.exportPage || ""; enabled: !root.capturingShortcut; onActivated: root.page = "exp" }
+    // Opening a file, a URL or another page waits until the dialog is closed;
+    // export leaves fullscreen first like the dock does, so the page is seen.
+    Shortcut { sequence: veyra.shortcuts.openFile || ""; enabled: dialogs.dialog === "" && !root.capturingShortcut; onActivated: veyra.openFileDialog() }
+    Shortcut { sequence: veyra.shortcuts.openUrl || ""; enabled: dialogs.dialog === "" && !root.capturingShortcut; onActivated: veyra.openNetworkDialog() }
+    Shortcut {
+        sequence: veyra.shortcuts.exportPage || ""
+        enabled: dialogs.dialog === "" && !root.capturingShortcut
+        onActivated: {
+            if (root.fullscreen && root.page !== "exp") root.toggleFullscreen()
+            root.goPage("exp")
+        }
+    }
     Shortcut {
         objectName: "open-playlist-shortcut"
         sequence: veyra.shortcuts.playlist

@@ -20,6 +20,8 @@ ClassicIntro 1.0 ClassicIntro.qml
 LightIntro 1.0 LightIntro.qml
 DuskIntro 1.0 DuskIntro.qml
 VButton 1.0 VButton.qml
+VFocusRing 1.0 VFocusRing.qml
+TabTrap 1.0 TabTrap.qml
 VCard 1.0 VCard.qml
 VDot 1.0 VDot.qml
 VEyebrow 1.0 VEyebrow.qml

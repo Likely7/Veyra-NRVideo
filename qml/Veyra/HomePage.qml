@@ -554,10 +554,6 @@ VPage {
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
             Accessible.name: text
-            Accessible.onPressAction: clicked()
-            Keys.onReturnPressed: clicked()
-            Keys.onEnterPressed: clicked()
-            Keys.onSpacePressed: clicked()
             border.width: activeFocus ? 2 : 1
             border.color: activeFocus ? Theme.accent : Theme.stroke2
             onClicked: {

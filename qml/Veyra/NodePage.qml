@@ -118,8 +118,17 @@ VPage {
     }
     // Delete (the key) removes the marked nodes, or the selected one. Frame
     // generation stays: it is pinned to the end and can only be switched off.
+    // The Delete key and the menu ask first: there is no undo for the chain.
     function deleteSelected() {
         const ids = marked.length > 0 ? marked.slice() : (selectedId > 1 ? [selectedId] : [])
+        const removable = ids.filter(id => { const n = veyra.chain.find(x => x.id === id); return n && !n.mustBeLast })
+        if (removable.length === 0) { removeIds(ids); return }
+        const single = removable.length === 1 ? veyra.chain.find(x => x.id === removable[0]) : null
+        if (single) destroyConfirm.askRemove(single.label || qsTr("节点"), nodeDeleteNote, () => removeIds(ids))
+        else destroyConfirm.ask(qsTr("删除 %1 个节点？").arg(removable.length), nodeDeleteNote, qsTr("删除"), () => removeIds(ids))
+    }
+    readonly property string nodeDeleteNote: qsTr("节点的全部参数会一起删除，无法撤销。")
+    function removeIds(ids) {
         let removed = 0, pinned = 0
         for (const id of ids) {
             const n = veyra.chain.find(x => x.id === id)
@@ -2079,8 +2088,10 @@ VPage {
         onPicked: (i, item) => {
             const index = veyra.nodeIndexForId(targetId)
             if (index < 0) return
-            if (item.id === "delete") root.removeNodeAnimated(targetId)
-            else if (item.id === "reset") veyra.resetNode(targetId)
+            const id = targetId
+            const name = targetNode.label || qsTr("节点")
+            if (item.id === "delete") destroyConfirm.askRemove(name, root.nodeDeleteNote, () => root.removeNodeAnimated(id))
+            else if (item.id === "reset") destroyConfirm.askReset(name, () => veyra.resetNode(id))
             else {
                 const copy = veyra.duplicateNode(targetId)
                 if (copy >= 0) { root.markBorn(veyra.chain[copy].id); root.selectId(veyra.chain[copy].id) }
@@ -2133,6 +2144,12 @@ VPage {
             else if (o.act === "capture") veyra.openCaptureDialog()
         }
     }
+    VConfirm {
+        id: destroyConfirm
+        objectName: "node-destroy-confirm"
+        glyph: "trash"
+    }
+
     VConfirm {
         id: returnDialog
         objectName: "node-return-dialog"

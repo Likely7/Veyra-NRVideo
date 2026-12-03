@@ -326,6 +326,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QVariantMap liveTimeshift READ liveTimeshift NOTIFY mediaStateChanged)
     Q_PROPERTY(bool openingSource READ openingSource NOTIFY mediaStateChanged)
     Q_PROPERTY(bool captureEnhancementLoading READ captureEnhancementLoading NOTIFY mediaStateChanged)
+    // RX 7000 NR is still starting in the background (deferred file/stream start).
+    Q_PROPERTY(bool nrPreparing READ nrPreparing NOTIFY mediaStateChanged)
     Q_PROPERTY(bool running READ running NOTIFY mediaStateChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY mediaStateChanged)
     Q_PROPERTY(bool failed READ failed NOTIFY mediaStateChanged)
@@ -1050,6 +1052,7 @@ public:
     bool hasSource() const;
     bool openingSource() const;
     bool captureEnhancementLoading() const;
+    bool nrPreparing() const;
     double position() const;
     double duration() const;
     double progress() const;

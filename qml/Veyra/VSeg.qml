@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Effects
+import "Keyboard.js" as K
 Rectangle {
     id: seg
     property var options: []      // [{ id, label }]
@@ -41,8 +42,11 @@ Rectangle {
         color: Theme.light ? Theme.card : Theme.card3
         Behavior on x { NumberAnimation { duration: Theme.d(500); easing.bezierCurve: Theme.spring } }
         Behavior on width { NumberAnimation { duration: Theme.d(500); easing.bezierCurve: Theme.spring } }
-        border.width: Theme.light ? 1 : 0
-        border.color: Theme.stroke
+        // The drop shadow below is not drawn with software rendering (the
+        // default), and card3 alone is 1.02:1 against the group: an outline
+        // keeps the chosen option visible either way.
+        border.width: 1
+        border.color: Theme.light ? Theme.stroke : Theme.stroke2
         // box-shadow 0 1px 0 rgba(255,255,255,.06) inset: the lit top edge.
         Rectangle {
             visible: !Theme.light
@@ -107,8 +111,35 @@ Rectangle {
                     }
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
-                TapHandler { enabled: parent.enabled; gesturePolicy: TapHandler.WithinBounds; onTapped: seg.picked(modelData.id) }
+                TapHandler { enabled: parent.enabled; gesturePolicy: TapHandler.WithinBounds; longPressThreshold: 0; onTapped: seg.picked(modelData.id) }
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: modelData.label
+                Accessible.checkable: true
+                Accessible.checked: seg.current === modelData.id
+                Accessible.onPressAction: if (enabled) seg.picked(modelData.id)
             }
         }
     }
+
+    // Keyboard: Tab reaches the group, Left/Right pick the neighbouring enabled
+    // option (the window's seek shortcuts wait while it has focus).
+    function step(direction) {
+        const n = options.length
+        if (n === 0) return
+        let i = currentIndex < 0 ? (direction > 0 ? -1 : n) : currentIndex
+        for (let k = 0; k < n; ++k) {
+            i += direction
+            if (i < 0 || i >= n) return
+            if (options[i].disabled !== true) { picked(options[i].id); return }
+        }
+    }
+    activeFocusOnTab: enabled
+    Accessible.role: Accessible.Grouping
+    Accessible.name: K.rowLabel(seg)
+    Keys.onShortcutOverride: event => {
+        if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) event.accepted = true
+    }
+    Keys.onLeftPressed: seg.step(-1)
+    Keys.onRightPressed: seg.step(1)
+    VFocusRing {}
 }
