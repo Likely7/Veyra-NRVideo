@@ -8,6 +8,8 @@ Rectangle {
     width: Theme.switchWidth
     height: Theme.switchHeight
     radius: 99
+    // A disabled switch reads as such (callers may still set their own opacity).
+    opacity: enabled ? 1 : 0.4
     color: checked ? Theme.accent : Qt.rgba(1, 1, 1, 0.14)
     Behavior on color { ColorAnimation { duration: Theme.d(250) } }
     // The dusk palette's sunset accent: the on track is the gradient, faded in

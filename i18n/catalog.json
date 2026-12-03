@@ -4837,6 +4837,19 @@
    "ru": "RX 9000 · lmxxf (экспериментально)"
   },
   {
+   "zh": "SDK 内部",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "SDK 內部",
+   "en": "Inside SDK",
+   "ja": "SDK 内部",
+   "ko": "SDK 내부",
+   "es": "Dentro del SDK",
+   "fr": "Dans le SDK",
+   "de": "Im SDK",
+   "pt-BR": "Dentro do SDK",
+   "ru": "Внутри SDK"
+  },
+  {
    "zh": "SDK 提交",
    "src": "src/ui/bridge/Playback.cpp",
    "zh-TW": "SDK 提交",
@@ -6072,6 +6085,19 @@
    "ru": "XeSS презентация провалилась; возвращение к основному воспроизведению. Код ошибки в журнале"
   },
   {
+   "zh": "XeSS 在 SDK 内部生成帧，Veyra 无法单独计时这一步",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "XeSS 在 SDK 內部生成影格，Veyra 無法單獨計時這一步",
+   "en": "XeSS generates these frames inside its SDK, so Veyra cannot time this step on its own",
+   "ja": "XeSS は SDK 内部でフレームを生成するため、Veyra はこの段階を単独で計測できません",
+   "ko": "XeSS는 SDK 내부에서 프레임을 생성하므로 Veyra가 이 단계를 따로 측정할 수 없습니다",
+   "es": "XeSS genera estos fotogramas dentro de su SDK, así que Veyra no puede medir este paso por separado",
+   "fr": "XeSS génère ces images dans son SDK ; Veyra ne peut pas mesurer cette étape seule",
+   "de": "XeSS erzeugt diese Frames im SDK, daher kann Veyra diesen Schritt nicht einzeln messen",
+   "pt-BR": "O XeSS gera esses quadros dentro do SDK, então o Veyra não consegue medir esta etapa separadamente",
+   "ru": "XeSS генерирует эти кадры внутри SDK, поэтому Veyra не может отдельно измерить этот шаг"
+  },
+  {
    "zh": "XeSS 尚未提供可编码的补帧纹理，请为导出选择 FSR、DLSS 或 VFG 补帧",
    "src": "src/engine/VideoExportJob.cpp",
    "zh-TW": "XeSS 尚未提供可編碼的補幀紋理，請為匯出選擇 FSR、DLSS 或 VFG 補幀",
@@ -6122,6 +6148,19 @@
    "de": "XeSS konnte nicht aktiviert werden; frühere Einstellungen wurden wiederhergestellt",
    "pt-BR": "XeSS não foi possível ativar; as configurações anteriores foram restauradas",
    "ru": "XeSS не удалось включить; предыдущие настройки восстановлены"
+  },
+  {
+   "zh": "XeSS 自行调度呈现，此项当前不生效，选择会保留",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "XeSS 自行排程呈現，此項目前不生效，選擇會保留",
+   "en": "XeSS schedules presentation itself, so this has no effect for now; your choice is kept",
+   "ja": "XeSS が表示を自分でスケジュールするため、現在は無効です。選択は保持されます",
+   "ko": "XeSS가 표시를 직접 스케줄링하므로 지금은 적용되지 않습니다. 선택은 유지됩니다",
+   "es": "XeSS programa la presentación por sí mismo, así que ahora no tiene efecto; tu elección se conserva",
+   "fr": "XeSS planifie lui-même l'affichage : sans effet pour l'instant, votre choix est conservé",
+   "de": "XeSS plant die Ausgabe selbst, daher derzeit ohne Wirkung; die Auswahl bleibt erhalten",
+   "pt-BR": "O XeSS agenda a apresentação sozinho, então isto não tem efeito agora; sua escolha é mantida",
+   "ru": "XeSS сам управляет выводом, поэтому сейчас это не действует; выбор сохраняется"
   },
   {
    "zh": "XeSS 默认零运动；FSR 仍有自身的光流计算",
@@ -8464,6 +8503,19 @@
    "ru": "Только лица"
   },
   {
+   "zh": "仅在播放文件时生效；采集卡和 XeSS 不使用此项",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "僅在播放檔案時生效；擷取卡和 XeSS 不使用此項",
+   "en": "Only applies to file playback; capture cards and XeSS do not use it",
+   "ja": "ファイル再生時のみ有効。キャプチャーカードと XeSS では使われません",
+   "ko": "파일 재생에서만 적용됩니다. 캡처 카드와 XeSS는 사용하지 않습니다",
+   "es": "Solo se aplica al reproducir archivos; la capturadora y XeSS no lo usan",
+   "fr": "Ne s'applique qu'à la lecture de fichiers ; la carte d'acquisition et XeSS ne l'utilisent pas",
+   "de": "Gilt nur für Dateiwiedergabe; Capture-Karten und XeSS nutzen es nicht",
+   "pt-BR": "Só se aplica à reprodução de arquivos; placa de captura e XeSS não usam",
+   "ru": "Действует только при воспроизведении файлов; карта захвата и XeSS это не используют"
+  },
+  {
    "zh": "仅开镜",
    "src": "qml/ControllerFeelPage.qml",
    "zh-TW": "僅開鏡",
@@ -10738,6 +10790,19 @@
    "de": "Schreibe extra Track",
    "pt-BR": "Gravar uma faixa extra",
    "ru": "Написать дополнительный трек"
+  },
+  {
+   "zh": "准备中",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "準備中",
+   "en": "Preparing",
+   "ja": "準備中",
+   "ko": "준비 중",
+   "es": "Preparando",
+   "fr": "Préparation",
+   "de": "Wird vorbereitet",
+   "pt-BR": "Preparando",
+   "ru": "Подготовка"
   },
   {
    "zh": "准心/HUD 保护",
@@ -27017,6 +27082,19 @@
    "ru": "Умное SR пока работает только с RTX Video SR (Стандарт)"
   },
   {
+   "zh": "暂不使用 NR",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "暫不使用 NR",
+   "en": "Continue without NR",
+   "ja": "NR を使わずに続ける",
+   "ko": "NR 없이 계속",
+   "es": "Seguir sin NR",
+   "fr": "Continuer sans NR",
+   "de": "Ohne NR fortfahren",
+   "pt-BR": "Continuar sem NR",
+   "ru": "Продолжить без NR"
+  },
+  {
    "zh": "暂不支持此字幕格式",
    "src": "src/engine/Subtitles.cpp",
    "zh-TW": "暫不支援此字幕格式",
@@ -29615,6 +29693,19 @@
    "de": "Einsparung: %1",
    "pt-BR": "Salvando: %1",
    "ru": "Экономия: %1"
+  },
+  {
+   "zh": "正在准备 AMD NR · 已等待 %1",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "正在準備 AMD NR · 已等待 %1",
+   "en": "Preparing AMD NR · waiting %1",
+   "ja": "AMD NR を準備中 · 経過 %1",
+   "ko": "AMD NR 준비 중 · %1 경과",
+   "es": "Preparando AMD NR · %1 de espera",
+   "fr": "Préparation du NR AMD · attente %1",
+   "de": "AMD NR wird vorbereitet · %1 gewartet",
+   "pt-BR": "Preparando AMD NR · aguardando %1",
+   "ru": "Подготовка AMD NR · ожидание %1"
   },
   {
    "zh": "正在准备 RX 7000 NR，当前显示未应用 NR 的画面。",
@@ -45516,6 +45607,19 @@
    "ru": "Нужны права администратора"
   },
   {
+   "zh": "需要约 10 秒的提交记录才能计算；XeSS 自行呈现生成帧时可能无法计算",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "需要約 10 秒的提交記錄才能計算；XeSS 自行呈現生成影格時可能無法計算",
+   "en": "Needs about 10 seconds of presents; may be unavailable while XeSS presents its own generated frames",
+   "ja": "約 10 秒分の表示記録が必要です。XeSS が生成フレームを自分で表示する場合は計算できないことがあります",
+   "ko": "약 10초 분량의 표시 기록이 필요합니다. XeSS가 생성 프레임을 직접 표시할 때는 계산되지 않을 수 있습니다",
+   "es": "Hacen falta unos 10 segundos de presentaciones; puede no estar disponible cuando XeSS presenta sus propios fotogramas",
+   "fr": "Il faut environ 10 secondes d'affichages ; peut manquer quand XeSS affiche lui-même ses images générées",
+   "de": "Benötigt etwa 10 Sekunden Ausgaben; kann fehlen, wenn XeSS seine generierten Frames selbst ausgibt",
+   "pt-BR": "Precisa de cerca de 10 segundos de apresentações; pode faltar quando o XeSS apresenta os próprios quadros gerados",
+   "ru": "Нужно около 10 секунд вывода; может быть недоступно, когда XeSS сам выводит сгенерированные кадры"
+  },
+  {
    "zh": "需要重启软件",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "需要重新啟動軟體",
@@ -47230,6 +47334,19 @@
    "de": "Überspringt eine Gruppe, wenn ihr erstes generiertes Bild zu spät käme. Die Ausgabe-FPS können sinken.",
    "pt-BR": "Pula o grupo se o primeiro quadro gerado for chegar atrasado. Isso pode reduzir os FPS de saída.",
    "ru": "Пропускать группу, если первый сгенерированный кадр опоздает. Частота кадров на выходе может снизиться."
+  },
+  {
+   "zh": "首次使用可能要为这张显卡编译 GPU 内核，需要几分钟；完成后自动应用，之后启动约 1 秒。期间显示未应用 NR 的画面。",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "首次使用可能要為這張顯示卡編譯 GPU 核心，需要幾分鐘；完成後自動套用，之後啟動約 1 秒。期間顯示未套用 NR 的畫面。",
+   "en": "The first start may compile the GPU kernels for this graphics card, which can take a few minutes. NR turns on by itself when it is done; later starts take about a second. Until then the picture is shown without NR.",
+   "ja": "初回はこのグラフィックカード用に GPU カーネルをコンパイルすることがあり、数分かかる場合があります。完了すると自動で適用され、次回からは約 1 秒で起動します。それまでは NR なしの映像を表示します。",
+   "ko": "처음 사용할 때 이 그래픽 카드용 GPU 커널을 컴파일할 수 있어 몇 분 걸릴 수 있습니다. 완료되면 자동으로 적용되고 이후에는 약 1초 만에 시작됩니다. 그동안은 NR이 적용되지 않은 화면이 표시됩니다.",
+   "es": "El primer arranque puede compilar los kernels de GPU para esta tarjeta y tardar unos minutos. El NR se activa solo al terminar; después arranca en un segundo. Mientras tanto se ve la imagen sin NR.",
+   "fr": "Le premier démarrage peut compiler les noyaux GPU pour cette carte graphique et prendre quelques minutes. Le NR s'active tout seul ensuite ; les démarrages suivants prennent environ une seconde. En attendant, l'image s'affiche sans NR.",
+   "de": "Beim ersten Start werden eventuell die GPU-Kernel für diese Grafikkarte kompiliert; das kann einige Minuten dauern. Danach wird NR automatisch aktiv, spätere Starts dauern etwa eine Sekunde. Bis dahin wird das Bild ohne NR angezeigt.",
+   "pt-BR": "A primeira inicialização pode compilar os kernels de GPU para esta placa e levar alguns minutos. O NR liga sozinho ao terminar; depois inicia em cerca de um segundo. Até lá, a imagem aparece sem NR.",
+   "ru": "При первом запуске для этой видеокарты могут компилироваться ядра GPU, это может занять несколько минут. Затем NR включится сам, а следующие запуски займут около секунды. До этого изображение показывается без NR."
   },
   {
    "zh": "首次使用请在 Windows 下载语音包，并保持实时字幕窗口打开。",

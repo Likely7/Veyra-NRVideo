@@ -44,7 +44,11 @@ QtObject {
     // --- text -------------------------------------------------------------
     readonly property color t1: dusk ? "#F7F4FC" : "#F3F3F5"
     readonly property color t2: dusk ? Qt.rgba(0.969, 0.957, 0.988, 0.64) : Qt.rgba(0.953, 0.953, 0.961, 0.62)
-    readonly property color t3: dusk ? Qt.rgba(0.969, 0.957, 0.988, 0.40) : Qt.rgba(0.953, 0.953, 0.961, 0.38)
+    // Tertiary text (hints, notes, placeholders) at 11-12 px: 0.40/0.38 gave
+    // 3.3-3.6:1 on card2 and popovers, under the 4.5:1 body-text minimum;
+    // 0.50 reaches 4.6-4.9:1 on card, card2, card3, popover and dialog in both
+    // palettes and stays well below t2.
+    readonly property color t3: dusk ? Qt.rgba(0.969, 0.957, 0.988, 0.50) : Qt.rgba(0.953, 0.953, 0.961, 0.50)
 
     // --- accent and state -------------------------------------------------
     // 设置 → 强调色: orange (default; the sunset accent in the dusk palette) or

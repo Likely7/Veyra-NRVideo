@@ -18,6 +18,7 @@ import QtQuick.Effects
 
 VPage {
     id: root
+    readonly property bool nrWarmingUp: nrWarmup.active
     property alias videoBackgroundHost: videoArea
     signal requestPage(string page)
     signal requestDialog(string key)
@@ -214,7 +215,7 @@ VPage {
         // This layer's own GPU time (list mode keys a node by its index + 2).
         readonly property var timing: veyra.nodeTimings[String(layerData.index + 2)] || ({})
         readonly property string timingText: timing.state === "measured" ? timing.ms.toFixed(2) + " ms"
-                                           : timing.state === "pending" ? qsTr("等待样本")
+                                           : timing.state === "pending" ? (root.nrWarmingUp && layerData.runtime === 4 ? qsTr("准备中") : qsTr("等待样本"))
                                            : timing.state === "failed" ? qsTr("启用失败") : ""
         summary: nrEditor.sizeLabel + qsTr(" · 强度 ") + layerData.intensity.toFixed(2)
                  + (layerData.enabled ? (timingText.length > 0 ? " · " + timingText : "") : qsTr(" · 已旁路"))
@@ -1145,10 +1146,14 @@ VPage {
                             Layout.preferredWidth: stageRow.parent ? stageRow.parent.stageValueWidth : 48
                             Layout.minimumWidth: Math.min(stageGrid.stageValueWidth, stageRow.width * 0.54)
                             elide: Text.ElideRight
-                            text: modelData.measured ? modelData.ms.toFixed(1) + " ms" : qsTr("未测量")
+                            text: modelData.measured ? modelData.ms.toFixed(1) + " ms" : modelData.sdk ? qsTr("SDK 内部") : qsTr("未测量")
                             HoverHandler { id: stageValueHover }
-                            ToolTip.visible: stageValueHover.hovered && modelData.measured
-                            ToolTip.text: qsTr("平均 ") + modelData.ms.toFixed(2) + " ms · P95 " + (modelData.p95 || 0).toFixed(2) + qsTr(" ms（最近一秒）")
+                            ToolTip.visible: stageValueHover.hovered && (modelData.measured || modelData.sdk === true)
+                            // Built only while hovered: modelData is a new map every snapshot.
+                            ToolTip.text: !stageValueHover.hovered ? ""
+                                : modelData.sdk && !modelData.measured
+                                ? qsTr("XeSS 在 SDK 内部生成帧，Veyra 无法单独计时这一步")
+                                : qsTr("平均 ") + modelData.ms.toFixed(2) + " ms · P95 " + (modelData.p95 || 0).toFixed(2) + qsTr(" ms（最近一秒）")
                             color: modelData.measured ? Theme.t1 : Theme.t3
                             font.family: Theme.fontMono
                             font.pixelSize: 11
@@ -1206,6 +1211,9 @@ VPage {
                             Text {
                                 objectName: "fps-low1"
                                 text: veyra.submitLowFpsKnown ? veyra.submitLowFps.toFixed(1) : "—"
+                                HoverHandler { id: lowFpsHover }
+                                ToolTip.visible: lowFpsHover.hovered && !veyra.submitLowFpsKnown
+                                ToolTip.text: qsTr("需要约 10 秒的提交记录才能计算；XeSS 自行呈现生成帧时可能无法计算")
                                 color: Theme.t1
                                 font.family: Theme.fontMono
                                 font.pixelSize: 13
@@ -1692,6 +1700,63 @@ VPage {
                                     }
                                 }
                             ]
+                            // AMD NR's first start on an RX 7000 translates every GPU
+                            // kernel (minutes on a GPU the shipped cache does not cover).
+                            // After a few seconds of waiting, say so, count the wait and
+                            // offer to go on without NR; a warm start never shows it.
+                            Rectangle {
+                                id: nrWarmup
+                                objectName: "list-nr-warmup"
+                                readonly property bool amdNrOn: veyra.nrLayers.some(l => l.enabled && l.runtime === 4)
+                                readonly property bool active: amdNrOn && (veyra.nrPreparing === true || veyra.captureEnhancementLoading === true)
+                                property int seconds: 0
+                                onActiveChanged: seconds = 0
+                                Timer { interval: 1000; repeat: true; running: nrWarmup.active; onTriggered: nrWarmup.seconds++ }
+                                visible: active && seconds >= 3
+                                Layout.fillWidth: true
+                                Layout.topMargin: 4
+                                implicitHeight: warmupCol.implicitHeight + 20
+                                radius: 10
+                                color: Theme.accentSoft
+                                border.width: 1
+                                border.color: Theme.accentGlow
+                                ColumnLayout {
+                                    id: warmupCol
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 10
+                                    spacing: 6
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        VSpinner {}
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: qsTr("正在准备 AMD NR · 已等待 %1").arg(veyra.formatTime(nrWarmup.seconds))
+                                            color: Theme.t1
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: Theme.fsSmall
+                                            font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: qsTr("首次使用可能要为这张显卡编译 GPU 内核，需要几分钟；完成后自动应用，之后启动约 1 秒。期间显示未应用 NR 的画面。")
+                                        color: Theme.t2
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: Theme.fsSmall
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    VButton {
+                                        objectName: "list-nr-warmup-off"
+                                        text: qsTr("暂不使用 NR")
+                                        ghost: true
+                                        onClicked: veyra.setAllNrEnabled(false)
+                                    }
+                                }
+                            }
                             Repeater {
                                 // Numeric count preserves delegates during slider edits.
                                 model: veyra.nrLayers.length
@@ -2006,7 +2071,8 @@ VPage {
                             VRow {
                                 label: qsTr("文件播放：严格补帧节奏")
                                 visible: veyra.sourceKind === "file"
-                                hint: qsTr("首张生成帧赶不上显示时间时跳过本组，减少晚帧，可能降低输出帧率。")
+                                // XeSS paces in its own SDK and never reads this (EngineController admitFile).
+                                hint: veyra.fgBackendName === "xess" ? qsTr("仅在播放文件时生效；采集卡和 XeSS 不使用此项") : qsTr("首张生成帧赶不上显示时间时跳过本组，减少晚帧，可能降低输出帧率。")
                                 VSwitch {
                                     checked: veyra.fgStrict
                                     onToggled: checked => veyra.fgStrict = checked
@@ -2087,7 +2153,9 @@ VPage {
                             VRow {
                                 visible: !veyra.nvidiaLowLatencyAvailable
                                 label: qsTr("低延迟队列")
-                                hint: qsTr("减少处理排队")
+                                // XeSS owns Present for its generated frames, so the
+                                // presenter turns the queue off (VideoPresenter.cpp).
+                                hint: veyra.presentationOwned ? qsTr("XeSS 自行调度呈现，此项当前不生效，选择会保留") : qsTr("减少处理排队")
                                 VSwitch {
                                     objectName: "list-low-queue"
                                     checked: veyra.fgLowQueue
