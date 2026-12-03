@@ -3706,6 +3706,45 @@
    "ru": "не используется при обработке HDR"
   },
   {
+   "zh": "HDR 截图已自动转为 SDR：%1",
+   "src": "src/ui/bridge/Export.cpp",
+   "zh-TW": "HDR 截圖已自動轉為 SDR：%1",
+   "en": "HDR screenshot auto-converted to SDR: %1",
+   "ja": "HDR スクリーンショットを SDR に自動変換して保存しました：%1",
+   "ko": "HDR 스크린샷이 SDR로 자동 변환되어 저장되었습니다: %1",
+   "es": "Captura HDR convertida automáticamente a SDR: %1",
+   "fr": "Capture HDR convertie automatiquement en SDR : %1",
+   "de": "HDR-Screenshot automatisch in SDR konvertiert: %1",
+   "pt-BR": "Captura HDR convertida automaticamente para SDR: %1",
+   "ru": "HDR-снимок автоматически преобразован в SDR: %1"
+  },
+  {
+   "zh": "HDR 截图已转为 SDR 并已保存：",
+   "src": "src/engine/EngineController.cpp",
+   "zh-TW": "HDR 截圖已轉為 SDR 並已儲存：",
+   "en": "HDR screenshot converted to SDR and saved: ",
+   "ja": "HDR スクリーンショットを SDR に変換して保存しました：",
+   "ko": "HDR 스크린샷을 SDR로 변환하여 저장했습니다: ",
+   "es": "Captura HDR convertida a SDR y guardada: ",
+   "fr": "Capture HDR convertie en SDR et enregistrée : ",
+   "de": "HDR-Screenshot in SDR konvertiert und gespeichert: ",
+   "pt-BR": "Captura HDR convertida para SDR e salva: ",
+   "ru": "HDR-снимок преобразован в SDR и сохранён: "
+  },
+  {
+   "zh": "HDR 截图格式",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "HDR 截圖格式",
+   "en": "HDR screenshot format",
+   "ja": "HDR スクリーンショット形式",
+   "ko": "HDR 스크린샷 형식",
+   "es": "Formato de captura HDR",
+   "fr": "Format de capture HDR",
+   "de": "HDR-Screenshot-Format",
+   "pt-BR": "Formato de captura HDR",
+   "ru": "Формат HDR-снимков"
+  },
+  {
    "zh": "HDR 片源也按 SDR 显示；与采集卡的“转为 SDR 显示”是同一设置",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "HDR 片源也按 SDR 顯示；與擷取卡的“轉為 SDR 顯示”是同一設定",
@@ -3745,6 +3784,32 @@
    "ru": "HDR-картинка"
   },
   {
+   "zh": "HDR 画面仅保存无损 JPEG XR（.jxr）；SDR 画面仍存 PNG。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "HDR 畫面僅儲存無損 JPEG XR（.jxr）；SDR 畫面仍存 PNG。",
+   "en": "Save HDR frames as lossless JPEG XR (.jxr) only; SDR frames still save as PNG.",
+   "ja": "HDR 映像はロスレス JPEG XR（.jxr）のみで保存します。SDR 映像は従来どおり PNG で保存されます。",
+   "ko": "HDR 화면은 무손실 JPEG XR(.jxr)로만 저장합니다. SDR 화면은 PNG로 저장됩니다.",
+   "es": "Guarda fotogramas HDR solo como JPEG XR sin pérdida (.jxr); los fotogramas SDR siguen guardándose en PNG.",
+   "fr": "Enregistre les images HDR uniquement en JPEG XR sans perte (.jxr) ; les images SDR restent enregistrées en PNG.",
+   "de": "Speichert HDR-Bilder nur als verlustfreies JPEG XR (.jxr); SDR-Bilder werden weiterhin als PNG gespeichert.",
+   "pt-BR": "Salva quadros HDR apenas em JPEG XR sem perdas (.jxr); quadros SDR continuam em PNG.",
+   "ru": "Сохраняет HDR-кадры только в JPEG XR без потерь (.jxr); SDR-кадры по-прежнему сохраняются в PNG."
+  },
+  {
+   "zh": "HDR 画面同时保存色调映射后的 PNG（便于分享）与无损 JPEG XR（保留 HDR 亮度）；SDR 画面仍存 PNG。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "HDR 畫面同時儲存色調對應後的 PNG（便於分享）與無損 JPEG XR（保留 HDR 亮度）；SDR 畫面仍存 PNG。",
+   "en": "Save both a tone-mapped PNG (easy to share) and a lossless JPEG XR (full HDR brightness) for HDR frames; SDR frames save as PNG.",
+   "ja": "HDR 映像からトーンマップ済み PNG（共有向け）とロスレス JPEG XR（HDR 輝度保持）の両方を保存します。SDR 映像は PNG で保存されます。",
+   "ko": "HDR 화면에서 톤 매핑된 PNG(공유용)와 무손실 JPEG XR(HDR 밝기 보존)을 함께 저장합니다. SDR 화면은 PNG로 저장됩니다.",
+   "es": "Guarda a la vez un PNG con mapeo de tonos (fácil de compartir) y un JPEG XR sin pérdida (brillo HDR completo) para fotogramas HDR; los SDR se guardan en PNG.",
+   "fr": "Enregistre à la fois un PNG avec mappage tonal (facile à partager) et un JPEG XR sans perte (luminosité HDR) pour les images HDR ; les images SDR restent en PNG.",
+   "de": "Speichert für HDR-Bilder sowohl ein tonemapped PNG (leicht teilbar) als auch ein verlustfreies JPEG XR (volle HDR-Helligkeit); SDR-Bilder werden als PNG gespeichert.",
+   "pt-BR": "Salva simultaneamente um PNG com mapeamento de tons (fácil de compartilhar) e um JPEG XR sem perdas (brilho HDR) para quadros HDR; quadros SDR são salvos em PNG.",
+   "ru": "Сохраняет для HDR-кадров одновременно PNG с тональной компрессией (удобно делиться) и JPEG XR без потерь (полная яркость HDR); SDR-кадры сохраняются в PNG."
+  },
+  {
    "zh": "HDR 画面固定使用 HEVC 10bit；宽或高超过 4096 时自动使用 HEVC",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "HDR 畫面固定使用 HEVC 10bit；寬或高超過 4096 時自動使用 HEVC",
@@ -3769,6 +3834,19 @@
    "de": "HDR Aufnahme erfordert eine NVIDIA GPU (HEVC 10-Bit); Deaktivieren HDR Ausgabe zum Aufzeichnen",
    "pt-BR": "HDR o registo requer uma saída NVIDIA GPU (HEVC de 10 bits); desactivar HDR a gravação",
    "ru": "HDR запись требует NVIDIA GPU (HEVC 10-бит); отключить HDR выход для записи"
+  },
+  {
+   "zh": "HDR 画面自动经 BT.2390 色调映射保存为 PNG，方便直接分享与预览；SDR 画面仍存 PNG。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "HDR 畫面自動經 BT.2390 色調對應儲存為 PNG，方便直接分享與預覽；SDR 畫面仍存 PNG。",
+   "en": "Automatically tone-map HDR frames with BT.2390 and save as PNG for easy sharing and viewing; SDR frames still save as PNG.",
+   "ja": "HDR 映像を BT.2390 で自動トーンマップして PNG 保存し、共有・閲覧しやすくします。SDR 映像は従来どおり PNG で保存されます。",
+   "ko": "HDR 화면을 BT.2390으로 자동 톤 매핑해 PNG로 저장하여 쉽게 공유하고 미리 볼 수 있습니다. SDR 화면은 PNG로 저장됩니다.",
+   "es": "Aplica mapeo de tonos BT.2390 automáticamente a fotogramas HDR y los guarda en PNG para compartir y ver fácilmente; los SDR siguen en PNG.",
+   "fr": "Applique automatiquement un mappage tonal BT.2390 aux images HDR et les enregistre en PNG pour faciliter le partage ; les images SDR restent en PNG.",
+   "de": "Konvertiert HDR-Bilder automatisch per BT.2390-Tonemapping in PNG zum einfachen Teilen und Ansehen; SDR-Bilder bleiben PNG.",
+   "pt-BR": "Converte automaticamente quadros HDR com mapeamento de tons BT.2390 para PNG, facilitando o compartilhamento; quadros SDR continuam em PNG.",
+   "ru": "Автоматически преобразует HDR-кадры через BT.2390 в PNG для удобного просмотра и отправки; SDR-кадры по-прежнему сохраняются в PNG."
   },
   {
    "zh": "HDR 补帧闪黑兼容",
@@ -5849,6 +5927,19 @@
    "de": "SDR → SDR (HDR anzeigen)",
    "pt-BR": "SDR → SDR (HDR exibição off)",
    "ru": "SDR → SDR (HDR отобразить)"
+  },
+  {
+   "zh": "SDR 与 HDR 截图已保存：",
+   "src": "src/engine/EngineController.cpp",
+   "zh-TW": "SDR 與 HDR 截圖已儲存：",
+   "en": "SDR and HDR screenshots saved: ",
+   "ja": "SDR と HDR のスクリーンショットを保存しました：",
+   "ko": "SDR 및 HDR 스크린샷이 저장되었습니다: ",
+   "es": "Capturas SDR y HDR guardadas: ",
+   "fr": "Captures SDR et HDR enregistrées : ",
+   "de": "SDR- und HDR-Screenshots gespeichert: ",
+   "pt-BR": "Capturas SDR e HDR salvas: ",
+   "ru": "Снимки SDR и HDR сохранены: "
   },
   {
    "zh": "SDR 片源没有 HDR 亮度元数据，可手动选档",
@@ -10191,6 +10282,19 @@
    "de": "Nur Gesichter",
    "pt-BR": "Só rostos",
    "ru": "Только лица"
+  },
+  {
+   "zh": "仅保存 HDR",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "僅儲存 HDR",
+   "en": "HDR only",
+   "ja": "HDR のみ",
+   "ko": "HDR만 저장",
+   "es": "Solo HDR",
+   "fr": "HDR uniquement",
+   "de": "Nur HDR",
+   "pt-BR": "Somente HDR",
+   "ru": "Только HDR"
   },
   {
    "zh": "仅压缩格式",
@@ -16512,6 +16616,19 @@
    "ru": "Общее для NR-слоёв той же модели, применяется при отпускании; 5-полосный EQ доступен в Студии."
   },
   {
+   "zh": "同时保存 SDR + HDR",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "同時儲存 SDR + HDR",
+   "en": "Save both SDR + HDR",
+   "ja": "SDR + HDR を同時保存",
+   "ko": "SDR + HDR 동시 저장",
+   "es": "Guardar SDR + HDR",
+   "fr": "Enregistrer SDR + HDR",
+   "de": "SDR + HDR speichern",
+   "pt-BR": "Salvar SDR + HDR",
+   "ru": "Сохранять SDR + HDR"
+  },
+  {
    "zh": "同时录入麦克风；默认混进录制声音，也可以放在单独的音轨",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "同時錄入麥克風；預設混進錄製聲音，也可以放在單獨的音軌",
@@ -17394,6 +17511,19 @@
    "de": "Image-Export funktioniert nur im Listenmodus; schalten Sie zurück zum Listenmodus zum Exportieren",
    "pt-BR": "A exportação de imagens funciona apenas no modo lista; volte para o modo lista para exportar",
    "ru": "Экспорт изображений работает только в режиме списка; переключитесь обратно в режим списка для экспорта"
+  },
+  {
+   "zh": "图片导出完成（SDR + HDR）：%1 + %2",
+   "src": "src/ui/bridge/Export.cpp",
+   "zh-TW": "圖片匯出完成（SDR + HDR）：%1 + %2",
+   "en": "Image exported (SDR + HDR): %1 + %2",
+   "ja": "画像の書き出しが完了しました（SDR + HDR）：%1 + %2",
+   "ko": "이미지 내보내기 완료(SDR + HDR): %1 + %2",
+   "es": "Imagen exportada (SDR + HDR): %1 + %2",
+   "fr": "Image exportée (SDR + HDR) : %1 + %2",
+   "de": "Bild exportiert (SDR + HDR): %1 + %2",
+   "pt-BR": "Imagem exportada (SDR + HDR): %1 + %2",
+   "ru": "Изображение экспортировано (SDR + HDR): %1 + %2"
   },
   {
    "zh": "图片导出完成：%1",
@@ -22048,6 +22178,19 @@
    "de": "Annulliert: %1 / %2 fertig",
    "pt-BR": "Cancelado: %1 / %2",
    "ru": "Отменены: %1 /%2 выполнено"
+  },
+  {
+   "zh": "已同时保存 SDR 与 HDR 截图：%1 + %2",
+   "src": "src/ui/bridge/Export.cpp",
+   "zh-TW": "已同時儲存 SDR 與 HDR 截圖：%1 + %2",
+   "en": "Saved both SDR and HDR screenshots: %1 + %2",
+   "ja": "SDR と HDR のスクリーンショットを同時保存しました：%1 + %2",
+   "ko": "SDR 및 HDR 스크린샷을 함께 저장했습니다: %1 + %2",
+   "es": "Capturas SDR y HDR guardadas a la vez: %1 + %2",
+   "fr": "Captures SDR et HDR enregistrées ensemble : %1 + %2",
+   "de": "SDR- und HDR-Screenshots gemeinsam gespeichert: %1 + %2",
+   "pt-BR": "Capturas SDR e HDR salvas juntas: %1 + %2",
+   "ru": "Снимки SDR и HDR сохранены вместе: %1 + %2"
   },
   {
    "zh": "已启用",
@@ -44020,6 +44163,19 @@
    "ru": "Величина автоматической регулировки"
   },
   {
+   "zh": "自动转 SDR",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "自動轉 SDR",
+   "en": "Auto SDR",
+   "ja": "自動で SDR 変換",
+   "ko": "자동 SDR 변환",
+   "es": "SDR automático",
+   "fr": "Auto SDR",
+   "de": "Auto-SDR",
+   "pt-BR": "SDR automático",
+   "ru": "Авто в SDR"
+  },
+  {
    "zh": "自动选择像素格式",
    "src": "src/source/CaptureCardSource.cpp",
    "zh-TW": "自動選擇像素格式",
@@ -57709,6 +57865,19 @@
    "ru": "Мышь как гироскоп"
   },
   {
+   "zh": "（HDR 同时存 PNG + JPEG XR）",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "（HDR 同時存 PNG + JPEG XR）",
+   "en": " (HDR saves both PNG + JPEG XR)",
+   "ja": "（HDR は PNG + JPEG XR を同時保存）",
+   "ko": " (HDR는 PNG + JPEG XR 동시 저장)",
+   "es": " (HDR guarda PNG + JPEG XR)",
+   "fr": " (HDR enregistre PNG + JPEG XR)",
+   "de": " (HDR speichert PNG + JPEG XR)",
+   "pt-BR": " (HDR salva PNG + JPEG XR)",
+   "ru": " (HDR сохраняется в PNG + JPEG XR)"
+  },
+  {
    "zh": "（MP4，录下处理后的画面和正在播放的声音）",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "（MP4，錄下處理後的畫面和正在播放的聲音）",
@@ -57915,6 +58084,19 @@
    "de": " (Ausreisecode) {} / Fehler {})",
    "pt-BR": " (código de saída {} / erro {})",
    "ru": " (код выхода) {} Ошибка {}"
+  },
+  {
+   "zh": "（默认存 PNG，HDR 自动转 SDR）",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "（預設存 PNG，HDR 自動轉 SDR）",
+   "en": " (PNG by default; HDR auto-converted to SDR)",
+   "ja": "（既定は PNG、HDR は自動で SDR 変換）",
+   "ko": " (기본 PNG, HDR은 자동 SDR 변환)",
+   "es": " (PNG por defecto; HDR convertido a SDR)",
+   "fr": " (PNG par défaut ; HDR converti en SDR)",
+   "de": " (Standardmäßig PNG; HDR automatisch als SDR)",
+   "pt-BR": " (PNG por padrão; HDR convertido para SDR)",
+   "ru": " (по умолчанию PNG; HDR автоматически в SDR)"
   },
   {
    "zh": "），每秒采样；可在「设置 → 性能」更换监控显卡 · 点击打开性能诊断",

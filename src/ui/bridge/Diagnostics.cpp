@@ -41,7 +41,7 @@ void QmlPlayerBridge::createPerfDiagnostics() {
         // history, account data, download addresses, or user paths.
         QJsonObject prefs;
         for (const auto* key : {"gpuPriority", "decode", "overlayCompat", "uiRenderer",
-                               "networkBuffer", "networkCorrupt", "prewarmEnhancement",
+                               "networkBuffer", "networkCorrupt", "hdrScreenshotMode", "prewarmEnhancement",
                                "uiScale", "autoResume", "startFullscreen", "monitorGpu"}) {
             const auto name = QString::fromLatin1(key);
             if (!impl_->prefs.contains(name)) continue;

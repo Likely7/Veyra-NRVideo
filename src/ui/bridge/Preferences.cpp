@@ -404,6 +404,10 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         const QString dir = value.toString();
         if (!dir.isEmpty() && !QFileInfo(dir).isDir()) { emit notice(tr("截图目录不存在：%1").arg(dir), true); return false; }
         stored = dir;
+    } else if (key == QLatin1String("hdrScreenshotMode")) {
+        const QString mode = value.toString();
+        if (mode != QLatin1String("sdr") && mode != QLatin1String("both") && mode != QLatin1String("hdr")) return false;
+        stored = mode;
     } else if (key == QLatin1String("recordDir")) {
         const QString dir = value.toString();
         if (!dir.isEmpty() && !QFileInfo(dir).isDir()) { emit notice(tr("录制目录不存在：%1").arg(dir), true); return false; }
@@ -941,6 +945,11 @@ QString QmlPlayerBridge::screenshotDirectory() const {
     if (!chosen.isEmpty()) return chosen;
     const QString pictures = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
     return QDir(pictures.isEmpty() ? QDir::homePath() : pictures).filePath(QStringLiteral("Veyra"));
+}
+QString QmlPlayerBridge::hdrScreenshotMode() const {
+    const QString mode = impl_->prefString("hdrScreenshotMode");
+    if (mode == QLatin1String("both") || mode == QLatin1String("hdr")) return mode;
+    return QStringLiteral("sdr");
 }
 QString QmlPlayerBridge::lastScreenshot() const { return impl_->lastScreenshot; }
 QString QmlPlayerBridge::dataDirectory() const { return QString::fromStdWString(impl_->dataDir.wstring()); }

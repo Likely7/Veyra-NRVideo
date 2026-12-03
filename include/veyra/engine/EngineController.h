@@ -29,6 +29,7 @@
 #include "veyra/media/AudioTrack.h"
 #include "veyra/media/NetworkSettings.h"
 #include "veyra/sink/VideoEncoder.h"
+#include "veyra/sink/ImageExportSink.h"
 #include "veyra/engine/ExportOptions.h"
 #include "veyra/engine/LiveRecorder.h"
 #include "veyra/engine/VirtualCamera.h"
@@ -86,8 +87,11 @@ struct PlayerSnapshot {
     std::wstring vramInjected;
     std::wstring status=L"请打开视频或图片";
     // Set only after the encoder has finished. The actual extension can differ
-    // from the request (HDR screenshots are JXR); no UI-thread file polling.
+    // from the request (e.g. HDR-only JXR); when dual SDR+HDR mode saves both,
+    // savedFrameSecondaryPath carries the companion .jxr path.
     std::wstring savedFramePath;
+    std::wstring savedFrameSecondaryPath;
+    bool savedFrameConvertedToSdr=false;
     EnhancementSettings desired,applied;bool applying=false;
     bool captureEnhancementLoading=false;
     bool nrActive=false,srActive=false,fgActive=false;
@@ -345,7 +349,8 @@ public:
     // Busiest GPU engine utilisation in percent (< 0 unknown), from the UI's own sampler
     // thread (never the UI thread). Read by the engine's GPU overload guard.
     void reportGpuUtilization(double percent){gpuUtilization_.store(percent,std::memory_order_relaxed);}
-    void saveFrame(const std::wstring& path, uint64_t requiredRevision = 0);
+    void saveFrame(const std::wstring& path, uint64_t requiredRevision = 0,
+                   sink::HdrScreenshotMode hdrMode = sink::HdrScreenshotMode::AutoSdr);
     void startExport(const std::wstring& input,const std::wstring& output,PlayerOptions,bool hevc);
     PlayerSnapshot snapshot()const;
     // Live recording of the processed picture and the played sound
@@ -409,6 +414,7 @@ private:
     PreviewView previewView_;
     std::wstring savePath_;
     uint64_t saveRevision_=0;
+    sink::HdrScreenshotMode saveHdrMode_=sink::HdrScreenshotMode::AutoSdr;
     // Live recorder: every session's presenter records into it; it owns its
     // encoder and writer threads. Created before the engine thread starts.
     std::unique_ptr<LiveRecorder> recorder_=std::make_unique<LiveRecorder>();

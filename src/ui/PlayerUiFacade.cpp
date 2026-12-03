@@ -57,7 +57,7 @@ bool sameSnapshot(const veyra::engine::PlayerSnapshot& a, const veyra::engine::P
         a.transport == b.transport && a.sessionId == b.sessionId && a.position == b.position &&
         a.duration == b.duration && a.frames == b.frames && a.generated == b.generated &&
         a.captureHalfRateSuggested == b.captureHalfRateSuggested &&
-        a.status == b.status && a.savedFramePath == b.savedFramePath && a.backendWarning == b.backendWarning && a.nrPreparing == b.nrPreparing && a.sourceNotice == b.sourceNotice &&
+        a.status == b.status && a.savedFramePath == b.savedFramePath && a.savedFrameSecondaryPath == b.savedFrameSecondaryPath && a.savedFrameConvertedToSdr == b.savedFrameConvertedToSdr && a.backendWarning == b.backendWarning && a.nrPreparing == b.nrPreparing && a.sourceNotice == b.sourceNotice &&
         a.applying == b.applying && a.captureEnhancementLoading == b.captureEnhancementLoading &&
         a.rejectedRevision == b.rejectedRevision &&
         a.desired == b.desired && a.applied == b.applied && a.nrActive == b.nrActive &&

@@ -19,7 +19,11 @@ void QmlPlayerBridge::saveFrameDialog() {
     if (QFileInfo::exists(path)) { emit notice(tr("目标文件已存在，请换一个文件名"), true); return; }
     uint64_t revision=0;
     if(!restoreNrLabPreview(&revision))return;
-    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)),revision);
+    const QString modeStr = hdrScreenshotMode();
+    const auto hdrMode = modeStr == QLatin1String("both") ? sink::HdrScreenshotMode::Both
+        : modeStr == QLatin1String("hdr") ? sink::HdrScreenshotMode::HdrOnly
+        : sink::HdrScreenshotMode::AutoSdr;
+    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)),revision,hdrMode);
     impl_->pendingFrameExport=path;impl_->pendingFrameDeadline=QDateTime::currentMSecsSinceEpoch()+30000;
     emit notice(tr("正在保存：%1").arg(QDir::toNativeSeparators(path)), false);
 }
@@ -55,24 +59,42 @@ void QmlPlayerBridge::tickImageBatch() {
     auto& i = *impl_;
     if(!i.pendingScreenshot.isEmpty()){
         const QString written=QDir::fromNativeSeparators(QString::fromStdWString(i.snapshot.savedFramePath));
+        const QString secondary=QDir::fromNativeSeparators(QString::fromStdWString(i.snapshot.savedFrameSecondaryPath));
         const QString hdr=QFileInfo(i.pendingScreenshot).path()+QLatin1Char('/')+QFileInfo(i.pendingScreenshot).completeBaseName()+QStringLiteral(".jxr");
         if(written==i.pendingScreenshot||written==hdr){
             i.lastScreenshot=written;i.pendingScreenshot.clear();
-            veyra::log::info("ui-screenshot","saved path="+written.toStdString());
+            veyra::log::info("ui-screenshot","saved path="+written.toStdString()+(secondary.isEmpty()?"":" secondary="+secondary.toStdString()));
             emit preferencesChanged();
-            emit notice(tr("截图保存到：%1").arg(QDir::toNativeSeparators(written)),false);
+            if(!secondary.isEmpty()){
+                emit notice(tr("已同时保存 SDR 与 HDR 截图：%1 + %2").arg(QDir::toNativeSeparators(written), QFileInfo(secondary).fileName()),false);
+            }else if(i.snapshot.savedFrameConvertedToSdr){
+                emit notice(tr("HDR 截图已自动转为 SDR：%1").arg(QDir::toNativeSeparators(written)),false);
+            }else{
+                emit notice(tr("截图保存到：%1").arg(QDir::toNativeSeparators(written)),false);
+            }
         }
         if(!i.pendingScreenshot.isEmpty()&&QDateTime::currentMSecsSinceEpoch()>i.pendingScreenshotDeadline){
             i.pendingScreenshot.clear();emit notice(tr("图片保存未确认完成，请查看诊断"),true);
         }
     }
     if(!i.pendingFrameExport.isEmpty()){
+        const QString written=QDir::fromNativeSeparators(QString::fromStdWString(i.snapshot.savedFramePath));
+        const QString secondary=QDir::fromNativeSeparators(QString::fromStdWString(i.snapshot.savedFrameSecondaryPath));
         QString path=i.pendingFrameExport;
         if(!QFileInfo(path).isFile())path=QFileInfo(path).path()+QLatin1Char('/')+QFileInfo(path).completeBaseName()+QStringLiteral(".jxr");
         const bool reported=i.snapshot.status.find(L"已保存")!=std::wstring::npos;
-        if(reported&&QFileInfo(path).size()>0&&exportFileClosed(path)){
+        const bool secondaryOk=secondary.isEmpty()||(QFileInfo(secondary).size()>0&&exportFileClosed(secondary));
+        if(reported&&QFileInfo(path).size()>0&&exportFileClosed(path)&&secondaryOk){
             const bool valid=path.endsWith(QStringLiteral(".jxr"),Qt::CaseInsensitive)||!QImageReader(path).read().isNull();
-            if(valid){i.pendingFrameExport.clear();exportCompletionNotice(exportCompletionSound(),++i.imageCompletionEvent,"image");emit notice(tr("图片导出完成：%1").arg(path),false);}
+            if(valid){
+                i.pendingFrameExport.clear();
+                exportCompletionNotice(exportCompletionSound(),++i.imageCompletionEvent,"image");
+                if(!secondary.isEmpty()&&written==path){
+                    emit notice(tr("图片导出完成（SDR + HDR）：%1 + %2").arg(QDir::toNativeSeparators(path), QFileInfo(secondary).fileName()),false);
+                }else{
+                    emit notice(tr("图片导出完成：%1").arg(QDir::toNativeSeparators(path)),false);
+                }
+            }
         }
         if(!i.pendingFrameExport.isEmpty()&&QDateTime::currentMSecsSinceEpoch()>i.pendingFrameDeadline){i.pendingFrameExport.clear();emit notice(tr("图片保存未确认完成，请查看诊断"),true);}
     }

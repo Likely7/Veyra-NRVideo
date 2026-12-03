@@ -620,7 +620,11 @@ bool QmlPlayerBridge::takeScreenshot() {
     const QString path = QDir(folder).filePath(name);
     uint64_t revision=0;
     if(!restoreNrLabPreview(&revision))return false;
-    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)),revision);
+    const QString modeStr = hdrScreenshotMode();
+    const auto hdrMode = modeStr == QLatin1String("both") ? sink::HdrScreenshotMode::Both
+        : modeStr == QLatin1String("hdr") ? sink::HdrScreenshotMode::HdrOnly
+        : sink::HdrScreenshotMode::AutoSdr;
+    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)),revision,hdrMode);
     impl_->pendingScreenshot=path;
     impl_->pendingScreenshotDeadline=QDateTime::currentMSecsSinceEpoch()+30000;
     impl_->lastScreenshot.clear();

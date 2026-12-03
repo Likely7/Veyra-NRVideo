@@ -249,6 +249,7 @@ class QmlPlayerBridge : public QObject {
     // preferences.language holds the choice itself.
     Q_PROPERTY(QString uiLanguage READ uiLanguage NOTIFY preferencesChanged)
     Q_PROPERTY(QString screenshotDirectory READ screenshotDirectory NOTIFY preferencesChanged)
+    Q_PROPERTY(QString hdrScreenshotMode READ hdrScreenshotMode NOTIFY preferencesChanged)
     Q_PROPERTY(QString lastScreenshot READ lastScreenshot NOTIFY preferencesChanged)
     // Live recording of the processed picture: the engine owns the encoder and
     // the file, the interface shows the state and starts or stops it.
@@ -976,6 +977,7 @@ public:
     Q_INVOKABLE bool placeFullscreenWindow(QObject* window, const QString& display, const QRect& restoreGeometry) const;
     Q_INVOKABLE QRect launchScreenAvailable() const;
     QString screenshotDirectory() const;
+    QString hdrScreenshotMode() const;
     QString lastScreenshot() const;
     QString dataDirectory() const;
     QString logFile() const;

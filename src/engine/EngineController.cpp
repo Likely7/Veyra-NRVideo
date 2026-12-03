@@ -1,4 +1,5 @@
 #include "veyra/engine/EngineController.h"
+#include "veyra/pipeline/HdrToneMap.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/engine/BufferingGate.h"
 #include "veyra/engine/PlaybackRate.h"
@@ -592,8 +593,9 @@ uint64_t EngineController::publishSettingsRequest(EnhancementSettings s, std::op
     desiredNodeOrder_=order;desired_=s;snapshot_.desired=s;snapshot_.applying=snapshot_.applied!=desired_;
     return s.revision;
 }
-void EngineController::saveFrame(const std::wstring& path,uint64_t requiredRevision){
-    std::lock_guard lock(mutex_);savePath_=path;saveRevision_=requiredRevision;snapshot_.savedFramePath.clear();
+void EngineController::saveFrame(const std::wstring& path,uint64_t requiredRevision,sink::HdrScreenshotMode hdrMode){
+    std::lock_guard lock(mutex_);savePath_=path;saveRevision_=requiredRevision;saveHdrMode_=hdrMode;
+    snapshot_.savedFramePath.clear();snapshot_.savedFrameSecondaryPath.clear();snapshot_.savedFrameConvertedToSdr=false;
 }
 bool EngineController::requestRecording(const RecordingSettings& options,std::wstring& error){return recorder_->start(options,error);}
 void EngineController::stopRecording(){recorder_->stop();}
@@ -854,10 +856,19 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     const auto publishScreenshot = [&](const LiveScreenshot::Result& result) {
         std::lock_guard lock(mutex_);
         if (snapshot_.sessionId != runSessionId) return;
-        if (result.saved) snapshot_.savedFramePath = result.path;
+        if (result.saved) {
+            snapshot_.savedFramePath = result.path;
+            snapshot_.savedFrameSecondaryPath = result.secondaryPath;
+            snapshot_.savedFrameConvertedToSdr = result.convertedToSdr;
+        }
         if (snapshot_.failed) return;
-        if (result.saved) snapshot_.status = (result.hdr ? L"HDR截图已保存：" : L"图片已保存：") + result.path;
-        else snapshot_.status = result.hdr ? L"HDR截图保存失败，请查看日志" : L"保存失败（目标文件可能已存在），播放已保留";
+        if (result.saved) {
+            if (!result.secondaryPath.empty()) snapshot_.status = L"SDR 与 HDR 截图已保存：" + result.path;
+            else if (result.convertedToSdr) snapshot_.status = L"HDR 截图已转为 SDR 并已保存：" + result.path;
+            else snapshot_.status = (result.hdr ? L"HDR截图已保存：" : L"图片已保存：") + result.path;
+        } else {
+            snapshot_.status = result.hdr ? L"HDR截图保存失败，请查看日志" : L"保存失败（目标文件可能已存在），播放已保留";
+        }
     };
     auto presenter=std::make_unique<VideoPresenter>();
     presenter->setCapture(&captures_);presenter->setDisplayStates(&displayStates_);
@@ -3002,25 +3013,40 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // Playing video and capture share the presenter's asynchronous
                 // readback. Paused file frames and still-image export use the
                 // current graph output, including the still image's alpha.
-                std::wstring save;EnhancementSettings requested;std::optional<ChainRuntimeOrder> requestedOrder;
+                std::wstring save;sink::HdrScreenshotMode saveHdrMode=sink::HdrScreenshotMode::AutoSdr;EnhancementSettings requested;std::optional<ChainRuntimeOrder> requestedOrder;
                 {std::lock_guard lock(mutex_);requested=desired_;requestedOrder=desiredNodeOrder_;
                  if(isImage)requested.multiplier=1;
                  if(saveRevision_&&(snapshot_.rejectedRevision==saveRevision_||requested.revision>saveRevision_))savePath_.clear();
                  if(!savePath_.empty()&&hasOutput&&!liveScreenshot.active()&&
                     (!saveRevision_||snapshot_.applied.revision==saveRevision_)&&
                     ((!paused_&&!isImage)||(!refreshPausedFrame_&&requestedOrder==options.nodeOrder&&
-                        requested.sameActiveVideoParameters(snapshot_.applied))))save.swap(savePath_);
+                        requested.sameActiveVideoParameters(snapshot_.applied)))){save.swap(savePath_);saveHdrMode=saveHdrMode_;}
                  if(savePath_.empty())saveRevision_=0;}
                 if (!save.empty() && (isCapture || (!isImage && !paused_))) {
-                    liveScreenshot.request(std::move(save));
+                    const float hdrPeakNits = graph->sourceColor().isHdrPath()
+                        ? pipeline::hdrToneMapPeak(graph->sourceColor()).nits
+                        : 1000.0f;
+                    liveScreenshot.request(std::move(save), saveHdrMode, hdrPeakNits);
                     presenter->setCapture(&capturesWithScreenshot);
-                } else if(!save.empty()){try{sink::RgbaImage result;const auto e=std::filesystem::path(save).extension().wstring();
-                    const auto saved=[this](const std::wstring& path,const std::wstring& message){
-                        {std::lock_guard lock(mutex_);snapshot_.savedFramePath=path;}
+                } else if(!save.empty()){try{sink::RgbaImage result;auto e=std::filesystem::path(save).extension().wstring();for(auto& c:e)c=towlower(c);
+                    const auto saved=[this](const std::wstring& path,const std::wstring& secondaryPath,bool convertedToSdr,const std::wstring& message){
+                        {std::lock_guard lock(mutex_);snapshot_.savedFramePath=path;snapshot_.savedFrameSecondaryPath=secondaryPath;snapshot_.savedFrameConvertedToSdr=convertedToSdr;}
                         status(message);
                     };
                     drainLivePresentation();
-                    if(graph->hdrOutput()){auto hdrPath=std::filesystem::path(save);hdrPath.replace_extension(L".jxr");if(sink::saveHdrScreenshot(hdrPath.wstring(),ctx,ring,graph->videoFrameResource(out.videoSlot)))saved(hdrPath.wstring(),L"HDR截图已保存："+hdrPath.wstring());else status(L"HDR截图保存失败，请查看日志",false);}else if(!sink::readRgba8(ctx,ring,graph->videoFrameResource(out.videoSlot),result)||!sink::saveImage(save,result,e==L".jpg"||e==L".jpeg",isImage?sink::ImageAlpha::Preserve:sink::ImageAlpha::Opaque))status(L"保存失败（目标文件可能已存在），播放已保留",false);else{saved(save,L"图片已保存："+save);veyra::log::info("image-save",std::format("saved extent={}x{} revision={}",gd.workWidth,gd.workHeight,options.settings.revision));}}
+                    if(graph->hdrOutput()){
+                        const float hdrPeakNits = graph->sourceColor().isHdrPath()
+                            ? pipeline::hdrToneMapPeak(graph->sourceColor()).nits
+                            : 1000.0f;
+                        const auto hdrRes = sink::saveHdrFrame(save, ctx, ring, graph->videoFrameResource(out.videoSlot), saveHdrMode, hdrPeakNits);
+                        if(hdrRes.saved){
+                            const std::wstring msg = !hdrRes.secondaryPath.empty()
+                                ? (L"SDR 与 HDR 截图已保存：" + hdrRes.primaryPath)
+                                : (hdrRes.convertedToSdr ? (L"HDR 截图已转为 SDR 并已保存：" + hdrRes.primaryPath)
+                                                         : (L"HDR截图已保存：" + hdrRes.primaryPath));
+                            saved(hdrRes.primaryPath, hdrRes.secondaryPath, hdrRes.convertedToSdr, msg);
+                        } else status(L"HDR截图保存失败，请查看日志",false);
+                    }else if(!sink::readRgba8(ctx,ring,graph->videoFrameResource(out.videoSlot),result)||!sink::saveImage(save,result,e==L".jpg"||e==L".jpeg",isImage?sink::ImageAlpha::Preserve:sink::ImageAlpha::Opaque))status(L"保存失败（目标文件可能已存在），播放已保留",false);else{saved(save,{},false,L"图片已保存："+save);veyra::log::info("image-save",std::format("saved extent={}x{} revision={}",gd.workWidth,gd.workHeight,options.settings.revision));}}
                     catch(const std::exception& e){veyra::log::warn("image-save",std::format("save exception; retaining session: {}",e.what()));status(L"保存异常，播放已保留；可再次保存",false);}}
                 if(captureStarting||capturePreparation.pending()){
                     // Audio settings may be edited while the model is loading.

@@ -557,8 +557,30 @@ VPage {
                             }
                         }
                         VRow {
+                            label: qsTr("HDR 截图格式")
+                            hint: veyra.hdrScreenshotMode === "both"
+                                  ? qsTr("HDR 画面同时保存色调映射后的 PNG（便于分享）与无损 JPEG XR（保留 HDR 亮度）；SDR 画面仍存 PNG。")
+                                  : veyra.hdrScreenshotMode === "hdr"
+                                    ? qsTr("HDR 画面仅保存无损 JPEG XR（.jxr）；SDR 画面仍存 PNG。")
+                                    : qsTr("HDR 画面自动经 BT.2390 色调映射保存为 PNG，方便直接分享与预览；SDR 画面仍存 PNG。")
+                            VSeg {
+                                objectName: "set-hdr-screenshot-mode"
+                                options: [
+                                    { id: "sdr", label: qsTr("自动转 SDR") },
+                                    { id: "both", label: qsTr("同时保存 SDR + HDR") },
+                                    { id: "hdr", label: qsTr("仅保存 HDR") }
+                                ]
+                                current: veyra.hdrScreenshotMode
+                                onPicked: id => veyra.setPreference("hdrScreenshotMode", id)
+                            }
+                        }
+                        VRow {
                             label: qsTr("截图保存位置")
-                            hint: veyra.screenshotDirectory + qsTr("（SDR 存 PNG，HDR 存 JPEG XR）")
+                            hint: veyra.screenshotDirectory + (veyra.hdrScreenshotMode === "both"
+                                  ? qsTr("（HDR 同时存 PNG + JPEG XR）")
+                                  : veyra.hdrScreenshotMode === "hdr"
+                                    ? qsTr("（SDR 存 PNG，HDR 存 JPEG XR）")
+                                    : qsTr("（默认存 PNG，HDR 自动转 SDR）"))
                             RowLayout {
                                 spacing: 6
                                 VButton { text: qsTr("打开"); ghost: true; onClicked: veyra.openScreenshotDirectory() }
