@@ -18,6 +18,8 @@
 
 namespace veyra::ui {
 namespace {
+constexpr Gdiplus::ARGB kSourcePink = 0xfff38dbdu;
+
 LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_NCHITTEST)return HTTRANSPARENT;
     if(msg==WM_PAINT){PAINTSTRUCT ps{};BeginPaint(h,&ps);EndPaint(h,&ps);return 0;}
@@ -44,6 +46,8 @@ std::wstring signatureOf(const std::vector<SubtitleLine>& lines,const SubtitleVi
             reinterpret_cast<uintptr_t>(line.ass.get()),line.posX,line.posY,line.maximumLines,
             line.scaleOverride.value_or(-1),line.shadowOffset.value_or(-1));
         signature+=line.liveCaption?L"L":L"T";
+        if(line.gameSubSource!=GameSubSource::Unknown) signature+=std::format(L"S{}",static_cast<int>(line.gameSubSource));
+        if(!line.gameSubSourceLabelOverride.empty()) signature+=std::format(L"P{}:{}",line.gameSubSourceLabelOverride.size(),line.gameSubSourceLabelOverride);
         const auto& s=line.style;
         signature+=std::format(L"{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|",s.back,s.outlineWidth,s.shadow,s.marginL,s.marginR,s.marginV,s.bold,s.italic,s.background,s.font.size());
     }
@@ -56,10 +60,12 @@ std::wstring signatureOf(const std::vector<SubtitleLine>& lines,const SubtitleVi
 
 struct Line {
     std::unique_ptr<Gdiplus::GraphicsPath> path;
+    std::unique_ptr<Gdiplus::Region> labelRegion;
     Gdiplus::RectF bounds{};
     engine::SubtitleStyle style;
     double shadowOffset=0;
     float heightScale=1.0f;
+    bool gameSub=false;
     bool liveGroup=false;
     bool positioned=false;
     float positionX=0,positionY=0;
@@ -80,6 +86,12 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
     if(lines.empty()||rect.right<1||rect.bottom<1){lastSignature.clear();lastBitmaps.clear();ShowWindow(h,SW_HIDE);SetWindowTextW(h,L"");return;}
     const int width=rect.right,height=rect.bottom;
     auto signature=signatureOf(lines,view,rect)+std::format(L"/dpi{}",GetDpiForWindow(h));
+    GameSubBand gameBand;
+    if(view.gameSub){
+        gameBand=gameSubBand(view.preview,float(width),float(height),float(view.videoWidth),float(view.videoHeight),
+                             float(dip(h,view.controlsInset)),*view.gameSub);
+        signature+=std::format(L"/gamesub/{}/{}/{}/{}/{}",gameBand.left,gameBand.top,gameBand.right,gameBand.bottom,gameBand.fontPx);
+    }
 #ifdef VEYRA_HAS_LIBASS
     // libass decides whether its frame changed (animation, karaoke, new
     // events); the rest of the signature covers geometry and other lines.
@@ -129,7 +141,13 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
         const float layoutWidth=std::max(1.0f,float(width)-2*padding);
         // The translation block follows the visible video rectangle, including letterboxing and zoom.
         RectF liveArea(padding,padding,layoutWidth,std::max(1.f,float(height)-2*padding-float(dip(h,view.bottomMargin))));
-        if(view.liveX>=0&&view.videoWidth>0&&view.videoHeight>0){
+        RectF gameClip;
+        if(view.gameSub){
+            // Account for the outline, shadow and antialiasing outside glyph bounds.
+            const float inkPad=std::ceil(gameBand.fontPx*.10f)+1.f;
+            gameClip=RectF(gameBand.left,gameBand.top,gameBand.right-gameBand.left,gameBand.bottom-gameBand.top);
+            liveArea=RectF(gameClip.X+inkPad,gameClip.Y+inkPad,gameClip.Width-2*inkPad,gameClip.Height-2*inkPad);
+        }else if(view.liveX>=0&&view.videoWidth>0&&view.videoHeight>0){
             const double fit=std::min(width/view.videoWidth,height/view.videoHeight)*view.preview.zoom;
             const double w=view.videoWidth*fit,hVideo=view.videoHeight*fit;
             const double left=width*.5-view.preview.centerX*w,top=height*.5-view.preview.centerY*hVideo;
@@ -160,6 +178,8 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
             }
             if(line.text.empty())continue;
             Line entry;
+            entry.gameSub=line.liveCaption && view.gameSub.has_value();
+            if(entry.gameSub && (!gameBand.visible() || liveArea.Width<1 || liveArea.Height<1))continue;
             entry.path=std::make_unique<Gdiplus::GraphicsPath>();
             entry.liveGroup=line.liveCaption&&view.liveX>=0&&view.liveY>=0;
             entry.style=line.style;
@@ -167,15 +187,19 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
             if(line.alignOverride>=1&&line.alignOverride<=9)entry.style.alignment=line.alignOverride;
             if(entry.style.alignment<1||entry.style.alignment>9)entry.style.alignment=2;
             const double logicalSize=std::max(8.0,(line.style.size>0?line.style.size:24.0)*line.scaleOverride.value_or(view.scale));
-            const std::wstring family=!view.fontOverride.empty()?view.fontOverride:(line.style.font.empty()?L"Microsoft YaHei UI":line.style.font);
+            const std::wstring family=!entry.gameSub&&!view.fontOverride.empty()?view.fontOverride:(line.style.font.empty()?L"Microsoft YaHei UI":line.style.font);
             FontFamily requested(family.c_str());
             FontFamily* use=requested.IsAvailable()?&requested:&fallbackFamily;
             if(!requested.IsAvailable())entry.style.font=L"Microsoft YaHei UI";
             StringFormat format;
-            format.SetAlignment(entry.liveGroup?StringAlignmentNear:horizontalOf(entry.style.alignment));
+            format.SetAlignment(entry.gameSub?StringAlignmentCenter:entry.liveGroup?StringAlignmentNear:horizontalOf(entry.style.alignment));
             format.SetLineAlignment(StringAlignmentNear);
             format.SetFormatFlags(StringFormatFlagsNoClip|StringFormatFlagsMeasureTrailingSpaces);
             auto text=line.text;
+            const auto defaultSourceLabel=entry.gameSub&&!line.secondary?gameSubSourceLabel(line.gameSubSource):std::wstring_view{};
+            const std::wstring_view sourceLabel=(entry.gameSub&&!line.secondary&&!line.gameSubSourceLabelOverride.empty())
+                ?std::wstring_view(line.gameSubSourceLabelOverride):defaultSourceLabel;
+            if(!sourceLabel.empty()) text.insert(0,sourceLabel);
             const bool positioned=line.posX>=0&&line.posY>=0;
             const float availableWidth=entry.liveGroup?liveArea.Width:positioned?layoutWidth:std::max(1.0f,layoutWidth-float(dip(h,std::max(0.0,line.style.marginL)+std::max(0.0,line.style.marginR))));
             // Scale regular subtitle size proportionally with viewport height (720p logical baseline)
@@ -183,12 +207,12 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
             const double refHeight=std::max(1.0,double(dip(h,720)));
             const float heightScale=(!entry.liveGroup&&!line.liveCaption)?float(std::clamp(double(height)/refHeight,0.72,3.0)):1.0f;
             entry.heightScale=heightScale;
-            float fontPixels=float(dip(h,logicalSize))*heightScale;
+            float fontPixels=entry.gameSub?(gameBand.fontPx*(line.secondary?.82f:1.f)):(float(dip(h,logicalSize))*heightScale);
             // Measure the complete cue without a height cap. A two-screen
             // rectangle can silently omit the end of a long cue before fitting.
             auto measure=[&](float size){Font font(use,size,toFontStyle(line.style.bold,line.style.italic),UnitPixel);RectF bounds;
                 graphics.MeasureString(text.c_str(),int(text.size()),&font,RectF(0,0,availableWidth,1e7f),&format,&bounds);return bounds;};
-            if(!line.maximumLines&&!positioned&&view.fitToLines&&view.targetLines>0){
+            if(!entry.gameSub&&!line.maximumLines&&!positioned&&view.fitToLines&&view.targetLines>0){
                 const float minimum=float(dip(h,12));
                 for(int attempt=0;attempt<24&&fontPixels>minimum;++attempt){
                     Font font(use,fontPixels,toFontStyle(line.style.bold,line.style.italic),UnitPixel);
@@ -222,7 +246,19 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
                 }
             }
             const auto measured=measure(fontPixels);
-            entry.path->AddString(text.c_str(),int(text.size()),use,toFontStyle(line.style.bold,line.style.italic),fontPixels,RectF(0,0,availableWidth,std::max(measured.Height+fontPixels*2,1.0f)),&format);
+            const RectF textArea(0,0,availableWidth,std::max(measured.Height+fontPixels*2,1.0f));
+            const int fontStyle=toFontStyle(line.style.bold,line.style.italic);
+            entry.path->AddString(text.c_str(),int(text.size()),use,fontStyle,fontPixels,textArea,&format);
+            if(!sourceLabel.empty()){
+                // Measure the prefix within the whole wrapped cue, so it stays
+                // inline with the body and follows the same centering and font.
+                const Font font(use,fontPixels,fontStyle,UnitPixel);
+                const CharacterRange range(0,int(sourceLabel.size()));
+                auto region=std::make_unique<Region>();
+                if(format.SetMeasurableCharacterRanges(1,&range)==Ok &&
+                   graphics.MeasureCharacterRanges(text.c_str(),int(text.size()),&font,textArea,&format,1,region.get())==Ok &&
+                   !region->IsEmpty(&graphics)&&!region->IsInfinite(&graphics)) entry.labelRegion=std::move(region);
+            }
             entry.path->GetBounds(&entry.bounds);
             if(line.posX>=0&&line.posY>=0){
                 entry.positioned=true;
@@ -248,12 +284,15 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
         size_t liveCount=0;
         for(const auto& entry:laid)if(entry.liveGroup){liveHeight+=entry.bounds.Height;++liveCount;}
         const float liveSpace=liveArea.Height;
-        const float liveGap=liveCount>1?std::min(float(dip(h,view.blockGap)),liveSpace/(2*liveCount)):0;
+        const float desiredLiveGap=view.gameSub?gameBand.fontPx*.20f:float(dip(h,view.blockGap));
+        const float liveGap=liveCount>1?std::min(desiredLiveGap,liveSpace/(2*liveCount)):0;
         const float gapHeight=liveCount?liveGap*float(liveCount-1):0;
-        if(liveHeight>liveSpace-gapHeight){
+        if(liveCount && liveHeight>liveSpace-gapHeight){
             const float fit=(liveSpace-gapHeight)/liveHeight;
             for(auto& entry:laid)if(entry.liveGroup){
-                Matrix shrink;shrink.Scale(fit,fit);entry.path->Transform(&shrink);entry.path->GetBounds(&entry.bounds);
+                Matrix shrink;shrink.Scale(fit,fit);entry.path->Transform(&shrink);
+                if(entry.labelRegion) entry.labelRegion->Transform(&shrink);
+                entry.path->GetBounds(&entry.bounds);
             }
             liveHeight=liveSpace-gapHeight;
         }
@@ -289,18 +328,21 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
             Matrix translation;
             translation.Translate(x-entry.bounds.X,y-entry.bounds.Y);
             entry.path->Transform(&translation);
+            if(entry.labelRegion) entry.labelRegion->Transform(&translation);
             entry.bounds.X=x;entry.bounds.Y=y;
         }
         for(const auto& entry:laid){
             const auto& style=entry.style;
+            GraphicsState saved{};
+            if(entry.gameSub){saved=graphics.Save();graphics.SetClip(gameClip,CombineModeIntersect);}
             const Color primary(Color::MakeARGB(byte((style.primary>>24)&0xFF),byte((style.primary>>16)&0xFF),byte((style.primary>>8)&0xFF),byte(style.primary&0xFF)));
-            if(view.background||style.background){
+            if(!entry.gameSub && (view.background||style.background)){
                 const float inflate=float(dip(h,2));
                 RectF box(entry.bounds.X-inflate,entry.bounds.Y-inflate,entry.bounds.Width+2*inflate,entry.bounds.Height+2*inflate);
                 SolidBrush back(Color::MakeARGB(byte((style.back>>24)&0xFF),byte((style.back>>16)&0xFF),byte((style.back>>8)&0xFF),byte(style.back&0xFF)));
                 graphics.FillRectangle(&back,box);
             }
-            const float shadow=float(dip(h,entry.shadowOffset))*entry.heightScale;
+            const float shadow=entry.gameSub?std::max(.7f,gameBand.fontPx*.045f):float(dip(h,entry.shadowOffset))*entry.heightScale;
             if(shadow>0.5f){
                 GraphicsPath shadowPath;
                 shadowPath.AddPath(entry.path.get(),FALSE);
@@ -310,14 +352,23 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
                 SolidBrush shadowBrush(Color(150,0,0,0));
                 graphics.FillPath(&shadowBrush,&shadowPath);
             }
-            if(view.outline){
+            if(entry.gameSub||view.outline){
                 Pen outline(Color::MakeARGB(byte((style.outline>>24)&0xFF),byte((style.outline>>16)&0xFF),byte((style.outline>>8)&0xFF),byte(style.outline&0xFF)),
-                            float(dip(h,style.outlineWidth>0?style.outlineWidth:2.4))*entry.heightScale);
+                            entry.gameSub?std::max(1.f,gameBand.fontPx*.09f):float(dip(h,style.outlineWidth>0?style.outlineWidth:2.4))*entry.heightScale);
                 outline.SetLineJoin(LineJoinRound);
                 graphics.DrawPath(&outline,entry.path.get());
             }
             SolidBrush fill(primary);
-            graphics.FillPath(&fill,entry.path.get());
+            if(entry.labelRegion){
+                const auto savedFill=graphics.Save();
+                graphics.SetClip(entry.labelRegion.get(),CombineModeExclude);
+                graphics.FillPath(&fill,entry.path.get());
+                graphics.Restore(savedFill);
+                graphics.SetClip(entry.labelRegion.get(),CombineModeIntersect);
+                SolidBrush sourceFill{Color(kSourcePink)};
+                graphics.FillPath(&sourceFill,entry.path.get());
+            }else graphics.FillPath(&fill,entry.path.get());
+            if(entry.gameSub)graphics.Restore(saved);
         }
         graphics.Flush(FlushIntentionSync);
         lastSignature=signature;

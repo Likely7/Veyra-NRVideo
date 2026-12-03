@@ -1,0 +1,16 @@
+{
+  "rate": 11025,
+  "density": 70,
+  "window": 2.35,
+  "interval": 0.5,
+  "warmup": 1.5,
+  "min_votes": 9,
+  "margin": 1.55,
+  "max_postings": 240,
+  "fresh": 0.6,
+  "coast": 0.8,
+  "silence_db": -65,
+  "confirm": 2,
+  "jump": 0.65,
+  "slew": 0.07
+}

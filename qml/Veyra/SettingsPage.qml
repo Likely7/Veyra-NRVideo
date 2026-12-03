@@ -921,6 +921,80 @@ VPage {
                             }
                         }
                     }
+                    VGroup {
+                        VRow {
+                            label: qsTr("电台/播客字幕")
+                            hint: veyra.gameSubStatus || (veyra.gameSubDatabaseName.length > 0
+                                ? qsTr("已就绪 · %1（开启期间暂时接管实时翻译的字幕位置）").arg(veyra.gameSubDatabaseName)
+                                : qsTr("使用本地音频索引匹配电台和播客"))
+                            VSwitch {
+                                objectName: "set-gamesub-subtitles"
+                                checked: veyra.gameSubEnabled === true
+                                onToggled: checked => veyra.gameSubEnabled = checked
+                            }
+                        }
+                        VRow {
+                            label: qsTr("电台/播客字幕显示")
+                            VSelect {
+                                objectName: "set-gamesub-display-mode"
+                                options: [{ id: "0", label: qsTr("中文优先") },
+                                          { id: "1", label: qsTr("仅原文") },
+                                          { id: "2", label: qsTr("双语") }]
+                                value: (options[veyra.gameSubDisplayMode] || options[0]).label
+                                onPicked: id => veyra.gameSubDisplayMode = Number(id)
+                            }
+                        }
+                        VRow {
+                            label: qsTr("电台/播客字幕大小")
+                            VSeg {
+                                objectName: "set-gamesub-size"
+                                options: [{ id: "0", label: qsTr("小") }, { id: "1", label: qsTr("中") }, { id: "2", label: qsTr("大") }]
+                                current: String(veyra.preferences.gameSubSize ?? 1)
+                                onPicked: id => veyra.setPreference("gameSubSize", Number(id))
+                            }
+                        }
+                        VRow {
+                            label: qsTr("电台/播客字幕位置")
+                            hint: qsTr("按游戏默认字幕区域定位。")
+                            VSeg {
+                                objectName: "set-gamesub-position"
+                                options: [{ id: "1", label: qsTr("上部") },
+                                          { id: "2", label: qsTr("官方字幕上方") },
+                                          { id: "0", label: qsTr("官方字幕下方") }]
+                                current: String(veyra.preferences.gameSubPosition ?? 0)
+                                onPicked: id => veyra.setPreference("gameSubPosition", Number(id))
+                            }
+                        }
+                        VRow {
+                            label: qsTr("电台/播客字幕时间")
+                            hint: veyra.audioSyncMode === 0 && veyra.audioSyncLive
+                                ? qsTr("跟随音频估算补偿（%1 ms）；正值提前，负值延后。").arg(veyra.audioCompensationMs.toFixed(0))
+                                : qsTr("跟随音频播放；正值提前，负值延后。")
+                            value: gamesubOffset.displayedValue + " ms"
+                            VSlider {
+                                id: gamesubOffset
+                                objectName: "set-gamesub-offset"
+                                from: -5000; to: 5000; stepSize: 1
+                                value: veyra.gameSubOffsetMs || 0
+                                valueFromModel: true; center: true
+                                resettable: true; defaultValue: 0
+                                live: false
+                                onMoved: ms => veyra.gameSubOffsetMs = Math.round(ms)
+                            }
+                        }
+                        VRow {
+                            label: qsTr("电台/播客字幕库目录")
+                            hint: veyra.gameSubDatabaseName.length > 0
+                                ? qsTr("当前字幕库：%1（替换或放入新版数据库可覆盖内置库）").arg(veyra.gameSubDatabaseName)
+                                : qsTr("未找到字幕库文件；请检查 GameSub 目录")
+                            VButton {
+                                objectName: "set-gamesub-open-dir"
+                                ghost: true
+                                text: qsTr("打开目录")
+                                onClicked: veyra.openGameSubDirectory()
+                            }
+                        }
+                    }
                 }
 
                 // --- 音频 ---
@@ -1495,6 +1569,7 @@ VPage {
                                 { id: "openUrl", a: qsTr("打开网络地址") },
                                 { id: "exportPage", a: qsTr("进入导出页") },
                                 { id: "subtitleToggle", a: qsTr("字幕开关") },
+                                { id: "toggleGameSub", a: qsTr("电台/播客字幕") },
                                 { id: "subtitleCyclePrimary", a: qsTr("切换主字幕轨") },
                                 { id: "subtitleCycleSecondary", a: qsTr("切换副字幕轨") },
                                 { id: "subtitleDelayBack", a: qsTr("字幕提前 50 ms") },
