@@ -31,7 +31,18 @@ class FgRecoveryBudget {
         size_t count=0;
         for(const auto& sample:values)if(sample.time>=now-age)current[count++]=sample.ms;
         if(!count)return {};
+        // Under 20 samples this is the maximum. One hitch then becomes the
+        // steady 3x/4x cost (#496); headroom uses the median instead.
         const auto index=(count*95+99)/100-1;
+        std::nth_element(current.begin(),current.begin()+index,current.begin()+count);
+        return current[index];
+    }
+    static std::optional<double> median(const std::deque<Sample>& values,int64_t now,int64_t age){
+        std::array<double,kMaxSamples> current;
+        size_t count=0;
+        for(const auto& sample:values)if(sample.time>=now-age)current[count++]=sample.ms;
+        if(!count)return {};
+        const auto index=count/2;
         std::nth_element(current.begin(),current.begin()+index,current.begin()+count);
         return current[index];
     }
@@ -111,6 +122,23 @@ public:
     }
     bool canAdmit(int64_t now,int64_t deadline,double elapsed,double present,bool warmingHistory=false,double queuedMs=0)const{
         return deadline-now>=requiredDeadlineLead(now,elapsed,present,warmingHistory,queuedMs);
+    }
+    // #496: p95(base)+p95(fg) is the safety check and, below 20 samples, the
+    // maximum. One slow 3x/4x group then fails admission while the median group
+    // still fits the source interval (GPU headroom, often ~60% busy) and this
+    // pair's own deadline. True only in that case. A median above 85% of the
+    // interval, a deadline the median cannot reach, or an unknown FG cost stays
+    // on the p95 check so a real overload still steps down or skips.
+    bool hasMultiFrameHeadroom(int64_t now,int64_t interval,int64_t deadline,double elapsed,double present,double queuedMs=0)const{
+        const auto base=median(base_,now,10000000);
+        const auto fg=median(fg_,now,20000000);
+        if(!base||!fg||*fg<=0||interval<=0)return false;
+        const double queued=std::isfinite(queuedMs)?std::max(0.0,queuedMs):0.0;
+        const double blit=std::isfinite(present)?std::max(0.0,present):0.0;
+        if(queued+*base+*fg+blit>double(interval)/10000.0*0.85)return false;
+        const double progress=std::clamp(std::isfinite(elapsed)?elapsed:0.0,0.0,queued+*base);
+        const double need=std::max(0.0,queued+*base+*fg-progress)+blit;
+        return double(deadline-now)/10000.0+10.0>=need;
     }
     bool admit(int64_t now,int64_t deadline,double elapsed,double present,bool warmingHistory=false,double queuedMs=0){
         return admitBy(deadline,now+requiredDeadlineLead(now,elapsed,present,warmingHistory,queuedMs));
