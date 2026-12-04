@@ -403,7 +403,7 @@ bool NvOfSession::initialize(ID3D12Device* device,
     return true;
 }
 
-bool NvOfSession::execute(uint64_t inValue, Status& status)
+bool NvOfSession::execute(uint64_t inValue, Status& status, bool currentIsInputA)
 {
     if (!initialized_) {
         status = Status::InvalidArgument;
@@ -417,10 +417,10 @@ bool NvOfSession::execute(uint64_t inValue, Status& status)
     NV_OF_FENCE_POINT outFencePoint{};
     const NvOfHandleT ofHandle = reinterpret_cast<NvOfHandleT>(ofHandle_);
 
-    in.inputFrame = reinterpret_cast<NvOfBufferT>(hInputB_);    // current
-    in.referenceFrame = reinterpret_cast<NvOfBufferT>(hInputA_); // previous
-    // Direction (P0.4 item 10): input = current (B), reference = previous
-    // (A) -> SDK vectors point current -> previous. The densify pass has an
+    in.inputFrame = reinterpret_cast<NvOfBufferT>(currentIsInputA ? hInputA_ : hInputB_);
+    in.referenceFrame = reinterpret_cast<NvOfBufferT>(currentIsInputA ? hInputB_ : hInputA_);
+    // Direction (P0.4 item 10): input = current, reference = previous
+    // -> SDK vectors point current -> previous. The densify pass has an
     // explicit negate flag; the +8px test pins the sign before DLSSG.
     in.disableTemporalHints = NV_OF_TRUE; // matches the verified probe path
     in.numFencePoints = 1;

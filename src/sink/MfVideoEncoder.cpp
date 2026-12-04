@@ -586,9 +586,11 @@ bool MfVideoEncoder::convertToNv12(unsigned frameSlot,bool generated){
     auto* list=ring_->acquireNext(slot,status);
     if(!list)return false;
     auto* color=generated?graph_->generatedFrameResource(frameSlot):graph_->videoFrameResource(frameSlot);
-    states_.transition(list,color,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    states_.transition(list,y_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-    states_.transition(list,uv_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    states_.transitionGroup(list, {
+        {color, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+        {y_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS},
+        {uv_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS},
+    });
     // reserved.y = output dither step (see NvencD3D12Encoder): the Media
     // Foundation encoder must dither a graded frame exactly like the NVENC path
     // so preview/export stay consistent.
@@ -597,10 +599,12 @@ bool MfVideoEncoder::convertToNv12(unsigned frameSlot,bool generated){
     list->Dispatch((width_+15)/16,(height_+15)/16,1);
     states_.uavBarrier(list,y_.Get());
     states_.uavBarrier(list,uv_.Get());
-    states_.transition(list,y_.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
-    states_.transition(list,uv_.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
-    states_.transition(list,yRead_.Get(),D3D12_RESOURCE_STATE_COPY_DEST);
-    states_.transition(list,uvRead_.Get(),D3D12_RESOURCE_STATE_COPY_DEST);
+    states_.transitionGroup(list, {
+        {y_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE},
+        {uv_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE},
+        {yRead_.Get(), D3D12_RESOURCE_STATE_COPY_DEST},
+        {uvRead_.Get(), D3D12_RESOURCE_STATE_COPY_DEST},
+    });
     auto copyPlane=[&](ID3D12Resource* source,ID3D12Resource* destination,UINT pitch,UINT rows,UINT planeWidth){
         D3D12_TEXTURE_COPY_LOCATION from{},to{};
         from.pResource=source;from.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;from.SubresourceIndex=0;

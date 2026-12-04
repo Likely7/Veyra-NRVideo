@@ -149,16 +149,20 @@ bool ConsoleAimReadback::record(ID3D12GraphicsCommandList* list, const Frame& fr
     p.stager.stageSrv(frame.texture, &view, p.pass.heap.Get(), UINT(i * 2));
 
     pipeline::StateTracker states;
-    states.transition(list, frame.texture, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    states.transition(list, s.luma.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    states.transitionGroup(list, {
+        {frame.texture, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+        {s.luma.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS},
+    });
     const float constants[]{float(frame.hdrMode)};
     const auto base = p.pass.heap->GetGPUDescriptorHandleForHeapStart().ptr + offset;
     p.pass.bind(list, constants, base, base + p.pass.increment);
     list->Dispatch(8, 18, 1);
     states.transition(list, s.luma.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
     list->CopyBufferRegion(s.readback.Get(), 0, s.luma.Get(), 0, kBytes);
-    states.transition(list, s.luma.Get(), D3D12_RESOURCE_STATE_COMMON);
-    states.transition(list, frame.texture, D3D12_RESOURCE_STATE_COMMON);
+    states.transitionGroup(list, {
+        {s.luma.Get(), D3D12_RESOURCE_STATE_COMMON},
+        {frame.texture, D3D12_RESOURCE_STATE_COMMON},
+    });
     p.recording = int(i);
     s.destination = probe;
     return true;
