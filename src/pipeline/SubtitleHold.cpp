@@ -141,40 +141,52 @@ bool SubtitleHold::update(ID3D12GraphicsCommandList* list, StateTracker& tracker
     // The frame frame generation gets starts as a copy of the real frame (made by the pass that owns it, when
     // this one fills a shared frame: that pass's update ran first for this parity).
     if (!sharesInput_) {
-        tracker.transition(list, now, D3D12_RESOURCE_STATE_COPY_SOURCE);
-        tracker.transition(list, input_[parity].Get(), D3D12_RESOURCE_STATE_COPY_DEST);
+        tracker.transitionGroup(list, {
+            {now, D3D12_RESOURCE_STATE_COPY_SOURCE},
+            {input_[parity].Get(), D3D12_RESOURCE_STATE_COPY_DEST},
+        });
         list->CopyResource(input_[parity].Get(), now);
     }
-    tracker.transition(list, detection_[parity], kRead);
-    tracker.transition(list, detection_[1-parity], kRead);
-    tracker.transition(list, now, kRead);
-    tracker.transition(list, before, kRead);
-    tracker.transition(list, maskBefore, kRead);
-    tracker.transition(list, memoryBefore, kRead);
-    tracker.transition(list, accept_.Get(), kWrite);
-    tracker.transition(list, memoryNow, kWrite);
+    tracker.transitionGroup(list, {
+        {detection_[parity], kRead},
+        {detection_[1-parity], kRead},
+        {now, kRead},
+        {before, kRead},
+        {maskBefore, kRead},
+        {memoryBefore, kRead},
+        {accept_.Get(), kWrite},
+        {memoryNow, kWrite},
+    });
     // 0: which blocks move
     tracker.transition(list, blockMoves_.Get(), kWrite);
     run(0, blockGroupsX, blockGroupsY, blockMoves_.Get());
     // 1: does the zone move
-    tracker.transition(list, blockMoves_.Get(), kRead);
-    tracker.transition(list, moving_.Get(), kWrite);
+    tracker.transitionGroup(list, {
+        {blockMoves_.Get(), kRead},
+        {moving_.Get(), kWrite},
+    });
     run(1, 1, 1, moving_.Get());
     // 2: the counts
-    tracker.transition(list, moving_.Get(), kRead);
-    tracker.transition(list, state_.Get(), kWrite);
+    tracker.transitionGroup(list, {
+        {moving_.Get(), kRead},
+        {state_.Get(), kWrite},
+    });
     run(2, zoneGroupsX, zoneGroupsY, state_.Get());
     // 3: found and followed bars; what is remembered
     tracker.transition(list, state_.Get(), kRead);
     run(3, zoneGroupsX, zoneGroupsY, accept_.Get());
     tracker.uavBarrier(list, memoryNow);
     // 4: the mask
-    tracker.transition(list, accept_.Get(), kRead);
-    tracker.transition(list, maskNow, kWrite);
+    tracker.transitionGroup(list, {
+        {accept_.Get(), kRead},
+        {maskNow, kWrite},
+    });
     run(4, zoneGroupsX, zoneGroupsY, maskNow);
     // the masked pixels of the frame frame generation gets, filled in
-    tracker.transition(list, maskNow, kRead);
-    tracker.transition(list, input_[parity].Get(), kWrite);
+    tracker.transitionGroup(list, {
+        {maskNow, kRead},
+        {input_[parity].Get(), kWrite},
+    });
     float f[kConstants]{};
     f[0] = std::bit_cast<float>(zone_.x); f[1] = std::bit_cast<float>(zone_.y); f[2] = std::bit_cast<float>(zone_.w); f[3] = std::bit_cast<float>(uint32_t(rule_.reach));
     f[4] = std::bit_cast<float>(zone_.h);
@@ -190,8 +202,10 @@ bool SubtitleHold::compose(ID3D12GraphicsCommandList* list, StateTracker& tracke
     if (!list || slot >= generatedCount_ || parity > 1 || !writable_[slot] || !real_[0] || !real_[1] || !zone_.w) return false;
     auto* generated = generated_[slot];
     // The zone of the generated frame as it was made: the frame itself is written in place.
-    tracker.transition(list, generated, D3D12_RESOURCE_STATE_COPY_SOURCE);
-    tracker.transition(list, zoneCopy_.Get(), D3D12_RESOURCE_STATE_COPY_DEST);
+    tracker.transitionGroup(list, {
+        {generated, D3D12_RESOURCE_STATE_COPY_SOURCE},
+        {zoneCopy_.Get(), D3D12_RESOURCE_STATE_COPY_DEST},
+    });
     D3D12_TEXTURE_COPY_LOCATION target{}, source{};
     target.pResource = zoneCopy_.Get(); target.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX; target.SubresourceIndex = 0;
     source.pResource = generated; source.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX; source.SubresourceIndex = 0;

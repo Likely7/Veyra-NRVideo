@@ -64,8 +64,10 @@ bool ColorDetailPass::run(ID3D12GraphicsCommandList* list, StateTracker& tracker
     }
     const float workingToScene = hdrWorking ? 80.0f / 203.0f : 1.0f;
 
-    tracker.transition(list, target, D3D12_RESOURCE_STATE_COPY_SOURCE);
-    tracker.transition(list, copy_.Get(), D3D12_RESOURCE_STATE_COPY_DEST);
+    tracker.transitionGroup(list, {
+        {target, D3D12_RESOURCE_STATE_COPY_SOURCE},
+        {copy_.Get(), D3D12_RESOURCE_STATE_COPY_DEST},
+    });
     list->CopyResource(copy_.Get(), target);
     tracker.transition(list, copy_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 
@@ -80,8 +82,10 @@ bool ColorDetailPass::run(ID3D12GraphicsCommandList* list, StateTracker& tracker
         for (int pass = 0; pass < 2; ++pass) {
             auto* from = pass == 0 ? lowA_.Get() : lowB_.Get();
             auto* to = pass == 0 ? lowB_.Get() : lowA_.Get();
-            tracker.transition(list, from, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-            tracker.transition(list, to, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            tracker.transitionGroup(list, {
+                {from, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+                {to, D3D12_RESOURCE_STATE_UNORDERED_ACCESS},
+            });
             const float blur[8] = {std::bit_cast<float>(lowWidth_), std::bit_cast<float>(lowHeight_),
                 std::bit_cast<float>(pass == 0 ? 1 : 0), std::bit_cast<float>(pass == 0 ? 0 : 1), 0, 0, 0, 0};
             blur_.bind(list, blur, gpuHandleOf(blur_, UINT(pass * 2)).ptr, gpuHandleOf(blur_, UINT(pass * 2 + 1)).ptr);
@@ -90,8 +94,10 @@ bool ColorDetailPass::run(ID3D12GraphicsCommandList* list, StateTracker& tracker
         }
     }
 
-    tracker.transition(list, lowA_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, target, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    tracker.transitionGroup(list, {
+        {lowA_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+        {target, D3D12_RESOURCE_STATE_UNORDERED_ACCESS},
+    });
     const float ring = float(std::max(1u, (height_ + 540u) / 1080u)) * 2.0f;
     const float apply[12] = {std::bit_cast<float>(width_), std::bit_cast<float>(height_),
         std::bit_cast<float>(lowWidth_), std::bit_cast<float>(lowHeight_), float(block_), workingToScene,

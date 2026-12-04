@@ -90,16 +90,20 @@ void NrReusePass::compose(ID3D12GraphicsCommandList* list, StateTracker& tracker
     if (!compose_.pso) return;
     const unsigned i = latest_ ^ 1u;
     const float c[8] = {bits(flowWidth_), bits(flowHeight_), bits(chain ? 1u : 0u), 0, 0, 0, 0, 0};
-    tracker.transition(list, flow_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, displacement_[latest_].Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, displacement_[i].Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-    tracker.transition(list, motion_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    tracker.transitionGroup(list, {
+        {flow_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+        {displacement_[latest_].Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+        {displacement_[i].Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS},
+        {motion_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS},
+    });
     compose_.bind(list, c, gpuHandleOf(compose_, i * 4).ptr, gpuHandleOf(compose_, i * 4 + 2).ptr);
     list->Dispatch((flowWidth_ + 15) / 16, (flowHeight_ + 15) / 16, 1);
     tracker.uavBarrier(list, displacement_[i].Get());
     tracker.uavBarrier(list, motion_.Get());
-    tracker.transition(list, displacement_[i].Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, motion_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.transitionGroup(list, {
+        {displacement_[i].Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+        {motion_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+    });
     latest_ = i;
 }
 
@@ -121,11 +125,15 @@ void NrReusePass::store(ID3D12GraphicsCommandList* list, StateTracker& tracker)
 {
     if (!keyOutput_) return;
     auto copy = [&](ID3D12Resource* from, ID3D12Resource* to) {
-        tracker.transition(list, from, D3D12_RESOURCE_STATE_COPY_SOURCE);
-        tracker.transition(list, to, D3D12_RESOURCE_STATE_COPY_DEST);
+        tracker.transitionGroup(list, {
+            {from, D3D12_RESOURCE_STATE_COPY_SOURCE},
+            {to, D3D12_RESOURCE_STATE_COPY_DEST},
+        });
         list->CopyResource(to, from);
-        tracker.transition(list, to, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        tracker.transition(list, from, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker.transitionGroup(list, {
+            {to, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+            {from, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+        });
     };
     copy(output_, keyOutput_.Get());
     copy(source_, keySource_.Get());
@@ -142,8 +150,10 @@ void NrReusePass::reuse(ID3D12GraphicsCommandList* list, StateTracker& tracker, 
         for (size_t k = 0; k < 4; ++k) c[12 + r * 4 + k] = q[k];
     }
     for (auto* r : {source_, keyOutput_.Get(), keySource_.Get(), displacement_[i].Get()})
-        tracker.transition(list, r, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, output_, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        tracker.transitionGroup(list, {
+            {r, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+            {output_, D3D12_RESOURCE_STATE_UNORDERED_ACCESS},
+        });
     warp_.bind(list, c, gpuHandleOf(warp_, i * 8).ptr, gpuHandleOf(warp_, i * 8 + 4).ptr);
     list->Dispatch((width_ + 15) / 16, (height_ + 15) / 16, 1);
     tracker.transitionFromUav(list, output_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);

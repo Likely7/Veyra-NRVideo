@@ -518,8 +518,10 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
         // One descriptor per outstanding probe; never rewrite it while in flight.
         pipeline::makeSrv(ctx.device(),source,graph.outputFormat(),probePass_.heap->GetCPUDescriptorHandleForHeapStart());
         pipeline::StateTracker state;state.set(source,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-        state.transition(list,source,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        state.transition(list,probeStats_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        state.transitionGroup(list, {
+            {source, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+            {probeStats_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS},
+        });
         const auto gpu=probePass_.heap->GetGPUDescriptorHandleForHeapStart();
         const auto cpu=probeCpuViews_->GetCPUDescriptorHandleForHeapStart();
         probePass_.bind(list,dims,gpu.ptr,gpu.ptr+probePass_.increment);
@@ -527,8 +529,10 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
         state.uavBarrier(list,probeStats_.Get());list->Dispatch(8,5,1);
         state.transition(list,probeStats_.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
         list->CopyBufferRegion(probeReadback_.Get(),0,probeStats_.Get(),0,kProbeStatsBytes);
-        state.transition(list,probeStats_.Get(),D3D12_RESOURCE_STATE_COMMON);
-        state.transition(list,source,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        state.transitionGroup(list, {
+            {probeStats_.Get(), D3D12_RESOURCE_STATE_COMMON},
+            {source, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE},
+        });
         // Restore the present state for comparisons, subtitles and provider work.
         list->SetDescriptorHeaps(1,heaps);list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
         list->SetGraphicsRoot32BitConstants(0,16,dims,0);
@@ -550,11 +554,15 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
         if(!xessFrameStatsFailed_){
             pipeline::StateTracker clean;
             clean.set(bb,D3D12_RESOURCE_STATE_RENDER_TARGET);
-            clean.transition(list,bb,D3D12_RESOURCE_STATE_COPY_SOURCE);
-            clean.transition(list,exclusionHudlessTarget_.Get(),D3D12_RESOURCE_STATE_COPY_DEST);
+            clean.transitionGroup(list, {
+                {bb, D3D12_RESOURCE_STATE_COPY_SOURCE},
+                {exclusionHudlessTarget_.Get(), D3D12_RESOURCE_STATE_COPY_DEST},
+            });
             list->CopyResource(exclusionHudlessTarget_.Get(),bb);
-            clean.transition(list,exclusionHudlessTarget_.Get(),D3D12_RESOURCE_STATE_COMMON);
-            clean.transition(list,bb,D3D12_RESOURCE_STATE_RENDER_TARGET);
+            clean.transitionGroup(list, {
+                {exclusionHudlessTarget_.Get(), D3D12_RESOURCE_STATE_COMMON},
+                {bb, D3D12_RESOURCE_STATE_RENDER_TARGET},
+            });
         }
     }
     const int overlayCorner=overlayReady&&!xessFrameStatsFailed_?frameStatsCorner_:-1;
@@ -623,8 +631,10 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
             // reallocations. Guidance must follow the same displayed domain.
             auto* mapped=presentMotion_[slot].Get();
             pipeline::StateTracker states;
-            states.transition(list,motion,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-            states.transition(list,mapped,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            states.transitionGroup(list, {
+                {motion, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+                {mapped, D3D12_RESOURCE_STATE_UNORDERED_ACCESS},
+            });
             const auto previous=reset?view:previousXessView_;
             const auto [prevRenderW,prevRenderH]=previous.renderedSize(float(reset?rc.right:previousXessWidth_),float(reset?rc.bottom:previousXessHeight_),float(graph.workWidth()),float(graph.workHeight()));
             const float prevWidthRatio=previous.adaptiveWidthRatio(float(reset?rc.right:previousXessWidth_),
@@ -638,8 +648,10 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
             const auto& motionPass=mappedWidth?adaptiveMotionPass_:presentMotionPass_;
             motionPass.bind(list,mapping,pipeline::gpuHandleOf(motionPass,slot*2).ptr,pipeline::gpuHandleOf(motionPass,slot*2+1).ptr);
             list->Dispatch((graph.workWidth()+7)/8,(graph.workHeight()+7)/8,1);
-            states.transition(list,mapped,D3D12_RESOURCE_STATE_COMMON);
-            states.transition(list,motion,D3D12_RESOURCE_STATE_COMMON);
+            states.transitionGroup(list, {
+                {mapped, D3D12_RESOURCE_STATE_COMMON},
+                {motion, D3D12_RESOURCE_STATE_COMMON},
+            });
             // No graph work or resource reuse may occur between tagging and
             // Present. XeSS transitions from/to COMMON on this same queue.
             // This timer covers application commands, not provider execution.
@@ -651,8 +663,10 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
                 ui=exclusionUiTarget_.Get();
                 auto* sourceUi=graph.exclusionUi(slot);
                 pipeline::StateTracker uiState;
-                uiState.transition(list,sourceUi,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-                uiState.transition(list,ui,D3D12_RESOURCE_STATE_RENDER_TARGET);
+                uiState.transitionGroup(list, {
+                    {sourceUi, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE},
+                    {ui, D3D12_RESOURCE_STATE_RENDER_TARGET},
+                });
                 const D3D12_CPU_DESCRIPTOR_HANDLE uiRtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(4)*inc_};
                 const float transparent[4]{};
                 list->ClearRenderTargetView(uiRtv,transparent,0,nullptr);
@@ -668,12 +682,16 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
                 list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                 list->DrawInstanced(3,1,0,0);
                 frameStats_.draw(list,uiRtv,bufferWidth,bufferHeight,overlayCorner);
-                uiState.transition(list,sourceUi,D3D12_RESOURCE_STATE_COMMON);
-                uiState.transition(list,ui,D3D12_RESOURCE_STATE_COMMON);
+                uiState.transitionGroup(list, {
+                    {sourceUi, D3D12_RESOURCE_STATE_COMMON},
+                    {ui, D3D12_RESOURCE_STATE_COMMON},
+                });
                 hudless=exclusionHudlessTarget_.Get();
                 auto* sourceHudless=graph.fgInput(slot);
-                uiState.transition(list,sourceHudless,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-                uiState.transition(list,hudless,D3D12_RESOURCE_STATE_RENDER_TARGET);
+                uiState.transitionGroup(list, {
+                    {sourceHudless, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE},
+                    {hudless, D3D12_RESOURCE_STATE_RENDER_TARGET},
+                });
                 const D3D12_CPU_DESCRIPTOR_HANDLE hudlessRtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(5)*inc_};
                 list->ClearRenderTargetView(hudlessRtv,black,0,nullptr);
                 list->OMSetRenderTargets(1,&hudlessRtv,FALSE,nullptr);
@@ -684,8 +702,10 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
                 list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+
                     size_t(pipeline::kOutputPoolSlots+6+slot)*pass_.increment});
                 list->DrawInstanced(3,1,0,0);
-                uiState.transition(list,sourceHudless,D3D12_RESOURCE_STATE_COMMON);
-                uiState.transition(list,hudless,D3D12_RESOURCE_STATE_COMMON);
+                uiState.transitionGroup(list, {
+                    {sourceHudless, D3D12_RESOURCE_STATE_COMMON},
+                    {hudless, D3D12_RESOURCE_STATE_COMMON},
+                });
             }else if(overlayCorner>=0){
                 ui=exclusionUiTarget_.Get();hudless=exclusionHudlessTarget_.Get();
                 pipeline::StateTracker uiState;

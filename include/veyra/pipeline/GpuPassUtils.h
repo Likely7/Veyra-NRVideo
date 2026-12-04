@@ -12,9 +12,11 @@
 
 #include <cstdint>
 #include <format>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "veyra/Log.h"
@@ -88,6 +90,40 @@ public:
         b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
         list->ResourceBarrier(1, &b);
         set(r, to);
+    }
+    // One ResourceBarrier call for several resources. Direct3D applies every
+    // barrier in the call together, so the same resource must not appear twice.
+    // Callers only group transitions that were already adjacent, so the GPU
+    // still sees them before the next draw, dispatch, or copy.
+    void transitionGroup(ID3D12GraphicsCommandList* list,
+                         std::initializer_list<std::pair<ID3D12Resource*, D3D12_RESOURCE_STATES>> items) {
+        D3D12_RESOURCE_BARRIER barriers[12]{};
+        UINT count = 0;
+        auto flush = [&]() {
+            if (!count) return;
+            list->ResourceBarrier(count, barriers);
+            count = 0;
+        };
+        for (const auto& item : items) {
+            const D3D12_RESOURCE_STATES from = get(item.first);
+            if (from == item.second) continue;
+            for (UINT i = 0; i < count; ++i) {
+                if (barriers[i].Transition.pResource == item.first) {
+                    flush();
+                    break;
+                }
+            }
+            if (count == 12) flush();
+            D3D12_RESOURCE_BARRIER& barrier = barriers[count++];
+            barrier = {};
+            barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            barrier.Transition.pResource = item.first;
+            barrier.Transition.StateBefore = from;
+            barrier.Transition.StateAfter = item.second;
+            barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+            set(item.first, item.second);
+        }
+        flush();
     }
     void uavBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r) {
         D3D12_RESOURCE_BARRIER b{};

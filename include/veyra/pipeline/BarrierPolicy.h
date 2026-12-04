@@ -15,4 +15,14 @@ inline bool uavWriteOrderedByTransition(uint32_t from, uint32_t to) {
     return (from & kUnorderedAccessState) != 0u && (to & kUnorderedAccessState) == 0u;
 }
 
+// Distinct resources may share one ResourceBarrier call. Repeating a resource
+// in that call is invalid because the second transition depends on the first.
+inline bool transitionsShareOneCall(const uint32_t* resources, uint32_t count) {
+    if (resources == nullptr || count < 2u) return false;
+    for (uint32_t i = 0; i < count; ++i)
+        for (uint32_t j = i + 1u; j < count; ++j)
+            if (resources[i] == resources[j]) return false;
+    return true;
+}
+
 }

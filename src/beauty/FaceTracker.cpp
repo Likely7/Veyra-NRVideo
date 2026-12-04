@@ -190,8 +190,10 @@ bool FaceTracker::record(ID3D12GraphicsCommandList* list, pipeline::StateTracker
     // during its fade-in). Resets and pictures always run it.
     const bool meshWanted = f.reset || f.still || faceCount_ > 0 || detections_ <= slots_;
     if (meshReady_ && detect && !meshWanted && !meshCleared_) {
-        tracker.transition(list, shapes_.Get(), D3D12_RESOURCE_STATE_COPY_DEST);
-        tracker.transition(list, shapesClear_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
+        tracker.transitionGroup(list, {
+            {shapes_.Get(), D3D12_RESOURCE_STATE_COPY_DEST},
+            {shapesClear_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE},
+        });
         list->CopyBufferRegion(shapes_.Get(), 0, shapesClear_.Get(), 0, FaceMeshGpu::kShapeBytes);
         tracker.transition(list, shapes_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         meshCleared_ = true;
