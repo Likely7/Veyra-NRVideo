@@ -297,6 +297,7 @@ Window {
                 caption: veyra.gameSubCaption,
                 music: veyra.gameSubMusic,
                 policeStatus: veyra.gameSubPolice.status || null,
+                policeDisplayMode: Number(veyra.preferences.gameSubPoliceDisplayMode ?? 1),
                 timeSeconds: veyra.gameSubPolice.timeSeconds || 0,
                 musicSize: Number(veyra.preferences.gameSubLyricsSize ?? 1),
                 musicEnabled: Number(veyra.preferences.gameSubLyricsEnabled ?? 1) !== 0,

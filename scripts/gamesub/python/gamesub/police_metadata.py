@@ -12,6 +12,7 @@ from pathlib import Path
 import sqlite3
 
 from .police_clothing import clothing_update, merge_clothing
+from .police_support import support_update
 
 
 VERIFIED = {'verified_event', 'verified_speech_context', 'verified_grammar_no_event_id'}
@@ -43,6 +44,13 @@ def _mobility_description(fact):
     if fact.get('model'):
         qualifiers.append(fact.get('era', ''))
     return ' · '.join(v for v in (*qualifiers, name) if v)
+
+
+def _important_alert(report):
+    """Short, explicit alerts; ordinary reports remain in the normal captions."""
+    if 'dispatch: officer down' in report.get('rule_names', []):
+        return dict(kind='officer_down', label='警员倒地')
+    return None
 
 
 def project(document):
@@ -82,6 +90,10 @@ def _project_rule(document):
         return next((p[n].get('value_zh') or p[n].get('value_en', '') for n in names if n in p), '')
 
     result = {}
+    alert = _important_alert(dict(rule_names=rules, speech_context_name=context,
+                                  action_phase=document.get('semantic_annotation', {}).get('action_phase')))
+    if alert:
+        result['majorEvent'] = alert
     lost = any(r in ('commentary: lost eyes on suspect', 'dispatch: copy unit lost visual')
                or r.startswith('commentary: lost visual ') for r in rules)
     lost |= context.startswith(('dispatch_lost_visual', 'dispatch_lost_suspect', 'dispatch_lost_subject'))
@@ -190,17 +202,7 @@ def _project_rule(document):
         # No implicit A/B or named-character assignment from voice or pronouns.
         result['appearance'] = dict(description=' · '.join(v for v in clothing if v), subjectId='unattributed')
 
-    deployment = None
-    if any(r.startswith('dispatch: roadblock on street') for r in rules):
-        deployment = dict(unit='路障', stage='ordered', label='路障部署通报' + (' · ' + place if place else ''))
-    elif context.startswith('dispatch_roadblock_set'):
-        deployment = dict(unit='路障', stage='on_scene', label='路障已设置')
-    for stem, unit in [('swat', 'SWAT'), ('tactical', '战术单位'), ('air unit', '空中支援'),
-                       ('k9 unit', '警犬单位'), ('emt', '急救'), ('fire', '消防')]:
-        if f'dispatch: {stem} to location' in rules or f'dispatch: {stem} units to location' in rules:
-            deployment = dict(unit=unit, stage='dispatched')
-        if f'dispatch: {stem} units arriving' in rules:
-            deployment = dict(unit=unit, stage='arriving')
+    deployment = support_update(c, rules, context)
     if deployment:
         result['deployment'] = deployment
     return result
@@ -326,14 +328,11 @@ class PoliceState:
         if 'clothing' in delta:
             self.status['clothing'] = merge_clothing(self.status.get('clothing'), delta['clothing'], stamp, report.get('subject_id'))
         if 'deployment' in delta:
-            item = dict(delta['deployment'], updatedAt=stamp)
+            item = dict(delta['deployment'], updatedAt=stamp, assetId=report.get('asset_id',''))
             old = self.status.get('deployments', [])
             self.status['deployments'] = [i for i in old if i['unit'] != item['unit']] + [item]
         # Keep the complete recognized information, even where no HUD fact is defined.
         self.status['lastReport'] = {k: deepcopy(v) for k, v in report.items() if k != 'updates'}
-        if report.get('meaning_zh'):
-            self.status['majorEvent'] = dict(kind='radio_report', label=report['meaning_zh'], updatedAt=stamp,
-                                            speakerRole=report.get('speaker_role', ''))
 
     def _mobility(self, update, stamp):
         old = self.status.get('mobility', {})

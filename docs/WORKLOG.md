@@ -2580,3 +2580,12 @@ resources.example.json及任务外部resources.portable.json从实际r3包保留
 ## 2026-12-05 用户恢复r4构建，限定NVIDIA VFG版
 
 用户明确“开始构建吧”并限定只带VFG。Windows原生主程序、启动器及着色器已完成；原生增强运行组件沿用已交付NVIDIA VFG五个DLL。新增警情库所需音频依赖：Numba0.68.1/llvmlite0.50.0（保留NumPy2.5.5），以及按现有Opus版权清单SHA512锁定的1.6.1源代码构建opus.dll。Opus加载器优先解析内嵌Python旁的本包DLL，不依赖全局PATH。包内采用当前r4后端及更新的六套数据库输入，完整警情资源约19.4GB已同步。按用户此前要求，不追加匹配、回放或实机测试。构建与打包日志位于GTA6Sub/local/veyra-r4-build-20261205，Windows F:/GameSubBuild/20261205-vfg-r4-final。
+
+
+## 2026-12-05 合入警频UI至2.2.3 GameSub r4
+
+按用户要求，将开发提交42f4629/f0ec9b1中的警频UI、显示模式设置及必要metadata投射逻辑定向合入codex/veyra-2.2.3-gamesub-r4（起点a61455c）。包括有界自适应、衣着纵排与字色、最后位置、独立时间、支援短时状态、调度中心/警员/空中支援字幕、分层切句与可见字形居中，以及“简洁播报 / 详细信息”。源分支基于2.2.2，故未合入整条旧分支；不改2.2.3的播放器、AMD/NVIDIA VFG、歌词层级与大小设置或匹配引擎。原始源工作区未提交WORKLOG保留原状。
+
+设置冲突按r4重排后的“设置→字幕与翻译”结构处理；保留gameSubLyricsSize及musicSize通路，仅添加新的警频偏好/快照字段。police_metadata使用新的police_support投射，普通报告不再额外生成汇总横条。
+
+在本r4工作区运行tests/qml/test_police_display_modes.py，真实设置行指针切换、缺省详细、简洁隐藏全部状态/临时提示、恢复原信息与时间、无字幕无残留通过，无QML警告；metadata/support模块导入成功。产物GTA6Sub/local/police-ui-r4-merge-20261205/qt/。仅作相关验证；未编译或安装Windows播放器，不更新发行包，源码提交使用[skip ci]。

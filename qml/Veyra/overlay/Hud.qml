@@ -29,5 +29,6 @@ Item {
         bottomInset: Number(root.state.bottomInset || 0)
         reducedMotion: root.state.reducedMotion === true
         policeStatus: root.state.active === false ? null : root.state.policeStatus || null
+        showPoliceStatus: Number(root.state.policeDisplayMode ?? 1) !== 0
     }
 }

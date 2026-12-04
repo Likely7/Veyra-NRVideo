@@ -99,8 +99,9 @@ Item {
         currentTimeSec: root.currentTimeSec
         caption: root.policeCaption != null ? root.policeCaption : root.policeChannel !== null ? {
             visible: root.policePrimary.trim().length > 0,
-            provisional: false, text: root.policePrimary,
+            provisional: root.policeChannel.provisional === true, text: root.policePrimary,
             identity: root.policeChannel.presentationId || root.policeChannel.audioId || "",
+            audioId: root.policeChannel.audioId || "",
             speakerRole: root.policeChannel.speakerRole || "",
             sourceText: root.policeChannel.original
         } : null

@@ -891,6 +891,18 @@ VPage {
                         }
                         NpcSubtitleModeRow { bridge: veyra }
                         VRow {
+                            objectName: "gamesub-police-display-row"
+                            label: qsTr("警用电台显示")
+                            hint: qsTr("简洁播报仅显示字幕；详细信息同时显示警方情报面板。")
+                            VSeg {
+                                objectName: "set-gamesub-police-display-mode"
+                                options: [{id:"0",label:qsTr("简洁播报")},
+                                          {id:"1",label:qsTr("详细信息")}]
+                                current: String(veyra.preferences.gameSubPoliceDisplayMode ?? 1)
+                                onPicked: id => veyra.setPreference("gameSubPoliceDisplayMode", Number(id))
+                            }
+                        }
+                        VRow {
                             label: qsTr("电台逐句歌词")
                             hint: qsTr("歌曲使用滚动歌词，左右位置显示歌名和歌手。")
                             VSwitch {
