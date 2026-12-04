@@ -3979,17 +3979,17 @@
    "ru": "Панель управления NVIDIA → Управление параметрами 3D → Программные настройки: для veyra_qml_ui.exe установите «Вертикальный синхроимпульс» в «Использовать настройку 3D-приложения»."
   },
   {
-   "zh": "NVIDIA 新增的性能模式（测试版）：补帧更省 GPU，高倍率更稳，画质可能略降；导出仍用标准模式",
+   "zh": "NVIDIA 的 DLSS 补帧性能模式（测试版）：补帧更省 GPU，画质可能略降。RTX 40 仅在 2 倍时使用这份运行库，3 倍及以上仍用原版；导出仍用标准模式",
    "src": "src/ui/bridge/FrameGeneration.cpp",
-   "zh-TW": "NVIDIA 新增的效能模式（測試版）：補幀更省 GPU，高倍率更穩，畫質可能略降；匯出仍用標準模式",
-   "en": "NVIDIA's new performance mode (beta): frame generation uses less GPU and holds high multipliers better, possibly at slightly lower quality; export keeps the standard mode",
-   "ja": "NVIDIA の新しいパフォーマンスモード（ベータ）：フレーム生成の GPU 負荷が減り高倍率でも安定、画質はやや落ちる場合あり。書き出しは標準モードのまま",
-   "ko": "NVIDIA 성능 모드(베타)는 GPU 부하를 줄여 높은 배율을 더 잘 유지하는 대신 화질이 조금 낮아집니다. 내보내기는 표준 모드를 사용합니다.",
-   "es": "NVIDIA 's nuevo modo de rendimiento (beta): la generación de fotogramas utiliza menos GPU y mantiene grandes multiplicadores mejor, posiblemente con una calidad ligeramente inferior; la exportación mantiene el modo estándar",
-   "fr": "NVIDIA 's nouveau mode de performance (beta): la génération d’image utilise moins GPU et détient des multiplicateurs élevés mieux, peut-être à une qualité légèrement inférieure; l'exportation maintient le mode standard",
-   "de": "NVIDIA neuer Leistungsmodus (Beta): Frame-Generierung verwendet weniger GPU und hält hohe Multiplikatoren besser, möglicherweise bei etwas niedrigerer Qualität; Export hält den Standardmodus",
-   "pt-BR": "NVIDIA 's novo modo de desempenho (beta): geração de quadros usa menos GPU e detém multiplicadores mais elevados, possivelmente em qualidade ligeiramente inferior; exportação mantém o modo padrão",
-   "ru": "NVIDIA новый режим производительности (бета): генерация кадров использует меньше GPU и лучше удерживает высокие множители, возможно, при несколько более низком качестве; экспорт сохраняет стандартный режим"
+   "zh-TW": "NVIDIA 的 DLSS 補幀效能模式（測試版）：補幀更省 GPU，畫質可能略降。RTX 40 只在 2 倍時使用這份執行庫，3 倍及以上仍用原版；匯出仍用標準模式",
+   "en": "NVIDIA DLSS frame-generation performance mode (beta): frame generation uses less GPU and quality may drop slightly. On RTX 40 this runtime is used only at 2x; 3x and above stay on the standard runtime. Export keeps the standard mode",
+   "ja": "NVIDIA DLSS フレーム生成パフォーマンスモード（ベータ）：GPU 負荷が減り、画質がやや落ちることがあります。RTX 40 では 2 倍のときだけこのランタイムを使い、3 倍以上は標準ランタイムのままです。書き出しは標準モードです",
+   "ko": "NVIDIA DLSS 프레임 생성 성능 모드(베타)는 GPU 부하를 줄이며 화질이 조금 낮아질 수 있습니다. RTX 40에서는 2배일 때만 이 런타임을 쓰고, 3배 이상은 표준 런타임을 유지합니다. 내보내기는 표준 모드입니다.",
+   "es": "Modo de rendimiento de generación de fotogramas DLSS de NVIDIA (beta): usa menos GPU y la calidad puede bajar un poco. En RTX 40 este runtime solo se usa a 2x; 3x y más siguen en el runtime estándar. La exportación mantiene el modo estándar",
+   "fr": "Mode performance de la génération d’images DLSS NVIDIA (bêta) : moins de GPU, qualité parfois un peu plus basse. Sur RTX 40 ce runtime n’est utilisé qu’en 2x ; 3x et plus restent sur le runtime standard. L’export garde le mode standard",
+   "de": "NVIDIA-DLSS-Frame-Generation-Leistungsmodus (Beta): weniger GPU, die Qualität kann etwas sinken. Auf RTX 40 gilt diese Laufzeit nur bei 2x; 3x und höher bleiben bei der Standard-Laufzeit. Der Export bleibt im Standardmodus",
+   "pt-BR": "Modo de desempenho da geração de quadros DLSS da NVIDIA (beta): usa menos GPU e a qualidade pode cair um pouco. Na RTX 40 este runtime só é usado em 2x; 3x ou mais permanecem no runtime padrão. A exportação mantém o modo padrão",
+   "ru": "Режим производительности DLSS Frame Generation от NVIDIA (бета): меньше нагрузка на GPU, качество может немного снизиться. На RTX 40 эта среда используется только при 2x; 3x и выше остаются на стандартной среде. Экспорт сохраняет стандартный режим"
   },
   {
    "zh": "NVIDIA 驱动级 AI 插帧，与软件内补帧二选一",
@@ -33361,17 +33361,30 @@
    "ru": "Совместимость с оверлеями мониторинга"
   },
   {
-   "zh": "目前只支持 RTX 50 系列：40/30 系的多帧解锁只适用于原版运行库",
+   "zh": "RTX 40 的 3 倍及以上、以及 RTX 30，继续使用原版运行库：多帧解锁只适用于它。RTX 40 的 2 倍可以打开性能模式",
    "src": "src/ui/bridge/FrameGeneration.cpp",
-   "zh-TW": "目前只支援 RTX 50 系列：40/30 系的多幀解鎖只適用於原版執行庫",
-   "en": "RTX 50 series only for now: the RTX 40/30 multi-frame unlock works with the standard runtime only",
-   "ja": "現在は RTX 50 シリーズのみ対応：RTX 40/30 のマルチフレーム解除は標準ランタイムでのみ動作します",
-   "ko": "현재 RTX 50 시리즈만 해당: RTX 40/30 다중 프레임 잠금 해제는 표준 런타임에서만 작동합니다.",
-   "es": "RTX 50 series sólo por ahora: el desbloqueo multiframe RTX 40/30 funciona con el tiempo de ejecución estándar solamente",
-   "fr": "RTX Série 50 seulement pour le moment: le RTX 40/30 multi-frame de déverrouillage fonctionne avec le temps d'exécution standard seulement",
-   "de": "RTX 50-Serie nur vorerst: Die RTX 40/30 Multi-Frame-Entsperrung funktioniert nur mit der Standard-Laufzeit",
-   "pt-BR": "RTX Série 50 apenas por enquanto: o RTX 40/30 multi-frame desbloqueio funciona apenas com o tempo de execução padrão",
-   "ru": "RTX 50 серий только на данный момент: RTX 40/30 многокадровая разблокировка работает только со стандартным временем выполнения"
+   "zh-TW": "RTX 40 的 3 倍及以上、以及 RTX 30，繼續使用原版執行庫：多幀解鎖只適用於它。RTX 40 的 2 倍可以開啟效能模式",
+   "en": "RTX 40 at 3x and above, and RTX 30, keep the standard runtime: the multi-frame unlock applies only to it. RTX 40 at 2x can turn performance mode on",
+   "ja": "RTX 40 の 3 倍以上と RTX 30 は標準ランタイムのままです。マルチフレーム解除はその DLL にだけ適用されます。RTX 40 の 2 倍ではパフォーマンスモードを使えます",
+   "ko": "RTX 40의 3배 이상과 RTX 30은 표준 런타임을 유지합니다. 다중 프레임 잠금 해제는 그 DLL에만 적용됩니다. RTX 40의 2배에서는 성능 모드를 켤 수 있습니다.",
+   "es": "RTX 40 a 3x o más, y RTX 30, siguen con el runtime estándar: el desbloqueo multiframe solo aplica a él. RTX 40 a 2x puede activar el modo de rendimiento",
+   "fr": "Les RTX 40 en 3x et plus, et les RTX 30, restent sur le runtime standard : le déverrouillage multi-image ne s’applique qu’à lui. Une RTX 40 en 2x peut activer le mode performance",
+   "de": "RTX 40 ab 3x und RTX 30 bleiben bei der Standard-Laufzeit: die Multi-Frame-Freischaltung gilt nur dafür. RTX 40 mit 2x kann den Leistungsmodus einschalten",
+   "pt-BR": "RTX 40 em 3x ou mais, e RTX 30, continuam no runtime padrão: o desbloqueio de vários quadros só vale para ele. RTX 40 em 2x pode ligar o modo de desempenho",
+   "ru": "RTX 40 при 3x и выше, а также RTX 30, остаются на стандартной среде: многокадровая разблокировка относится только к ней. RTX 40 при 2x может включить режим производительности"
+  },
+  {
+   "zh": "性能模式运行库未能在这张显卡上启动，已改回原版 DLSS 补帧",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "效能模式執行庫未能在這張顯示卡上啟動，已改回原版 DLSS 補幀",
+   "en": "The performance-mode runtime did not start on this GPU, so standard DLSS frame generation is running",
+   "ja": "パフォーマンスモードのランタイムはこの GPU で起動できなかったため、標準の DLSS フレーム生成に戻しました",
+   "ko": "성능 모드 런타임이 이 GPU에서 시작되지 않아 표준 DLSS 프레임 생성으로 돌아갔습니다",
+   "es": "El runtime del modo de rendimiento no arrancó en esta GPU, así que se está usando la generación de fotogramas DLSS estándar",
+   "fr": "Le runtime du mode performance n’a pas démarré sur ce GPU, donc la génération d’images DLSS standard est utilisée",
+   "de": "Die Leistungsmodus-Laufzeit startete auf dieser GPU nicht, daher läuft die Standard-DLSS-Frame-Generierung",
+   "pt-BR": "O runtime do modo de desempenho não iniciou nesta GPU, então a geração de quadros DLSS padrão está em uso",
+   "ru": "Среда режима производительности не запустилась на этом GPU, поэтому работает стандартная генерация кадров DLSS"
   },
   {
    "zh": "目标",

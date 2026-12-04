@@ -1960,12 +1960,17 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     // default one, so the NGX core (and its cache key) depends on it.
     dlssgLiteState_=0;dlssgDirectory_.clear();
     if(desc_.enableFg&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss&&desc_.dlssgLite){
-        if(ngx::FgCompatibilitySession::requested(context_.adapter().vendorId,context_.adapter().deviceId))dlssgLiteState_=3;
-        else if(!ngx::dlssgLiteRuntimePresent(desc_.runtimeAbsPath))dlssgLiteState_=2;
-        else{dlssgLiteState_=1;dlssgDirectory_=std::filesystem::absolute(ngx::dlssgLiteDirectory(desc_.runtimeAbsPath)).lexically_normal().wstring();}
-        veyra::log::info("dlssg-lite",std::format("requested=1 state={} ({}) directory={}",dlssgLiteState_,
-            dlssgLiteState_==1?"active":dlssgLiteState_==2?"runtime missing":"GPU keeps the default runtime",
-            utf8Of(dlssgDirectory_)));
+        const auto vendor=context_.adapter().vendorId;
+        const auto device=context_.adapter().deviceId;
+        // Official Ada frame generation is 2x. Higher multipliers, and every
+        // Ampere request, stay on the stock DLL the unlock is audited against.
+        const bool adaNative2x=ngx::AdaMfgUnlock::adapterIsAda(vendor,device)&&desc_.fgMultiplier<=2;
+        dlssgLiteState_=ngx::admitDlssgLite(true,ngx::dlssgLiteRuntimePresent(desc_.runtimeAbsPath),
+            ngx::FgCompatibilitySession::requested(vendor,device),adaNative2x);
+        if(dlssgLiteState_==ngx::kDlssgLiteActive)
+            dlssgDirectory_=std::filesystem::absolute(ngx::dlssgLiteDirectory(desc_.runtimeAbsPath)).lexically_normal().wstring();
+        veyra::log::info("dlssg-lite",std::format("requested=1 state={} ({}) multiplier={} directory={}",dlssgLiteState_,
+            ngx::dlssgLiteStateName(dlssgLiteState_),desc_.fgMultiplier,utf8Of(dlssgDirectory_)));
     }
     if(coreCache_){
         ngx::NgxCoreCache::Key key;
@@ -2022,8 +2027,13 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
         log::error("graph","compatibility rollback was not verified; restart required before NGX initialization");
         return false;
     }
-    if (fgEnabled_ && desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss &&
-        ngx::FgCompatibilitySession::requested(context_.adapter().vendorId,context_.adapter().deviceId)) {
+    // The performance runtime is a different DLL. Do not patch it, and do not
+    // open the stock-DLL session while NGX is pointed at it. A rejection falls
+    // back through this same opener onto the audited stock path.
+    auto openFgCompatibility=[&]()->bool{
+        if(fgCompatibility_||dlssgLiteState_==ngx::kDlssgLiteActive)return true;
+        if(!(fgEnabled_&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss&&
+             ngx::FgCompatibilitySession::requested(context_.adapter().vendorId,context_.adapter().deviceId)))return true;
         failedBackend_=engine::FailedBackend::Fg;
         fgCompatibility_=std::make_unique<ngx::FgCompatibilitySession>();
         if(!fgCompatibility_->open(context_.device(),context_.adapter().vendorId,context_.adapter().deviceId,desc_.runtimeAbsPath))return false;
@@ -2038,13 +2048,34 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
         std::array<ID3D12Resource*,2> real={videoFrame_[0].Get(),videoFrame_[1].Get()};
         std::array<ID3D12Resource*,10> generated{};
         for(size_t i=0;i<generated.size();++i)generated[i]=genFrame_[i].Get();
-        if(!fgCompatibility_->bindResources(real,generated))return false;
-    }
+        return fgCompatibility_->bindResources(real,generated);
+    };
+    if(!openFgCompatibility())return false;
 
     failedBackend_=engine::FailedBackend::NgxCore;
     coreHost_ = coreCache_?coreCache_->borrow():nullptr;
     Status st = Status::Ok;
+    bool coreCreatedHere=false;
+    // One retry after a successful Init whose capability query rejects this
+    // GPU. Shutdown1 runs first. State leaves Active, so this cannot call itself.
+    auto switchToStockDlssg=[&]()->bool{
+        veyra::log::warn("dlssg-lite","performance runtime rejected; using the standard DLSS-G runtime");
+        if(coreHost_){coreHost_->shutdown();coreHost_.reset();}
+        dlssgDirectory_.clear();
+        dlssgLiteState_=ngx::kDlssgLiteRejectedUseStock;
+        if(!openFgCompatibility())return false;
+        coreHost_=std::make_shared<ngx::NgxCoreHost>();
+        coreCreatedHere=true;
+        if(fgCompatibility_&&!fgCompatibility_->beginInitialization())return false;
+        const bool initialized=coreHost_->initialize(context_.device(),desc_.runtimeAbsPath.c_str(),
+            projectId.c_str(),engineVersion.c_str(),st,{});
+        const bool restored=!fgCompatibility_||fgCompatibility_->endInitialization(initialized);
+        if(!initialized||!restored){veyra::log::error("dlssg-lite","standard runtime retry failed");return false;}
+        veyra::log::info("dlssg-lite","standard DLSS-G runtime initialized after the performance runtime was rejected");
+        return true;
+    };
     if(!coreHost_){
+    coreCreatedHere=true;
     coreHost_ = std::make_shared<ngx::NgxCoreHost>();
     if(fgCompatibility_&&!fgCompatibility_->beginInitialization())return false;
     const bool initialized=coreHost_->initialize(context_.device(), desc_.runtimeAbsPath.c_str(),
@@ -2061,7 +2092,21 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     fgBackend_ = std::make_unique<ngx::DlssFgBackend>();
     fgBackend_->setCompatibility(fgCompatibility_.get());
     ngx::DlssFgBackend::Capability fgCaps{};
-    const bool fgAvailable = fgBackend_->queryCapability(*coreHost_, fgCaps, st);
+    bool fgAvailable = fgBackend_->queryCapability(*coreHost_, fgCaps, st);
+    // The performance DLL can load and still refuse this GPU or this
+    // multiplier. Drop it and bring up the stock runtime before any feature
+    // is created on the core. A borrowed cache core is left alone.
+    const bool liteTooSmall=desc_.fgMultiplier>1&&fgCaps.multiFrameCountMax+1<desc_.fgMultiplier;
+    const bool retryableLite=dlssgLiteState_==ngx::kDlssgLiteActive&&coreCreatedHere&&
+        ngx::FgCompatibilitySession::requested(context_.adapter().vendorId,context_.adapter().deviceId);
+    if(retryableLite&&(!fgAvailable||liteTooSmall)){
+        fgBackend_.reset();
+        if(!switchToStockDlssg())return false;
+        fgBackend_=std::make_unique<ngx::DlssFgBackend>();
+        fgBackend_->setCompatibility(fgCompatibility_.get());
+        fgCaps={};
+        fgAvailable=fgBackend_->queryCapability(*coreHost_,fgCaps,st);
+    }
     fgInitResult_=uint64_t(fgCaps.featureInitResult);
     driverRequirementNotice_.clear();
     if(!fgAvailable){
@@ -2326,7 +2371,7 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
         fd.width = workW_; fd.height = workH_;
         fd.renderWidth = workW_; fd.renderHeight = workH_;
         fd.backbufferFormat = outputFormat();
-        fd.lite = dlssgLiteState_==1;
+        fd.lite = dlssgLiteState_==ngx::kDlssgLiteActive;
         ID3D12GraphicsCommandList* list = ring_->acquire(0, st);
         if (list == nullptr) { failedBackend_=engine::FailedBackend::Infrastructure; return false; }
         failedBackend_=engine::FailedBackend::Fg;
