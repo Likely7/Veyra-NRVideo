@@ -624,6 +624,9 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
     // and lets the decode overlap with graph work. The worker owns workerFrame
     // and swaps it into the mailbox once a frame is ready.
     struct CompressedSample{std::vector<uint8_t> payload;double time=0;Clock::time_point arrival;REFERENCE_TIME start=0,end=0;bool completeTime=false,bad=false,reset=false;uint64_t order=0;};
+    // Historical depth is 3. MJPEG overrides this from the buffer policy at
+    // connect; inter-frame codecs stay at 3 so a short stall does not discard
+    // the reference chain and wait for a keyframe.
     std::deque<CompressedSample> compressedQueue;size_t compressedQueueLimit=3;
     // MJPEG is intra-only, so several decoders work on consecutive payloads at
     // once (mjpegLoop). One software decoder manages about 110 fps at 1440p;
@@ -1514,11 +1517,27 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
     AM_MEDIA_TYPE connected{};
     if(compressedPath){
         ComPtr<IPin> input,output;
-        hr=createCompressedCaptureSink(*native,timedCaptureDelivery([&p](double time,IMediaSample* sample){return p.SampleCB(time,sample);}),p.grabFilter,input);
+        long hintWidth=0,hintHeight=0,imageBytes=0;
+        if(auto* header=captureBitmapHeader(*native)){
+            hintWidth=header->biWidth;
+            hintHeight=long(std::abs(int64_t(header->biHeight)));
+            if(header->biSizeImage>0&&header->biSizeImage<=8u*1024u*1024u)imageBytes=long(header->biSizeImage);
+        }
+        const auto bufferPolicy=static_cast<CaptureBufferMode>(p.bufferMode);
+        const long sinkBuffers=captureSinkVideoBuffers(bufferPolicy,hintWidth,hintHeight,true);
+        const long bufferBytes=captureCompressedBufferBytes(imageBytes);
+        hr=createCompressedCaptureSink(*native,timedCaptureDelivery([&p](double time,IMediaSample* sample){return p.SampleCB(time,sample);}),p.grabFilter,input,sinkBuffers,bufferBytes);
         if(SUCCEEDED(hr))hr=p.graph->AddFilter(p.grabFilter.Get(),L"Compressed frame mailbox");
         if(SUCCEEDED(hr))output=formatPin;
-        if(SUCCEEDED(hr))suggestCaptureVideoBuffering(output.Get(),4,512*1024);
+        if(SUCCEEDED(hr))suggestCaptureVideoBuffering(output.Get(),sinkBuffers,bufferBytes);
         if(SUCCEEDED(hr))hr=p.graph->ConnectDirect(output.Get(),input.Get(),native);
+        if(SUCCEEDED(hr)){
+            ALLOCATOR_PROPERTIES actual{};
+            const auto allocatorHr=queryCaptureAllocatorProperties(input.Get(),actual);
+            const bool honored=SUCCEEDED(allocatorHr)&&actual.cBuffers>0&&actual.cBuffers<=sinkBuffers;
+            p.driverBuffers=SUCCEEDED(allocatorHr)?actual.cBuffers:0;
+            log::info("capture-buffer",std::format("mode={} path=compressed requested={} sinkFloor={} actual buffers={} bytes={} align={} hr=0x{:08X} {}",captureBufferModeKey(bufferPolicy),sinkBuffers,sinkBuffers,actual.cBuffers,actual.cbBuffer,actual.cbAlign,uint32_t(allocatorHr),honored?"(driver honored or used fewer)":"(driver ignored or query failed; pool is not a measured queue delay)"));
+        }
         if(SUCCEEDED(hr))hr=input->ConnectionMediaType(&connected);
         if(SUCCEEDED(hr)){
             if(connected.formattype==FORMAT_VideoInfo2&&connected.cbFormat>=sizeof(VIDEOINFOHEADER2)){const auto& v=*reinterpret_cast<const VIDEOINFOHEADER2*>(connected.pbFormat);compressedWidth=unsigned(v.bmiHeader.biWidth);compressedHeight=unsigned(std::abs(int64_t(v.bmiHeader.biHeight)));compressedDuration=int64_t(v.AvgTimePerFrame);}
@@ -1550,7 +1569,7 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         const auto bufferPolicy=static_cast<CaptureBufferMode>(p.bufferMode);
         const long suggestedBuffers=bmdCompat?0:captureDesiredVideoBuffers(bufferPolicy,long(nativeLayout.width),long(nativeLayout.height));
         ComPtr<IPin> input,output;
-        hr=createNativeCaptureSink(*native,timedCaptureDelivery([&p](double time,IMediaSample* sample){return p.SampleCB(time,sample);}),p.grabFilter,input,bmdCompat?CaptureAllocatorMode::Upstream:CaptureAllocatorMode::SinkDefault);
+        hr=createNativeCaptureSink(*native,timedCaptureDelivery([&p](double time,IMediaSample* sample){return p.SampleCB(time,sample);}),p.grabFilter,input,bmdCompat?CaptureAllocatorMode::Upstream:CaptureAllocatorMode::SinkDefault,suggestedBuffers);
         if(SUCCEEDED(hr))hr=p.graph->AddFilter(p.grabFilter.Get(),L"Native frame mailbox");
         if(SUCCEEDED(hr))output=formatPin;
         if(SUCCEEDED(hr)&&suggestedBuffers>0)suggestCaptureVideoBuffering(output.Get(),suggestedBuffers,LONG(nativeLayout.sampleBytes));
@@ -1570,7 +1589,8 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
             const bool negotiated=suggestedBuffers>0;
             const bool honored=negotiated&&SUCCEEDED(allocatorHr)&&actual.cBuffers==suggestedBuffers;
             p.driverBuffers=SUCCEEDED(allocatorHr)?actual.cBuffers:0;
-            log::info("capture-buffer",std::format("mode={} requested={} actual buffers={} bytes={} align={} hr=0x{:08X} {}",captureBufferModeKey(bufferPolicy),suggestedBuffers,actual.cBuffers,actual.cbBuffer,actual.cbAlign,uint32_t(allocatorHr),!negotiated?"(driver default)":honored?"(driver honored)":"(driver ignored; negotiation not applied)"));
+            const long sinkFloor=bmdCompat?0:captureSinkVideoBuffers(bufferPolicy,long(nativeLayout.width),long(nativeLayout.height),false);
+            log::info("capture-buffer",std::format("mode={} path=native requested={} sinkFloor={} actual buffers={} bytes={} align={} hr=0x{:08X} {}",captureBufferModeKey(bufferPolicy),suggestedBuffers,sinkFloor,actual.cBuffers,actual.cbBuffer,actual.cbAlign,uint32_t(allocatorHr),!negotiated?"(driver default)":honored?"(driver honored)":"(driver ignored; negotiation not applied; pool is not a measured queue delay)"));
         }
         log::info("capture",std::format("native ConnectDirect subtype=0x{:08X} hr=0x{:08X} converters=0",native->subtype.Data1,uint32_t(hr)));
     }else{
@@ -1740,6 +1760,9 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
     if(p.grab&&(FAILED(p.grab->SetBufferSamples(FALSE))||FAILED(p.grab->SetCallback(&p,0))))return false;
     if(!p.allocateFrames(desc))return false;
     if(compressedPath){
+        p.compressedQueueLimit=p.codec==CaptureCodec::Mjpeg
+            ?size_t(captureMjpegQueueLimit(static_cast<CaptureBufferMode>(p.bufferMode),long(p.layout.width),long(p.layout.height)))
+            :3;
         // Write targets: the frame the worker is filling plus one spare handed
         // out by read(). Frames are never reused while the caller still owns
         // them (see the pool contract in Impl).
