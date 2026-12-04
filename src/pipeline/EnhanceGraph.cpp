@@ -1725,7 +1725,11 @@ bool EnhanceGraph::needsExternalFlow() const
     // Keep the zero-motion, VFG, and sole-consumer fast-border-guard paths free of an unused optical-flow session.
     const bool inGraphFgFlow=fgEnabled_&&desc_.fgUsesFlow()&&
         (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss||desc_.frameGenerationBackend==engine::FrameGenerationBackend::Anr||engine::fsrFrameGeneration(desc_.frameGenerationBackend));
-    const bool borderGuardFlow=fgEnabled_&&!presentSinkFg()&&desc_.fgBorderGuard&&!desc_.stillImage&&!borderGuardUsesOwnFastFlow();
+    // DirectML VFG (NVIDIA vfgPerfOptimized & AMD VFG) handles border disocclusion and dark-rim
+    // suppression natively inside VfgAmdFinalMerge/VfgAmdMedFinalWarp using the model's own 4-tap
+    // dense flow, avoiding redundant external NVOF passes and blocky forward-splat tearing.
+    const bool dmlVfgNativeBorder=fgEnabled_&&(amdVfgEnabled()||(desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&vfgShouldUseDml()));
+    const bool borderGuardFlow=fgEnabled_&&!presentSinkFg()&&desc_.fgBorderGuard&&!dmlVfgNativeBorder&&!desc_.stillImage&&!borderGuardUsesOwnFastFlow();
     // DLAA takes its motion from the same flow.
     return !desc_.noFeatures && !desc_.stillImage && (nvofStandalone_ ||
         (presentSinkFg() && desc_.fgUsesFlow()) || inGraphFgFlow || borderGuardFlow ||
@@ -2266,15 +2270,20 @@ bool EnhanceGraph::initBorderGuard() {
         return true;
     }
     if (!fgEnabled_ || !fgCreated()) return true;
+    if (amdVfgBackend_) {
+        veyra::log::info("fg-border", "handled natively by DirectML VFG final merge (whole-frame dark-rim + bilateral border guard); skipping external NVOF splat");
+        return true;
+    }
     const char* backendName = vfgBackend_ ? "vfg" : amdVfgBackend_ ? "amd-vfg" : fsrFgBackend_ ? "fsr" : amfFrc_ ? "amf-frc" : rife_ ? "rife"
         : desc_.frameGenerationBackend == engine::FrameGenerationBackend::Anr ? "anr" : "dlss";
     const char* cutMode = ((vfgBackend_ && vfgBackend_->shotChangeResults()) || (amdVfgBackend_ && amdVfgBackend_->shotChangeResults())) ? "predicate"
         : (!fsrFgBackend_ && !vfgBackend_ && !amdVfgBackend_ && !amfFrc_ && !rife_ ? "disable-flag" : "reset-only");
+    const bool useOwnFast = borderGuardUsesOwnFastFlow() || !flowTex_;
     auto pass = std::make_unique<BorderGuard>();
     if (!pass->initialize(context_.device(), outputFormat(), workW_, workH_, nvofW_, nvofH_,
                           hdr10Output() ? 2u : desc_.hdrOutput ? 1u : 0u,
                           kGeneratedPoolSlots, backendName, desc_.borderGuardOwnHalfFlow, cutMode,
-                          borderGuardUsesOwnFastFlow())) {
+                          useOwnFast)) {
         veyra::log::warn("fg-border", "could not allocate border guard passes; frame generation runs without it");
         return true;
     }
@@ -5010,7 +5019,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     bool pendingBorderGuardNvof = false;
     uint64_t pendingBorderGuardNvofValue = 0;
     const bool flowSwap = nvofSwap_;
-    const bool borderGuardFlow = fgEnabled_ && !presentSinkFg() && desc_.fgBorderGuard && !desc_.stillImage && !(borderGuard_ && borderGuard_->usesOwnFastFlow());
+    const bool borderGuardFlow = borderGuard_ != nullptr && !borderGuard_->usesOwnFastFlow();
     const bool borderGuardFlowOnly = borderGuard_ != nullptr && borderGuardFlow && nvof_ && nvof_->initialized() &&
         !gpuDis_ && !amdOf_ && !nvofStandalone_ && !desc_.fgUsesFlow() &&
         !(nrEnabled_ && (desc_.nrUsesFlow() || nrReusePass_ != nullptr)) &&
@@ -6367,7 +6376,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             // DirectML + HLSL VFG on this same D3D12 queue:
             // backbone runs once on sub==1 and is reused for sub==2..fgCalls; zero CPU wait.
             if(!amdVfgBackend_->hasPair()||resetFg)break;
-            if(!amdVfgBackend_->generate(parity,sub,outputMultiplier,false)){failedBackend_=engine::FailedBackend::Fg;return false;}
+            if(!amdVfgBackend_->generate(parity,sub,outputMultiplier,false,(!reset&&previewCheckpoint)?previewCheckpoint:std::function<void()>{})){failedBackend_=engine::FailedBackend::Fg;return false;}
             if(pendingBorderGuardNvof&&amdVfgBorderFlowAfterRun){
                 // After DML VFG Run, ahead of the first consumer's composeBorderGuard (no pre-Run stall).
                 const HRESULT hr=ring_->queue()->Wait(nvofOutFence_.Get(),pendingBorderGuardNvofValue);

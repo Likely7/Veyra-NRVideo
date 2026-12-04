@@ -5760,10 +5760,18 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                     }
                                     setDisplayLockActive(true);
                                     const auto deadline=timeline.deadline(item.pts100ns);
-                                    const bool alreadyPrepared=(s.prepared==s.next+1);
-                                    const auto d=displayLock.decide(lockGrid,deadline,lockNow,generated,
+                                    bool alreadyPrepared=(s.prepared==s.next+1);
+                                    auto d=displayLock.decide(lockGrid,deadline,lockNow,generated,
                                         alreadyPrepared?DisplayLockedPacing::kPreparedFlip100ns:DisplayLockedPacing::kUnpreparedFlip100ns,
                                         displayLockAllowance.value());
+                                    if(!alreadyPrepared&&!d.drop){
+                                        const auto dPrep=displayLock.decide(lockGrid,deadline,lockNow,generated,
+                                            DisplayLockedPacing::kPreparedFlip100ns,displayLockAllowance.value());
+                                        if(!dPrep.drop&&lockNow<dPrep.release&&prepareAhead(item,generated)){
+                                            alreadyPrepared=true;
+                                            d=dPrep;
+                                        }
+                                    }
                                     if(d.drop){
                                         ++displayLockStats.dropped;
                                         if(d.kind==DisplayLockedPacing::Kind::Behind)++displayLockStats.behind;
@@ -5772,7 +5780,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                         ++generatedDropDeadline;++s.dropped;++s.handled;++s.next;s.deadlineStart.reset();s.capacityStart.reset();continue;
                                     }
                                     if(lockNow<d.release){
-                                        prepareAhead(item,generated);
+                                        if(!alreadyPrepared)prepareAhead(item,generated);
                                         return {State::Pending,d.release,true};
                                     }
                                     lockDecision=d;

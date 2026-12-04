@@ -902,9 +902,10 @@ void PresentSink::sampleDisplayLatency(){
         if(pending.id!=stats.PresentCount&&(!newestQpc||newestQpc-double(pending.qpc)>double(stats.PresentCount-pending.id)*period*1.25))continue;
         const double ms=(scanout-double(stats.PresentCount-pending.id)*period-double(pending.qpc))*1000.0/frequency;
         // Non-ratcheting latch refinement: never add +0.001/frame (which ratcheted latchMs_ upward
-        // under early-released presents and killed display-locked pacing after ~20-27 s). Only refine
-        // downward from genuine non-early-released low-latency scanouts inside [0.5, 2.5] ms.
-        if(pending.id==stats.PresentCount&&!earlyReleaseActive_&&ms>=0.5&&ms<=2.5)
+        // under early-released presents and killed display-locked pacing after ~20-27 s). Refining
+        // downward only from genuine [0.5, 2.0] ms scanouts is monotonically safe even while display
+        // lock is active because a frame cannot physically scan out faster than the hardware latch.
+        if(pending.id==stats.PresentCount&&ms>=0.5&&ms<=2.0)
             latchMs_=std::clamp(std::min(latchMs_,ms),0.5,2.0);
         if(ms>=0&&ms<1000&&displayLatencyMs_.size()<4096)displayLatencyMs_.push_back(ms);
     }

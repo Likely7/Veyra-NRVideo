@@ -80,10 +80,10 @@ float rimContam(float sx, float sy, float fOx, float fOy)
     float d = oobDist(sx, sy);
     float maxX = float(srcW - 1u);
     float maxY = float(srcH - 1u);
-    if (fOx >= 2.0f && sx < 1.5f) d += (1.5f - sx);
-    if (fOx <= maxX - 2.0f && sx > maxX - 1.5f) d += (sx - (maxX - 1.5f));
-    if (fOy >= 2.0f && sy < 1.5f) d += (1.5f - sy);
-    if (fOy <= maxY - 2.0f && sy > maxY - 1.5f) d += (sy - (maxY - 1.5f));
+    if (fOx >= 3.5f && sx < 3.0f) d += (3.0f - sx);
+    if (fOx <= maxX - 3.5f && sx > maxX - 3.0f) d += (sx - (maxX - 3.0f));
+    if (fOy >= 3.5f && sy < 3.0f) d += (3.0f - sy);
+    if (fOy <= maxY - 3.5f && sy > maxY - 3.0f) d += (sy - (maxY - 3.0f));
     return d;
 }
 
@@ -178,15 +178,19 @@ void main(uint3 dtid : SV_DispatchThreadID)
     float sx0B = fOx + dx0B, sy0B = fOy + dy0B;
     float sx1B = fOx + dx1B, sy1B = fOy + dy1B;
 
-    // Out-of-bounds tap logit suppression: shift softmax weight away from clamped edge taps.
+    // Out-of-bounds + dark-rim tap logit suppression across the ENTIRE frame.
     float oob0A = oobDist(sx0A, sy0A);
     float oob1A = oobDist(sx1A, sy1A);
     float oob0B = oobDist(sx0B, sy0B);
     float oob1B = oobDist(sx1B, sy1B);
-    l0A -= min(max(0.0f, oob0A - 0.5f) * 0.75f, 16.0f);
-    l1A -= min(max(0.0f, oob1A - 0.5f) * 0.75f, 16.0f);
-    l0B -= min(max(0.0f, oob0B - 0.5f) * 0.75f, 16.0f);
-    l1B -= min(max(0.0f, oob1B - 0.5f) * 0.75f, 16.0f);
+    float rim0A = rimContam(sx0A, sy0A, fOx, fOy);
+    float rim1A = rimContam(sx1A, sy1A, fOx, fOy);
+    float rim0B = rimContam(sx0B, sy0B, fOx, fOy);
+    float rim1B = rimContam(sx1B, sy1B, fOx, fOy);
+    l0A -= min(max(0.0f, oob0A - 0.5f) * 0.75f + max(0.0f, rim0A - oob0A) * 3.0f, 16.0f);
+    l1A -= min(max(0.0f, oob1A - 0.5f) * 0.75f + max(0.0f, rim1A - oob1A) * 3.0f, 16.0f);
+    l0B -= min(max(0.0f, oob0B - 0.5f) * 0.75f + max(0.0f, rim0B - oob0B) * 3.0f, 16.0f);
+    l1B -= min(max(0.0f, oob1B - 0.5f) * 0.75f + max(0.0f, rim1B - oob1B) * 3.0f, 16.0f);
 
     float lMax = max(max(l0A, l1A), max(l0B, l1B));
     float w0A = exp(l0A - lMax);
@@ -204,15 +208,17 @@ void main(uint3 dtid : SV_DispatchThreadID)
 
     float3 rgb = (w0A * c0A + w1A * c1A + w0B * c0B + w1B * c1B) * invSum;
 
-    // Outer-border soft envelope guard: suppresses neural border dark-shadow dips and bright halos.
-    uint distEdge = min(min(ox, srcW - 1u - ox), min(oy, srcH - 1u - oy));
-    uint margin = min(max(28u, min(srcW, srcH) / 48u), min(srcW, srcH) / 6u);
-    if (distEdge < margin) {
-        int r = max(2, int(margin / 8u));
-        int xL = (ox >= uint(r + 2)) ? (int(ox) - r) : int(ox);
-        int xR = (ox + uint(r + 2) < srcW) ? (int(ox) + r) : int(ox);
-        int yU = (oy >= uint(r + 2)) ? (int(oy) - r) : int(oy);
-        int yD = (oy + uint(r + 2) < srcH) ? (int(oy) + r) : int(oy);
+    // Outer-border soft envelope guard (120x108 px at 4K) with bilateral motion preservation.
+    uint distX = min(ox, srcW - 1u - ox);
+    uint distY = min(oy, srcH - 1u - oy);
+    uint marginX = min(max(48u, srcW / 32u), srcW / 6u);
+    uint marginY = min(max(48u, srcH / 20u), srcH / 6u);
+    if (distX < marginX || distY < marginY) {
+        int r = clamp(int(min(srcW, srcH) / 360u), 2, 6);
+        int xL = (ox >= uint(r + 3)) ? (int(ox) - r) : int(ox);
+        int xR = (ox + uint(r + 3) < srcW) ? (int(ox) + r) : int(ox);
+        int yU = (oy >= uint(r + 3)) ? (int(oy) - r) : int(oy);
+        int yD = (oy + uint(r + 3) < srcH) ? (int(oy) + r) : int(oy);
 
         float3 pC = prevTex.Load(int3(ox, oy, 0)).rgb;
         float3 qC = currTex.Load(int3(ox, oy, 0)).rgb;
@@ -228,10 +234,6 @@ void main(uint3 dtid : SV_DispatchThreadID)
         float3 envMin = min(min(min(pC, qC), min(pL, pR)), min(min(pU, pD), min(min(qL, qR), min(qU, qD))));
         float3 envMax = max(max(max(pC, qC), max(pL, pR)), max(max(pU, pD), max(max(qL, qR), max(qU, qD))));
 
-        float rim0A = rimContam(sx0A, sy0A, fOx, fOy);
-        float rim1A = rimContam(sx1A, sy1A, fOx, fOy);
-        float rim0B = rimContam(sx0B, sy0B, fOx, fOy);
-        float rim1B = rimContam(sx1B, sy1B, fOx, fOy);
         float rimWeight = (w0A * saturate(rim0A * 0.5f) + w1A * saturate(rim1A * 0.5f)
                          + w0B * saturate(rim0B * 0.5f) + w1B * saturate(rim1B * 0.5f)) * invSum;
 
@@ -252,23 +254,28 @@ void main(uint3 dtid : SV_DispatchThreadID)
         float warpDisagree = saturate((max(diffW.r, max(diffW.g, diffW.b)) - 0.025f) * 20.0f) * saturate(minSide * 10.0f);
         float badOneSided = (!legitDisocc) ? saturate((0.15f - minSide) * 10.0f) : 0.0f;
         float3 diffC = abs(pC - qC);
-        float localStatic = 1.0f - smoothstep(0.025f, 0.06f, max(diffC.r, max(diffC.g, diffC.b)));
-        float symmetricWarpSupport = (1.0f - saturate(rimWeight * 4.0f))
-            * (1.0f - saturate(sameDir * 2.0f))
-            * (1.0f - saturate(warpDisagree * 2.0f))
-            * smoothstep(0.10f, 0.25f, minSide)
-            * smoothstep(2.0f, 6.0f, length(fPrev - fCurr));
-        localStatic *= (1.0f - symmetricWarpSupport);
+        float localStatic = (!legitDisocc || rimWeight > 0.05f)
+            ? (1.0f - smoothstep(0.020f, 0.055f, max(diffC.r, max(diffC.g, diffC.b))))
+            : 0.0f;
 
-        float3 dip = max(envMin - rgb, 0.0f);
-        float maxDip = max(dip.r, max(dip.g, dip.b));
-        float severeDip = legitDisocc ? smoothstep(0.035f, 0.065f, maxDip) : 0.0f;
+        float bilateralClean = (1.0f - saturate(rimWeight * 5.0f))
+                             * (1.0f - saturate(sameDir * 2.0f))
+                             * smoothstep(0.08f, 0.20f, minSide);
+        float3 hiPair = max(prevRgb, currRgb);
+        float3 loPair = min(prevRgb, currRgb);
+        float3 bothDarkW = smoothstep(0.012f, 0.040f, envMin - hiPair);
+        float3 bothBrightW = smoothstep(0.012f, 0.040f, loPair - envMax);
+        float3 safeMin = lerp(envMin, min(envMin, lerp(hiPair, loPair, bothDarkW)), bilateralClean);
+        float3 safeMax = lerp(envMax, max(envMax, lerp(loPair, hiPair, bothBrightW)), bilateralClean);
 
-        float artifactRisk = max(max(rimWeight, sameDir), max(max(warpDisagree, badOneSided), max(localStatic, severeDip)));
-        float borderWeight = (1.0f - smoothstep(float(margin) * 0.65f, float(margin), float(distEdge))) * artifactRisk;
+        float artifactRisk = max(max(rimWeight, sameDir), max(max(warpDisagree, badOneSided), localStatic));
+        float edgeProx = max(
+            1.0f - smoothstep(float(marginX) * 0.65f, float(marginX), float(distX)),
+            1.0f - smoothstep(float(marginY) * 0.65f, float(marginY), float(distY)));
+        float borderWeight = edgeProx * artifactRisk;
 
         float slack = (1.5f / 255.0f) * (1.0f - saturate(rimWeight * 2.0f));
-        float3 clamped = clamp(rgb, envMin - slack, envMax + slack);
+        float3 clamped = clamp(rgb, safeMin - slack, safeMax + slack);
         rgb = lerp(rgb, clamped, borderWeight);
     }
 

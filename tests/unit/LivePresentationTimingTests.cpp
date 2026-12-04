@@ -1271,23 +1271,63 @@ int main(){
             }
         }
         {
-            // Integer-ratio 59.94 fps on 60 Hz: beat drift produces <= 2 slips in 20 s (no burst).
+            // Integer-ratio 59.94 fps on 60 Hz with realistic 2X readiness (real frames ready
+            // 16 ms early, generated frames ready 0.8 ms before deadline):
+            //   1) single clean beat slip (<= 2 in 20 s) with 0 drops,
+            //   2) symmetric bounded release keeps CPU Present() 1% low >= 50 fps (previously ~33-36 fps),
+            //   3) max advance stays bounded (no 14+ ms jump / 2-refresh queue bloat).
             DisplayLockedPacing lock;
             const double p60 = 1e7 / 60.0;
             const DisplayLockedPacing::Grid g60{0, p60, 15000.0};
             const double step5994 = 1e7 / 59.94;
             int repeats = 0, behinds = 0, drops = 0;
+            int64_t prevPresent = 0;
+            int64_t maxAdvance = 0;
+            std::vector<int64_t> intervals;
+            intervals.reserve(1200);
             for (int i = 0; i < 1200; ++i) {
+                const bool generated = (i % 2 == 1);
                 const int64_t dl = 500000 + int64_t(std::llround(i * step5994));
-                const int64_t now = dl - 40000;
-                const auto d = lock.decide(g60, dl, now, i % 2 == 1, DisplayLockedPacing::kPreparedFlip100ns, 0);
+                const int64_t readyAt = generated ? (dl - 8000) : (dl - 160000);
+                const auto d = lock.decide(g60, dl, readyAt, generated, DisplayLockedPacing::kPreparedFlip100ns, 0);
                 if (d.kind == DisplayLockedPacing::Kind::Repeat) ++repeats;
                 if (d.kind == DisplayLockedPacing::Kind::Behind) ++behinds;
                 if (d.drop) ++drops;
-                lock.presented(d, dl, std::max(now, d.release), g60);
+                const int64_t presentAt = std::max(readyAt, d.release);
+                if (prevPresent > 0) intervals.push_back(presentAt - prevPresent);
+                maxAdvance = std::max(maxAdvance, dl - presentAt);
+                lock.presented(d, dl, presentAt, g60);
+                prevPresent = presentAt;
             }
+            std::sort(intervals.begin(), intervals.end());
+            const int64_t p99 = intervals[size_t(std::ceil(0.99 * double(intervals.size()))) - 1];
+            const double low1PctFps = 1e7 / double(p99);
             check(repeats >= 1 && repeats <= 2 && behinds == 0 && drops == 0,
                   "DisplayLockedPacing: 59.94 fps on 60 Hz produces single clean beat slip with 0 drops");
+            check(low1PctFps >= 50.0 && maxAdvance <= 55000,
+                  "DisplayLockedPacing: symmetric bounded release preserves 60 Hz 1% low >= 50 fps without full-refresh early jump");
+        }
+        {
+            // Soft vs hard TooLate threshold: minor jitter inside conservative latchTicks is not
+            // hard-dropped (avoids 30 fps stutter holes), whereas frames past target - kHardMiss100ns drop.
+            DisplayLockedPacing lock;
+            const DisplayLockedPacing::Grid g60{0, 166666.667, 15000.0};
+            for (int i = 0; i < 4; ++i) {
+                const int64_t dl = int64_t(i + 2) * 166667;
+                const auto d = lock.decide(g60, dl, dl - 50000, i % 2 == 1);
+                lock.presented(d, dl, std::max(dl - 50000, d.release), g60);
+            }
+            const int64_t dlNext = 6 * 166667;
+            // Anchor landed at target = round(6*period); next frame (dl = 6*166667) targets round(7*period).
+            const int64_t targetNext = int64_t(std::llround(7.0 * g60.period));
+            // 0.6 ms past latch (still 0.9 ms before vblank): TooLate, NOT hard-dropped.
+            const auto dSoft = lock.decide(g60, dlNext, targetNext - 9000, true);
+            check(dSoft.target == targetNext && dSoft.kind == DisplayLockedPacing::Kind::TooLate && !dSoft.drop,
+                  "DisplayLockedPacing: minor jitter inside conservative latch window is not hard-dropped");
+            // Past target - kHardMiss100ns (physical miss): TooLate AND dropped.
+            const auto dHard = lock.decide(g60, dlNext, targetNext - 1000, true);
+            check(dHard.target == targetNext && dHard.kind == DisplayLockedPacing::Kind::TooLate && dHard.drop,
+                  "DisplayLockedPacing: generated frame past physical flip cutoff is hard-dropped");
         }
         // 2. ContentDedup::reset() clears nominalPeriod_ (L1-A3).
         {

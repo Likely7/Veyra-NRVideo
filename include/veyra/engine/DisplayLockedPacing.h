@@ -12,9 +12,12 @@ namespace veyra::engine {
 // schedule deadline leaves sub-millisecond margin whenever the deadline sits near a latch, causing
 // "repeat one refresh + drop one frame" beat slips even while submission FPS reads steady.
 //
-// DisplayLockedPacing assigns each frame to a target refresh and releases it as soon as the
-// preceding refresh has started (`vblank(targetIndex - 1) + kGuard100ns`), growing flip margin
-// from <1 ms to most of a refresh without changing which refresh shows which frame:
+// DisplayLockedPacing assigns each frame to a target refresh and keeps its release at the
+// natural schedule deadline whenever that deadline already has clean headroom before the latch;
+// only when a deadline enters the latch danger zone does it advance the release into the safe
+// window (`target - latch - expectedFlip - kReleaseSafety100ns`, clamped `>= vblank(target-1) + kGuard100ns`).
+// This prevents beat-crossing "repeat + drop" slips WITHOUT slamming real frames 14+ ms early
+// ahead of generated frames (preserving symmetric Present() cadence, 1% low, and 1-refresh latency):
 // 1. Integer-ratio cadences (60@60, 59.94@60, 60@120, 120@120, 24@48/72/120/144) apply
 //    continuity hysteresis across the latch band so clock-beat crossings produce at most a single
 //    clean slip instead of burst oscillation.
@@ -42,10 +45,18 @@ public:
         Kind kind=Kind::OnTime;
     };
     static constexpr int64_t kEarlyBand100ns=10000,kHoldBand100ns=3000;
-    // Released this long after the vblank before the target, never between latch and vblank.
+    // Released at least this long after the vblank before the target, never between latch and vblank.
     static constexpr int64_t kGuard100ns=3000;
+    // Safety margin ahead of (latch + expectedFlip) before target vblank. Frames whose schedule
+    // deadline is already earlier than (target - latch - expectedFlip - kReleaseSafety100ns)
+    // stay at their natural deadline instead of jumping a full refresh early.
+    static constexpr int64_t kReleaseSafety100ns=25000;
+    // Physical miss threshold before target vblank: only hard-drop a TooLate generated frame
+    // once it has crossed past this cutoff so sub-ms jitter inside a conservative latch estimate
+    // still gets a chance to scan out instead of creating a guaranteed 30 fps stutter hole.
+    static constexpr int64_t kHardMiss100ns=2000;
     // Present() to flip-ready: prepared (pre-blitted) flip vs unprepared inline blit.
-    static constexpr int64_t kPreparedFlip100ns=3500,kUnpreparedFlip100ns=22000;
+    static constexpr int64_t kPreparedFlip100ns=3500,kUnpreparedFlip100ns=10000;
     static constexpr double kIntegerRatioTolerance=0.08;
     static constexpr unsigned kAnchorFrames=3;
 
@@ -63,6 +74,11 @@ public:
         const int64_t latchTicks=int64_t(std::llround(grid.latch));
         const auto vblankAt=[&](double index){return grid.vblank+int64_t(std::llround(index*period));};
         const auto latchOf=[&](int64_t vblank){return vblank-latchTicks-kPreparedFlip100ns;};
+        const auto safeReleaseFor=[&](double idx,int64_t tgt){
+            const int64_t earliestSafe=vblankAt(idx-1.0)+kGuard100ns;
+            const int64_t safeLatest=tgt-latchTicks-expectedFlip-kReleaseSafety100ns;
+            return std::max(earliestSafe,std::min(deadline,safeLatest));
+        };
 
         allowance=std::clamp<int64_t>(allowance,0,kEarlyBand100ns);
         const int64_t earliest=deadline-allowance;
@@ -83,7 +99,7 @@ public:
 
             if(nearIntegerRatio){
                 const int64_t continuity=vblankAt(lastIndex+nearestInt);
-                const int64_t continuityRelease=vblankAt(lastIndex+nearestInt-1.0)+kGuard100ns;
+                const int64_t continuityRelease=safeReleaseFor(lastIndex+nearestInt,continuity);
                 const bool continuityReachable=std::max(now,continuityRelease)+expectedFlip<=continuity-latchTicks;
                 if(target>continuity&&deadline-(latchOf(continuity)+allowance)<=kHoldBand100ns&&continuityReachable){
                     targetIndex=lastIndex+nearestInt;
@@ -115,11 +131,13 @@ public:
         }
 
         d.target=target;
-        d.release=vblankAt(targetIndex-1.0)+kGuard100ns;
+        d.release=safeReleaseFor(targetIndex,target);
         d.latest=latchOf(target);
-        if(std::max(now,d.release)>target-latchTicks)d.kind=Kind::TooLate;
+        const int64_t presentAt=std::max(now,d.release);
+        if(presentAt>target-latchTicks)d.kind=Kind::TooLate;
         // Suppress generated-frame drops until startup pipeline settle has cleanly anchored.
-        d.drop=generated&&(anchoredCount_>=kAnchorFrames)&&(d.kind==Kind::Behind||d.kind==Kind::TooLate);
+        const bool hardTooLate=(d.kind==Kind::TooLate)&&(presentAt>=target-kHardMiss100ns);
+        d.drop=generated&&(anchoredCount_>=kAnchorFrames)&&(d.kind==Kind::Behind||hardTooLate);
         return d;
     }
 

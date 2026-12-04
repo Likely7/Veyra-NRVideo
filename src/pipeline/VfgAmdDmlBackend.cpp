@@ -1737,7 +1737,8 @@ bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
     return true;
 }
 
-bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned multiplier, bool reset) {
+bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned multiplier, bool reset,
+                                const std::function<void()>& checkpoint) {
     if (!hasPair()) return false;
     auto& p = *impl_;
     if (p.failed || reset || parity != p.lastPairParity ||
@@ -1764,9 +1765,11 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
                 for (int b = 0; b < 4; ++b) {
                     if (!runMedSeg(size_t(b)) || !p.dispatchMedWindowAttn(false, uint32_t(b))) { p.failed = true; return false; }
                 }
+                if (checkpoint) checkpoint();
                 for (int b = 0; b < 4; ++b) {
                     if (!runMedSeg(size_t(4 + b)) || !p.dispatchMedWindowAttn(true, uint32_t(b))) { p.failed = true; return false; }
                 }
+                if (checkpoint) checkpoint();
                 if (!runMedSeg(8)) { p.failed = true; return false; }
             } else {
                 if (!runMedSeg(0)) { p.failed = true; return false; }
@@ -1782,11 +1785,13 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
                         p.failed = true;
                         return false;
                     }
+                    if (checkpoint && (b == 1 || b == 3 || b == 5 || b == 7)) checkpoint();
                 }
             }
             if (p.profileMedium) bbMs = syncMs(t0);
             p.backboneValid = true;
         }
+        if (checkpoint) checkpoint();
         if (!p.uploadTimestepToGpu(timestep)) { p.failed = true; return false; }
 
         const auto t1 = std::chrono::steady_clock::now();
@@ -1795,10 +1800,12 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
             return false;
         }
         if (p.profileMedium) s1Ms = syncMs(t1);
+        if (checkpoint) checkpoint();
 
         const auto t2 = std::chrono::steady_clock::now();
         if (!p.dispatchMedMidWarp()) { p.failed = true; return false; }
         if (p.profileMedium) midMs = syncMs(t2);
+        if (checkpoint) checkpoint();
 
         const auto t3 = std::chrono::steady_clock::now();
         if (!p.checkOrt(p.rt.ort->RunWithBinding(p.medS2Session, p.runOpts, p.medS2Binding), "RunWithBinding(med_s2)")) {
@@ -1820,17 +1827,26 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
         };
         for (int b = 0; b < 4; ++b) {
             if (!runSeg(b) || !p.dispatchWindowCrossAttn(false, uint32_t(b))) { p.failed = true; return false; }
+            if (checkpoint && b == 1) checkpoint();
         }
+        if (checkpoint) checkpoint();
         for (int b = 0; b < 4; ++b) {
             if (!runSeg(4 + b) || !p.dispatchWindowCrossAttn(true, uint32_t(b))) { p.failed = true; return false; }
+            if (checkpoint && b == 1) checkpoint();
         }
+        if (checkpoint) checkpoint();
         if (!runSeg(8)) { p.failed = true; return false; }
         p.backboneValid = true;
     }
 
+    if (checkpoint) checkpoint();
     if (!p.uploadTimestepToGpu(timestep) ||
-        !p.checkOrt(p.rt.ort->RunWithBinding(p.fb0Session, p.runOpts, p.fb0Binding), "RunWithBinding(flow_b0)") ||
-        !p.dispatchFlowMidWarp() ||
+        !p.checkOrt(p.rt.ort->RunWithBinding(p.fb0Session, p.runOpts, p.fb0Binding), "RunWithBinding(flow_b0)")) {
+        p.failed = true;
+        return false;
+    }
+    if (checkpoint) checkpoint();
+    if (!p.dispatchFlowMidWarp() ||
         !p.checkOrt(p.rt.ort->RunWithBinding(p.fb1Session, p.runOpts, p.fb1Binding), "RunWithBinding(flow_b1)")) {
         p.failed = true;
         return false;

@@ -92,8 +92,49 @@ void main(uint3 id : SV_DispatchThreadID) {
         return;
     }
 
-    // Mode 1: propagate valid edge velocity to empty rows/cols up to 32 neighbors away.
+    // Mode 1: tangentially smooth edge velocity across +/-24 neighbors with tight outlier
+    // rejection and consensus gate, eliminating row-to-row horizontal zebra shredding on
+    // parallax foregrounds (fences/palms/towers) while preserving uniform rigid pans.
     const float4 selfVal = inputTex.Load(int3(idx, edge, 0));
+    float2 coarseSum = float2(0.0, 0.0);
+    float coarseW = 0.0;
+    for (int d = -24; d <= 24; d += 2) {
+        const int ni = int(idx) + d;
+        if (ni < 0 || ni >= int(limit)) continue;
+        const float4 v = inputTex.Load(int3(ni, edge, 0));
+        if (v.z > 0.5 && all(isfinite(v.xy))) {
+            const float w = 1.0 - abs(float(d)) / 28.0;
+            coarseSum += v.xy * w;
+            coarseW += w;
+        }
+    }
+    if (coarseW > 0.5) {
+        const float2 meanVel = coarseSum / coarseW;
+        const float tol = max(6.0, 0.16 * length(meanVel));
+        float2 trimSum = float2(0.0, 0.0);
+        float trimW = 0.0;
+        float totalW = 0.0;
+        for (int d = -32; d <= 32; d += 2) {
+            const int ni = int(idx) + d;
+            if (ni < 0 || ni >= int(limit)) continue;
+            const float4 v = inputTex.Load(int3(ni, edge, 0));
+            if (v.z > 0.5 && all(isfinite(v.xy))) {
+                const float w = 1.0 - abs(float(d)) / 36.0;
+                totalW += w;
+                if (length(v.xy - meanVel) <= tol) {
+                    trimSum += v.xy * w;
+                    trimW += w;
+                }
+            }
+        }
+        if (trimW > 0.5 && trimW >= 0.55 * totalW) {
+            outputTex[uint2(idx, edge)] = float4(trimSum / trimW, max(selfVal.z, 1.0), 0.0);
+            return;
+        }
+        // High parallax variance along this edge segment: do not emit a corrupted blended speed.
+        outputTex[uint2(idx, edge)] = float4(0.0, 0.0, 0.0, 0.0);
+        return;
+    }
     if (selfVal.z > 0.5) {
         outputTex[uint2(idx, edge)] = selfVal;
         return;
