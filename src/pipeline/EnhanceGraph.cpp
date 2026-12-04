@@ -4667,8 +4667,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     });
                     amdHdrRestorePass_.bind(list,dimensions,gpuHandleOf(amdHdrRestorePass_,4*UINT(layerIndex)).ptr,gpuHandleOf(amdHdrRestorePass_,4*UINT(layerIndex)+3).ptr);
                     list->Dispatch((nrW+15)/16,(nrH+15)/16,1);
-                    tracker_.uavBarrier(list,layer->finalRgba());
                 }
+                // The transition below orders the UAV writes. Nothing reads finalRgba between the dispatch and it.
                 tracker_.transition(list,layer->finalRgba(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                 if(reset||!layer->historyValid)
                     veyra::log::info("amd-nr",std::format("layer={} linear output recorded; shared residual/temporal composite enabled input={}x{} target={}x{}",layerIndex+1,nrW,nrH,sourceW,sourceH));
@@ -5166,7 +5166,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(previewCheckpoint&&!reset)previewCheckpoint();
         ++out.fgEvaluated;
         gpuTimer_.mark(flist,timingStage,true);if(sub==fgCalls)gpuTimer_.mark(flist,GpuStage::FgBatch,true);
-        tracker_.uavBarrier(flist,genFrame_[generatedSlot].Get());
+        // HUD compose and exclusion transition this texture before they read it, which orders the evaluate writes.
         if(!fsrFgBackend_){
         tracker_.transitionFromUav(flist, fgDisable_[parity].Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
         flist->CopyBufferRegion(fgDisableReadback_[generatedSlot].Get(),0,fgDisable_[parity].Get(),0,4);
