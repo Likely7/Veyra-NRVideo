@@ -135,11 +135,11 @@ class Engine:
         self.last_step=end
         evidence=Evidence()
         if not silent:
-            # Lead with a radio-length query so a song transition need not wait
+            # Lead with a 1.5 s query so a song transition need not wait
             # for the entire six-second window to contain the new recording.
             # Retain the full window for weak/masked inputs with the same vote
             # floors, freshness and switch-confirmation rules.
-            count=min(len(y),round(c.rate*2.35)) if self.song_channel else len(y)
+            count=min(len(y),round(c.rate*1.5)) if self.song_channel else len(y)
             expected=self.tracker.expected(end)
             pending=self.tracker.pending(end) if not self.song_channel and expected is None else None
             verify=getattr(self.lib,'verify_candidate',None)

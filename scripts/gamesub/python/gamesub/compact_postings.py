@@ -114,8 +114,7 @@ class CompactLibrary(Library):
 
 class _VoteGroups:
     def __init__(self, keys, values):
-        order = np.argsort(keys, kind='stable')
-        self.keys, self.values = keys[order], values[order]
+        self.keys, self.values = keys, values
 
     def __bool__(self):
         return bool(len(self.keys))
@@ -132,7 +131,7 @@ class _Scores:
         self.keys, self.counts = keys, counts
         # Counter.most_common preserves insertion order on ties. Preserve that
         # order too; otherwise equal peaks can move the reported playhead.
-        self.order = np.lexsort((first, -counts))
+        self.first = first
 
     def __getitem__(self, pair):
         n, d = pair
@@ -141,9 +140,13 @@ class _Scores:
         return int(self.counts[i]) if i < len(self.keys) and self.keys[i] == key else 0
 
     def most_common(self):
-        for i in self.order:
-            key = int(self.keys[i])
-            yield (key >> 32, (key & ((1 << 32)-1))-(1 << 31)), int(self.counts[i])
+        # The matcher stops below its vote floor or its second-best candidate.
+        # Sort only reached score buckets; noise has many low-score positions.
+        for count in np.unique(self.counts)[::-1]:
+            bucket = np.flatnonzero(self.counts == count)
+            for i in bucket[np.argsort(self.first[bucket], kind='stable')]:
+                key = int(self.keys[i])
+                yield (key >> 32, (key & ((1 << 32)-1))-(1 << 31)), int(count)
 
 
 def grouped_votes(query, index):
@@ -162,12 +165,21 @@ def grouped_votes(query, index):
         return {}, Counter()
     values = np.concatenate(parts)
     keys = (values[:, 0] << 32)+values[:, 1]+(1 << 31)
-    unique, first, counts = np.unique(keys, return_index=True, return_counts=True)
+    # Reuse one stable ordering for both grouped hits and their score counts.
+    # np.unique followed by _VoteGroups used to sort the same large table twice.
+    order = np.argsort(keys, kind='stable')
+    keys, values = keys[order], values[order]
+    starts = np.r_[0, np.flatnonzero(keys[1:] != keys[:-1])+1]
+    unique, first = keys[starts], order[starts]
+    counts = np.diff(np.r_[starts, len(keys)])
     insertion = np.argsort(first)
     centers = (unique[insertion, None]+np.array([-1, 0, 1])).ravel()
     weight = np.repeat(counts[insertion], 3)
-    unique_centers, first_centers, inverse = np.unique(centers, return_index=True, return_inverse=True)
-    upper = np.bincount(inverse, weights=weight).astype(np.int64)
+    order = np.argsort(centers, kind='stable')
+    centers, weight = centers[order], weight[order]
+    starts = np.r_[0, np.flatnonzero(centers[1:] != centers[:-1])+1]
+    unique_centers, first_centers = centers[starts], order[starts]
+    upper = np.add.reduceat(weight, starts)
     return _VoteGroups(keys, values), _Scores(unique_centers, upper, first_centers)
 
 

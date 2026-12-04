@@ -43,6 +43,26 @@ Item {
     property real scrollIndex: -1
     FontMetrics { id: lyricMetrics; font.family: root.uiFont; font.pixelSize: root.mainFontPx }
     FontMetrics { id: sourceMetrics; font.family: root.uiFont; font.pixelSize: root.mainFontPx*.65 }
+    readonly property int currentLineLimit: position === "top" || horizontal
+        || lyricsRect.height < 2*(lyricMetrics.height+sourceMetrics.height)+lyricMetrics.height*1.64+28 ? 1 : 2
+    readonly property real currentLyricHeight: {
+        for (let i=0;i<verticalRows.count;++i) {
+            const line=verticalRows.itemAt(i)
+            if (line && line.current) return line.textHeight
+        }
+        return lyricMetrics.height
+    }
+    readonly property int neighborLineLimit: position !== "top" && !horizontal
+        && lyricsRect.height >= currentLyricHeight+2*lyricMetrics.height*1.64+24 ? 2 : 1
+    readonly property real neighborExtent: {
+        let height=lyricMetrics.height*.86
+        for (let i=0;i<verticalRows.count;++i) {
+            const line=verticalRows.itemAt(i)
+            if (line && Math.abs(line.cueNumber-currentCueIndex)===1)
+                height=Math.max(height,line.textHeight*(line.cueNumber<currentCueIndex ? .78 : .86))
+        }
+        return height
+    }
     readonly property real tallestLyric: {
         let height=0
         for (let i=0;i<verticalRows.count;++i) {
@@ -52,7 +72,8 @@ Item {
         return height
     }
     property real rowHeight: horizontal ? lyricsRect.height
-        : Math.max(tallestLyric,lyricMetrics.height)+16
+        : Math.min(Math.max(tallestLyric,lyricMetrics.height)+16,
+                   Math.max(0,(lyricsRect.height-neighborExtent-8)/2))
     Behavior on rowHeight {
         enabled: root.animateMoves && !root.reducedMotion
         NumberAnimation { duration:380; easing.type:Easing.InOutCubic }
@@ -151,7 +172,7 @@ Item {
             && translatedText.trim().length>0 && sourceText!==translatedText
         width: rowHorizontal ? viewport.width*.5 : viewport.width
         height: root.rowHeight
-        x: rowHorizontal ? viewport.width/2+(cueNumber-root.scrollIndex)*width-width/2 : 0
+        x: rowHorizontal ? viewport.width/2+(cueNumber-root.scrollIndex)*viewport.width*.375-width/2 : 0
         y: rowHorizontal ? 0 : viewport.height/2+(cueNumber-root.scrollIndex)*height-height/2
         opacity: Math.abs(root.currentCueIndex-cueNumber)<=1 ? current ? 1 : cueNumber<root.currentCueIndex ? .26 : .56 : 0
         scale: current ? 1 : cueNumber<root.currentCueIndex ? .78 : .86
@@ -163,9 +184,9 @@ Item {
         Text {
             id: primaryLine
             objectName: line.current ? (line.rowHorizontal ? "currentHorizontalLyric" : "currentVerticalLyric") : "neighborLyric"
-            x: line.rowHorizontal ? 6 : 0
-            y: Math.max(0,(line.height-line.textHeight)/2)
-            width: parent.width-(line.rowHorizontal ? 12 : 0)
+            x: line.rowHorizontal ? (parent.width-width)/2 : 3
+            y: (line.height-line.textHeight)/2
+            width: line.rowHorizontal ? viewport.width*(line.current ? .5 : .25)-12 : parent.width-6
             text: line.primaryText; textFormat:Text.PlainText
             font.family:root.uiFont
             font.pixelSize:root.mainFontPx
@@ -174,15 +195,16 @@ Item {
             style:Text.Outline; styleColor:"#141418"
             horizontalAlignment:line.rowHorizontal || root.position === "top" ? Text.AlignHCenter
                 : root.position === "right" ? Text.AlignRight : Text.AlignLeft
-            wrapMode:Text.Wrap; maximumLineCount:line.rowHorizontal || root.position === "top" ? 1 : 2
+            wrapMode:Text.Wrap; maximumLineCount:line.current ? root.currentLineLimit : root.neighborLineLimit
             elide:Text.ElideRight
             // A small, smoothly upsampled text layer softens neighbors on both
             // the default software renderer and GPU, without shader effects.
             // Only the two visible neighbors allocate a layer; current stays sharp.
             layer.enabled:line.softened
             layer.smooth:true
-            layer.textureSize:Qt.size(Math.max(1,Math.ceil(width*line.softResolution)),
-                                      Math.max(1,Math.ceil(height*line.softResolution)))
+            layer.sourceRect:Qt.rect(-3,-3,width+6,height+6)
+            layer.textureSize:Qt.size(Math.max(1,Math.ceil((width+6)*line.softResolution)),
+                                      Math.max(1,Math.ceil((height+6)*line.softResolution)))
         }
         Text {
             id: originalLine
@@ -193,7 +215,7 @@ Item {
             font.family:root.uiFont; font.pixelSize:root.mainFontPx*.65
             font.weight:Font.Normal; color:"#E5E5E5"; style:Text.Outline; styleColor:"#141418"
             horizontalAlignment:primaryLine.horizontalAlignment
-            wrapMode:Text.Wrap; maximumLineCount:line.rowHorizontal || root.position === "top" ? 1 : 2; elide:Text.ElideRight
+            wrapMode:Text.Wrap; maximumLineCount:root.currentLineLimit; elide:Text.ElideRight
         }
     }
 

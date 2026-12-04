@@ -22,6 +22,13 @@ class Resource:
     conversations: Path | None = None
     police_metadata: Path | None = None
 
+    def __post_init__(self):
+        if self.id == 'music':
+            # Legacy song packs wait 2.35 s before even submitting a query.
+            # Runtime cadence is independent of the immutable fingerprint index.
+            object.__setattr__(self, 'config', replace(self.config,
+                warmup=max(self.config.interval, min(self.config.warmup, 1.5))))
+
     def open(self):
         # SQLite connections belong to the recognition thread that opens them.
         if self.backend == 'landmark':

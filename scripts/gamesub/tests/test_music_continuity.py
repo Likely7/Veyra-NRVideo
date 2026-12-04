@@ -36,14 +36,14 @@ class MusicContinuityTest(unittest.TestCase):
     def test_no_flash_between_half_second_queries(self):
         self.lock()
         self.assertIsNotNone(self.display.snapshot(2.99)['music'])
-    def test_eight_second_miss_keeps_timed_lyrics(self):
+    def test_four_second_miss_keeps_timed_lyrics(self):
         self.lock()
-        for now in np.arange(3, 10.51, .5):
+        for now in np.arange(3, 6.01, .5):
             self.step(float(now))
             song = self.display.snapshot(float(now)+.1)['music']
             self.assertIsNotNone(song, f'blank at {now}')
             self.assertEqual(song['current_index'], int(8+now))
-        self.step(11, Evidence(continuation=Match('song-a',19,11,.7,6,0,.1)))
+        self.step(6.5, Evidence(continuation=Match('song-a',14.5,6.5,.7,6,0,.1)))
         self.assertEqual(self.display.line.audio_id, 'song-a')
     def test_gap_between_cues_keeps_player_context(self):
         self.lock()
@@ -59,14 +59,42 @@ class MusicContinuityTest(unittest.TestCase):
         for now in (3.5,4,4.5): self.step(now,silent=True)
         self.assertIsNone(self.display.snapshot(4.6)['music'])
     def test_expiry_and_reset_are_bounded(self):
-        self.lock(); self.step(13)
-        self.assertIsNone(self.display.snapshot(13)['music'])
+        self.lock(); self.step(7.5)
+        self.assertIsNone(self.display.snapshot(7.5)['music'])
         self.engine.reset()
         self.assertIsNone(self.display.snapshot(13.1)['music'])
+    def test_five_second_tolerance_is_measured_from_fresh_evidence(self):
+        self.lock()
+        expires = self.display.line.expires
+        self.assertAlmostEqual(expires, 2.5 + 5. - .55)
+        self.step(expires - .01)
+        self.assertIsNotNone(self.display.snapshot(expires - .001)['music'])
+        self.step(expires)
+        self.assertIsNone(self.display.snapshot(expires)['music'])
+        self.assertIsNone(self.engine.tracker.expected(7.51))
+    def test_music_resource_can_start_with_radio_length_warmup(self):
+        from pathlib import Path
+        from gamesub.resources import Resource
+        resource = Resource('music', Path('unused'), self.lib.cfg)
+        self.assertEqual(resource.config.warmup, 1.5)
+        self.assertEqual(resource.config.signature(), self.lib.cfg.signature())
+        radio = Resource('radio', Path('unused'), self.lib.cfg)
+        self.assertEqual(radio.config.warmup, 2.35)
+    def test_short_song_queries_keep_full_window_fallback(self):
+        calls = []
+        def evidence(y, *args):
+            calls.append(len(y))
+            return self.lib.next
+        self.lib.evidence = evidence
+        self.step(2, hit(2,10))
+        self.assertEqual(calls, [round(self.lib.cfg.rate * 1.5)])
+        calls.clear()
+        self.step(2.5)
+        self.assertEqual(calls, [round(self.lib.cfg.rate * 1.5), 66150])
     def test_song_deadline_does_not_clear_at_every_cue_end(self):
         self.lock()
         song=self.display.snapshot(2.6)['music']
-        self.assertGreater(song['valid_until_us'], 8_000_000)
+        self.assertGreater(song['valid_until_us'], 6_000_000)
 
 class MusicRadioCoexistenceTest(unittest.TestCase):
     def test_radio_voice_keeps_music_timeline_and_both_channels(self):

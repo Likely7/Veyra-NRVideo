@@ -7,6 +7,7 @@ import shutil
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
+import numpy as np
 
 from gamesub.compact_postings import CompactLibrary, CompactPostings, build, grouped_votes
 from gamesub.config import Config
@@ -14,6 +15,25 @@ from gamesub.fingerprint import Library
 
 
 class CompactPostingsTest(unittest.TestCase):
+    def test_vote_sorting_matches_independent_sql_loop_on_ties_and_offsets(self):
+        from types import SimpleNamespace
+        rng = np.random.default_rng(20261205)
+        for _ in range(24):
+            postings = {h: np.unique(np.column_stack((rng.integers(1, 9, 30),
+                rng.integers(0, 300, 30))), axis=0).astype(np.uint32) for h in range(20)}
+            query = {int(h): set(rng.integers(-5, 150, 5).tolist())
+                     for h in rng.permutation(20)}
+            index = SimpleNamespace(lookup=lambda h: postings[h])
+            baseline = Library.__new__(Library)
+            baseline._postings = lambda h: postings[h].tolist()
+            votes, scores = baseline._votes(query)
+            fast_votes, fast_scores = grouped_votes(query, index)
+            self.assertEqual(list(fast_scores.most_common()), scores.most_common())
+            for pair, hits in votes.items():
+                self.assertEqual(fast_votes.get(pair), hits)
+            for pair in scores:
+                self.assertEqual(fast_scores[pair], scores[pair])
+
     def test_revision_binding_survives_copy_timestamps_and_rejects_wrong_revision(self):
         cfg=Config(max_postings=3)
         with TemporaryDirectory() as td:

@@ -17,7 +17,7 @@ def lyric_text(value):
 class MusicTracker(Tracker):
     """Keep a confirmed song's clock across brief masking, with bounded expiry."""
     def __init__(self, cfg):
-        super().__init__(replace(cfg, coast=10., track_memory=12.))
+        super().__init__(replace(cfg, coast=5., track_memory=5.))
         self.silence_since = None
 
     def update(self, evidence, now, silent=False):
