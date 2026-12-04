@@ -2646,8 +2646,8 @@ bool EnhanceGraph::createComputePasses()
     if(flowRefine_){
         if(!fgFlowAdaptPass_.create(context_.device(),cs,2,1,1))return false;
         // The second SRV table is the same views with previous and current swapped.
-        if(!flowRefinePass_.loadShader("FlowRefine.dxil",cs)||!flowRefinePass_.create(context_.device(),cs,11,5,1))return false;
-        if(!flowFillPass_.loadShader("FlowFill.dxil",cs)||!flowFillPass_.create(context_.device(),cs,7,3,1))return false;
+        if(!flowRefinePass_.loadShader("FlowRefine.dxil",cs)||!flowRefinePass_.create(context_.device(),cs,kRefineDescriptorCount,5,1))return false;
+        if(!flowFillPass_.loadShader("FlowFill.dxil",cs)||!flowFillPass_.create(context_.device(),cs,kFillDescriptorCount,3,1))return false;
         if(flowClaims_&&(!flowClaimPass_.loadShader("FlowClaim.dxil",cs)||!flowClaimPass_.create(context_.device(),cs,3,1,2)))return false;
     }
     // Stage-5 output stabiliser. Only allocated when the setting is non-zero:
@@ -2685,9 +2685,20 @@ bool EnhanceGraph::createComputePasses()
     // injected layer (SEH in NGX evaluate, r33-final3 evidence); the compute
     // upload is the proven frame-path ingestion on this system.
     if (!uploadPass_.loadShader("Nv12Upload.dxil", cs) || !uploadPass_.create(context_.device(), cs, 4, 1, 2)) return false;
-    // Slots 7-11 repeat 0-4 with previous and current exchanged.
+    // Slots 7-11 repeat 0-4 with previous and current exchanged. When refinement
+    // is on, refine and fill live in the same heap so the frame does not switch
+    // descriptor heaps between those three dispatches.
+    const UINT densifySlots=flowRefine_?kFlowPostHeapDescriptors:kDensifyDescriptorCount;
     if (!densifyPass_.loadShader("NvofDensify.dxil", cs) ||
-        !densifyPass_.create(context_.device(), cs, 12, 5, 2)) return false;
+        !densifyPass_.create(context_.device(), cs, densifySlots, 5, 2)) return false;
+    if(flowRefine_){
+        flowRefinePass_.heap=densifyPass_.heap;
+        flowRefinePass_.increment=densifyPass_.increment;
+        flowRefinePass_.heapBase=kRefineHeapBase;
+        flowFillPass_.heap=densifyPass_.heap;
+        flowFillPass_.increment=densifyPass_.increment;
+        flowFillPass_.heapBase=kFillHeapBase;
+    }
     if(desc_.hdrWorking()&&videoSrInput_&&(!hdrVideoSrPass_.loadShader("HdrVideoSrRestore.dxil",cs)||!hdrVideoSrPass_.create(context_.device(),cs,10,3,1)))return false;
     // Three-step SR: Lanczos-2 AA before and after RTX Video SR.
     if(srPrescaled_&&(!srPrescalePass_.loadShader("NrDownsample.dxil",cs)||!srPrescalePass_.create(context_.device(),cs,2,1,1)))return false;
@@ -4200,7 +4211,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 });
                 const float dc[8]={uintBits(rawW_),uintBits(rawH_),uintBits(nvofW_),uintBits(nvofH_),
                     uintBits(selectedGrid_),uintBits(0),uintBits(32),uintBits((desc_.validateMotion?3u:0u)|(amdOf_?4u:0u)|(amdOf_&&!amdOf_->warmedUp()?8u:0u))};
-                densifyPass_.bind(list,dc,gpuHandleOf(densifyPass_,writeB?0u:7u).ptr,gpuHandleOf(densifyPass_,5).ptr);
+                densifyPass_.bind(list,dc,gpuHandleOf(densifyPass_,writeB?0u:7u).ptr,gpuHandleOf(densifyPass_,5).ptr,0,true);
                 list->Dispatch((nvofW_+15)/16,(nvofH_+15)/16,1);
                 // FlowRefine, FlowClaim and FlowFill do not read flowTex_ or confTex_.
                 // The transition to shader-resource below orders these densify writes.
@@ -4212,7 +4223,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     // Flags: 1 NVOF backward output, 2 FidelityFX vectors, 4 FidelityFX warming up.
                     const uint32_t refineFlags=(flowConsistency_?1u:0u)|(amdOf_?2u:0u)|(amdOf_&&!amdOf_->warmedUp()?4u:0u);
                     const float rc[8]={uintBits(rawW_),uintBits(rawH_),uintBits(nvofW_),uintBits(nvofH_),uintBits(selectedGrid_),.004f,uintBits(refineFlags),0};
-                    flowRefinePass_.bind(list,rc,gpuHandleOf(flowRefinePass_,writeB?0u:6u).ptr,gpuHandleOf(flowRefinePass_,5).ptr);
+                    flowRefinePass_.bind(list,rc,gpuHandleOf(flowRefinePass_,writeB?0u:6u).ptr,gpuHandleOf(flowRefinePass_,5).ptr,0,false);
                     list->Dispatch((nvofW_+15)/16,(nvofH_+15)/16,1);
                     tracker_.transitionFromUav(list, fgFlowRefined_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                     if(flowClaims_){
@@ -4236,7 +4247,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     // ~0.2 at P90).
                     const bool occlusion=flowConsistency_||flowClaims_;
                     const float fc[8]={uintBits(nvofW_),uintBits(nvofH_),.06f,.002f,occlusion?2.f:0.f,occlusion?.5f:0.f,uintBits(flowClaims_?1u:0u),0};
-                    flowFillPass_.bind(list,fc,gpuHandleOf(flowFillPass_,writeB?0u:4u).ptr,gpuHandleOf(flowFillPass_,3).ptr);
+                    // Claim uses its own heap. Without it, refine left this shared heap bound.
+                    flowFillPass_.bind(list,fc,gpuHandleOf(flowFillPass_,writeB?0u:4u).ptr,gpuHandleOf(flowFillPass_,3).ptr,0,flowClaims_);
                     list->Dispatch((nvofW_+15)/16,(nvofH_+15)/16,1);
                     tracker_.transitionFromUav(list, fgFlowFilled_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                     if(flowConsistency_)tracker_.transition(list,nvofReverseTex_.Get(),D3D12_RESOURCE_STATE_COMMON);

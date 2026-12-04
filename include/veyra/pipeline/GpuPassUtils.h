@@ -182,7 +182,7 @@ struct ComputePass {
     ComPtr<ID3D12RootSignature> rootSig;
     ComPtr<ID3D12PipelineState> pso;
     ComPtr<ID3D12DescriptorHeap> heap;
-    UINT increment = 0, constantCount = 8;
+    UINT increment = 0, constantCount = 8, heapBase = 0;
     bool hasExtraSrv = false;
 
     bool loadShader(const char* name, std::vector<uint8_t>& bytes) const
@@ -200,6 +200,7 @@ struct ComputePass {
     {
         if(constants==0||constants>60)return false;
         constantCount=constants;
+        heapBase=0;
         hasExtraSrv=extraSrvCount>0;
         D3D12_DESCRIPTOR_RANGE1 srvRange{};
         srvRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
@@ -270,11 +271,16 @@ struct ComputePass {
         return true;
     }
 
+    // `bindHeap` is false only when this command list already has `heap` bound
+    // and nothing since then has called SetDescriptorHeaps. A repeated bind of
+    // the same heap still switches descriptor heaps on NVIDIA if we record it.
     void bind(ID3D12GraphicsCommandList* list, const float* constants,
-              uint64_t srvGpu, uint64_t uavGpu, uint64_t extraSrvGpu = 0) const
+              uint64_t srvGpu, uint64_t uavGpu, uint64_t extraSrvGpu = 0, bool bindHeap = true) const
     {
-        ID3D12DescriptorHeap* heaps[] = { heap.Get() };
-        list->SetDescriptorHeaps(1, heaps);
+        if(bindHeap){
+            ID3D12DescriptorHeap* heaps[] = { heap.Get() };
+            list->SetDescriptorHeaps(1, heaps);
+        }
         list->SetComputeRootSignature(rootSig.Get());
         list->SetPipelineState(pso.Get());
         list->SetComputeRoot32BitConstants(0, constantCount, constants, 0);
@@ -443,12 +449,12 @@ struct GraphicsPass {
 
 inline D3D12_CPU_DESCRIPTOR_HANDLE cpuHandleOf(const ComputePass& p, UINT slot)
 {
-    return D3D12_CPU_DESCRIPTOR_HANDLE{ p.heap->GetCPUDescriptorHandleForHeapStart().ptr + slot * p.increment };
+    return D3D12_CPU_DESCRIPTOR_HANDLE{ p.heap->GetCPUDescriptorHandleForHeapStart().ptr + (p.heapBase + slot) * p.increment };
 }
 
 inline D3D12_GPU_DESCRIPTOR_HANDLE gpuHandleOf(const ComputePass& p, UINT slot)
 {
-    return D3D12_GPU_DESCRIPTOR_HANDLE{ p.heap->GetGPUDescriptorHandleForHeapStart().ptr + slot * p.increment };
+    return D3D12_GPU_DESCRIPTOR_HANDLE{ p.heap->GetGPUDescriptorHandleForHeapStart().ptr + (p.heapBase + slot) * p.increment };
 }
 
 } // namespace veyra::pipeline

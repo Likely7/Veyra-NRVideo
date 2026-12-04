@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 namespace veyra::pipeline {
 
 // Optical flow keeps two BGRA frames. The new frame is written into the texture
@@ -9,5 +11,23 @@ namespace veyra::pipeline {
 inline bool nvofWritesB(bool currentIsB) { return currentIsB; }
 
 inline bool nvofAdvance(bool currentIsB) { return !currentIsB; }
+
+// Densify, refine and fill run back to back and share one shader-visible heap.
+// Each range is the pass's own slots, including the swapped previous/current table.
+inline constexpr uint32_t kDensifyDescriptorCount = 12;
+inline constexpr uint32_t kRefineDescriptorCount = 11;
+inline constexpr uint32_t kFillDescriptorCount = 7;
+inline constexpr uint32_t kRefineHeapBase = kDensifyDescriptorCount;
+inline constexpr uint32_t kFillHeapBase = kRefineHeapBase + kRefineDescriptorCount;
+inline constexpr uint32_t kFlowPostHeapDescriptors = kFillHeapBase + kFillDescriptorCount;
+
+inline bool flowPostRangesOverlap() {
+    const uint32_t bases[] = {0u, kRefineHeapBase, kFillHeapBase};
+    const uint32_t counts[] = {kDensifyDescriptorCount, kRefineDescriptorCount, kFillDescriptorCount};
+    for (uint32_t i = 0; i < 3u; ++i)
+        for (uint32_t j = i + 1u; j < 3u; ++j)
+            if (bases[i] < bases[j] + counts[j] && bases[j] < bases[i] + counts[i]) return true;
+    return false;
+}
 
 }
