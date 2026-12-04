@@ -550,11 +550,22 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
         const auto len=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_ADA_FAULT_RUN",test,DWORD(std::size(test)));
         if(len&&len<std::size(test))p.injectAdaFaultRun=unsigned(std::clamp(_wtoi(test),0,1000000));
     }
+    // High (mode 2, including mixed High+Medium and High+Low) can lock every
+    // generated frame to one fixed ~0.47/0.53 blend of the two real frames
+    // while it shares the device primary context (#517). Medium did not.
+    // Ada Medium already stays off that context so an illegal address cannot
+    // poison other GPU features. VEYRA_TEST_VFG_SHARED_CONTEXT forces the
+    // primary context for A/B and does not undo Ada Medium isolation.
+    // VEYRA_TEST_VFG_PRIVATE_CONTEXT still isolates a tier that would share.
     const bool forcedPrivate=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_PRIVATE_CONTEXT",nullptr,0)>0;
-    if(adaMedium||forcedPrivate){
-        // Keep the affected provider tier off the primary context that other
-        // GPU features may be using. Destroying this context does not reset
-        // their allocations or streams when an illegal address poisons it.
+    const bool forceShared=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_SHARED_CONTEXT",nullptr,0)>0;
+    const bool loadsHigh=engine::vfgLoadsHighModel(quality);
+    if(engine::vfgUsesPrivateCudaContext(adaMedium,loadsHigh,forcedPrivate,forceShared)){
+        // Same create/pop order as the Ada Medium path. cuCtxCreate leaves the
+        // context current; pop it before any later push. Shutdown synchronizes
+        // the stream, releases effects, mappings and the stream, pops, then
+        // cuCtxDestroy. Destroying this context does not reset other features'
+        // primary-context allocations or streams.
         Impl::CreateContextV2 createContext=nullptr;
         if(!bind(driver,"cuCtxCreate_v2",createContext)||
            !p.cu(createContext(&p.cudaContext,CU_CTX_SCHED_AUTO,p.device),"cuCtxCreate (VFG isolated)"))return false;
@@ -565,6 +576,8 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
         if(!p.cu(p.cuDevicePrimaryCtxRetainFn(&p.cudaContext,p.device),"cuDevicePrimaryCtxRetain"))return false;
         p.retained=true;
     }
+    if(forceShared&&loadsHigh&&!p.privateContext)
+        log::warn("vfg","VEYRA_TEST_VFG_SHARED_CONTEXT forces the primary CUDA context; High can stick on one blend");
     log::info("vfg",p.privateContext?"VFG uses a private CUDA context":"VFG uses the selected device's primary CUDA context");
     Impl::Current current(p);if(!current.active)return false;
     if(!p.cu(p.cuStreamCreateFn(&p.stream,CU_STREAM_NON_BLOCKING),"cuStreamCreate"))return false;

@@ -83,6 +83,29 @@ constexpr uint32_t vfgSecondaryMode(uint32_t quality){return quality==3?1u:quali
 // The subframe of a multiplier-M group that uses the first model: t=1/2 for
 // even M, the one just after the middle for odd M (2X: its only subframe).
 constexpr uint32_t vfgPrimarySubframe(uint32_t multiplier){return (multiplier+1)/2;}
+// True when this tier loads the High NvVFX model (mode 2): High, High+Medium
+// and High+Low. Low, Medium and Medium+Low do not.
+constexpr bool vfgLoadsHighModel(uint32_t quality){
+    return quality<kVfgQualityCount&&(vfgPrimaryMode(quality)==2||(vfgMixedQuality(quality)&&vfgSecondaryMode(quality)==2));
+}
+// VfgBackend CUDA context (#517). High can lock every generated frame to one
+// fixed blend while it shares the device primary context, so it uses a private
+// context. Ada Medium already does, so an illegal address cannot poison other
+// GPU features; forceShared does not undo that isolation. forcePrivate still
+// isolates a tier that would otherwise share. forceShared is the A/B escape
+// (VEYRA_TEST_VFG_SHARED_CONTEXT) for the High path.
+constexpr bool vfgUsesPrivateCudaContext(bool adaMedium,bool loadsHigh,bool forcePrivate,bool forceShared){
+    return adaMedium||(!forceShared&&(loadsHigh||forcePrivate));
+}
+static_assert(vfgLoadsHighModel(2)&&vfgLoadsHighModel(3)&&vfgLoadsHighModel(4));
+static_assert(!vfgLoadsHighModel(0)&&!vfgLoadsHighModel(1)&&!vfgLoadsHighModel(5)&&!vfgLoadsHighModel(6));
+static_assert(vfgUsesPrivateCudaContext(false,true,false,false));
+static_assert(!vfgUsesPrivateCudaContext(false,true,false,true));
+static_assert(vfgUsesPrivateCudaContext(true,false,false,false));
+static_assert(vfgUsesPrivateCudaContext(true,true,false,true));
+static_assert(!vfgUsesPrivateCudaContext(false,false,false,false));
+static_assert(vfgUsesPrivateCudaContext(false,false,true,false));
+static_assert(!vfgUsesPrivateCudaContext(false,false,true,true));
 inline constexpr size_t kFgMultiplierChoiceCount=sizeof(kFgMultiplierChoices)/sizeof(kFgMultiplierChoices[0]);
 // Export bitrate presets in Mbps; index 0 keeps the encoder's constant-quality
 // default. Labels are the UI strings for the same order.

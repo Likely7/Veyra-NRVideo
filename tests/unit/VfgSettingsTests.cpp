@@ -49,6 +49,13 @@ int wmain(int argc,wchar_t** argv){
     check(!vfgMixedQuality(0)&&!vfgMixedQuality(2)&&vfgMixedQuality(3)&&vfgMixedQuality(5)&&!vfgMixedQuality(6),"mixed VFG tiers are 3-5");
     check(vfgPrimaryMode(3)==2&&vfgSecondaryMode(3)==1&&vfgPrimaryMode(4)==2&&vfgSecondaryMode(4)==0&&vfgPrimaryMode(5)==1&&vfgSecondaryMode(5)==0,"High+Medium, High+Low, Medium+Low");
     for(unsigned q=0;q<3;++q)check(vfgPrimaryMode(q)==q&&vfgSecondaryMode(q)==q,"single-model tiers keep their mode");
+    check(vfgLoadsHighModel(2)&&vfgLoadsHighModel(3)&&vfgLoadsHighModel(4),"High, High+Medium and High+Low load the High model");
+    check(!vfgLoadsHighModel(0)&&!vfgLoadsHighModel(1)&&!vfgLoadsHighModel(5)&&!vfgLoadsHighModel(6),"Low, Medium and Medium+Low do not load High");
+    check(vfgUsesPrivateCudaContext(false,true,false,false),"High uses a private CUDA context");
+    check(!vfgUsesPrivateCudaContext(false,true,false,true),"shared-context switch selects the primary context for a High A/B run");
+    check(vfgUsesPrivateCudaContext(true,false,false,false)&&vfgUsesPrivateCudaContext(true,true,false,true),"Ada Medium stays on a private context when the shared-context switch is set");
+    check(!vfgUsesPrivateCudaContext(false,false,false,false),"non-Ada Low and Medium keep the primary context");
+    check(vfgUsesPrivateCudaContext(false,false,true,false)&&!vfgUsesPrivateCudaContext(false,false,true,true),"private-context switch isolates a shared tier unless the shared-context switch is set");
     check(vfgPrimarySubframe(2)==1&&vfgPrimarySubframe(3)==2&&vfgPrimarySubframe(4)==2&&vfgPrimarySubframe(5)==3&&vfgPrimarySubframe(6)==3&&vfgPrimarySubframe(7)==4&&vfgPrimarySubframe(8)==4,"first model on the middle subframe");
     for(unsigned quality=0;quality<kVfgQualityCount;++quality)for(unsigned m=2;m<=8;++m){
         EnhancementSettings s;s.frameGenerationBackend=FrameGenerationBackend::Vfg;s.multiplier=m;s.vfgQuality=quality;
