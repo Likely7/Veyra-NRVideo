@@ -50,3 +50,12 @@ Qt 主程序是 `veyra_qml_ui.exe`。默认开发构建可通过 `Veyra.cmd` 启
 PS5 使用新的独立 Chiaki stage，按 `scripts/remoteplay/patches/0001..0005` 顺序打补丁并运行 verify-chiaki-stage.py；保留原 stage。nanopb 生成器需把依赖包的 protobuf/tools/protoc 放入**子进程** PATH。不得改全局 PATH 或复用未核验的生成缓存。
 
 Linux 独立 OBS 模块与验证见 [OBS_FILTER.md](OBS_FILTER.md)。
+
+## 测量 harness
+
+其他代理在隔离目录里复算帧延迟、阶段耗时、图像误差和 CPU/GPU 占用。入口是 `tools/measurement_harness`。它只读调用方给出的 trace、日志、telemetry.csv 和 PPM，只写 `--work-dir`，不改用户配置和驱动。指标定义、运行命令，以及云端 Linux 上量不到的项目（D3D12 时间戳、DXGI 扫描、实卡占用、模型画质）写在 [measurement harness](../tools/measurement_harness/README.md)。
+
+```bash
+python3 tools/measurement_harness/test_harness.py
+python3 tools/measurement_harness/harness.py self-check --work-dir /tmp/veyra-measure-self-check
+```
