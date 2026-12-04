@@ -3670,7 +3670,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             liveTimeline.resetPair(batch.identity.epoch,batch.b100ns,liveInputReady,pairDelay);
                         }
                         const auto deadline=liveTimeline.deadline(lastGenerated);
-                        const bool admitted=!held&&fgBudget.admitBy(deadline,earliest);
+                        // #496: keep 3x/4x when the median group still fits this interval
+                        // and this deadline. p95 (the maximum, under 20 samples) still
+                        // rejects a median that does not fit.
+                        const bool headroom=!held&&!warmingHistory&&!historyReset&&previewFgMultiplier>=3&&
+                            fgBudget.hasMultiFrameHeadroom(now,interval,deadline,elapsed,presentP95,0);
+                        const bool admitted=!held&&fgBudget.admitBy(deadline,headroom?deadline:earliest);
                         if(adjustPhase&&!admitted&&!precedingHalfRatePair)pairLatency.observe(now,neededPhase);
                         logAdmission(batch,now,deadline,elapsed,presentP95,admitted,warmingHistory,pairAnchoredLive?(isStream?"decoded-pair":"capture-pair"):"continuous");
                         auto decision=admitted?pipeline::EnhanceGraph::FgDecision::Evaluate:pipeline::EnhanceGraph::FgDecision::Skip;
@@ -3753,7 +3758,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         const auto firstStage=options.settings.frameGenerationBackend==FrameGenerationBackend::Rife?diagnostics::GpuStage::FgBatch:diagnostics::GpuStage::Fg1;
                         const auto first=frameFlow->snapshot(now,false).gpuTiming[size_t(firstStage)].p95;
                         const auto elapsed=elapsedMs(processStart),blit=livePresentGpu.p95();
-                        const auto outputInterval=int64_t(interval/playbackRate)/previewFgMultiplier;
+                        const auto sourceInterval=int64_t(interval/playbackRate);
+                        const auto outputInterval=sourceInterval/previewFgMultiplier;
                         bool retainedFits=true;
                         if(vfgRetainOverload&&options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&!warmingHistory){
                             const auto base=fgBudget.baseCost(now),whole=fgBudget.predicted(now,false);
@@ -3768,8 +3774,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 }
                             }
                         }
-                        const auto originalAdmission=fgBudget.admitFile(now,firstDeadline,deadline,outputInterval,elapsed,blit,first,warmingHistory,queuedGpuMs,options.settings.fgStrictAdmission);
-                        const bool overloadProbe=originalAdmission&&!retainedFits&&vfgOverload.allowProbe(now);
+                        // #496: same median headroom as live capture. A strict first-output
+                        // miss or a p95 hitch must not step 3x/4x down to 2x while the
+                        // median group still fits the source interval and the last
+                        // deadline. Severe retained overload (retainedFits) stays in force.
+                        const bool headroom=retainedFits&&!warmingHistory&&previewFgMultiplier>=3&&
+                            fgBudget.hasMultiFrameHeadroom(now,sourceInterval,deadline,elapsed,blit,queuedGpuMs);
+                        const auto originalAdmission=headroom?fgBudget.admitBy(deadline,deadline):fgBudget.admitFile(now,firstDeadline,deadline,outputInterval,elapsed,blit,first,warmingHistory,queuedGpuMs,options.settings.fgStrictAdmission);
+                        const bool overloadProbe=!headroom&&originalAdmission&&!retainedFits&&vfgOverload.allowProbe(now);
                         if(overloadProbe)veyra::log::info("vfg-overload-probe",std::format("source={} requested={} probeIntervalMs=30000 (one full group using original admission; no deadline extension)",batch.identity.sourceFrameId,options.fgMultiplier));
                         const auto admitted=originalAdmission&&(retainedFits||overloadProbe);
                         logAdmission(batch,now,deadline,elapsed,blit,admitted,warmingHistory,"file-audio",firstDeadline,queuedGpuMs);
