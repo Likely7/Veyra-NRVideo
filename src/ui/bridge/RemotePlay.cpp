@@ -1,7 +1,29 @@
 // QML bridge: RemotePlay responsibilities.
 #include "../QmlPlayerBridge_p.h"
+#include "veyra/remoteplay/GamepadButtonMap.h"
+
+#include <array>
 
 namespace veyra::ui {
+namespace {
+QVariantList identityGamepadTargets() {
+    QVariantList list;
+    for (const auto bit : remoteplay::GamepadButtonMap::identity().targets()) list.push_back(int(bit));
+    return list;
+}
+remoteplay::GamepadButtonMap gamepadMapFromList(const QVariantList& list) {
+    using Map = remoteplay::GamepadButtonMap;
+    if (list.size() != Map::Count) return Map::identity();
+    std::array<uint32_t, Map::Count> targets{};
+    for (int i = 0; i < list.size(); ++i) {
+        bool ok = false;
+        const int n = list.at(i).toInt(&ok);
+        if (!ok || n < 0) return Map::identity();
+        targets[size_t(i)] = uint32_t(n);
+    }
+    return Map::fromTargets(targets).value_or(Map::identity());
+}
+}
 // --- PS5 Remote Play (P4-e) ---------------------------------------------------
 namespace {
 constexpr uint32_t kPs5Bitrates[] = {5000, 10000, 15000, 20000, 30000, 50000, 80000, 100000};
@@ -530,6 +552,58 @@ bool QmlPlayerBridge::ps5Set(const QString& key, const QVariant& value) {
     else return false;
     emit ps5Changed();
     return true;
+}
+QVariantList QmlPlayerBridge::gamepadButtonMap() const {
+    const auto stored = impl_->prefs.value(QStringLiteral("gamepadButtonMap")).toList();
+    if (stored.size() != remoteplay::GamepadButtonMap::Count) return identityGamepadTargets();
+    QVariantList list;
+    for (const auto bit : gamepadMapFromList(stored).targets()) list.push_back(int(bit));
+    return list;
+}
+void QmlPlayerBridge::applySavedGamepadButtonMap() {
+#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_XBOX)
+    impl_->controller.setButtonMap(gamepadMapFromList(impl_->prefs.value(QStringLiteral("gamepadButtonMap")).toList()));
+#else
+    (void)impl_;
+#endif
+}
+bool QmlPlayerBridge::commitGamepadButtonMap(const QVariantList& targets) {
+    using Map = remoteplay::GamepadButtonMap;
+    if (targets.size() != Map::Count) return false;
+    std::array<uint32_t, Map::Count> raw{};
+    for (int i = 0; i < targets.size(); ++i) {
+        bool ok = false;
+        const int n = targets.at(i).toInt(&ok);
+        if (!ok || n < 0) return false;
+        raw[size_t(i)] = uint32_t(n);
+    }
+    const auto parsed = Map::fromTargets(raw);
+    if (!parsed) return false;
+    QVariantList stored;
+    for (const auto bit : parsed->targets()) stored.push_back(int(bit));
+    const auto before = impl_->prefs;
+    impl_->prefs[QStringLiteral("gamepadButtonMap")] = stored;
+    if (!impl_->savePrefs()) {
+        impl_->prefs = before;
+        emit notice(tr("设置保存失败，请查看日志"), true);
+        return false;
+    }
+#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_XBOX)
+    impl_->controller.setButtonMap(*parsed);
+#endif
+    emit gamepadButtonMapChanged();
+    return true;
+}
+bool QmlPlayerBridge::setGamepadButton(int source, int target) {
+    if (target < 0) return false;
+    auto map = gamepadMapFromList(impl_->prefs.value(QStringLiteral("gamepadButtonMap")).toList());
+    if (!map.set(source, uint32_t(target))) return false;
+    QVariantList stored;
+    for (const auto bit : map.targets()) stored.push_back(int(bit));
+    return commitGamepadButtonMap(stored);
+}
+bool QmlPlayerBridge::resetGamepadButtonMap() {
+    return commitGamepadButtonMap(identityGamepadTargets());
 }
 void QmlPlayerBridge::ps5SelectProfile(const QString& id) {
 #ifdef VEYRA_ENABLE_REMOTEPLAY

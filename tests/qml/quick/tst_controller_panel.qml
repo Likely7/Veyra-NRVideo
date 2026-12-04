@@ -157,6 +157,27 @@ Item {
                     next[key] = value
                     ps5 = next
                 }
+                readonly property var defaultGamepadButtonMap: [
+                    1, 2, 4, 8,
+                    8192, 32768, 4096,
+                    1024, 2048, 256, 512,
+                    64, 128, 16, 32,
+                    0, 0, 0, 0, 0,
+                    16384,
+                    0, 0, 0, 0, 0
+                ]
+                property var gamepadButtonMap: defaultGamepadButtonMap.slice()
+                function setGamepadButton(source, target) {
+                    const next = gamepadButtonMap.slice()
+                    if (source < 0 || source >= next.length) return false
+                    next[source] = target
+                    gamepadButtonMap = next
+                    return true
+                }
+                function resetGamepadButtonMap() {
+                    gamepadButtonMap = defaultGamepadButtonMap.slice()
+                    return true
+                }
                 function ps5Pair(code) {
                     pairedCode = code
                     ps5 = Object.assign({}, ps5, {busy: true})
@@ -366,6 +387,29 @@ Item {
             click(panel, "controller-panel-method-physical")
             compare(input.ps5KeyboardEnabled, false)
             verify(!find(panel, "controller-panel-step-feel").enabled)
+        }
+
+        function test_physicalTouchpadMapping() {
+            const owner = createPlayer()
+            const panel = open(owner, {page: "method"})
+            const bridge = owner.mockBridge
+            verify(find(panel, "controller-panel-pad-map").visible)
+            compare(bridge.gamepadButtonMap[15], 0)
+            compare(bridge.gamepadButtonMap[20], 16384)
+            verify(find(panel, "controller-panel-touchpad-sources").text.indexOf("触摸板") >= 0)
+            click(panel, "controller-panel-touchpad-from-extra")
+            compare(bridge.gamepadButtonMap[15], 16384)
+            tryCompare(find(panel, "controller-panel-touchpad-from-extra"), "text", "取消额外键的触摸板映射")
+            click(panel, "controller-panel-touchpad-from-extra")
+            compare(bridge.gamepadButtonMap[15], 0)
+            verify(bridge.setGamepadButton(16, 16384))
+            compare(bridge.gamepadButtonMap[16], 16384)
+            click(panel, "controller-panel-pad-map-reset")
+            compare(bridge.gamepadButtonMap[15], 0)
+            compare(bridge.gamepadButtonMap[16], 0)
+            compare(bridge.gamepadButtonMap[20], 16384)
+            click(panel, "controller-panel-method-keyboard")
+            verify(!find(panel, "controller-panel-pad-map").visible)
         }
 
         function test_diagramTargets_data() {

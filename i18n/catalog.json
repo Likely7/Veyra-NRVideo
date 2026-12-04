@@ -6514,6 +6514,19 @@
    "ru": "Предыдущий элемент"
   },
   {
+   "zh": "上方键",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "上方鍵",
+   "en": "Top button",
+   "ja": "上ボタン",
+   "ko": "위 버튼",
+   "es": "Botón superior",
+   "fr": "Bouton haut",
+   "de": "Obere Taste",
+   "pt-BR": "Botão de cima",
+   "ru": "Верхняя кнопка"
+  },
+  {
    "zh": "上次",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "上次",
@@ -6707,6 +6720,19 @@
    "de": "Nächster Eintrag",
    "pt-BR": "Próximo item",
    "ru": "Следующий элемент"
+  },
+  {
+   "zh": "下方键",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "下方鍵",
+   "en": "Bottom button",
+   "ja": "下ボタン",
+   "ko": "아래 버튼",
+   "es": "Botón inferior",
+   "fr": "Bouton bas",
+   "de": "Untere Taste",
+   "pt-BR": "Botão de baixo",
+   "ru": "Нижняя кнопка"
   },
   {
    "zh": "下次启动生效；超过屏幕时按屏幕缩小并居中",
@@ -7045,6 +7071,19 @@
    "de": "Nicht gemessen",
    "pt-BR": "Não medido",
    "ru": "Без замеров"
+  },
+  {
+   "zh": "不转发",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "不轉發",
+   "en": "Don't forward",
+   "ja": "転送しない",
+   "ko": "전달 안 함",
+   "es": "No reenviar",
+   "fr": "Ne pas transmettre",
+   "de": "Nicht weiterleiten",
+   "pt-BR": "Não encaminhar",
+   "ru": "Не передавать"
   },
   {
    "zh": "不采集音频",
@@ -12001,6 +12040,58 @@
    "ru": "Высота области"
   },
   {
+   "zh": "十字键 上",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "十字鍵 上",
+   "en": "D-pad up",
+   "ja": "方向キー 上",
+   "ko": "십자키 위",
+   "es": "Cruceta arriba",
+   "fr": "Croix haut",
+   "de": "Steuerkreuz oben",
+   "pt-BR": "Direcional para cima",
+   "ru": "Крестовина вверх"
+  },
+  {
+   "zh": "十字键 下",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "十字鍵 下",
+   "en": "D-pad down",
+   "ja": "方向キー 下",
+   "ko": "십자키 아래",
+   "es": "Cruceta abajo",
+   "fr": "Croix bas",
+   "de": "Steuerkreuz unten",
+   "pt-BR": "Direcional para baixo",
+   "ru": "Крестовина вниз"
+  },
+  {
+   "zh": "十字键 右",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "十字鍵 右",
+   "en": "D-pad right",
+   "ja": "方向キー 右",
+   "ko": "십자키 오른쪽",
+   "es": "Cruceta derecha",
+   "fr": "Croix droite",
+   "de": "Steuerkreuz rechts",
+   "pt-BR": "Direcional para a direita",
+   "ru": "Крестовина вправо"
+  },
+  {
+   "zh": "十字键 左",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "十字鍵 左",
+   "en": "D-pad left",
+   "ja": "方向キー 左",
+   "ko": "십자키 왼쪽",
+   "es": "Cruceta izquierda",
+   "fr": "Croix gauche",
+   "de": "Steuerkreuz links",
+   "pt-BR": "Direcional para a esquerda",
+   "ru": "Крестовина влево"
+  },
+  {
    "zh": "半分辨率",
    "src": "src/ui/bridge/Chain.cpp",
    "zh-TW": "半解析度",
@@ -13041,6 +13132,19 @@
    "ru": "Отмена"
   },
   {
+   "zh": "取消额外键的触摸板映射",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "取消額外鍵的觸控板映射",
+   "en": "Unmap the extra button from the touchpad",
+   "ja": "追加ボタンのタッチパッド割り当てを解除",
+   "ko": "추가 버튼의 터치패드 매핑 해제",
+   "es": "Quitar la asignación del botón extra al panel táctil",
+   "fr": "Retirer l'affectation du bouton supplémentaire au pavé tactile",
+   "de": "Zuordnung der Zusatztaste zum Touchpad aufheben",
+   "pt-BR": "Remover o botão extra do touchpad",
+   "ru": "Убрать назначение дополнительной кнопки на тачпад"
+  },
+  {
    "zh": "变化容差",
    "src": "qml/NodePage.qml",
    "zh-TW": "變化容差",
@@ -13561,6 +13665,32 @@
    "ru": "Справа внизу"
   },
   {
+   "zh": "右拨片 1",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "右撥片 1",
+   "en": "Right paddle 1",
+   "ja": "右パドル 1",
+   "ko": "오른쪽 패들 1",
+   "es": "Paleta derecha 1",
+   "fr": "Palette droite 1",
+   "de": "Rechte Paddle 1",
+   "pt-BR": "Paddle direito 1",
+   "ru": "Правый лепесток 1"
+  },
+  {
+   "zh": "右拨片 2",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "右撥片 2",
+   "en": "Right paddle 2",
+   "ja": "右パドル 2",
+   "ko": "오른쪽 패들 2",
+   "es": "Paleta derecha 2",
+   "fr": "Palette droite 2",
+   "de": "Rechte Paddle 2",
+   "pt-BR": "Paddle direito 2",
+   "ru": "Правый лепесток 2"
+  },
+  {
    "zh": "右摇杆",
    "src": "qml/ControllerDiagram.qml",
    "zh-TW": "右搖桿",
@@ -13626,6 +13756,19 @@
    "ru": "Правый стик влево"
   },
   {
+   "zh": "右摇杆按下",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "右搖桿按下",
+   "en": "Right stick click",
+   "ja": "右スティック押し込み",
+   "ko": "오른쪽 스틱 누르기",
+   "es": "Pulsación del stick derecho",
+   "fr": "Clic du stick droit",
+   "de": "Rechter Stick-Klick",
+   "pt-BR": "Clique do analógico direito",
+   "ru": "Нажатие правого стика"
+  },
+  {
    "zh": "右摇杆经常推满。可降低映射灵敏度，或调高游戏内灵敏度。",
    "src": "qml/ControllerFeelPage.qml",
    "zh-TW": "右搖桿常推到底。可降低映射靈敏度，或調高遊戲內靈敏度。",
@@ -13637,6 +13780,32 @@
    "de": "Der rechte Stick erreicht oft den Vollausschlag. Senke die Mapping-Empfindlichkeit oder erhöhe die Spielempfindlichkeit.",
    "pt-BR": "O analógico direito chega ao máximo com frequência. Reduza a sensibilidade do mapeamento ou aumente a do jogo.",
    "ru": "Правый стик часто отклонён полностью. Уменьшите чувствительность преобразования или повысьте чувствительность в игре."
+  },
+  {
+   "zh": "右方键",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "右方鍵",
+   "en": "Right button",
+   "ja": "右ボタン",
+   "ko": "오른쪽 버튼",
+   "es": "Botón derecho",
+   "fr": "Bouton droit",
+   "de": "Rechte Taste",
+   "pt-BR": "Botão direito",
+   "ru": "Правая кнопка"
+  },
+  {
+   "zh": "右肩键",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "右肩鍵",
+   "en": "Right shoulder",
+   "ja": "右ショルダー",
+   "ko": "오른쪽 숄더",
+   "es": "Hombro derecho",
+   "fr": "Épaule droite",
+   "de": "Rechte Schultertaste",
+   "pt-BR": "Ombro direito",
+   "ru": "Правый бампер"
   },
   {
    "zh": "右键空白添加 · 拖到连线上插入 · 拖远（上下超过一截）或按住 Alt 松手即断开 · 端口拖拽/点击连线 · 中键平移 · 滚轮缩放",
@@ -13897,6 +14066,19 @@
    "de": "Sendet Tastatur- und Mausberichte an die Xbox. Die Unterstützung hängt von Konsole und Spiel ab. Bei fehlender Reaktion ausschalten.",
    "pt-BR": "Envia relatórios de teclado e mouse para o Xbox. O suporte depende do console e do jogo. Desative se não houver resposta.",
    "ru": "Отправляет ввод клавиатуры и мыши в Xbox. Поддержка зависит от консоли и игры. Выключите при отсутствии отклика."
+  },
+  {
+   "zh": "向导键",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "嚮導鍵",
+   "en": "Guide",
+   "ja": "ガイド",
+   "ko": "가이드",
+   "es": "Guía",
+   "fr": "Guide",
+   "de": "Guide",
+   "pt-BR": "Guia",
+   "ru": "Guide"
   },
   {
    "zh": "否",
@@ -18072,6 +18254,32 @@
    "ru": "Слева внизу"
   },
   {
+   "zh": "左拨片 1",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "左撥片 1",
+   "en": "Left paddle 1",
+   "ja": "左パドル 1",
+   "ko": "왼쪽 패들 1",
+   "es": "Paleta izquierda 1",
+   "fr": "Palette gauche 1",
+   "de": "Linke Paddle 1",
+   "pt-BR": "Paddle esquerdo 1",
+   "ru": "Левый лепесток 1"
+  },
+  {
+   "zh": "左拨片 2",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "左撥片 2",
+   "en": "Left paddle 2",
+   "ja": "左パドル 2",
+   "ko": "왼쪽 패들 2",
+   "es": "Paleta izquierda 2",
+   "fr": "Palette gauche 2",
+   "de": "Linke Paddle 2",
+   "pt-BR": "Paddle esquerdo 2",
+   "ru": "Левый лепесток 2"
+  },
+  {
    "zh": "左摇杆",
    "src": "qml/ControllerDiagram.qml",
    "zh-TW": "左搖桿",
@@ -18135,6 +18343,45 @@
    "de": "Linker Stick links",
    "pt-BR": "Analógico esquerdo para a esquerda",
    "ru": "Левый стик влево"
+  },
+  {
+   "zh": "左摇杆按下",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "左搖桿按下",
+   "en": "Left stick click",
+   "ja": "左スティック押し込み",
+   "ko": "왼쪽 스틱 누르기",
+   "es": "Pulsación del stick izquierdo",
+   "fr": "Clic du stick gauche",
+   "de": "Linker Stick-Klick",
+   "pt-BR": "Clique do analógico esquerdo",
+   "ru": "Нажатие левого стика"
+  },
+  {
+   "zh": "左方键",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "左方鍵",
+   "en": "Left button",
+   "ja": "左ボタン",
+   "ko": "왼쪽 버튼",
+   "es": "Botón izquierdo",
+   "fr": "Bouton gauche",
+   "de": "Linke Taste",
+   "pt-BR": "Botão esquerdo",
+   "ru": "Левая кнопка"
+  },
+  {
+   "zh": "左肩键",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "左肩鍵",
+   "en": "Left shoulder",
+   "ja": "左ショルダー",
+   "ko": "왼쪽 숄더",
+   "es": "Hombro izquierdo",
+   "fr": "Épaule gauche",
+   "de": "Linke Schultertaste",
+   "pt-BR": "Ombro esquerdo",
+   "ru": "Левый бампер"
   },
   {
    "zh": "已从上次位置 %1 继续",
@@ -20178,6 +20425,19 @@
    "ru": "Начать диагностику"
   },
   {
+   "zh": "开始键",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "開始鍵",
+   "en": "Start",
+   "ja": "スタート",
+   "ko": "시작",
+   "es": "Inicio",
+   "fr": "Start",
+   "de": "Start",
+   "pt-BR": "Start",
+   "ru": "Start"
+  },
+  {
    "zh": "开始键鼠控制",
    "src": "qml/ControllerPanelWindow.qml",
    "zh-TW": "開始鍵鼠控制",
@@ -21088,6 +21348,19 @@
    "ru": "Текущая комбинация: контент %1 Окружающая среда %2"
   },
   {
+   "zh": "当前触摸板按键：%1",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "目前觸控板按鍵：%1",
+   "en": "Touchpad buttons: %1",
+   "ja": "現在のタッチパッド：%1",
+   "ko": "현재 터치패드 버튼: %1",
+   "es": "Botones del panel táctil: %1",
+   "fr": "Boutons du pavé tactile : %1",
+   "de": "Touchpad-Tasten: %1",
+   "pt-BR": "Botões do touchpad: %1",
+   "ru": "Кнопки тачпада: %1"
+  },
+  {
    "zh": "当前设备不能执行所选 NR，请选择此显卡可用的 NR 运行库",
    "src": "src/engine/VideoExportJob.cpp",
    "zh-TW": "目前裝置無法執行所選 NR，請選擇此顯示卡可用的 NR 執行元件",
@@ -21931,6 +22204,19 @@
    "de": "Auf Standard zurücksetzen",
    "pt-BR": "Restaurar padrão",
    "ru": "Вернуть по умолчанию"
+  },
+  {
+   "zh": "恢复默认按键",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "恢復預設按鍵",
+   "en": "Restore default buttons",
+   "ja": "既定のボタンに戻す",
+   "ko": "기본 버튼으로 복원",
+   "es": "Restaurar botones predeterminados",
+   "fr": "Rétablir les boutons par défaut",
+   "de": "Standardtasten wiederherstellen",
+   "pt-BR": "Restaurar botões padrão",
+   "ru": "Вернуть кнопки по умолчанию"
   },
   {
    "zh": "恢复默认键位",
@@ -23127,6 +23413,19 @@
    "de": "Verwenden Sie diesen PC Controller als Controller auf der Konsole",
    "pt-BR": "Use este controlador PC como controlador na consola",
    "ru": "Используйте этот контроллер PC в качестве контроллера на консоли."
+  },
+  {
+   "zh": "把额外键映射为触摸板",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "把額外鍵映射為觸控板",
+   "en": "Map the extra button to the touchpad",
+   "ja": "追加ボタンをタッチパッドにする",
+   "ko": "추가 버튼을 터치패드로 매핑",
+   "es": "Asignar el botón extra al panel táctil",
+   "fr": "Affecter le bouton supplémentaire au pavé tactile",
+   "de": "Zusatztaste als Touchpad zuordnen",
+   "pt-BR": "Mapear o botão extra para o touchpad",
+   "ru": "Назначить дополнительную кнопку на тачпад"
   },
   {
    "zh": "抑制白墙、云和灰色区域的额外染色",
@@ -24337,6 +24636,19 @@
    "de": "Einklappen",
    "pt-BR": "Recolher",
    "ru": "Свернуть"
+  },
+  {
+   "zh": "收起全部按键",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "收合全部按鍵",
+   "en": "Hide all buttons",
+   "ja": "すべてのボタンを折りたたむ",
+   "ko": "모든 버튼 접기",
+   "es": "Ocultar todos los botones",
+   "fr": "Masquer tous les boutons",
+   "de": "Alle Tasten einklappen",
+   "pt-BR": "Ocultar todos os botões",
+   "ru": "Скрыть все кнопки"
   },
   {
    "zh": "收起配对",
@@ -27886,6 +28198,19 @@
    "de": "Keine Wiedergabe",
    "pt-BR": "Sem reprodução",
    "ru": "Не воспроизводится"
+  },
+  {
+   "zh": "未映射",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "未映射",
+   "en": "Not mapped",
+   "ja": "未割り当て",
+   "ko": "매핑 안 됨",
+   "es": "Sin asignar",
+   "fr": "Non affecté",
+   "de": "Nicht zugeordnet",
+   "pt-BR": "Não mapeado",
+   "ru": "Не назначено"
   },
   {
    "zh": "未检测到人脸",
@@ -34323,6 +34648,19 @@
    "ru": "От третьего лица"
   },
   {
+   "zh": "第三方手柄没有触摸板时，可以把额外键或拨片映射成触摸板按下。其它按键也能改。",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "第三方手把沒有觸控板時，可以把額外鍵或撥片映射成觸控板按下。其它按鍵也能改。",
+   "en": "A third-party controller with no touchpad can use its extra button or a paddle as the touchpad click. Other buttons can be changed too.",
+   "ja": "タッチパッドのない他社製コントローラーでは、追加ボタンやパドルをタッチパッドの押下に割り当てられます。ほかのボタンも変更できます。",
+   "ko": "터치패드가 없는 서드파티 컨트롤러는 추가 버튼이나 패들을 터치패드 누르기로 매핑할 수 있습니다. 다른 버튼도 바꿀 수 있습니다.",
+   "es": "Si un mando de terceros no tiene panel táctil, su botón extra o una paleta pueden pulsar el panel táctil. Los demás botones también se pueden cambiar.",
+   "fr": "Une manette tierce sans pavé tactile peut utiliser son bouton supplémentaire ou une palette comme clic du pavé tactile. Les autres boutons peuvent aussi être modifiés.",
+   "de": "Ein Controller ohne Touchpad kann die Zusatztaste oder ein Paddle als Touchpad-Klick verwenden. Andere Tasten lassen sich ebenfalls ändern.",
+   "pt-BR": "Um controle de terceiros sem touchpad pode usar o botão extra ou um paddle como o clique do touchpad. Os outros botões também podem ser alterados.",
+   "ru": "Если у стороннего геймпада нет тачпада, дополнительную кнопку или лепесток можно назначить на нажатие тачпада. Остальные кнопки тоже можно изменить."
+  },
+  {
    "zh": "第二次 %1",
    "src": "qml/ProPage.qml",
    "zh-TW": "第二次 %1",
@@ -36546,6 +36884,19 @@
    "ru": "Задать положение"
   },
   {
+   "zh": "自定义全部按键",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "自訂全部按鍵",
+   "en": "Customize all buttons",
+   "ja": "すべてのボタンをカスタマイズ",
+   "ko": "모든 버튼 사용자 지정",
+   "es": "Personalizar todos los botones",
+   "fr": "Personnaliser tous les boutons",
+   "de": "Alle Tasten anpassen",
+   "pt-BR": "Personalizar todos os botões",
+   "ru": "Настроить все кнопки"
+  },
+  {
    "zh": "自定义分辨率",
    "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "自訂解析度",
@@ -36570,6 +36921,19 @@
    "de": "Eigener Bereich",
    "pt-BR": "Área personalizada",
    "ru": "Своя область"
+  },
+  {
+   "zh": "自定义按键",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "自訂按鍵",
+   "en": "Custom buttons",
+   "ja": "ボタンのカスタマイズ",
+   "ko": "버튼 사용자 지정",
+   "es": "Botones personalizados",
+   "fr": "Boutons personnalisés",
+   "de": "Tasten anpassen",
+   "pt-BR": "Botões personalizados",
+   "ru": "Свои кнопки"
   },
   {
    "zh": "自定义播放速度",
@@ -42318,6 +42682,19 @@
    "ru": "Вернуться в игру и начать тест"
   },
   {
+   "zh": "返回键",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "返回鍵",
+   "en": "Back",
+   "ja": "戻る",
+   "ko": "뒤로",
+   "es": "Atrás",
+   "fr": "Retour",
+   "de": "Zurück",
+   "pt-BR": "Voltar",
+   "ru": "Назад"
+  },
+  {
    "zh": "还原",
    "src": "qml/TopDock.qml",
    "zh-TW": "還原",
@@ -47165,6 +47542,84 @@
    "de": "Die Farbvorgabebibliothek kann nicht gelesen werden: %1",
    "pt-BR": "A biblioteca de cores predefinidas não pode ser lida: %1",
    "ru": "Цветную библиотеку нельзя читать: %1"
+  },
+  {
+   "zh": "额外键",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "額外鍵",
+   "en": "Extra button",
+   "ja": "追加ボタン",
+   "ko": "추가 버튼",
+   "es": "Botón extra",
+   "fr": "Bouton supplémentaire",
+   "de": "Zusatztaste",
+   "pt-BR": "Botão extra",
+   "ru": "Дополнительная кнопка"
+  },
+  {
+   "zh": "额外键 2",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "額外鍵 2",
+   "en": "Extra button 2",
+   "ja": "追加ボタン 2",
+   "ko": "추가 버튼 2",
+   "es": "Botón extra 2",
+   "fr": "Bouton supplémentaire 2",
+   "de": "Zusatztaste 2",
+   "pt-BR": "Botão extra 2",
+   "ru": "Дополнительная кнопка 2"
+  },
+  {
+   "zh": "额外键 3",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "額外鍵 3",
+   "en": "Extra button 3",
+   "ja": "追加ボタン 3",
+   "ko": "추가 버튼 3",
+   "es": "Botón extra 3",
+   "fr": "Bouton supplémentaire 3",
+   "de": "Zusatztaste 3",
+   "pt-BR": "Botão extra 3",
+   "ru": "Дополнительная кнопка 3"
+  },
+  {
+   "zh": "额外键 4",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "額外鍵 4",
+   "en": "Extra button 4",
+   "ja": "追加ボタン 4",
+   "ko": "추가 버튼 4",
+   "es": "Botón extra 4",
+   "fr": "Bouton supplémentaire 4",
+   "de": "Zusatztaste 4",
+   "pt-BR": "Botão extra 4",
+   "ru": "Дополнительная кнопка 4"
+  },
+  {
+   "zh": "额外键 5",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "額外鍵 5",
+   "en": "Extra button 5",
+   "ja": "追加ボタン 5",
+   "ko": "추가 버튼 5",
+   "es": "Botón extra 5",
+   "fr": "Bouton supplémentaire 5",
+   "de": "Zusatztaste 5",
+   "pt-BR": "Botão extra 5",
+   "ru": "Дополнительная кнопка 5"
+  },
+  {
+   "zh": "额外键 6",
+   "src": "qml/ControllerMethodPage.qml",
+   "zh-TW": "額外鍵 6",
+   "en": "Extra button 6",
+   "ja": "追加ボタン 6",
+   "ko": "추가 버튼 6",
+   "es": "Botón extra 6",
+   "fr": "Bouton supplémentaire 6",
+   "de": "Zusatztaste 6",
+   "pt-BR": "Botão extra 6",
+   "ru": "Дополнительная кнопка 6"
   },
   {
    "zh": "风格 · 实验",

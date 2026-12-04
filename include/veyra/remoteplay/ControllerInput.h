@@ -1,9 +1,11 @@
 #pragma once
 #include "Types.h"
+#include "GamepadButtonMap.h"
 #include "TriggerFilter.h"
 #include "HapticsRumbleFallback.h"
 #include <deque>
 #include <string>
+#include <utility>
 #include <vector>
 struct SDL_Gamepad;
 struct SDL_AudioStream;
@@ -18,6 +20,10 @@ public:
     // down last is the one read, so a streaming tool's virtual pad that appears
     // after a local pad still works. Off (default): the first pad found.
     void setFollowLastPressed(bool on);
+    // Default is the historical SDL face/shoulder/dpad map. Extra keys start unbound
+    // so a saved custom map is what lets a pad without a touchpad click the touchpad.
+    void setButtonMap(GamepadButtonMap map) { buttonMap_ = std::move(map); }
+    const GamepadButtonMap& buttonMap() const { return buttonMap_; }
     ControllerState poll(bool focused);
     void feedback(ControllerFeedback,bool focused);
     void releaseEffects();
@@ -31,6 +37,7 @@ private:
     void applyLights();
     void tryNativeHaptics(HostTime now);
     bool opened(uint32_t id)const;
+    GamepadButtonMap buttonMap_ = GamepadButtonMap::identity();
     SDL_Gamepad* gamepad_=nullptr;
     std::vector<SDL_Gamepad*> others_; // follow mode: open, not read
     bool follow_=false;
