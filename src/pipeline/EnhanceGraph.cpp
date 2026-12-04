@@ -1555,6 +1555,11 @@ bool EnhanceGraph::initNvof()
     return true;
 }
 
+ID3D12Resource* EnhanceGraph::refinedWorkMotion() const {
+    if(!flowRefine_||!fgFlowFilled_)return fgBaseFlow_.Get();
+    return flowAdaptIsCopy(nvofW_,nvofH_,workW_,workH_)?fgFlowFilled_.Get():fgBaseFlow_.Get();
+}
+
 Extent EnhanceGraph::firstSrMotionExtent() const
 {
     if(!srEnabled_)return {};
@@ -2745,7 +2750,7 @@ bool EnhanceGraph::createViews()
         if(subtitleHold_)subtitleHold_->createViews(context_.device(),stager_,real,generated.data(),fgEnabled_&&!presentSinkFg()?unsigned(generated.size()):0u,detection);
         if(hudLock_)hudLock_->createViews(context_.device(),stager_,desc_.hudAllEffects?detection:real,generated.data(),fgEnabled_&&!presentSinkFg()?unsigned(generated.size()):0u);
         if(hudProtect_)hudProtect_->createViews(context_.device(),stager_,real,generated.data(),
-            desc_.fgUsesFlow()?(flowRefine_?fgBaseFlow_.Get():baseFlow_.Get()):nullptr,desc_.hudAllEffects?detection:real);
+            desc_.fgUsesFlow()?refinedWorkMotion():nullptr,desc_.hudAllEffects?detection:real);
     }
     // Descriptor initialization is DEFAULT ON since the RAW-upload-SRV removal
     // (2026-09-06): texture SRV/UAV views keep the device alive and NVOF
@@ -4320,10 +4325,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             if(d.adaptedMotion&&!d.copy)adapt(d.adaptedMotion.Get(),d.width,d.height,dlaaFlowSet(i));
         }
         if(flowRefine_){
-            // Same FlowAdapt shader, reading the filled field. At the capture
-            // resolution this is a copy; an output larger than the flow grid still scales.
-            if(flowAdaptIsCopy(nvofW_,nvofH_,workW_,workH_))copyFlow(fgFlowFilled_.Get(),fgBaseFlow_.Get());
-            else{
+            // At the capture resolution the filled field is already work-sized.
+            // A larger output still scales it.
+            if(!flowAdaptIsCopy(nvofW_,nvofH_,workW_,workH_)){
                 tracker_.transition(list,fgBaseFlow_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
                 const float c[8]={uintBits(nvofW_),uintBits(nvofH_),uintBits(workW_),uintBits(workH_),0,0,0,0};
                 fgFlowAdaptPass_.bind(list,c,gpuHandleOf(fgFlowAdaptPass_,0).ptr,gpuHandleOf(fgFlowAdaptPass_,1).ptr);
@@ -4980,7 +4984,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         });
     }
     auto* fgMotion=desc_.fgMotionProbe?desc_.fgMotionProbe:
-        haveFlow&&desc_.fgUsesFlow()?(flowRefine_?fgBaseFlow_.Get():baseFlow_.Get()):nrZeroMotion_.Get();
+        haveFlow&&desc_.fgUsesFlow()?(flowRefine_?refinedWorkMotion():baseFlow_.Get()):nrZeroMotion_.Get();
     if(hudProtect_){
         const bool useFgFlow=haveFlow&&desc_.fgUsesFlow()&&!desc_.fgMotionProbe;
         hudProtect_->prepare(list,tracker_,gpuTimer_,parity,reset||!prevValid_,useFgFlow,ring_->fence());

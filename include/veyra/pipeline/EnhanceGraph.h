@@ -959,6 +959,9 @@ private:
     bool initZeroAndDepthTextures();
     bool initNvof();
     Extent firstSrMotionExtent() const;
+    // Equal flow and work extents make FlowAdapt a copy, so frame generation
+    // reads the filled field itself.
+    ID3D12Resource* refinedWorkMotion() const;
     bool initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel);
     bool initFsrSr();
     bool initXessSr();
