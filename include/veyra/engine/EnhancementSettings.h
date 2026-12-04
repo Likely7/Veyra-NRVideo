@@ -809,4 +809,31 @@ struct EnhancementSettings {
         return {};
     }
 };
+
+// True when this request would load the VFG medium model.
+// Medium and mixed-medium (High+Medium, Medium+Low) load it directly.
+// High loads it only as the live 2X fast fallback: auto-regulate on,
+// multiplier 2, and a realtime capture or screen source (vfgFastFallback).
+// File playback and 3X-8X do not. `liveFastFallback` is that source condition.
+inline bool vfgRequestUsesMediumModel(const EnhancementSettings& s, bool liveFastFallback = true) {
+    return s.frameGenerationBackend == FrameGenerationBackend::Vfg && s.multiplier > 1 &&
+        (vfgPrimaryMode(s.vfgQuality) == 1 ||
+         (vfgMixedQuality(s.vfgQuality) && vfgSecondaryMode(s.vfgQuality) == 1) ||
+         (liveFastFallback && s.vfgQuality == 2 && s.vfgAutoRegulate && s.multiplier == 2));
+}
+
+// Ada medium-model fault latch (#454). Returns true when `settings` changes.
+// An explicit High selection is not forced to Low: only auto-regulate, which
+// is what would load the medium model, is turned off. Medium and mixed-medium
+// still drop to Low and clear auto-regulate.
+inline bool applyVfgAdaLowLatch(EnhancementSettings& settings, bool liveFastFallback = true) {
+    if (!vfgRequestUsesMediumModel(settings, liveFastFallback)) return false;
+    if (settings.vfgQuality == 2) {
+        settings.vfgAutoRegulate = false;
+        return true;
+    }
+    settings.vfgQuality = 0;
+    settings.vfgAutoRegulate = false;
+    return true;
+}
 }

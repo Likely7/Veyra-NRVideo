@@ -890,7 +890,7 @@ struct QmlPlayerBridge::Impl {
                 s.running && s.transport == T::Playing, presentedSession);
         }
         const auto restored=facade.pendingSettings();
-        const bool fgRollback=before.frameGenerationBackend!=restored.frameGenerationBackend||before.multiplier!=restored.multiplier||before.vfgQuality!=restored.vfgQuality;
+        const bool fgRollback=before.frameGenerationBackend!=restored.frameGenerationBackend||before.multiplier!=restored.multiplier||before.vfgQuality!=restored.vfgQuality||before.vfgAutoRegulate!=restored.vfgAutoRegulate;
         const bool nrRollback=before.nrRuntime!=restored.nrRuntime;
         if(nrRollback) {
             for(auto* c:{&chain,&acceptedChain})for(uint32_t i=0;i<c->nodeCount;++i)
@@ -905,6 +905,13 @@ struct QmlPlayerBridge::Impl {
             restoreFg(chain);restoreFg(acceptedChain);
             if(draftGlobals.fgBackend==before.frameGenerationBackend)draftGlobals.fgBackend=restored.frameGenerationBackend;
             if(draftGlobals.vfgQuality==before.vfgQuality)draftGlobals.vfgQuality=restored.vfgQuality;
+            // Shell prefs are reapplied on the next start. A rollback that only
+            // updates pending leaves vfgAutoRegulate true and the next High
+            // request hits the Ada latch again (#454).
+            if(before.vfgAutoRegulate!=restored.vfgAutoRegulate){
+                prefs[QStringLiteral("vfgAutoRegulate")]=restored.vfgAutoRegulate;
+                if(!savePrefs())veyra::log::warn("ui-prefs","VFG auto regulation rollback not saved");
+            }
             options=engine::PlayerOptions::from(restored,engine::runtimeOrder(acceptedChain));
         }
         if (!frame.changed && haveSnapshot) return fgRollback||nrRollback;

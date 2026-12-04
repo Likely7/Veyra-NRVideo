@@ -82,10 +82,8 @@ namespace {
 double elapsedMs(Clock::time_point from){return std::chrono::duration<double,std::milli>(Clock::now()-from).count();}
 int64_t monotonic100ns(){return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count()/100;}
 struct OnExit {std::function<void()> action;~OnExit(){action();}};
-bool usesVfgMedium(const EnhancementSettings& s) {
-    return s.frameGenerationBackend==FrameGenerationBackend::Vfg&&s.multiplier>1&&
-        (vfgPrimaryMode(s.vfgQuality)==1||(vfgMixedQuality(s.vfgQuality)&&vfgSecondaryMode(s.vfgQuality)==1)||
-            (s.vfgQuality==2&&s.vfgAutoRegulate));
+bool usesVfgMedium(const EnhancementSettings& s, bool liveFastFallback=true) {
+    return vfgRequestUsesMediumModel(s, liveFastFallback);
 }
 std::filesystem::path vfgFaultRecord(const gfx::AdapterInfo& adapter) {
     if(!adapter.isNvidia||adapter.driverVersion.empty()||adapter.driverVersion.size()>64||
@@ -1105,9 +1103,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             std::error_code vfgRecordError;
             bool avoidVfgMedium=!vfgFaultFile.empty()&&std::filesystem::is_regular_file(vfgFaultFile,vfgRecordError);
             constexpr auto vfgLowWarning=L"当前显卡和驱动的 VFG 中档发生显存访问错误，已改用低档。";
+            constexpr auto vfgHighKeptWarning=L"当前显卡和驱动的 VFG 中档发生显存访问错误，已关闭自动调控并保留高档。";
+            // Explicit High stays High (#454). applyVfgAdaLowLatch only clears
+            // auto-regulate for that request; medium and mixed-medium still drop.
             const auto lowerVfg=[&](EnhancementSettings& settings){
-                settings.vfgQuality=0;
-                settings.vfgAutoRegulate=false;
+                applyVfgAdaLowLatch(settings);
+            };
+            const auto vfgLatchWarning=[](const EnhancementSettings& applied){
+                return applied.vfgQuality==2?vfgHighKeptWarning:vfgLowWarning;
             };
             const auto rememberVfg=[&]{
                 avoidVfgMedium=true;
@@ -1132,12 +1135,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     backendRecoveryWarning=L"当前 GPU 不支持部分所选增强，已关闭不兼容的效果";
                     veyra::log::warn("capability","normalized requested NVIDIA effects before graph creation; applied settings reflect actual disabled stages");
                 }
-                if(avoidVfgMedium&&usesVfgMedium(selected.snapshot())){
+                if(avoidVfgMedium&&usesVfgMedium(selected.snapshot(),physicalCapture||isScreen||testReplayAsCard)){
                     auto safe=selected.snapshot();lowerVfg(safe);
                     selected=PlayerOptions::from(safe,selected.nodeOrder,&selected);
                     describeStages(stageRequest(selected),selected.snapshot(),desc);
                     if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"；";
-                    backendRecoveryWarning+=vfgLowWarning;
+                    backendRecoveryWarning+=vfgLatchWarning(safe);
                 }
                 for(unsigned attempt=0;attempt<6;++attempt){
                     if(stop_)return false;
@@ -1254,7 +1257,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     veyra::log::warn("backend-recovery",std::format("initialization failed component={} attempt={} revision={} -> nr={} sr={} multiplier={}; original SDK error above",unsigned(failure),attempt+1,reduced.revision,reduced.nr,reduced.sr,reduced.multiplier));
                     if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"；";
                     const uint32_t ngxResult=uint32_t(graph->failedNgxResult());
-                    if(retryLow)backendRecoveryWarning+=vfgLowWarning;
+                    if(retryLow)backendRecoveryWarning+=vfgLatchWarning(reduced);
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::Anr&&failure==FailedBackend::Fg)
                         backendRecoveryWarning+=L"ANR 帧生成未能启用，已关闭补帧；请检查运行组件、驱动与工作尺寸（至少 640×360），详细原因见日志";
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&failure==FailedBackend::Fg)
@@ -3107,7 +3110,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             std::lock_guard lock(mutex_);
                             if(!startupWarning.empty()){
                                 desired_.rejectVideoRequest(target,options.snapshot());
-                                snapshot_.desired=desired_;snapshot_.backendWarning=startupWarning;
+                                snapshot_.desired=desired_;snapshot_.rejectedRevision=target.revision;snapshot_.backendWarning=startupWarning;
                             }
                         }
                         transaction=reset=pendingSettingsAck=true;
@@ -3145,7 +3148,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             if(clamp)fallback.multiplier=unsigned(maxGenerated)+1;
                             if(++startupFailures<6&&(retryVfg||clamp||disableFailedBackend(fallback,failure))){
                                 startupFallback=fallback;
-                                startupWarning=retryVfg?vfgLowWarning:clamp?std::format(L"当前最多支持 {}X 帧生成，已按 {}X 应用",fallback.multiplier,fallback.multiplier):
+                                startupWarning=retryVfg?vfgLatchWarning(fallback):clamp?std::format(L"当前最多支持 {}X 帧生成，已按 {}X 应用",fallback.multiplier,fallback.multiplier):
                                     std::format(L"{} 初始化失败，已改用兼容设置",backendFailureName(failure));
                             }else{
                                 captureStarting=false;
@@ -3161,7 +3164,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             startupWarning=L"当前 GPU 不支持部分所选增强，已关闭不兼容的效果";
                         if(avoidVfgMedium&&usesVfgMedium(settings)){
                             lowerVfg(settings);
-                            startupWarning=vfgLowWarning;
+                            startupWarning=vfgLatchWarning(settings);
                         }
                         // Reuse the same AMD/NVIDIA, fast-fallback and input
                         // contract as the interactive settings transaction.
@@ -3670,7 +3673,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             liveTimeline.resetPair(batch.identity.epoch,batch.b100ns,liveInputReady,pairDelay);
                         }
                         const auto deadline=liveTimeline.deadline(lastGenerated);
-                        const bool admitted=!held&&fgBudget.admitBy(deadline,earliest);
+                        // #496: keep 3x/4x when the median group still fits this interval
+                        // and this deadline. p95 (the maximum, under 20 samples) still
+                        // rejects a median that does not fit.
+                        const bool headroom=!held&&!warmingHistory&&!historyReset&&previewFgMultiplier>=3&&
+                            fgBudget.hasMultiFrameHeadroom(now,interval,deadline,elapsed,presentP95,0);
+                        const bool admitted=!held&&fgBudget.admitBy(deadline,headroom?deadline:earliest);
                         if(adjustPhase&&!admitted&&!precedingHalfRatePair)pairLatency.observe(now,neededPhase);
                         logAdmission(batch,now,deadline,elapsed,presentP95,admitted,warmingHistory,pairAnchoredLive?(isStream?"decoded-pair":"capture-pair"):"continuous");
                         auto decision=admitted?pipeline::EnhanceGraph::FgDecision::Evaluate:pipeline::EnhanceGraph::FgDecision::Skip;
@@ -3849,7 +3857,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             publishFrameGenerationCapabilities();
                             const bool mlToFsr3=failedComponent==FailedBackend::Fg&&attempted.frameGenerationBackend==FrameGenerationBackend::Fsr4&&
                                 options.settings.frameGenerationBackend==FrameGenerationBackend::Fsr;
-                            backendRecoveryWarning=(retryVfgLow?std::wstring(vfgLowWarning):
+                            backendRecoveryWarning=(retryVfgLow?std::wstring(vfgLatchWarning(reduced)):
                                 mlToFsr3?std::wstring(L"FSR 4 ML 运行失败，已改用 FSR 3.1；错误码见日志"):
                                 std::wstring(backendFailureName(failedComponent))+L"运行失败，已关闭对应效果；错误码见日志")+(backendRecoveryWarning.empty()?L"":L"；"+backendRecoveryWarning);
                             {std::lock_guard lock(mutex_);desired_.rejectVideoRequest(attempted,options.snapshot());snapshot_.desired=desired_;snapshot_.applied=options.snapshot();snapshot_.rejectedRevision=attempted.revision;snapshot_.applying=desired_!=snapshot_.applied;snapshot_.backendWarning=backendRecoveryWarning;}
