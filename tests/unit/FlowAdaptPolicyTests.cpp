@@ -10,6 +10,7 @@ void check(bool ok, const char* what) {
         std::printf("FAIL %s\n", what);
     }
 }
+using veyra::pipeline::flowAdaptIsCopy;
 using veyra::pipeline::planFlowScale;
 }
 
@@ -36,6 +37,11 @@ int main() {
 
     const auto unbound = planFlowScale(true, false, false, false, false, false, false, false, true);
     check(!unbound.nrFlow && !unbound.baseFlow && !unbound.copyBaseFromNr, "NR flow that no layer binds is not scaled");
+
+    check(flowAdaptIsCopy(1920, 1080, 1920, 1080), "equal extents are a copy");
+    check(flowAdaptIsCopy(2560, 1440, 2560, 1440), "1440p equal extents are a copy");
+    check(!flowAdaptIsCopy(1920, 1080, 3840, 2160), "an upscale still runs the shader");
+    check(!flowAdaptIsCopy(0, 1080, 0, 1080), "a zero extent is not a copy");
 
     std::printf("%s flow adapt policy\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;

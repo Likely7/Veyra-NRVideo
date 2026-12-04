@@ -4238,7 +4238,20 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     cpuTrace.mark("flowFinish");
     if(previewCheckpoint&&!reset)previewCheckpoint();
     if(haveFlow){
+        auto copyFlow=[&](ID3D12Resource* source,ID3D12Resource* output){
+            tracker_.transitionGroup(list, {
+                {source, D3D12_RESOURCE_STATE_COPY_SOURCE},
+                {output, D3D12_RESOURCE_STATE_COPY_DEST},
+            });
+            list->CopyResource(output,source);
+            tracker_.transitionGroup(list, {
+                {source, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+                {output, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+            });
+        };
+        // Slot 0 of this pass is flowTex_. Equal extents make FlowAdapt a copy of it.
         auto adapt=[&](ID3D12Resource* output,uint32_t w,uint32_t h,uint32_t descriptor){
+            if(output!=flowTex_.Get()&&flowAdaptIsCopy(nvofW_,nvofH_,w,h)){copyFlow(flowTex_.Get(),output);return;}
             tracker_.transition(list,output,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             const float c[8]={uintBits(nvofW_),uintBits(nvofH_),uintBits(w),uintBits(h),0,0,0,0};
             flowAdaptPass_.bind(list,c,gpuHandleOf(flowAdaptPass_,0).ptr,gpuHandleOf(flowAdaptPass_,descriptor).ptr);
@@ -4273,10 +4286,15 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             if(d.adaptedMotion&&!d.copy)adapt(d.adaptedMotion.Get(),d.width,d.height,dlaaFlowSet(i));
         }
         if(flowRefine_){
-            tracker_.transition(list,fgBaseFlow_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-            const float c[8]={uintBits(nvofW_),uintBits(nvofH_),uintBits(workW_),uintBits(workH_),0,0,0,0};
-            fgFlowAdaptPass_.bind(list,c,gpuHandleOf(fgFlowAdaptPass_,0).ptr,gpuHandleOf(fgFlowAdaptPass_,1).ptr);
-            list->Dispatch((workW_+15)/16,(workH_+15)/16,1);tracker_.transitionFromUav(list, fgBaseFlow_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            // Same FlowAdapt shader, reading the filled field. At the capture
+            // resolution this is a copy; an output larger than the flow grid still scales.
+            if(flowAdaptIsCopy(nvofW_,nvofH_,workW_,workH_))copyFlow(fgFlowFilled_.Get(),fgBaseFlow_.Get());
+            else{
+                tracker_.transition(list,fgBaseFlow_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                const float c[8]={uintBits(nvofW_),uintBits(nvofH_),uintBits(workW_),uintBits(workH_),0,0,0,0};
+                fgFlowAdaptPass_.bind(list,c,gpuHandleOf(fgFlowAdaptPass_,0).ptr,gpuHandleOf(fgFlowAdaptPass_,1).ptr);
+                list->Dispatch((workW_+15)/16,(workH_+15)/16,1);tracker_.transitionFromUav(list, fgBaseFlow_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            }
             // Include refinement/fill/adaptation in the existing optical-flow
             // timing. Otherwise the performance panel silently omits this work.
             gpuTimer_.mark(list,GpuStage::Flow,true);
