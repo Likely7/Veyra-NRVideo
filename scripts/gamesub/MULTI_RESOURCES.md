@@ -67,3 +67,15 @@ The three exact completed DB files are frozen outside source under r4/data-input
 ## Windows r4 audio runtime assembly
 
 The private r4 build includes Numba0.68.1 and llvmlite0.50.0 for the police backend, keeping donor NumPy2.5.5. Opus1.6.1 is built from the exact SHA512-pinned source already identified by the retained Veyra Opus license record, with DRED/OSCE disabled and static CRT. opus.dll is installed beside embedded Python and resolved by absolute path; system libopus remains available for development. These are audio-recognition dependencies. The only enhancement runtime remains the five original NVIDIA VFG DLLs. This build does not run additional matching/playback tests.
+
+
+## Shared 2.2.2 and 2.2.3 source features (2026-12-05)
+
+Both maintained branches now use the same GameSub Python matcher/presentation modules, the same HUD sources, and the six-resource example (radio, NPC, music, dispatch, officers, supplementary police radio). The 2.2.2 player and its NVIDIA packaging helpers remain 2.2.2; the 2.2.3 player and its separated AMD/NVIDIA VFG paths remain 2.2.3. Settings groups follow each host version. See docs/GAMESUB_FEATURE_PARITY.md.
+
+The r4 deployment and Windows-runtime paragraphs above are dated records of that private r4 assembly, not evidence that a 2.2.2 binary, data install or Windows runtime has been rebuilt by this source synchronization. Existing user resources.json and databases are not replaced. Deploy the matching code/UI/runtime with each future host build, retaining the installed resource paths and data revisions.
+
+
+## Shared runtime staging
+
+The common stage_runtime.py now declares the existing r4 Numba0.68.1/llvmlite0.50.0 pins as Windows wheel dependencies for both player versions. When staging police resources, pass --opus-dll and --opus-license together; the script copies the DLL beside GameSub/runtime/python.exe and retains its source license under GameSub/licenses/. The binary and license must come from the same retained Opus build; neither is embedded in this source repository. Omit both for a radio/NPC-only runtime. Existing GameSub directories are still refused, and no installed runtime is altered by this source update.

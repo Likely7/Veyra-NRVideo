@@ -19,6 +19,7 @@ WHEELS = {
     'scipy': '1.18.1', 'sounddevice': '0.5.6', 'soundfile': '0.14.0',
     'srt': '3.5.3', 'typing-extensions': '4.16.0', 'webvtt-py': '0.8.0',
     'pyaudiowpatch': '0.2.12.9',
+    'numba': '0.68.1', 'llvmlite': '0.50.0',
 }
 MODULES = {
     'cffi', 'numpy', 'numpy.libs', 'psutil', 'pycparser', 'scipy', 'scipy.libs',
@@ -26,6 +27,7 @@ MODULES = {
     '_soundfile_data', 'soundfile.py', 'srt.py', 'srt_tools', 'typing_extensions.py',
     'webvtt', '_cffi_backend.cp312-win_amd64.pyd', 'licensing',
     'pyaudiowpatch', '_portaudiowpatch.cp312-win_amd64.pyd',
+    'numba', 'llvmlite',
 }
 
 
@@ -73,8 +75,13 @@ def copy_libs(source, dest):
             path.unlink()
 
 
-def stage(player_dir, runtime, libs):
+def stage(player_dir, runtime, libs, *, opus_dll=None, opus_license=None):
     player_dir = player_dir.resolve(strict=True)
+    if (opus_dll is None) != (opus_license is None):
+        raise ValueError('Supply both --opus-dll and --opus-license for police audio decoding')
+    for path in (opus_dll, opus_license):
+        if path is not None and not path.is_file():
+            raise FileNotFoundError(path)
     def portable_root(path):
         marker = path / 'portable-package.txt'
         return (path / 'Veyra.exe').is_file() and marker.is_file() and marker.read_bytes() in (
@@ -92,6 +99,11 @@ def stage(player_dir, runtime, libs):
         layout.mkdir()
         copy_runtime(runtime, layout / 'runtime')
         copy_libs(libs, layout / 'libs')
+        if opus_dll is not None:
+            # OpusDecoder resolves the DLL beside the embedded Python executable.
+            shutil.copy2(opus_dll, layout / 'runtime' / 'opus.dll')
+            (layout / 'licenses').mkdir()
+            shutil.copy2(opus_license, layout / 'licenses' / 'Opus-LICENSE.txt')
         shutil.copytree(SOURCE / 'python' / 'gamesub', layout / 'app' / 'gamesub',
                         ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
         shutil.copy2(SOURCE / 'engine.json', layout)
@@ -107,13 +119,18 @@ def main():
                    help='Download cache for Python and Windows wheels, outside the source tree')
     p.add_argument('--prepare', action='store_true',
                    help='Download CPython and use uv to install the pinned Windows wheels')
+    p.add_argument('--opus-dll', type=Path,
+                   help='Built x64 Opus DLL for police resources; copied beside embedded Python')
+    p.add_argument('--opus-license', type=Path,
+                   help='License from the exact Opus source used for --opus-dll')
     args = p.parse_args()
     runtime = args.cache / 'python.zip'
     libs = args.cache / 'libs'
     try:
         if args.prepare:
             prepare(runtime, libs)
-        dest = stage(args.player_dir, runtime, libs)
+        dest = stage(args.player_dir, runtime, libs,
+                     opus_dll=args.opus_dll, opus_license=args.opus_license)
     except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile) as exc:
         p.exit(1, f'{exc}\n')
     print(f'GameSub runtime staged at {dest}; place Radio_library_CHS.sqlite, '

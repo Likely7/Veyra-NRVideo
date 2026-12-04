@@ -2589,3 +2589,12 @@ resources.example.json及任务外部resources.portable.json从实际r3包保留
 设置冲突按r4重排后的“设置→字幕与翻译”结构处理；保留gameSubLyricsSize及musicSize通路，仅添加新的警频偏好/快照字段。police_metadata使用新的police_support投射，普通报告不再额外生成汇总横条。
 
 在本r4工作区运行tests/qml/test_police_display_modes.py，真实设置行指针切换、缺省详细、简洁隐藏全部状态/临时提示、恢复原信息与时间、无字幕无残留通过，无QML警告；metadata/support模块导入成功。产物GTA6Sub/local/police-ui-r4-merge-20261205/qt/。仅作相关验证；未编译或安装Windows播放器，不更新发行包，源码提交使用[skip ci]。
+
+
+## 2026-12-05 2.2.3与另一维护版本对齐全部GameSub自有功能
+
+按用户要求并行维护codex/bundle-subtitles-222与codex/veyra-2.2.3-gamesub-r4。当前音频入口/原始多声道、NPC双模式、短警频识别和警情metadata/面板已相同；2.2.2补齐r4已有的音乐连续时间轴、歌词独立字号/层级/邻句柔化/音量动画、歌曲与播报共存、主语言在上、full-postings索引和完整六资源示例。两边共41个GameSub实现文件内容相同，宿主只补对应字段，不改各自播放器和GPU/VFG基础。保留2.2.2打包辅助脚本、2.2.3的AMD/NVIDIA后端隔离与各自设置分组。
+
+共同stage_runtime声明现有r4的Numba0.68.1/llvmlite0.50.0依赖，增加成对的--opus-dll/--opus-license入口，放在嵌入Python旁并保留许可；没有下载、重编译、分发或安装这些Windows二进制。原有GameSub目录继续拒绝覆盖，实际用户资源/数据库不变。docs/GAMESUB_FEATURE_PARITY.md保存功能和版本边界。
+
+针对差异运行音乐/标点/索引17项、Qt歌词层级117项及两个宿主的模式切换，均通过；使用专用非可执行夹具验证平铺/版本目录组装、依赖与许可证位置和拒绝覆盖。证据GTA6Sub/local/gamesub-dual-version-20261205/。共用代码相同后不重复整套声学或硬件验证。只同步源码，提交使用[skip ci]；未编译播放器、替换安装包或发布Release。
