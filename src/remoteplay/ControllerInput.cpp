@@ -1,5 +1,11 @@
 #include "veyra/remoteplay/ControllerInput.h"
 #include <SDL3/SDL_gamepad.h>
+static_assert(int(veyra::remoteplay::GamepadButtonMap::South) == SDL_GAMEPAD_BUTTON_SOUTH);
+static_assert(int(veyra::remoteplay::GamepadButtonMap::East) == SDL_GAMEPAD_BUTTON_EAST);
+static_assert(int(veyra::remoteplay::GamepadButtonMap::Touchpad) == SDL_GAMEPAD_BUTTON_TOUCHPAD);
+static_assert(int(veyra::remoteplay::GamepadButtonMap::Misc1) == SDL_GAMEPAD_BUTTON_MISC1);
+static_assert(int(veyra::remoteplay::GamepadButtonMap::Misc6) == SDL_GAMEPAD_BUTTON_MISC6);
+static_assert(veyra::remoteplay::GamepadButtonMap::Count == SDL_GAMEPAD_BUTTON_COUNT);
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_hints.h>
@@ -135,17 +141,10 @@ ControllerState ControllerInput::poll(bool focused){
     }
     if(!focused||!gamepad_){touchQueue_.clear();touchState_={};touchIds_={-1,-1};haveGyro_=haveAccel_=false;triggerFilter_.reset();releaseEffects();return state;}
     state.inputActive=true;
-    struct Button{SDL_GamepadButton input;ControllerState::Button output;};
-    constexpr Button buttons[]={
-        {SDL_GAMEPAD_BUTTON_SOUTH,ControllerState::Cross},{SDL_GAMEPAD_BUTTON_EAST,ControllerState::Circle},
-        {SDL_GAMEPAD_BUTTON_WEST,ControllerState::Square},{SDL_GAMEPAD_BUTTON_NORTH,ControllerState::Triangle},
-        {SDL_GAMEPAD_BUTTON_DPAD_LEFT,ControllerState::Left},{SDL_GAMEPAD_BUTTON_DPAD_RIGHT,ControllerState::Right},
-        {SDL_GAMEPAD_BUTTON_DPAD_UP,ControllerState::Up},{SDL_GAMEPAD_BUTTON_DPAD_DOWN,ControllerState::Down},
-        {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,ControllerState::L1},{SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,ControllerState::R1},
-        {SDL_GAMEPAD_BUTTON_LEFT_STICK,ControllerState::L3},{SDL_GAMEPAD_BUTTON_RIGHT_STICK,ControllerState::R3},
-        {SDL_GAMEPAD_BUTTON_START,ControllerState::Options},{SDL_GAMEPAD_BUTTON_BACK,ControllerState::Share},
-        {SDL_GAMEPAD_BUTTON_GUIDE,ControllerState::PS},{SDL_GAMEPAD_BUTTON_TOUCHPAD,ControllerState::Touchpad}};
-    for(auto b:buttons)if(SDL_GetGamepadButton(gamepad_,b.input))state.buttons|=b.output;
+    uint32_t pressed=0;
+    for(int source=0;source<GamepadButtonMap::Count;++source)
+        if(SDL_GetGamepadButton(gamepad_,static_cast<SDL_GamepadButton>(source))) pressed|=1u<<source;
+    state.buttons|=buttonMap_.apply(pressed);
     state.leftX=SDL_GetGamepadAxis(gamepad_,SDL_GAMEPAD_AXIS_LEFTX);state.leftY=SDL_GetGamepadAxis(gamepad_,SDL_GAMEPAD_AXIS_LEFTY);
     state.rightX=SDL_GetGamepadAxis(gamepad_,SDL_GAMEPAD_AXIS_RIGHTX);state.rightY=SDL_GetGamepadAxis(gamepad_,SDL_GAMEPAD_AXIS_RIGHTY);
     state.l2=uint8_t(std::max(0,int(SDL_GetGamepadAxis(gamepad_,SDL_GAMEPAD_AXIS_LEFT_TRIGGER)))*255/32767);

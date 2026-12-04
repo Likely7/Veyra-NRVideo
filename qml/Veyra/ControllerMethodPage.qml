@@ -21,7 +21,60 @@ ColumnLayout {
         : padName
     readonly property bool defaultProfile: !input?.profile || input.profile === "默认"
     property bool showDefaultHint: false
+    property bool padMapOpen: false
+    property int padMapSource: -1
     signal methodPicked()
+
+    ConsolePadLabels { id: padLabels; xbox: page.xbox }
+    // Same order and bits as GamepadButtonMap::identity(). Source 15 is SDL Misc1.
+    readonly property var defaultPadMap: [
+        1, 2, 4, 8,
+        8192, 32768, 4096,
+        1024, 2048, 256, 512,
+        64, 128, 16, 32,
+        0, 0, 0, 0, 0,
+        16384,
+        0, 0, 0, 0, 0
+    ]
+    readonly property int touchpadBit: 16384
+    readonly property var padMap: {
+        const saved = bridge && bridge.gamepadButtonMap
+        return saved && saved.length === 26 ? saved : defaultPadMap
+    }
+    readonly property bool extraKeyIsTouchpad: padMap.length > 15 && padMap[15] === touchpadBit
+    readonly property var padSources: [
+        xbox ? "A" : qsTr("下方键"), xbox ? "B" : qsTr("右方键"),
+        xbox ? "X" : qsTr("左方键"), xbox ? "Y" : qsTr("上方键"),
+        xbox ? "View" : qsTr("返回键"), xbox ? "Xbox" : qsTr("向导键"),
+        xbox ? "Menu" : qsTr("开始键"),
+        qsTr("左摇杆按下"), qsTr("右摇杆按下"),
+        xbox ? "LB" : qsTr("左肩键"), xbox ? "RB" : qsTr("右肩键"),
+        qsTr("十字键 上"), qsTr("十字键 下"), qsTr("十字键 左"), qsTr("十字键 右"),
+        qsTr("额外键"),
+        qsTr("右拨片 1"), qsTr("左拨片 1"), qsTr("右拨片 2"), qsTr("左拨片 2"),
+        qsTr("触摸板"),
+        qsTr("额外键 2"), qsTr("额外键 3"), qsTr("额外键 4"), qsTr("额外键 5"), qsTr("额外键 6")
+    ]
+    readonly property var padTargetItems: {
+        const names = padLabels.names
+        const items = [{bit: 0, label: qsTr("不转发")}]
+        for (let action = 0; action < 16; ++action)
+            items.push({bit: 1 << action, label: names[action]})
+        return items
+    }
+    readonly property string touchpadSourceText: {
+        const names = []
+        for (let i = 0; i < padMap.length && i < padSources.length; ++i)
+            if (padMap[i] === touchpadBit) names.push(padSources[i])
+        return qsTr("当前触摸板按键：%1").arg(names.length ? names.join("、") : qsTr("未映射"))
+    }
+    function assignPad(source, target) {
+        if (bridge && bridge.setGamepadButton) bridge.setGamepadButton(source, target)
+    }
+    function padTargetLabel(bit) {
+        const choice = padTargetItems.find(item => item.bit === bit)
+        return choice ? choice.label : qsTr("不转发")
+    }
 
     spacing: 12
 
@@ -268,5 +321,96 @@ ColumnLayout {
             Keys.onSpacePressed: toggled(!checked)
             onToggled: on => page.input?.setTuning("mixPhysical", on)
         }
+    }
+
+    ColumnLayout {
+        objectName: "controller-panel-pad-map"
+        Layout.fillWidth: true
+        visible: !page.keyboard
+        spacing: 8
+
+        Text {
+            Layout.fillWidth: true
+            text: qsTr("自定义按键")
+            color: Theme.t1
+            font.family: Theme.fontUi
+            font.pixelSize: Theme.fsBody
+            font.weight: Font.DemiBold
+            wrapMode: Text.Wrap
+        }
+        Text {
+            Layout.fillWidth: true
+            text: qsTr("第三方手柄没有触摸板时，可以把额外键或拨片映射成触摸板按下。其它按键也能改。")
+            color: Theme.t2
+            font.family: Theme.fontUi
+            font.pixelSize: Theme.fsSmall
+            wrapMode: Text.Wrap
+        }
+        Text {
+            objectName: "controller-panel-touchpad-sources"
+            Layout.fillWidth: true
+            text: page.touchpadSourceText
+            color: Theme.t1
+            font.family: Theme.fontUi
+            font.pixelSize: Theme.fsSmall
+            wrapMode: Text.Wrap
+        }
+        ControllerPanelButton {
+            objectName: "controller-panel-touchpad-from-extra"
+            Layout.fillWidth: true
+            text: page.extraKeyIsTouchpad ? qsTr("取消额外键的触摸板映射") : qsTr("把额外键映射为触摸板")
+            onClicked: page.assignPad(15, page.extraKeyIsTouchpad ? 0 : page.touchpadBit)
+        }
+        ControllerPanelButton {
+            objectName: "controller-panel-pad-map-reset"
+            Layout.fillWidth: true
+            ghost: true
+            text: qsTr("恢复默认按键")
+            onClicked: page.bridge && page.bridge.resetGamepadButtonMap && page.bridge.resetGamepadButtonMap()
+        }
+        ControllerPanelButton {
+            objectName: "controller-panel-pad-map-more"
+            Layout.fillWidth: true
+            ghost: true
+            text: page.padMapOpen ? qsTr("收起全部按键") : qsTr("自定义全部按键")
+            onClicked: page.padMapOpen = !page.padMapOpen
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: page.padMapOpen
+            spacing: 4
+            Repeater {
+                model: page.padSources.length
+                delegate: RowLayout {
+                    required property int index
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Text {
+                        Layout.fillWidth: true
+                        text: page.padSources[index]
+                        color: Theme.t1
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsSmall
+                        elide: Text.ElideRight
+                    }
+                    ControllerPanelButton {
+                        objectName: "controller-panel-pad-source-" + index
+                        text: page.padTargetLabel(page.padMap[index] || 0)
+                        onClicked: {
+                            page.padMapSource = index
+                            padTargetMenu.openAt(this, "down")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    VMenu {
+        id: padTargetMenu
+        objectName: "controller-panel-pad-target-menu"
+        title: page.padMapSource >= 0 ? page.padSources[page.padMapSource] : ""
+        items: page.padTargetItems
+        onPicked: (index, item) => page.assignPad(page.padMapSource, item.bit)
     }
 }

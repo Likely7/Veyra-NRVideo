@@ -214,6 +214,9 @@ class QmlPlayerBridge : public QObject {
     // wake, stream profile, decode/sampling, view-only, login PIN, controller
     // forwarding and gyro calibration. `ps5` carries the form state.
     Q_PROPERTY(QVariantMap ps5 READ ps5 NOTIFY ps5Changed)
+    // Physical pad -> console buttons, shared by PS5, Xbox and Moonlight. Index
+    // matches SDL_GamepadButton. 0 means the physical button is not forwarded.
+    Q_PROPERTY(QVariantList gamepadButtonMap READ gamepadButtonMap NOTIFY gamepadButtonMapChanged)
     Q_PROPERTY(QVariantMap ps5LoginPrompt READ ps5LoginPrompt NOTIFY ps5LoginPromptChanged)
     Q_PROPERTY(bool ps5VideoActive READ ps5VideoActive NOTIFY snapshotChanged)
     Q_PROPERTY(QVariantList ps5Profiles READ ps5Profiles NOTIFY ps5Changed)
@@ -888,6 +891,9 @@ public:
     uint64_t xboxInputTarget() const;
     Q_INVOKABLE void ps5Load();
     Q_INVOKABLE bool ps5Set(const QString& key, const QVariant& value);
+    QVariantList gamepadButtonMap() const;
+    Q_INVOKABLE bool setGamepadButton(int source, int target);
+    Q_INVOKABLE bool resetGamepadButtonMap();
     Q_INVOKABLE void ps5SelectProfile(const QString& id);
     Q_INVOKABLE void ps5Scan();
     Q_INVOKABLE void ps5Pair(const QString& pin);
@@ -1585,6 +1591,7 @@ signals:
     void playlistRequested();
     void nodeAnchorsChanged();
     void ps5Changed();
+    void gamepadButtonMapChanged();
     void ps5PairSaved();
     void ps5LoginPromptChanged();
     void ps5ControlChanged();
@@ -1698,6 +1705,8 @@ private:
     // Pushes a stored preference to whatever consumes it (subtitle overlay,
     // audio endpoint). Called after load and after every accepted change.
     void applyPreference(const QString& key);
+    void applySavedGamepadButtonMap();
+    bool commitGamepadButtonMap(const QVariantList& targets);
     void scheduleEnhancementPrewarm();
     // Hold-to-compare key (press/release), handled for the whole application.
     bool eventFilter(QObject* watched, QEvent* event) override;
