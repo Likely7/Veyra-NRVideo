@@ -1,4 +1,5 @@
 #include "veyra/sink/VideoEncoder.h"
+#include "veyra/sink/AnnexBParameterSets.h"
 #include "veyra/sink/MfLiveEncoder.h"
 #include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/pipeline/GpuPassUtils.h"
@@ -36,7 +37,10 @@
 // FFmpeg n9.0.1, local source C:\veyra-deps\ffmpeg-ps5-slices-source). Veyra is
 // GPLv3 and the port is recorded in THIRD_PARTY_NOTICES.md. Divergence: Veyra
 // feeds NV12 from its own D3D12 graph (readback pack) instead of AVFrame, and
-// the MFT output is written straight into the MP4 writer.
+// the MFT output is written straight into the MP4 writer. Intel Quick Sync
+// does not put SPS/PPS on the output type at SetOutputType; that blob arrives
+// with the first MF_E_TRANSFORM_STREAM_CHANGE (or, failing that, in the first
+// Annex B sample). The muxer writes avcC/hvcC only once the bytes exist.
 namespace veyra::sink {
 namespace {
 using namespace veyra::pipeline;
@@ -176,7 +180,12 @@ public:
 private:
     bool setupTypes();
     bool applyRateControl();
+    // Copies MF_MT_MPEG_SEQUENCE_HEADER when the attribute is present. A missing
+    // attribute is not a failure: Intel Quick Sync publishes it later.
+    bool takeSequenceHeader(IMFAttributes* attributes);
     bool readExtradata();
+    bool acceptStreamChange();
+    bool ensureExtradata(IMFSample* sample, const uint8_t* data, size_t size);
     bool createOutputSample(IMFSample** sample);
     bool waitEvents();
     bool drainOutputs(bool waitForOutput);
@@ -271,6 +280,8 @@ bool MfVideoEncoder::open(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& rin
     if(!check(transform_->ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH,0),L"Flush"))return false;
     if(!check(transform_->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING,0),L"BeginStreaming"))return false;
     if(!check(transform_->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM,0),L"StartOfStream"))return false;
+    // A few MFTs attach the sequence header only after streaming starts.
+    if(extradata_.empty()&&!readExtradata())return false;
     error_.clear();
     return true;
 }
@@ -311,7 +322,13 @@ bool MfVideoEncoder::openTransform(const EncoderConfig& config){
             log::warn("mf-encoder","no ICodecAPI on this MFT; bitrate settings are unavailable");
         }
         error_=L"MFT type/header negotiation failed";
+        // Missing SPS/PPS here is still a usable contract. Quick Sync (Arc and
+        // older Intel iGPUs) withholds MF_MT_MPEG_SEQUENCE_HEADER until the
+        // first output stream change; failing the candidate made every Intel
+        // record, replay and export fail before a frame was submitted.
         if(applyRateControl()&&setupTypes()&&readExtradata()){
+            if(extradata_.empty())
+                log::info("mf-encoder","sequence header deferred until the first output stream change");
             // ~2 s GOP: the first sample and every GOP boundary are forced,
             // which is what makes vendor MFTs emit their first output
             // (mfenc.c forces a key frame on the first sample and on I-frames).
@@ -434,23 +451,92 @@ bool MfVideoEncoder::setupTypes(){
     return true;
 }
 
+bool MfVideoEncoder::takeSequenceHeader(IMFAttributes* attributes){
+    if(!attributes)return false;
+    UINT32 size=0;
+    const HRESULT blob=attributes->GetBlobSize(MF_MT_MPEG_SEQUENCE_HEADER,&size);
+    if(FAILED(blob)||size==0)return true;
+    std::vector<uint8_t> bytes(size);
+    if(FAILED(attributes->GetBlob(MF_MT_MPEG_SEQUENCE_HEADER,bytes.data(),size,nullptr))){
+        log::error("mf-encoder","GetBlob(sequence header) failed");
+        error_=L"MFT sequence header is unreadable";
+        return false;
+    }
+    if(extradata_==bytes)return true;
+    extradata_=std::move(bytes);
+    log::info("mf-encoder",std::format("sequence header bytes={}",extradata_.size()));
+    return true;
+}
+
 bool MfVideoEncoder::readExtradata(){
     ComPtr<IMFMediaType> current;
     if(FAILED(transform_->GetOutputCurrentType(outputId_,&current))||!current){
         log::error("mf-encoder","GetOutputCurrentType failed");
+        error_=L"MFT output type is unavailable";
         return false;
     }
-    UINT32 size=0;
-    if(FAILED(current->GetBlobSize(MF_MT_MPEG_SEQUENCE_HEADER,&size))||size==0){
-        log::error("mf-encoder","the MFT did not publish MF_MT_MPEG_SEQUENCE_HEADER (SPS/PPS)");
+    return takeSequenceHeader(current.Get());
+}
+
+// After MF_E_TRANSFORM_STREAM_CHANGE the sequence header is on the MFT's
+// advertised output type. Set that type (do not replace it with a blank one,
+// which drops the blob) and then read MF_MT_MPEG_SEQUENCE_HEADER.
+bool MfVideoEncoder::acceptStreamChange(){
+    ComPtr<IMFMediaType> withHeader,fallback;
+    const GUID want=hevc_?MFVideoFormat_HEVC:MFVideoFormat_H264;
+    for(DWORD index=0;index<32;++index){
+        ComPtr<IMFMediaType> advertised;
+        const HRESULT hr=transform_->GetOutputAvailableType(outputId_,index,&advertised);
+        if(hr==MF_E_NO_MORE_TYPES)break;
+        if(FAILED(hr)||!advertised){
+            log::warn("mf-encoder",std::format("GetOutputAvailableType index={} hr={}",index,hrName(hr)));
+            break;
+        }
+        GUID subtype{};
+        if(FAILED(advertised->GetGUID(MF_MT_SUBTYPE,&subtype))||!IsEqualGUID(subtype,want))continue;
+        UINT32 headerSize=0;
+        if(SUCCEEDED(advertised->GetBlobSize(MF_MT_MPEG_SEQUENCE_HEADER,&headerSize))&&headerSize>0){
+            if(!withHeader)withHeader=advertised;
+        }else if(!fallback)fallback=advertised;
+    }
+    bool applied=false;
+    if(withHeader){
+        const HRESULT hr=transform_->SetOutputType(outputId_,withHeader.Get(),0);
+        if(SUCCEEDED(hr)){outputType_=withHeader;applied=true;}
+        else log::info("mf-encoder",std::format("stream-change SetOutputType (with header) failed hr={}",hrName(hr)));
+    }
+    if(!applied&&fallback){
+        const HRESULT hr=transform_->SetOutputType(outputId_,fallback.Get(),0);
+        if(SUCCEEDED(hr)){outputType_=fallback;applied=true;}
+        else log::info("mf-encoder",std::format("stream-change SetOutputType failed hr={}",hrName(hr)));
+    }
+    if(!applied){
+        log::info("mf-encoder","stream change advertised no usable output type; renegotiating");
+        if(!setupTypes()){error_=L"MFT stream change renegotiation failed";return false;}
+    }
+    if(!check(transform_->GetOutputStreamInfo(outputId_,&outputInfo_),L"GetOutputStreamInfo"))return false;
+    outputProvidesSamples_=(outputInfo_.dwFlags&(MFT_OUTPUT_STREAM_PROVIDES_SAMPLES|MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES))!=0;
+    if(!readExtradata())return false;
+    // GetOutputCurrentType can lag the type that actually carries the blob.
+    if(extradata_.empty()&&withHeader&&!takeSequenceHeader(withHeader.Get()))return false;
+    if(extradata_.empty())
+        log::info("mf-encoder","sequence header still absent after the output stream change");
+    return true;
+}
+
+bool MfVideoEncoder::ensureExtradata(IMFSample* sample,const uint8_t* data,size_t size){
+    if(!extradata_.empty())return true;
+    if(sample&&!takeSequenceHeader(sample))return false;
+    if(extradata_.empty()&&!readExtradata())return false;
+    if(!extradata_.empty())return true;
+    auto recovered=annexBParameterSets(data,size,hevc_);
+    if(recovered.empty()){
+        log::error("mf-encoder","no SPS/PPS on the output type or in the encoded sample");
+        error_=L"编码器未提供序列头（SPS/PPS）";
         return false;
     }
-    extradata_.resize(size);
-    if(FAILED(current->GetBlob(MF_MT_MPEG_SEQUENCE_HEADER,extradata_.data(),size,nullptr))){
-        log::error("mf-encoder","GetBlob(sequence header) failed");
-        return false;
-    }
-    log::info("mf-encoder",std::format("sequence header bytes={}",extradata_.size()));
+    extradata_=std::move(recovered);
+    log::info("mf-encoder",std::format("sequence header recovered from Annex B bytes={}",extradata_.size()));
     return true;
 }
 
@@ -524,14 +610,22 @@ bool MfVideoEncoder::writeSample(IMFSample* sample){
     const int64_t index=liveTimestamps_?int64_t(time/10):llround(double(time)*double(fpsNum_)/double(fpsDen_)/double(kTicksPerSecond));
     UINT32 clean=0;
     const bool key=SUCCEEDED(sample->GetUINT32(MFSampleExtension_CleanPoint,&clean))&&clean!=0;
+    // The muxer writes avcC/hvcC from headers() inside this callback when the
+    // sequence header was deferred, so the bytes have to be in place first.
+    if(!ensureExtradata(sample,data,length)){buffer->Unlock();return false;}
     const bool accepted=writer_(data,length,index,key);
     buffer->Unlock();
-    if(!accepted)log::error("mf-encoder",std::format("mux rejected the encoded frame index={} bytes={}",index,length));
+    if(!accepted){
+        log::error("mf-encoder",std::format("mux rejected the encoded frame index={} bytes={}",index,length));
+        if(error_.empty())error_=L"封装器拒绝了编码帧";
+    }
     else ++written_;
     return accepted;
 }
 
 bool MfVideoEncoder::drainOutputs(bool waitForOutput){
+    // One stream change is normal (Quick Sync). A loop means the MFT never settled.
+    int streamChanges=0;
     for(;;){
         if(async_){
             if(!haveOutput_){
@@ -554,16 +648,40 @@ bool MfVideoEncoder::drainOutputs(bool waitForOutput){
         const HRESULT hr=transform_->ProcessOutput(0,1,&out,&status);
         if(out.pEvents)out.pEvents->Release();
         haveOutput_=false;
+        // Quick Sync returns MF_E_TRANSFORM_STREAM_CHANGE (or the format-change
+        // status) on the first ProcessOutput and only then exposes SPS/PPS.
+        // Renegotiate before deciding the sample is undeliverable.
+        // FORMAT_CHANGE on a successful sample is only the deferred-header case.
+        // A later flag must not SetOutputType again on an MFT that already
+        // published SPS/PPS at open (AMD and NVIDIA hardware MFTs).
+        const bool formatChange=hr==MF_E_TRANSFORM_STREAM_CHANGE
+            ||(extradata_.empty()&&(out.dwStatus&MFT_OUTPUT_DATA_BUFFER_FORMAT_CHANGE)!=0);
+        if(formatChange){
+            log::info("mf-encoder","stream change requested; renegotiating types");
+            if(++streamChanges>8){
+                log::error("mf-encoder","output stream change did not settle");
+                error_=L"MFT stream change did not settle";
+                if(provided)provided->Release();
+                if(out.pSample&&out.pSample!=provided)out.pSample->Release();
+                return false;
+            }
+            if(!acceptStreamChange()){
+                if(provided)provided->Release();
+                if(out.pSample&&out.pSample!=provided)out.pSample->Release();
+                return false;
+            }
+            if(FAILED(hr)){
+                if(provided)provided->Release();
+                if(out.pSample&&out.pSample!=provided)out.pSample->Release();
+                // The HaveOutput event is not repeated. ProcessOutput again.
+                haveOutput_=true;
+                continue;
+            }
+        }
         if(hr==MF_E_TRANSFORM_NEED_MORE_INPUT){
             if(provided)provided->Release();
             if(draining_)drainingDone_=true;
             return true;
-        }
-        if(hr==MF_E_TRANSFORM_STREAM_CHANGE){
-            if(provided)provided->Release();
-            log::info("mf-encoder","stream change requested; renegotiating types");
-            if(!setupTypes()||!readExtradata())return false;
-            continue;
         }
         if(FAILED(hr)){
             if(provided)provided->Release();
@@ -718,6 +836,7 @@ bool MfVideoEncoder::openLive(uint32_t width,uint32_t height,const EncoderConfig
     if(!check(transform_->ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH,0),L"Flush"))return false;
     if(!check(transform_->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING,0),L"BeginStreaming"))return false;
     if(!check(transform_->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM,0),L"StartOfStream"))return false;
+    if(extradata_.empty()&&!readExtradata())return false;
     error_.clear();
     return true;
 }

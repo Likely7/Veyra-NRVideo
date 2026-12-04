@@ -204,8 +204,33 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
             if(rc<0)return failAv(L"写入视频帧",rc);
             ++written;return writeAudioUntil(audioEndSeconds);
         };
+        // avformat_write_header turns codecpar extradata into avcC/hvcC. NVENC and
+        // MFTs that publish SPS/PPS at open take the immediate path. Quick Sync
+        // leaves extradata empty until the first output stream change, so the
+        // same write happens from the first packet callback instead.
+        auto commitMuxHeader=[&](const std::vector<uint8_t>& headers)->bool{
+            if(headers.empty()){failureReason=L"编码器未提供序列头（SPS/PPS）";return false;}
+            if(cp->extradata){av_freep(&cp->extradata);cp->extradata_size=0;}
+            cp->extradata=static_cast<uint8_t*>(av_mallocz(headers.size()+AV_INPUT_BUFFER_PADDING_SIZE));
+            if(!cp->extradata){failureReason=L"无法分配封装序列头";return false;}
+            memcpy(cp->extradata,headers.data(),headers.size());
+            cp->extradata_size=int(headers.size());
+            if(!mux->pb){
+                const int opened=avio_open(&mux->pb,utf8(partial).c_str(),AVIO_FLAG_WRITE);
+                if(opened<0)return failAv(L"创建输出文件",opened);
+            }
+            const int wrote=avformat_write_header(mux,nullptr);
+            if(wrote<0)return failAv(L"写入封装文件头",wrote);
+            headerWritten=true;
+            return true;
+        };
         auto writer=[&](const uint8_t* bytes,size_t size,int64_t pts,bool key){
-            if(!headerWritten)return false;
+            if(!headerWritten){
+                if(!encoder){failureReason=L"编码器未提供序列头（SPS/PPS）";return false;}
+                const auto headers=encoder->headers();
+                veyra::log::info("export",std::format("writing muxer header after deferred SPS/PPS bytes={}",headers.size()));
+                if(!commitMuxHeader(headers))return false;
+            }
             if(timestamps.empty()||timestamps.front().first!=pts){failureReason=L"编码器返回了未知帧序号";return false;}
             const auto timeUs=timestamps.front().second;timestamps.pop_front();
             if(!flushVideo(timeUs))return false;
@@ -226,11 +251,10 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
         }
         encoderName=encoder->describe();
         veyra::log::info("export",std::format("encoder={} codec={} rateControl={} bitrateMbps={} rate={}/{}",std::string(sink::encoderBackendName(encoder->backend())),hevc?"HEVC":"H264",std::string(sink::exportRateControlName(encoderConfig.rateControl)),encoderConfig.bitrateMbps,rate.num,rate.den));
-        auto headers=encoder->headers();cp->extradata=static_cast<uint8_t*>(av_mallocz(headers.size()+AV_INPUT_BUFFER_PADDING_SIZE));if(!cp->extradata)break;memcpy(cp->extradata,headers.data(),headers.size());cp->extradata_size=int(headers.size());
-        int muxResult=avio_open(&mux->pb,utf8(partial).c_str(),AVIO_FLAG_WRITE);
-        if(muxResult<0){failAv(L"创建输出文件",muxResult);break;}
-        muxResult=avformat_write_header(mux,nullptr);
-        if(muxResult<0){failAv(L"写入封装文件头",muxResult);break;}headerWritten=true;
+        const auto headers=encoder->headers();
+        if(!headers.empty()){
+            if(!commitMuxHeader(headers))break;
+        }else veyra::log::info("export","sequence header deferred; avcC/hvcC waits for the first output stream change");
         uint64_t sourceCount=0,generatedCount=0,holdCount=0;int64_t outputIndex=0;bool error=false;std::shared_ptr<pipeline::FrameLease> lastReal;
         double previousPts=0;int64_t lastOutputUs=-1;ContinuousTimeline timeline;
         uint64_t slowFrames=0;
@@ -402,8 +426,12 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
         const int64_t finalEnd=requestedEnd>0?std::min(estimatedEnd,int64_t(std::llround((requestedEnd-videoOriginSeconds)*1000000))):estimatedEnd;
         if(!flushVideo(finalEnd))break;
         if(!writeAudioUntil(audioEndSeconds,true))break;
+        if(!headerWritten){
+            if(failureReason.empty())failureReason=L"编码器未输出带序列头的画面，未写入文件";
+            break;
+        }
         progress(.995,L"正在收尾：写入封装索引");
-        muxResult=av_write_trailer(mux);
+        int muxResult=av_write_trailer(mux);
         if(muxResult<0){failAv(L"写入封装索引",muxResult);break;}
         ok=written>0;if(counts)counts({sourceCount,generatedCount,holdCount,uint64_t(written)});
     }while(false); }catch(const std::exception& e){veyra::log::error("export",std::format("exception: {}",e.what()));failureReason=L"导出异常，请查看诊断";ok=false;}
