@@ -50,11 +50,20 @@ void main(uint3 id : SV_DispatchThreadID)
         current[j] = luma(currentColor[clamp(p + int2(j % 3 - 1, j / 3 - 1), int2(0, 0), limit)].rgb);
     const int2 cell = p / int(gridSize);
     const int2 cellLimit = int2(gridW - 1, gridH - 1);
+    int2 rawCells[9];
+    bool uniform = true;
+    [unroll] for (int u = 0; u < 9; ++u) {
+        const int2 offset = int2(u % 3 - 1, u / 3 - 1);
+        rawCells[u] = rawFlow[clamp(cell + offset, int2(0, 0), cellLimit)];
+        uniform = uniform && all(rawCells[u] == rawCells[0]);
+    }
     float bestCost = 1e9;
     float2 best = 0;
+    // Equal cells share one vector. The centre wins the tie without the bias,
+    // so the other eight photometric tests cannot change the result.
     [unroll] for (int k = 0; k < 9; ++k) {
-        const int2 offset = int2(k % 3 - 1, k / 3 - 1);
-        const float2 v = float2(rawFlow[clamp(cell + offset, int2(0, 0), cellLimit)]) * scale;
+        if (uniform && k != 4) continue;
+        const float2 v = float2(rawCells[k]) * scale;
         const int2 q = p + int2(round(v));
         float cost = 0;
         [unroll] for (int j = 0; j < 9; ++j)

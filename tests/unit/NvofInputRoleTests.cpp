@@ -33,6 +33,12 @@ int main() {
     check(textureA == 6 && textureB == 5, "after an even frame A is newest and B is the one before");
     check(!veyra::pipeline::flowPostRangesOverlap(), "densify, refine and fill descriptor ranges do not overlap");
     check(veyra::pipeline::kFlowPostHeapDescriptors == 30u, "the shared flow heap is the three ranges placed end to end");
+    const int sameVectors[9] = {7, 7, 7, 7, 7, 7, 7, 7, 7};
+    const float sameCosts[9] = {0.2f, 0.2f, 0.2f, 0.2f, 0.2f, 0.2f, 0.2f, 0.2f, 0.2f};
+    check(veyra::pipeline::flowRefineWinner(sameVectors, sameCosts, 0.004f) == 4, "equal cells keep the centre vector");
+    const int mixedVectors[9] = {1, 1, 1, 1, 2, 1, 1, 1, 1};
+    const float mixedCosts[9] = {0.5f, 0.5f, 0.5f, 0.5f, 0.4f, 0.01f, 0.5f, 0.5f, 0.5f};
+    check(veyra::pipeline::flowRefineWinner(mixedVectors, mixedCosts, 0.004f) == 5, "a cheaper neighbour still wins");
     check(veyra::pipeline::flowFillFartherCannotWin(0.004f, 0.002f, 4), "a close match beats every farther ring");
     check(!veyra::pipeline::flowFillFartherCannotWin(0.5f, 0.002f, 4), "a poor match can still lose to a farther pixel");
     check(!veyra::pipeline::flowFillFartherCannotWin(0.0f, -0.01f, 4), "a negative distance weight keeps the full search");

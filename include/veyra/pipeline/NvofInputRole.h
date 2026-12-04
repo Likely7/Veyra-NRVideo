@@ -23,6 +23,21 @@ inline constexpr uint32_t kFlowPostHeapDescriptors = kFillHeapBase + kFillDescri
 
 // FlowFill.hlsl: a sample at a farther ring scores at least distanceWeight times
 // that ring's radius, and only a strictly better score replaces the vector.
+// FlowRefine.hlsl: nine equal raw vectors collapse to the centre candidate.
+// Its cost has no tie bias, so the other eight copies cannot win.
+inline int flowRefineWinner(const int vectors[9], const float costs[9], float tieBias) {
+    bool uniform = true;
+    for (int i = 1; i < 9; ++i) if (vectors[i] != vectors[0]) uniform = false;
+    float best = 1.0e9f;
+    int at = 4;
+    for (int k = 0; k < 9; ++k) {
+        if (uniform && k != 4) continue;
+        const float cost = costs[k] + (k == 4 ? 0.f : tieBias);
+        if (cost < best) { best = cost; at = k; }
+    }
+    return at;
+}
+
 inline bool flowFillFartherCannotWin(float bestScore, float distanceWeight, int nextRadius) {
     return distanceWeight >= 0.f && bestScore <= distanceWeight * static_cast<float>(nextRadius);
 }
