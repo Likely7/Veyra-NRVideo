@@ -92,13 +92,18 @@ void main(uint3 p : SV_DispatchThreadID) {
         float y, cb, cr;
         if (packing == 4) { y = second ? pair.w : pair.y; cb = pair.x; cr = pair.z; }
         else { y = second ? pair.z : pair.x; cb = pair.w; cr = pair.y; }
-        // Co-sited 4:2:2 chroma: the odd pixel averages its pair's chroma with
-        // the next pair's, as in Yuy2ToLinear.hlsl (and OBS), instead of
-        // repeating it, so coloured edges do not step in two-pixel blocks.
-        if (second) {
-            const float4 next = packedBytes[uint2(min(p.x / 2 + 1, width / 2 - 1), p.y)];
-            cb = 0.5 * (cb + (packing == 4 ? next.x : next.w));
-            cr = 0.5 * (cr + (packing == 4 ? next.z : next.y));
+        // Same siting as Yuy2ToLinear.hlsl. Untagged and left/co-sited
+        // locations only filter the odd pixel. Centered locations (even,
+        // non-zero) pull a quarter step toward the other neighbour.
+        const uint chromaLocation = asuint(reserved);
+        const bool centered = chromaLocation != 0 && (chromaLocation & 1) == 0;
+        if (centered || second) {
+            const int neighbor = clamp(int(p.x / 2) + (centered && !second ? -1 : 1), 0, int(width / 2) - 1);
+            const float4 next = packedBytes[uint2(neighbor, p.y)];
+            const float ncb = packing == 4 ? next.x : next.w;
+            const float ncr = packing == 4 ? next.z : next.y;
+            cb = lerp(cb, ncb, centered ? 0.25 : 0.5);
+            cr = lerp(cr, ncr, centered ? 0.25 : 0.5);
         }
         float2 uv = float2(cb, cr) - 128.0 / 255.0;
         if (limited > 0.5) { y = (y - 16.0 / 255.0) * (255.0 / 219.0); uv *= 255.0 / 224.0; }
