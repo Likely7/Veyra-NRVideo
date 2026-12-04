@@ -541,52 +541,52 @@ struct QmlPlayerBridge::Impl {
         cfg.playerSpace = prefBool("ps5GyroAimPlayerSpace", true);
         gyroToStick.setConfig(cfg);
         gyroToStickSynced = true;
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+        const remoteplay::AimCurve curve = streamInput ? streamInput->measuredAimCurve() : remoteplay::AimCurve{};
+        engine.setRemotePlayGyroToStick(gyroToStick.config(), curve);
+#endif
     }
-    void applyGyroToStick(remoteplay::ControllerState& state) {
+    bool pollGyroCalibration(const remoteplay::ControllerState& state) {
         if (!gyroToStickSynced) syncGyroToStick();
-        if (l2AutoCalStage > 0) {
-            const bool l2Held = state.l2 >= 25;
-            const bool stickMoved = std::hypot(double(state.rightX) / 32767.0, double(state.rightY) / 32767.0) > 0.25;
-            if (stickMoved) {
+        if (l2AutoCalStage <= 0) return false;
+        const QString prevStatus = l2AutoCalStatus;
+        const bool l2Held = state.l2 >= 25;
+        const bool stickMoved = std::hypot(double(state.rightX) / 32767.0, double(state.rightY) / 32767.0) > 0.25;
+        if (stickMoved) {
+            l2AutoCalStage = 0;
+            l2AutoCalStatus = QStringLiteral("检测到右摇杆移动，已取消自动校准。");
+        } else if (l2AutoCalStage == 1) {
+            if (l2Held) {
+                controller.calibrate();
+                l2AutoCalStage = 2;
+                l2AutoCalSamples = 0;
+                l2AutoCalPeakNoise = 0.0;
+                l2AutoCalStatus = QStringLiteral("正在按住 L2 采集零偏与静止抖动，请稳住手柄 1.5 秒…");
+            }
+        } else if (l2AutoCalStage == 2) {
+            if (!l2Held) {
                 l2AutoCalStage = 0;
-                l2AutoCalStatus = QStringLiteral("检测到右摇杆移动，已取消自动校准。");
-            } else if (l2AutoCalStage == 1) {
-                if (l2Held) {
-                    controller.calibrate();
-                    l2AutoCalStage = 2;
-                    l2AutoCalSamples = 0;
-                    l2AutoCalPeakNoise = 0.0;
-                    l2AutoCalStatus = QStringLiteral("正在按住 L2 采集零偏与静止抖动，请稳住手柄 1.5 秒…");
+                l2AutoCalStatus = QStringLiteral("已松开 L2，自动校准已取消。");
+            } else if (state.motionValid) {
+                const double spd = std::hypot(double(state.gyro[0]), double(state.gyro[1]));
+                if (spd < 0.10) {
+                    l2AutoCalPeakNoise = std::max(l2AutoCalPeakNoise, spd);
+                    ++l2AutoCalSamples;
                 }
-            } else if (l2AutoCalStage == 2) {
-                if (!l2Held) {
+                if (l2AutoCalSamples >= 300) { // ~1.2s at 4ms
+                    const double bestTight = std::clamp(std::round(l2AutoCalPeakNoise * 1.05 * 500.0) / 500.0, 0.0, 0.015);
+                    prefs[QStringLiteral("ps5GyroAimTightening")] = bestTight;
+                    const double sx = prefs.value(QStringLiteral("ps5GyroAimSensX"), 1.5).toDouble();
+                    const double sy = prefs.value(QStringLiteral("ps5GyroAimSensY"), 1.8).toDouble();
+                    if (sy < sx * 1.15) prefs[QStringLiteral("ps5GyroAimSensY")] = std::round(sx * 1.2 * 20.0) / 20.0;
+                    syncGyroToStick();
+                    savePrefs();
                     l2AutoCalStage = 0;
-                    l2AutoCalStatus = QStringLiteral("已松开 L2，自动校准已取消。");
-                } else if (state.motionValid) {
-                    const double spd = std::hypot(double(state.gyro[0]), double(state.gyro[1]));
-                    if (spd < 0.12) {
-                        l2AutoCalPeakNoise = std::max(l2AutoCalPeakNoise, spd);
-                        ++l2AutoCalSamples;
-                    }
-                    if (l2AutoCalSamples >= 300) { // ~1.2s at 4ms
-                        const double bestTight = std::clamp(std::round(l2AutoCalPeakNoise * 1.15 * 200.0) / 200.0, 0.0, 0.035);
-                        prefs[QStringLiteral("ps5GyroAimTightening")] = bestTight;
-                        const double sx = prefs.value(QStringLiteral("ps5GyroAimSensX"), 1.5).toDouble();
-                        const double sy = prefs.value(QStringLiteral("ps5GyroAimSensY"), 1.8).toDouble();
-                        if (sy < sx * 1.15) prefs[QStringLiteral("ps5GyroAimSensY")] = std::round(sx * 1.2 * 20.0) / 20.0;
-                        syncGyroToStick();
-                        savePrefs();
-                        l2AutoCalStage = 0;
-                        l2AutoCalStatus = QStringLiteral("L2 体感自动校准完成 · 零偏已扣 · 防手抖 %1").arg(bestTight, 0, 'f', 3);
-                    }
+                    l2AutoCalStatus = QStringLiteral("L2 体感自动校准完成 · 零偏已扣 · 防手抖 %1").arg(bestTight, 0, 'f', 3);
                 }
             }
-            return;
         }
-        const auto nowUs = std::chrono::duration_cast<std::chrono::microseconds>(
-            std::chrono::steady_clock::now().time_since_epoch()).count();
-        const remoteplay::AimCurve* measured = streamInput ? &streamInput->measuredAimCurve() : nullptr;
-        gyroToStick.apply(state, nowUs, measured);
+        return l2AutoCalStatus != prevStatus;
     }
     // One SDL pad reader shared by PS5 stream, PS5 手柄控制, PC and Xbox streaming.
     // Each user acquires it and only the last release stops it, so the timer of a

@@ -99,6 +99,10 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         QString::fromStdWString((impl_->dataDir / L"ps5-keyboard-map.v1.json").wstring()),
         [this] { return ps5InputTarget(); }, [this] { return xboxInputTarget(); });
     connect(this, &QmlPlayerBridge::mediaOpenRequested, this, [this] { impl_->streamInput->releasePs5(); });
+#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_XBOX)
+    impl_->syncGyroToStick();
+    connect(impl_->streamInput.get(), &ui::StreamInputCapture::mappingChanged, this, [this] { impl_->syncGyroToStick(); });
+#endif
 #endif
     impl_->engine.setCaptureAudioMonitoring(impl_->prefBool("captureAudioMonitor",true));
     // Keep main's established key; also read the PR's key for users of its build.

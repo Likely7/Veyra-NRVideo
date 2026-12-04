@@ -367,10 +367,17 @@ void RemotePlaySessionSource::setMappedController(std::weak_ptr<remoteplay::Mapp
     mappedPressOnly_ = touchpadPressOnly;
 }
 
+void RemotePlaySessionSource::setGyroToStick(const remoteplay::GyroToStick::Config& cfg, const remoteplay::AimCurve& curve) {
+    std::lock_guard lock(mutex_);
+    gyroToStick_.setConfig(cfg);
+    gyroAimCurve_ = curve;
+}
+
 remoteplay::ControllerState RemotePlaySessionSource::takeControllerLocked(remoteplay::HostTime now){
     if(now-controllerStamp_>1000000){
         pendingControllers_.clear();
         controller_={};
+        gyroToStick_.reset();
     }
     // Remove only expired states so a fresh press and release still reach the
     // console in order, even when the decoder owner has stalled.
@@ -382,9 +389,13 @@ remoteplay::ControllerState RemotePlaySessionSource::takeControllerLocked(remote
     }
     if (const auto mapped = mappedController_.lock()) {
         auto pad = mapped->sample(now / 10, controller_);
+        controller_.motionSampleCount = 0;
         return mappedPressOnly_ ? remoteplay::touchpadPressOnly(pad) : pad;
     }
-    return controller_;
+    auto out = controller_;
+    controller_.motionSampleCount = 0;
+    gyroToStick_.apply(out, now / 10, gyroAimCurve_.valid() ? &gyroAimCurve_ : nullptr);
+    return out;
 }
 bool RemotePlaySessionSource::loginPin(uint64_t requestId,std::string_view pin){
     std::lock_guard lock(mutex_);

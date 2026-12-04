@@ -671,7 +671,7 @@ bool QmlPlayerBridge::ps5Connect(bool startupFullscreen) {
                     if (j.engine.remotePlayInputActive()) {
                         const bool focused = QGuiApplication::focusWindow() != nullptr;
                         auto physical = j.controller.poll(focused);
-                        j.applyGyroToStick(physical);
+                        if (j.pollGyroCalibration(physical)) emit ps5GyroAimChanged();
                         j.engine.remotePlayController(physical);
                         j.controller.feedback(j.engine.remotePlayFeedback(), focused);
                     } else {
@@ -1017,7 +1017,7 @@ void QmlPlayerBridge::startPs5Control(bool restart) {
             }
             const bool focused = QGuiApplication::focusWindow() != nullptr || j.prefBool("ps5ControlBackground", false);
             auto physical = j.controller.poll(focused);
-            j.applyGyroToStick(physical);
+            if (j.pollGyroCalibration(physical)) emit ps5GyroAimChanged();
             j.engine.remotePlayController(physical);
             j.controller.feedback(j.engine.remotePlayFeedback(), focused);
         });

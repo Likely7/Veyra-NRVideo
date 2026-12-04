@@ -260,8 +260,8 @@ ColumnLayout {
                         Layout.preferredWidth: 120
                         from: 0.2; to: 8.0; stepSize: 0.1
                         valueFromModel: true
-                        value: Number(gyroAimCard.cfg.sensY ?? 1.2)
-                        defaultValue: 1.2
+                        value: Number(gyroAimCard.cfg.sensY ?? 1.8)
+                        defaultValue: 1.8
                         resettable: true
                         live: false
                         onMoved: v => page.bridge?.ps5GyroAimSet("sensY", v)
@@ -284,8 +284,8 @@ ColumnLayout {
                         Layout.preferredWidth: 120
                         from: 0.0; to: 0.30; stepSize: 0.01
                         valueFromModel: true
-                        value: Number(gyroAimCard.cfg.deadzone ?? 0.10)
-                        defaultValue: 0.10
+                        value: Number(gyroAimCard.cfg.deadzone ?? 0.12)
+                        defaultValue: 0.12
                         resettable: true
                         live: false
                         onMoved: v => page.bridge?.ps5GyroAimSet("deadzone", v)
@@ -330,7 +330,7 @@ ColumnLayout {
                     VSlider {
                         id: gyroTight
                         Layout.preferredWidth: 120
-                        from: 0.0; to: 0.15; stepSize: 0.005
+                        from: 0.0; to: 0.08; stepSize: 0.002
                         valueFromModel: true
                         value: Number(gyroAimCard.cfg.tightening ?? 0.0)
                         defaultValue: 0.0
