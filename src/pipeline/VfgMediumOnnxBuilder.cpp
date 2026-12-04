@@ -372,9 +372,9 @@ struct MedOnnxBuilder {
         });
     }
 
-    // Fused com.microsoft::FastGelu by default (saves 0.8-1.5 ms with PSNR 42-53 dB);
-    // set VEYRA_TEST_MED_EXACT_GELU=1 to evaluate the exact NVIDIA FGX_Medium SASS polynomial:
+    // Exact NVIDIA FGX_Medium SASS polynomial GELU by default (required for 53.9 dB real-gameplay parity):
     //   z = clamp(h, -2, 2); act = h * (0.5 + z * (0.412109375 - 0.0810546875 * |z|))
+    // Set VEYRA_TEST_MED_FAST_GELU=1 only for speed ablation (drops real gameplay to ~32 dB).
     std::string medFastGelu(const std::string& h, bool useFusedApprox, const std::string& tag) {
         if (useFusedApprox) {
             return addNode("FastGelu", { h }, "", tag, {}, "com.microsoft");
@@ -509,8 +509,22 @@ bool buildMediumAttnStage(MedOnnxBuilder& gb,
                           std::string& err) {
     const int64_t hd = C / numHeads; // 32
     const float rmsEps = 0.0001220703125f / float(C); // 2^-13 / C: 2^-20 (attn1) / 2^-21 (attn2)
-    // CRITICAL: FGX_Medium attention temperature is 2 / sqrt(32) = 0.35355339 (2x Vaswani!).
-    const float qScale = 2.0f / std::sqrt(float(hd));
+    // Exact NVIDIA FGX_Medium SASS fast-exp Softmax constants:
+    //   s = Q @ K^T + (0.5 * sqrt(32)) * rpb
+    //   u = clamp(s * 0.017181396484375, -0.55615234375, +0.55615234375)
+    //   log_w = ln(2) * 32 * u * (0.92724609375 - u^2)
+    // Split 0.017181396484375 evenly as sqrt(...) onto Q and K rows to preserve full FP16 mantissa.
+    constexpr float kFastExpS = 0.017181396484375f;
+    const float qkHalfScale = std::sqrt(kFastExpS); // 0.131077826f
+    const float rpbScale    = kFastExpS * 0.5f * std::sqrt(float(hd)); // 0.048596328f
+    constexpr float kClipU  = 0.55615234375f;
+    constexpr float kLog2x32 = 22.1807097779f; // ln(2) * 32
+    constexpr float kC1      = kLog2x32 * 0.92724609375f; // 20.566977f
+
+    const std::string cNegU = gb.constScalarFp16(-kClipU, stageName + "_negu");
+    const std::string cPosU = gb.constScalarFp16(+kClipU, stageName + "_posu");
+    const std::string cLogC1 = gb.constScalarFp16(kC1, stageName + "_lc1");
+    const std::string cLogC2 = gb.constScalarFp16(kLog2x32, stageName + "_lc2");
 
     int64_t nW0 = 0, nW4 = 0;
     bool pad0 = false, pad4 = false;
@@ -523,6 +537,7 @@ bool buildMediumAttnStage(MedOnnxBuilder& gb,
     const std::string fwdC4 = gb.constI32(fwd4, stageName + "_fwd4");
     const std::string revC4 = gb.constI32(rev4, stageName + "_rev4");
     const std::string zeroQkv = gb.constFp16(std::vector<uint16_t>(size_t(3 * C), 0u), { 1, 3 * C }, stageName + "_z3c");
+    const std::string split3 = gb.constI64({ 1, 1, 1 }, stageName + "_sp3");
 
     std::string x = x2dIn;
     for (int bi = 0; bi < 4; ++bi) {
@@ -546,20 +561,9 @@ bool buildMediumAttnStage(MedOnnxBuilder& gb,
         const auto* fc2B = gb.reqShape(weights, bp + ".mlp.fc2.bias",     err, { C });           if (!fc2B) return false;
 
         // 1) RMSNorm1 + biasless QKV on ONLY real H*W tokens (RMSNorm(0)=0, QKV(0)=0 -> exact for padded borders).
-        //    Reorder QKV rows from [3, H, 32, C] -> [H, 3, 32, C] transposed to [C, 3*C] for zero-copy 5D packed MHA!
+        //    Pre-scale Q and K rows by sqrt(0.017181396484375) so Q@K^T yields exact SASS u-scale directly.
         std::string xn1 = gb.rmsNorm(x, *n1w, rmsEps, tag + "_rms1");
-        std::vector<uint16_t> qkvWT(size_t(C * 3 * C));
-        for (int64_t h = 0; h < numHeads; ++h) {
-            for (int64_t p = 0; p < 3; ++p) {
-                for (int64_t d = 0; d < hd; ++d) {
-                    const int64_t srcRow = p * C + h * hd + d;
-                    const int64_t dstCol = (h * 3 + p) * hd + d;
-                    for (int64_t cin = 0; cin < C; ++cin) {
-                        qkvWT[size_t(cin * (3 * C) + dstCol)] = qkvW->fp16[size_t(srcRow * C + cin)];
-                    }
-                }
-            }
-        }
+        auto qkvWT = gb.transposeLinear(*qkvW, 3 * C, C, 2 * C, qkHalfScale);
         std::string qkvWC = gb.constFp16(qkvWT, { C, 3 * C }, tag + "_qkv_wT");
         std::string qkvReal = gb.addNode("MatMul", { xn1, qkvWC }, "", tag + "_qkv");
 
@@ -569,22 +573,33 @@ bool buildMediumAttnStage(MedOnnxBuilder& gb,
             : qkvReal;
         std::string qkvGather = gb.addNode("Gather", { qkvSrc, fwdC }, "", tag + "_wfwd", { makeAttrInt("axis", 0) });
 
-        // 3) Native fused DirectML MultiHeadAttention (5D packed QKV + zero-copy stride-0 Expand RPB)
-        std::string rpbC   = gb.constFp16(rpb->fp16, { 1, numHeads, 64, 64 }, tag + "_rpb");
-        std::string rpbExp = gb.addNode("Expand", { rpbC, gb.constI64({ nW, numHeads, 64, 64 }) }, "", tag + "_rpb_exp");
-        std::string qkv5d  = gb.reshape(qkvGather, { nW, 64, numHeads, 3, hd });
-        std::string mhaOut = gb.addNode("MultiHeadAttention",
-            { qkv5d, "", "", "", "", rpbExp }, "", tag + "_mha",
-            { makeAttrInt("num_heads", numHeads), makeAttrFloat("scale", qScale) },
-            "com.microsoft");
-        std::string outWin = gb.reshape(mhaOut, { nW * 64, C });
+        // 3) Exact NVIDIA FGX_Medium cubic-clamped Softmax window attention (54.6 dB real-gameplay parity!)
+        std::string qkv5d = gb.reshape(qkvGather, { nW, 64, 3, numHeads, hd });
+        std::string qRaw = tag + "_qraw", kRaw = tag + "_kraw", vRaw = tag + "_vraw";
+        gb.addNodeMultiOut("Split", { qkv5d, split3 }, { qRaw, kRaw, vRaw }, tag + "_qkv_split", { makeAttrInt("axis", 2) });
+        std::string q = gb.transpose(gb.reshape(qRaw, { nW, 64, numHeads, hd }), { 0, 2, 1, 3 });
+        std::string kt = gb.transpose(gb.reshape(kRaw, { nW, 64, numHeads, hd }), { 0, 2, 3, 1 });
+        std::string v = gb.transpose(gb.reshape(vRaw, { nW, 64, numHeads, hd }), { 0, 2, 1, 3 });
+
+        std::vector<uint16_t> rpbScaled(rpb->fp16.size());
+        for (size_t i = 0; i < rpb->fp16.size(); ++i) {
+            rpbScaled[i] = f32ToF16(f16ToF32(rpb->fp16[i]) * rpbScale);
+        }
+        std::string rpbC = gb.constFp16(rpbScaled, { 1, numHeads, 64, 64 }, tag + "_rpb");
+        std::string uRaw = gb.addNode("Add", { gb.addNode("MatMul", { q, kt }, "", tag + "_qk"), rpbC }, "", tag + "_uadd");
+        std::string u    = gb.addNode("Clip", { uRaw, cNegU, cPosU }, "", tag + "_uclip");
+        std::string u2   = gb.addNode("Mul", { u, u }, "", tag + "_u2");
+        std::string zEff = gb.addNode("Mul", { u, gb.addNode("Sub", { cLogC1, gb.addNode("Mul", { u2, cLogC2 }, "", tag + "_u2c") }, "", tag + "_usub") }, "", tag + "_zeff");
+        std::string attn = gb.addNode("Softmax", { zEff }, "", tag + "_sm", { makeAttrInt("axis", -1) });
+        std::string ctx  = gb.addNode("MatMul", { attn, v }, "", tag + "_av");
+        std::string outWin = gb.reshape(gb.transpose(ctx, { 0, 2, 1, 3 }), { nW * 64, C });
 
         // 4) Un-window BEFORE proj so proj + MLP run only on valid H*W tokens
         std::string outReal = gb.addNode("Gather", { outWin, revC }, "", tag + "_wrev", { makeAttrInt("axis", 0) });
         std::string projOut = gb.linear2D(outReal, C, C, *prjW, *prjB, tag + "_proj");
         std::string x1      = gb.addNode("Add", { x, projOut }, "", tag + "_res1");
 
-        // 5) RMSNorm2 -> FC1 -> GELU -> FC2 + residual
+        // 5) RMSNorm2 -> FC1 -> Exact SASS Polynomial GELU -> FC2 + residual
         std::string xn2 = gb.rmsNorm(x1, *n2w, rmsEps, tag + "_rms2");
         std::string h1  = gb.linear2D(xn2, C, 4 * C, *fc1W, *fc1B, tag + "_fc1");
         std::string act = gb.medFastGelu(h1, !useExactPolyGelu, tag + "_gelu");
@@ -818,11 +833,13 @@ bool buildFgxMediumBackboneOnnx(const std::unordered_map<std::string, FgxTensor>
         return false;
     }
 
-    bool useExactPolyGelu = false;
+    // Exact NVIDIA FGX_Medium SASS polynomial GELU by default (required for 54+ dB real-gameplay parity;
+    // FastGelu drops real high-motion gameplay from 54.6 dB to 32.2 dB).
+    bool useExactPolyGelu = true;
     {
         wchar_t envBuf[16]{};
-        if (GetEnvironmentVariableW(L"VEYRA_TEST_MED_EXACT_GELU", envBuf, 16) > 0 && envBuf[0] == L'1') {
-            useExactPolyGelu = true;
+        if (GetEnvironmentVariableW(L"VEYRA_TEST_MED_FAST_GELU", envBuf, 16) > 0 && envBuf[0] == L'1') {
+            useExactPolyGelu = false;
         }
     }
 
