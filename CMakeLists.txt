@@ -179,6 +179,13 @@ target_link_libraries(veyra_screen_text_tests PRIVATE veyra_base)
 add_executable(veyra_caption_presenter_tests tests/unit/CaptionPresenterTests.cpp)
 target_compile_features(veyra_caption_presenter_tests PRIVATE cxx_std_20)
 
+# Annex B SPS/PPS collection for MFTs that defer MF_MT_MPEG_SEQUENCE_HEADER (#482).
+add_executable(veyra_annexb_parameter_sets_tests tests/unit/AnnexBParameterSetsTests.cpp)
+target_compile_features(veyra_annexb_parameter_sets_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_annexb_parameter_sets_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+veyra_apply_warnings(veyra_annexb_parameter_sets_tests)
+add_test(NAME veyra_annexb_parameter_sets COMMAND veyra_annexb_parameter_sets_tests)
+
 add_executable(veyra_export_timeline_tests tests/unit/ExportTimelineTests.cpp)
 target_compile_features(veyra_export_timeline_tests PRIVATE cxx_std_20)
 target_link_libraries(veyra_export_timeline_tests PRIVATE veyra_base)
