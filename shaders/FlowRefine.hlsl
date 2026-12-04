@@ -51,17 +51,17 @@ void main(uint3 id : SV_DispatchThreadID)
     const int2 cell = p / int(gridSize);
     const int2 cellLimit = int2(gridW - 1, gridH - 1);
     const int2 centerRaw = rawFlow[clamp(cell, int2(0, 0), cellLimit)];
-    bool uniform = true;
+    bool cellsMatch = true;
     [unroll] for (int u = 0; u < 9; ++u) {
         const int2 offset = int2(u % 3 - 1, u / 3 - 1);
-        uniform = uniform && all(rawFlow[clamp(cell + offset, int2(0, 0), cellLimit)] == centerRaw);
+        cellsMatch = cellsMatch && all(rawFlow[clamp(cell + offset, int2(0, 0), cellLimit)] == centerRaw);
     }
     float bestCost = 1e9;
     float2 best = 0;
     // Equal cells share one vector. The centre wins the tie without the bias,
     // so the other eight photometric tests cannot change the result. Mixed cells
     // keep the original nine-way search.
-    if (uniform) {
+    if (cellsMatch) {
         const float2 v = float2(centerRaw) * scale;
         const int2 q = p + int2(round(v));
         float cost = 0;
