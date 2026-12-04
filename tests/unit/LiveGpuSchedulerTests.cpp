@@ -62,6 +62,21 @@ int main(){
     scheduler.push([](int64_t){return Scheduler::Step{State::Complete};},[&]{++failedFinished;});scheduler.advance(600);
     check(scheduler.failed()&&failedFinished==2&&scheduler.occupancy()==0,"failure propagates and finalizes queued work");
     check(!scheduler.push([](int64_t){return Scheduler::Step{State::Complete};},[]{}),"failed scheduler rejects new work");
+    {
+        // Larger than std::function's small buffer: must run from the slot, not a heap target.
+        Scheduler wide;int seen=0;
+        struct Bulk{unsigned char pad[3000];int marker;};
+        Bulk bulk{};bulk.marker=42;
+        check(wide.push([bulk,&seen](int64_t){seen=bulk.marker;return Scheduler::Step{State::Complete};},[]{}),"oversized presentation job fits the fixed slot");
+        wide.advance(0);
+        check(seen==42&&wide.occupancy()==0,"oversized presentation job runs and releases the slot");
+        int phase=0;
+        check(wide.push([&](int64_t){phase=1;return Scheduler::Step{State::Complete};},[&]{
+            wide.push([&](int64_t){phase=2;return Scheduler::Step{State::Complete};},[&]{phase+=10;});
+        }),"finish may queue the next batch into the slot it just left");
+        wide.advance(1);
+        check(phase==12&&wide.occupancy()==0,"job queued from finish runs in the same advance");
+    }
     veyra::engine::TimingWindow timing;for(unsigned i=0;i<100;++i)timing.add(i);check(timing.p95()==94,"percentile order statistic");timing.clear();timing.add(6);check(timing.p95()==6,"reset removes old timing window");
     veyra::engine::FgRecoveryBudget budget;
     {
