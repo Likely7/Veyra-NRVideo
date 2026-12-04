@@ -13639,17 +13639,17 @@
    "ru": "Правый стик часто отклонён полностью. Уменьшите чувствительность преобразования или повысьте чувствительность в игре."
   },
   {
-   "zh": "右键空白添加 · 拖到连线上插入 · 拖远（上下超过一截）或按住 Alt 松手即断开 · 端口拖拽/点击连线 · 中键平移 · 滚轮缩放",
+   "zh": "右键空白添加 · 拖到连线上插入 · 拖远（上下超过一截）或按住 Alt 松手即断开 · 端口拖拽/点击连线 · 中键平移 · 无中键可开平移后左键拖动，或按 Alt 加方向键 · 滚轮缩放",
    "src": "qml/NodePage.qml",
-   "zh-TW": "右鍵空白添加 · 拖到連線上插入 · 拖遠（上下超過一截）或按住 Alt 鬆手即斷開 · 端口拖拽/點擊連線 · 中鍵平移 · 滾輪縮放",
-   "en": "Right-click empty space to add · drop onto a link to insert · drag far (more than a step up or down) or hold Alt when releasing to disconnect · drag/click ports to link · middle button pans · wheel zooms",
-   "ja": "空白を右クリックで追加 · 接続線にドロップで挿入 · 大きく上下に離すか Alt を押しながら離すと切断 · ポートをドラッグ/クリックで接続 · 中ボタンでパン · ホイールでズーム",
-   "ko": "빈 곳을 우클릭해 노드를 추가하거나 연결선 위에 놓아 삽입하세요. 포트를 드래그하거나 클릭해 연결합니다. 멀리 드래그하거나 Alt를 누르면 연결을 끊습니다. 가운데 버튼으로 이동하고 휠로 확대·축소합니다.",
-   "es": "Haga clic con el botón derecho en el espacio vacío para añadir · dejar caer sobre un enlace para insertar · arrastrar lejos (más que un paso hacia arriba o hacia abajo) o sostener Alt cuando se libera para desconectar · arrastrar/haga clic en los puertos para enlazar · los botones medios · zoom de rueda",
-   "fr": "Faites un clic droit sur l'espace vide pour ajouter · déposer sur un lien pour insérer · glisser loin (plus qu'une marche vers le haut ou vers le bas) ou maintenez Alt en libérant pour déconnecter · glisser/cliquer sur les ports vers le lien · les boutons intermédiaires · les zooms de roue",
-   "de": "Rechtsklicken Sie auf leeren Speicherplatz zum Hinzufügen · Drop auf einen Link zum Einfügen · Ziehen Sie weit (mehr als einen Schritt nach oben oder unten) oder halten Sie Alt beim Loslassen zum Trennen · Ziehen / Klicken Sie auf Ports zum Link · Mittelknopfklappen · Radzooms",
-   "pt-BR": "Clique com o botão direito do mouse no espaço vazio para adicionar · soltar em um link para inserir · arrastar para longe (mais do que um passo para cima ou para baixo) ou segurar Alt ao liberar para desconectar · arrastar/clicar portas para link · meio botões panes · zooms de roda",
-   "ru": "Пустое пространство правого клика для добавления · падения на ссылку для вставки · перетаскивания далеко (больше, чем шаг вверх или вниз) или удержания Alt при выпуске для отключения · перетаскивания / щелчка портов для ссылки · нажатия средней кнопки · увеличение колеса"
+   "zh-TW": "右鍵空白添加 · 拖到連線上插入 · 拖遠（上下超過一截）或按住 Alt 鬆手即斷開 · 端口拖拽/點擊連線 · 中鍵平移 · 無中鍵可開平移後左鍵拖動，或按 Alt 加方向鍵 · 滾輪縮放",
+   "en": "Right-click empty space to add · drop onto a link to insert · drag far (more than a step up or down) or hold Alt when releasing to disconnect · drag/click ports to link · middle button pans · with no middle button turn on Pan then left-drag, or hold Alt and use the arrow keys · wheel zooms",
+   "ja": "空白を右クリックで追加 · 接続線にドロップで挿入 · 大きく上下に離すか Alt を押しながら離すと切断 · ポートをドラッグ/クリックで接続 · 中ボタンでパン · 中ボタンがなければパンを開いて左ドラッグ、または Alt と方向キー · ホイールでズーム",
+   "ko": "빈 곳을 우클릭해 노드를 추가하거나 연결선 위에 놓아 삽입하세요. 포트를 드래그하거나 클릭해 연결합니다. 멀리 드래그하거나 Alt를 누르면 연결을 끊습니다. 가운데 버튼으로 이동하고, 가운데 버튼이 없으면 이동을 켠 뒤 왼쪽 버튼으로 끌거나 Alt와 방향키를 사용합니다. 휠로 확대·축소합니다.",
+   "es": "Haga clic con el botón derecho en el espacio vacío para añadir · dejar caer sobre un enlace para insertar · arrastrar lejos (más que un paso hacia arriba o hacia abajo) o sostener Alt cuando se libera para desconectar · arrastrar/haga clic en los puertos para enlazar · los botones medios · sin botón central active Desplazar y arrastre con el izquierdo, o Alt y las flechas · zoom de rueda",
+   "fr": "Faites un clic droit sur l'espace vide pour ajouter · déposer sur un lien pour insérer · glisser loin (plus qu'une marche vers le haut ou vers le bas) ou maintenez Alt en libérant pour déconnecter · glisser/cliquer sur les ports vers le lien · les boutons intermédiaires · sans bouton du milieu, activez Déplacer puis glissez avec le gauche, ou Alt et les flèches · les zooms de roue",
+   "de": "Rechtsklicken Sie auf leeren Speicherplatz zum Hinzufügen · Drop auf einen Link zum Einfügen · Ziehen Sie weit (mehr als einen Schritt nach oben oder unten) oder halten Sie Alt beim Loslassen zum Trennen · Ziehen / Klicken Sie auf Ports zum Link · Mittelknopfklappen · ohne mittlere Taste Verschieben einschalten und mit links ziehen, oder Alt und die Pfeiltasten · Radzooms",
+   "pt-BR": "Clique com o botão direito do mouse no espaço vazio para adicionar · soltar em um link para inserir · arrastar para longe (mais do que um passo para cima ou para baixo) ou segurar Alt ao liberar para desconectar · arrastar/clicar portas para link · meio botões panes · sem botão do meio, ative Mover e arraste com o esquerdo, ou Alt e as setas · zooms de roda",
+   "ru": "Пустое пространство правого клика для добавления · падения на ссылку для вставки · перетаскивания далеко (больше, чем шаг вверх или вниз) или удержания Alt при выпуске для отключения · перетаскивания / щелчка портов для ссылки · нажатия средней кнопки · если средней кнопки нет, включите сдвиг и тяните левой, или Alt и стрелки · увеличение колеса"
   },
   {
    "zh": "合并后无法添加补帧节点",
@@ -19799,6 +19799,19 @@
    "de": "Glättungszeit",
    "pt-BR": "Tempo de suavização",
    "ru": "Время сглаживания"
+  },
+  {
+   "zh": "平移",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "平移",
+   "en": "Pan",
+   "ja": "パン",
+   "ko": "이동",
+   "es": "Desplazar",
+   "fr": "Déplacer",
+   "de": "Verschieben",
+   "pt-BR": "Mover",
+   "ru": "Сдвиг"
   },
   {
    "zh": "平衡",
@@ -31019,6 +31032,19 @@
    "de": "Horizontale Position",
    "pt-BR": "Posição horizontal",
    "ru": "Положение по горизонтали"
+  },
+  {
+   "zh": "没有中键时打开。左键拖动空白处平移，Alt 加方向键也可以。",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "沒有中鍵時打開。左鍵拖動空白處平移，Alt 加方向鍵也可以。",
+   "en": "Turn this on when there is no middle button. Drag empty space with the left button to pan, or hold Alt and use the arrow keys.",
+   "ja": "中ボタンがないときにオンにします。空白を左ドラッグでパン、Alt と方向キーでも移動できます。",
+   "ko": "가운데 버튼이 없을 때 켭니다. 빈 곳을 왼쪽 버튼으로 끌거나 Alt와 방향키로 이동합니다.",
+   "es": "Actívelo si no hay botón central. Arrastre el espacio vacío con el botón izquierdo, o mantenga Alt y use las flechas.",
+   "fr": "Activez-le sans bouton du milieu. Faites glisser le vide avec le bouton gauche, ou maintenez Alt et utilisez les flèches.",
+   "de": "Einschalten, wenn keine mittlere Taste da ist. Leere Fläche mit der linken Taste ziehen, oder Alt und die Pfeiltasten.",
+   "pt-BR": "Ative quando não houver botão do meio. Arraste o espaço vazio com o botão esquerdo, ou segure Alt e use as setas.",
+   "ru": "Включите, если нет средней кнопки. Тяните пустое место левой кнопкой или зажмите Alt и стрелки."
   },
   {
    "zh": "没有匹配的格式",
