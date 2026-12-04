@@ -33,6 +33,27 @@ int main() {
     check(textureA == 6 && textureB == 5, "after an even frame A is newest and B is the one before");
     check(!veyra::pipeline::flowPostRangesOverlap(), "densify, refine and fill descriptor ranges do not overlap");
     check(veyra::pipeline::kFlowPostHeapDescriptors == 30u, "the shared flow heap is the three ranges placed end to end");
+    check(veyra::pipeline::flowFillFartherCannotWin(0.004f, 0.002f, 4), "a close match beats every farther ring");
+    check(!veyra::pipeline::flowFillFartherCannotWin(0.5f, 0.002f, 4), "a poor match can still lose to a farther pixel");
+    check(!veyra::pipeline::flowFillFartherCannotWin(0.0f, -0.01f, 4), "a negative distance weight keeps the full search");
+    const int radii[] = {2, 4, 8, 12, 16, 24, 32, 48, 64};
+    for (int trial = 0; trial < 200; ++trial) {
+        float colorCost[9][8];
+        for (int r = 0; r < 9; ++r) for (int d = 0; d < 8; ++d)
+            colorCost[r][d] = float((trial * 17 + r * 8 + d) % 50) * 0.01f;
+        auto search = [&](bool early) {
+            float best = 1e9f; int at = -1;
+            for (int r = 0; r < 9; ++r) {
+                for (int d = 0; d < 8; ++d) {
+                    const float score = colorCost[r][d] + 0.002f * float(radii[r]);
+                    if (score < best) { best = score; at = r * 8 + d; }
+                }
+                if (early && r + 1 < 9 && veyra::pipeline::flowFillFartherCannotWin(best, 0.002f, radii[r + 1])) break;
+            }
+            return at;
+        };
+        check(search(true) == search(false), "early fill stop picks the same sample as the full search");
+    }
     std::printf("%s nvof input role\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;
 }

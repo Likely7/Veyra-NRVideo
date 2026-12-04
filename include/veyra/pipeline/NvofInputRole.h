@@ -21,6 +21,12 @@ inline constexpr uint32_t kRefineHeapBase = kDensifyDescriptorCount;
 inline constexpr uint32_t kFillHeapBase = kRefineHeapBase + kRefineDescriptorCount;
 inline constexpr uint32_t kFlowPostHeapDescriptors = kFillHeapBase + kFillDescriptorCount;
 
+// FlowFill.hlsl: a sample at a farther ring scores at least distanceWeight times
+// that ring's radius, and only a strictly better score replaces the vector.
+inline bool flowFillFartherCannotWin(float bestScore, float distanceWeight, int nextRadius) {
+    return distanceWeight >= 0.f && bestScore <= distanceWeight * static_cast<float>(nextRadius);
+}
+
 inline bool flowPostRangesOverlap() {
     const uint32_t bases[] = {0u, kRefineHeapBase, kFillHeapBase};
     const uint32_t counts[] = {kDensifyDescriptorCount, kRefineDescriptorCount, kFillDescriptorCount};
