@@ -26,6 +26,26 @@ bool loadFgxMediumWeights(const std::wstring& dllOrDirPath,
                           std::unordered_map<std::string, FgxTensor>& outWeights,
                           std::string& error);
 
+// Hybrid DirectML + HLSL Flash-LDS backbone plan for FGX_Medium (97.38% of params).
+// Offloads the 8 shifted 8x8 window self-attention passes (and optionally the 8 exact
+// SASS polynomial GELU activations) to dedicated Flash-LDS HLSL compute shaders.
+struct FgxMediumHybridBackbonePlan {
+    bool hlslGelu = false;
+    // 9 ONNX segments when hlslGelu == false (split at the 8 WindowAttn passes),
+    // or 17 ONNX segments when hlslGelu == true (also split at the 8 in-place GELU passes).
+    std::vector<std::vector<uint8_t>> segOnnx;
+    // Relative position biases pre-scaled by 0.5 * sqrt(32) for VfgAmdMedWindowAttn.hlsl.
+    std::array<std::vector<uint16_t>, 4> a1RpbScaled; // [4, 64, 64] FP16 each
+    std::array<std::vector<uint16_t>, 4> a2RpbScaled; // [8, 64, 64] FP16 each
+};
+
+// Builds the hybrid DirectML + HLSL Flash-LDS backbone segments for FGX_Medium.
+bool buildFgxMediumHybridBackbone(const std::unordered_map<std::string, FgxTensor>& weights,
+                                  uint32_t padH, uint32_t padW,
+                                  bool hlslGelu,
+                                  FgxMediumHybridBackbonePlan& outPlan,
+                                  std::string& error);
+
 // Builds the single t-independent pure-FP16 DirectML backbone graph (97.38% of
 // FGX_Medium parameters: L0..L16 + 4x attn1 + 4x attn2 + PS2xPS2 outputs).
 // Inputs:  img_1x   [1, 6, padH, padW] FP16

@@ -910,6 +910,247 @@ bool buildFgxMediumBackboneOnnx(const std::unordered_map<std::string, FgxTensor>
     return true;
 }
 
+bool buildFgxMediumHybridBackbone(const std::unordered_map<std::string, FgxTensor>& weights,
+                                  uint32_t padH, uint32_t padW,
+                                  bool hlslGelu,
+                                  FgxMediumHybridBackbonePlan& outPlan,
+                                  std::string& error) {
+    if (padH < 16u || padW < 16u || (padH % 16u) != 0u || (padW % 16u) != 0u) {
+        error = "FGX_Medium hybrid backbone requires 16-aligned padH/padW";
+        return false;
+    }
+
+    outPlan = {};
+    outPlan.hlslGelu = hlslGelu;
+    outPlan.segOnnx.clear();
+    outPlan.segOnnx.reserve(hlslGelu ? 17u : 9u);
+
+    const int64_t H = int64_t(padH), W = int64_t(padW);
+    const int64_t h2 = H / 2, w2 = W / 2;
+    const int64_t h4 = H / 4, w4 = W / 4;
+    const int64_t h8 = H / 8, w8 = W / 8;
+    const int64_t h16 = H / 16, w16 = W / 16;
+    const int64_t n1 = h8 * w8;
+    const int64_t n2 = h16 * w16;
+
+    // Pre-scale relative position biases by 0.5 * sqrt(32) = 2.82842712f matching NVIDIA's host packer.
+    const float rpbHostScale = 0.5f * std::sqrt(32.0f);
+    for (int bi = 0; bi < 4; ++bi) {
+        auto scaleRpb = [&](const std::string& key, int64_t numHeads, std::vector<uint16_t>& dst) -> bool {
+            auto it = weights.find(key);
+            if (it == weights.end() || it->second.fp16.size() != size_t(numHeads * 64 * 64)) {
+                error = "Missing or malformed RPB tensor: " + key;
+                return false;
+            }
+            dst.resize(it->second.fp16.size());
+            for (size_t i = 0; i < dst.size(); ++i) {
+                dst[i] = f32ToF16(f16ToF32(it->second.fp16[i]) * rpbHostScale);
+            }
+            return true;
+        };
+        if (!scaleRpb("attn1." + std::to_string(bi) + ".attn.rel_pos_bias", 4, outPlan.a1RpbScaled[bi]) ||
+            !scaleRpb("attn2." + std::to_string(bi) + ".attn.rel_pos_bias", 8, outPlan.a2RpbScaled[bi])) {
+            return false;
+        }
+    }
+
+    auto emitQkvTail = [&](MedOnnxBuilder& gb, const std::string& xIn, const std::string& bp,
+                           int64_t C, const std::string& tag, std::string& qkvOut) -> bool {
+        const float rmsEps = 0.0001220703125f / float(C);
+        const auto* n1w  = gb.reqShape(weights, bp + ".norm1.weight",    error, { C });        if (!n1w) return false;
+        const auto* qkvW = gb.reqShape(weights, bp + ".attn.qkv.weight", error, { 3 * C, C }); if (!qkvW) return false;
+        std::string xn1 = gb.rmsNorm(xIn, *n1w, rmsEps, tag + "_rms1");
+        auto qkvWT = gb.transposeLinear(*qkvW, 3 * C, C); // Unscaled Q,K,V for HLSL Flash-LDS fast_exp!
+        std::string qkvWC = gb.constFp16(qkvWT, { C, 3 * C }, tag + "_qkv_wT");
+        qkvOut = gb.addNode("MatMul", { xn1, qkvWC }, "", tag + "_qkv");
+        return true;
+    };
+
+    // Segment 0: Conv stem (L0..L7) + 7-branch conv_fused + L15 conv_proj1 + attn1.0 (RMSNorm1 + QKV)
+    {
+        MedOnnxBuilder gb("mhb0_");
+        std::string f1 = gb.convPrelu("img_1x", weights, "conv1", 16, 6,  1, "c1", error); if (f1.empty()) return false;
+        f1 = gb.convPrelu(f1, weights, "conv2", 16, 16, 1, "c2", error); if (f1.empty()) return false;
+
+        std::string f2 = gb.convPrelu(f1, weights, "conv3", 32, 16, 2, "c3", error); if (f2.empty()) return false;
+        f2 = gb.convPrelu(f2, weights, "conv4", 32, 32, 1, "c4", error); if (f2.empty()) return false;
+        f2 = gb.convPrelu(f2, weights, "conv5", 32, 32, 1, "c5", error); if (f2.empty()) return false;
+
+        std::string f3 = gb.convPrelu(f2, weights, "conv6", 64, 32, 2, "c6", error); if (f3.empty()) return false;
+        f3 = gb.convPrelu(f3, weights, "conv7", 64, 64, 1, "c7", error); if (f3.empty()) return false;
+        f3 = gb.convPrelu(f3, weights, "conv8", 64, 64, 1, "c8", error); if (f3.empty()) return false;
+
+        struct BranchSpec { std::string src; int idx; int64_t cinC; int64_t stride; int64_t dil; };
+        const BranchSpec specs[7] = {
+            { f3, 0, 64, 2, 1 },
+            { f2, 1, 32, 4, 1 }, { f2, 2, 32, 4, 2 },
+            { f1, 3, 16, 8, 1 }, { f1, 4, 16, 8, 2 }, { f1, 5, 16, 8, 3 }, { f1, 6, 16, 8, 4 },
+        };
+        std::vector<std::string> branches;
+        for (const auto& s : specs) {
+            const std::string kp = "conv_fused.branch" + std::to_string(s.idx);
+            const auto* wt = gb.reqShape(weights, kp + ".weight", error, { 16, s.cinC, 3, 3 }); if (!wt) return false;
+            const auto* bt = gb.reqShape(weights, kp + ".bias",   error, { 16 });               if (!bt) return false;
+            branches.push_back(gb.conv2d(s.src, *wt, *bt, s.stride, s.dil, s.dil, "cf_b" + std::to_string(s.idx)));
+        }
+        std::string fused = gb.addNode("Concat", branches, "", "cf_cat", { makeAttrInt("axis", 1) });
+
+        const auto* p1w = gb.reqShape(weights, "conv_proj1.weight", error, { 128, 112, 1, 1 }); if (!p1w) return false;
+        const auto* p1b = gb.reqShape(weights, "conv_proj1.bias",   error, { 128 });            if (!p1b) return false;
+        std::string p1Nchw = gb.conv2d(fused, *p1w, *p1b, 1, 0, 1, "proj1");
+        std::string x0 = gb.reshape(gb.transpose(p1Nchw, { 0, 2, 3, 1 }), { n1, 128 });
+        std::string qkv0;
+        if (!emitQkvTail(gb, x0, "attn1.0", 128, "a1_0", qkv0)) return false;
+
+        gb.addNode("Identity", { x0 },   "x_out");
+        gb.addNode("Identity", { qkv0 }, "qkv_out");
+        outPlan.segOnnx.push_back(gb.serializeModel(
+            "vfg_med_hb_seg0",
+            { makeValueInfo("img_1x", ONNX_FLOAT16, { 1, 6, H, W }) },
+            {
+                makeValueInfo("x_out",   ONNX_FLOAT16, { n1, 128 }),
+                makeValueInfo("qkv_out", ONNX_FLOAT16, { n1, 384 }),
+            }, 17, false));
+    }
+
+    // Helper to finish block `bi` (stage 0=attn1, stage 1=attn2) and transition to next block / output.
+    auto emitBlockPost = [&](int stage, int bi) -> bool {
+        const bool isA2 = (stage == 1);
+        const int64_t C = isA2 ? 256 : 128;
+        const int64_t N = isA2 ? n2 : n1;
+        const float rmsEps = 0.0001220703125f / float(C);
+        const std::string bp = (isA2 ? "attn2." : "attn1.") + std::to_string(bi);
+        const std::string tag = (isA2 ? "a2_" : "a1_") + std::to_string(bi);
+        const bool lastInStage = (bi == 3);
+        const bool finalBlock  = (isA2 && lastInStage);
+
+        auto appendTransitionOutputs = [&](MedOnnxBuilder& gb, const std::string& xNext,
+                                           std::vector<PbWriter>& outInfos) -> bool {
+            if (!lastInStage) {
+                const std::string nextBp  = (isA2 ? "attn2." : "attn1.") + std::to_string(bi + 1);
+                const std::string nextTag = (isA2 ? "a2_" : "a1_") + std::to_string(bi + 1);
+                std::string qkvNext;
+                if (!emitQkvTail(gb, xNext, nextBp, C, nextTag, qkvNext)) return false;
+                gb.addNode("Identity", { xNext },   "x_out");
+                gb.addNode("Identity", { qkvNext }, "qkv_out");
+                outInfos.push_back(makeValueInfo("x_out",   ONNX_FLOAT16, { N, C }));
+                outInfos.push_back(makeValueInfo("qkv_out", ONNX_FLOAT16, { N, 3 * C }));
+                return true;
+            }
+            if (!isA2) {
+                // End of attn1.3 -> attn1_ps + conv_proj2 + attn2.0 (RMSNorm1 + QKV)
+                std::string a1Nchw = gb.transpose(gb.reshape(xNext, { 1, h8, w8, 128 }), { 0, 3, 1, 2 });
+                gb.addNode("Identity", { gb.ps2Ps2(a1Nchw) }, "attn1_ps");
+                outInfos.push_back(makeValueInfo("attn1_ps", ONNX_FLOAT16, { 1, 8, h2, w2 }));
+
+                const auto* p2w = gb.reqShape(weights, "conv_proj2.weight", error, { 256, 128, 3, 3 }); if (!p2w) return false;
+                const auto* p2b = gb.reqShape(weights, "conv_proj2.bias",   error, { 256 });            if (!p2b) return false;
+                std::string p2Nchw = gb.conv2d(a1Nchw, *p2w, *p2b, 2, 1, 1, "proj2");
+                std::string p2Flat = gb.reshape(gb.transpose(p2Nchw, { 0, 2, 3, 1 }), { n2, 256 });
+                std::string qkv20;
+                if (!emitQkvTail(gb, p2Flat, "attn2.0", 256, "a2_0", qkv20)) return false;
+                gb.addNode("Identity", { p2Flat }, "x_out");
+                gb.addNode("Identity", { qkv20 },  "qkv_out");
+                outInfos.push_back(makeValueInfo("x_out",   ONNX_FLOAT16, { n2, 256 }));
+                outInfos.push_back(makeValueInfo("qkv_out", ONNX_FLOAT16, { n2, 768 }));
+                return true;
+            }
+            // End of attn2.3 -> attn2_ps
+            std::string a2Nchw = gb.transpose(gb.reshape(xNext, { 1, h16, w16, 256 }), { 0, 3, 1, 2 });
+            gb.addNode("Identity", { gb.ps2Ps2(a2Nchw) }, "attn2_ps");
+            outInfos.push_back(makeValueInfo("attn2_ps", ONNX_FLOAT16, { 1, 16, h4, w4 }));
+            return true;
+        };
+
+        if (!hlslGelu) {
+            // Single segment for Proj + Res1 + RMSNorm2 + FC1 + ONNX ExactPolyGelu + FC2 + Res2 + next QKV
+            MedOnnxBuilder gb("mhb_" + tag + "_");
+            const auto* prjW = gb.reqShape(weights, bp + ".attn.proj.weight", error, { C, C });     if (!prjW) return false;
+            const auto* prjB = gb.reqShape(weights, bp + ".attn.proj.bias",   error, { C });        if (!prjB) return false;
+            const auto* n2w  = gb.reqShape(weights, bp + ".norm2.weight",     error, { C });        if (!n2w)  return false;
+            const auto* fc1W = gb.reqShape(weights, bp + ".mlp.fc1.weight",   error, { 4 * C, C }); if (!fc1W) return false;
+            const auto* fc1B = gb.reqShape(weights, bp + ".mlp.fc1.bias",     error, { 4 * C });    if (!fc1B) return false;
+            const auto* fc2W = gb.reqShape(weights, bp + ".mlp.fc2.weight",   error, { C, 4 * C }); if (!fc2W) return false;
+            const auto* fc2B = gb.reqShape(weights, bp + ".mlp.fc2.bias",     error, { C });        if (!fc2B) return false;
+
+            std::string projOut = gb.linear2D("attn_in", C, C, *prjW, *prjB, tag + "_proj");
+            std::string x1      = gb.addNode("Add", { "x_in", projOut }, "", tag + "_res1");
+            std::string xn2     = gb.rmsNorm(x1, *n2w, rmsEps, tag + "_rms2");
+            std::string h1      = gb.linear2D(xn2, C, 4 * C, *fc1W, *fc1B, tag + "_fc1");
+            std::string act     = gb.medFastGelu(h1, false, tag + "_gelu");
+            std::string mlpOut  = gb.linear2D(act, 4 * C, C, *fc2W, *fc2B, tag + "_fc2");
+            std::string xNext   = gb.addNode("Add", { x1, mlpOut }, "", tag + "_res2");
+
+            std::vector<PbWriter> outInfos;
+            if (!appendTransitionOutputs(gb, xNext, outInfos)) return false;
+            outPlan.segOnnx.push_back(gb.serializeModel(
+                "vfg_med_hb_" + tag,
+                {
+                    makeValueInfo("x_in",    ONNX_FLOAT16, { N, C }),
+                    makeValueInfo("attn_in", ONNX_FLOAT16, { N, C }),
+                },
+                outInfos, 17, false));
+            return true;
+        }
+
+        // hlslGelu == true: split into Part A (Proj + Res1 + RMSNorm2 + FC1 -> x1_out, mlp_out)
+        //                   and Part B (FC2 + Res2 + next QKV) around in-place HLSL VfgAmdMedExactGelu.
+        {
+            MedOnnxBuilder gb("mhba_" + tag + "_");
+            const auto* prjW = gb.reqShape(weights, bp + ".attn.proj.weight", error, { C, C });     if (!prjW) return false;
+            const auto* prjB = gb.reqShape(weights, bp + ".attn.proj.bias",   error, { C });        if (!prjB) return false;
+            const auto* n2w  = gb.reqShape(weights, bp + ".norm2.weight",     error, { C });        if (!n2w)  return false;
+            const auto* fc1W = gb.reqShape(weights, bp + ".mlp.fc1.weight",   error, { 4 * C, C }); if (!fc1W) return false;
+            const auto* fc1B = gb.reqShape(weights, bp + ".mlp.fc1.bias",     error, { 4 * C });    if (!fc1B) return false;
+
+            std::string projOut = gb.linear2D("attn_in", C, C, *prjW, *prjB, tag + "_proj");
+            std::string x1      = gb.addNode("Add", { "x_in", projOut }, "", tag + "_res1");
+            std::string xn2     = gb.rmsNorm(x1, *n2w, rmsEps, tag + "_rms2");
+            std::string h1      = gb.linear2D(xn2, C, 4 * C, *fc1W, *fc1B, tag + "_fc1");
+
+            gb.addNode("Identity", { x1 }, "x1_out");
+            gb.addNode("Identity", { h1 }, "mlp_out");
+            outPlan.segOnnx.push_back(gb.serializeModel(
+                "vfg_med_hba_" + tag,
+                {
+                    makeValueInfo("x_in",    ONNX_FLOAT16, { N, C }),
+                    makeValueInfo("attn_in", ONNX_FLOAT16, { N, C }),
+                },
+                {
+                    makeValueInfo("x1_out",  ONNX_FLOAT16, { N, C }),
+                    makeValueInfo("mlp_out", ONNX_FLOAT16, { N, 4 * C }),
+                }, 17, false));
+        }
+        {
+            MedOnnxBuilder gb("mhbb_" + tag + "_");
+            const auto* fc2W = gb.reqShape(weights, bp + ".mlp.fc2.weight", error, { C, 4 * C }); if (!fc2W) return false;
+            const auto* fc2B = gb.reqShape(weights, bp + ".mlp.fc2.bias",   error, { C });        if (!fc2B) return false;
+
+            std::string mlpOut = gb.linear2D("mlp_in", 4 * C, C, *fc2W, *fc2B, tag + "_fc2");
+            std::string xNext  = gb.addNode("Add", { "x1_in", mlpOut }, "", tag + "_res2");
+
+            std::vector<PbWriter> outInfos;
+            if (!appendTransitionOutputs(gb, xNext, outInfos)) return false;
+            outPlan.segOnnx.push_back(gb.serializeModel(
+                "vfg_med_hbb_" + tag,
+                {
+                    makeValueInfo("x1_in",  ONNX_FLOAT16, { N, C }),
+                    makeValueInfo("mlp_in", ONNX_FLOAT16, { N, 4 * C }),
+                },
+                outInfos, 17, false));
+        }
+        (void)finalBlock;
+        return true;
+    };
+
+    for (int stage = 0; stage < 2; ++stage) {
+        for (int bi = 0; bi < 4; ++bi) {
+            if (!emitBlockPost(stage, bi)) return false;
+        }
+    }
+    return true;
+}
+
 bool buildFgxMediumStage1Onnx(const std::unordered_map<std::string, FgxTensor>& weights,
                               uint32_t padH, uint32_t padW,
                               std::vector<uint8_t>& outBytes,

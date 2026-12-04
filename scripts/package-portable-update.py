@@ -57,7 +57,7 @@ def check_vendor_vfg_paths(flavor, version, paths):
     )}
     shaders = {"shaders/vfgamd" + name + ".dxil" for name in (
         "preprocess", "windowcrossattn", "flowmidwarp", "finalmerge", "shotchange",
-        "medpreprocess", "medmidwarp", "medfinalwarp",
+        "medpreprocess", "medmidwarp", "medfinalwarp", "medwindowattn", "medexactgelu",
     )}
     missing = (required_runtime | shaders | {amd_manifest}) - names
     if missing:
