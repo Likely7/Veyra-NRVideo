@@ -4179,7 +4179,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     uintBits(selectedGrid_),uintBits(0),uintBits(32),uintBits((desc_.validateMotion?3u:0u)|(amdOf_?4u:0u)|(amdOf_&&!amdOf_->warmedUp()?8u:0u))};
                 densifyPass_.bind(list,dc,gpuHandleOf(densifyPass_,0).ptr,gpuHandleOf(densifyPass_,5).ptr);
                 list->Dispatch((nvofW_+15)/16,(nvofH_+15)/16,1);
-                tracker_.uavBarrier(list,flowTex_.Get());tracker_.uavBarrier(list,confTex_.Get());
+                // FlowRefine, FlowClaim and FlowFill do not read flowTex_ or confTex_.
+                // The transition to shader-resource below orders these densify writes.
                 if(flowRefine_){
                     // FG motion (XeSS present sink, graph DLSS/FSR/ANR): per-pixel candidate
                     // choice, then disocclusion fill.
