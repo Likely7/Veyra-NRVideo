@@ -51,7 +51,7 @@ public:
     // only flips. The blit used to start 1.7-2 ms after the deadline whenever a VFG
     // job held the GPU. Same commands, same buffer: only their time moves. Returns
     // false (nothing done) when not eligible: no independent presentation queue,
-    // XeSS, comparison, the stats corner, a recording/camera tap, Dolby Vision or
+    // XeSS, comparison, a recording/camera tap, Dolby Vision or
     // HDR10+ dynamic metadata, a pending resize or move, or no DXGI capacity yet.
     // A prepared frame that is not presented next is simply re-blitted over (no
     // Present happened). VEYRA_TEST_NO_PREBLIT=1 turns it off.
@@ -87,6 +87,10 @@ public:
     void markPresentationReady(){sink_.markPresentationReady();}
     HANDLE latencyHandle()const{return sink_.latencyHandle();}
     gfx::PresentSink::RefreshGrid refreshGrid()const{return sink_.refreshGrid();}
+    void setEarlyReleaseActive(bool active){sink_.setEarlyReleaseActive(active);}
+    double displayedFps()const{return displayedFps_;}
+    uint64_t lastScanoutDrops()const{return lastScanoutDrops_;}
+    uint64_t lastScanoutRepeats()const{return lastScanoutRepeats_;}
     bool waitPresentationReady(unsigned ms){return sink_.waitPresentationReady(ms);}
     void recoverPresentationCapacity(){sink_.recoverPresentationCapacity();}
     uint64_t beginReflex(){const auto id=reflexInputFrame_;reflexInputFrame_=0;reflex_.renderStart(id);return id;}
@@ -144,7 +148,7 @@ public:
     // possible on the monitor, so Automatic presents like explicit Vsync.
     // vrrSync() is what the last configurePresentation applied.
     static bool vrrSyncWanted(const PresentationSettings& requested,const gfx::VrrState& vrr){
-        return requested.variableRefresh&&requested.display==DisplaySync::Automatic&&gfx::vrrLevel(vrr)>=3;
+        return requested.variableRefresh&&requested.display==DisplaySync::Automatic&&gfx::vrrPresentationAvailable(vrr)&&gfx::vrrLevel(vrr)>=3;
     }
     bool vrrSync()const{return vrrSync_;}
     TearingHint tearingHint()const { return tearingHint_; }
@@ -153,7 +157,9 @@ public:
     // Present -> scanout P95 of the last ~1 s display sample (VSync and Automatic DXGI
     // presents, at least 10 samples), -1 unknown. For the GPU overload guard (D1).
     double displayScanoutP95Ms()const{return displayScanoutP95Ms_;}
-    void setFullscreenFrameStats(int corner){frameStatsCorner_=corner;}
+    void setFullscreenFrameStats(int corner){
+        if(frameStatsCorner_!=corner){frameStatsCorner_=corner;prepared_.valid=false;}
+    }
     bool frameStatsNeedsUpdate() const {
         return frameStatsCorner_>=0&&frameStats_.needsUpdate();
     }
@@ -184,6 +190,8 @@ private:
     int64_t lastPresentCallHost100ns_=0;
     int displayCompositionMode_=-1;
     double displayScanoutP95Ms_=-1;
+    double displayedFps_=-1.0;
+    uint64_t lastScanoutDrops_=0,lastScanoutRepeats_=0;
     bool providerOwnedPresentation_=false;
     PresentCapture* capture_=nullptr;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> presentationQueue_;

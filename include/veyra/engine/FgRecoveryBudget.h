@@ -313,12 +313,14 @@ public:
     // Call for each completed group in order; true marks a warmup sample.
     // costRelated=false: the group was skipped for a reason other than its cost
     // (a short pair after a hitch or an overlay sample, B1): it ends no probe.
-    bool observe(bool skipped,bool evaluated,int64_t now,bool costRelated=true){
+    // reduced=true: a reduced-tier (2X) group is not a full-tier evaluation and
+    // must not refresh lastEvaluated_ or consume full-tier warmup/probe counts (#496).
+    bool observe(bool skipped,bool evaluated,int64_t now,bool costRelated=true,bool reduced=false){
         if(skipped){
             if(probing_&&costRelated){probing_=false;left_=0;holdUntil_=now+(kRetry100ns<<failures_);failures_=std::min(failures_+1,kMaxDoublings);}
             return false;
         }
-        if(!evaluated)return false;
+        if(!evaluated||reduced)return false;
         // An A=B reset warms the history seed. The first interpolation is still cold.
         const bool first=lastEvaluated_==0;
         const bool idle=lastEvaluated_&&now-lastEvaluated_>=kIdle100ns;

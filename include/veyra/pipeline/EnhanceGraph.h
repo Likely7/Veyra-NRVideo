@@ -771,6 +771,7 @@ public:
     }
     uint64_t presentationReadyFence(unsigned slot,bool generated)const {
         if(generated&&slot<kGeneratedPoolSlots){if(auto lease=generatedLeases_[slot].lock())return lease->readyFence;}
+        if(!generated){if(auto lease=realLeases_[slot%2].lock())if(lease->readyFence&&lease->readyFenceObject)return lease->readyFence;}
         return uploadFences_[slot%2];
     }
     ID3D12Fence* presentationReadyFenceObject(unsigned slot,bool generated)const;

@@ -6228,12 +6228,13 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.transition(list,fgFrame,D3D12_RESOURCE_STATE_COMMON);
         if(runFg&&!rife_->hasPair()){gpuTimer_.mark(list,GpuStage::Fg1,true);gpuTimer_.mark(list,GpuStage::FgBatch,true);fgClosesTiming=false;}
     }
-    // VFG async CUDA overlap + 1-ahead pipelined subframe enqueue:
+    // VFG async CUDA overlap + copy-before-next-subframe pipelining (L3-M2):
     //  1) Enqueue sub=1 right after capture() submits so deferred BorderGuard /
     //     HudLock / real-frame Exclusion overlap CUDA sub=1 on D3D12;
-    //  2) Inside the subframe loop, enqueue sub+1 right after sub finishes and BEFORE
-    //     copyOutput + overlays of sub, keeping zero handoffIdle without piling 2..3
-    //     consecutive 4K CUDA kernels onto the GPU queue (preventing DWM starvation).
+    //  2) Inside the subframe loop, waitCompletion(sub) -> record & submit
+    //     copyOutput(sub) + overlays BEFORE enqueueGenerate(sub+1) so sub's
+    //     ready fence signals and scans out without contending with sub+1's
+    //     CUDA kernels or overlapping D3D12/CUDA transitions on shared inputs.
     std::array<uint64_t, FrameBatch::Capacity> vfgSubTokens{};
     bool vfgPreEnqueued=false;
     // G6 (deep-perf 2026-11-30): when the border-guard-only flow finish is the only
@@ -6400,11 +6401,6 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             // CPU fence waits/readback; the bounded command ring owns reuse.
             if(vfgPreEnqueued){
                 if(!vfgBackend_->waitCompletion(vfgSubTokens[sub-1])){failedBackend_=engine::FailedBackend::Fg;return false;}
-                if(sub<fgCalls){
-                    if(!vfgBackend_->enqueueGenerate(parity,sub+1u,resetFg?2u:outputMultiplier,resetFg,out.fgFast,vfgSubTokens[sub],out.fgMixedFallback)){
-                        failedBackend_=engine::FailedBackend::Fg;return false;
-                    }
-                }
             }else if(!vfgBackend_->generate(parity,sub,resetFg?2u:outputMultiplier,resetFg,out.fgFast,out.fgMixedFallback)){
                 failedBackend_=engine::FailedBackend::Fg;return false;
             }
@@ -6436,6 +6432,14 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             if(!submitGraph(slot))return false;
             if(borderGuard_)borderGuard_->submitted(ring_->lastSignaledValue());
             if(sub==fgCalls)gpuTimer_.submitted(ring_->lastSignaledValue());
+            // Enqueue sub+1 AFTER sub's copyOutput + overlays submit so sub's
+            // ready fence signals and scans out without contending with sub+1's
+            // CUDA kernels or overlapping D3D12/CUDA transitions on shared inputs (L3-M2).
+            if(vfgPreEnqueued&&sub<fgCalls){
+                if(!vfgBackend_->enqueueGenerate(parity,sub+1u,resetFg?2u:outputMultiplier,resetFg,out.fgFast,vfgSubTokens[sub],out.fgMixedFallback)){
+                    failedBackend_=engine::FailedBackend::Fg;return false;
+                }
+            }
             // VFG work is already submitted here; an older frame due now goes out.
             if(previewCheckpoint&&!reset)previewCheckpoint();
             ++out.fgEvaluated;out.hasGenerated=!resetFg;out.genSlot=parity;
@@ -6558,10 +6562,12 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     }
     failedBackend_=engine::FailedBackend::None;
     if(runFg)fgHistorySkipped_=false;
-    // uploadFences_ doubles as the DLSS presentation-queue handoff fence for
-    // the real frame (presentationReadyFence): it must cover the FG lists that
-    // transition videoFrame_[parity] back to COMMON. Recording it before FG
-    // (sweep A2, tried 2026-09-22) raised cross-queue barrier errors.
+    // uploadFences_ covers the entire frame (including FG lists) for slot reuse
+    // and for FG backends/overlays that transition videoFrame_[parity] inside
+    // the FG loop (sweep A2, 2026-09-22). Pre-copied FG backends whose real
+    // output texture is untouched after out.videoFenceValue publish that earlier
+    // fence via realLeases_[parity] so real frames never stall behind generated
+    // subframes on the independent presentation queue (L3-M2).
     uploadFences_[parity]=ring_->lastSignaledValue();
     // Fallback if no earlier submitGraph() ran (single-submit frame).
     if(activeGpuDirectFrame_){
@@ -6574,7 +6580,15 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     ++realFrameIndex_;
     out.realFrameIndex = realFrameIndex_;
     out.videoSlot = parity;
-    BatchFrame real;real.identity=out.batch.identity;real.pts100ns=out.batch.b100ns;real.lease=std::make_shared<FrameLease>();real.lease->texture=exclusionVideo_[parity]?exclusionVideo_[parity]:videoFrame_[parity];real.lease->sourceReference=sourceReferences_[parity];real.lease->baseReference=baseReferences_[parity];real.lease->slot=parity;real.lease->readyFence=out.videoFenceValue;real.lease->readyFenceObject=out.videoFenceObject;real.lease->referencesValid=retainReferences&&sourceReferences_[parity]&&baseReferences_[parity];realLeases_[parity]=real.lease;out.batch.append(std::move(real));
+    const bool preCopiedFgBackend=vfgBackend_||amdVfgBackend_||rife_||amfFrc_;
+    const bool realOverlayTouchesVideo=desc_.writesProtectedOutput()||
+        (borderGuard_&&!resetFg&&!hudProtect_&&!subtitleHold_)||
+        (!desc_.hudAllEffects&&hudLock_)||
+        (hudProtect_&&!resetFg)||
+        subtitleHold_;
+    const uint64_t realReadyFence=(runFg&&fgCreated()&&(!preCopiedFgBackend||realOverlayTouchesVideo))
+        ?uploadFences_[parity]:out.videoFenceValue;
+    BatchFrame real;real.identity=out.batch.identity;real.pts100ns=out.batch.b100ns;real.lease=std::make_shared<FrameLease>();real.lease->texture=exclusionVideo_[parity]?exclusionVideo_[parity]:videoFrame_[parity];real.lease->sourceReference=sourceReferences_[parity];real.lease->baseReference=baseReferences_[parity];real.lease->slot=parity;real.lease->readyFence=realReadyFence;real.lease->readyFenceObject=out.videoFenceObject;real.lease->referencesValid=retainReferences&&sourceReferences_[parity]&&baseReferences_[parity];realLeases_[parity]=real.lease;out.batch.append(std::move(real));
     if(veyra::log::verboseFrameLogs())veyra::log::info("frame-batch",std::format("batch={} epoch={} revision={} source={} a={} b={} count={} realSlot={} realFence={} genSlot={} genFence={}",out.batch.batchId,epoch_,out.batch.identity.settingsRevision,out.batch.identity.sourceFrameId,out.batch.a100ns,out.batch.b100ns,out.batch.count,parity,out.videoFenceValue,out.genSlot,out.genFenceValue));
     if(pausedEligible&&lastAppliedSettings_){
         pausedNrCacheValid_=true;pausedNrFrame_=frame;pausedNrSourceId_=sourceFrameId;pausedNrPts_=ptsMs;
@@ -6586,6 +6600,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
 ID3D12Fence* EnhanceGraph::presentationReadyFenceObject(unsigned slot,bool generated)const
 {
     if(generated&&slot<kGeneratedPoolSlots){if(auto lease=generatedLeases_[slot].lock())return lease->readyFenceObject.Get();}
+    if(!generated){if(auto lease=realLeases_[slot%2].lock())if(lease->readyFence&&lease->readyFenceObject)return lease->readyFenceObject.Get();}
     return context_.fence();
 }
 

@@ -799,6 +799,7 @@ ColumnLayout {
                     Layout.topMargin: 12
                     glyph: "sun"
                     hue: "#A88BF0"
+                    enabledSwitch: false
                     title: qsTr("杜比视界 / HDR10+ 设置")
                     summary: {
                         const d = veyra.hdrSourceInfo;

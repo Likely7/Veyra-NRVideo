@@ -3,6 +3,8 @@
 #include "veyra/engine/LivePairLatency.h"
 #include "veyra/engine/LiveContentLagReserve.h"
 #include "veyra/engine/LivePresentationResetPolicy.h"
+#include "veyra/engine/DisplayLockedPacing.h"
+#include "veyra/engine/FgRecoveryBudget.h"
 #include "veyra/source/CaptureTiming.h"
 #include "veyra/engine/CaptureHalfRate.h"
 #include "CaptureHalfRate219.h"
@@ -1210,6 +1212,190 @@ int main(){
             immediateMs=std::min(immediateMs,ms(t0,t1));
         }
         std::printf("PICTURE_TIMING 4K NV12 repeatMs=%.3f newBeforePublishMs=%.3f deferredCopyMs=%.3f newImmediateMs=%.3f (best of 12)\n",repeatMs,deferredMs,commitMs,immediateMs);
+    }
+    {// 2026-12-03/04 full-pipeline review regressions (Bucket A + B):
+        // 1. DisplayLockedPacing: Behind vs Held, integer vs non-integer 144 Hz pulldown, startup anchor grace.
+        using veyra::engine::DisplayLockedPacing;
+        {
+            DisplayLockedPacing lock;
+            const DisplayLockedPacing::Grid g60{0, 166666.667, 15000.0};
+            // Anchor with kAnchorFrames clean frames so drops are armed.
+            for (int i = 0; i < 4; ++i) {
+                const int64_t dl = int64_t(i + 2) * 166667;
+                const auto d = lock.decide(g60, dl, dl - 50000, i % 2 == 1);
+                lock.presented(d, dl, std::max(dl - 50000, d.release), g60);
+            }
+            // A generated frame more than a full refresh behind lastTarget_ must be Behind & dropped, NEVER Held.
+            const auto dBehind = lock.decide(g60, 166667, 6 * 166667, true);
+            check(dBehind.kind == DisplayLockedPacing::Kind::Behind && dBehind.drop,
+                  "DisplayLockedPacing: frame >1 refresh behind lastTarget is Behind and dropped (never Held)");
+        }
+        {
+            // Startup anchor grace: unanchored generated frames are NOT dropped during warmup settle.
+            DisplayLockedPacing lock;
+            const DisplayLockedPacing::Grid g144{0, 69444.444, 15000.0};
+            const auto d0 = lock.decide(g144, 200000, 180000, false);
+            lock.presented(d0, 200000, 180000, g144);
+            const auto dLateStartup = lock.decide(g144, 283333, 350000, true);
+            check(dLateStartup.kind == DisplayLockedPacing::Kind::TooLate && !dLateStartup.drop,
+                  "DisplayLockedPacing: startup anchor grace suppresses generated frame drops before anchor settles");
+        }
+        {
+            // Non-integer 144 Hz pulldown (60/90/120 fps @ 144 Hz): zero forced Held, zero false Repeat.
+            for (const double fps : {60.0, 90.0, 120.0}) {
+                DisplayLockedPacing lock;
+                const double p144 = 1e7 / 144.0;
+                const DisplayLockedPacing::Grid g144{0, p144, 15000.0};
+                const double step = 1e7 / fps;
+                int held = 0, repeats = 0, nearInt = 0;
+                int64_t prevTarget = 0;
+                int badSteps = 0;
+                const int minStep = fps < 75.0 ? 2 : 1;
+                const int maxStep = fps < 75.0 ? 3 : 2;
+                for (int i = 0; i < 240; ++i) {
+                    const int64_t dl = 500000 + int64_t(std::llround(i * step));
+                    const int64_t now = dl - 30000;
+                    const auto d = lock.decide(g144, dl, now, i % 2 == 1, DisplayLockedPacing::kPreparedFlip100ns, 0);
+                    if (i > 0) {
+                        if (d.nearIntegerRatio) ++nearInt;
+                        if (d.kind == DisplayLockedPacing::Kind::Held) ++held;
+                        if (d.kind == DisplayLockedPacing::Kind::Repeat) ++repeats;
+                        const int dr = int(std::llround(double(d.target - prevTarget) / p144));
+                        if (dr < minStep || dr > maxStep) ++badSteps;
+                    }
+                    lock.presented(d, dl, std::max(now, d.release), g144);
+                    prevTarget = d.target;
+                }
+                check(nearInt == 0 && held == 0 && repeats == 0 && badSteps == 0,
+                      "DisplayLockedPacing: 144 Hz non-integer pulldown has 0 false repeats, 0 forced holds, exact pulldown steps");
+            }
+        }
+        {
+            // Integer-ratio 59.94 fps on 60 Hz: beat drift produces <= 2 slips in 20 s (no burst).
+            DisplayLockedPacing lock;
+            const double p60 = 1e7 / 60.0;
+            const DisplayLockedPacing::Grid g60{0, p60, 15000.0};
+            const double step5994 = 1e7 / 59.94;
+            int repeats = 0, behinds = 0, drops = 0;
+            for (int i = 0; i < 1200; ++i) {
+                const int64_t dl = 500000 + int64_t(std::llround(i * step5994));
+                const int64_t now = dl - 40000;
+                const auto d = lock.decide(g60, dl, now, i % 2 == 1, DisplayLockedPacing::kPreparedFlip100ns, 0);
+                if (d.kind == DisplayLockedPacing::Kind::Repeat) ++repeats;
+                if (d.kind == DisplayLockedPacing::Kind::Behind) ++behinds;
+                if (d.drop) ++drops;
+                lock.presented(d, dl, std::max(now, d.release), g60);
+            }
+            check(repeats >= 1 && repeats <= 2 && behinds == 0 && drops == 0,
+                  "DisplayLockedPacing: 59.94 fps on 60 Hz produces single clean beat slip with 0 drops");
+        }
+        // 2. ContentDedup::reset() clears nominalPeriod_ (L1-A3).
+        {
+            veyra::engine::ContentDedup dedup;
+            const int64_t dt = 166667;
+            uint64_t pic = 1;
+            for (int s = 0; s < 120; ++s) {
+                if (s % 2 == 0) ++pic;
+                dedup.observe(&pic, int64_t(s + 1) * dt, dt, false, 0, uint64_t(s + 1), true, false);
+            }
+            check(dedup.cadenceLearned(), "ContentDedup learns 30 fps cadence before reset");
+            dedup.reset();
+            check(!dedup.cadenceLearned() && dedup.nominalPeriod(dt) == dt,
+                  "ContentDedup::reset clears nominalPeriod_ and cadenceLearned");
+            uint64_t p1 = 1000, p2 = 1001;
+            dedup.observe(&p1, 10000000, dt, true, 0, 1, true, false);
+            const auto d2 = dedup.observe(&p2, 10000000 + dt, dt, false, 0, 2, true, true);
+            check(d2.keep, "ContentDedup after reset does not drop 60 fps smallChange as stale 30 fps overlay");
+        }
+        // 3. CaptureHalfRate accepts retainedRepeat without dropping a new game frame (L1-D2).
+        {
+            veyra::engine::CaptureHalfRate hr;
+            uint64_t p1 = 1, p2 = 2;
+            const int64_t dt = 166667;
+            check(hr.accept(dt, dt, true, &p1, 1), "CaptureHalfRate anchors first slot");
+            check(hr.accept(dt * 2, dt, false, &p2, 2, true),
+                  "CaptureHalfRate accepts preserved first-unread new picture when duplicate was retained");
+        }
+        // 4. PictureCompare BytesIgnore4th (L1-B2) & V210 1-LSB tolerance (L1-B3).
+        {
+            using veyra::pipeline::PictureReference;
+            using veyra::pipeline::PicturePlane;
+            using veyra::pipeline::PictureComponents;
+            std::vector<uint8_t> bgra0(640 * 64 * 4, 0), bgra1(640 * 64 * 4, 0);
+            for (size_t i = 0; i < bgra0.size(); i += 4) {
+                bgra0[i] = bgra1[i] = 40;
+                bgra0[i + 1] = bgra1[i + 1] = 100;
+                bgra0[i + 2] = bgra1[i + 2] = 180;
+                bgra0[i + 3] = 0x00;
+                bgra1[i + 3] = 0xFF; // undefined X byte differs on every pixel
+            }
+            PicturePlane p0{bgra0.data(), 640 * 4, 640 * 4, 64};
+            PicturePlane p1{bgra1.data(), 640 * 4, 640 * 4, 64};
+            PictureReference ref;
+            ref.observe(&p0, 1, PictureComponents::BytesIgnore4th, PictureReference::kBand8);
+            const auto sameRgb = ref.observe(&p1, 1, PictureComponents::BytesIgnore4th, PictureReference::kBand8);
+            check(sameRgb.repeat && sameRgb.over == 0,
+                  "PictureCompare BytesIgnore4th ignores undefined 4th byte on BGR0/RGB32");
+            for (size_t i = 0; i < 4000; i += 4) bgra1[i + 1] = 120;
+            const auto diffRgb = ref.observe(&p1, 1, PictureComponents::BytesIgnore4th, PictureReference::kBand8);
+            check(!diffRgb.repeat && diffRgb.over >= 1000,
+                  "PictureCompare BytesIgnore4th detects real RGB changes");
+
+            // V210: 3x10-bit per 32-bit word; 1-LSB noise tolerated, large change detected.
+            auto packV210 = [](uint32_t c0, uint32_t c1, uint32_t c2) {
+                return (c0 & 0x3FFu) | ((c1 & 0x3FFu) << 10) | ((c2 & 0x3FFu) << 20);
+            };
+            std::vector<uint32_t> v0(320 * 64, packV210(512, 512, 512));
+            std::vector<uint32_t> v1 = v0;
+            for (size_t i = 0; i < v1.size(); i += 7) v1[i] = packV210(513, 511, 512) | 0xC0000000u; // 1-LSB + unused top bits
+            PicturePlane pv0{reinterpret_cast<const uint8_t*>(v0.data()), 320 * 4, 320 * 4, 64};
+            PicturePlane pv1{reinterpret_cast<const uint8_t*>(v1.data()), 320 * 4, 320 * 4, 64};
+            PictureReference vref;
+            const unsigned vband = PictureReference::bandFor(10, 0);
+            vref.observe(&pv0, 1, PictureComponents::V210, vband);
+            const auto vSame = vref.observe(&pv1, 1, PictureComponents::V210, vband);
+            check(vSame.repeat && vSame.over == 0,
+                  "PictureCompare V210 tolerates 1-LSB 10-bit capture noise and ignores unused bits 30-31");
+            for (size_t i = 0; i < 1500; ++i) v1[i] = packV210(600, 512, 512);
+            const auto vDiff = vref.observe(&pv1, 1, PictureComponents::V210, vband);
+            check(!vDiff.repeat && vDiff.over >= 1500,
+                  "PictureCompare V210 detects real 10-bit pixel changes");
+        }
+        // 5. LiveDeadlineMargin adapts at 24 fps 2X (L2-2.1) & UltraLow pair lead stays >= 0.
+        {
+            veyra::engine::LiveDeadlineMargin margin;
+            int64_t t = 10000000;
+            for (int i = 0; i < 200; ++i) {
+                t += 416667; // 24 fps (1 generated frame per 41.67 ms = 96 in 4 s window)
+                const int64_t extra = margin.extra();
+                margin.observe(t, t, t - extra + 15000, extra); // 1.5 ms late without extra
+            }
+            check(margin.extra() > veyra::engine::LiveDeadlineMargin::kStart100ns,
+                  "LiveDeadlineMargin learns late frames at 24 fps 2X (kMinSamples <= 48)");
+            check(veyra::engine::LivePairLatency::kMargin100ns / 2 >= veyra::engine::LiveArrivalSmoother::kPairLead100ns,
+                  "UltraLow LivePairLatency margin is not cancelled negative by LiveArrivalSmoother pair lead");
+        }
+        // 6. FgCostSettling ignores reduced-tier observations (#496).
+        {
+            veyra::engine::FgCostSettling settling;
+            int64_t now = 10000000;
+            check(!settling.observe(false, true, now, true, true),
+                  "FgCostSettling ignores reduced-tier observations");
+            check(settling.observe(false, true, now + 166667, true, false),
+                  "FgCostSettling still treats first full-tier observation as warmup after reduced-tier groups");
+        }
+        // 7. FramePaceWindow retains real 750 ms freezes in 1% low (L4-3.1).
+        {
+            veyra::engine::FramePaceWindow pace;
+            int64_t t = 1000000;
+            for (int i = 0; i < 200; ++i) {
+                pace.complete(t);
+                t += (i == 100 || i == 150) ? 7500000 : 166667; // two 750 ms freezes (>1% of 200)
+            }
+            const auto low = pace.lowFps(t);
+            check(low && *low < 2.0,
+                  "FramePaceWindow retains 750 ms real freezes in 1% low instead of dropping >500 ms gaps");
+        }
     }
     return failed?1:0;
 }

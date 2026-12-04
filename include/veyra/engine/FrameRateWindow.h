@@ -55,9 +55,9 @@ private:
 // application: the 99th-percentile interval between consecutive presents over
 // the last ten seconds, as a frame rate. Like those tools it spaces Present
 // calls by their start (FrameCompletionRates::presented paceAt), the same events
-// as the submit rate, not panel scanout. A gap over half
-// a second is a pause or a seek rather than a slow frame: it is not counted and
-// the next present starts a new run.
+// as the submit rate, not panel scanout. Pause and seek reset the window
+// explicitly via reset(), so real freezes up to 5 s (kGap) remain recorded in
+// the 1% low instead of being silently discarded above 500 ms (L4-3.1).
 class FramePaceWindow {
 public:
     void reset(){last_=0;intervals_.clear();}
@@ -75,7 +75,7 @@ public:
         if(recent[at]<=0)return {};
         return 10000000.0/double(recent[at]);
     }
-    static constexpr int64_t kWindow=100000000,kGap=5000000;
+    static constexpr int64_t kWindow=100000000,kGap=50000000;
     static constexpr size_t kMinIntervals=100;
 private:
     int64_t last_=0;

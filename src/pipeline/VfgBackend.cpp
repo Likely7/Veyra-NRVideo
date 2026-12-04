@@ -186,6 +186,9 @@ struct VfgBackend::Impl {
     unsigned outstanding=0;
     unsigned rejectRun=0,runCount=0; // process-local deterministic failure test
     double testRunDelayMs=0; // VEYRA_TEST_VFG_DELAY_MS: a slower GPU, on this worker only
+    double subframeYieldMs=1.0; // idle gap after a mixed tier's High subframe so its copy/present blit does not contend with sub+1 CUDA
+    uint64_t subframeYields=0;
+    std::atomic<bool> stopRequested{false};
     bool profileCpu=false;
     std::array<double,13> cpuSum{},cpuMax{};
     std::array<unsigned,13> cpuSamples{};
@@ -447,6 +450,16 @@ struct VfgBackend::Impl {
         // Keep the CUDA context bound persistently on this dedicated worker thread
         // (avoids per-subframe cuCtxPushCurrent/cuCtxPopCurrent overhead).
         Current workerCtx(*this,false);
+        struct WaitTimer {
+            HANDLE handle=nullptr;
+            ~WaitTimer(){if(handle)CloseHandle(handle);}
+            void ensure(){if(!handle)handle=CreateWaitableTimerExW(nullptr,nullptr,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,TIMER_ALL_ACCESS);}
+            void pause(int64_t hundredNs){
+                LARGE_INTEGER due{};due.QuadPart=-hundredNs;
+                if(handle&&SetWaitableTimer(handle,&due,0,nullptr,nullptr,FALSE))WaitForSingleObject(handle,5);
+                else std::this_thread::yield();
+            }
+        } yieldTimer;
         for(;;){
             Job job{};
             {
@@ -474,7 +487,7 @@ struct VfgBackend::Impl {
                 failed.store(true);
                 // A context push failure/exception must also release its wait.
                 // cudaJob normally signals on the CUDA stream, so only force a
-                // CPU signal after draining it in the same primary context.
+                // CPU signal after draining it in the same CUDA context.
                 Current current(*this,workerCtx.active);
                 if(current.active&&stream)cu(cuStreamSynchronizeFn(stream),"rejected job drain");
                 hr(completion->Signal(job.value),"release failed VFG job");
@@ -482,6 +495,33 @@ struct VfgBackend::Impl {
             states[job.parity+2*(job.sub-1)].store(ok?SubmissionState::Succeeded:SubmissionState::Failed);
             logCpu();
             {std::lock_guard lock(jobsMutex);--outstanding;}
+            // A mixed tier's High subframe finishes close to its deadline (e.g. 4X middle
+            // subframe). Letting the GPU go idle briefly once that subframe completes lets
+            // its post-FG copyOutput and presentation blit execute without waiting for the
+            // next subframe's CUDA time slice (L3-M2). Fast paths (2X, single-model tiers,
+            // Medium+Low mixed, reset pairs, sync/export) never yield.
+            // VEYRA_TEST_VFG_SUBFRAME_YIELD_MS (default 1.0 ms, 0 disables).
+            if(ok&&!job.reset&&effects[0].mode==2u&&(mixed||(job.mixedFallback&&effects[1].handle))&&
+               job.sub==engine::vfgPrimarySubframe(job.multiplier)&&job.sub+1<job.multiplier&&
+               subframeYieldMs>0.0&&!stopRequested.load(std::memory_order_relaxed)){
+                yieldTimer.ensure();
+                const auto start=std::chrono::steady_clock::now();
+                uint64_t completed=completion->GetCompletedValue();
+                while(!failed.load()&&!stopRequested.load(std::memory_order_relaxed)&&
+                      completed<job.value&&completed!=UINT64_MAX&&
+                      std::chrono::steady_clock::now()-start<std::chrono::milliseconds(40)){
+                    yieldTimer.pause(1000);
+                    completed=completion->GetCompletedValue();
+                }
+                if(!failed.load()&&!stopRequested.load(std::memory_order_relaxed)&&completed!=UINT64_MAX){
+                    const auto until=std::chrono::steady_clock::now()+std::chrono::duration<double,std::milli>(subframeYieldMs);
+                    while(!failed.load()&&!stopRequested.load(std::memory_order_relaxed)&&
+                          std::chrono::steady_clock::now()<until){
+                        yieldTimer.pause(2000);
+                    }
+                    ++subframeYields;
+                }
+            }
         }
     }
     bool enqueueOnly(unsigned parity,unsigned sub,unsigned multiplier,bool reset,bool fast,bool mixedFallback,uint64_t& outToken){
@@ -528,6 +568,7 @@ struct VfgBackend::Impl {
         return ok;
     }
     void stopWorker(){
+        stopRequested.store(true,std::memory_order_relaxed);
         {std::lock_guard lock(jobsMutex);stopping=true;}
         jobsChanged.notify_one();if(worker.joinable())worker.join();
     }
@@ -543,6 +584,13 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
         log::error("vfg","CUDA context poisoned in this process; restart Veyra before using VFG");
         return false;
     }
+    // Guarantee leak-free teardown (including private CUDA context, patches,
+    // env vars, and DLL refs) if any later initialization step fails.
+    struct InitGuard {
+        VfgBackend& self;
+        bool committed=false;
+        ~InitGuard(){if(!committed)self.shutdown();}
+    } initGuard{*this};
     auto& p=*impl_;
     if(context.adapter().vendorId!=0x10DE||!runtimeAvailable(root)||!width||!height||multiplier<2||multiplier>FrameBatch::Capacity||quality>=engine::kVfgQualityCount||
        (format!=DXGI_FORMAT_R8G8B8A8_UNORM&&format!=DXGI_FORMAT_R10G10B10A2_UNORM)){
@@ -568,6 +616,7 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     p.gpuShotChange=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_AUTO_SHOT_CHANGE",nullptr,0)==0;
     p.profileCpu=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_CPU_PROFILE",nullptr,0)>0;
     {wchar_t delay[16]{};if(GetEnvironmentVariableW(L"VEYRA_TEST_VFG_DELAY_MS",delay,16))p.testRunDelayMs=std::clamp(_wtof(delay),0.0,40.0);}
+    {wchar_t yield[16]{};if(GetEnvironmentVariableW(L"VEYRA_TEST_VFG_SUBFRAME_YIELD_MS",yield,16))p.subframeYieldMs=std::clamp(_wtof(yield),0.0,3.0);}
     wchar_t reject[16]{};
     const auto rejectLength=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_REJECT_RUN",reject,16);
     if(rejectLength&&rejectLength<16)p.rejectRun=unsigned(std::clamp(_wtoi(reject),0,1000000));
@@ -622,6 +671,7 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
             effectiveFastFallback=false;
         }
     }
+    const bool willLoadHigh=p.effects[0].mode==2||(p.mixed&&p.effects[1].mode==2);
     const bool willLoadMedium=p.effects[0].mode==1||(p.mixed&&p.effects[1].mode==1)||(effectiveFastFallback&&quality==2);
     const bool adaMedium=isAda&&willLoadMedium;
     p.adaMedium=adaMedium;
@@ -630,8 +680,20 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
         const auto len=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_ADA_FAULT_RUN",test,DWORD(std::size(test)));
         if(len&&len<std::size(test))p.injectAdaFaultRun=unsigned(std::clamp(_wtoi(test),0,1000000));
     }
-    const bool forcedPrivate=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_PRIVATE_CONTEXT",nullptr,0)>0;
-    if(adaMedium||forcedPrivate){
+    // Isolate VFG High, mixed tiers (3/4/5), and Ada Medium in a private CUDA
+    // context by default so legacy CUDA VFG does not share the primary context
+    // with NGX NR/VSR/DLSS (#517 static 47/53 blend freeze; #145 Ada CUDA 700).
+    // Diagnostic override: VEYRA_TEST_VFG_PRIVATE_CONTEXT=0 forces primary
+    // context for A/B testing; any other non-empty value forces private context.
+    bool usePrivateContext=adaMedium||willLoadHigh||p.mixed;
+    {
+        wchar_t privEnv[16]{};
+        const auto privLen=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_PRIVATE_CONTEXT",privEnv,DWORD(std::size(privEnv)));
+        if(privLen>0){
+            usePrivateContext=(privLen>=std::size(privEnv))||(std::wstring_view(privEnv)!=L"0");
+        }
+    }
+    if(usePrivateContext){
         // Keep the affected provider tier off the primary context that other
         // GPU features may be using. Destroying this context does not reset
         // their allocations or streams when an illegal address poisons it.
@@ -760,7 +822,7 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     try{p.worker=std::thread([&p]{p.work();});}
     catch(...){log::error("vfg","VFG worker creation failed");return false;}
     log::info("vfg",std::format("SDK submission={} capacity={} (CUDA work remains serial)",p.asynchronous?"bounded worker":"graph owner",kOutputs));
-    p.ready=true;log::info("vfg","native VFG initialized; GPU-only D3D12 buffer/fence bridge");return true;
+    p.ready=true;initGuard.committed=true;log::info("vfg","native VFG initialized; GPU-only D3D12 buffer/fence bridge");return true;
 #else
     (void)context;(void)root;(void)width;(void)height;(void)format;(void)multiplier;(void)quality;(void)asynchronousSubmission;(void)fastFallback;
     log::error("vfg","VFG unavailable: configure VEYRA_CUDA_DRIVER_INCLUDE_DIR");return false;
@@ -909,11 +971,16 @@ void VfgBackend::shutdown(){
             teardownPoisoned=true;
         }
     }
-    if(p.retained)p.cu(p.cuDevicePrimaryCtxReleaseFn(p.device),"cuDevicePrimaryCtxRelease");
-    if(p.privateContext&&p.cudaContext){
+    if(p.retained&&p.cuDevicePrimaryCtxReleaseFn){
+        p.cu(p.cuDevicePrimaryCtxReleaseFn(p.device),"cuDevicePrimaryCtxRelease");
+        p.retained=false;
+    }
+    if(p.privateContext&&p.cudaContext&&p.cuCtxDestroyFn){
         const auto destroyRes=p.cuCtxDestroyFn(p.cudaContext);
         if(isPoisonCode(destroyRes))teardownPoisoned=true;
         p.cu(destroyRes,"cuCtxDestroy (VFG isolated)");
+        p.cudaContext=nullptr;
+        p.privateContext=false;
     }
     if(hadAdaFault&&teardownPoisoned&&p.cuCtxCreateFn&&p.cuCtxDestroyFn){
         // Do NOT call cuDevicePrimaryCtxReset_v2: NGX NR/VSR may share the primary context.

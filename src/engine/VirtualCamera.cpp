@@ -424,7 +424,11 @@ VirtualCameraStatus VirtualCamera::status()const{
     if(const auto g=s.surfaces.load()){out.processingWidth=g->inputWidth;out.processingHeight=g->inputHeight;}
     {std::lock_guard lock(s.textMutex);out.error=s.error;out.setupError=s.setupError;}return out;
 }
-bool VirtualCamera::needsFrame()const{return state_->armed.load()&&state_->width.load()==0;}
+// Keep returning true while armed so VideoPresenter::prepareAhead() does not
+// invoke record() early before actual Present time (which caused CameraGrid to
+// burst-stamp and drop every other frame under VFG 2X, #526). record() itself
+// applies CameraGrid pacing at Present time with zero GPU cost when skipped.
+bool VirtualCamera::needsFrame()const{return state_->armed.load();}
 bool VirtualCamera::record(ID3D12GraphicsCommandList* list,const Frame& frame){
     auto& s=*state_;if(!s.armed.load()||!list||!frame.texture||s.pending)return false;
     // The rate the consumer negotiated (its camera format), within the user's cap; 60 until

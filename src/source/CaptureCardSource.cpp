@@ -584,18 +584,56 @@ static unsigned capturePicturePlanes(const CaptureMediaLayout& layout,const uint
 static bool compareCaptureSample(const CaptureMediaLayout& layout,const uint8_t* data,AVFrame& frame,pipeline::PictureReference& reference){
     auto* info=pipeline::captureUploadFrame(&frame);if(!info)return false;
     pipeline::PicturePlane planes[3];const unsigned count=capturePicturePlanes(layout,data,planes);
-    // Word-based YUV and bit-packed RGB/v210 have different comparison layouts.
+    // Word-based YUV, 32-bit opaque BGRX, v210 and bit-packed RGB have different comparison layouts.
     const bool p016=layout.packing==CapturePacking::P016,words=captureUses16BitWords(layout.packing);
-    const bool exact=layout.packing==CapturePacking::V210||layout.packing==CapturePacking::Rgb10xLE||layout.packing==CapturePacking::Rgb555||
+    const bool v210=layout.packing==CapturePacking::V210;
+    const bool bgrx=layout.packing==CapturePacking::Bgr32||layout.packing==CapturePacking::Bgra32;
+    const bool exact=layout.packing==CapturePacking::Rgb10xLE||layout.packing==CapturePacking::Rgb555||
         layout.packing==CapturePacking::Rgb565||layout.packing==CapturePacking::Unknown;
-    const auto r=reference.observe(planes,count,exact?pipeline::PictureComponents::Exact:words?pipeline::PictureComponents::Words:pipeline::PictureComponents::Bytes,
-        words?pipeline::PictureReference::bandFor(p016?16:10,p016?0:6):pipeline::PictureReference::kBand8,true);
+    const auto kind=v210?pipeline::PictureComponents::V210
+        :exact?pipeline::PictureComponents::Exact
+        :words?pipeline::PictureComponents::Words
+        :bgrx?pipeline::PictureComponents::BytesIgnore4th
+        :pipeline::PictureComponents::Bytes;
+    const unsigned band=v210?pipeline::PictureReference::bandFor(10,0)
+        :words?pipeline::PictureReference::bandFor(p016?16:10,p016?0:6)
+        :pipeline::PictureReference::kBand8;
+    const auto r=reference.observe(planes,count,kind,band,true);
     info->pictureId=r.id;info->pictureRepeat=r.repeat;info->pictureOver=r.over;info->pictureMax8=r.max8;info->pictureValid=true;
     return r.commit;
 }
 static void commitCaptureSample(const CaptureMediaLayout& layout,const uint8_t* data,pipeline::PictureReference& reference){
     pipeline::PicturePlane planes[3];const unsigned count=capturePicturePlanes(layout,data,planes);
     reference.commit(planes,count);
+}
+// Copies pixels and proxy for a frame whose upload target (and optional picture
+// comparison metadata) has already been prepared by selectCaptureUploadTarget().
+static bool copyCapturePixels(const CaptureMediaLayout& layout,const uint8_t* data,size_t bytes,AVFrame& frame,bool flipRows){
+    auto* upload=pipeline::captureUploadFrame(&frame);
+    const bool flip=layout.bottomUp!=flipRows;
+    const auto sampleProxy=[&]{
+        if(layout.packing==CapturePacking::V210)pipeline::sampleCaptureV210Proxy(frame,data,layout.stride,flip);
+        else pipeline::sampleCaptureUploadProxy(frame,data,layout.stride,flip);
+    };
+    // F1 (2.2.3 plan): a repeat of the picture this frame's target already holds
+    // needs no copy: a still screen, a map or "no signal" wrote the same 12-25 MB
+    // (4K) 60 times a second, 1-3 ms each on the capture thread. Only when the
+    // selected target (upload memory or CPU planes) is the one holding it.
+    // VEYRA_TEST_CAPTURE_COPY_REPEATS=1 copies every sample (A/B).
+    static const bool copyRepeats=GetEnvironmentVariableW(L"VEYRA_TEST_CAPTURE_COPY_REPEATS",nullptr,0)>0;
+    if(!copyRepeats&&upload&&upload->pictureValid&&upload->pictureRepeat&&upload->contentPictureId&&
+       upload->pictureId==upload->contentPictureId&&upload->contentDirect==upload->direct&&upload->contentFlipped==flip){
+        sampleProxy();
+        return true;
+    }
+    if(upload)upload->contentPictureId=0;
+    if(layout.planes==3&&frame.format==AV_PIX_FMT_NV12&&upload){
+        if(!data||bytes<layout.sampleBytes)return false;
+        pipeline::interleaveCaptureI420(frame,data,layout.stride,data+layout.chromaOffset,data+layout.secondChromaOffset,layout.chromaStride,layout.width,layout.height,flip);
+    }else if(!copyCaptureSample(layout,data,bytes,frame,flipRows))return false;
+    if(upload&&upload->pictureValid){upload->contentPictureId=upload->pictureId;upload->contentDirect=upload->direct;upload->contentFlipped=flip;}
+    sampleProxy();
+    return true;
 }
 // One native sample into a mailbox frame. Upload-backed frames
 // (CaptureUploadFrame.h) are written once, straight into GPU upload memory, or
@@ -605,12 +643,6 @@ static void commitCaptureSample(const CaptureMediaLayout& layout,const uint8_t* 
 // frame (commitCaptureSample); without it the copy happens here.
 static bool writeCaptureFrame(const CaptureMediaLayout& layout,const uint8_t* data,size_t bytes,AVFrame& frame,bool flipRows,pipeline::PictureReference* pictures,bool* commit=nullptr,bool* skipCopyIfRepeat=nullptr,uint64_t expectedRepeatId=0){
     pipeline::selectCaptureUploadTarget(frame);
-    auto* upload=pipeline::captureUploadFrame(&frame);
-    const bool flip=layout.bottomUp!=flipRows;
-    const auto sampleProxy=[&]{
-        if(layout.packing==CapturePacking::V210)pipeline::sampleCaptureV210Proxy(frame,data,layout.stride,flip);
-        else pipeline::sampleCaptureUploadProxy(frame,data,layout.stride,flip);
-    };
     // Compare on the CPU-cached driver sample BEFORE touching write-combined
     // upload memory. When the caller only wants to retain an already-unread
     // first copy of the same picture, skip the 12-25 MB upload copy completely.
@@ -624,26 +656,8 @@ static bool writeCaptureFrame(const CaptureMediaLayout& layout,const uint8_t* da
                 return true;
             }
         }
-        // F1 (2.2.3 plan): a repeat of the picture this frame's target already holds
-        // needs no copy: a still screen, a map or "no signal" wrote the same 12-25 MB
-        // (4K) 60 times a second, 1-3 ms each on the capture thread. Only when the
-        // selected target (upload memory or CPU planes) is the one holding it.
-        // VEYRA_TEST_CAPTURE_COPY_REPEATS=1 copies every sample (A/B).
-        static const bool copyRepeats=GetEnvironmentVariableW(L"VEYRA_TEST_CAPTURE_COPY_REPEATS",nullptr,0)>0;
-        if(!copyRepeats&&upload&&upload->pictureValid&&upload->pictureRepeat&&upload->contentPictureId&&
-           upload->pictureId==upload->contentPictureId&&upload->contentDirect==upload->direct&&upload->contentFlipped==flip){
-            sampleProxy();
-            return true;
-        }
     }
-    if(upload)upload->contentPictureId=0;
-    if(layout.planes==3&&frame.format==AV_PIX_FMT_NV12&&upload){
-        if(!data||bytes<layout.sampleBytes)return false;
-        pipeline::interleaveCaptureI420(frame,data,layout.stride,data+layout.chromaOffset,data+layout.secondChromaOffset,layout.chromaStride,layout.width,layout.height,flip);
-    }else if(!copyCaptureSample(layout,data,bytes,frame,flipRows))return false;
-    if(upload&&upload->pictureValid){upload->contentPictureId=upload->pictureId;upload->contentDirect=upload->direct;upload->contentFlipped=flip;}
-    sampleProxy();
-    return true;
+    return copyCapturePixels(layout,data,bytes,frame,flipRows);
 }
 struct CaptureCardSource::Impl:ISampleGrabberCB {
     using Clock=std::chrono::steady_clock;
@@ -679,6 +693,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
     int64_t nominalDuration100ns=0;pipeline::Rational pendingDuration=pipeline::Rational::unknown();
     uint64_t received=0,dropped=0,lastDrop=0,sequence=0;
     uint64_t pendingSequence=0,retainedRepeats=0;
+    bool pendingRetained=false;
     uint64_t discontinuitySamples=0;
     CaptureDriverDiscontinuity driverDiscontinuity;
     uint64_t suppressedDriverDiscontinuities=0;
@@ -796,11 +811,15 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
     // Its epoch is captured before Run, so this is useful for drift, not a
     // measurement of capture latency or display scanout.
     Clock::time_point driverRunAt{},nextDriverAgeWarning{};
+    bool driverAgeAnchored=false;
+    int64_t driverAgeOrigin100ns=0;
     std::vector<double> driverAges;
     CaptureDriverCadence driverCadence;
     bool watchDriverCadence=false,driverCadenceLost=false;
     void markDriverRun(){
         driverRunAt=Clock::now();
+        driverAgeAnchored=false;
+        driverAgeOrigin100ns=0;
         driverAges.clear();
         driverCadence.reset();
         nextDriverAgeWarning={};
@@ -808,7 +827,16 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
     }
     int64_t observeDriverAge(REFERENCE_TIME sampleStart,Clock::time_point arrival){
         if(driverRunAt==Clock::time_point{}||sampleStart<0)return -1;
-        const auto age=std::chrono::duration_cast<std::chrono::nanoseconds>(arrival-driverRunAt).count()/100-sampleStart;
+        const auto rawAge=std::chrono::duration_cast<std::chrono::nanoseconds>(arrival-driverRunAt).count()/100-sampleStart;
+        // Calibrate on the first received frame so Run() startup latency or a
+        // non-zero initial driver PTS epoch does not look like permanent drift.
+        if(!driverAgeAnchored){
+            driverAgeOrigin100ns=rawAge;
+            driverAgeAnchored=true;
+        }else if(rawAge<driverAgeOrigin100ns&&driverAgeOrigin100ns-rawAge<CaptureDriverCadence::kSecond){
+            driverAgeOrigin100ns=rawAge;
+        }
+        const auto age=rawAge-driverAgeOrigin100ns;
         if(age<-CaptureDriverCadence::kSecond)return -1;
         const double ms=double(age)/10000.0;
         if(age>=CaptureDriverCadence::kSecond&&arrival>=nextDriverAgeWarning){
@@ -849,7 +877,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
             std::swap(stagingFrame,pendingFrame);
             if(pending)++dropped;
             pendingDiscontinuity=captureDiscontinuity(pending,pendingDiscontinuity,discontinuity,received>0,lastCallbackTime,time,info.averageFps);
-            pending=true;pendingTime=time;pendingArrival=arrival;
+            pending=true;pendingRetained=false;pendingTime=time;pendingArrival=arrival;
             pendingNativePts100ns=nativePts100ns;
             pendingSequence=received+1;lastCallbackTime=time;
             pendingDuration=captureDuration(0,duration100ns,duration100ns>0,nominalDuration100ns);
@@ -958,6 +986,11 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
             stamp.time=sample.time;stamp.arrival=sample.arrival;stamp.start=sample.start;stamp.end=sample.end;
             stamp.completeTime=sample.completeTime;stamp.bad=sample.bad;stamp.order=sample.order;
             if(!draining){metadata.push_back(stamp);if(metadata.size()>64)metadata.pop_front();}
+            // Upload-backed target (single-thread MJPEG): choose upload memory or CPU fallback
+            // before decoding so the decoder never overwrites a GPU-busy buffer or leaves
+            // direct=false with data[] pointing at write-combined upload memory.
+            pipeline::selectCaptureUploadTarget(*target);
+            if(auto* upload=pipeline::captureUploadFrame(target))upload->contentPictureId=0;
             const bool produced=compressedDecoder.decode(draining?nullptr:sample.payload.data(),draining?0:sample.payload.size(),
                 int64_t(sample.time*1e7),target,&decodedFrame,hardware);
             if(!draining&&sample.payload.capacity()){std::lock_guard lock(mutex);returnPayload(std::move(sample.payload));}
@@ -970,7 +1003,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                 workerFrame=target; // no output consumed the frame
                 continue;
             }
-            draining=true;
+            draining=codec!=CaptureCodec::Mjpeg;
             const int64_t decodedPts=decodedFrame->pts!=AV_NOPTS_VALUE?decodedFrame->pts:decodedFrame->best_effort_timestamp;
             if(decodedPts==AV_NOPTS_VALUE){
                 log::warn("capture-decode","discarding decoded frame without a presentation timestamp");
@@ -1022,8 +1055,10 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
         static thread_local HANDLE mmcss=[]{DWORD index=0;HANDLE h=AvSetMmThreadCharacteristicsW(L"Pro Audio",&index);if(!h)log::warn("capture","MMCSS unavailable for the capture callback thread");return h;}();(void)mmcss;
         const auto arrival=Clock::now();BYTE* data=nullptr;
         REFERENCE_TIME sampleStart=0,sampleEnd=0;
-        const bool sampleTime=sample&&sample->GetTime(&sampleStart,&sampleEnd)==S_OK;
-        const auto driverAge=sampleTime&&(!compressedPath||codec==CaptureCodec::Mjpeg)?observeDriverAge(sampleStart,arrival):-1;
+        const HRESULT timeHr=sample?sample->GetTime(&sampleStart,&sampleEnd):E_POINTER;
+        const bool hasStartTime=SUCCEEDED(timeHr);
+        const bool hasStopTime=timeHr==S_OK;
+        if(!hasStopTime)sampleEnd=0;
         const bool valid=sample&&std::isfinite(time)&&SUCCEEDED(sample->GetPointer(&data))&&data&&
             (compressedPath?sample->GetActualDataLength()>0:sample->GetActualDataLength()>=LONG(layout.sampleBytes));
         bool enqueued=false,publishedNewPending=false;uint64_t timingSequence=0,repeatCount=0;int64_t copied100ns=0;double lockWaitMs=0,arrivalDeltaMs=0,ptsDeltaMs=0;
@@ -1034,7 +1069,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
         struct CommitAfterPublish{Impl& p;const uint8_t* data;bool& owed;~CommitAfterPublish(){if(owed)commitCaptureSample(p.layout,data,p.pictureReference);}} commitLater{*this,data,commitPicture};
         if(valid&&!compressedPath){
             {std::lock_guard lock(mutex);if(stagingFrame&&!stagingBusy){stagingBusy=true;staged=stagingFrame;}
-                if(pending&&pendingSequence==received&&retainFirstUnread.load(std::memory_order_relaxed)&&pendingFrame){
+                if(!pendingRetained&&pending&&pendingSequence==received&&retainFirstUnread.load(std::memory_order_relaxed)&&pendingFrame){
                     const auto* unread=pipeline::captureUploadFrame(pendingFrame);
                     if(unread&&unread->pictureValid&&!unread->pictureRepeat){canSkipRepeatCopy=true;unreadPictureId=unread->pictureId;}
                 }
@@ -1059,12 +1094,12 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                 const double previous=lastCallbackTime;
                 if(received){arrivalDeltaMs=std::chrono::duration<double,std::milli>(arrival-latestArrival).count();ptsDeltaMs=(time-previous)*1000;}
                 const bool driverFlag=sample->IsDiscontinuity()==S_OK;
-                const bool completeSampleTime=sampleTime&&sampleEnd>sampleStart;
+                const bool validSampleTime=hasStartTime&&(!hasStopTime||sampleEnd>sampleStart);
                 const bool mjpegPath=compressedPath&&codec==CaptureCodec::Mjpeg;
                 const bool driverBreak=mjpegPath
-                    ?captureMjpegDriverBreak(driverFlag,completeSampleTime,received>0,time-previous,arrivalDeltaMs/1000,info.averageFps)
+                    ?captureMjpegDriverBreak(driverFlag,validSampleTime,received>0,time-previous,arrivalDeltaMs/1000,info.averageFps)
                     :driverDiscontinuity.observe(driverFlag,!compressedPath,
-                        completeSampleTime,received>0,time-previous,arrivalDeltaMs/1000,info.averageFps);
+                        validSampleTime,received>0,time-previous,arrivalDeltaMs/1000,info.averageFps);
                 if(driverFlag&&!driverBreak){
                     ++suppressedDriverDiscontinuities;
                     if(suppressedDriverDiscontinuities<=4||suppressedDriverDiscontinuities%600==0)
@@ -1077,7 +1112,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                 if(driverBreak||clockBreak){
                     ++discontinuitySamples;
                     if(discontinuitySamples<=4||discontinuitySamples%120==0)
-                        log::warn("capture-discontinuity",std::format("source={} count={} driverFlag={} clockBreak={} previousPtsMs={:.4f} ptsMs={:.4f} deltaMs={:.4f} arrivalDeltaMs={:.4f} sampleStart={} sampleEnd={} completeTime={} nominalFps={:.4f}",received+1,discontinuitySamples,driverBreak,clockBreak,previous*1000,time*1000,(time-previous)*1000,received?std::chrono::duration<double,std::milli>(arrival-latestArrival).count():0.0,sampleStart,sampleEnd,sampleTime,info.averageFps));
+                        log::warn("capture-discontinuity",std::format("source={} count={} driverFlag={} clockBreak={} previousPtsMs={:.4f} ptsMs={:.4f} deltaMs={:.4f} arrivalDeltaMs={:.4f} sampleStart={} sampleEnd={} completeTime={} nominalFps={:.4f}",received+1,discontinuitySamples,driverBreak,clockBreak,previous*1000,time*1000,(time-previous)*1000,received?std::chrono::duration<double,std::milli>(arrival-latestArrival).count():0.0,sampleStart,sampleEnd,hasStopTime,info.averageFps));
                 }
                 // Copy directly into our bounded mailbox; read() swaps frames
                 // under this lock, so the frame consumed by the GPU is untouched.
@@ -1103,7 +1138,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                             log::warn("capture-decode","compressed queue overflow: discard damaged history and recover at keyframe");
                         }
                     }
-                    entry.time=time;entry.arrival=arrival;entry.start=sampleStart;entry.end=sampleEnd;entry.completeTime=sampleTime;
+                    entry.time=time;entry.arrival=arrival;entry.start=sampleStart;entry.end=sampleEnd;entry.completeTime=hasStopTime;
                     entry.order=++compressedOrder;
                     entry.bad=entry.bad||driverBreak||clockBreak;
                     entry.reset=entry.reset||((driverBreak||clockBreak)&&codec!=CaptureCodec::Mjpeg);
@@ -1116,7 +1151,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                         // A repeat of the unread first copy would delay the
                         // same picture by a full slot. Keep it for one callback;
                         // on a longer backlog the mailbox still takes the latest.
-                        if(pending&&pendingSequence==received&&!driverBreak&&!clockBreak&&
+                        if(!pendingRetained&&pending&&pendingSequence==received&&!driverBreak&&!clockBreak&&
                            retainFirstUnread.load(std::memory_order_relaxed)){
                             const auto* incoming=pipeline::captureUploadFrame(staged);
                             const auto* unread=pipeline::captureUploadFrame(pendingFrame);
@@ -1124,8 +1159,9 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                                 !unread->pictureRepeat&&incoming->pictureId==unread->pictureId;
                         }
                         if(!retain&&skippedRepeatCopy){
-                            // Pending state changed while unlocked; finish the copy safely.
-                            stagedOk=writeCaptureFrame(layout,data,size_t(sample->GetActualDataLength()),*staged,verticalFlip.load(),nullptr);
+                            // Pending state changed while unlocked; finish copying pixels while
+                            // preserving the valid picture comparison metadata on staged.
+                            stagedOk=copyCapturePixels(layout,data,size_t(sample->GetActualDataLength()),*staged,verticalFlip.load());
                             if(!stagedOk){callbackError=true;wake.notify_one();return S_OK;}
                         }
                         if(!retain)std::swap(stagingFrame,pendingFrame);
@@ -1134,26 +1170,33 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                         // configured); keep the locked copy as a safe fallback.
                         if(!writeCaptureFrame(layout,data,size_t(sample->GetActualDataLength()),*pendingFrame,verticalFlip.load(),pictureCompare.load(std::memory_order_relaxed)?&pictureReference:nullptr)){callbackError=true;wake.notify_one();return S_OK;}
                     }
-                    if(pending)++dropped;
-                    if(retain)repeatCount=++retainedRepeats;
-                    else{
+                    if(pending&&!retain)++dropped;
+                    if(retain){
+                        repeatCount=++retainedRepeats;
+                        pendingRetained=true;
+                        // Advance sequence to the folded repeat slot while keeping the first
+                        // copy's timestamp/arrival so CaptureHalfRate does not drop the frame.
+                        pendingSequence=received+1;
+                    }else{
                         // Preserve a driver/clock break when its sample is overwritten.
                         pendingDiscontinuity=captureDiscontinuity(pending,pendingDiscontinuity,
                             driverBreak,received>0,previous,time,info.averageFps);
                         publishedNewPending=true;
-                        pending=true;pendingTime=time;pendingArrival=arrival;
+                        pending=true;pendingRetained=false;pendingTime=time;pendingArrival=arrival;
                         pendingSequence=received+1;pendingNativePts100ns=0;
-                        pendingDuration=captureDuration(sampleStart,sampleEnd,sampleTime,nominalDuration100ns);
+                        pendingDuration=captureDuration(sampleStart,sampleEnd,hasStopTime,nominalDuration100ns);
                     }
-                    if(watchDriverCadence){
-                        if(driverBreak||clockBreak||!sampleTime)driverCadence.reset();
-                        else if(driverCadence.observe(
-                            std::chrono::duration_cast<std::chrono::nanoseconds>(arrival.time_since_epoch()).count()/100,
-                            sampleStart,driverAge,nominalDuration100ns,dropped)){
-                            driverCadenceLost=true;
-                            log::warn("capture-driver-rate",std::format("lowCallbackRate=1 samplePts100ns={} clockAgeMs={:.1f} expectedFps={:.3f} dropped={}",
-                                sampleStart,double(driverAge)/10000,info.averageFps,dropped));
-                        }
+                }
+                if(watchDriverCadence){
+                    if(clockBreak)driverAgeAnchored=false;
+                    const auto driverAge=hasStartTime?observeDriverAge(sampleStart,arrival):-1;
+                    if(driverBreak||clockBreak||!hasStartTime)driverCadence.reset();
+                    else if(driverCadence.observe(
+                        std::chrono::duration_cast<std::chrono::nanoseconds>(arrival.time_since_epoch()).count()/100,
+                        sampleStart,driverAge,nominalDuration100ns,dropped)){
+                        driverCadenceLost=true;
+                        log::warn("capture-driver-rate",std::format("lowCallbackRate=1 samplePts100ns={} clockAgeMs={:.1f} expectedFps={:.3f} dropped={}",
+                            sampleStart,double(driverAge)/10000,info.averageFps,dropped));
                     }
                 }
                 lastCallbackTime=time;
@@ -1168,7 +1211,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
         if(publishedNewPending&&frameEvent)SetEvent(frameEvent);
         if(repeatCount==1||(repeatCount&&repeatCount%50==0))
             log::info("capture-mailbox",std::format("retainedFirstCopies={} (same-picture repeat discarded, original timestamp retained)",repeatCount));
-        if(timingSequence&&(timingSequence%120==0||lockWaitMs>5))log::info("capture-callback",std::format("source={} entryToLockMs={:.3f} entryToCopiedMs={:.3f} bytes={} compressed={} arrivalDeltaMs={:.3f} ptsDeltaMs={:.3f} sampleDurationMs={:.3f} (callback cost, not display latency)",timingSequence,lockWaitMs,(copied100ns-std::chrono::duration_cast<std::chrono::nanoseconds>(arrival.time_since_epoch()).count()/100)/10000.0,sample->GetActualDataLength(),compressedPath,arrivalDeltaMs,ptsDeltaMs,sampleTime?double(sampleEnd-sampleStart)/10000:-1));
+        if(timingSequence&&(timingSequence%120==0||lockWaitMs>5))log::info("capture-callback",std::format("source={} entryToLockMs={:.3f} entryToCopiedMs={:.3f} bytes={} compressed={} arrivalDeltaMs={:.3f} ptsDeltaMs={:.3f} sampleDurationMs={:.3f} (callback cost, not display latency)",timingSequence,lockWaitMs,(copied100ns-std::chrono::duration_cast<std::chrono::nanoseconds>(arrival.time_since_epoch()).count()/100)/10000.0,sample->GetActualDataLength(),compressedPath,arrivalDeltaMs,ptsDeltaMs,hasStopTime?double(sampleEnd-sampleStart)/10000:-1));
         if(log::verboseFrameLogs()&&timingSequence)log::info("capture-ingress-sample",std::format("source={} arrival={} copied={} compressed={}",timingSequence,std::chrono::duration_cast<std::chrono::nanoseconds>(arrival.time_since_epoch()).count()/100,copied100ns,compressedPath));
         wake.notify_one();return S_OK;
     }
@@ -2182,9 +2225,9 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         // read-age effect was not monotonic (23.6 vs 25.2 ms across runs), so
         // the extra memory buys nothing reproducible.
         const unsigned cores=std::thread::hardware_concurrency();
-        // MJPEG is intra-only: keep a depth-1 newest-wins mailbox so a slow
-        // decoder never queues 1-3 stale frames of capture latency.
-        p.compressedQueueLimit=p.codec==CaptureCodec::Mjpeg?1u:3u;
+        // Keep a bounded 3-packet queue (matching 2.2.2) so USB bursts and
+        // parallel MJPEG workers do not drop queue-head frames (#529).
+        p.compressedQueueLimit=3u;
         p.mjpegParallel=p.codec==CaptureCodec::Mjpeg&&cores>=4&&GetEnvironmentVariableW(L"VEYRA_TEST_MJPEG_SINGLE",nullptr,0)==0;
         p.compressedOrder=p.lastPublishedOrder=p.reorderDrops=0;
         if(p.mjpegParallel){
@@ -2194,6 +2237,7 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
                 if(!decoder->open(p.codec,p.layout.width,p.layout.height,nullptr,0,nullptr,nullptr))break;
                 p.extraDecoders.push_back(std::move(decoder));
             }
+            p.compressedQueueLimit=std::max<size_t>(3u,1u+p.extraDecoders.size());
             // Every worker holds one target while it decodes; two more cover the
             // mailbox and the frame the reader owns. The ordinary mailbox frames
             // are not part of this pool.
@@ -2940,7 +2984,7 @@ void CaptureCardSource::recoverAudio(float gain,unsigned syncMode,int offsetMs,b
         p.audioRecovery.reset(GetTickCount64());
         if(!p.audioSession)p.audioRecovery.disable();
     }
-    {std::lock_guard lock(p.mutex);p.pending=false;p.forceDiscontinuity=true;}
+    {std::lock_guard lock(p.mutex);p.pending=false;p.pendingRetained=false;p.forceDiscontinuity=true;}
     ++epoch_;p.lastFrame=Impl::Clock::now();
     if(p.cancelled&&p.cancelled->load())return;
     const bool hasDirectShowAudio=connected&&(bool(p.audioSink)||(p.audioFilter&&p.audioFilter.Get()!=p.device.Get()));
@@ -3070,7 +3114,7 @@ bool CaptureCardSource::resumeDirectShowVideo() {
     // route and mark the first DirectShow frame as a clock boundary.
     {
         std::lock_guard lock(p.mutex);
-        if(p.pending){p.pending=false;++p.dropped;}
+        if(p.pending){p.pending=false;p.pendingRetained=false;++p.dropped;}
         p.recentArrivals.clear();
         p.driverDiscontinuity.reset();
         p.forceDiscontinuity=true;
@@ -3161,7 +3205,7 @@ SourceReadStatus CaptureCardSource::readWithWait(pipeline::FramePacket& packet,c
             // must never be null here (SampleCB rejects that as an error).
             std::swap(p.frame,p.pendingFrame);delivered=p.frame;
         }
-        p.pending=false;
+        p.pending=false;p.pendingRetained=false;
         if(p.frameEvent)ResetEvent(p.frameEvent);
         time=p.pendingTime;nativeTime100ns=p.pendingNativePts100ns;p.readArrival=p.pendingArrival;
         duration=p.pendingDuration;
@@ -3222,7 +3266,7 @@ void CaptureCardSource::closeGraph(bool stopped)noexcept{
     p.averMediaSwitch.stop();p.embeddedAudioUnavailable=false;
     if(p.audioSession)p.audioSession->stop();p.audioError.clear();
     if(p.audioPassthrough)p.audioPassthrough->close();
-    p.events.Reset();p.control.Reset();p.grab.Reset();p.nullFilter.Reset();p.grabFilter.Reset();p.audioSink.Reset();p.audioFilter.Reset();p.config.Reset();p.device.Reset();p.builder.Reset();p.graph.Reset();p.referenceClock.Reset();p.driverRunAt={};p.driverCadence.reset();p.driverCadenceLost=false;p.watchDriverCadence=false;p.audioSession.reset();p.audioPassthrough.reset();
+    p.events.Reset();p.control.Reset();p.grab.Reset();p.nullFilter.Reset();p.grabFilter.Reset();p.audioSink.Reset();p.audioFilter.Reset();p.config.Reset();p.device.Reset();p.builder.Reset();p.graph.Reset();p.referenceClock.Reset();p.driverRunAt={};p.driverAgeAnchored=false;p.driverAgeOrigin100ns=0;p.driverCadence.reset();p.driverCadenceLost=false;p.watchDriverCadence=false;p.audioSession.reset();p.audioPassthrough.reset();
     p.audioSessionDeferred=false;p.audioBitstream.reset();p.audioBitstreamKind.clear();
     if(p.decodeThread.joinable()){{std::lock_guard lock(p.mutex);p.decodeStop=true;p.compressedQueue.clear();p.payloadPool.clear();}p.decodeWake.notify_all();p.decodeThread.join();}
     for(auto& thread:p.extraDecodeThreads)if(thread.joinable())thread.join();
@@ -3236,7 +3280,7 @@ void CaptureCardSource::closeGraph(bool stopped)noexcept{
     if(p.decodeDevice){p.decodeDevice->Release();p.decodeDevice=nullptr;}if(p.decodeQueue){p.decodeQueue->Release();p.decodeQueue=nullptr;}
     p.pendingIsHardware=false;p.compressedPath=false;p.codec=CaptureCodec::None;p.compressedDecoded=p.compressedErrors=0;
     p.info={};
-    p.sequence=p.received=p.dropped=p.lastDrop=p.pendingSequence=p.retainedRepeats=0;p.pending=p.callbackError=p.configured=p.forceDiscontinuity=false;p.lastPts=p.readAgeMs=0;
+    p.sequence=p.received=p.dropped=p.lastDrop=p.pendingSequence=p.retainedRepeats=0;p.pending=p.pendingRetained=p.callbackError=p.configured=p.forceDiscontinuity=false;p.lastPts=p.readAgeMs=0;
     p.recentArrivals.clear();
     p.signalProbeEnabled=false;p.signalProbe={};p.nextSignalProbe={};
     p.driverDiscontinuity.reset();p.suppressedDriverDiscontinuities=p.discontinuitySamples=0;

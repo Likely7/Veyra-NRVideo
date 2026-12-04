@@ -8,10 +8,15 @@
 #include <dxgi1_6.h>
 
 #include <algorithm>
-#include <format>
+#include <atomic>
 #include <chrono>
-#include <vector>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <format>
 #include <mutex>
+#include <thread>
+#include <vector>
 
 #include "veyra/Log.h"
 #include "veyra/diagnostics/CpuStallTrace.h"
@@ -237,9 +242,157 @@ bool PresentSink::setMonitorHdrEnabled(HMONITOR monitor,bool enable){
     return true;
 }
 
+// Test only. VEYRA_TEST_SCANOUT_LOG=<file> records every Present() ("P,id,qpcBefore,qpcAfter")
+// and, from an instance-owned polling thread, every newly shown present with the vblank DXGI
+// dated it to ("S,presentCount,presentRefreshCount,syncRefreshCount,syncQpc"). Stopped cleanly
+// before ResizeBuffers and shutdown so no swapchain reference or race ever leaks.
+struct PresentSink::ScanoutLogger {
+    ScanoutLogger() = default;
+    ~ScanoutLogger() { close(); }
+    bool open(const std::wstring& path) {
+        close();
+        if (path.empty()) return false;
+        static std::mutex openedMutex;
+        static std::wstring lastOpenedPath;
+        bool append = false;
+        {
+            std::lock_guard lock(openedMutex);
+            append = (lastOpenedPath == path);
+            if (!append) lastOpenedPath = path;
+        }
+        if (_wfopen_s(&file_, path.c_str(), append ? L"a" : L"w") != 0) {
+            file_ = nullptr;
+            return false;
+        }
+        if (!append) {
+            LARGE_INTEGER f{};
+            QueryPerformanceFrequency(&f);
+            std::fprintf(file_, "# qpcFrequency=%lld\n", f.QuadPart);
+            std::fflush(file_);
+        }
+        return true;
+    }
+    void start(IDXGISwapChain* chain) {
+        stop();
+        if (!file_ || !chain) return;
+        chain_ = chain;
+        running_.store(true, std::memory_order_release);
+        thread_ = std::thread([this] { run(); });
+    }
+    void stop() {
+        running_.store(false, std::memory_order_release);
+        if (thread_.joinable()) thread_.join();
+        chain_.Reset();
+        std::lock_guard lock(mutex_);
+        if (file_) std::fflush(file_);
+    }
+    void close() {
+        stop();
+        std::lock_guard lock(mutex_);
+        if (file_) {
+            std::fclose(file_);
+            file_ = nullptr;
+        }
+    }
+    void present(UINT id, LONGLONG before, LONGLONG after) {
+        std::lock_guard lock(mutex_);
+        if (file_) std::fprintf(file_, "P,%u,%lld,%lld\n", id, before, after);
+    }
+private:
+    void run() {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+        HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+        UINT last = 0;
+        while (running_.load(std::memory_order_acquire)) {
+            DXGI_FRAME_STATISTICS stats{};
+            if (SUCCEEDED(chain_->GetFrameStatistics(&stats)) && stats.PresentCount != last && stats.SyncQPCTime.QuadPart) {
+                last = stats.PresentCount;
+                std::lock_guard lock(mutex_);
+                if (file_)
+                    std::fprintf(file_, "S,%u,%u,%u,%lld\n", stats.PresentCount, stats.PresentRefreshCount,
+                                 stats.SyncRefreshCount, stats.SyncQPCTime.QuadPart);
+            }
+            LARGE_INTEGER due;
+            due.QuadPart = -5000;
+            if (timer && SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, 5);
+            else Sleep(1);
+        }
+        if (timer) CloseHandle(timer);
+        std::lock_guard lock(mutex_);
+        if (file_) std::fflush(file_);
+    }
+    std::FILE* file_ = nullptr;
+    std::mutex mutex_;
+    std::thread thread_;
+    std::atomic<bool> running_{false};
+    ComPtr<IDXGISwapChain> chain_;
+};
+
+PresentSink::PresentSink() = default;
+
 PresentSink::~PresentSink()
 {
     shutdown();
+}
+
+void PresentSink::resetRefreshPeriodWindow()
+{
+    refreshPeriodWindow_ = {};
+    refreshPeriodNext_ = 0;
+    refreshPeriodCount_ = 0;
+    refreshQpc_ = 0;
+    lastSyncQpc_ = 0;
+    lastSyncRefresh_ = 0;
+}
+
+void PresentSink::resetScanoutState()
+{
+    frameStatisticsBaseValid_ = false;
+    pendingPresents_ = {};
+    pendingPresentNext_ = 0;
+    lastDisplayedPresent_ = 0;
+    lastPresentRefresh_ = 0;
+    lastSyncRefreshForPrev_ = 0;
+    replacedPresents_ = 0;
+    scanoutDisplayed_ = 0;
+    scanoutDrops_ = 0;
+    scanoutRepeats_ = 0;
+    scanoutFirstQpc_ = 0;
+    scanoutLastQpc_ = 0;
+    resetRefreshPeriodWindow();
+    latchMs_ = 1.5;
+    displayLatencyMs_.clear();
+}
+
+void PresentSink::setDisplayRefreshHz(double hz)
+{
+    if (hz < 1.0) return;
+    if (std::abs(hz - displayRefreshHz_) > 0.5) {
+        resetRefreshPeriodWindow();
+        latchMs_ = 1.5;
+    }
+    displayRefreshHz_ = hz;
+}
+
+bool PresentSink::applyColorSpace()
+{
+    if (!swapChain_) return false;
+    const auto space = desc_.hdr10 ? DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020
+        : desc_.hdr ? DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709
+        : DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+    UINT support = 0;
+    const HRESULT check = swapChain_->CheckColorSpaceSupport(space, &support);
+    if (FAILED(check) || !(support & DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT)) {
+        log::error("present", std::format("Requested output color space {} is unavailable hr=0x{:X} support=0x{:X}",
+            unsigned(space), unsigned(check), support));
+        return false;
+    }
+    const HRESULT hr = swapChain_->SetColorSpace1(space);
+    if (FAILED(hr)) {
+        log::error("present", std::format("SetColorSpace1({}) failed hr=0x{:X}", unsigned(space), unsigned(hr)));
+        return false;
+    }
+    return true;
 }
 
 LRESULT CALLBACK PresentSink::wndProcThunk(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -259,6 +412,7 @@ LRESULT CALLBACK PresentSink::wndProcThunk(HWND hwnd, UINT msg, WPARAM wp, LPARA
 bool PresentSink::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
                              const Desc& desc, Status& status,std::unique_ptr<XessPresenter> preparedXess)
 {
+    scanoutLogger_.reset();
     device_ = device;
     // These are borrowed until shutdown. Bind the current queue before any
     // fallible creation: a failed reopen must never signal the previous queue.
@@ -414,9 +568,7 @@ bool PresentSink::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
         return false;
     }
     }
-    const auto space=desc.hdr10?DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020:desc.hdr?DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709:DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
-    UINT support=0;const auto check=swapChain_->CheckColorSpaceSupport(space,&support);
-    if(FAILED(check)||!(support&DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT)||FAILED(swapChain_->SetColorSpace1(space))){log::error("present","Requested output color space is unavailable");status=Status::WindowFailure;return false;}
+    if (!applyColorSpace()) { status = Status::WindowFailure; return false; }
     log::info("present",desc.hdr10?"output=HDR10 RGB10 PQ/BT2020":desc.hdr?"output=scRGB FP16 (1=80 nits)":"output=SDR RGB G22");
     // Block ALT+ENTER; the engine owns mode changes.
     (void)factory_->MakeWindowAssociation(hwnd_, DXGI_MWA_NO_WINDOW_CHANGES | DXGI_MWA_NO_ALT_ENTER);
@@ -446,10 +598,31 @@ bool PresentSink::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
     }
     tearingSupported_=tearingSupported_&&(actual.Flags&DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING)!=0;
     displayRefreshHz_=displayRefreshFps(hwnd_);
-    frameStatisticsBaseValid_=false;
     // New swap chain: present ids restart; VEYRA_TEST_NO_DISPLAY_STATS=1 disables the samples.
     displayLatencyEnabled_=GetEnvironmentVariableW(L"VEYRA_TEST_NO_DISPLAY_STATS",nullptr,0)==0;
-    pendingPresents_={};lastDisplayedPresent_=0;lastSyncRefresh_=0;lastPresentRefresh_=0;replacedPresents_=0;lastSyncQpc_=0;refreshQpc_=0;displayLatencyMs_.clear();
+    earlyReleaseActive_=false;
+    resetScanoutState();
+    testVirtualRefreshHz_=[]{wchar_t v[16]{};return GetEnvironmentVariableW(L"VEYRA_TEST_VIRTUAL_REFRESH_HZ",v,16)?std::clamp(_wtof(v),0.0,1000.0):0.0;}();
+    testVirtualPhaseMs_=[]{wchar_t v[16]{};return GetEnvironmentVariableW(L"VEYRA_TEST_VIRTUAL_REFRESH_PHASE_MS",v,16)?std::clamp(_wtof(v),0.0,1000.0):0.0;}();
+    if(testVirtualRefreshHz_>=1.0){
+        LARGE_INTEGER nowQpc{},freq{};QueryPerformanceCounter(&nowQpc);QueryPerformanceFrequency(&freq);
+        const int64_t now100ns=int64_t(double(nowQpc.QuadPart)*1e7/double(freq.QuadPart));
+        virtualGridEpoch100ns_=now100ns+int64_t(testVirtualPhaseMs_*10000.0);
+        log::info("display-lock",std::format("virtualGrid epoch={} hz={:.4f} phaseMs={:.3f} latchMs=0.5 (PresentSink virtual fixed refresh grid)",
+            virtualGridEpoch100ns_,testVirtualRefreshHz_,testVirtualPhaseMs_));
+    }else{
+        virtualGridEpoch100ns_=0;
+    }
+    if(!xess_){
+        wchar_t scanoutPath[512]{};
+        if(GetEnvironmentVariableW(L"VEYRA_TEST_SCANOUT_LOG",scanoutPath,512)>0){
+            auto logger=std::make_unique<ScanoutLogger>();
+            if(logger->open(scanoutPath)){
+                logger->start(swapChain_.Get());
+                scanoutLogger_=std::move(logger);
+            }
+        }
+    }
     log::info("display-refresh",std::format("monitor refresh={:.3f} Hz at swapchain creation (0 = unknown); submissions above this rate cannot all be scanned out",displayRefreshHz_));
     log::info("present", std::format("present-sink: window {}x{} swapEffect={} buffers={} vsync={} tearing={} captureCompatible={} (capture not verified)",
         width_, height_, actual.SwapEffect==DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL?"flip-sequential":"flip-discard", bufferCount_, desc_.vsync ? 1 : 0, (desc_.tearing && tearingSupported_) ? 1 : 0, desc.captureCompatible));
@@ -536,6 +709,12 @@ bool PresentSink::present(Status& status)
         // Query GetFrameStatistics AFTER Present() so synchronous DXGI stats
         // overhead never adds to capture-to-display latency.
         sampleDisplayLatency();
+    }
+    if(SUCCEEDED(hr)&&!xess_&&scanoutLogger_){
+        LARGE_INTEGER after{};QueryPerformanceCounter(&after);
+        UINT id=presentId;
+        if(!id)swapChain_->GetLastPresentCount(&id);
+        scanoutLogger_->present(id,presentQpc.QuadPart,after.QuadPart);
     }
     if(presentContractDirty_||attemptedPresentCount_<=3||attemptedPresentCount_%120==0){
         log::info("present-contract",std::format("backend={} sync={} flags=0x{:X} hr=0x{:X}",xess_?"XeSS":"DXGI",syncInterval,flags,unsigned(hr)));
@@ -634,31 +813,77 @@ PresentSink::FrameStatisticsDelta PresentSink::sampleFrameStatistics(){
 
 void PresentSink::sampleDisplayLatency(){
     static const double frequency=[]{LARGE_INTEGER f{};QueryPerformanceFrequency(&f);return double(f.QuadPart);}();
-    if(displayRefreshHz_>90.0){
-        LARGE_INTEGER nowQpc{};QueryPerformanceCounter(&nowQpc);
-        if(lastLatencySampleQpc_&&(nowQpc.QuadPart-lastLatencySampleQpc_)*1000.0<8.0*frequency)return;
-        lastLatencySampleQpc_=nowQpc.QuadPart;
-    }
+    if(!swapChain_)return;
     DXGI_FRAME_STATISTICS stats{};
-    if(!swapChain_||FAILED(swapChain_->GetFrameStatistics(&stats))||!stats.SyncQPCTime.QuadPart)return;
-    // Measured vblank period from successive statistics, else the monitor rate.
-    if(lastSyncQpc_&&stats.SyncRefreshCount>lastSyncRefresh_&&stats.SyncQPCTime.QuadPart>lastSyncQpc_)
-        refreshQpc_=double(stats.SyncQPCTime.QuadPart-lastSyncQpc_)/double(stats.SyncRefreshCount-lastSyncRefresh_);
+    if(FAILED(swapChain_->GetFrameStatistics(&stats))||!stats.SyncQPCTime.QuadPart){
+        // Mode switch / DXGI_ERROR_FRAME_STATISTICS_DISJOINT: drop stale refresh window
+        // and present baseline immediately so the next observation cannot fabricate deltas.
+        resetRefreshPeriodWindow();
+        lastDisplayedPresent_=0;
+        lastPresentRefresh_=0;
+        lastSyncRefreshForPrev_=0;
+        return;
+    }
+    // Smooth measured vblank period with an 11-sample sliding window median of
+    // dSyncQpc / dSyncRefresh (accepting only 1 <= dSyncRefresh <= 8 and dSyncQpc > 0).
+    if(lastSyncQpc_&&stats.SyncRefreshCount>lastSyncRefresh_&&stats.SyncQPCTime.QuadPart>lastSyncQpc_){
+        const UINT dr=stats.SyncRefreshCount-lastSyncRefresh_;
+        if(dr>=1&&dr<=8){
+            const double sampleQpc=double(stats.SyncQPCTime.QuadPart-lastSyncQpc_)/double(dr);
+            refreshPeriodWindow_[refreshPeriodNext_]=sampleQpc;
+            refreshPeriodNext_=(refreshPeriodNext_+1)%kRefreshPeriodWindow;
+            if(refreshPeriodCount_<kRefreshPeriodWindow)++refreshPeriodCount_;
+            std::array<double,kRefreshPeriodWindow> sorted{};
+            std::copy_n(refreshPeriodWindow_.begin(),refreshPeriodCount_,sorted.begin());
+            std::sort(sorted.begin(),sorted.begin()+std::ptrdiff_t(refreshPeriodCount_));
+            refreshQpc_=(refreshPeriodCount_%2)
+                ?sorted[refreshPeriodCount_/2]
+                :0.5*(sorted[refreshPeriodCount_/2-1]+sorted[refreshPeriodCount_/2]);
+        }
+    }
     lastSyncQpc_=stats.SyncQPCTime.QuadPart;lastSyncRefresh_=stats.SyncRefreshCount;
-    if(stats.PresentCount==lastDisplayedPresent_)return;
+    if(stats.PresentCount==lastDisplayedPresent_){
+        if(lastDisplayedPresent_&&stats.SyncRefreshCount>lastSyncRefreshForPrev_)
+            lastSyncRefreshForPrev_=stats.SyncRefreshCount;
+        return;
+    }
     const UINT previous=lastDisplayedPresent_;
     lastDisplayedPresent_=stats.PresentCount;
-    // One refresh shows one new present, so presents beyond the refreshes
-    // between two shown frames were replaced unseen: Present(0,0) loses them
-    // with every other counter still reading full rate (field log 2026-10-31).
-    if(previous&&stats.PresentCount>previous&&stats.PresentRefreshCount>=lastPresentRefresh_){
-        const UINT presents=stats.PresentCount-previous,refreshes=stats.PresentRefreshCount-lastPresentRefresh_;
-        if(presents>refreshes)replacedPresents_+=presents-refreshes;
+    const double period=refreshQpc_>0?refreshQpc_:displayRefreshHz_>=1?frequency/displayRefreshHz_:0;
+    const bool scanoutDated=period>0&&stats.SyncRefreshCount>=stats.PresentRefreshCount&&stats.SyncRefreshCount-stats.PresentRefreshCount<=16;
+    const double scanout=scanoutDated
+        ?double(stats.SyncQPCTime.QuadPart)-double(stats.SyncRefreshCount-stats.PresentRefreshCount)*period
+        :double(stats.SyncQPCTime.QuadPart);
+    const int64_t scanoutQpc=int64_t(std::llround(scanout));
+    // Track true scanout displayed/drops/repeats between consecutive PresentCount observations.
+    // Because synchronous Present()-time polling can observe dp > 1 when multiple vblanks elapse
+    // between presents (e.g. early-released 60 fps on 144 Hz yields dp=2, dr=4..5 with 0 real drops),
+    // track `lastSyncRefreshForPrev_` whenever an intermediate poll still sees `previous` on screen:
+    // those refreshes are proven repeats of `previous`, leaving `availableRefreshes = dr - confirmedRepeats`
+    // for the `dp` presents. Any `dp > availableRefreshes` is mathematically guaranteed dropped unseen
+    // (catching both direct dp > dr and 60/120 Hz repeat-1 + drop-1 dp=2, dr=2 with zero false positives).
+    if(scanoutLastQpc_>0&&scanoutQpc>scanoutLastQpc_&&double(scanoutQpc-scanoutLastQpc_)>2.0*frequency){
+        // Long idle/pause gap: restart scanout rate anchor so pause time does not skew displayedFps.
+        scanoutFirstQpc_=scanoutQpc;scanoutLastQpc_=scanoutQpc;
+        scanoutDisplayed_=0;scanoutDrops_=0;scanoutRepeats_=0;
+    }else if(!previous||scanoutFirstQpc_==0){
+        scanoutFirstQpc_=scanoutQpc;scanoutLastQpc_=scanoutQpc;
+    }else if(stats.PresentCount>previous&&stats.PresentRefreshCount>=lastPresentRefresh_){
+        const UINT dp=stats.PresentCount-previous;
+        const UINT dr=stats.PresentRefreshCount-lastPresentRefresh_;
+        const UINT confirmedRepeats=lastSyncRefreshForPrev_>lastPresentRefresh_
+            ?std::min(dr,lastSyncRefreshForPrev_-lastPresentRefresh_):0u;
+        const UINT availableRefreshes=dr-confirmedRepeats;
+        const UINT provenDrops=dp>availableRefreshes?dp-availableRefreshes:0u;
+        const UINT displayedNow=dp-provenDrops;
+        scanoutDisplayed_+=displayedNow;
+        if(provenDrops){scanoutDrops_+=provenDrops;replacedPresents_+=provenDrops;}
+        if(dr>displayedNow)scanoutRepeats_+=dr-displayedNow;
+        if(scanoutQpc>scanoutLastQpc_)scanoutLastQpc_=scanoutQpc;
     }
     lastPresentRefresh_=stats.PresentRefreshCount;
-    const double period=refreshQpc_>0?refreshQpc_:displayRefreshHz_>=1?frequency/displayRefreshHz_:0;
-    if(period<=0||stats.SyncRefreshCount<stats.PresentRefreshCount||stats.SyncRefreshCount-stats.PresentRefreshCount>16)return;
-    const double scanout=double(stats.SyncQPCTime.QuadPart)-double(stats.SyncRefreshCount-stats.PresentRefreshCount)*period;
+    lastSyncRefreshForPrev_=std::max(stats.PresentRefreshCount,stats.SyncRefreshCount);
+    if(!scanoutDated)return;
     // Presents shown since the previous sample are only dated through the
     // newest one: under VSync each holds at least one vblank, so present p was
     // on screen no later than (PresentCount - p) vblanks earlier. Counting them
@@ -676,21 +901,53 @@ void PresentSink::sampleDisplayLatency(){
         if(pending.replaceable&&pending.id!=stats.PresentCount)continue;
         if(pending.id!=stats.PresentCount&&(!newestQpc||newestQpc-double(pending.qpc)>double(stats.PresentCount-pending.id)*period*1.25))continue;
         const double ms=(scanout-double(stats.PresentCount-pending.id)*period-double(pending.qpc))*1000.0/frequency;
-        if(pending.id==stats.PresentCount&&ms>=0&&ms<1000)latchMs_=std::min(latchMs_+.001,ms);
+        // Non-ratcheting latch refinement: never add +0.001/frame (which ratcheted latchMs_ upward
+        // under early-released presents and killed display-locked pacing after ~20-27 s). Only refine
+        // downward from genuine non-early-released low-latency scanouts inside [0.5, 2.5] ms.
+        if(pending.id==stats.PresentCount&&!earlyReleaseActive_&&ms>=0.5&&ms<=2.5)
+            latchMs_=std::clamp(std::min(latchMs_,ms),0.5,2.0);
         if(ms>=0&&ms<1000&&displayLatencyMs_.size()<4096)displayLatencyMs_.push_back(ms);
     }
 }
 PresentSink::RefreshGrid PresentSink::refreshGrid()const{
     static const double frequency=[]{LARGE_INTEGER f{};QueryPerformanceFrequency(&f);return double(f.QuadPart);}();
     RefreshGrid grid;
-    const double period=refreshQpc_>0?refreshQpc_:displayRefreshHz_>=1?frequency/displayRefreshHz_:0;
+    if(testVirtualRefreshHz_>=1.0&&virtualGridEpoch100ns_>0){
+        LARGE_INTEGER nowQpc{};QueryPerformanceCounter(&nowQpc);
+        const int64_t now100ns=int64_t(double(nowQpc.QuadPart)*1e7/frequency);
+        const double period100ns=1e7/testVirtualRefreshHz_;
+        grid.lastVblank100ns=virtualGridEpoch100ns_+int64_t(std::floor(double(now100ns-virtualGridEpoch100ns_)/period100ns)*period100ns);
+        grid.period100ns=period100ns;
+        grid.nominalPeriod100ns=period100ns;
+        grid.latch100ns=std::min(5000.0,period100ns*0.30);
+        grid.measured=true;
+        grid.virtualGrid=true;
+        return grid;
+    }
+    grid.nominalPeriod100ns=displayRefreshHz_>=1.0?1e7/displayRefreshHz_:0.0;
+    grid.measured=(refreshPeriodCount_>=3&&refreshQpc_>0);
+    const double period=grid.measured?refreshQpc_:(displayRefreshHz_>=1.0?frequency/displayRefreshHz_:refreshQpc_);
     if(!lastSyncQpc_||period<=0)return grid;
-    grid.lastVblank100ns=int64_t(double(lastSyncQpc_)*1e7/frequency);grid.period100ns=period*1e7/frequency;grid.latch100ns=latchMs_*10000;
+    grid.lastVblank100ns=int64_t(double(lastSyncQpc_)*1e7/frequency);
+    grid.period100ns=period*1e7/frequency;
+    const double periodMs=period*1000.0/frequency;
+    grid.latch100ns=std::min(latchMs_,periodMs*0.30)*10000.0;
+    grid.virtualGrid=false;
     return grid;
 }
 PresentSink::DisplayLatencySummary PresentSink::takeDisplayLatency(){
+    static const double frequency=[]{LARGE_INTEGER f{};QueryPerformanceFrequency(&f);return double(f.QuadPart);}();
     DisplayLatencySummary summary;
     summary.replacedAtLeast=replacedPresents_;replacedPresents_=0;
+    summary.scanoutDisplayed=scanoutDisplayed_;
+    summary.scanoutDrops=scanoutDrops_;
+    summary.scanoutRepeats=scanoutRepeats_;
+    summary.scanoutElapsedMs=(scanoutFirstQpc_>0&&scanoutLastQpc_>scanoutFirstQpc_)
+        ?double(scanoutLastQpc_-scanoutFirstQpc_)*1000.0/frequency:0.0;
+    const bool hadScanout=scanoutDisplayed_>0;
+    scanoutDisplayed_=0;scanoutDrops_=0;scanoutRepeats_=0;
+    if(hadScanout)scanoutFirstQpc_=scanoutLastQpc_;
+    else{scanoutFirstQpc_=0;scanoutLastQpc_=0;}
     auto& values=displayLatencyMs_;
     if(!values.empty()){
         std::sort(values.begin(),values.end());
@@ -796,9 +1053,11 @@ void PresentSink::resize(uint32_t width, uint32_t height)
     diagnostics::CpuStallTrace trace("resize-stall");
     const UINT flags = swapChainFlags_;
     // DXGI spec compliance before ResizeBuffers: wait for outstanding GPU
-    // work on the presenting queue, then release ALL back-buffer references.
+    // work on the presenting queue, pause scanout polling, then release ALL back-buffer references.
     if (!waitForQueueIdle()) return;
     trace.mark("queueIdle");
+    const bool restartLogger = scanoutLogger_ != nullptr;
+    if (restartLogger) scanoutLogger_->stop();
     for (auto& b : backBuffers_) b.Reset();
     trace.mark("releaseBuffers");
     HRESULT hr = swapChain_->ResizeBuffers(bufferCount_, width, height,
@@ -813,10 +1072,16 @@ void PresentSink::resize(uint32_t width, uint32_t height)
             log::error("present", std::format("ResizeBuffers FAILED hr=0x{:X} (queue idle, buffers released; failures in a row={}; "
                 "an injected overlay/capture hook can hold the buffers)", static_cast<unsigned>(hr), resizeFailures_));
         refetchBackBuffers();
+        if (restartLogger && swapChain_) scanoutLogger_->start(swapChain_.Get());
         return;
     }
     if (resizeFailures_ > 0) log::info("present", std::format("ResizeBuffers recovered after {} failures", resizeFailures_));
     resizeFailures_ = 0;
+    // #524: ResizeBuffers can reset swapchain color space on some drivers/HDR transitions;
+    // re-apply the configured HDR10 / scRGB / SDR color space after resize succeeds.
+    if (!applyColorSpace()) {
+        log::warn("present", "SetColorSpace1 after ResizeBuffers failed; continuing with resized buffers");
+    }
     if (!refetchBackBuffers()) return;
     trace.mark("refetchBuffers");
     width_ = width;
@@ -826,7 +1091,8 @@ void PresentSink::resize(uint32_t width, uint32_t height)
     bufferExtentW_ = width_;
     bufferExtentH_ = height_;
     pendingResize_ = true;
-    frameStatisticsBaseValid_=false;
+    resetScanoutState();
+    if (restartLogger && swapChain_) scanoutLogger_->start(swapChain_.Get());
     log::info("present", std::format("present-sink: resized to {}x{}", width_, height_));
 }
 
@@ -842,6 +1108,9 @@ void PresentSink::shutdown()
     // must also be released BEFORE the D3D12 queue it presents on.
     if (shutdownCalled_) return; // second call (destructor) has nothing left
     shutdownCalled_ = true;
+    // Stop and release the scanout logger before touching backbuffers/swapchain
+    // so the polling thread never holds an extra IDXGISwapChain ref during teardown.
+    scanoutLogger_.reset();
     // XeSS owns a proxy swapchain and may have copied tagged inputs on the
     // presenting queue. Its shutdown contract requires that work to finish.
     waitForQueueIdle();

@@ -1,4 +1,5 @@
 #include "veyra/engine/EngineController.h"
+#include "veyra/gfx/GpuSchedulingPriority.h"
 #include "veyra/Log.h"
 #include "veyra/source/CaptureCardSource.h"
 #include "veyra/source/ScreenCaptureSource.h"
@@ -73,8 +74,21 @@ int wmain(int argc,wchar_t** argv){
         sourcePath=veyra::source::CaptureCardSource::makeCapturePath(unsigned(device-devices.begin()),*device,format->index,audioMode,audio!=audios.end()?&*audio:nullptr);
         std::cout<<"capture=VC-007PRO input=3840x2160 fps="<<format->fps<<" inputFormat=NV12 formatIndex="<<format->index<<" audioMode="<<audioMode<<" NR=realtime1080 FG=DLSS"<<multiplier<<"X SR=off"<<std::endl;
     }
-    HWND window=CreateWindowExW(0,L"STATIC",L"Veyra pacing acceptance",WS_OVERLAPPEDWINDOW|WS_VISIBLE,40,40,1280,760,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+    const auto envText=[](const wchar_t* name){wchar_t value[64]{};return GetEnvironmentVariableW(name,value,64)?std::wstring(value):std::wstring();};
+    const bool pacingFullscreen=envText(L"VEYRA_TEST_PACING_FULLSCREEN")==L"1";
+    HWND window=nullptr;
+    if(pacingFullscreen){
+        const POINT origin{0,0};MONITORINFO primary{sizeof(primary)};GetMonitorInfoW(MonitorFromPoint(origin,MONITOR_DEFAULTTOPRIMARY),&primary);
+        const auto& r=primary.rcMonitor;
+        window=CreateWindowExW(WS_EX_TOPMOST,L"STATIC",L"Veyra pacing acceptance",WS_POPUP|WS_VISIBLE,r.left,r.top,r.right-r.left,r.bottom-r.top,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+    }else window=CreateWindowExW(envText(L"VEYRA_TEST_PACING_TOPMOST")==L"1"?WS_EX_TOPMOST:0,L"STATIC",L"Veyra pacing acceptance",WS_OVERLAPPEDWINDOW|WS_VISIBLE,40,40,1280,760,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
     if(!window)return 2;
+    if(const auto priority=envText(L"VEYRA_TEST_PACING_GPU_PRIORITY");!priority.empty()){
+        const auto value=priority==L"normal"?veyra::gfx::GpuPriority::Normal:priority==L"realtime"?veyra::gfx::GpuPriority::Realtime:veyra::gfx::GpuPriority::High;
+        veyra::gfx::requestGpuPriority(value);veyra::gfx::applyRequestedGpuPriority();
+        const auto status=veyra::gfx::gpuPriorityStatus();
+        std::cout<<"gpuPriorityRequested="<<int(status.requested)<<" actual="<<status.actual<<" state="<<int(status.state)<<std::endl;
+    }
     HWND inputWindow=nullptr;
     PROCESS_INFORMATION inputProcess{};
     if(screen){
@@ -97,7 +111,8 @@ int wmain(int argc,wchar_t** argv){
     int failures=0;auto check=[&](bool value,const char* name){std::cout<<(value?"PASS ":"FAIL ")<<name<<std::endl;failures+=!value;};
     {
         EngineController engine;engine.setVolume(0,true);
-        PresentationSettings p{mode>=0,PacingMode(std::max(0,mode)),DisplaySync(display)};engine.requestPresentation(p);
+        PresentationSettings p{mode>=0,PacingMode(std::max(0,mode)),DisplaySync(display)};p.fullscreen=pacingFullscreen;engine.requestPresentation(p);
+        if(const auto corner=envText(L"VEYRA_TEST_PACING_FPS_CORNER");!corner.empty())engine.setFullscreenFrameStats(_wtoi(corner.c_str()));
         const bool native=scenario.starts_with(L"native-");
         if(native){p.nvidiaLowLatency=mode<0?NvidiaLowLatency::Off:NvidiaLowLatency::On;engine.requestPresentation(p);}
         if(latency){p.nvidiaLowLatency=mode==1?NvidiaLowLatency::On:NvidiaLowLatency::Off;engine.requestPresentation(p);}
@@ -116,7 +131,13 @@ int wmain(int argc,wchar_t** argv){
         if(replayRife)effects.frameGenerationBackend=FrameGenerationBackend::Rife;
         if(GetEnvironmentVariableW(L"VEYRA_TEST_VFG_NO_AUTO_REGULATE",nullptr,0)>0)effects.vfgAutoRegulate=false;
         if(physical){effects.nr=true;effects.sr=false;}
+        if(const auto content=envText(L"VEYRA_TEST_PACING_CONTENT");!content.empty())
+            effects.content=content==L"auto"?ContentRate::Auto:content==L"60to30"?ContentRate::Capture60To30:content==L"60to30orig"?ContentRate::Capture60To30Original:ContentRate::Transport;
+        if(const auto tier=envText(L"VEYRA_TEST_PACING_VFG_QUALITY");!tier.empty())effects.vfgQuality=unsigned(std::clamp(_wtoi(tier.c_str()),0,2));
+        if(const auto perfOpt=envText(L"VEYRA_TEST_PACING_VFG_PERF_OPT");!perfOpt.empty())effects.vfgPerfOptimized=(perfOpt!=L"0");
         auto options=PlayerOptions::from(effects);options.captureReplayForTest=scenario==L"replay"||replayVfg||replayRife;
+        options.softwareDecode=envText(L"VEYRA_TEST_PACING_SOFTWARE_DECODE")==L"1";
+        std::cout<<"content="<<unsigned(effects.content)<<" softwareDecode="<<options.softwareDecode<<" fullscreen="<<pacingFullscreen<<" vfgQuality="<<effects.vfgQuality<<" vfgPerfOpt="<<effects.vfgPerfOptimized<<" autoRegulate="<<effects.vfgAutoRegulate<<std::endl;
         // EngineController reads once per process whether VEYRA_TEST_VIDEO_WORK_MS exists
         // (2.2.3 deep-perf batch 7); arm it before the first open so later values apply.
         SetEnvironmentVariableW(L"VEYRA_TEST_VIDEO_WORK_MS",L"0");

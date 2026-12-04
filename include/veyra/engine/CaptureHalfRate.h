@@ -40,7 +40,9 @@ public:
     }
     static bool supported(double fps){return std::isfinite(fps)&&fps>=59&&fps<=61;}
     // picture: the sample's picture number, nullptr when unknown.
-    bool accept(int64_t pts,int64_t transportInterval,bool boundary,const uint64_t* picture=nullptr,uint64_t sequence=0){
+    // retainedRepeat: true when the capture mailbox retained this first copy and
+    // already folded its immediate repeat (sequence+1) into it.
+    bool accept(int64_t pts,int64_t transportInterval,bool boundary,const uint64_t* picture=nullptr,uint64_t sequence=0,bool retainedRepeat=false){
         if(transportInterval<=0){reset();return true;}
         const bool repeat=picture&&havePicture_&&*picture==lastPicture_;
         const bool adjacent=sequence&&lastSequence_?sequence==lastSequence_+1:
@@ -62,6 +64,15 @@ public:
             // odd slot before nextSequence_. Accept that first copy immediately and
             // re-anchor the grid onto it so we don't lock onto second copies (#401).
             if(holding_&&picture&&!repeat){
+                holding_=false;waiting_=false;shift_=false;secondCopies_=0;
+                next_=pts+transportInterval*2;nextSequence_=sequence?sequence+2:0;
+                ++grid_;kept(pts,picture,sequence);return true;
+            }
+            // If the mailbox folded this picture's immediate repeat into the retained
+            // first copy, that folded repeat already reached the due slot. Accept the
+            // retained first copy and anchor onto its parity so the frame is not lost.
+            if(retainedRepeat&&picture&&!repeat&&
+               (sequence?sequence+1>=nextSequence_:pts+transportInterval+transportInterval/4>=next_)){
                 holding_=false;waiting_=false;shift_=false;secondCopies_=0;
                 next_=pts+transportInterval*2;nextSequence_=sequence?sequence+2:0;
                 ++grid_;kept(pts,picture,sequence);return true;

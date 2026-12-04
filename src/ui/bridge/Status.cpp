@@ -1,9 +1,22 @@
 // QML bridge: Status responsibilities.
 #include "veyra/media/FormatBadgeWindow.h"
 #include "../QmlPlayerBridge_p.h"
+#include <unordered_map>
 
 namespace veyra::ui {
 namespace {
+struct FrameTimeTracker {
+    uint64_t sessionId = 0;
+    uint64_t revision = 0;
+    uint64_t lastPresented = 0;
+    int64_t lastPresent100ns = 0;
+    std::chrono::steady_clock::time_point lastProgressWall{};
+    bool valid = false;
+};
+std::unordered_map<const QmlPlayerBridge*, FrameTimeTracker>& frameTimeTrackers() {
+    static std::unordered_map<const QmlPlayerBridge*, FrameTimeTracker> map;
+    return map;
+}
 std::optional<std::vector<int>> timingPath(const engine::EffectChain& chain, const engine::NodeGraphLayout& layout,
                                            const engine::EffectChain& acceptedChain) {
     std::vector<int> path;
@@ -769,12 +782,64 @@ void QmlPlayerBridge::updateRunStatus() {
     if (active && f.rateWindowReady && rate.targetFps>0)ratio=rate.actualFps/rate.targetFps;
     const bool ratioChanged = std::abs(ratio - i.rateRatio) > 0.005;
     i.rateRatio = ratio;
-    // Frame-time line: the submit interval while playing (a real display rate is
-    // not available here), 48 samples = 12 s at the 250 ms cadence.
-    if (active && submitFpsKnown() && submitFps() > 0.5) {
-        i.frameTimes.push_back(1000.0 / submitFps());
-        while (i.frameTimes.size() > 48) i.frameTimes.pop_front();
-    } else if (!s.running && !i.frameTimes.empty()) i.frameTimes.clear();
+    // Frame-time line: real per-tick present pace (delta lastPresent100ns / delta presented,
+    // plus active stall detection) combined with real panel-displayed FPS when available,
+    // instead of a synthetic flat 1000 / 1s-average submitFps line (L4-3.1). 48 samples = 12 s.
+    {
+        auto& trackers = frameTimeTrackers();
+        if (trackers.size() > 16 && !trackers.contains(this)) trackers.clear();
+        if (!s.running) {
+            trackers.erase(this);
+            if (!i.frameTimes.empty()) i.frameTimes.clear();
+        } else if (!active || s.applying) {
+            if (auto it = trackers.find(this); it != trackers.end()) it->second.valid = false;
+        } else {
+            auto& tracker = trackers[this];
+            const bool xess = s.applied.multiplier > 1
+                && s.applied.frameGenerationBackend == engine::FrameGenerationBackend::XeSS
+                && f.xessSdkSubmitFps > 0.0;
+            const uint64_t presented = xess ? f.counters.xessSdkPresented
+                : (f.counters.realPresented + f.counters.generatedPresented);
+            const int64_t presentTime = f.lastPresent100ns;
+            const auto wallNow = std::chrono::steady_clock::now();
+            double tickIntervalMs = 0.0;
+            if (tracker.valid && tracker.sessionId == s.sessionId && tracker.revision == s.applied.revision
+                && presented >= tracker.lastPresented) {
+                if (presented > tracker.lastPresented && presentTime > tracker.lastPresent100ns) {
+                    tickIntervalMs = double(presentTime - tracker.lastPresent100ns)
+                        / (10000.0 * double(presented - tracker.lastPresented));
+                    tracker.lastProgressWall = wallNow;
+                } else if (presented > tracker.lastPresented) {
+                    const double wallMs = std::chrono::duration<double, std::milli>(wallNow - tracker.lastProgressWall).count();
+                    if (wallMs > 1.0) tickIntervalMs = wallMs / double(presented - tracker.lastPresented);
+                    tracker.lastProgressWall = wallNow;
+                } else if (tracker.lastPresented > 0) {
+                    const double stallMs = std::chrono::duration<double, std::milli>(wallNow - tracker.lastProgressWall).count();
+                    if (stallMs >= 100.0) tickIntervalMs = std::min(stallMs, 5000.0);
+                }
+            } else {
+                tracker.lastProgressWall = wallNow;
+            }
+            tracker.sessionId = s.sessionId;
+            tracker.revision = s.applied.revision;
+            tracker.lastPresented = presented;
+            tracker.lastPresent100ns = presentTime;
+            tracker.valid = true;
+
+            const double displayIntervalMs = (s.metrics.displayFps && std::isfinite(*s.metrics.displayFps) && *s.metrics.displayFps > 0.5)
+                ? (1000.0 / *s.metrics.displayFps) : 0.0;
+            double sampleMs = 0.0;
+            if (tickIntervalMs > 0.0 && displayIntervalMs > 0.0) sampleMs = std::max(tickIntervalMs, displayIntervalMs);
+            else if (displayIntervalMs > 0.0) sampleMs = displayIntervalMs;
+            else if (tickIntervalMs > 0.0) sampleMs = tickIntervalMs;
+            else if (submitFpsKnown() && submitFps() > 0.5) sampleMs = 1000.0 / submitFps();
+
+            if (sampleMs > 0.0 && std::isfinite(sampleMs)) {
+                i.frameTimes.push_back(std::clamp(sampleMs, 0.5, 5000.0));
+                while (i.frameTimes.size() > 48) i.frameTimes.pop_front();
+            }
+        }
+    }
     const QString text = detail.join(QStringLiteral(" · "));
     const double gpu = i.gpuUtil.load();
     const double target=active&&f.rateWindowReady&&rate.targetFps>0?rate.targetFps:-1;

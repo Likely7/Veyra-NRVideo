@@ -178,7 +178,7 @@ bool VideoPresenter::open(gfx::D3D12DeviceContext& ctx,HWND window,pipeline::Enh
     // A graph change on the same chain (reuse) keeps the display state and the
     // VRR presentation; a new chain starts them at the end (startDisplayState).
     viewWidth_=viewHeight_=0;bufferMonitor_=nullptr;monitorWidth_=monitorHeight_=0;
-    refreshMonitor_=nullptr;
+    if(!reuse)refreshMonitor_=nullptr;
     hdrPeakInfo_={};
     latestDovi_={}; // A new chain never inherits the previous source's RPU.
     smoothedStartNits_=0.0f;
@@ -390,7 +390,8 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     if(prepared_.valid){
         const bool same=!retainUnchanged&&prepared_.slot==slot&&prepared_.generated==generated&&prepared_.referencesValid==referencesValid&&
             prepared_.comparison==comparison&&prepared_.baseReference==baseReference&&prepared_.split==split&&
-            prepared_.identity==identity&&prepared_.view==view&&prepared_.pts==sourcePts100ns;
+            prepared_.identity==identity&&prepared_.view==view&&prepared_.pts==sourcePts100ns&&
+            prepared_.retained.frameStatsCorner==frameStatsCorner_;
         if(same&&preparedStillCurrent()){
             // P1: the blit is already on the GPU; only the flip is left.
             const auto p=prepared_;prepared_.valid=false;++preblitFlips_;
@@ -408,10 +409,11 @@ bool VideoPresenter::prepareAhead(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotR
     if(disabled)return false;
     if(prepared_.valid){
         if(prepared_.slot==slot&&prepared_.generated==generated&&prepared_.identity==identity&&prepared_.view==view&&
-           prepared_.comparison==comparison&&prepared_.referencesValid==referencesValid&&prepared_.pts==sourcePts100ns)return true;
+           prepared_.comparison==comparison&&prepared_.referencesValid==referencesValid&&prepared_.pts==sourcePts100ns&&
+           prepared_.retained.frameStatsCorner==frameStatsCorner_)return true;
         prepared_.valid=false;++preblitDiscards_;
     }
-    if(!presentationQueue_||sink_.xess()||comparison||frameStatsCorner_>=0||(capture_&&capture_->needsFrame())||
+    if(!presentationQueue_||sink_.xess()||comparison||(capture_&&capture_->needsFrame())||
        latestDovi_.valid||!hasPresented_)return false;
     return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,false,true);
 }
@@ -662,8 +664,8 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     const float ditherFlag=(graph.hdrOutput()&&p7Frame)?512.0f:0.0f;   // 256 is the alpha round trip in 2.1.6
     const auto srcDesc=source->GetDesc();
     const auto bbDesc=bb->GetDesc();
-    const bool fastCopy1to1=!copyBeforePresent_&&!sink_.xess()&&!comparison&&frameStatsCorner_<0&&
-        widthRatio==1.0f&&view.quarterTurns()==0&&view.mode==0&&view.zoom==1.0f&&view.centerX==0.5f&&view.centerY==0.5f&&
+    const bool fastCopy1to1=!copyBeforePresent_&&!sink_.xess()&&!comparison&&
+        widthRatio==1.0f&&view.quarterTurns()==0&&view.zoom==1.0f&&view.centerX==0.5f&&view.centerY==0.5f&&
         uint32_t(rc.right)==graph.workWidth()&&uint32_t(rc.bottom)==graph.workHeight()&&
         sink_.bufferWidth()==graph.workWidth()&&sink_.bufferHeight()==graph.workHeight()&&
         renderW==float(rc.right)&&renderH==float(rc.bottom)&&curveFlag==0.0f&&ditherFlag==0.0f&&!doviExpansionActive&&
@@ -682,9 +684,26 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         copyBarriers[1].Transition={bb,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_PRESENT,D3D12_RESOURCE_STATE_COPY_DEST};
         list->ResourceBarrier(2,copyBarriers);
         list->CopyResource(bb,source);
-        std::swap(copyBarriers[0].Transition.StateBefore,copyBarriers[0].Transition.StateAfter);
-        std::swap(copyBarriers[1].Transition.StateBefore,copyBarriers[1].Transition.StateAfter);
-        list->ResourceBarrier(2,copyBarriers);
+        const bool overlayReady=frameStatsCorner_>=0&&frameStats_.prepare(ctx.device(),graph.outputFormat());
+        if(overlayReady){
+            copyBarriers[0].Transition.StateBefore=D3D12_RESOURCE_STATE_COPY_SOURCE;
+            copyBarriers[0].Transition.StateAfter=D3D12_RESOURCE_STATE_COMMON;
+            copyBarriers[1].Transition.StateBefore=D3D12_RESOURCE_STATE_COPY_DEST;
+            copyBarriers[1].Transition.StateAfter=D3D12_RESOURCE_STATE_RENDER_TARGET;
+            list->ResourceBarrier(2,copyBarriers);
+            const D3D12_CPU_DESCRIPTOR_HANDLE rtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(backBufferIndex)*inc_};
+            const D3D12_VIEWPORT viewport{0,0,float(bufferWidth),float(bufferHeight),0,1};
+            list->RSSetViewports(1,&viewport);
+            frameStats_.draw(list,rtv,bufferWidth,bufferHeight,frameStatsCorner_);
+            D3D12_RESOURCE_BARRIER done{};
+            done.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            done.Transition={bb,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_RENDER_TARGET,D3D12_RESOURCE_STATE_PRESENT};
+            list->ResourceBarrier(1,&done);
+        }else{
+            std::swap(copyBarriers[0].Transition.StateBefore,copyBarriers[0].Transition.StateAfter);
+            std::swap(copyBarriers[1].Transition.StateBefore,copyBarriers[1].Transition.StateAfter);
+            list->ResourceBarrier(2,copyBarriers);
+        }
         if(probePending_&&pipeline::fenceComplete(fence,probeFenceValue_))publishLiveCoverage(hdrCurve,identity);
         liveCoverage_={};
     } else {
@@ -1084,10 +1103,13 @@ bool VideoPresenter::finishPresent(gfx::D3D12DeviceContext& ctx,gfx::CommandSlot
         const auto scanout=displayStats?sink_.takeDisplayLatency():gfx::PresentSink::DisplayLatencySummary{};
         displayCompositionMode_=scanout.compositionMode;
         displayScanoutP95Ms_=scanout.samples>=10?scanout.p95Ms:-1;
+        displayedFps_=scanout.scanoutElapsedMs>=200.0?(double(scanout.scanoutDisplayed)*1000.0/scanout.scanoutElapsedMs):-1.0;
+        lastScanoutDrops_=scanout.scanoutDrops;
+        lastScanoutRepeats_=scanout.scanoutRepeats;
         const bool vrrCapable = gfx::vrrPresentationAvailable(vrr_);
         // ADL reports FreeSync availability in this mode, without a scanout-active flag.
         const bool vrrActive = (!vrr_.amd && vrrSync_) || vrr_.enabled || vrr_.inVrrMode;
-        if(scanout.samples||scanout.compositionMode>=0)veyra::log::info("display-latency",std::format("presentToScanoutP50Ms={:.3f} presentToScanoutP95Ms={:.3f} presentToScanoutMaxMs={:.3f} samples={} replacedAtLeast={} compositionMode={} refreshHz={:.3f} vrrCapable={} vrrActive={} (DXGI frame statistics: Present call to the vblank that showed it, VSync and Automatic DXGI presents; Automatic dates only frames named as shown; compositionMode 0 composed 1 overlay 2 none 3 failure -1 unknown; not a photon measurement)",scanout.p50Ms,scanout.p95Ms,scanout.maxMs,scanout.samples,scanout.replacedAtLeast,scanout.compositionMode,sink_.displayRefreshHz(),vrrCapable,vrrActive));
+        if(scanout.samples||scanout.compositionMode>=0||scanout.scanoutDisplayed>0)veyra::log::info("display-latency",std::format("presentToScanoutP50Ms={:.3f} presentToScanoutP95Ms={:.3f} presentToScanoutMaxMs={:.3f} samples={} replacedAtLeast={} compositionMode={} refreshHz={:.3f} vrrCapable={} vrrActive={} displayedFps={:.2f} scanoutDrops={} scanoutRepeats={} (DXGI frame statistics: Present call to the vblank that showed it, VSync and Automatic DXGI presents; Automatic dates only frames named as shown; compositionMode 0 composed 1 overlay 2 none 3 failure -1 unknown; not a photon measurement)",scanout.p50Ms,scanout.p95Ms,scanout.maxMs,scanout.samples,scanout.replacedAtLeast,scanout.compositionMode,sink_.displayRefreshHz(),vrrCapable,vrrActive,displayedFps_,scanout.scanoutDrops,scanout.scanoutRepeats));
         const double sampleSeconds = scanoutSampleAt_.time_since_epoch().count() > 0
             ? std::chrono::duration<double>(presentEnd - scanoutSampleAt_).count() : 0;
         scanoutSampleAt_ = presentEnd;
@@ -1156,6 +1178,7 @@ void VideoPresenter::close(){
     metadataSent_=false;metadataDirty_=false;lastMetadata_={};sourceMetadata_={};metadataAttempt_={};
     hdrPeakInfo_={};
     refreshMonitor_=nullptr;refreshHz_=0;vrr_={};refreshQueried_=false;vrrSync_=false;displayStateSerial_=0;vrrConfirmAt_.reset();
+    displayCompositionMode_=-1;displayScanoutP95Ms_=-1;displayedFps_=-1.0;lastScanoutDrops_=0;lastScanoutRepeats_=0;
     
     retainedFrame_.reset();
     xessInputId_=0;xessWork_={};xessWorkPosition_=0;
@@ -1176,7 +1199,7 @@ void VideoPresenter::close(){
     presentationDevice_=nullptr;presentationFormat_=DXGI_FORMAT_UNKNOWN;window_=nullptr;temporarySurface_=nullptr;
 }
 void VideoPresenter::startDisplayState(){
-    displayCompositionMode_=-1;displayScanoutP95Ms_=-1;
+    displayCompositionMode_=-1;displayScanoutP95Ms_=-1;displayedFps_=-1.0;lastScanoutDrops_=0;lastScanoutRepeats_=0;
     // A new presentation chain (session start): the monitor's stored state
     // applies at once and is checked once more in the background; without one
     // the first configuration waits up to 100 ms for the first answer.
@@ -1198,7 +1221,7 @@ void VideoPresenter::applyDisplayState(const DisplayState& state){
         || observedDisplayGeneration_ != state.generation) {
         tearingDetector_.resetWindow();
         scanoutSampleAt_ = {};
-        displayCompositionMode_=-1;displayScanoutP95Ms_=-1;
+        displayCompositionMode_=-1;displayScanoutP95Ms_=-1;displayedFps_=-1.0;lastScanoutDrops_=0;lastScanoutRepeats_=0;
     }
     observedDisplayGeneration_ = state.generation;
     if(refreshQueried_&&std::abs(hz-refreshHz_)>0.5)veyra::log::info("display-refresh",std::format("monitor refresh={:.3f} Hz (was {:.3f}; window moved or display mode changed)",hz,refreshHz_));
@@ -1215,7 +1238,7 @@ double VideoPresenter::displayRefreshHz(){
         // Never apply the previous monitor's VRR/cap to a moved window; its own
         // stored state (an earlier visit) applies at once when there is one.
         refreshMonitor_=monitor;refreshHz_=0;vrr_={};refreshQueried_=false;displayStateSerial_=0;reason="monitor-change";
-        tearingDetector_.resetWindow();scanoutSampleAt_={};displayCompositionMode_=-1;displayScanoutP95Ms_=-1;
+        tearingDetector_.resetWindow();scanoutSampleAt_={};displayCompositionMode_=-1;displayScanoutP95Ms_=-1;displayedFps_=-1.0;lastScanoutDrops_=0;lastScanoutRepeats_=0;
     }
     if(const auto generation=displayStates_->generation();generation!=displayGeneration_){displayGeneration_=generation;reason="display-change";}
     // request() starts a query only when this monitor's state is stale or
@@ -1230,7 +1253,7 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
     if (scanoutSync_ != requested.display || scanoutFullscreen_ != requested.fullscreen) {
         tearingDetector_.resetWindow();
         scanoutSampleAt_ = {};
-        displayCompositionMode_=-1;displayScanoutP95Ms_=-1;
+        displayCompositionMode_=-1;displayScanoutP95Ms_=-1;displayedFps_=-1.0;lastScanoutDrops_=0;lastScanoutRepeats_=0;
         scanoutSync_ = requested.display;
         scanoutFullscreen_ = requested.fullscreen;
     }
@@ -1295,11 +1318,10 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
     // VRR presentation just started: ask the driver once more whether it runs.
     if(vrrSync_&&!wasVrrSync)vrrConfirmAt_=std::chrono::steady_clock::now()+std::chrono::seconds(3);
     if(vrrSync_){requested.display=DisplaySync::Vsync;effective.display=DisplaySync::Vsync;}
-    // On non-NVIDIA VRR (FreeSync / Intel) under UltraLow latency profile,
-    // DXGI flip-model Present(0, ALLOW_TEARING) avoids DWM VSync queuing.
-    const bool vrrTearingFallback=!vrrSync_&&requested.variableRefresh&&requested.display==DisplaySync::Automatic&&
-        requested.latencyProfile==LatencyProfile::UltraLow&&sink_.tearingSupported();
-    const bool vsync=presentationVsync(requested),tearing=presentationTearing(requested)||vrrTearingFallback;
+    // Never silently force DXGI_PRESENT_ALLOW_TEARING on non-VRR or unconfirmed displays
+    // under Automatic sync: tearing is only enabled when the user explicitly selects Tearing
+    // (the previous `!vrrSync_` fallback had inverted logic and enabled tearing on fixed-refresh monitors).
+    const bool vsync=presentationVsync(requested),tearing=presentationTearing(requested);
     providerOwnedPresentation_=xessActive();
     // The interface translates this line piece by piece at " · " and "；"
     // (UiLanguage), so every piece is its own catalog entry without separators.
