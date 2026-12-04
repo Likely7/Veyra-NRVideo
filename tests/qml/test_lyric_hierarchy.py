@@ -84,6 +84,21 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
               (value(eq, 'phase') != phase) == (position in ('left', 'right')))
         check(position + ' pulse timer stops when metadata is absent',
               value(timer, 'running') == (position in ('left', 'right')))
+        check(position + ' drum keeps front glyphs uncompressed',
+              abs(value(rows[1], 'wheelCompression')-1) < 1e-6)
+        check(position + ' drum foreshortens both neighboring lines', all(
+              0 < value(row, 'wheelCompression') < .85 for row in (rows[0], rows[2])))
+        show(position, index=4, reducedMotion=False)
+        incoming = item(prefix+'4')
+        check(position + ' incoming glyphs rotate continuously toward the front',
+              0 < value(incoming, 'wheelPhase') < 1 and 0 < value(incoming, 'wheelCompression') < 1)
+        settle(350)
+        check(position + ' completed rotation restores normal glyph proportions',
+              abs(value(incoming, 'wheelPhase')) < 1e-6
+              and abs(value(incoming, 'wheelCompression')-1) < 1e-6)
+        show(position, index=5, reducedMotion=True)
+        check(position + ' reduced motion changes directly to flat glyphs',
+              value(overlay, 'scrollIndex') == 5 and value(item(prefix+'5'), 'wheelCompression') == 1)
     for position in ('left', 'right'):
         show(position)
         check(position + ' subdued artist stays within requested opacity', .60 <= item('songArtist').opacity() <= .70)

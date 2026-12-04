@@ -164,6 +164,11 @@ Item {
         required property string translatedText
         property bool rowHorizontal: false
         readonly property bool current: root.currentCueIndex===cueNumber
+        readonly property real wheelPhase: cueNumber-root.scrollIndex
+        readonly property real wheelAngle: Math.max(-76,Math.min(76,wheelPhase*38))*Math.PI/180
+        readonly property real wheelTravel: Math.sin(wheelAngle)/Math.sin(38*Math.PI/180)
+        readonly property real wheelCompression: root.reducedMotion ? 1 : Math.cos(wheelAngle)
+        readonly property real frontness: Math.max(0,1-Math.abs(wheelPhase))
         readonly property bool softened: visible && rowHorizontal===root.horizontal && !current
             && Math.abs(root.currentCueIndex-cueNumber)===1
         readonly property real softResolution: cueNumber<root.currentCueIndex ? .58 : .72
@@ -172,21 +177,28 @@ Item {
             && translatedText.trim().length>0 && sourceText!==translatedText
         width: rowHorizontal ? viewport.width*.5 : viewport.width
         height: root.rowHeight
-        x: rowHorizontal ? viewport.width/2+(cueNumber-root.scrollIndex)*viewport.width*.375-width/2 : 0
-        y: rowHorizontal ? 0 : viewport.height/2+(cueNumber-root.scrollIndex)*height-height/2
-        opacity: Math.abs(root.currentCueIndex-cueNumber)<=1 ? current ? 1 : cueNumber<root.currentCueIndex ? .26 : .56 : 0
-        scale: current ? 1 : cueNumber<root.currentCueIndex ? .78 : .86
+        x: rowHorizontal ? viewport.width/2+wheelTravel*viewport.width*.375-width/2 : 0
+        y: rowHorizontal ? 0 : viewport.height/2+wheelTravel*height-height/2
+        opacity: (1-Math.min(1,Math.abs(wheelPhase))*(wheelPhase<0 ? .74 : .44))
+            *Math.max(0,Math.min(1,2-Math.abs(wheelPhase)))
+        scale: 1-.14*Math.min(1,Math.abs(wheelPhase))-.08*Math.min(1,Math.max(0,-wheelPhase))
         transformOrigin: root.position === "right" ? Item.Right : root.position === "left" ? Item.Left : Item.Center
         objectName: (rowHorizontal ? "horizontalLyric" : "verticalLyric")+cueNumber
-        Behavior on opacity { enabled:root.animateMoves && !root.reducedMotion; NumberAnimation { duration:280 } }
-        Behavior on scale { enabled:root.animateMoves && !root.reducedMotion; NumberAnimation { duration:280; easing.type:Easing.OutQuad } }
+        // Orthographic cylinder projection: sin moves each line along the arc,
+        // cos foreshortens its glyphs. All changes share the one scroll clock;
+        // separate easing here would make the type wobble behind its position.
+        transform: Scale {
+            origin.x:line.width/2; origin.y:line.height/2
+            xScale:line.rowHorizontal ? line.wheelCompression : 1
+            yScale:line.rowHorizontal ? 1 : line.wheelCompression
+        }
         readonly property real textHeight: primaryLine.implicitHeight+(showOriginal ? originalLine.implicitHeight+4 : 0)
         Text {
             id: primaryLine
             objectName: line.current ? (line.rowHorizontal ? "currentHorizontalLyric" : "currentVerticalLyric") : "neighborLyric"
             x: line.rowHorizontal ? (parent.width-width)/2 : 3
             y: (line.height-line.textHeight)/2
-            width: line.rowHorizontal ? viewport.width*(line.current ? .5 : .25)-12 : parent.width-6
+            width: line.rowHorizontal ? viewport.width*(.25+.25*line.frontness)-12 : parent.width-6
             text: line.primaryText; textFormat:Text.PlainText
             font.family:root.uiFont
             font.pixelSize:root.mainFontPx
