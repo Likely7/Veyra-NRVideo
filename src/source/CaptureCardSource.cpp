@@ -369,16 +369,44 @@ bool audioOutputPin(IPin* pin){
     for(;;){AM_MEDIA_TYPE* type=nullptr;const HRESULT hr=types->Next(1,&type,nullptr);if(hr!=S_OK||!type)break;const bool audio=type->majortype==MEDIATYPE_Audio;freeType(type);if(audio)return true;}
     return false;
 }
+// Widest PCM layout an audio pin offers (current format and every enumerated
+// type). Used to choose between several audio pins on one filter.
+unsigned maxAudioChannels(IPin* pin){
+    unsigned best=0;if(!pin)return best;
+    auto consider=[&best](const AM_MEDIA_TYPE* type){
+        if(type&&type->majortype==MEDIATYPE_Audio&&type->formattype==FORMAT_WaveFormatEx&&type->pbFormat&&type->cbFormat>=sizeof(WAVEFORMATEX))
+            best=std::max(best,unsigned(reinterpret_cast<const WAVEFORMATEX*>(type->pbFormat)->nChannels));
+    };
+    ComPtr<IAMStreamConfig> config;
+    if(SUCCEEDED(pin->QueryInterface(IID_PPV_ARGS(&config)))){AM_MEDIA_TYPE* type=nullptr;if(SUCCEEDED(config->GetFormat(&type)))consider(type);if(type)freeType(type);}
+    ComPtr<IEnumMediaTypes> types;if(FAILED(pin->EnumMediaTypes(&types)))return best;
+    for(;;){AM_MEDIA_TYPE* type=nullptr;const HRESULT hr=types->Next(1,&type,nullptr);if(hr!=S_OK||!type)break;consider(type);freeType(type);}
+    return best;
+}
+std::wstring pinName(IPin* pin){
+    PIN_INFO info{};if(!pin||FAILED(pin->QueryPinInfo(&info)))return {};if(info.pFilter)info.pFilter->Release();return info.achName;
+}
+// Some filters expose more than one audio capture pin. The AVerMedia Live
+// Gamer 4K (GC573) lists a stereo-only "Audio Mixer" pin before an "Audio" pin
+// that offers 8-channel PCM; taking the first pin capped HDMI 5.1/7.1 at
+// stereo (Discussion #451). Keep the earliest pin unless a later one offers
+// more channels, so single-pin devices behave exactly as before.
+void keepWidestAudioPin(ComPtr<IPin>& best,unsigned& bestChannels,const ComPtr<IPin>& candidate){
+    const unsigned channels=maxAudioChannels(candidate.Get());
+    if(!best||channels>bestChannels){best=candidate;bestChannels=channels;}
+}
 HRESULT findAudioOutputPin(IBaseFilter* filter,ComPtr<IPin>& result){
     result.Reset();if(!filter)return E_POINTER;ComPtr<IEnumPins> pins;HRESULT hr=filter->EnumPins(&pins);if(FAILED(hr))return hr;
-    ComPtr<IPin> fallback;
+    ComPtr<IPin> fallback,capture;unsigned fallbackChannels=0,captureChannels=0;
     for(;;){ComPtr<IPin> pin;hr=pins->Next(1,&pin,nullptr);if(hr!=S_OK)break;if(!audioOutputPin(pin.Get()))continue;
-        if(!fallback)fallback=pin;
+        keepWidestAudioPin(fallback,fallbackChannels,pin);
         // Prefer a pin explicitly classified as capture, but accept a driver
         // that omits the category and exposes only an audio output pin.
         ComPtr<IKsPropertySet> properties;if(SUCCEEDED(pin.As(&properties))){GUID category{};DWORD returned=0;
-            if(SUCCEEDED(properties->Get(AMPROPSETID_Pin,AMPROPERTY_PIN_CATEGORY,nullptr,0,&category,sizeof(category),&returned))&&category==PIN_CATEGORY_CAPTURE){result=pin;return S_OK;}}
+            if(SUCCEEDED(properties->Get(AMPROPSETID_Pin,AMPROPERTY_PIN_CATEGORY,nullptr,0,&category,sizeof(category),&returned))&&category==PIN_CATEGORY_CAPTURE)
+                keepWidestAudioPin(capture,captureChannels,pin);}
     }
+    if(capture){result=capture;return S_OK;}
     if(fallback){result=fallback;return S_OK;}return VFW_E_NOT_FOUND;
 }
 std::vector<ComPtr<IMoniker>> monikers(bool audio){std::vector<ComPtr<IMoniker>> out;ComPtr<ICreateDevEnum> de;ComPtr<IEnumMoniker> en;if(FAILED(CoCreateInstance(CLSID_SystemDeviceEnum,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&de)))||de->CreateClassEnumerator(audio?CLSID_AudioInputDeviceCategory:CLSID_VideoInputDeviceCategory,&en,0)!=S_OK)return out;for(;;){ComPtr<IMoniker> m;if(en->Next(1,&m,nullptr)!=S_OK)break;out.push_back(m);}return out;}
@@ -420,8 +448,15 @@ bool configuration(std::wstring_view path,ComPtr<IGraphBuilder>& g,ComPtr<ICaptu
     return videoConfiguration(g,b,f,c,status);
 }
 HRESULT audioPinFor(ICaptureGraphBuilder2* builder,IBaseFilter* filter,ComPtr<IPin>& pin){
-    if(!builder||!filter)return E_POINTER;const HRESULT categorized=builder->FindPin(filter,PINDIR_OUTPUT,&PIN_CATEGORY_CAPTURE,&MEDIATYPE_Audio,FALSE,0,&pin);
-    if(SUCCEEDED(categorized))return categorized;
+    if(!builder||!filter)return E_POINTER;
+    // FindPin index 0 is only the first audio capture pin; walk all of them.
+    ComPtr<IPin> best;unsigned bestChannels=0;
+    for(int index=0;index<32;++index){
+        ComPtr<IPin> candidate;
+        if(FAILED(builder->FindPin(filter,PINDIR_OUTPUT,&PIN_CATEGORY_CAPTURE,&MEDIATYPE_Audio,FALSE,index,&candidate))||!candidate)break;
+        keepWidestAudioPin(best,bestChannels,candidate);
+    }
+    if(best){pin=best;return S_OK;}
     pin.Reset();return findAudioOutputPin(filter,pin);
 }
 std::wstring encodePath(std::wstring_view value){
@@ -1109,6 +1144,15 @@ std::optional<int> CaptureCardSource::recommendElgatoCaptureAudio(std::wstring_v
         match = int(i);
     }
     return match ? match : embedded;
+}
+std::optional<int> CaptureCardSource::recommendCaptureAudio(std::wstring_view videoPath,
+    std::span<const CaptureDevice> videoDevices, std::span<const CaptureDevice> audioDevices) {
+    if (const auto elgato = recommendElgatoCaptureAudio(videoPath, videoDevices, audioDevices)) return elgato;
+    // Cards such as the AVerMedia GC573 carry HDMI audio on the video filter
+    // itself (Discussion #451); defaulting to "no audio" left them silent.
+    const auto video = std::ranges::find_if(videoDevices, [&](const auto& device) { return device.path == videoPath; });
+    if (video != videoDevices.end() && video->hasEmbeddedAudio) return kCaptureAudioFromVideoDevice;
+    return {};
 }
 
 std::wstring CaptureCardSource::makeCapturePath(unsigned videoIndex,const CaptureDevice& video,int format,int audioMode,const CaptureDevice* audio,unsigned colorOverride,double requestedFps,std::wstring_view formatKey){
@@ -1968,6 +2012,7 @@ bool CaptureCardSource::connectDirectShowAudio(const SourceOpenDesc& desc){
             embedded?" (this video filter exposes no audio pin; select the separate audio device)":""));
         return false;
     }
+    log::info("capture-audio",std::format("audio pin=\"{}\" maxChannels={}",narrowForLog(pinName(audioPin.Get())),maxAudioChannels(audioPin.Get())));
     ComPtr<IEnumMediaTypes> types;hr=audioPin->EnumMediaTypes(&types);if(FAILED(hr)){types.Reset();log::warn("capture-audio",std::format("EnumMediaTypes hr=0x{:08X}; trying current driver format",uint32_t(hr)));}
     // Preserve the device's actual speaker layout. Enumeration order is
     // commonly stereo first even when native 5.1 is available.
