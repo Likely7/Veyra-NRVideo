@@ -8,6 +8,7 @@
 // views are created last. Per-frame execution uses the shared command slot
 // ring (NR evaluates on a fresh list - snippet constraint).
 #include "veyra/pipeline/EnhanceGraph.h"
+#include "veyra/pipeline/FlowAdaptPolicy.h"
 #include "veyra/pipeline/Lanczos2Reduce.h"
 #include "veyra/engine/ProtectionCodec.h"
 #include "HudProtect.h"
@@ -4243,7 +4244,24 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             flowAdaptPass_.bind(list,c,gpuHandleOf(flowAdaptPass_,0).ptr,gpuHandleOf(flowAdaptPass_,descriptor).ptr);
             list->Dispatch((w+15)/16,(h+15)/16,1);tracker_.transitionFromUav(list, output, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         };
-        adapt(nrFlow_.Get(),nrW_,nrH_,1);adapt(baseFlow_.Get(),workW_,workH_,2);
+        const bool dlaaReadsBaseFlow=std::any_of(dlaa_.begin(),dlaa_.end(),[&](const DlaaInstance& d){
+            return d.width!=0&&d.width==workW_&&d.height==workH_&&!d.copy&&!d.adaptedMotion;});
+        const bool nrFlowIsBound=std::any_of(nrInstances_.begin(),nrInstances_.end(),[&](const std::unique_ptr<NrInstance>& layer){
+            return layer&&layer->motion()==nrFlow_.Get();});
+        const auto scale=planFlowScale(desc_.nrUsesFlow(),nrFlowIsBound,srEnabled_,desc_.srUsesFlow(),desc_.fgUsesFlow(),
+            fgEnabled_||presentSinkFg(),flowRefine_,dlaaReadsBaseFlow,nrW_==workW_&&nrH_==workH_);
+        if(scale.nrFlow)adapt(nrFlow_.Get(),nrW_,nrH_,1);
+        if(scale.copyBaseFromNr){
+            tracker_.transitionGroup(list, {
+                {nrFlow_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE},
+                {baseFlow_.Get(), D3D12_RESOURCE_STATE_COPY_DEST},
+            });
+            list->CopyResource(baseFlow_.Get(),nrFlow_.Get());
+            tracker_.transitionGroup(list, {
+                {nrFlow_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+                {baseFlow_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+            });
+        }else if(scale.baseFlow)adapt(baseFlow_.Get(),workW_,workH_,2);
         // First DLSS uses first-result pixels. Each FSR pass uses its input pixels.
         if(firstSrFlow_){
             const auto extent=firstSrMotionExtent();
@@ -4263,7 +4281,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             // timing. Otherwise the performance panel silently omits this work.
             gpuTimer_.mark(list,GpuStage::Flow,true);
         }
-        for(size_t i=0;i<nrInstances_.size();++i){const auto* layer=nrInstances_[i].get();
+        if(desc_.nrUsesFlow())for(size_t i=0;i<nrInstances_.size();++i){const auto* layer=nrInstances_[i].get();
             if(layer->motion()!=nrFlow_.Get())adapt(layer->motion(),layer->width(),layer->height(),3+UINT(i));
         }
     }
