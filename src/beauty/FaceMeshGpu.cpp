@@ -577,9 +577,11 @@ bool FaceMeshGpu::record(ID3D12GraphicsCommandList* list, pipeline::StateTracker
     ID3D12DescriptorHeap* heaps[] = {d.heap.Get()};
     list->SetDescriptorHeaps(1, heaps);
     list->SetComputeRootSignature(d.root.Get());
-    tracker.transition(list, d.faces, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, f.source, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, d.shapes, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    tracker.transitionGroup(list, {
+        {d.faces, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+        {f.source, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+        {d.shapes, D3D12_RESOURCE_STATE_UNORDERED_ACCESS},
+    });
     const uint32_t capacity = std::clamp(f.maxFaces, 1u, kMaxFaces);
     uint32_t c[kConstantDwords]{};
     c[0] = f.width; c[1] = f.height; c[2] = f.hdr ? 1u : 0u;
@@ -602,8 +604,7 @@ bool FaceMeshGpu::record(ID3D12GraphicsCommandList* list, pipeline::StateTracker
     k[14] = capacity;
     d.dispatch(list, f.slot, Kind::Decode, k, 1, kMaxFaces);   // every slot: empty ones are marked "no mesh"
     uavBarrier(list, d.state.Get());
-    tracker.uavBarrier(list, d.shapes);
-    tracker.transition(list, d.shapes, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.transitionFromUav(list, d.shapes, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     d.parity ^= 1u;
     return true;
 }

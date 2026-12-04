@@ -646,15 +646,19 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
         source.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
         source.Transition.StateBefore=D3D12_RESOURCE_STATE_COMMON;source.Transition.StateAfter=D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         list->ResourceBarrier(1,&source);
-        states.transition(list,y.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        states.transition(list,uv.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        states.transitionGroup(list, {
+            {y.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS},
+            {uv.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS},
+        });
         const float constants[8]={std::bit_cast<float>(width),std::bit_cast<float>(height),std::bit_cast<float>(hdrMode),frame.ditherStep,
             std::bit_cast<float>(sourceWidth),std::bit_cast<float>(sourceHeight),0,0};
         convert.bind(list,constants,pipeline::gpuHandleOf(convert,UINT(index)).ptr,pipeline::gpuHandleOf(convert,kSlots).ptr);
         list->Dispatch((width+15)/16,(height+15)/16,1);
         states.uavBarrier(list,y.Get());states.uavBarrier(list,uv.Get());
-        states.transition(list,y.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
-        states.transition(list,uv.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
+        states.transitionGroup(list, {
+            {y.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE},
+            {uv.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE},
+        });
         std::swap(source.Transition.StateBefore,source.Transition.StateAfter);
         list->ResourceBarrier(1,&source);
         if(nvenc){

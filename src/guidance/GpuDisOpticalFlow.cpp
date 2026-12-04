@@ -57,12 +57,16 @@ bool GpuDisOpticalFlow::dispatch(ID3D12GraphicsCommandList* list,ID3D12CommandQu
         const auto d=inputs[i]->GetDesc();
         if(d.Width!=p.w||d.Height!=p.h||d.Format!=DXGI_FORMAT_B8G8R8A8_UNORM){log::error("gpu-dis","BGRA input geometry/format mismatch");return false;}
         p.srv(s.convert,i,inputs[i]);
-        states.transition(list,inputs[i],D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        states.transition(list,s.luma[i].Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        states.transitionGroup(list, {
+            {inputs[i], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+            {s.luma[i].Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS},
+        });
         s.convert.bind(list,reinterpret_cast<const float*>(dims),Impl::gpu(s.convert,i),Impl::gpu(s.convert,2+i));
         list->Dispatch((p.w+15)/16,(p.h+15)/16,1);
-        states.transition(list,s.luma[i].Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        states.transition(list,inputs[i],D3D12_RESOURCE_STATE_COMMON);
+        states.transitionGroup(list, {
+            {s.luma[i].Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+            {inputs[i], D3D12_RESOURCE_STATE_COMMON},
+        });
     }
     xess_gpu::FrameLease frames[2];
     for(UINT i=0;i<2;++i){

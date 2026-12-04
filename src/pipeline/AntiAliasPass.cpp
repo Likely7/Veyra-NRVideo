@@ -180,8 +180,10 @@ bool AntiAliasPass::dispatch(ID3D12GraphicsCommandList* list,StateTracker& track
         if(!current_){run(smaaBlend_,output_,input_,weights_.Get());break;}
         run(smaaBlend_,current_.Get(),input_,weights_.Get());
         run(temporal_,output_,current_.Get(),history_.Get());
-        tracker.transition(list,output_,D3D12_RESOURCE_STATE_COPY_SOURCE);
-        tracker.transition(list,history_.Get(),D3D12_RESOURCE_STATE_COPY_DEST);
+        tracker.transitionGroup(list, {
+            {output_, D3D12_RESOURCE_STATE_COPY_SOURCE},
+            {history_.Get(), D3D12_RESOURCE_STATE_COPY_DEST},
+        });
         list->CopyResource(history_.Get(),output_);
         tracker.transition(list,history_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         historyValid_=true;

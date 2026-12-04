@@ -53,6 +53,10 @@ void main(uint3 id : SV_DispatchThreadID)
             const float score = dot(abs(delta), float3(1, 1, 1)) + distanceWeight * kRadii[r];
             if (score < bestScore) { bestScore = score; vector = candidate.xy; }
         }
+        // Every sample at ring r+1 scores at least distanceWeight * that radius,
+        // and a tie does not replace the vector already chosen. A negative weight
+        // would reward distance, so the full search stays.
+        if (distanceWeight >= 0.0 && r + 1 < 9 && bestScore <= distanceWeight * float(kRadii[r + 1])) break;
     }
     output[p] = vector;
 }

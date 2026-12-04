@@ -935,9 +935,10 @@ public:
     uint64_t failedNgxResult() const;
     bool vfgAdaMediumMemoryFault() const;
     const std::wstring& driverRequirementNotice() const {return driverRequirementNotice_;}
-    // DLSS-G performance mode: 0 not requested (or not DLSS FG), 1 active,
-    // 2 its runtime is missing, 3 this GPU keeps the default runtime (RTX
-    // 40/30 multi-frame patches are audited for 310.9.1 only).
+    // DLSS-G performance mode (ngx/DlssgLite.h): 0 not requested, 1 active,
+    // 2 runtime missing, 3 this GPU keeps the stock runtime because the
+    // multi-frame unlock does not apply to 310.9.16, 4 the performance
+    // runtime was rejected and the stock runtime is running instead.
     uint32_t dlssgLiteState() const {return dlssgLiteState_;}
     bool fgCapabilityAvailable() const { return fgCapsAvailable_; }
     int fgMultiFrameCountMax() const { return fgMultiFrameMax_; }
@@ -958,6 +959,9 @@ private:
     bool initZeroAndDepthTextures();
     bool initNvof();
     Extent firstSrMotionExtent() const;
+    // Equal flow and work extents make FlowAdapt a copy, so frame generation
+    // reads the filled field itself.
+    ID3D12Resource* refinedWorkMotion() const;
     bool initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel);
     bool initFsrSr();
     bool initXessSr();
@@ -1095,6 +1099,12 @@ private:
     ComPtr<ID3D12Resource> nvofCostTex_;
     ComPtr<ID3D12Resource> nvofInA_;
     ComPtr<ID3D12Resource> nvofInB_;
+    // The newest encoded optical-flow frame starts in B. Each frame writes the
+    // other texture, so the previous frame stays where it was written. The role
+    // changes only after the command list that wrote it has been submitted.
+    bool nvofCurrentIsB_ = true;
+    bool nvofEncodePending_ = false;
+    bool nvofPendingWriteB_ = true;
     uint8_t* mappedLuma_[2] = {};
     uint8_t* mappedChroma_[2] = {};
     std::vector<uint8_t> nv12Buf_;

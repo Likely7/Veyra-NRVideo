@@ -176,14 +176,16 @@ void HudProtect::prepare(ID3D12GraphicsCommandList* list,StateTracker& tracker,d
     values[28]=bits(haveFlow&&denseFlow_?1u:0u);
 
     timer.mark(list,GpuStage::HudMask);
-    tracker.transition(list,detection_[parity],readState);
-    tracker.transition(list,detection_[prev],readState);
-    tracker.transition(list,real_[parity],readState);
-    tracker.transition(list,real_[prev],readState);
-    tracker.transition(list,motion_[prev].Get(),readState);
-    tracker.transition(list,motion_[parity].Get(),writeState);
-    tracker.transition(list,density_[parity].Get(),writeState);
-    tracker.transition(list,density_[prev].Get(),readState);
+    tracker.transitionGroup(list, {
+        {detection_[parity], readState},
+        {detection_[prev], readState},
+        {real_[parity], readState},
+        {real_[prev], readState},
+        {motion_[prev].Get(), readState},
+        {motion_[parity].Get(), writeState},
+        {density_[parity].Get(), writeState},
+        {density_[prev].Get(), readState},
+    });
     const auto flowState=denseFlow_?tracker.get(denseFlow_):commonState;
     if(denseFlow_)tracker.transition(list,denseFlow_,readState);
     const unsigned match=parity*matchStride;
@@ -192,35 +194,45 @@ void HudProtect::prepare(ID3D12GraphicsCommandList* list,StateTracker& tracker,d
     if(denseFlow_)tracker.transition(list,denseFlow_,flowState);
     tracker.transition(list,motion_[parity].Get(),readState);
     tracker.uavBarrier(list,density_[parity].Get());
-    tracker.transition(list,confidence_[prev].Get(),readState);
-    tracker.transition(list,appearance_[prev].Get(),readState);
-    tracker.transition(list,confidence_[parity].Get(),writeState);
-    tracker.transition(list,appearance_[parity].Get(),writeState);
+    tracker.transitionGroup(list, {
+        {confidence_[prev].Get(), readState},
+        {appearance_[prev].Get(), readState},
+        {confidence_[parity].Get(), writeState},
+        {appearance_[parity].Get(), writeState},
+    });
     dispatch(list,detectPass_,values,parity*detectStride,6);
-    tracker.transition(list,confidence_[parity].Get(),readState);
-    tracker.transition(list,appearance_[parity].Get(),readState);
+    tracker.transitionGroup(list, {
+        {confidence_[parity].Get(), readState},
+        {appearance_[parity].Get(), readState},
+    });
     tracker.uavBarrier(list,density_[parity].Get());
     timer.mark(list,GpuStage::HudMask,true);
 
     timer.mark(list,GpuStage::HudRepair);
-    tracker.transition(list,real_[parity],D3D12_RESOURCE_STATE_COPY_SOURCE);
-    tracker.transition(list,input_[parity].Get(),D3D12_RESOURCE_STATE_COPY_DEST);
+    tracker.transitionGroup(list, {
+        {real_[parity], D3D12_RESOURCE_STATE_COPY_SOURCE},
+        {input_[parity].Get(), D3D12_RESOURCE_STATE_COPY_DEST},
+    });
     list->CopyResource(input_[parity].Get(),real_[parity]);
-    tracker.transition(list,real_[parity],readState);
-    tracker.transition(list,input_[parity].Get(),writeState);
-    tracker.transition(list,mask_[prev].Get(),readState);
-    tracker.transition(list,mask_[parity].Get(),writeState);
-    tracker.transition(list,input_[prev].Get(),readState);
+    tracker.transitionGroup(list, {
+        {real_[parity], readState},
+        {input_[parity].Get(), writeState},
+        {mask_[prev].Get(), readState},
+        {mask_[parity].Get(), writeState},
+        {input_[prev].Get(), readState},
+    });
     dispatch(list,repairPass_,values,parity*repairStride,7);
     tracker.transition(list,density_[parity].Get(),readState);
     sample(list,tracker,parity,reset);
-    tracker.transition(list,input_[prev].Get(),commonState);
-    tracker.transition(list,mask_[parity].Get(),readState);
-    tracker.transition(list,input_[parity].Get(),commonState);
-    tracker.transition(list,real_[parity],commonState);
-    tracker.transition(list,real_[prev],commonState);
-    tracker.transition(list,detection_[parity],commonState);
-    tracker.transition(list,detection_[prev],commonState);
+    tracker.transitionGroup(list, {
+        {input_[prev].Get(), commonState},
+        {mask_[parity].Get(), readState},
+        {input_[parity].Get(), commonState},
+        {real_[parity], commonState},
+        {real_[prev], commonState},
+        {detection_[parity], commonState},
+        {detection_[prev], commonState},
+    });
     timer.mark(list,GpuStage::HudRepair,true);
 }
 
@@ -230,11 +242,15 @@ ID3D12Resource* HudProtect::fixMotion(ID3D12GraphicsCommandList* list,StateTrack
     using diagnostics::GpuStage;
     timer.mark(list,GpuStage::HudMotion);
     const auto inputState=tracker.get(input);
-    tracker.transition(list,input,D3D12_RESOURCE_STATE_COPY_SOURCE);
-    tracker.transition(list,correctedFlow_.Get(),D3D12_RESOURCE_STATE_COPY_DEST);
+    tracker.transitionGroup(list, {
+        {input, D3D12_RESOURCE_STATE_COPY_SOURCE},
+        {correctedFlow_.Get(), D3D12_RESOURCE_STATE_COPY_DEST},
+    });
     list->CopyResource(correctedFlow_.Get(),input);
-    tracker.transition(list,input,inputState);
-    tracker.transition(list,correctedFlow_.Get(),writeState);
+    tracker.transitionGroup(list, {
+        {input, inputState},
+        {correctedFlow_.Get(), writeState},
+    });
     dispatch(list,flowPass_,constants_,parity*flowStride,2);
     tracker.transition(list,correctedFlow_.Get(),commonState);
     timer.mark(list,GpuStage::HudMotion,true);
@@ -243,22 +259,28 @@ ID3D12Resource* HudProtect::fixMotion(ID3D12GraphicsCommandList* list,StateTrack
 
 void HudProtect::compose(ID3D12GraphicsCommandList* list,StateTracker& tracker,unsigned slot,
                          ID3D12Resource* generated,unsigned maskParity,unsigned heldParity) {
-    tracker.transition(list,generated,readState);
-    tracker.transition(list,real_[heldParity],readState);
-    tracker.transition(list,real_[1-heldParity],readState);
-    tracker.transition(list,scratch_.Get(),writeState);
+    tracker.transitionGroup(list, {
+        {generated, readState},
+        {real_[heldParity], readState},
+        {real_[1-heldParity], readState},
+        {scratch_.Get(), writeState},
+    });
     const unsigned table=((slot*2+maskParity)*2+heldParity)*composeStride;
     tracker.transition(list,input_[heldParity].Get(),readState);
     dispatch(list,composePass_,constants_,table,8);
     if(sampleRecorded_)++samples_[(sampleWrite_+diagnosticSlots-1)%diagnosticSlots].generated;
-    tracker.transition(list,input_[heldParity].Get(),commonState);
-    tracker.transition(list,scratch_.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
-    tracker.transition(list,generated,D3D12_RESOURCE_STATE_COPY_DEST);
+    tracker.transitionGroup(list, {
+        {input_[heldParity].Get(), commonState},
+        {scratch_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE},
+        {generated, D3D12_RESOURCE_STATE_COPY_DEST},
+    });
     const auto source=subresource(scratch_.Get());
     const auto destination=subresource(generated);
     list->CopyTextureRegion(&destination,bounds_.left,bounds_.top,0,&source,nullptr);
-    tracker.transition(list,real_[heldParity],commonState);
-    tracker.transition(list,real_[1-heldParity],commonState);
+    tracker.transitionGroup(list, {
+        {real_[heldParity], commonState},
+        {real_[1-heldParity], commonState},
+    });
 }
 
 bool HudProtect::clean(const Counters& counters,unsigned region,float limit) {

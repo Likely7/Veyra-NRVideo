@@ -12,13 +12,16 @@
 
 #include <cstdint>
 #include <format>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "veyra/Log.h"
 #include "veyra/RuntimePaths.h"
+#include "veyra/pipeline/BarrierPolicy.h"
 
 namespace veyra::pipeline {
 
@@ -88,11 +91,57 @@ public:
         list->ResourceBarrier(1, &b);
         set(r, to);
     }
+    // One ResourceBarrier call for several resources. Direct3D applies every
+    // barrier in the call together, so the same resource must not appear twice.
+    // Callers only group transitions that were already adjacent, so the GPU
+    // still sees them before the next draw, dispatch, or copy.
+    void transitionGroup(ID3D12GraphicsCommandList* list,
+                         std::initializer_list<std::pair<ID3D12Resource*, D3D12_RESOURCE_STATES>> items) {
+        D3D12_RESOURCE_BARRIER barriers[12]{};
+        UINT count = 0;
+        auto flush = [&]() {
+            if (!count) return;
+            list->ResourceBarrier(count, barriers);
+            count = 0;
+        };
+        for (const auto& item : items) {
+            const D3D12_RESOURCE_STATES from = get(item.first);
+            if (from == item.second) continue;
+            for (UINT i = 0; i < count; ++i) {
+                if (barriers[i].Transition.pResource == item.first) {
+                    flush();
+                    break;
+                }
+            }
+            if (count == 12) flush();
+            D3D12_RESOURCE_BARRIER& barrier = barriers[count++];
+            barrier = {};
+            barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            barrier.Transition.pResource = item.first;
+            barrier.Transition.StateBefore = from;
+            barrier.Transition.StateAfter = item.second;
+            barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+            set(item.first, item.second);
+        }
+        flush();
+    }
     void uavBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r) {
         D3D12_RESOURCE_BARRIER b{};
         b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
         b.UAV.pResource = r;
         list->ResourceBarrier(1, &b);
+    }
+    // The UAV writes are already ordered when the tracked state is UAV and
+    // `to` leaves it. Otherwise both barriers are recorded, matching a
+    // separate uavBarrier plus transition.
+    void transitionFromUav(ID3D12GraphicsCommandList* list, ID3D12Resource* r,
+                           D3D12_RESOURCE_STATES to) {
+        if (uavWriteOrderedByTransition(static_cast<uint32_t>(get(r)), static_cast<uint32_t>(to))) {
+            transition(list, r, to);
+            return;
+        }
+        uavBarrier(list, r);
+        transition(list, r, to);
     }
 
 private:
@@ -133,7 +182,7 @@ struct ComputePass {
     ComPtr<ID3D12RootSignature> rootSig;
     ComPtr<ID3D12PipelineState> pso;
     ComPtr<ID3D12DescriptorHeap> heap;
-    UINT increment = 0, constantCount = 8;
+    UINT increment = 0, constantCount = 8, heapBase = 0;
     bool hasExtraSrv = false;
 
     bool loadShader(const char* name, std::vector<uint8_t>& bytes) const
@@ -151,6 +200,7 @@ struct ComputePass {
     {
         if(constants==0||constants>60)return false;
         constantCount=constants;
+        heapBase=0;
         hasExtraSrv=extraSrvCount>0;
         D3D12_DESCRIPTOR_RANGE1 srvRange{};
         srvRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
@@ -221,11 +271,16 @@ struct ComputePass {
         return true;
     }
 
+    // `bindHeap` is false only when this command list already has `heap` bound
+    // and nothing since then has called SetDescriptorHeaps. A repeated bind of
+    // the same heap still switches descriptor heaps on NVIDIA if we record it.
     void bind(ID3D12GraphicsCommandList* list, const float* constants,
-              uint64_t srvGpu, uint64_t uavGpu, uint64_t extraSrvGpu = 0) const
+              uint64_t srvGpu, uint64_t uavGpu, uint64_t extraSrvGpu = 0, bool bindHeap = true) const
     {
-        ID3D12DescriptorHeap* heaps[] = { heap.Get() };
-        list->SetDescriptorHeaps(1, heaps);
+        if(bindHeap){
+            ID3D12DescriptorHeap* heaps[] = { heap.Get() };
+            list->SetDescriptorHeaps(1, heaps);
+        }
         list->SetComputeRootSignature(rootSig.Get());
         list->SetPipelineState(pso.Get());
         list->SetComputeRoot32BitConstants(0, constantCount, constants, 0);
@@ -394,12 +449,12 @@ struct GraphicsPass {
 
 inline D3D12_CPU_DESCRIPTOR_HANDLE cpuHandleOf(const ComputePass& p, UINT slot)
 {
-    return D3D12_CPU_DESCRIPTOR_HANDLE{ p.heap->GetCPUDescriptorHandleForHeapStart().ptr + slot * p.increment };
+    return D3D12_CPU_DESCRIPTOR_HANDLE{ p.heap->GetCPUDescriptorHandleForHeapStart().ptr + (p.heapBase + slot) * p.increment };
 }
 
 inline D3D12_GPU_DESCRIPTOR_HANDLE gpuHandleOf(const ComputePass& p, UINT slot)
 {
-    return D3D12_GPU_DESCRIPTOR_HANDLE{ p.heap->GetGPUDescriptorHandleForHeapStart().ptr + slot * p.increment };
+    return D3D12_GPU_DESCRIPTOR_HANDLE{ p.heap->GetGPUDescriptorHandleForHeapStart().ptr + (p.heapBase + slot) * p.increment };
 }
 
 } // namespace veyra::pipeline

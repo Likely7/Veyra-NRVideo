@@ -52,10 +52,12 @@ void NrHoldPass::run(ID3D12GraphicsCommandList* list, StateTracker& tracker, boo
         std::bit_cast<float>(width_), std::bit_cast<float>(height_),
         std::bit_cast<float>(baseWidth_), std::bit_cast<float>(baseHeight_),
         strength, tolerance, valid_ && !reset ? 1.f : 0.f, 0.f};
-    tracker.transition(list, current_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, output_[1 - i].Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, base_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, previousBase_[1 - i].Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.transitionGroup(list, {
+        {current_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+        {output_[1 - i].Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+        {base_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+        {previousBase_[1 - i].Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+    });
     for (auto* r : {output_[i].Get(), previousBase_[i].Get()})
         tracker.transition(list, r, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     pass_.bind(list, c, gpuHandleOf(pass_, i * 8).ptr, gpuHandleOf(pass_, i * 8 + 4).ptr);
