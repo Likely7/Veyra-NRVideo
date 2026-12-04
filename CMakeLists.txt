@@ -199,6 +199,11 @@ target_compile_features(veyra_flow_adapt_policy_tests PRIVATE cxx_std_20)
 target_include_directories(veyra_flow_adapt_policy_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 veyra_apply_warnings(veyra_flow_adapt_policy_tests)
 
+add_executable(veyra_nvof_input_role_tests tests/unit/NvofInputRoleTests.cpp)
+target_compile_features(veyra_nvof_input_role_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_nvof_input_role_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+veyra_apply_warnings(veyra_nvof_input_role_tests)
+
 add_library(veyra_gfx STATIC
   src/gfx/GpuSchedulingPriority.cpp
   src/gfx/NvidiaVrrProfile.cpp
@@ -447,6 +452,7 @@ enable_testing()
 add_test(NAME veyra_dlssg_lite_policy_tests COMMAND veyra_dlssg_lite_policy_tests)
 add_test(NAME veyra_barrier_policy_tests COMMAND veyra_barrier_policy_tests)
 add_test(NAME veyra_flow_adapt_policy_tests COMMAND veyra_flow_adapt_policy_tests)
+add_test(NAME veyra_nvof_input_role_tests COMMAND veyra_nvof_input_role_tests)
 
 add_subdirectory(tests/hdmi-bitstream)
 add_subdirectory(tests/screenshot-alpha)

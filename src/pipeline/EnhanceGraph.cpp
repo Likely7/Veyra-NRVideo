@@ -9,6 +9,7 @@
 // ring (NR evaluates on a fresh list - snippet constraint).
 #include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/pipeline/FlowAdaptPolicy.h"
+#include "veyra/pipeline/NvofInputRole.h"
 #include "veyra/pipeline/Lanczos2Reduce.h"
 #include "veyra/engine/ProtectionCodec.h"
 #include "HudProtect.h"
@@ -1349,6 +1350,8 @@ bool EnhanceGraph::createResources()
     }
     nvofInA_ = makeTexture(context_.device(), nvofW_, nvofH_, DXGI_FORMAT_B8G8R8A8_UNORM, true);
     nvofInB_ = makeTexture(context_.device(), nvofW_, nvofH_, DXGI_FORMAT_B8G8R8A8_UNORM, true);
+    nvofCurrentIsB_ = true;
+    nvofEncodePending_ = false;
 
     if (!upLuma_[0] || !upLuma_[1] || !upChroma_[0] || !upChroma_[1] ||
         !upDepth_ || !upZeroDepth_ || !upZeroMotion_ ||
@@ -2642,8 +2645,9 @@ bool EnhanceGraph::createComputePasses()
     if(!flowAdaptPass_.loadShader("FlowAdapt.dxil",cs)||!flowAdaptPass_.create(context_.device(),cs,dlaaFlowSet(UINT(dlaa_.size())),1,1))return false;
     if(flowRefine_){
         if(!fgFlowAdaptPass_.create(context_.device(),cs,2,1,1))return false;
-        if(!flowRefinePass_.loadShader("FlowRefine.dxil",cs)||!flowRefinePass_.create(context_.device(),cs,6,5,1))return false;
-        if(!flowFillPass_.loadShader("FlowFill.dxil",cs)||!flowFillPass_.create(context_.device(),cs,4,3,1))return false;
+        // The second SRV table is the same views with previous and current swapped.
+        if(!flowRefinePass_.loadShader("FlowRefine.dxil",cs)||!flowRefinePass_.create(context_.device(),cs,11,5,1))return false;
+        if(!flowFillPass_.loadShader("FlowFill.dxil",cs)||!flowFillPass_.create(context_.device(),cs,7,3,1))return false;
         if(flowClaims_&&(!flowClaimPass_.loadShader("FlowClaim.dxil",cs)||!flowClaimPass_.create(context_.device(),cs,3,1,2)))return false;
     }
     // Stage-5 output stabiliser. Only allocated when the setting is non-zero:
@@ -2681,8 +2685,9 @@ bool EnhanceGraph::createComputePasses()
     // injected layer (SEH in NGX evaluate, r33-final3 evidence); the compute
     // upload is the proven frame-path ingestion on this system.
     if (!uploadPass_.loadShader("Nv12Upload.dxil", cs) || !uploadPass_.create(context_.device(), cs, 4, 1, 2)) return false;
+    // Slots 7-11 repeat 0-4 with previous and current exchanged.
     if (!densifyPass_.loadShader("NvofDensify.dxil", cs) ||
-        !densifyPass_.create(context_.device(), cs, 7, 5, 2)) return false;
+        !densifyPass_.create(context_.device(), cs, 12, 5, 2)) return false;
     if(desc_.hdrWorking()&&videoSrInput_&&(!hdrVideoSrPass_.loadShader("HdrVideoSrRestore.dxil",cs)||!hdrVideoSrPass_.create(context_.device(),cs,10,3,1)))return false;
     // Three-step SR: Lanczos-2 AA before and after RTX Video SR.
     if(srPrescaled_&&(!srPrescalePass_.loadShader("NrDownsample.dxil",cs)||!srPrescalePass_.create(context_.device(),cs,2,1,1)))return false;
@@ -2707,6 +2712,10 @@ bool EnhanceGraph::createComputePasses()
 
 bool EnhanceGraph::submitGraph(uint32_t slot) {
     if(!ring_->submitAndSignal(slot))return false;
+    if(nvofEncodePending_){
+        nvofCurrentIsB_=nvofAdvance(nvofPendingWriteB_);
+        nvofEncodePending_=false;
+    }
     for(auto& backend:amfSr_)if(backend&&!backend->retireSubmitted()){failedBackend_=engine::FailedBackend::Sr;return false;}
     for(auto& layer:nrInstances_)if(layer->amd && !layer->amd->retireSubmitted()) { failedBackend_=engine::FailedBackend::Nr; return false; }
     return true;
@@ -2868,6 +2877,11 @@ bool EnhanceGraph::createViews()
         stager_.stageSrv(nvofReverseTex_.Get(),&raw,flowRefinePass_.heap.Get(),3);
         D3D12_SHADER_RESOURCE_VIEW_DESC single=raw;single.Format=DXGI_FORMAT_R32_UINT;
         stager_.stageSrv(amdOf_?amdOf_->sceneChanges():nullptr,&single,flowRefinePass_.heap.Get(),4);
+        // Slots 6-10: same table with previous and current exchanged, for the turn that writes A.
+        stager_.stageSrv(nvofRawTex_.Get(),&raw,flowRefinePass_.heap.Get(),6);
+        stagedSrv(nvofInB_.Get(),DXGI_FORMAT_B8G8R8A8_UNORM,flowRefinePass_,7);stagedSrv(nvofInA_.Get(),DXGI_FORMAT_B8G8R8A8_UNORM,flowRefinePass_,8);
+        stager_.stageSrv(nvofReverseTex_.Get(),&raw,flowRefinePass_.heap.Get(),9);
+        stager_.stageSrv(amdOf_?amdOf_->sceneChanges():nullptr,&single,flowRefinePass_.heap.Get(),10);
         makeUav(context_.device(),fgFlowRefined_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpu(flowRefinePass_,5));
         if(flowClaims_){
             stagedSrv(fgFlowRefined_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,flowClaimPass_,0);
@@ -2876,6 +2890,8 @@ bool EnhanceGraph::createViews()
         }
         stagedSrv(fgFlowRefined_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,flowFillPass_,0);stagedSrv(nvofInB_.Get(),DXGI_FORMAT_B8G8R8A8_UNORM,flowFillPass_,1);
         single.Format=DXGI_FORMAT_R16_FLOAT;stager_.stageSrv(fgFlowAgreement_.Get(),&single,flowFillPass_.heap.Get(),2);
+        stagedSrv(fgFlowRefined_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,flowFillPass_,4);stagedSrv(nvofInA_.Get(),DXGI_FORMAT_B8G8R8A8_UNORM,flowFillPass_,5);
+        stager_.stageSrv(fgFlowAgreement_.Get(),&single,flowFillPass_.heap.Get(),6);
         makeUav(context_.device(),fgFlowFilled_.Get(),DXGI_FORMAT_R16G16_FLOAT,cpu(flowFillPass_,3));
         stagedSrv(fgFlowFilled_.Get(),DXGI_FORMAT_R16G16_FLOAT,fgFlowAdaptPass_,0);
         makeUav(context_.device(),fgBaseFlow_.Get(),DXGI_FORMAT_R16G16_FLOAT,cpu(fgFlowAdaptPass_,1));
@@ -3078,6 +3094,12 @@ bool EnhanceGraph::createViews()
         if (viewsTex) stager_.stageSrv(nvofCostTex_.Get(), &rc, densifyPass_.heap.Get(), 1);
         if(viewsTex){stagedSrv(nvofInA_.Get(),DXGI_FORMAT_B8G8R8A8_UNORM,densifyPass_,2);stagedSrv(nvofInB_.Get(),DXGI_FORMAT_B8G8R8A8_UNORM,densifyPass_,3);}
         if(viewsTex){rc.Format=DXGI_FORMAT_R32_UINT;stager_.stageSrv(amdOf_?amdOf_->sceneChanges():nullptr,&rc,densifyPass_.heap.Get(),4);}
+        if(viewsTex){
+            stager_.stageSrv(nvofRawTex_.Get(),&rf,densifyPass_.heap.Get(),7);
+            rc.Format=DXGI_FORMAT_R8_UINT;stager_.stageSrv(nvofCostTex_.Get(),&rc,densifyPass_.heap.Get(),8);
+            stagedSrv(nvofInB_.Get(),DXGI_FORMAT_B8G8R8A8_UNORM,densifyPass_,9);stagedSrv(nvofInA_.Get(),DXGI_FORMAT_B8G8R8A8_UNORM,densifyPass_,10);
+            rc.Format=DXGI_FORMAT_R32_UINT;stager_.stageSrv(amdOf_?amdOf_->sceneChanges():nullptr,&rc,densifyPass_.heap.Get(),11);
+        }
         D3D12_UNORDERED_ACCESS_VIEW_DESC uf{};
         uf.Format = DXGI_FORMAT_R16G16_FLOAT;
         uf.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
@@ -3362,6 +3384,8 @@ void EnhanceGraph::composeExclusion(ID3D12GraphicsCommandList* list,unsigned out
 
 bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, FrameOutputs& out, uint64_t sourceFrameId, const ColorDescription* color, const HardwareSurfaceInput* hardwareSurface, bool retainReferences, const FgAdmission& admitFg, unsigned previewMultiplier, bool pausedResidualRefresh, const std::function<void()>& previewCheckpoint, const AVFrame* doviEl, const DoviP7Constants* doviP7)
 {
+    // An encode that never reached submitGraph was discarded with that frame.
+    nvofEncodePending_=false;
     doviElFrame_ = doviEl;   // Custom (P5): borrowed for this frame only
     p7Ready_ = doviP7 != nullptr && doviP7->ready;
     if (p7Ready_) {
@@ -4110,24 +4134,22 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     bool haveFlow = false;
     const bool runMotion = nvofStandalone_ || (presentSinkFg()&&desc_.fgUsesFlow()) || (fgEnabled_&&desc_.fgUsesFlow()) || (srEnabled_&&desc_.srUsesFlow()&&temporalSrPass(desc_)) || dlaaRequested();
     if (runMotion && (gpuDis_ || amdOf_ || (nvof_ && nvof_->initialized()))) {
-        const float dims[8] = {uintBits(nvofW_),uintBits(nvofH_),uintBits(nvofW_),uintBits(nvofH_),0,0,0,0};
-        if (prevValid_) {
-            tracker_.transitionGroup(list, {
-                {nvofInB_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
-                {nvofInA_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS},
-            });
-            blitPass_.bind(list,dims,gpuHandleOf(blitPass_,5).ptr,gpuHandleOf(blitPass_,6).ptr);
-            list->Dispatch((nvofW_+15)/16,(nvofH_+15)/16,1);
-            tracker_.transitionFromUav(list, nvofInA_.Get(), D3D12_RESOURCE_STATE_COMMON);
-        }
-        tracker_.transition(list,nvofInB_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        // The two optical-flow inputs take turns. The texture written last frame
+        // is already the previous frame, so there is no full-frame copy into it.
+        const bool writeB=nvofWritesB(nvofCurrentIsB_);
+        ID3D12Resource* nvofCurrent=writeB?nvofInB_.Get():nvofInA_.Get();
+        ID3D12Resource* nvofPrevious=writeB?nvofInA_.Get():nvofInB_.Get();
+        const UINT nvofEncodeUav=writeB?9u:6u;
+        tracker_.transition(list,nvofCurrent,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         const float encodedDims[8] = {uintBits(srcW_),uintBits(srcH_),uintBits(nvofW_),uintBits(nvofH_),desc_.hdrWorking()?3.0f:1.0f,0,0,0};
-        blitPass_.bind(list,encodedDims,gpuHandleOf(blitPass_,15).ptr,gpuHandleOf(blitPass_,9).ptr);
+        blitPass_.bind(list,encodedDims,gpuHandleOf(blitPass_,15).ptr,gpuHandleOf(blitPass_,nvofEncodeUav).ptr);
         list->Dispatch((nvofW_+15)/16,(nvofH_+15)/16,1);
-        tracker_.transitionFromUav(list, nvofInB_.Get(), D3D12_RESOURCE_STATE_COMMON);
+        tracker_.transitionFromUav(list, nvofCurrent, D3D12_RESOURCE_STATE_COMMON);
+        nvofEncodePending_=true;
+        nvofPendingWriteB_=writeB;
         if(amdOf_){
             gpuTimer_.mark(list,GpuStage::Flow);
-            if(!amdOf_->dispatch(list,nvofInB_.Get(),!prevValid_))return false;
+            if(!amdOf_->dispatch(list,nvofCurrent,!prevValid_))return false;
             ++metrics_.amdOfExecuteCount;haveFlow=prevValid_;
             if(!flowRefine_||!haveFlow)gpuTimer_.mark(list,GpuStage::Flow,true);
         }
@@ -4140,7 +4162,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             // The next ring submission signals this value; the parity upload
             // fence above retires all uses before these descriptors are reused.
             if(!gpuDis_->dispatch(list,ring_->queue(),context_.fence(),ring_->lastSignaledValue()+1,parity,
-                nvofInA_.Get(),nvofInB_.Get(),flowTex_.Get(),confTex_.Get(),previousSource_,sourceFrameId))return false;
+                nvofPrevious,nvofCurrent,flowTex_.Get(),confTex_.Get(),previousSource_,sourceFrameId))return false;
             tracker_.transition(list,flowTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             ++metrics_.gpuDisExecuteCount;haveFlow=true;
             gpuTimer_.mark(list,GpuStage::Flow,true);
@@ -4150,7 +4172,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             gpuTimer_.mark(list,GpuStage::Flow);
             if(!submitGraph(slot))return false;
             cpuTrace.mark("flowPrepare");
-            haveFlow=nvof_->execute(ring_->lastSignaledValue(),st);
+            haveFlow=nvof_->execute(ring_->lastSignaledValue(),st,!writeB);
             cpuTrace.mark("nvofExecute");
             if(!haveFlow) { ++metrics_.nvofFrameFailures; mvecSource_="zero-motion-fallback (NVOF execute failed)"; }
             else {
@@ -4178,7 +4200,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 });
                 const float dc[8]={uintBits(rawW_),uintBits(rawH_),uintBits(nvofW_),uintBits(nvofH_),
                     uintBits(selectedGrid_),uintBits(0),uintBits(32),uintBits((desc_.validateMotion?3u:0u)|(amdOf_?4u:0u)|(amdOf_&&!amdOf_->warmedUp()?8u:0u))};
-                densifyPass_.bind(list,dc,gpuHandleOf(densifyPass_,0).ptr,gpuHandleOf(densifyPass_,5).ptr);
+                densifyPass_.bind(list,dc,gpuHandleOf(densifyPass_,writeB?0u:7u).ptr,gpuHandleOf(densifyPass_,5).ptr);
                 list->Dispatch((nvofW_+15)/16,(nvofH_+15)/16,1);
                 // FlowRefine, FlowClaim and FlowFill do not read flowTex_ or confTex_.
                 // The transition to shader-resource below orders these densify writes.
@@ -4190,7 +4212,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     // Flags: 1 NVOF backward output, 2 FidelityFX vectors, 4 FidelityFX warming up.
                     const uint32_t refineFlags=(flowConsistency_?1u:0u)|(amdOf_?2u:0u)|(amdOf_&&!amdOf_->warmedUp()?4u:0u);
                     const float rc[8]={uintBits(rawW_),uintBits(rawH_),uintBits(nvofW_),uintBits(nvofH_),uintBits(selectedGrid_),.004f,uintBits(refineFlags),0};
-                    flowRefinePass_.bind(list,rc,gpuHandleOf(flowRefinePass_,0).ptr,gpuHandleOf(flowRefinePass_,5).ptr);
+                    flowRefinePass_.bind(list,rc,gpuHandleOf(flowRefinePass_,writeB?0u:6u).ptr,gpuHandleOf(flowRefinePass_,5).ptr);
                     list->Dispatch((nvofW_+15)/16,(nvofH_+15)/16,1);
                     tracker_.transitionFromUav(list, fgFlowRefined_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                     if(flowClaims_){
@@ -4214,7 +4236,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     // ~0.2 at P90).
                     const bool occlusion=flowConsistency_||flowClaims_;
                     const float fc[8]={uintBits(nvofW_),uintBits(nvofH_),.06f,.002f,occlusion?2.f:0.f,occlusion?.5f:0.f,uintBits(flowClaims_?1u:0u),0};
-                    flowFillPass_.bind(list,fc,gpuHandleOf(flowFillPass_,0).ptr,gpuHandleOf(flowFillPass_,3).ptr);
+                    flowFillPass_.bind(list,fc,gpuHandleOf(flowFillPass_,writeB?0u:4u).ptr,gpuHandleOf(flowFillPass_,3).ptr);
                     list->Dispatch((nvofW_+15)/16,(nvofH_+15)/16,1);
                     tracker_.transitionFromUav(list, fgFlowFilled_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                     if(flowConsistency_)tracker_.transition(list,nvofReverseTex_.Get(),D3D12_RESOURCE_STATE_COMMON);

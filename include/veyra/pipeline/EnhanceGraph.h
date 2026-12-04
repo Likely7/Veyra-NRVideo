@@ -1096,6 +1096,12 @@ private:
     ComPtr<ID3D12Resource> nvofCostTex_;
     ComPtr<ID3D12Resource> nvofInA_;
     ComPtr<ID3D12Resource> nvofInB_;
+    // The newest encoded optical-flow frame starts in B. Each frame writes the
+    // other texture, so the previous frame stays where it was written. The role
+    // changes only after the command list that wrote it has been submitted.
+    bool nvofCurrentIsB_ = true;
+    bool nvofEncodePending_ = false;
+    bool nvofPendingWriteB_ = true;
     uint8_t* mappedLuma_[2] = {};
     uint8_t* mappedChroma_[2] = {};
     std::vector<uint8_t> nv12Buf_;
