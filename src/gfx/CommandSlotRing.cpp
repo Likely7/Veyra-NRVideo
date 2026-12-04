@@ -7,6 +7,16 @@
 #include "veyra/NgxResult.h"
 
 namespace veyra::gfx {
+namespace {
+// The slot-ring timestamps are only read for VEYRA_PROFILE_SLOTS or verbose
+// frame logs. The on-screen GPU stage times use diagnostics::GpuTimer, a
+// different query heap. Recording and resolving this pair on every list still
+// costs a timestamp query at both ends and a ResolveQueryData.
+bool slotRingTimestamps() {
+    static const bool profile = GetEnvironmentVariableW(L"VEYRA_PROFILE_SLOTS", nullptr, 0) > 0;
+    return profile || veyra::log::verboseFrameLogs();
+}
+}
 
 CommandSlotRing::~CommandSlotRing()
 {
@@ -168,8 +178,7 @@ ID3D12GraphicsCommandList* CommandSlotRing::acquire(uint32_t slot, Status& statu
         }
     }
 
-    static const bool profileSlots=GetEnvironmentVariableW(L"VEYRA_PROFILE_SLOTS",nullptr,0)>0;
-    if(target.timed && timingReadback_ && (profileSlots||veyra::log::verboseFrameLogs())) {
+    if(target.timed && timingReadback_ && slotRingTimestamps()) {
         uint64_t* data=nullptr;D3D12_RANGE range{slot*2*sizeof(uint64_t),(slot*2+2)*sizeof(uint64_t)};
         if(SUCCEEDED(timingReadback_->Map(0,&range,reinterpret_cast<void**>(&data)))) {
             const uint64_t begin=data[slot*2],end=data[slot*2+1];
@@ -190,7 +199,8 @@ ID3D12GraphicsCommandList* CommandSlotRing::acquire(uint32_t slot, Status& statu
         veyra::log::error("gfx", std::format("slot-ring: list reset slot={} failed hr={}", slot, veyra::hresultString(result)));
         return nullptr;
     }
-    target.recording=true;target.list->EndQuery(timestampHeap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,slot*2);
+    target.recording=true;
+    if(slotRingTimestamps()) target.list->EndQuery(timestampHeap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,slot*2);
     return target.list.Get();
 }
 
@@ -202,9 +212,11 @@ bool CommandSlotRing::submitAndSignal(uint32_t slot)
     }
     Slot& target = slots_[slot];
 
-    target.list->EndQuery(timestampHeap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,slot*2+1);
-    target.list->ResolveQueryData(timestampHeap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,slot*2,2,timingReadback_.Get(),slot*2*sizeof(uint64_t));
-    target.timed=true;
+    if(slotRingTimestamps()){
+        target.list->EndQuery(timestampHeap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,slot*2+1);
+        target.list->ResolveQueryData(timestampHeap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,slot*2,2,timingReadback_.Get(),slot*2*sizeof(uint64_t));
+        target.timed=true;
+    }else target.timed=false;
     const HRESULT closeResult = target.list->Close();target.recording=false;
     if (FAILED(closeResult)) {
         veyra::log::error("gfx", std::format("slot-ring: close slot={} failed hr={}", slot, veyra::hresultString(closeResult)));
