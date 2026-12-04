@@ -119,8 +119,7 @@ bool HudLock::update(ID3D12GraphicsCommandList* list, StateTracker& tracker, uns
         const UINT maskBase = parity * kDynamicStride;
         dynamic_.bind(list, c, gpuHandleOf(dynamic_, maskBase).ptr, gpuHandleOf(dynamic_, maskBase + 3).ptr);
         list->Dispatch((maskWidth_ + 7) / 8, (maskHeight_ + 7) / 8, 1);
-        tracker.uavBarrier(list, dynamicMask_.Get());
-        tracker.transition(list, dynamicMask_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker.transitionFromUav(list, dynamicMask_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         tracker.transition(list, protectionMask_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         const float fillConstants[] = {std::bit_cast<float>(maskWidth_), std::bit_cast<float>(maskHeight_), c[2], 0};
         fill_.bind(list, fillConstants, gpuHandleOf(fill_, 0).ptr, gpuHandleOf(fill_, 1).ptr);
@@ -155,8 +154,7 @@ bool HudLock::compose(ID3D12GraphicsCommandList* list, StateTracker& tracker, un
     const UINT base = (slot * 2 + heldParity) * kComposeStride;
     compose_.bind(list, c, gpuHandleOf(compose_, base).ptr, gpuHandleOf(compose_, base + 5).ptr);
     list->Dispatch((width_ + 15) / 16, (height_ + 15) / 16, 1);
-    tracker.uavBarrier(list, scratch_.Get());
-    tracker.transition(list, scratch_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
+    tracker.transitionFromUav(list, scratch_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
     tracker.transition(list, generated, D3D12_RESOURCE_STATE_COPY_DEST);
     list->CopyResource(generated, scratch_.Get());
     tracker.transition(list, generated, D3D12_RESOURCE_STATE_COMMON);

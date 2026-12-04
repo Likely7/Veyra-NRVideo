@@ -19,6 +19,7 @@
 
 #include "veyra/Log.h"
 #include "veyra/RuntimePaths.h"
+#include "veyra/pipeline/BarrierPolicy.h"
 
 namespace veyra::pipeline {
 
@@ -93,6 +94,18 @@ public:
         b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
         b.UAV.pResource = r;
         list->ResourceBarrier(1, &b);
+    }
+    // The UAV writes are already ordered when the tracked state is UAV and
+    // `to` leaves it. Otherwise both barriers are recorded, matching a
+    // separate uavBarrier plus transition.
+    void transitionFromUav(ID3D12GraphicsCommandList* list, ID3D12Resource* r,
+                           D3D12_RESOURCE_STATES to) {
+        if (uavWriteOrderedByTransition(static_cast<uint32_t>(get(r)), static_cast<uint32_t>(to))) {
+            transition(list, r, to);
+            return;
+        }
+        uavBarrier(list, r);
+        transition(list, r, to);
     }
 
 private:

@@ -207,8 +207,7 @@ bool SubtitleHold::compose(ID3D12GraphicsCommandList* list, StateTracker& tracke
     const UINT base = (slot * 2 + parity) * kComposeStride;
     compose_.bind(list, c, gpuHandleOf(compose_, base).ptr, gpuHandleOf(compose_, base + 7).ptr);
     list->Dispatch((zone_.w + 7) / 8, (zone_.h + 7) / 8, 1);
-    tracker.uavBarrier(list, generated);
-    tracker.transition(list, generated, D3D12_RESOURCE_STATE_COMMON);
+    tracker.transitionFromUav(list, generated, D3D12_RESOURCE_STATE_COMMON);
     for (ID3D12Resource* r : reads) tracker.transition(list, r, D3D12_RESOURCE_STATE_COMMON);
     return true;
 }

@@ -167,8 +167,7 @@ bool BeautyPass::dispatch(ID3D12GraphicsCommandList* list, StateTracker& tracker
     tracker.transition(list, region_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     bind(roi_, 0);
     list->Dispatch(1, 1, 1);
-    tracker.uavBarrier(list, region_.Get());
-    tracker.transition(list, region_.Get(), D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.transitionFromUav(list, region_.Get(), D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     if (smooth) {
         tracker.transition(list, lowA_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         bind(stats_, 0);
@@ -190,8 +189,7 @@ bool BeautyPass::dispatch(ID3D12GraphicsCommandList* list, StateTracker& tracker
     tracker.transition(list, output_, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     bind(apply_, 0);
     list->ExecuteIndirect(signature_.Get(), 1, region_.Get(), kFullArgs, nullptr, 0);
-    tracker.uavBarrier(list, output_);
-    tracker.transition(list, output_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.transitionFromUav(list, output_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     return true;
 }
 

@@ -90,7 +90,7 @@ void NrTemporalPass::run(ID3D12GraphicsCommandList* list,StateTracker& tracker,b
                            0.f,protection.enabled?1.f:0.f,0.f,0.f};
         reducePass_.bind(list,rc,gpuHandleOf(reducePass_,0).ptr,gpuHandleOf(reducePass_,3).ptr);
         list->Dispatch((lowWidth_+7)/8,(lowHeight_+7)/8,1);
-        for(auto* r:{lowResidual_.Get(),lowGuide_.Get()}){tracker.uavBarrier(list,r);tracker.transition(list,r,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);}
+        for(auto* r:{lowResidual_.Get(),lowGuide_.Get()}){tracker.transitionFromUav(list, r, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);}
     }
     tracker.transition(list,raw_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     tracker.transition(list,base_,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -111,7 +111,7 @@ void NrTemporalPass::run(ID3D12GraphicsCommandList* list,StateTracker& tracker,b
     std::copy(controls.begin(),controls.end(),c+28);
     pass_.bind(list,c,gpuHandleOf(pass_,i*10).ptr,gpuHandleOf(pass_,i*10+7).ptr);
     list->Dispatch((width_+7)/8,(height_+7)/8,1);
-    for(auto* r:{output_,history_[i].Get(),guide_[i].Get()}){tracker.uavBarrier(list,r);tracker.transition(list,r,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);}
+    for(auto* r:{output_,history_[i].Get(),guide_[i].Get()}){tracker.transitionFromUav(list, r, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);}
     valid_=true;index_=1-i;
 }
 void NrTemporalPass::close(){

@@ -189,6 +189,11 @@ target_compile_features(veyra_dlssg_lite_policy_tests PRIVATE cxx_std_20)
 target_include_directories(veyra_dlssg_lite_policy_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 veyra_apply_warnings(veyra_dlssg_lite_policy_tests)
 
+add_executable(veyra_barrier_policy_tests tests/unit/BarrierPolicyTests.cpp)
+target_compile_features(veyra_barrier_policy_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_barrier_policy_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+veyra_apply_warnings(veyra_barrier_policy_tests)
+
 add_library(veyra_gfx STATIC
   src/gfx/GpuSchedulingPriority.cpp
   src/gfx/NvidiaVrrProfile.cpp
@@ -435,6 +440,7 @@ veyra_add_compute_shader(veyra_shader_smart_sr_probe_residual SmartSrProbeResidu
 veyra_add_nis_shaders(veyra_shader_nis)
 enable_testing()
 add_test(NAME veyra_dlssg_lite_policy_tests COMMAND veyra_dlssg_lite_policy_tests)
+add_test(NAME veyra_barrier_policy_tests COMMAND veyra_barrier_policy_tests)
 
 add_subdirectory(tests/hdmi-bitstream)
 add_subdirectory(tests/screenshot-alpha)

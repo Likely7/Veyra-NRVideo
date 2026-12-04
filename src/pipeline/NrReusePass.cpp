@@ -113,8 +113,7 @@ void NrReusePass::writeMotionTargets(ID3D12GraphicsCommandList* list, StateTrack
         const float c[8] = {bits(flowWidth_), bits(flowHeight_), bits(target.width), bits(target.height), 0, 0, 0, 0};
         adapt_.bind(list, c, gpuHandleOf(adapt_, UINT(t * 2)).ptr, gpuHandleOf(adapt_, UINT(t * 2 + 1)).ptr);
         list->Dispatch((target.width + 15) / 16, (target.height + 15) / 16, 1);
-        tracker.uavBarrier(list, target.texture);
-        tracker.transition(list, target.texture, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker.transitionFromUav(list, target.texture, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     }
 }
 
@@ -147,8 +146,7 @@ void NrReusePass::reuse(ID3D12GraphicsCommandList* list, StateTracker& tracker, 
     tracker.transition(list, output_, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     warp_.bind(list, c, gpuHandleOf(warp_, i * 8).ptr, gpuHandleOf(warp_, i * 8 + 4).ptr);
     list->Dispatch((width_ + 15) / 16, (height_ + 15) / 16, 1);
-    tracker.uavBarrier(list, output_);
-    tracker.transition(list, output_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.transitionFromUav(list, output_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 }
 
 void NrReusePass::close()

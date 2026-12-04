@@ -179,8 +179,7 @@ bool FaceTracker::record(ID3D12GraphicsCommandList* list, pipeline::StateTracker
     const auto gpu = [&](UINT index) { return track_.heap->GetGPUDescriptorHandleForHeapStart().ptr + UINT64(index) * track_.increment; };
     track_.bind(list, reinterpret_cast<const float*>(c), gpu(f.slot * kDescriptorsPerSlot), gpu(f.slot * kDescriptorsPerSlot + 1));
     list->Dispatch(1, 1, 1);
-    tracker.uavBarrier(list, faces_.Get());
-    tracker.transition(list, faces_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
+    tracker.transitionFromUav(list, faces_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
     list->CopyBufferRegion(readbacks_[f.slot].Get(), 0, faces_.Get(), 0, kFaceBytes);
     tracker.transition(list, faces_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     pending_[f.slot] = true;

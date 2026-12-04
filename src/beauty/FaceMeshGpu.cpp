@@ -602,8 +602,7 @@ bool FaceMeshGpu::record(ID3D12GraphicsCommandList* list, pipeline::StateTracker
     k[14] = capacity;
     d.dispatch(list, f.slot, Kind::Decode, k, 1, kMaxFaces);   // every slot: empty ones are marked "no mesh"
     uavBarrier(list, d.state.Get());
-    tracker.uavBarrier(list, d.shapes);
-    tracker.transition(list, d.shapes, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.transitionFromUav(list, d.shapes, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     d.parity ^= 1u;
     return true;
 }
