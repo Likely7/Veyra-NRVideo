@@ -863,13 +863,42 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
     void encodeMediaFoundation(){
         const bool com=SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED));
         {
+            // Declared before the encoder: the packet callback stored inside it
+            // publishes the deferred sequence header.
+            bool headersPublished=false;
             auto encoder=sink::createMediaFoundationLiveEncoder();
             sink::EncoderConfig config;config.hevc=hevc;config.fpsNum=fps;config.fpsDen=1;config.bitrateMbps=bitrateMbps;
             config.rateControl=sink::ExportRateControl::Vbr;config.adapterVendorId=vendor;config.drainTimeoutMs=kGpuWaitMs;
-            auto writer=[this](const uint8_t* bytes,size_t size,int64_t ptsUs,bool key){pushVideo(std::vector<uint8_t>(bytes,bytes+size),ptsUs,key);return true;};
+            sink::MfLiveEncoder* live=encoder.get();
+            auto writer=[this,live,&headersPublished](const uint8_t* bytes,size_t size,int64_t ptsUs,bool key){
+                // Quick Sync fills SPS/PPS on the first stream change, which is
+                // this sample. The file header (avcC/hvcC) has to be written
+                // before the writer thread muxes the packet.
+                if(!headersPublished){
+                    auto h=live->liveHeaders();
+                    if(h.empty()){
+                        veyra::log::error("live-recorder","encoded sample arrived without SPS/PPS; muxer header was not written");
+                        return false;
+                    }
+                    publishHeaders(std::move(h),live->liveDescription());
+                    headersPublished=true;
+                }
+                pushVideo(std::vector<uint8_t>(bytes,bytes+size),ptsUs,key);
+                return true;
+            };
             if(!encoder->openLive(width,height,config,writer)){fail(L"系统硬件编码器无法开始录制："+encoder->liveError());}
             else{
-                publishHeaders(encoder->liveHeaders(),encoder->liveDescription());
+                if(auto h=encoder->liveHeaders();!h.empty()){
+                    publishHeaders(std::move(h),encoder->liveDescription());
+                    headersPublished=true;
+                }else{
+                    // encoderReady gates capture. Leaving it false until the
+                    // header exists deadlocks: no frame is submitted, so the
+                    // MFT never emits the stream change that carries SPS/PPS.
+                    {std::lock_guard lock(textMutex);encoderName=encoder->liveDescription();}
+                    encoderReady=true;
+                    veyra::log::info("live-recorder","sequence header deferred; muxer header waits for the first encoded sample");
+                }
                 veyra::log::info("live-recorder",std::format("encoder ready {} path={}",utf8(encoder->liveDescription()),name()));
                 HANDLE event=CreateEventW(nullptr,FALSE,FALSE,nullptr);
                 auto encode=[&](unsigned index,int64_t ptsUs){
@@ -1108,6 +1137,9 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
         }
         if(!replay&&!extradata.empty())openSound();
         bool ok=!extradata.empty()&&(replay?openReplay(std::move(extradata)):openFile(extradata,path,0));
+        // Deferred Quick Sync headers never arrive when no picture was encoded.
+        // A file that was opened and stayed empty already says this on close.
+        if(!ok&&extradata.empty()&&!replay&&!failed.load())setNote(L"没有录到画面，未保存文件");
         std::optional<VideoPacket> held;
         const int64_t frameUs=1000000/std::max(1u,fps);
         const RecordingGrid grid(fps);
