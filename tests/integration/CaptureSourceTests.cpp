@@ -56,6 +56,20 @@ int wmain(int argc,wchar_t** argv){
         check(match(embedded, {embedded}, {microphone, uac}) == kCaptureAudioFromVideoDevice,
               "an advertised embedded audio pin stays available on the selected Elgato device");
         check(!match(other, {other}, {audioFourKx}), "unrelated devices keep their existing audio default");
+        const auto pick = [](const CaptureDevice& video, std::initializer_list<CaptureDevice> videos,
+                             std::initializer_list<CaptureDevice> inputs) {
+            return CaptureCardSource::recommendCaptureAudio(video.path,
+                {videos.begin(), videos.size()}, {inputs.begin(), inputs.size()});
+        };
+        const CaptureDevice gc573{L"AVerMedia HD Capture GC573 1",
+            LR"(\\?\pci#ven_1461&dev_0054&subsys_57301461&rev_00#instance-a#{video}\{pin})", true};
+        auto noPin = gc573;
+        noPin.hasEmbeddedAudio = false;
+        check(pick(gc573, {gc573}, {microphone, uac}) == kCaptureAudioFromVideoDevice,
+              "a card with a detected audio pin defaults to its own audio (GC573)");
+        check(!pick(noPin, {noPin}, {microphone, uac}), "a card without an audio pin still defaults to no audio");
+        check(pick(mk2, {mk2, gc573}, {waveMk2, audioMk2}) == 1, "the Elgato match still takes precedence");
+        check(!pick(gc573, {mk2}, {microphone}), "a device that is no longer listed gets no default");
         const std::vector<CaptureDevice> inputs{microphone, uac, audioFourKx};
         const auto selected = CaptureCardSource::recommendElgatoCaptureAudio(fourKx.path, {&fourKx, 1}, inputs);
         check(selected == 2 && CaptureCardSource::makeCapturePath(0, fourKx, 1, *selected,

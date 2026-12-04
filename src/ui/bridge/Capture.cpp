@@ -49,11 +49,12 @@ void QmlPlayerBridge::setCaptureDeviceId(const QString& value) {
     impl_->captureColor = impl_->capturePrefs.colorForDevice(impl_->captureDevice);
     if(impl_->captureDevice==impl_->capturePrefs.videoPath)impl_->restoreCaptureForm();
     else {
-        const auto audio = source::CaptureCardSource::recommendElgatoCaptureAudio(
+        const auto audio = source::CaptureCardSource::recommendCaptureAudio(
             impl_->captureDevice, impl_->captureVideo, impl_->captureAudio);
         impl_->captureAudioChoice = audio.value_or(source::kCaptureAudioDisabled);
         impl_->captureAudioMissing = false;
-        if (audio) log::info("capture-ui", "selected matching Elgato capture audio");
+        if (audio) log::info("capture-ui", *audio == source::kCaptureAudioFromVideoDevice
+            ? "selected the video device's own audio" : "selected matching Elgato capture audio");
     }
     if(!impl_->persistCaptureSelection())emit notice(tr("采集设置保存失败，请检查配置目录是否可写"),true);
     if (!impl_->captureDevice.empty()) queryCapture(1, impl_->captureDevice);

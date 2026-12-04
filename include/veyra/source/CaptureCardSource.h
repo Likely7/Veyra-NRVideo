@@ -58,6 +58,11 @@ public:
     // kCaptureAudioFromVideoDevice, and may be absent if the match is ambiguous.
     static std::optional<int> recommendElgatoCaptureAudio(std::wstring_view videoPath,
         std::span<const CaptureDevice> videoDevices, std::span<const CaptureDevice> audioDevices);
+    // Audio for a card selected without a saved choice: the Elgato match
+    // above, otherwise the video filter's own audio pin when one was detected
+    // (e.g. AVerMedia GC573). Never used to replace a saved choice.
+    static std::optional<int> recommendCaptureAudio(std::wstring_view videoPath,
+        std::span<const CaptureDevice> videoDevices, std::span<const CaptureDevice> audioDevices);
     static std::wstring makeCapturePath(unsigned videoIndex,const CaptureDevice& video,
         int format,int audioMode,const CaptureDevice* audio,unsigned colorOverride=0,double requestedFps=0,std::wstring_view formatKey={});
     static std::vector<CaptureFormat> formats(unsigned device);
