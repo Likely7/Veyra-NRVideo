@@ -2559,3 +2559,24 @@ RTX 5070 使用 `run-replay.py --fault` 经正式实时调度和原生 DXGI 呈�
 使用 `E:/项目/Veyra/tmp/codex-vfg-probe-backoff-20261201/build-engine-only.py` 隔离编译引擎并重新链接呈现测试。`test-policy.py` 以实际满档试探代码做固定成本和时间输入对照，原策略不满足断言，还原后断言通过，包括 80 秒内保持停试。 [构建回执](<E:/项目/Veyra/logs/codex-vfg-probe-backoff-20261201/build-result.json>) · [策略验证](<E:/项目/Veyra/tmp/codex-vfg-probe-backoff-20261201/policy-probe/restored.txt>)
 
 `run-vfg.py` 在 RTX 5070 上完成 66 秒 4K30 VFG 高档 3× 回放并正常退出。两次实际满档试探的成本分别为 34.123 和 33.748 ms，预算 33.478 ms，记录的退避为 16 和 64 秒。超过预算 2% 的停试条件由定向策略验证覆盖。本轮交付源码与验证。 [回放结果](<E:/项目/Veyra/tests/codex-vfg-probe-backoff-20261201/vfg-high-3x-4k30/console.log>)
+
+
+## 2026-12-05 r4合入当前警情匹配与1453条字幕
+
+已合入TargetLibrary短原声覆盖、750ms候选保留及新PCM定向原声复核、共享增强特征缓存、按资源版本绑定的紧凑索引。Engine按警用库启用候选保留，r4的MusicTracker、歌曲短窗口补查和歌词处理沿用。警情配置来自统一包三套engine.json：window=2.35、interval=.25、confirm=2。
+
+resources.example.json及任务外部resources.portable.json从实际r3包保留radio/npc/music全部条目，再加入police_dispatch、police_officers、police_radio_supplement。外部police-resources.json绑定最新NAS私有数据，包含补齐的1453条英中字幕及14条需复听记录。数据不嵌入源码；未来获准部署时，将统一包的数据目录置于GameSub/police，Python后端采用当前r4源码。
+
+在用户要求停止追加测试之前，154项后端回归已完成；r4已逐条读回1453字幕，并在01原始立体声70–78秒片段于75.5秒确认并显示“各单位请注意”。第一次实录检查脚本误从veyra_worker导入展示器而报ImportError，改为从multi导入后完成，未因此修改产品接口。随后按用户要求不再追加测试。未编译、打包、安装或发布，DO-NOT-BUILD标记保持；旧source.zip不是当前源码，后续使用source及更新后的source-snapshot.json。
+
+证据：GTA6Sub/local/veyra-r4-police-merge-20261205。
+
+
+## 2026-12-05 r4补入新版简繁歌词与NPC自然断句数据
+
+读取用户指定的“检查800首歌歌词基础质量”及“为路人字幕添加自然断句”任务，定位已完成的正式数据库。本轮将歌曲简繁text-audit-v1及NPC natural-v1三份数据库保存为任务外部data-inputs输入，保留完成回执中相同SHA；歌曲798录音/758歌词/40纯音乐、32,172行；NPC 75,736条自然断句及92,317组内映射。resources.portable及源码示例更新music/npc资源revision，新增resources.current.json指向六套实际输入。其余电台/警情配置保持，识别和歌词/NPC显示代码未改。不运行新测试，不编译、打包或安装。旧r3归档的两类字幕不再作为后续r4当前输入。
+
+
+## 2026-12-05 用户恢复r4构建，限定NVIDIA VFG版
+
+用户明确“开始构建吧”并限定只带VFG。Windows原生主程序、启动器及着色器已完成；原生增强运行组件沿用已交付NVIDIA VFG五个DLL。新增警情库所需音频依赖：Numba0.68.1/llvmlite0.50.0（保留NumPy2.5.5），以及按现有Opus版权清单SHA512锁定的1.6.1源代码构建opus.dll。Opus加载器优先解析内嵌Python旁的本包DLL，不依赖全局PATH。包内采用当前r4后端及更新的六套数据库输入，完整警情资源约19.4GB已同步。按用户此前要求，不追加匹配、回放或实机测试。构建与打包日志位于GTA6Sub/local/veyra-r4-build-20261205，Windows F:/GameSubBuild/20261205-vfg-r4-final。

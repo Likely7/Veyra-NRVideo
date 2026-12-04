@@ -15,6 +15,12 @@ def verify_position(db,n,y,center):
     frames=1+len(y)//256
     rows=db.execute('SELECT t,h FROM fp WHERE n=? AND t BETWEEN ? AND ?',
                     (n,center+1,center+frames-3)).fetchall()
+    return verify_rows(rows,y,center)
+
+def verify_rows(rows,y,center):
+    """Use the same spectral check with SQL or exact compact reference rows."""
+    if len(y)<512 or not np.any(y): return None
+    frames=1+len(y)//256
     if len(rows)<9: return None
     t,h=np.asarray(rows,dtype=np.int32).T
     t=t-center

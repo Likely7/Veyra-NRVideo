@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "GameSubController.h"
 #include "GameSubDatabase.h"
-#include "veyra/base/PortableLayout.h"
+#include "GameSubPaths.h"
 #include "GameSubSubtitlePolicy.h"
 #include "veyra/ui/GameSubLayout.h"
 #include "AsrAudioTap.h"
@@ -14,23 +14,25 @@
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QStringList>
 #include <QTimer>
 #include <cstdlib>
+#include <cmath>
 #include <utility>
 
 namespace veyra::ui {
 namespace {
 constexpr int stopTimeoutMs = 1000;
 constexpr int audioIdleMs = 750;
-constexpr int idleNoticeMs = 1500;
 constexpr int creditTimeoutMs = 3000;
 constexpr qint64 discontinuityUs = 150000;
 constexpr qsizetype maxOutputBytes = 256 * 1024;
 constexpr qsizetype maxStderrBytes = 2048;
-constexpr qint64 maxPipeBytes = 16 * 1024;
+constexpr qint64 maxPipeBytes = 256 * 1024;
 constexpr uint32_t maxPcmBlockBytes = asr::AudioTap::blockFrames * sizeof(float);
 }
 
@@ -88,7 +90,7 @@ struct GameSubController::Impl {
         enabled = value;
         failed = false;
         if (enabled) {
-            setStatus(q.tr("正在启动电台/播客字幕…"));
+            setStatus(q.tr("正在加载字幕资源…"));
             timer.start();
         } else {
             detachTap();
@@ -106,7 +108,6 @@ struct GameSubController::Impl {
         detachTap();
         resetStream();
         if (active && ready) attachTap();
-        if (enabled && ready) setWaitingStatus();
     }
 
     void setOffsetMs(int value) {
@@ -116,6 +117,7 @@ struct GameSubController::Impl {
         configPending = true;
         // Keep the audio lock; only the cue for the old offset is invalid.
         setCaption({}, {}, {}, 0);
+        clearMusic();
     }
 
     void setTraditionalChinese(bool value) {
@@ -126,21 +128,37 @@ struct GameSubController::Impl {
         detachTap();
         resetStream();
         stopWorker();
-        setStatus(q.tr("正在启动电台/播客字幕…"));
+        setStatus(q.tr("正在加载字幕资源…"));
+    }
+
+    void setNpcMode(int value) {
+        const int mode = value == 1 ? 1 : 0;
+        if (npcMode == mode) return;
+        npcMode = mode;
+        ++npcModeRevision;
+        configPending = true;
+        // Reject queued captions from the previous policy without restarting audio.
+        setCaption({}, {}, {}, 0);
     }
 
     void startWorker() {
         const auto player = QDir(QCoreApplication::applicationDirPath()).filesystemPath();
-        // The official portable launcher switches versions. Keep the optional runtime
-        // and the user-managed index outside the replaceable version directory.
-        const auto portableRoot = portable::rootFromVersionDirectory(player);
-        const QDir root((portableRoot.empty() ? player : portableRoot) / L"GameSub");
+        const QDir root(gameSubRoot(player));
         const auto python = root.absoluteFilePath(QStringLiteral("runtime/python.exe"));
         const auto database = QString::fromStdWString(
             findGameSubDatabase(root.filesystemPath(), traditionalChinese).wstring());
+        const auto resources = QString::fromStdWString(findGameSubResources(root.filesystemPath()).wstring());
+        const bool multiResource = !resources.isEmpty();
         const auto config = root.absoluteFilePath(QStringLiteral("engine.json"));
-        if (!QFileInfo(python).isFile() || !QFileInfo(database).isFile() || !QFileInfo(config).isFile()) {
-            fail(q.tr("电台/播客字幕未就绪：请检查 GameSub 文件夹中的运行时、字幕库和 engine.json"));
+        QStringList missing;
+        if (!QFileInfo(python).isFile())
+            missing << q.tr("缺少字幕运行时（GameSub/runtime/python.exe）");
+        if (!multiResource && database.isEmpty())
+            missing << q.tr("缺少字幕资源清单（GameSub/resources.json）或电台/播客字幕库（Radio_library_CHS.sqlite、Radio_library_CHT.sqlite、library.sqlite）");
+        else if (!multiResource && !QFileInfo(config).isFile())
+            missing << q.tr("缺少电台/播客识别配置（GameSub/engine.json）");
+        if (!missing.isEmpty()) {
+            fail(missing.join(u'\n'));
             return;
         }
         auto environment = QProcessEnvironment::systemEnvironment();
@@ -149,19 +167,30 @@ struct GameSubController::Impl {
         environment.insert(QStringLiteral("OMP_NUM_THREADS"), QStringLiteral("1"));
         process.setProcessEnvironment(environment);
         process.setWorkingDirectory(root.absolutePath());
-        log::info("gamesub", "caption library=" + QFileInfo(database).fileName().toStdString());
+        log::info("gamesub", "caption resources=" + QFileInfo(multiResource ? resources : database).fileName().toStdString());
         stdoutLines.clear();
         stderrTail.clear();
         ready = false;
+        reportsResourceStatus = false;
+        firstResourceLoaded = false;
+        legacyResourceIssues.clear();
+        nativePcm = false;
         startupMs = -1;
         resetPending = true;
         configPending = true;
         gapPending = waitingForGap = false;
         inFlightBytes = 0;
         startedAtMs = clock.elapsed();
-        process.start(python, {QStringLiteral("-X"), QStringLiteral("utf8"), QStringLiteral("-u"),
-            QStringLiteral("-m"), QStringLiteral("gamesub"), QStringLiteral("--db"), database,
-            QStringLiteral("--config"), config, QStringLiteral("veyra-worker")});
+        QStringList arguments{QStringLiteral("-X"), QStringLiteral("utf8"), QStringLiteral("-u"),
+            QStringLiteral("-m"), QStringLiteral("gamesub")};
+        if (multiResource) {
+            arguments << QStringLiteral("--resources") << resources << QStringLiteral("--language")
+                      << (traditionalChinese ? QStringLiteral("zh-Hant") : QStringLiteral("zh-Hans"));
+        } else {
+            arguments << QStringLiteral("--db") << database << QStringLiteral("--config") << config;
+        }
+        arguments << QStringLiteral("veyra-worker");
+        process.start(python, arguments);
     }
 
     void quitWorker() {
@@ -209,17 +238,56 @@ struct GameSubController::Impl {
         emit q.changed();
     }
 
-    void setWaitingStatus() {
-        setStatus(active ? q.tr("正在等待 Veyra 音频…") : q.tr("播放或连接片源后开始匹配"));
+    QString resourceIssue(const QJsonObject& issue) {
+        const auto id = issue.value("channel").toString();
+        const auto part = issue.value("part").toString();
+        const auto path = issue.value("path").toString();
+        auto name = id == QLatin1String("radio") ? q.tr("电台/播客") :
+                    id == QLatin1String("npc") ? q.tr("路人 NPC") :
+                    id == QLatin1String("music") ? q.tr("电台音乐") :
+                    id == QLatin1String("police") ? q.tr("警用电台") :
+                    id == QLatin1String("manifest") ? q.tr("字幕资源清单（resources.json）") : id;
+        if (name.isEmpty()) name = q.tr("字幕资源");
+        if (!part.isEmpty()) {
+            const auto item = part == QLatin1String("database") ? q.tr("指纹库") :
+                              part == QLatin1String("subtitles") ? q.tr("字幕库") :
+                              part == QLatin1String("index") ? q.tr("指纹索引") :
+                              part == QLatin1String("config") ? q.tr("识别配置") :
+                              part == QLatin1String("conversations") ? q.tr("对话目录") :
+                              part == QLatin1String("references") ? q.tr("参考音频目录") :
+                              part == QLatin1String("police_metadata") ? q.tr("警情资料库") : q.tr("资源文件");
+            return path.isEmpty() ? q.tr("%1：缺少%2").arg(name, item)
+                                  : q.tr("%1：缺少%2（%3）").arg(name, item, path);
+        }
+        return q.tr("%1：无法加载，%2").arg(name, issue.value("message").toString().simplified().left(240));
     }
 
-    void setCaption(QString original, QString translation, QString id, qint64 untilUs, GameSubSource kind = GameSubSource::Unknown) {
+    QStringList resourceIssues(const QJsonValue& value) {
+        QStringList lines;
+        for (const auto& issue : value.toArray())
+            if (issue.isObject()) lines << resourceIssue(issue.toObject());
+        return lines;
+    }
+
+    void updateResourceStatus(int loaded, int loading, const QStringList& issues) {
+        QStringList lines;
+        if (loading > 0) lines << q.tr("正在加载字幕资源…");
+        else if (loaded > 0)
+            lines << (issues.isEmpty() ? q.tr("字幕加载完毕，监听中")
+                                       : q.tr("已加载的字幕正在监听，以下资源未就绪"));
+        lines << issues;
+        setStatus(lines.join(u'\n'));
+    }
+
+    void setCaption(QString original, QString translation, QString id, qint64 untilUs, GameSubSource kind = GameSubSource::Unknown,
+                    QVariantList channelText = {}) {
         expiresUs = untilUs;
-        if (source == original && translated == translation && audioId == id && captionKind == kind) return;
+        if (source == original && translated == translation && audioId == id && captionKind == kind && captions == channelText) return;
         source = std::move(original);
         translated = std::move(translation);
         audioId = std::move(id);
         captionKind = kind;
+        captions = std::move(channelText);
         emit q.changed();
     }
 
@@ -228,6 +296,68 @@ struct GameSubController::Impl {
         renderer = nullptr;
         lastAudioEndUs = 0;
         setCaption({}, {}, {}, 0);
+        clearMusic();
+        clearPolice();
+    }
+
+    void clearPolice() {
+        if (policeState.isEmpty()) return;
+        policeState.clear();
+        emit q.changed();
+    }
+
+    void setPolice(const QJsonValue& value) {
+        const auto next = value.toObject().toVariantMap();
+        if (!next.isEmpty()) {
+            const auto report = next.value("lastReport").toMap();
+            // Status is accepted only from confirmed metadata in the current epoch.
+            if (!report.value("confirmed").toBool()) return;
+            const double at = report.value("updatedAt").toDouble();
+            if (!std::isfinite(at) || at < 0 || at > double(sink::recordingClockUs())/1000000.0) return;
+        }
+        if (policeState == next) return;
+        policeState = next;
+        emit q.changed();
+    }
+
+    void clearMusic() {
+        musicExpiresUs = 0;
+        if (musicState.isEmpty()) return;
+        musicState.clear();
+        emit q.changed();
+    }
+
+    void setMusic(const QJsonValue& value) {
+        const auto song = value.toObject();
+        const auto until = song.value("valid_until_us").toInteger();
+        const auto id = song.value("audio_id").toString();
+        const auto title = song.value("title").toString();
+        const int current = song.value("current_index").toInt(-1);
+        const auto rows = song.value("cues").toArray();
+        if (id.isEmpty() || title.isEmpty() || until <= sink::recordingClockUs()
+                || current < -1 || rows.size() > 3) { clearMusic(); return; }
+        QVariantList cues;
+        bool foundCurrent = current == -1;
+        for (const auto& row : rows) {
+            const auto cue = row.toObject();
+            const int index = cue.value("index").toInt(-1);
+            const double start = cue.value("start_seconds").toDouble(-1);
+            const double end = cue.value("end_seconds").toDouble(-1);
+            if (index < 0 || start < 0 || end <= start) { clearMusic(); return; }
+            foundCurrent |= index == current;
+            cues.append(QVariantMap{{"index",index},{"startSeconds",start},{"endSeconds",end},
+                {"original",cue.value("original").toString()},
+                {"translation",cue.value("translation").toString()}});
+        }
+        if (!foundCurrent) { clearMusic(); return; }
+        const QVariantMap next{{"visible",true},{"audioId",id},{"title",title},
+            {"artist",song.value("artist").toString()},{"instrumental",song.value("instrumental").toBool()},
+            {"currentIndex",current},{"cues",cues},{"validUntilUs",until},
+            {"positionSeconds",song.value("position_seconds").toDouble()}};
+        musicExpiresUs = until;
+        if (musicState == next) return;
+        musicState = next;
+        emit q.changed();
     }
 
     void resetStream() {
@@ -250,7 +380,8 @@ struct GameSubController::Impl {
     }
 
     bool writeFrame(asr::FrameType type, qint64 playoutUs, QByteArrayView payload = {}) {
-        const auto data = asr::frame(type, epoch, playoutUs, payload);
+        const auto data = asr::frame(type, epoch, playoutUs, payload,
+            nativePcm ? asr::nativePcmMaxPayload : asr::maxPayload);
         if (!data.isEmpty() && process.write(data) == data.size()) return true;
         fail(q.tr("无法将音频送入电台/播客字幕进程"));
         return false;
@@ -264,9 +395,19 @@ struct GameSubController::Impl {
             resetPending = gapPending = false;
         }
         if (configPending || appearancePending) {
-            const auto body = QJsonDocument(QJsonObject{{QStringLiteral("offset_ms"), offsetMs},
+            QJsonObject config{{QStringLiteral("protocol"), nativePcm ? asr::nativePcmProtocolVersion : asr::protocolVersion},
+                {QStringLiteral("offset_ms"), offsetMs},
+                {QStringLiteral("npc_mode"), npcMode == 1 ? QStringLiteral("completion") : QStringLiteral("precision")},
+                {QStringLiteral("npc_mode_revision"), qint64(npcModeRevision)},
                 {QStringLiteral("caption_size"), appearance.size},
-                {QStringLiteral("caption_position"), static_cast<int>(appearance.position)}}).toJson(QJsonDocument::Compact);
+                {QStringLiteral("caption_position"), static_cast<int>(appearance.position)}};
+            if (nativePcm) {
+                config.insert(QStringLiteral("sample_rate"), asr::inputRate);
+                config.insert(QStringLiteral("channels"), int(format.channels));
+                config.insert(QStringLiteral("channel_mask"), qint64(format.mask));
+                config.insert(QStringLiteral("sample_format"), QStringLiteral("f32le"));
+            }
+            const auto body = QJsonDocument(config).toJson(QJsonDocument::Compact);
             if (process.bytesToWrite() > maxPipeBytes - qint64(sizeof(asr::FrameHeader)) - body.size()) return false;
             if (!writeFrame(asr::FrameType::Config, 0, body)) return false;
             configPending = appearancePending = false;
@@ -275,6 +416,10 @@ struct GameSubController::Impl {
     }
 
     void tick() {
+        if (!policeState.isEmpty() && clock.elapsed() - policeClockMs >= 250) {
+            policeClockMs = clock.elapsed();
+            emit q.changed(); // Fact ages share the audio playout clock; silence preserves reports.
+        }
         const auto now = clock.elapsed();
         if (stopping) {
             if (process.state() == QProcess::NotRunning) stopping = false;
@@ -291,18 +436,20 @@ struct GameSubController::Impl {
             startWorker();
             return;
         }
-        if (!ready) {
+        if (!ready || (reportsResourceStatus && !firstResourceLoaded)) {
             if (now - startedAtMs >= GameSubController::workerStartupTimeoutMs) {
                 log::warn("gamesub", "caption worker ready timeout startup_ms=" + std::to_string(now - startedAtMs));
-                fail(q.tr("电台/播客字幕库加载超时"));
+                fail(q.tr("字幕资源加载超时"));
+                return;
             }
-            return;
         }
+        if (!ready) return;
         if (inFlightBytes && now - lastCreditAtMs >= creditTimeoutMs) {
             fail(q.tr("字幕进程未能及时处理音频，已停止匹配"));
             return;
         }
         if (expiresUs && sink::recordingClockUs() >= expiresUs) setCaption({}, {}, {}, 0);
+        if (musicExpiresUs && sink::recordingClockUs() >= musicExpiresUs) clearMusic();
         if (!active) {
             sendMarker();
             return;
@@ -319,29 +466,35 @@ struct GameSubController::Impl {
 
         asr::AudioTap::Block block;
         bool discardedOld = false;
-        for (int i = 0; i < 12 && inFlightBytes + maxPcmBlockBytes <= asr::audioCreditBytes &&
-             process.bytesToWrite() <= maxPipeBytes - maxPcmBlockBytes - qint64(sizeof(asr::FrameHeader)) &&
+        for (int i = 0; i < 12 && inFlightBytes + pcmBlockBytes() <= pcmCreditBytes() &&
+             process.bytesToWrite() <= maxPipeBytes - pcmBlockBytes() - qint64(sizeof(asr::FrameHeader)) &&
              tap->pop(block); ++i) {
             if (sink::recordingClockUs() - block.playoutUs > asr::maxAudioAgeUs) {
                 if (!discardedOld) invalidateGap();
                 discardedOld = true;
                 continue;
             }
-            if (renderer && (renderer != block.renderer || format != block.format)) resetStream();
+            if ((renderer && renderer != block.renderer) ||
+                ((renderer || nativePcm) && format != block.format)) resetStream();
             else if (lastAudioEndUs && std::abs(block.playoutUs - lastAudioEndUs) > discontinuityUs) invalidateGap();
+            format = block.format;
             if (!sendMarker()) return;
             renderer = block.renderer;
-            format = block.format;
             lastAudioEndUs = block.playoutUs + qint64(block.frames) * 1000000 / asr::inputRate;
             lastPcmAtMs = now;
-            if (!resampler.convert(block, samples)) {
+            if (nativePcm) {
+                // AudioTap holds the source layout before output gain/mute.
+                // Preserve every float and channel; query views are derived in
+                // the matching process, independently of playback settings.
+                samples.assign(block.pcm.begin(), block.pcm.begin() + block.frames * format.channels);
+            } else if (!resampler.convert(block, samples)) {
                 fail(q.tr("字幕音频重采样失败"));
                 return;
             }
             if (samples.empty()) continue;
             const QByteArrayView payload(reinterpret_cast<const char*>(samples.data()),
                                          qsizetype(samples.size() * sizeof(float)));
-            if (payload.size() > maxPcmBlockBytes) {
+            if (payload.size() > pcmBlockBytes()) {
                 fail(q.tr("字幕音频块超过大小限制"));
                 return;
             }
@@ -352,9 +505,6 @@ struct GameSubController::Impl {
             if (!writeFrame(asr::FrameType::Audio, block.playoutUs, payload)) return;
         }
         if (renderer && now - lastPcmAtMs >= audioIdleMs) invalidateGap();
-        if (now - lastPcmAtMs >= idleNoticeMs)
-            setStatus(q.tr("当前片源没有可匹配的 PCM 音频"));
-        else if (renderer) setStatus(q.tr("正在匹配 Veyra 音频…"));
     }
 
     void readError() {
@@ -382,14 +532,57 @@ struct GameSubController::Impl {
             const auto event = doc.object();
             const auto type = event.value("event").toString();
             if (type == QLatin1String("error")) {
-                fail(q.tr("电台/播客字幕：%1").arg(event.value("message").toString().simplified().left(240)));
+                auto issues = resourceIssues(event.value("issues"));
+                if (!issues.isEmpty()) {
+                    issues.prepend(q.tr("字幕未能加载"));
+                    fail(issues.join(u'\n'));
+                } else {
+                    fail(q.tr("字幕：%1").arg(event.value("message").toString().simplified().left(240)));
+                }
                 return;
             }
+            if (type == QLatin1String("resource_error")) {
+                log::warn("gamesub", "resource=" + event.value("channel").toString().toStdString()
+                          + " error=" + event.value("message").toString().simplified().left(240).toStdString());
+                if (!reportsResourceStatus) {
+                    const auto issue = resourceIssue(event);
+                    if (!legacyResourceIssues.contains(issue)) legacyResourceIssues << issue;
+                    updateResourceStatus(ready ? 1 : 0, ready ? 0 : 1, legacyResourceIssues);
+                }
+                continue;
+            }
+            if (type == QLatin1String("resource_status")) {
+                if (ready && reportsResourceStatus) {
+                    const auto loaded = event.value("loaded").toInt();
+                    firstResourceLoaded |= loaded > 0;
+                    updateResourceStatus(loaded, event.value("loading").toInt(), resourceIssues(event.value("issues")));
+                }
+                continue;
+            }
+            if (type == QLatin1String("resources_reloaded")) {
+                if (ready && !reportsResourceStatus) {
+                    legacyResourceIssues.clear();
+                    updateResourceStatus(1, 0, {});
+                }
+                continue;
+            }
             if (type == QLatin1String("ready") && !ready) {
+                const auto protocol = event.value("protocol");
+                // Already shipped workers omitted this field and use protocol 1.
+                if (!protocol.isUndefined() && (!protocol.isDouble() || protocol.toDouble() != asr::protocolVersion)) {
+                    fail(q.tr("字幕后端接口不兼容，请安装支持音频接口 %1 的版本").arg(asr::protocolVersion));
+                    return;
+                }
+                for (const auto capability : event.value("audio_protocols").toArray()) {
+                    if (capability.isDouble() && capability.toDouble() == asr::nativePcmProtocolVersion)
+                        nativePcm = true;
+                }
+                reportsResourceStatus = event.value("reports_resource_status").toBool();
+                configPending = true;
                 ready = true;
                 startupMs = clock.elapsed() - startedAtMs;
                 if (active) attachTap();
-                setWaitingStatus();
+                updateResourceStatus(reportsResourceStatus ? 0 : 1, reportsResourceStatus ? 1 : 0, legacyResourceIssues);
                 log::info("gamesub", "caption worker ready startup_ms=" + std::to_string(startupMs));
                 continue;
             }
@@ -403,7 +596,8 @@ struct GameSubController::Impl {
                 lastCreditAtMs = clock.elapsed();
                 continue;
             }
-            if (type != QLatin1String("caption") || !ready || !active ||
+            if ((type != QLatin1String("caption") && type != QLatin1String("music") &&
+                 type != QLatin1String("police")) || !ready || !active ||
                 event.value("epoch").toInteger() != qint64(epoch)) continue;
             if (waitingForGap) {
                 if (gapPending || event.value("reason").toString() != QLatin1String("gap")) continue;
@@ -412,6 +606,17 @@ struct GameSubController::Impl {
             // All results, including queued cues for an older offset, share
             // this playback epoch. The worker echoes the offset it used.
             if (configPending || event.value("offset_ms").toInteger(gameSubOffsetLimitMs + 1) != offsetMs) continue;
+            if (event.value("npc_mode").toString(QStringLiteral("precision")) !=
+                    (npcMode == 1 ? QStringLiteral("completion") : QStringLiteral("precision"))) continue;
+            if (event.value("npc_mode_revision").toInteger() != qint64(npcModeRevision)) continue;
+            if (type == QLatin1String("police")) {
+                setPolice(event.value("status"));
+                continue;
+            }
+            if (type == QLatin1String("music")) {
+                setMusic(event.value("music"));
+                continue;
+            }
             const auto original = event.value("source").toString();
             const auto translation = event.value("translation").toString();
             const auto untilUs = event.value("valid_until_us").toInteger();
@@ -419,11 +624,47 @@ struct GameSubController::Impl {
                 setCaption({}, {}, {}, 0);
             else {
                 const auto kind = event.value("source_kind").toString();
+                QVariantList channels;
+                const auto nowUs = sink::recordingClockUs();
+                for (const auto& entry : event.value("channels").toArray()) {
+                    const auto channel = entry.toObject();
+                    if (channel.value("valid_until_us").toInteger() <= nowUs) continue;
+                    const auto channelOriginal = channel.value("source_text").toString();
+                    const auto channelTranslation = channel.value("translated_text").toString();
+                    if (channelOriginal.isEmpty() && channelTranslation.isEmpty()) continue;
+                    channels.append(QVariantMap{{"visible",true},
+                        {"original",channelOriginal},{"translation",channelTranslation},
+                        {"source",channel.value("source_kind").toString()},
+                        {"channel",channel.value("channel").toString()},
+                        {"presentationId",channel.value("presentation_id").toString()},
+                        {"speakerRole",channel.value("speaker_role").toString(channel.value("speaker").toString())},
+                        {"audioId",channel.value("audio_id").toString()}});
+                }
+                if (channels.isEmpty() && (kind == QLatin1String("police") || kind == QLatin1String("music"))) {
+                    channels.append(QVariantMap{{"visible",true},{"source",kind},
+                        {"original",original},{"translation",translation},
+                        {"audioId",event.value("audio_id").toString()},
+                        {"speakerRole",event.value("speaker_role").toString(event.value("speaker").toString())},
+                        {"presentationId",event.value("presentation_id").toString()}});
+                }
                 setCaption(original, translation, event.value("audio_id").toString(), untilUs,
-                           kind == QLatin1String("radio") ? GameSubSource::Radio :
-                           kind == QLatin1String("podcast") ? GameSubSource::Podcast : GameSubSource::Unknown);
+                           (kind == QLatin1String("radio") || kind == QLatin1String("music")) ? GameSubSource::Radio :
+                           kind == QLatin1String("podcast") ? GameSubSource::Podcast :
+                           kind == QLatin1String("police") ? GameSubSource::Police :
+                           kind == QLatin1String("npc") ? GameSubSource::Npc : GameSubSource::Unknown,
+                           std::move(channels));
             }
         }
+    }
+
+    uint32_t pcmBlockBytes() const {
+        return nativePcm ? uint32_t(asr::AudioTap::blockFrames * format.channels * sizeof(float)) : maxPcmBlockBytes;
+    }
+
+    uint32_t pcmCreditBytes() const {
+        // Retain the original 128 ms credit duration at the negotiated format.
+        return nativePcm ? uint32_t(asr::inputRate * format.channels * sizeof(float) * 128 / 1000)
+                         : asr::audioCreditBytes;
     }
 
     GameSubController& q;
@@ -432,16 +673,27 @@ struct GameSubController::Impl {
     QElapsedTimer clock;
     QByteArray stdoutLines, stderrTail;
     QString source, translated, audioId, status;
+    QStringList legacyResourceIssues;
+    QVariantList captions;
+    QVariantMap musicState;
+    QVariantMap policeState;
+    qint64 policeClockMs = 0;
     GameSubSource captionKind = GameSubSource::Unknown;
     bool enabled = false, active = false, ready = false, stopping = false, failed = false;
     bool traditionalChinese = false;
     bool resetPending = true, gapPending = false, waitingForGap = false;
     bool configPending = true;
+    bool nativePcm = false;
+    bool reportsResourceStatus = false;
+    bool firstResourceLoaded = false;
     bool appearancePending = false;  // Browser presentation changes do not invalidate pending matches.
     GameSubAppearance appearance;
     int offsetMs = 0;
+    int npcMode = 0;
+    quint64 npcModeRevision = 0;
     quint64 sessionId = 0, epoch = 1;
     qint64 expiresUs = 0, startedAtMs = 0, startupMs = -1, stopAtMs = 0, lastCreditAtMs = 0;
+    qint64 musicExpiresUs = 0;
     qint64 lastAudioEndUs = 0, lastPcmAtMs = 0;
     uint32_t inFlightBytes = 0;
     const void* renderer = nullptr;
@@ -456,6 +708,7 @@ GameSubController::~GameSubController() = default;
 void GameSubController::setEnabled(bool enabled) { impl_->setEnabled(enabled); }
 void GameSubController::setTraditionalChinese(bool value) { impl_->setTraditionalChinese(value); }
 void GameSubController::setOffsetMs(int offsetMs) { impl_->setOffsetMs(offsetMs); }
+void GameSubController::setNpcMode(int mode) { impl_->setNpcMode(mode); }
 void GameSubController::setAppearance(GameSubAppearance appearance) {
     if (impl_->appearance == appearance) return;
     impl_->appearance = appearance;
@@ -467,6 +720,11 @@ QString GameSubController::sourceText() const { return impl_->source; }
 QString GameSubController::translatedText() const { return impl_->translated; }
 GameSubSource GameSubController::captionSource() const { return impl_->captionKind; }
 QString GameSubController::audioId() const { return impl_->audioId; }
+QVariantList GameSubController::channelCaptions() const { return impl_->captions; }
+QVariantMap GameSubController::music() const { return impl_->musicState; }
+QVariantMap GameSubController::police() const {
+    return {{"status",impl_->policeState},{"timeSeconds",double(sink::recordingClockUs())/1000000.0}};
+}
 QString GameSubController::statusText() const { return impl_->status; }
 qint64 GameSubController::workerStartupMs() const { return impl_->startupMs; }
 bool GameSubController::hasFailed() const { return impl_->failed; }

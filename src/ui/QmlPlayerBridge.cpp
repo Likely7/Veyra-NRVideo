@@ -103,7 +103,9 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     impl_->loadPrefs();
     gameSub_->setTraditionalChinese(i18n::current() == QLatin1String("zh-TW"));
     gameSub_->setOffsetMs(gameSubOffsetMs());
+    gameSub_->setNpcMode(gameSubNpcMode());
     gameSub_->setAppearance(impl_->gameSubAppearance());
+    applyPreference(QStringLiteral("gameSubEnabled"));
 #if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_MOONLIGHT) || defined(VEYRA_ENABLE_XBOX)
     impl_->streamInput = std::make_unique<ui::StreamInputCapture>(engine,
         QString::fromStdWString((impl_->dataDir / L"ps5-keyboard-map.v1.json").wstring()),

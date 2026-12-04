@@ -36,7 +36,7 @@ UpdateChecker::~UpdateChecker() {
     }
 }
 void UpdateChecker::startAutomaticCheck() {
-    if (currentVersion_.endsWith(QLatin1String("-RadioSub"))) return;
+    if (currentVersion_.endsWith(QLatin1String("-RadioSub")) || currentVersion_.contains(QLatin1String("-GameSub-"))) return;
     if (automaticScheduled_ || QCoreApplication::arguments().contains(QStringLiteral("--portable-update-probe"))) return;
     automaticScheduled_ = true;
     QTimer::singleShot(2500, this, [this] {
@@ -50,7 +50,7 @@ void UpdateChecker::setDownloadRoute(veyra::portable::DownloadRoute route) {
 }
 void UpdateChecker::check(bool manual) {
     // A private player must not be replaced by an official update without GameSub.
-    if (currentVersion_.endsWith(QLatin1String("-RadioSub"))) return;
+    if (currentVersion_.endsWith(QLatin1String("-RadioSub")) || currentVersion_.contains(QLatin1String("-GameSub-"))) return;
     if (checking()) { manual_ = manual_ || manual; return; }
     manual_ = manual;
     request(endpoint_ == veyra::portable::releaseApiUrl() ? veyra::portable::releaseApiUrl(route_) : endpoint_);

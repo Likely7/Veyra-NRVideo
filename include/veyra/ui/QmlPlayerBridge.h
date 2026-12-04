@@ -214,8 +214,13 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int subtitleBottomInset READ subtitleBottomInset WRITE setSubtitleBottomInset NOTIFY subtitlesChanged)
     Q_PROPERTY(bool gameSubEnabled READ gameSubEnabled WRITE setGameSubEnabled NOTIFY gameSubChanged)
     Q_PROPERTY(QString gameSubStatus READ gameSubStatus NOTIFY gameSubChanged)
+    Q_PROPERTY(QVariantMap gameSubCaption READ gameSubCaption NOTIFY gameSubChanged)
+    Q_PROPERTY(QVariantMap gameSubMusic READ gameSubMusic NOTIFY gameSubChanged)
+    Q_PROPERTY(QVariantMap gameSubPolice READ gameSubPolice NOTIFY gameSubChanged)
+    Q_PROPERTY(QUrl gameSubHudSource READ gameSubHudSource NOTIFY gameSubChanged)
     Q_PROPERTY(int gameSubOffsetMs READ gameSubOffsetMs WRITE setGameSubOffsetMs NOTIFY preferencesChanged)
     Q_PROPERTY(int gameSubDisplayMode READ gameSubDisplayMode WRITE setGameSubDisplayMode NOTIFY preferencesChanged)
+    Q_PROPERTY(int gameSubNpcMode READ gameSubNpcMode WRITE setGameSubNpcMode NOTIFY preferencesChanged)
 
     // --- ps5 dialog --------------------------------------------------------
     Q_PROPERTY(QString remotePlayHost READ remotePlayHost WRITE setRemotePlayHost NOTIFY settingsChanged)
@@ -1333,10 +1338,17 @@ public:
     bool gameSubEnabled() const;
     void setGameSubEnabled(bool enabled);
     QString gameSubStatus() const;
+    QVariantMap gameSubCaption() const;
+    QVariantMap gameSubMusic() const;
+    QVariantMap gameSubPolice() const;
+    QUrl gameSubHudSource() const;
+    Q_INVOKABLE QVariantMap videoOverlayLayout(double width, double height, double pixelRatio) const;
     int gameSubOffsetMs() const;
     void setGameSubOffsetMs(int offsetMs);
     int gameSubDisplayMode() const;
     void setGameSubDisplayMode(int mode);
+    int gameSubNpcMode() const;
+    void setGameSubNpcMode(int mode);
     void setVariableRefresh(bool value);
     int vrrState() const;
     QString vrrHint() const;

@@ -2,8 +2,12 @@
 #include "../QmlPlayerBridge_p.h"
 #include "../LiveTranslation.h"
 #include "../GameSubController.h"
+#include "../GameSubPaths.h"
 #include "../GameSubSubtitlePolicy.h"
 #include <QColor>
+#include <QCoreApplication>
+#include <QDir>
+#include "veyra/ui/VideoOverlayLayout.h"
 
 namespace veyra::ui {
 // --- subtitles (P4-c) --------------------------------------------------------
@@ -178,6 +182,52 @@ void QmlPlayerBridge::tickSubtitles() {
 
 bool QmlPlayerBridge::gameSubEnabled() const { return gameSub_->enabled(); }
 QString QmlPlayerBridge::gameSubStatus() const { return gameSub_->statusText(); }
+QVariantMap QmlPlayerBridge::gameSubCaption() const {
+    const auto& s=impl_->snapshot;
+    const bool active=gameSubEnabled() && gameSubPlaybackAllowed(s.running,s.image,s.failed,
+        impl_->openingSource,s.transport==engine::TransportState::Playing);
+    QString kind;
+    switch(gameSub_->captionSource()) {
+    case GameSubSource::Radio: kind=QStringLiteral("radio");break;
+    case GameSubSource::Podcast: kind=QStringLiteral("podcast");break;
+    case GameSubSource::Police: kind=QStringLiteral("police");break;
+    case GameSubSource::Npc: kind=QStringLiteral("npc");break;
+    default: break;
+    }
+    return {{"visible",active},{"original",active?gameSub_->sourceText():QString{}},
+            {"translation",active?gameSub_->translatedText():QString{}},{"source",kind},
+            {"audioId",active?gameSub_->audioId():QString{}},
+            {"channels",active?gameSub_->channelCaptions():QVariantList{}}};
+}
+QVariantMap QmlPlayerBridge::gameSubMusic() const {
+    const auto& s=impl_->snapshot;
+    const bool active=gameSubEnabled() && gameSubPlaybackAllowed(s.running,s.image,s.failed,
+        impl_->openingSource,s.transport==engine::TransportState::Playing);
+    return active ? gameSub_->music() : QVariantMap{};
+}
+QVariantMap QmlPlayerBridge::gameSubPolice() const {
+    const auto& s=impl_->snapshot;
+    const bool active=gameSubEnabled() && gameSubPlaybackAllowed(s.running,s.image,s.failed,
+        impl_->openingSource,s.transport==engine::TransportState::Playing);
+    return active ? gameSub_->police() : QVariantMap{};
+}
+QUrl QmlPlayerBridge::gameSubHudSource() const {
+    const auto file = findGameSubHud(gameSubRoot(QDir(QCoreApplication::applicationDirPath()).filesystemPath()));
+    return file.empty() ? QUrl{} : QUrl::fromLocalFile(QString::fromStdWString(file.wstring()));
+}
+
+QVariantMap QmlPlayerBridge::videoOverlayLayout(double width,double height,double pixelRatio) const {
+    const auto& s=impl_->snapshot;
+    const auto projected=makeVideoOverlayLayout(impl_->engine.previewView(),float(width),float(height),
+        float(s.metrics.resolution.output.width),float(s.metrics.resolution.output.height),float(pixelRatio),
+        float(impl_->subBottomInset),impl_->gameSubAppearance());
+    const auto& v=projected.video;
+    const auto& b=projected.caption;
+    return {{"videoRect",QRectF(v[0],v[1],v[2],v[3])},
+            {"captionRect",QRectF(b.left,b.top,std::max(0.f,b.right-b.left),std::max(0.f,b.bottom-b.top))},
+            {"fontPx",b.fontPx}};
+}
+
 int QmlPlayerBridge::gameSubOffsetMs() const { return clampGameSubOffsetMs(impl_->prefInt("gameSubOffsetMs", 0)); }
 void QmlPlayerBridge::setGameSubOffsetMs(int offsetMs) { setPreference(QStringLiteral("gameSubOffsetMs"), clampGameSubOffsetMs(offsetMs)); }
 int QmlPlayerBridge::gameSubDisplayMode() const {
@@ -187,14 +237,16 @@ void QmlPlayerBridge::setGameSubDisplayMode(int mode) {
     setPreference(QStringLiteral("gameSubDisplayMode"), static_cast<int>(validatedGameSubDisplayMode(mode)));
 }
 
+int QmlPlayerBridge::gameSubNpcMode() const { return impl_->prefInt("gameSubNpcMode", 0) == 1 ? 1 : 0; }
+void QmlPlayerBridge::setGameSubNpcMode(int mode) {
+    setPreference(QStringLiteral("gameSubNpcMode"), mode == 1 ? 1 : 0);
+}
+
 void QmlPlayerBridge::setGameSubEnabled(bool enabled) {
-    if (enabled == gameSubEnabled()) return;
-    const auto s = impl_->engine.snapshot();
-    // Do not start a second audio consumer while the user is using GameSub.
-    if (enabled) liveTranslation_->setPlayback(s.sessionId, false, true);
-    gameSub_->setEnabled(enabled);
-    gameSub_->setPlaybackActive(enabled && gameSubPlaybackAllowed(s.running, s.image, s.failed,
-        impl_->openingSource, s.transport == engine::TransportState::Playing), s.sessionId);
+    if (!setPreference(QStringLiteral("gameSubEnabled"), enabled)) return;
+    // A worker failure can disable recognition while the saved choice stays on.
+    // Clicking on again must retry even when the preference itself is unchanged.
+    if (enabled != gameSubEnabled()) applyPreference(QStringLiteral("gameSubEnabled"));
 }
 
 void QmlPlayerBridge::suspendGameSub() {
@@ -301,24 +353,8 @@ void QmlPlayerBridge::drawSubtitleOverlay() {
         return;
     }
     if (gameSub) {
-        view.gameSub = i.gameSubAppearance();
-        view.controlsInset = i.subBottomInset;
-        view.liveX = .5;
-        view.liveY = view.gameSub->position == GameSubPosition::Top ? 0. : 1.;
-        const auto appendGameSub = [&](const QString& text, bool secondary) {
-            SubtitleLine line;
-            line.liveCaption = true;
-            line.secondary = secondary;
-            if (!secondary) line.gameSubSource = gameSub_->captionSource();
-            line.text = text.toStdWString();
-            line.style.font = L"Microsoft YaHei UI";
-            line.style.primary = secondary ? 0xffe5e5e5u : 0xfffafafau;
-            line.style.outline = 0xf5141414u;
-            draw.push_back(std::move(line));
-        };
-        // The primary line contains the source when no translation is available.
-        appendGameSub(translated, false);
-        if (!original.isEmpty() && original != translated) appendGameSub(original, true);
+        // GameSub captions are drawn by the shared Qt Quick overlay window.
+        // Keep embedded/ASS/bitmap tracks here, but never draw GameSub twice.
         updateSubtitleOverlay(i.subOverlay, draw, view);
         return;
     }

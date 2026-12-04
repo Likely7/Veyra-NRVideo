@@ -1,0 +1,104 @@
+"""Song timing must keep advancing through brief acoustic dropouts."""
+from types import SimpleNamespace
+import threading
+import unittest
+import numpy as np
+from gamesub.config import Config
+from gamesub.fingerprint import Evidence, Match
+from gamesub.live import Display, Engine
+
+class Library:
+    cfg = Config(window=6, warmup=2.35)
+    tracks = {1: ('song-a', 'Song A', 180), 2: ('song-b', 'Song B', 180)}
+    by_id = {'song-a': 1, 'song-b': 2}
+    db = None
+    def __init__(self):
+        self.next = Evidence()
+        self.db = SimpleNamespace(execute=lambda *a: SimpleNamespace(fetchone=lambda: ('{"categories":["music"],"title":"Song"}',)))
+    def evidence(self, *args): return self.next
+    def cues(self, audio_id):
+        return [(i, i+.85, f'Line {i}', f'翻译{i}', '') for i in range(180)]
+    def close(self): pass
+
+def hit(now, pos, audio_id='song-a'):
+    return Evidence(discovery=Match(audio_id, pos, now, .95, 31, 1, .55), can_switch=True)
+
+class MusicContinuityTest(unittest.TestCase):
+    def setUp(self):
+        self.lib, self.display = Library(), Display()
+        self.engine = Engine(self.lib, self.display, song_channel=True)
+    def step(self, now, evidence=None, silent=False):
+        self.lib.next = evidence or Evidence()
+        self.engine.step(np.zeros(66150, np.float32) if silent else np.ones(66150, np.float32)*.1, now)
+    def lock(self):
+        self.step(2, hit(2, 10)); self.step(2.5, hit(2.5, 10.5))
+        self.assertEqual(self.display.line.audio_id, 'song-a')
+    def test_no_flash_between_half_second_queries(self):
+        self.lock()
+        self.assertIsNotNone(self.display.snapshot(2.99)['music'])
+    def test_eight_second_miss_keeps_timed_lyrics(self):
+        self.lock()
+        for now in np.arange(3, 10.51, .5):
+            self.step(float(now))
+            song = self.display.snapshot(float(now)+.1)['music']
+            self.assertIsNotNone(song, f'blank at {now}')
+            self.assertEqual(song['current_index'], int(8+now))
+        self.step(11, Evidence(continuation=Match('song-a',19,11,.7,6,0,.1)))
+        self.assertEqual(self.display.line.audio_id, 'song-a')
+    def test_gap_between_cues_keeps_player_context(self):
+        self.lock()
+        self.assertEqual(self.display.snapshot(2.9)['music']['current_index'], 10)
+    def test_one_challenger_does_not_flash_and_confirmed_switch_wins(self):
+        self.lock(); self.step(3,hit(3,50,'song-b'))
+        self.assertEqual(self.display.snapshot(3.05)['music']['audio_id'],'song-a')
+        self.step(3.5,hit(3.5,50.5,'song-b'))
+        self.assertEqual(self.display.snapshot(3.55)['music']['audio_id'],'song-b')
+    def test_silence_grace_and_stop(self):
+        self.lock(); self.step(3,silent=True)
+        self.assertIsNotNone(self.display.snapshot(3.1)['music'])
+        for now in (3.5,4,4.5): self.step(now,silent=True)
+        self.assertIsNone(self.display.snapshot(4.6)['music'])
+    def test_expiry_and_reset_are_bounded(self):
+        self.lock(); self.step(13)
+        self.assertIsNone(self.display.snapshot(13)['music'])
+        self.engine.reset()
+        self.assertIsNone(self.display.snapshot(13.1)['music'])
+    def test_song_deadline_does_not_clear_at_every_cue_end(self):
+        self.lock()
+        song=self.display.snapshot(2.6)['music']
+        self.assertGreater(song['valid_until_us'], 8_000_000)
+
+class MusicRadioCoexistenceTest(unittest.TestCase):
+    def test_radio_voice_keeps_music_timeline_and_both_channels(self):
+        from gamesub.multi import MultiEngine
+        from gamesub.tracker import Timeline
+        music=SimpleNamespace(resource=SimpleNamespace(id='music', priority=15), cv=threading.Condition(), published=Display())
+        radio=SimpleNamespace(resource=SimpleNamespace(id='radio', priority=10), cv=threading.Condition(), published=Display())
+        for channel in (music,radio):
+            channel.error='';channel.processed_windows=channel.replaced_windows=0
+        music.published.line=Timeline('LOCKED','song-a',10.5,2.5,12,Match('song-a',10.5,2.5,.95,31,1,.1))
+        music.published.music=dict(title='Song A',artist='Artist',instrumental=False)
+        music.published.duration=180
+        music.published.cues=Library().cues('song-a')
+        music.caption=lambda *args:None
+        music.music=lambda now,offset:music.published.snapshot(now)['music']
+        radio.music=lambda *args:None
+        def caption(now,offset):
+            return dict(audio_id='programme',source_kind='radio',channel='radio',priority=10,
+                        source_text='Host speaking over music.',translated_text='主持人在背景音乐上说话。',
+                        capture_timestamp=3.,valid_until_us=4_000_000) if now<4 else None
+        radio.caption=caption
+        engine=MultiEngine([]);engine.channels=[music,radio]
+        radio.published.source_kind='radio'
+        radio.published.line=Timeline('LOCKED','programme',0,3,3.8,Match('programme',0,3,.9,40,0,.1))
+        snapshot=engine.snapshot(3.1)
+        self.assertEqual(snapshot['music']['audio_id'],'song-a')
+        self.assertEqual(snapshot['captions'][0]['audio_id'],'programme')
+        self.assertEqual(snapshot['music']['current_index'],11)
+        radio.published=Display()
+        resumed=engine.snapshot(4.2)
+        self.assertEqual(resumed['captions'],[])
+        self.assertEqual(resumed['music']['audio_id'],'song-a')
+        self.assertEqual(resumed['music']['current_index'],12)
+
+if __name__=='__main__': unittest.main()

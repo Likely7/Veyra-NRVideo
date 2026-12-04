@@ -7,6 +7,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QSaveFile>
 #include <QTimer>
@@ -101,13 +102,17 @@ int runGameSubSelfTest(int argc, char** argv) {
     QObject::connect(&timer, &QTimer::timeout, &app, [&] {
         const auto original = sub.sourceText();
         const auto translated = sub.translatedText();
-        if (!original.isEmpty() || !translated.isEmpty()) {
+        const auto music = sub.music();
+        const bool hasLyric = music.value("visible").toBool() && music.value("currentIndex", -1).toInt() >= 0;
+        if (!original.isEmpty() || !translated.isEmpty() || hasLyric) {
             result.insert("audio_id", sub.audioId());
             result.insert("original_chars", original.size());
             result.insert("translation_chars", translated.size());
+            if (hasLyric) result.insert("music", QJsonObject::fromVariantMap(music));
             result.insert("pcm_before_caption_ms", qint64(sent) * 1000 / rate);
             sub.setPlaybackActive(false, 1);
             const bool cleared = sub.sourceText().isEmpty() && sub.translatedText().isEmpty()
+                && sub.music().isEmpty()
                 && !sink::recordingAudioActive();
             result.insert("pause_clears_and_detaches", cleared);
             finish(cleared, cleared ? QString{} : QStringLiteral("Pause did not clear and detach"));

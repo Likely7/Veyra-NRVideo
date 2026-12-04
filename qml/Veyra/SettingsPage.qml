@@ -878,12 +878,45 @@ VPage {
                             }
                         }
                         VRow {
-                            label: qsTr("电台/播客字幕")
-                            hint: veyra.gameSubStatus || qsTr("使用本地音频索引匹配电台和播客")
+                            objectName: "gamesub-status-row"
+                            label: qsTr("游戏字幕（GameSub）")
+                            hint: veyra.gameSubStatus || qsTr("识别电台/播客、路人对话、电台音乐和警用电台")
+                            hintColor: veyra.gameSubStatus ? Theme.t2 : Theme.t3
+                            hintBelow: hint.includes("\n")
                             VSwitch {
                                 objectName: "set-gamesub-subtitles"
                                 checked: veyra.gameSubEnabled === true
                                 onToggled: checked => veyra.gameSubEnabled = checked
+                            }
+                        }
+                        NpcSubtitleModeRow { bridge: veyra }
+                        VRow {
+                            label: qsTr("电台逐句歌词")
+                            hint: qsTr("歌曲使用滚动歌词，左右位置显示歌名和歌手。")
+                            VSwitch {
+                                objectName: "set-gamesub-lyrics"
+                                checked: Number(veyra.preferences.gameSubLyricsEnabled ?? 1) !== 0
+                                onToggled: checked => veyra.setPreference("gameSubLyricsEnabled", checked ? 1 : 0)
+                            }
+                        }
+                        VRow {
+                            label: qsTr("歌词字号")
+                            hint: qsTr("独立调整滚动歌词的大小，中号比上一版小 2 号。")
+                            VSeg {
+                                objectName: "set-gamesub-lyrics-size"
+                                options: [{id:"0",label:qsTr("小")},{id:"1",label:qsTr("中")},{id:"2",label:qsTr("大")}]
+                                current: String(veyra.preferences.gameSubLyricsSize ?? 1)
+                                onPicked: id => veyra.setPreference("gameSubLyricsSize", Number(id))
+                            }
+                        }
+                        VRow {
+                            label: qsTr("歌词位置")
+                            VSeg {
+                                objectName: "set-gamesub-lyrics-position"
+                                options: [{id:"2",label:qsTr("上")},{id:"3",label:qsTr("下")},
+                                          {id:"1",label:qsTr("左")},{id:"0",label:qsTr("右")}]
+                                current: String(veyra.preferences.gameSubLyricsPosition ?? 0)
+                                onPicked: id => veyra.setPreference("gameSubLyricsPosition", Number(id))
                             }
                         }
                         VRow {
@@ -1481,6 +1514,7 @@ VPage {
                                 { id: "record", a: qsTr("开始 / 停止录制") },
                                 { id: "replay", a: qsTr("保存即时回放"), note: qsTr("需先在「设置 → 录制与摄像机」开启即时回放") },
                                 { id: "toggleGameSub", a: qsTr("电台/播客字幕") },
+                                { id: "toggleNpcMode", a: qsTr("切换路人字幕匹配") },
                                 { id: "fullscreenStats", a: qsTr("显示 / 隐藏全屏帧率") },
                                 { id: "playlist", a: qsTr("播放列表") },
                                 { id: "toggleMode", a: qsTr("切换极简 / 专业") },

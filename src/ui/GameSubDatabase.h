@@ -7,6 +7,12 @@
 
 namespace veyra::ui {
 
+inline std::filesystem::path findGameSubResources(const std::filesystem::path& root) {
+    const auto candidate = root / L"resources.json";
+    std::error_code error;
+    return std::filesystem::is_regular_file(candidate, error) ? candidate : std::filesystem::path{};
+}
+
 // Prefer the interface's Chinese script, preserve the legacy filename as a
 // fallback, and accept the other script when it is the only installed library.
 inline std::filesystem::path findGameSubDatabase(const std::filesystem::path& root,
