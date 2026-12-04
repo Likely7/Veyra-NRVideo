@@ -162,7 +162,7 @@ public:
         const int64_t now100ns = nowQpc > 0 ? qpcTo100ns(nowQpc) : lastScanout100ns_;
         t.supported = true;
         t.fps = rate_.rate(now100ns);
-        t.low1Fps = pace_.lowFps(now100ns);
+        t.low1Fps = pace_.lowFpsAvg(now100ns);
         return t;
     }
 

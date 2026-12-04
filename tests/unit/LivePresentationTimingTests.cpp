@@ -1814,7 +1814,9 @@ int main(){
                   "ScanoutTelemetryTracker flags compositionMode==0 as composed");
         }
 
-        // 2. 59.94@60 Hz with 1 single clean repeat (dR=2, dP=1) in 10 s: 0 drops, 1 repeat, low1Fps stays ~60.0.
+        // 2. 59.94@60 Hz with 1 or 2 clean repeats (dR=2, dP=1) in 10 s: 0 drops,
+        //    industry-standard slowest-1% average reacts smoothly (60 -> ~51.4 -> ~45.0 fps)
+        //    instead of snapping strictly between 60.0 and 30.0.
         {
             ScanoutTelemetryTracker tracker(kQpcFreq);
             const int64_t baseQpc = 20000000;
@@ -1835,8 +1837,22 @@ int main(){
             const auto snap = tracker.snapshot(lastQpc, true, 2);
             check(snap.supported && snap.dropsTotal == 0 && snap.repeatsTotal == 1,
                   "ScanoutTelemetryTracker 59.94@60 single clean beat repeat records 0 drops and 1 repeat");
-            check(snap.low1Fps && std::abs(*snap.low1Fps - 60.0) < 0.5,
-                  "ScanoutTelemetryTracker 59.94@60 single beat repeat in 10 s keeps 1% low ~60.0 fps");
+            // 1 repeat (33.33 ms) + 5 normal (16.67 ms) -> avg 19.44 ms -> ~51.43 fps.
+            check(snap.low1Fps && std::abs(*snap.low1Fps - 51.43) < 0.7,
+                  "ScanoutTelemetryTracker slowest-1% avg reacts smoothly to 1 repeat in 10 s (~51.4 fps)");
+
+            // Inject a second repeat inside the same 10 s window -> 2 repeats + 4 normal -> ~45.0 fps.
+            ++r;
+            tracker.observe(makeSample(p, r - 1, r, baseQpc + int64_t(std::llround(double(r) * kPeriod60)), kPeriod60, false));
+            ++p;
+            ++r;
+            lastQpc = baseQpc + int64_t(std::llround(double(r) * kPeriod60));
+            tracker.observe(makeSample(p, r, r, lastQpc, kPeriod60, false));
+            const auto snap2 = tracker.snapshot(lastQpc, true, 2);
+            check(snap2.supported && snap2.dropsTotal == 0 && snap2.repeatsTotal == 2,
+                  "ScanoutTelemetryTracker 2 clean repeats in 10 s records 0 drops and 2 repeats");
+            check(snap2.low1Fps && std::abs(*snap2.low1Fps - 45.0) < 0.7,
+                  "ScanoutTelemetryTracker slowest-1% avg smoothly drops to ~45.0 fps on 2 repeats in 10 s");
         }
 
         // 3. DF 12-02 regression pattern: dP=2, dR=2 with intermediate poll seeing syncRefresh=R+1

@@ -76,6 +76,23 @@ public:
         if(recent[at]<=0)return {};
         return 10000000.0/double(recent[at]);
     }
+    // Industry-standard "1% low average" (RTSS / Afterburner / CapFrameX):
+    // average of the slowest 1% of frame intervals over the last ten seconds,
+    // converted to FPS. Reacts smoothly to even 1-5 repeated refreshes on a
+    // fixed-refresh display instead of quantizing strictly to 60 / 30 / 20 fps.
+    std::optional<double> lowFpsAvg(int64_t now)const{
+        std::vector<int64_t> recent;recent.reserve(intervals_.size());
+        for(const auto& entry:intervals_)if(entry.first>now-kWindow)recent.push_back(entry.second);
+        if(recent.size()<kMinIntervals)return {};
+        const size_t slowestCount=(std::max<size_t>)(1,size_t(std::ceil(0.01*double(recent.size()))));
+        const size_t split=recent.size()-slowestCount;
+        std::nth_element(recent.begin(),recent.begin()+std::ptrdiff_t(split),recent.end());
+        double sum=0.0;
+        for(size_t i=split;i<recent.size();++i)sum+=double(recent[i]);
+        const double mean=sum/double(slowestCount);
+        if(mean<=0.0)return {};
+        return 10000000.0/mean;
+    }
     static constexpr int64_t kWindow=100000000,kGap=50000000;
     static constexpr size_t kMinIntervals=100;
 private:

@@ -703,12 +703,16 @@ VPage {
 
     // One geometry contract for this layout and Main's native video HWND.
     // These are available before the first layout pass when a source is opened.
+    readonly property bool metersCollapsed: !root.onboardingActive && !!veyra.preferences.proMetersCollapsed
     readonly property real videoColumnWidth: Math.max(1, root.width - root.inspectorWidth - 14 * 2 - 10)
-    readonly property real metersHeight: Math.max(176, stageGrid.implicitHeight + 66)
+    readonly property real expandedMetersHeight: Math.max(176, stageGrid.implicitHeight + 66)
+    readonly property real compactMetersHeight: 56
+    readonly property real metersGap: 12
+    readonly property real metersHeight: metersCollapsed ? compactMetersHeight : expandedMetersHeight
     readonly property real pictureSpace: root.height - 14 * 2 - root.topChromeInset - head.height - 10 - transport.height
-    readonly property bool showMeters: root.onboardingActive || pictureSpace >= metersHeight + 10 + 80
+    readonly property bool showMeters: root.onboardingActive || pictureSpace >= metersHeight + metersGap + 80
     readonly property real videoCardHeight: Math.max(transport.height + 1,
-        pictureSpace + transport.height - (showMeters ? metersHeight + 10 : 0))
+        pictureSpace + transport.height - (showMeters ? metersHeight + metersGap : 0))
     readonly property rect videoViewport: Qt.rect(14, 14 + root.topChromeInset + head.height + 10,
         root.videoColumnWidth, root.videoCardHeight - transport.height)
 
@@ -1013,13 +1017,14 @@ VPage {
         }
     }
 
-    // --- meters (at least 172px, three cards) -----------------------------
+    // --- meters (at least 176px, three cards; collapsible to a 54px bar) --
     RowLayout {
         id: meters
-        visible: !root.overlay && root.showMeters
+        objectName: "pro-meters-expanded"
+        visible: !root.overlay && root.showMeters && !root.metersCollapsed
         anchors.left: vwrap.left
         anchors.top: vwrap.bottom
-        anchors.topMargin: 10
+        anchors.topMargin: root.metersGap
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 14
         width: vwrap.width
@@ -1451,6 +1456,206 @@ VPage {
                 StatusSummary { Layout.fillWidth: true }
             }
         }
+    }
+
+    // Collapsed single-row telemetry bar (54 px): frees ~125-145 px of vertical
+    // viewport space while keeping FPS triad, signal/status, and all 3 PerfOrbs.
+    Rectangle {
+        id: metersCompactBar
+        objectName: "pro-meters-compact"
+        visible: !root.overlay && root.showMeters && root.metersCollapsed
+        anchors.left: vwrap.left
+        anchors.top: vwrap.bottom
+        anchors.topMargin: root.metersGap
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 14
+        width: vwrap.width
+        radius: Theme.rCard
+        color: Theme.card
+        border.width: 1
+        border.color: Theme.stroke
+        clip: true
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 14
+            anchors.rightMargin: 12
+            anchors.topMargin: 5
+            anchors.bottomMargin: 5
+            spacing: 10
+
+            // 1. Core FPS triad: submit / true scanout / true 1% low avg.
+            RowLayout {
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 8
+                ColumnLayout {
+                    spacing: 0
+                    Text {
+                        objectName: "pro-compact-fps-submit"
+                        text: veyra.submitFpsKnown ? veyra.submitFps.toFixed(1) : qsTr("未测")
+                        color: veyra.submitFpsKnown ? Theme.t1 : Theme.t3
+                        font.family: Theme.fontMono
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
+                    }
+                    Text {
+                        text: veyra.submitFpsLabel
+                        color: Theme.t3
+                        font.family: Theme.fontUi
+                        font.pixelSize: 9
+                    }
+                }
+                Rectangle { implicitWidth: 1; implicitHeight: 22; color: Theme.stroke2 }
+                ColumnLayout {
+                    spacing: 0
+                    HoverHandler { id: compactScanoutHover }
+                    ToolTip.visible: compactScanoutHover.hovered && veyra.scanoutFpsHint.length > 0
+                    ToolTip.text: veyra.scanoutFpsHint
+                    Text {
+                        objectName: "pro-compact-fps-scanout"
+                        text: veyra.scanoutFpsKnown ? veyra.scanoutFps.toFixed(1) : "—"
+                        color: veyra.scanoutFpsKnown ? Theme.ok : Theme.t3
+                        font.family: Theme.fontMono
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
+                    }
+                    Text {
+                        text: qsTr("上屏")
+                        color: Theme.t3
+                        font.family: Theme.fontUi
+                        font.pixelSize: 9
+                    }
+                }
+                Rectangle { implicitWidth: 1; implicitHeight: 22; color: Theme.stroke2 }
+                ColumnLayout {
+                    spacing: 0
+                    HoverHandler { id: compactLowHover }
+                    ToolTip.visible: compactLowHover.hovered && veyra.scanoutLowFpsHint.length > 0
+                    ToolTip.text: veyra.scanoutLowFpsHint
+                    Text {
+                        objectName: "pro-compact-fps-low1"
+                        text: veyra.scanoutLowFpsKnown ? veyra.scanoutLowFps.toFixed(1) : "—"
+                        color: veyra.scanoutLowFpsKnown ? Theme.t1 : Theme.t3
+                        font.family: Theme.fontMono
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
+                    }
+                    Text {
+                        text: qsTr("1% low")
+                        color: Theme.t3
+                        font.family: Theme.fontUi
+                        font.pixelSize: 9
+                    }
+                }
+            }
+
+            Rectangle { implicitWidth: 1; implicitHeight: 28; color: Theme.stroke2 }
+
+            // 2. Signal summary + live status light.
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 2
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text {
+                        objectName: "pro-compact-signal"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        elide: Text.ElideRight
+                        font.family: Theme.fontMono
+                        font.pixelSize: 11
+                        color: Theme.t2
+                        text: {
+                            let parts = []
+                            if (veyra.sourceSummary.length > 0)
+                                parts.push(veyra.sourceSummary + " · " + veyra.sourceFps.toFixed(2))
+                            if (veyra.outputSummary.length > 0 && veyra.outputSummary !== veyra.sourceSummary)
+                                parts.push("→ " + veyra.outputSummary)
+                            if (veyra.colorStatus.length > 0)
+                                parts.push(veyra.colorStatus)
+                            if (veyra.displayRefreshHz > 0)
+                                parts.push((veyra.vrrState >= 4 ? "VRR " : "") + veyra.displayRefreshHz.toFixed(0) + " Hz")
+                            return parts.length > 0 ? parts.join(" · ") : "—"
+                        }
+                    }
+                    Item {
+                        visible: metersCompactBar.width >= 600
+                        implicitWidth: 18; implicitHeight: 18
+                        VButton {
+                            objectName: "pro-compact-display-refresh"
+                            anchors.fill: parent
+                            visible: !veyra.displayChecking
+                            icon: true; ghost: true; iconName: "refresh"; tip: qsTr("刷新显示器状态")
+                            onClicked: veyra.recheckDisplay()
+                        }
+                        VSpinner { anchors.centerIn: parent; visible: veyra.displayChecking }
+                    }
+                }
+                ProStatusLight {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    maximumLines: 1
+                }
+            }
+
+            Rectangle {
+                visible: metersCompactBar.width >= 520
+                implicitWidth: 1; implicitHeight: 28; color: Theme.stroke2
+            }
+
+            // 3. All three live performance orbs preserved on the right.
+            PerfOrbs {
+                objectName: "pro-compact-perf-orbs"
+                visible: metersCompactBar.width >= 520
+                size: 36
+                showLabels: false
+                spacing: 8
+                Layout.alignment: Qt.AlignVCenter
+                onDiagnosticsRequested: root.requestDiagnostics()
+            }
+        }
+    }
+
+    // Center pull-tab straddling the top edge of the bottom telemetry panel
+    // (2 px clear below vwrap, never overlapping videoArea / native HWND).
+    Rectangle {
+        id: metersToggleTab
+        objectName: "pro-meters-toggle"
+        visible: !root.overlay && root.showMeters && !root.onboardingActive
+        z: 6
+        anchors.horizontalCenter: vwrap.horizontalCenter
+        anchors.top: vwrap.bottom
+        anchors.topMargin: 2
+        width: 54
+        height: 15
+        radius: 7.5
+        color: metersToggleHover.hovered ? Theme.card3 : Theme.card2
+        border.width: 1
+        border.color: metersToggleHover.hovered ? Theme.accent : Theme.stroke2
+        Behavior on color { ColorAnimation { duration: Theme.d(Theme.durFast) } }
+        Behavior on border.color { ColorAnimation { duration: Theme.d(Theme.durFast) } }
+
+        VIcon {
+            anchors.centerIn: parent
+            name: "down"
+            size: 11
+            color: metersToggleHover.hovered ? Theme.t1 : Theme.t2
+            rotation: root.metersCollapsed ? 180 : 0
+            Behavior on rotation { NumberAnimation { duration: Theme.d(180); easing.type: Easing.OutCubic } }
+        }
+        HoverHandler { id: metersToggleHover; cursorShape: Qt.PointingHandCursor }
+        TapHandler {
+            onTapped: veyra.setPreference("proMetersCollapsed", !root.metersCollapsed)
+        }
+        ToolTip.visible: metersToggleHover.hovered
+        ToolTip.delay: 300
+        ToolTip.text: root.metersCollapsed ? qsTr("展开监控面板") : qsTr("收起监控面板")
+        Accessible.role: Accessible.Button
+        Accessible.name: root.metersCollapsed ? qsTr("展开监控面板") : qsTr("收起监控面板")
+        Accessible.onPressAction: veyra.setPreference("proMetersCollapsed", !root.metersCollapsed)
     }
 
     // --- inspector (376px by default, rows 2-3) ----------------------------

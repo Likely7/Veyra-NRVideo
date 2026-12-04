@@ -12545,18 +12545,18 @@
       "tr": "Yalnızca cilt: saç ve arka plan efektleri korur"
     },
     {
-      "zh": "仅统计最近 10 秒真实上屏间隔的最慢 1%（折算为帧率），不混用提交帧率；需要约 10 秒上屏记录，允许撕裂或 XeSS 模式下无法统计",
+      "zh": "仅统计最近 10 秒真实上屏间隔的最慢 1% 均值（折算为帧率），不混用提交帧率；需要约 10 秒上屏记录，允许撕裂或 XeSS 模式下无法统计",
       "src": "src/ui/bridge/Playback.cpp",
-      "zh-TW": "僅統計最近 10 秒實際顯示間隔的最慢 1%（換算為幀率），不混用提交幀率；需要約 10 秒顯示記錄，允許撕裂或 XeSS 模式下無法統計",
-      "en": "Measures only the slowest 1% of true display scanout intervals in the last 10 s (converted to FPS), never mixed with submit rate; needs about 10 s of scanout samples and is unavailable in Allow tearing or XeSS mode",
-      "ja": "直近 10 秒の実表示間隔で最も遅い 1% のみをフレームレート換算して統計します（送信フレームレートは混用しません）。約 10 秒分の表示記録が必要で、ティアリング許可または XeSS モードでは計測できません",
-      "ko": "지난 10초 동안 실제 표시 간격 중 가장 느린 1%만 프레임률로 환산해 집계하며 제출 프레임률과 섞지 않습니다. 약 10초의 표시 기록이 필요하며 티어링 허용 또는 XeSS 모드에서는 측정할 수 없습니다",
-      "es": "Mide solo el 1% más lento de los intervalos reales en pantalla de los últimos 10 s (convertido a FPS), sin mezclar con la tasa de envío; requiere unos 10 s de registros y no está disponible en modo Permitir tearing o XeSS",
-      "fr": "Mesure uniquement le 1% le plus lent des intervalles d'affichage réels des 10 dernières s (converti en FPS), sans mélange avec la fréquence d'envoi ; nécessite environ 10 s de mesures et est indisponible en mode Autoriser le déchirement ou XeSS",
-      "de": "Erfasst nur das langsamste 1% der echten Anzeigeintervalle der letzten 10 s (in FPS umgerechnet), ohne Vermischung mit der Übergaberate; benötigt ca. 10 s Anzeigedaten und ist im Modus „Tearing erlauben“ oder XeSS nicht verfügbar",
-      "pt-BR": "Mede apenas o 1% mais lento dos intervalos reais de exibição nos últimos 10 s (convertido em FPS), sem misturar com a taxa de envio; requer cerca de 10 s de registros e não está disponível no modo Permitir tearing ou XeSS",
-      "ru": "Учитывает только самый медленный 1% реальных интервалов вывода за последние 10 с (в пересчёте на FPS), не смешивая с частотой передачи; требуется около 10 с данных вывода, недоступно в режиме «Разрешить разрывы кадра» и XeSS",
-      "tr": "Yalnızca son 10 sn'deki gerçek ekran çıkış aralıklarının en yavaş yüzde 1'lik dilimini (FPS'ye çevrilmiş) ölçer, gönderim hızıyla karıştırılmaz; yaklaşık 10 sn kayıt gerekir ve Yırtılmaya izin ver veya XeSS modunda ölçülemez"
+      "zh-TW": "僅統計最近 10 秒真實上屏間隔的最慢 1% 均值（折算為幀率），不混用提交幀率；需要約 10 秒上屏記錄，允許撕裂或 XeSS 模式下無法統計",
+      "en": "Average of the slowest 1% of true display scanout intervals over the last 10 s (converted to FPS), never mixed with submission rate; requires ~10 s of scanout samples and is unavailable in Allow Tearing or XeSS mode",
+      "ja": "直近 10 秒間の実際の画面表示間隔のうち最も遅い 1% の平均値（FPS 換算）のみを集計し、提出 FPS とは混在させません。約 10 秒間の表示記録が必要で、ティアリング許可または XeSS モードでは計測できません",
+      "ko": "최근 10초간 실제 화면 출력 간격 중 가장 느린 1%의 평균(FPS 환산)만 집계하며 제출 프레임률과 섞지 않습니다. 약 10초의 출력 기록이 필요하며 테어링 허용 또는 XeSS 모드에서는 측정할 수 없습니다",
+      "es": "Promedio del 1 % más lento de los intervalos reales de escaneo en pantalla durante los últimos 10 s (convertido a FPS), sin mezclar con la tasa de envío; requiere ~10 s de muestras y no está disponible con Tearing permitido o en modo XeSS",
+      "fr": "Moyenne du 1 % le plus lent des intervalles réels d’affichage sur les 10 dernières secondes (convertie en FPS), sans mélanger avec la cadence de soumission ; nécessite ~10 s d’échantillons et est indisponible en mode Déchirement autorisé ou XeSS",
+      "de": "Durchschnitt der langsamsten 1 % der echten Anzeige-Scanout-Intervalle der letzten 10 s (in FPS umgerechnet), niemals mit der Übermittlungsrate vermischt; erfordert ca. 10 s Scanout-Daten und ist bei Tearing erlauben oder XeSS nicht verfügbar",
+      "pt-BR": "Média do 1% mais lento dos intervalos reais de exibição na tela nos últimos 10 s (convertida em FPS), sem misturar com a taxa de envio; requer ~10 s de amostras e não está disponível em Permitir tearing ou no modo XeSS",
+      "ru": "Среднее по самым медленным 1% реальных интервалов вывода на экран за последние 10 с (в пересчёте на FPS), без смешивания с частотой отправки; требуется около 10 с наблюдений, недоступно в режиме с разрешённым разрывом кадров или XeSS",
+      "tr": "Son 10 saniyedeki gerçek ekran tarama aralıklarının en yavaş yüzde 1 ortalamasını (FPS cinsinden) hesaplar, gönderim hızıyla karıştırmaz; yaklaşık 10 sn tarama kaydı gerekir ve Yırtılmaya İzin Ver veya XeSS modunda ölçülemez"
     },
     {
       "zh": "仅美乐威 Pro Capture（PCIe 内置卡）可用；USB Capture 系列不支持",
@@ -24950,6 +24950,20 @@
       "tr": "HDR oynatma sırasında örnekleme yapmak için bu kartı genişletin; saniyede en fazla 4 kez"
     },
     {
+      "zh": "展开监控面板",
+      "src": "qml/Veyra/ProPage.qml",
+      "zh-TW": "展開監控面板",
+      "en": "Expand telemetry panel",
+      "ja": "モニターパネルを展開",
+      "ko": "모니터링 패널 펼치기",
+      "es": "Expandir panel de telemetría",
+      "fr": "Développer le panneau de télémétrie",
+      "de": "Telemetrie-Panel ausklappen",
+      "pt-BR": "Expandir painel de telemetria",
+      "ru": "Развернуть панель телеметрии",
+      "tr": "Telemetri panelini genişlet"
+    },
+    {
       "zh": "峰值 ",
       "src": "qml/SavePresetDialog.qml",
       "zh-TW": "峰值 ",
@@ -34286,6 +34300,20 @@
       "pt-BR": "Recolher",
       "ru": "Свернуть",
       "tr": "Daralt"
+    },
+    {
+      "zh": "收起监控面板",
+      "src": "qml/Veyra/ProPage.qml",
+      "zh-TW": "收起監控面板",
+      "en": "Collapse telemetry panel",
+      "ja": "モニターパネルを折りたたむ",
+      "ko": "모니터링 패널 접기",
+      "es": "Contraer panel de telemetría",
+      "fr": "Réduire le panneau de télémétrie",
+      "de": "Telemetrie-Panel einklappen",
+      "pt-BR": "Recolher painel de telemetria",
+      "ru": "Свернуть панель телеметрии",
+      "tr": "Telemetri panelini daralt"
     },
     {
       "zh": "收起配对",

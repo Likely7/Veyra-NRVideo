@@ -152,7 +152,7 @@ QString QmlPlayerBridge::scanoutFpsHint() const {
     return tr("允许撕裂或 XeSS 模式下 Windows 无法直接统计真实上屏");
 }
 QString QmlPlayerBridge::scanoutLowFpsHint() const {
-    return tr("仅统计最近 10 秒真实上屏间隔的最慢 1%（折算为帧率），不混用提交帧率；需要约 10 秒上屏记录，允许撕裂或 XeSS 模式下无法统计");
+    return tr("仅统计最近 10 秒真实上屏间隔的最慢 1% 均值（折算为帧率），不混用提交帧率；需要约 10 秒上屏记录，允许撕裂或 XeSS 模式下无法统计");
 }
 double QmlPlayerBridge::lateMs() const { return impl_->snapshot.lateMs; }
 double QmlPlayerBridge::lateP95Ms() const { return impl_->snapshot.lateP95Ms; }
