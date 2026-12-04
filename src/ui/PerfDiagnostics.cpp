@@ -23,6 +23,7 @@
 #include <QUrl>
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <format>
 
 namespace veyra::ui {
@@ -117,6 +118,107 @@ QString causeText(const QString& id) {
     return PerfDiagnostics::tr("未能归因");
 }
 
+QString formatCompactNumber(double value, int maxDecimals) {
+    if (std::abs(value - std::round(value)) < 0.05) return QString::number(std::round(value), 'f', 0);
+    return QString::number(value, 'f', maxDecimals);
+}
+
+QVariantMap buildScanoutSummary(const QJsonObject& scanout, bool noFrames) {
+    if (scanout.isEmpty() || noFrames) return {};
+    using P = PerfDiagnostics;
+    const bool rawHasData = scanout.value(QStringLiteral("hasData")).toBool();
+    const bool supported = scanout.value(QStringLiteral("supported")).toBool();
+    const QString unsupportedReason = scanout.value(QStringLiteral("unsupportedReason")).toString();
+    const bool hasData = rawHasData || (!supported && (unsupportedReason == QLatin1String("tearing") ||
+                                                       unsupportedReason == QLatin1String("xess")));
+    if (!hasData) return {};
+
+    const double fpsMean = scanout.value(QStringLiteral("fpsMean")).toDouble(-1.0);
+    const double low1FpsP50 = scanout.value(QStringLiteral("low1FpsP50")).toDouble(-1.0);
+    const double low1FpsMin = scanout.value(QStringLiteral("low1FpsMin")).toDouble(-1.0);
+    const qint64 dropsTotal = scanout.value(QStringLiteral("dropsTotal")).toInteger(0);
+    const qint64 drops = scanout.contains(QStringLiteral("dropsSteady"))
+        ? scanout.value(QStringLiteral("dropsSteady")).toInteger(0) : dropsTotal;
+    const double dropsPerMinute = scanout.value(QStringLiteral("dropsPerMinute")).toDouble(0.0);
+    const qint64 repeatsTotal = scanout.value(QStringLiteral("repeatsTotal")).toInteger(0);
+    const qint64 repeats = scanout.contains(QStringLiteral("repeatsSteady"))
+        ? scanout.value(QStringLiteral("repeatsSteady")).toInteger(0) : repeatsTotal;
+    const qint64 multiRepeats = scanout.value(QStringLiteral("multiRepeatsSteady")).toInteger(0);
+    const double refreshHz = scanout.value(QStringLiteral("refreshHz")).toDouble(0.0);
+    const bool composed = scanout.value(QStringLiteral("composed")).toBool();
+    const bool displayLockActive = scanout.value(QStringLiteral("displayLockActive")).toBool();
+    const bool lowRefreshTarget = scanout.value(QStringLiteral("lowRefreshTarget")).toBool();
+
+    QString verdict = scanout.value(QStringLiteral("verdict")).toString();
+    if (!supported) {
+        verdict = QStringLiteral("unsupported");
+    } else if (verdict != QLatin1String("pass") && verdict != QLatin1String("warn") &&
+               verdict != QLatin1String("fail") && verdict != QLatin1String("unsupported")) {
+        verdict = QStringLiteral("pass");
+    }
+
+    QString verdictText;
+    if (verdict == QLatin1String("pass")) {
+        verdictText = P::tr("通过 · 无丢帧");
+    } else if (verdict == QLatin1String("warn")) {
+        verdictText = drops > 0 ? P::tr("存在上屏丢帧") : P::tr("上屏波动偏大");
+    } else if (verdict == QLatin1String("fail")) {
+        verdictText = drops > 0 ? P::tr("上屏丢帧异常") : P::tr("真实上屏异常");
+    } else {
+        verdictText = P::tr("未测量");
+    }
+
+    QString metricsText;
+    QString detail;
+    if (supported) {
+        const QString fpsText = fpsMean > 0.0 ? QString::number(fpsMean, 'f', 1) : QStringLiteral("—");
+        const QString low1Text = low1FpsP50 > 0.0 ? QString::number(low1FpsP50, 'f', 1) : QStringLiteral("—");
+        metricsText = P::tr("上屏 %1 fps · 1% low %2 · 丢帧 %3 · 重复 %4")
+                          .arg(fpsText)
+                          .arg(low1Text)
+                          .arg(drops)
+                          .arg(repeats);
+        if (composed && drops > 0) {
+            detail = P::tr("检测到系统合成，全屏可避免被顶掉");
+        } else if (displayLockActive && refreshHz > 0.0) {
+            detail = P::tr("%1 Hz 固定刷新 · 锁帧已生效").arg(formatCompactNumber(refreshHz, 2));
+        } else if (displayLockActive) {
+            detail = P::tr("固定刷新锁帧已生效");
+        } else if (multiRepeats > 0) {
+            detail = P::tr("连续重复 ≥3 次刷新：%1 次").arg(multiRepeats);
+        }
+    } else if (unsupportedReason == QLatin1String("tearing")) {
+        detail = P::tr("允许撕裂模式下无法统计真实上屏");
+    } else if (unsupportedReason == QLatin1String("xess")) {
+        detail = P::tr("XeSS 模式下无法统计真实上屏");
+    } else {
+        detail = P::tr("当前会话未采集到真实上屏数据");
+    }
+
+    QVariantMap out;
+    out.insert(QStringLiteral("hasData"), true);
+    out.insert(QStringLiteral("supported"), supported);
+    out.insert(QStringLiteral("unsupportedReason"), unsupportedReason);
+    out.insert(QStringLiteral("verdict"), verdict);
+    out.insert(QStringLiteral("verdictText"), verdictText);
+    out.insert(QStringLiteral("metricsText"), metricsText);
+    out.insert(QStringLiteral("detail"), detail);
+    out.insert(QStringLiteral("fps"), fpsMean);
+    out.insert(QStringLiteral("low1Fps"), low1FpsP50);
+    out.insert(QStringLiteral("low1FpsMin"), low1FpsMin);
+    out.insert(QStringLiteral("drops"), drops);
+    out.insert(QStringLiteral("dropsTotal"), dropsTotal);
+    out.insert(QStringLiteral("dropsPerMinute"), dropsPerMinute);
+    out.insert(QStringLiteral("repeats"), repeats);
+    out.insert(QStringLiteral("repeatsTotal"), repeatsTotal);
+    out.insert(QStringLiteral("multiRepeats"), multiRepeats);
+    out.insert(QStringLiteral("refreshHz"), refreshHz);
+    out.insert(QStringLiteral("displayLockActive"), displayLockActive);
+    out.insert(QStringLiteral("composed"), composed);
+    out.insert(QStringLiteral("lowRefreshTarget"), lowRefreshTarget);
+    return out;
+}
+
 // The dialog shows each rule in the interface language; the report files stay
 // in Chinese with the same rule IDs (docs/PERF_DIAGNOSTICS.md).
 std::pair<QString, QString> findingText(const QString& id, const QJsonObject& params) {
@@ -139,6 +241,37 @@ std::pair<QString, QString> findingText(const QString& id, const QJsonObject& pa
     if (id == QLatin1String("R16")) return {P::tr("显存紧张"), P::tr("降低处理分辨率或补帧档位，关闭同时运行的游戏或其他占用显存的程序。")};
     if (id == QLatin1String("R17")) return {P::tr("“1% low”读数在台阶式跳动，帧时间本身稳定"), P::tr("界面的 1% low 取最近 10 秒帧间隔的第 99 百分位；长间隔次数刚好跨过门槛时读数会成台阶跳，不代表变卡。")};
     if (id == QLatin1String("R18")) return {P::tr("卡顿主要发生在 GPU 处理"), P::tr("降低增强档位或分辨率；报告的“GPU 阶段”里可以看到哪一步最耗时。")};
+    if (id == QLatin1String("R21")) {
+        const qint64 drops = params.value(QStringLiteral("drops")).toInteger(0);
+        const double dropsPerMin = params.value(QStringLiteral("dropsPerMinute")).toDouble(0.0);
+        const bool composed = params.value(QStringLiteral("composed")).toBool(false);
+        const QString title = drops > 0
+            ? (dropsPerMin > 0.0
+                ? P::tr("真实上屏存在丢帧（稳态 %1 帧，约 %2 帧/分钟）").arg(drops).arg(dropsPerMin, 0, 'f', 1)
+                : P::tr("真实上屏存在丢帧（稳态 %1 帧）").arg(drops))
+            : P::tr("真实上屏存在丢帧");
+        const QString advice = composed
+            ? P::tr("当前处于窗口系统合成，容易顶掉补帧画面；建议切换全屏播放，或在同步设置中开启自动同步并避免额外叠加层。")
+            : P::tr("部分帧提交偏晚被下一帧顶掉或屏幕重复显示上一帧；检查是否开启了同步模式“自动”、全屏独占并降低 GPU 负载。");
+        return {title, advice};
+    }
+    if (id == QLatin1String("R22")) {
+        const double scanoutLow1 = params.value(QStringLiteral("scanoutLow1Fps")).toDouble(-1.0);
+        const double threshold = params.value(QStringLiteral("threshold")).toDouble(-1.0);
+        const double submitLow1 = params.value(QStringLiteral("submitLow1Fps")).toDouble(-1.0);
+        const QString title = (scanoutLow1 > 0.0 && threshold > 0.0)
+            ? P::tr("真实上屏 1% low 偏低（中位 %1 fps，达标线 %2 fps）")
+                  .arg(scanoutLow1, 0, 'f', 1)
+                  .arg(formatCompactNumber(threshold, 1))
+            : (scanoutLow1 > 0.0
+                ? P::tr("真实上屏 1% low 偏低（中位 %1 fps）").arg(scanoutLow1, 0, 'f', 1)
+                : P::tr("真实上屏 1% low 偏低"));
+        const QString advice = (submitLow1 > 0.0 && scanoutLow1 > 0.0 && submitLow1 - scanoutLow1 >= 5.0)
+            ? P::tr("提交侧 1% low 看似较高（%1 fps），但屏幕上仍有明显长间隔；建议切换全屏、确认同步模式为“自动”并降低 GPU 压力。")
+                  .arg(submitLow1, 0, 'f', 1)
+            : P::tr("屏幕实际呈现存在明显长帧间隔；请确认全屏播放、同步模式为“自动”，必要时降低补帧档位或处理分辨率。");
+        return {title, advice};
+    }
     if (id == QLatin1String("G0")) return {P::tr("整体流畅"), P::tr("这段记录里没有发现明显问题。")};
     if (id == QLatin1String("G1")) return {P::tr("记录不完整"), P::tr("数据仍可分析；如果反复出现，请缩短诊断时长。")};
     if (id == QLatin1String("G4")) return {P::tr("记录期间没有在播放"), P::tr("请在播放或采集画面时开始诊断；这次只记录到系统负载和日志。")};
@@ -238,7 +371,7 @@ void PerfDiagnostics::setState(const QString& state, const QString& message) {
 bool PerfDiagnostics::begin(const QString& root, int seconds, bool quiet) {
     if (state_ == QLatin1String("recording") || state_ == QLatin1String("analyzing")) return false;
     if (worker_.joinable()) worker_.join();
-    findings_.clear(); headline_.clear(); zip_.clear(); events_ = {}; marks_ = 0; changeCounts_.clear();
+    findings_.clear(); scanoutSummary_.clear(); headline_.clear(); zip_.clear(); events_ = {}; marks_ = 0; changeCounts_.clear();
     quiet_ = quiet;
     QDir rootDir(root);
     QString name = QStringLiteral("Veyra诊断_%1").arg(stamp());
@@ -423,17 +556,21 @@ void PerfDiagnostics::finished_(bool ok, QString message, QString zip) {
     sampler_.reset();
     zip_ = zip;
     findings_.clear();
+    scanoutSummary_.clear();
     headline_.clear();
     QFile file(QDir(folder_).filePath(QStringLiteral("report.json")));
     if (ok && file.open(QIODevice::ReadOnly)) {
         const QJsonObject report = QJsonDocument::fromJson(file.readAll()).object();
         const QJsonObject summary = report.value(QStringLiteral("summary")).toObject();
         const bool chinese = i18n::current().startsWith(QLatin1String("zh"));
-        if (summary.value(QStringLiteral("noFrames")).toBool()) headline_ = tr("记录期间没有在播放，没有帧数据");
+        const bool noFrames = summary.value(QStringLiteral("noFrames")).toBool();
+        if (noFrames) headline_ = tr("记录期间没有在播放，没有帧数据");
         else headline_ = tr("平均 %1 fps · 最慢 1% 平均 %2 fps · 卡顿 %3 次")
                         .arg(summary.value(QStringLiteral("averageFps")).toDouble(), 0, 'f', 1)
                         .arg(summary.value(QStringLiteral("low1FpsSlowestAverage")).toDouble(), 0, 'f', 1)
                         .arg(summary.value(QStringLiteral("hitches")).toInt());
+        const QJsonValue scanoutValue = report.value(QStringLiteral("display")).toObject().value(QStringLiteral("scanout"));
+        if (scanoutValue.isObject()) scanoutSummary_ = buildScanoutSummary(scanoutValue.toObject(), noFrames);
         for (const auto& value : report.value(QStringLiteral("findings")).toArray()) {
             const QJsonObject finding = value.toObject();
             if (finding.value(QStringLiteral("severity")).toString() == QLatin1String("pass")) continue;
@@ -482,7 +619,10 @@ void PerfDiagnostics::copyPath() {
 }
 
 void PerfDiagnostics::dismiss() {
-    if (state_ == QLatin1String("done") || state_ == QLatin1String("failed")) setState(QStringLiteral("idle"));
+    if (state_ == QLatin1String("done") || state_ == QLatin1String("failed")) {
+        scanoutSummary_.clear();
+        setState(QStringLiteral("idle"));
+    }
 }
 
 void PerfDiagnostics::shutdown() {

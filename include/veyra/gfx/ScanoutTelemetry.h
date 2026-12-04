@@ -25,6 +25,7 @@ struct ScanoutTelemetry {
     uint64_t displayedTotal = 0;
     uint64_t dropsTotal = 0;
     uint64_t repeatsTotal = 0;
+    uint64_t multiRepeatsTotal = 0;
 };
 
 // Pure DXGI scanout telemetry tracker (header-only, no Win32/DXGI headers).
@@ -48,6 +49,7 @@ public:
         displayedTotal_ = 0;
         dropsTotal_ = 0;
         repeatsTotal_ = 0;
+        multiRepeatsTotal_ = 0;
         pace_.reset();
         if (nowQpc > 0) {
             epochQpc_ = nowQpc;
@@ -119,6 +121,9 @@ public:
         displayedTotal_ += displayedNow;
         dropsTotal_ += provenDrops;
         repeatsTotal_ += repeatsNow;
+        if (!s.vrrActive && dr >= 3u && dp >= 1u) {
+            ++multiRepeatsTotal_;
+        }
 
         if (displayedNow > 0) rate_.complete(scanout100ns, displayedNow);
         if (dated && displayedNow == 1 && scanout100ns > lastScanout100ns_) {
@@ -149,6 +154,7 @@ public:
         t.displayedTotal = displayedTotal_;
         t.dropsTotal = dropsTotal_;
         t.repeatsTotal = repeatsTotal_;
+        t.multiRepeatsTotal = multiRepeatsTotal_;
         if (!active || !hasLast_ || displayedTotal_ < 2 || qpcFreq_ <= 0.0 || epochQpc_ == 0) {
             t.supported = false;
             return t;
@@ -175,6 +181,7 @@ private:
     uint64_t displayedTotal_ = 0;
     uint64_t dropsTotal_ = 0;
     uint64_t repeatsTotal_ = 0;
+    uint64_t multiRepeatsTotal_ = 0;
     veyra::engine::CountedFrameRateWindow rate_;
     veyra::engine::FramePaceWindow pace_;
 };

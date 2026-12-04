@@ -905,6 +905,7 @@ PlayerSnapshot EngineController::snapshot()const{
         copy.scanoutComposed=false;
         copy.scanoutFps.reset();
         copy.scanoutLow1Fps.reset();
+        copy.displayLockActive=false;
         copy.metrics.displayFps.reset();
     }
     copy.fps=flow.sourceCompletedFps;
@@ -2155,6 +2156,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(displayLockActive!=active){
                     displayLockActive=active;
                     if(presenter)presenter->setEarlyReleaseActive(active);
+                    std::lock_guard lock(mutex_);
+                    snapshot_.displayLockActive=active;
                 }
             };
             auto resetDisplayLock=[&]{
@@ -2682,17 +2685,25 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             auto waitLive=[&](bool waitingForSource = false){
                 const auto due=liveScheduler?liveScheduler->wakeAt():0;
                 HANDLE arrivalEvent=nullptr;
-                if(physicalCapture)arrivalEvent=captureSource.frameEvent();
-                else if(isScreen)arrivalEvent=screenSource.frameEvent();
+                // Only wait on source arrival events when actively waiting to read
+                // the source. CaptureCardSource and ScreenCaptureSource use manual-reset
+                // events that stay signaled until readSource() consumes the sample;
+                // passing them while blocked on GPU/scheduler backpressure causes a
+                // 100% CPU busy-spin under MMCSS "Pro Audio", starving DirectShow
+                // capture callbacks and the VFG submission worker.
+                if(waitingForSource){
+                    if(physicalCapture)arrivalEvent=captureSource.frameEvent();
+                    else if(isScreen)arrivalEvent=screenSource.frameEvent();
 #ifdef VEYRA_ENABLE_REMOTEPLAY
-                else if(remote)arrivalEvent=remote->frameEvent();
+                    else if(remote)arrivalEvent=remote->frameEvent();
 #endif
 #ifdef VEYRA_ENABLE_MOONLIGHT
-                else if(moon)arrivalEvent=moon->frameEvent();
+                    else if(moon)arrivalEvent=moon->frameEvent();
 #endif
 #ifdef VEYRA_ENABLE_XBOX
-                else if(xb)arrivalEvent=xb->frameEvent();
+                    else if(xb)arrivalEvent=xb->frameEvent();
 #endif
+                }
                 // Subscribe to idle-source wake when read() is waiting and older work has drained.
                 if (waitingForSource && arrivalEvent && due<=0 && pendingCompletions.empty() &&
                     (!liveScheduler || liveScheduler->occupancy()==0)) {
@@ -3830,7 +3841,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             // all generated frames expired (VFG High 2X 1080p60 replay: P95 17-19 ms
                             // on 16.7 ms, 2.2.2 110 fps with 15 expired; with early ingest 60 fps,
                             // ~60 expired per second at 88% GPU). 2.2.2 always waited here.
+                            // Native CUDA VfgBackend shares one NvVFX_Handle per tier and a
+                            // 2-slot D3D12/CUDA input ring; never overlap a new capture pair
+                            // ahead of an in-flight VFG pair (matches 2.2.2).
                             const bool earlyIngestAllowed=fgRunning&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)&&
+                                options.settings.frameGenerationBackend!=FrameGenerationBackend::Vfg&&
                                 pendingCompletions.size()==1&&liveScheduler->occupancy()<2&&!fgBudget.limited()&&
                                 lastNominalPhaseInterval100ns>0&&fgBudget.sustainableForInterval(host100ns(),lastNominalPhaseInterval100ns,0.0,0.0)&&
                                 pendingCompletions[0]->output.videoFenceObject&&
@@ -6407,8 +6422,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     snapshot_.scanoutComposed=scanoutTelemetry.composed;
                     snapshot_.scanoutFps=scanoutFpsOpt;
                     snapshot_.scanoutLow1Fps=scanoutTelemetry.supported?scanoutTelemetry.low1Fps:std::nullopt;
+                    snapshot_.scanoutDisplayed=scanoutTelemetry.displayedTotal;
                     snapshot_.scanoutDrops=scanoutTelemetry.dropsTotal;
                     snapshot_.scanoutRepeats=scanoutTelemetry.repeatsTotal;
+                    snapshot_.scanoutMultiRepeats=scanoutTelemetry.multiRepeatsTotal;
+                    snapshot_.displayLockActive=displayLockActive;
                     snapshot_.sourceHdrLabel=sourceHdrLabel;
                     snapshot_.colorStatus=std::move(colorStatus);snapshot_.position=(isCapture||isImage?pts:lastFilePresentedMs)/1000;snapshot_.frames=sourceFrames;snapshot_.generated=graphStats.fgGeneratedFrames;snapshot_.lateMs=lateness;snapshot_.lateP95Ms=lateP95Ms;
                     snapshot_.videoHdrActive=graph->videoHdrActive();

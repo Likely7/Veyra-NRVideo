@@ -2,6 +2,7 @@
 // source's deferred Run, bounded mailbox, and reader-buffer lifetime.
 #include "veyra/source/CaptureCardSource.h"
 #include "veyra/source/CaptureFrameRate.h"
+#include "veyra/engine/DeadlineWait.h"
 #include "veyra/sink/HdmiBitstreamOutput.h"
 #include "veyra/Log.h"
 #include <windows.h>
@@ -17,6 +18,44 @@ extern "C" {
 #include <libavutil/imgutils.h>
 }
 int wmain(int argc,wchar_t** argv){
+    if(argc==2&&wcscmp(argv[1],L"--deadline-wait")==0){
+        // Regression test for the 2.2.3 "Pro Audio" busy-spin bug:
+        // CaptureCardSource/ScreenCaptureSource use manual-reset arrival events.
+        // Passing nullptr for wakeEvent (waitLive(waitingForSource=false)) must
+        // actually sleep instead of returning immediately, while still waking
+        // immediately on auto-reset gpuReadyEvent.
+        veyra::engine::DeadlineWait dw;
+        HANDLE manualSignaled=CreateEventW(nullptr,TRUE,TRUE,nullptr);
+        HANDLE autoGpuReady=CreateEventW(nullptr,FALSE,FALSE,nullptr);
+        if(!manualSignaled||!autoGpuReady)return 2;
+        int failures=0;
+        const auto check=[&](bool ok,const char* msg){printf("%s %s\n",ok?"PASS":"FAIL",msg);failures+=!ok;};
+        // 1. Passing a signaled manual-reset event wakes immediately (documents the old bug).
+        const auto t0=std::chrono::steady_clock::now();
+        const bool wokeManual=dw.slice(2.0,manualSignaled,autoGpuReady,nullptr);
+        const double manualMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();
+        check(wokeManual&&manualMs<1.0,"signaled manual-reset wakeEvent returns immediately as expected when waitingForSource=true");
+        // 2. Omitting wakeEvent (waitingForSource=false) sleeps cleanly for the slice duration.
+        const auto t1=std::chrono::steady_clock::now();
+        const bool wokeNone=dw.slice(2.0,nullptr,autoGpuReady,nullptr);
+        const double sleepMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t1).count();
+        check(!wokeNone&&sleepMs>=1.4,"omitting wakeEvent sleeps cleanly instead of busy-spinning");
+        // 3. Auto-reset GPU ready event still wakes immediately when wakeEvent is nullptr.
+        SetEvent(autoGpuReady);
+        const auto t2=std::chrono::steady_clock::now();
+        const bool wokeGpu=dw.slice(2.0,nullptr,autoGpuReady,nullptr);
+        const double gpuMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t2).count();
+        check(!wokeGpu&&gpuMs<1.0,"auto-reset gpuReadyEvent wakes immediately when wakeEvent is nullptr");
+        // 4. Auto-reset event stays unsignaled after waking (no spin on second slice).
+        const auto t3=std::chrono::steady_clock::now();
+        dw.slice(2.0,nullptr,autoGpuReady,nullptr);
+        const double sleep2Ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t3).count();
+        check(sleep2Ms>=1.4,"auto-reset gpuReadyEvent does not busy-spin on subsequent slice");
+        printf("DEADLINE_WAIT manualMs=%.3f sleepMs=%.3f gpuMs=%.3f sleep2Ms=%.3f\n",manualMs,sleepMs,gpuMs,sleep2Ms);
+        CloseHandle(manualSignaled);
+        CloseHandle(autoGpuReady);
+        return failures?1:0;
+    }
     if(argc==2&&wcscmp(argv[1],L"--gc573-audio-selection")==0){
         using namespace veyra::source;
         const CaptureDevice gc573{L"Live Gamer 4K",L"PCI#VEN_1461&DEV_0054&SUBSYS_57301461&REV_00"};

@@ -191,6 +191,41 @@ void writePackage(const fs::path& dir, bool smoothMotion) {
            << "}],\"trace\":{\"startedUtcMs\":" << U0 << "}}";
 }
 
+void writeScanoutPackage(const fs::path& dir, int seconds, const std::string& telemetryBody, const std::string& interfaceJson,
+                         const std::string& logBody = "") {
+    fs::create_directories(dir / "raw");
+    const int frames = seconds * 60;
+    std::vector<Row> rows;
+    rows.reserve(size_t(frames));
+    for (int i = 0; i < frames; ++i) {
+        const int64_t t = H0 + int64_t(i) * Frame;
+        Row p;
+        p.event = "Present"; p.frameKind = (i % 2 == 0) ? "real" : "generated"; p.source = uint64_t(i / 2 + 1);
+        p.revision = 1;
+        p.begin = t; p.end = t + 4000; p.call = t + 2000; p.host = p.end;
+        p.ready = t - 25000; p.process = t - 60000; p.arrival = t - 70000; p.ms = 0.4;
+        rows.push_back(p);
+    }
+    const int64_t end = H0 + int64_t(frames) * Frame;
+    std::ofstream trace(dir / "raw" / "trace.csv", std::ios::binary);
+    trace << "# schema=veyra-frame-trace/1\n# pid=1\n# host_ticks_per_second=10000000\n# started_host=" << H0 << "\n# ended_host=" << end
+          << "\n# requested_ms=" << (seconds * 1000) << "\n# termination=duration\n# recorded=" << rows.size() << "\n# dropped=0\n# capacity=200000000\n# started_utc_ms=" << U0
+          << "\n# writer=veyra-diagnostic-stream/2\n# finalized=1\n"
+             "event,host,session,revision,epoch,source,batch,fence,pts,detail,count,ms,decodedHost,processHost,readyHost,presentBeginHost,"
+             "presentEndHost,entryDeviationMs,returnDeviationMs,queueDepth,mediaDeviationValid,providerInstance,providerCycle,preparationCycle,"
+             "providerCallerRva,providerScheduleBeginHost,providerFenceSampled,providerFenceBefore,providerFenceAtDeadline,providerFenceTarget,"
+             "frameKind,stage,arrivalHost,deadlineHost,sourceA,sourceAHost,gpuBegin,gpuEnd,gpuFrequency,presentCallHost\n";
+    for (const auto& r : rows) trace << row(r);
+    trace << "# complete=1\n";
+    std::ofstream(dir / "raw" / "telemetry.csv", std::ios::binary) << telemetryBody;
+    if (!logBody.empty()) std::ofstream(dir / "raw" / "veyra-log.txt", std::ios::binary) << logBody;
+    std::ofstream(dir / "raw" / "snapshot.json", std::ios::binary)
+        << "{\"schema\":\"veyra-diagnostic-snapshot/1\",\"system\":{\"modules\":{\"flagged\":[]},\"processes\":{\"flagged\":[]},"
+           "\"power\":{\"acLine\":\"online\"},\"displays\":[{\"monitor\":\"Panel60\",\"width\":3840,\"height\":2160,\"refreshHz\":60.0,\"primary\":true}]},"
+           "\"veyra\":{\"version\":\"2.2.4\"},\"interface\":" << interfaceJson << "}";
+    std::ofstream(dir / "raw" / "events.json", std::ios::binary) << "{\"events\":[],\"trace\":{\"startedUtcMs\":" << U0 << "}}";
+}
+
 bool check(bool ok, const char* what) {
     std::cout << (ok ? "PASS " : "FAIL ") << what << "\n";
     return ok;
@@ -294,5 +329,165 @@ int wmain(int argc, wchar_t** argv) {
                         "normal short and long gaps both contribute to the cadence estimate");
         passed &= check(summary["hitches"].number() == 1, "only the injected stall is counted as a hitch");
     } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
+
+    // True scanout drop & 1% low detection tests (2026-12-04).
+    const std::string scanoutHeader =
+        "host,utc_ms,cpu_total,cpu_veyra,gpu_busy_max,gpu_veyra_max,gpu_others_max,submit_fps,low1_fps,display_refresh_hz,"
+        "scanout_fps,scanout_low1_fps,scanout_drops,scanout_repeats,scanout_supported,scanout_composed,display_lock_active,"
+        "scanout_displayed,scanout_multi_repeats\n";
+    // (a) Healthy 60 Hz stream (drops=0, low1=59.9) -> verdict="pass", G0 allowed.
+    {
+        std::ostringstream tel;
+        tel << scanoutHeader;
+        for (int s = 1; s <= 20; ++s) {
+            tel << (H0 + int64_t(s) * 10000000) << "," << (U0 + s * 1000) << ",20,3,50,45,2,60.00,59.95,60.000,"
+                << "60.00,59.90,0,0,1,0,1," << (s * 60) << ",0\n";
+        }
+        writeScanoutPackage(root / "scanout-healthy", 20, tel.str(),
+                            "{\"displaySync\":2,\"variableRefresh\":false,\"fgBackendName\":\"vfg\",\"fgEnabled\":true,\"fgMultiplier\":2}");
+        passed &= check(analysis::analyze(root / "scanout-healthy", root / "scanout-healthy", options, error) == 0,
+                        "analyze healthy 60 Hz scanout package");
+        try {
+            const auto rep = json::parse(read(root / "scanout-healthy" / "report.json"));
+            const auto& sc = rep["display"]["scanout"];
+            std::set<std::string> ids;
+            for (const auto& f : rep["findings"].array()) ids.insert(f["id"].string());
+            passed &= check(sc["hasData"].boolean() && sc["supported"].boolean() && sc["source"].string() == "telemetry" &&
+                            sc["verdict"].string() == "pass" && sc["dropsSteady"].number() == 0 &&
+                            sc["low1FpsP50"].number() > 59.5 && sc["displayLockActive"].boolean() &&
+                            rep["summary"]["scanoutVerdict"].string() == "pass",
+                            "healthy 60 Hz scanout reports pass with 0 drops and 59.9 1% low");
+            passed &= check(ids.count("R21") == 0 && ids.count("R22") == 0 && ids.count("G0") == 1,
+                            "healthy 60 Hz scanout allows G0 and suppresses R21/R22");
+            passed &= check(read(root / "scanout-healthy" / "SUMMARY.md").find("真实上屏") != std::string::npos &&
+                            read(root / "scanout-healthy" / "report.html").find("真实上屏帧率") != std::string::npos,
+                            "SUMMARY.md and report.html render true scanout sections");
+        } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
+    }
+    // (b) 60 Hz scanout drop oscillation (dropsSteady > 0, low1=30.0) -> verdict="fail", R21 & R22, blocks G0.
+    {
+        std::ostringstream tel;
+        tel << scanoutHeader;
+        for (int s = 1; s <= 20; ++s) {
+            tel << (H0 + int64_t(s) * 10000000) << "," << (U0 + s * 1000) << ",20,3,50,45,2,60.00,59.95,60.000,"
+                << "57.00,30.00," << (s * 2) << "," << (s * 2) << ",1,0,0," << (s * 57) << ",0\n";
+        }
+        writeScanoutPackage(root / "scanout-osc", 20, tel.str(),
+                            "{\"displaySync\":2,\"variableRefresh\":false,\"fgBackendName\":\"vfg\",\"fgEnabled\":true,\"fgMultiplier\":2}");
+        passed &= check(analysis::analyze(root / "scanout-osc", root / "scanout-osc", options, error) == 0,
+                        "analyze 60 Hz scanout drop oscillation package");
+        try {
+            const auto rep = json::parse(read(root / "scanout-osc" / "report.json"));
+            const auto& sc = rep["display"]["scanout"];
+            std::set<std::string> ids;
+            std::string r21Sev, r22Sev;
+            for (const auto& f : rep["findings"].array()) {
+                ids.insert(f["id"].string());
+                if (f["id"].string() == "R21") r21Sev = f["severity"].string();
+                if (f["id"].string() == "R22") r22Sev = f["severity"].string();
+            }
+            passed &= check(sc["supported"].boolean() && sc["verdict"].string() == "fail" &&
+                            sc["dropsSteady"].number() > 0 && sc["low1FpsP50"].number() > 29.5 && sc["low1FpsP50"].number() < 30.5 &&
+                            rep["summary"]["scanoutVerdict"].string() == "fail",
+                            "60 Hz scanout drop oscillation yields fail verdict and 30 fps 1% low");
+            passed &= check(ids.count("R21") == 1 && r21Sev == "high" && ids.count("R22") == 1 && r22Sev == "high" && ids.count("G0") == 0,
+                            "60 Hz scanout oscillation triggers high R21 & R22 and blocks G0");
+        } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
+        // Compare healthy vs oscillating verifies scanoutFps / scanoutLow1Fps / scanoutDrops.
+        passed &= check(analysis::compare(root / "scanout-healthy", root / "scanout-osc", root / "scanout-cmp", options, error) == 0,
+                        "compare healthy vs oscillating scanout packages");
+        try {
+            const auto cmp = json::parse(read(root / "scanout-cmp" / "compare.json"));
+            std::set<std::string> metricNames;
+            for (const auto& m : cmp["metrics"].array()) metricNames.insert(m["name"].string());
+            passed &= check(metricNames.count("scanoutFps") == 1 && metricNames.count("scanoutLow1Fps") == 1 &&
+                            metricNames.count("scanoutDrops") == 1,
+                            "compare emits scanoutFps, scanoutLow1Fps, and scanoutDrops metrics");
+        } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
+    }
+    // (c) Cumulative counter swapchain reset mid-recording (0 -> 2 -> 0 -> 3) -> exact positive delta sum (5).
+    {
+        std::ostringstream tel;
+        tel << scanoutHeader;
+        const int dropSeq[10] = {0, 2, 0, 3, 3, 3, 3, 3, 3, 3};
+        for (int s = 1; s <= 10; ++s) {
+            tel << (H0 + int64_t(s) * 10000000) << "," << (U0 + s * 1000) << ",20,3,50,45,2,60.00,59.90,60.000,"
+                << "59.50,58.00," << dropSeq[s - 1] << "," << dropSeq[s - 1] << ",1,0,1," << (s * 60) << ",0\n";
+        }
+        writeScanoutPackage(root / "scanout-reset", 10, tel.str(),
+                            "{\"displaySync\":2,\"variableRefresh\":false,\"fgBackendName\":\"vfg\",\"fgEnabled\":true,\"fgMultiplier\":2}");
+        passed &= check(analysis::analyze(root / "scanout-reset", root / "scanout-reset", options, error) == 0,
+                        "analyze scanout counter reset package");
+        try {
+            const auto rep = json::parse(read(root / "scanout-reset" / "report.json"));
+            const auto& sc = rep["display"]["scanout"];
+            passed &= check(sc["dropsTotal"].number() == 5 && sc["dropsSteady"].number() == 5 &&
+                            sc["repeatsTotal"].number() == 5 && sc["repeatsSteady"].number() == 5,
+                            "swapchain reset 0->2->0->3 sums exact positive deltas (5)");
+        } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
+    }
+    // (d) Unsupported tearing & XeSS sessions -> verdict="unsupported" with exact unsupportedReason.
+    {
+        std::ostringstream tel;
+        tel << scanoutHeader;
+        for (int s = 1; s <= 10; ++s) {
+            tel << (H0 + int64_t(s) * 10000000) << "," << (U0 + s * 1000) << ",20,3,50,45,2,60.00,59.90,60.000,"
+                << ",,0,0,0,0,0,0,0\n";
+        }
+        writeScanoutPackage(root / "scanout-tearing", 10, tel.str(),
+                            "{\"displaySync\":0,\"variableRefresh\":false,\"fgBackendName\":\"vfg\",\"fgEnabled\":true,\"fgMultiplier\":2}");
+        passed &= check(analysis::analyze(root / "scanout-tearing", root / "scanout-tearing", options, error) == 0,
+                        "analyze tearing unsupported scanout package");
+        try {
+            const auto rep = json::parse(read(root / "scanout-tearing" / "report.json"));
+            const auto& sc = rep["display"]["scanout"];
+            passed &= check(sc["hasData"].boolean() && !sc["supported"].boolean() &&
+                            sc["verdict"].string() == "unsupported" && sc["unsupportedReason"].string() == "tearing",
+                            "tearing session reports unsupported with unsupportedReason=tearing");
+        } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
+
+        writeScanoutPackage(root / "scanout-xess", 10, tel.str(),
+                            "{\"displaySync\":2,\"variableRefresh\":false,\"fgBackendName\":\"xess\",\"fgEnabled\":true,\"presentationOwned\":true}");
+        passed &= check(analysis::analyze(root / "scanout-xess", root / "scanout-xess", options, error) == 0,
+                        "analyze XeSS unsupported scanout package");
+        try {
+            const auto rep = json::parse(read(root / "scanout-xess" / "report.json"));
+            const auto& sc = rep["display"]["scanout"];
+            passed &= check(sc["hasData"].boolean() && !sc["supported"].boolean() &&
+                            sc["verdict"].string() == "unsupported" && sc["unsupportedReason"].string() == "xess",
+                            "XeSS session reports unsupported with unsupportedReason=xess");
+        } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
+    }
+    // (e) Log fallback ([display-latency] + [display-lock]) when telemetry lacks scanout columns.
+    {
+        std::ostringstream tel, log;
+        tel << "host,utc_ms,cpu_total,cpu_veyra,gpu_busy_max\n";
+        for (int s = 1; s <= 10; ++s) {
+            tel << (H0 + int64_t(s) * 10000000) << "," << (U0 + s * 1000) << ",20,3,50\n";
+            char line[360];
+            std::snprintf(line, sizeof(line),
+                          "2026-11-27T17:20:%02d.000Z t=1 [INFO ] [display-latency] presentToScanoutP50Ms=8.000 presentToScanoutP95Ms=9.000 "
+                          "presentToScanoutMaxMs=10.000 samples=60 replacedAtLeast=0 compositionMode=2 refreshHz=60.000 vrrCapable=false vrrActive=false "
+                          "displayedFps=59.95 scanoutDrops=0 scanoutRepeats=0 (legend)\n", s);
+            log << line;
+            std::snprintf(line, sizeof(line),
+                          "2026-11-27T17:20:%02d.100Z t=1 [INFO ] [display-lock] revision=1 refreshHz=60.000 latchMs=2.000 virtual=false nearInt=true "
+                          "anchored=true allowanceMs=0.50 frames=%d meanAdvanceMs=12.00 held=1 repeat=0 behind=0 tooLate=0 dropped=%d missed=%d\n",
+                          s, s * 60, s >= 5 ? 2 : 0, s >= 7 ? 1 : 0);
+            log << line;
+        }
+        writeScanoutPackage(root / "scanout-logfallback", 10, tel.str(),
+                            "{\"displaySync\":2,\"variableRefresh\":false,\"fgBackendName\":\"vfg\",\"fgEnabled\":true}", log.str());
+        passed &= check(analysis::analyze(root / "scanout-logfallback", root / "scanout-logfallback", options, error) == 0,
+                        "analyze display-latency fallback scanout package");
+        try {
+            const auto rep = json::parse(read(root / "scanout-logfallback" / "report.json"));
+            const auto& sc = rep["display"]["scanout"];
+            passed &= check(sc["supported"].boolean() && sc["source"].string() == "display-latency" &&
+                            sc["verdict"].string() == "pass" && sc["displayLockActive"].boolean() &&
+                            sc["displayLockDropped"].number() == 2 && sc["displayLockMissed"].number() == 1,
+                            "display-latency & display-lock log fallback populates scanout and lock counters");
+        } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
+    }
     return passed ? 0 : 1;
 }

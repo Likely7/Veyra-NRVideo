@@ -145,8 +145,9 @@ struct VfgBackend::Impl {
     // [0] runs every subframe, or only the middle one of a mixed tier; [1]
     // (mixed tiers only) the others. Both share the stream, so their CUDA work
     // stays serial and the producer/completion fences are unchanged.
-    struct Effect {void* handle=nullptr;unsigned mode=1;uint64_t boundPair=0;unsigned boundMultiplier=0;};
+    struct Effect {void* handle=nullptr;unsigned mode=1;uint64_t boundPair=0;unsigned boundMultiplier=0;uint64_t lastSubmittedFence=0;};
     std::array<Effect,2> effects{};
+    HANDLE pairDrainEvent=nullptr;
     bool mixed=false;
     std::vector<HMODULE> libraries;
     VfgAmpereCompat ampereCompat;
@@ -363,14 +364,6 @@ struct VfgBackend::Impl {
     bool cudaJob(const Job& job,bool ctxAlreadyCurrent=false){
         const auto [parity,sub,multiplier,reset,revision,value,fast,mixedFallback]=job;
         Current current(*this,ctxAlreadyCurrent);if(!current.active)return false;
-        CUDA_EXTERNAL_SEMAPHORE_WAIT_PARAMS wait{};wait.params.fence.value=value;
-        bool ok=!failed.load()&&cu(cpuCall(2,[&]{return cuWaitExternalSemaphoresAsyncFn(&inputSemaphore,&wait,1,stream);}),"cuWaitExternalSemaphoresAsync");
-        bool profiling=false;const unsigned profileSlot=unsigned(profileHead%kProfileJobs);
-        if(profileGpu){
-            resolveGpu();logGpu();
-            if(profileHead-profileTail<kProfileJobs-1)profiling=ok&&cu(cuEventRecordFn(events[2*profileSlot],stream),"profile cuEventRecord");
-            if(!profiling)profileGap=true;
-        }
         // NVIDIA MIT sample, commit 52011f89c1741d06b40ea312af1f20be8be9ec62,
         // VideoFrameGenerationEffectApp: both input images must be rebound for
         // each NEW pair, even when their pointers are unchanged. Rebinding for
@@ -387,6 +380,40 @@ struct VfgBackend::Impl {
             (mixedFallback&&effects[1].handle&&sub!=engine::vfgPrimarySubframe(multiplier));
         const bool second=(mixed&&sub!=engine::vfgPrimarySubframe(multiplier))||fastUsesSecond;
         auto& e=effects[second?1:0];
+        bool ok=!failed.load();
+        // Never mutate SrcImage0/SrcImage1/ShotChange on an NvVFX_Handle while a
+        // DIFFERENT prior pair's async NvVFX_Run is still executing on GPU.
+        // Intra-pair subframes (sub=2..N) share boundPair==pairSerial and stay
+        // pipelined without waiting.
+        if(ok&&e.boundPair!=pairSerial&&e.lastSubmittedFence>0&&completion){
+            uint64_t done=completion->GetCompletedValue();
+            if(done<e.lastSubmittedFence&&done!=UINT64_MAX){
+                const bool armed=pairDrainEvent&&SUCCEEDED(completion->SetEventOnCompletion(e.lastSubmittedFence,pairDrainEvent));
+                while(ok&&!failed.load()&&!stopRequested.load(std::memory_order_relaxed)&&done<e.lastSubmittedFence&&done!=UINT64_MAX){
+                    const DWORD wr=armed?WaitForSingleObject(pairDrainEvent,4):WAIT_TIMEOUT;
+                    if(!armed)Sleep(1);
+                    done=completion->GetCompletedValue();
+                    if(done>=e.lastSubmittedFence||done==UINT64_MAX)break;
+                    if(wr==WAIT_TIMEOUT&&stream){
+                        const auto q=cuStreamQueryFn(stream);
+                        if(q!=CUDA_SUCCESS&&q!=CUDA_ERROR_NOT_READY){
+                            cu(q,"asynchronous VFG pair drain");
+                            ok=false;failed.store(true);
+                            break;
+                        }
+                    }
+                }
+                if(done==UINT64_MAX||stopRequested.load(std::memory_order_relaxed))ok=false;
+            }
+        }
+        CUDA_EXTERNAL_SEMAPHORE_WAIT_PARAMS wait{};wait.params.fence.value=value;
+        ok=ok&&!failed.load()&&cu(cpuCall(2,[&]{return cuWaitExternalSemaphoresAsyncFn(&inputSemaphore,&wait,1,stream);}),"cuWaitExternalSemaphoresAsync");
+        bool profiling=false;const unsigned profileSlot=unsigned(profileHead%kProfileJobs);
+        if(profileGpu){
+            resolveGpu();logGpu();
+            if(profileHead-profileTail<kProfileJobs-1)profiling=ok&&cu(cuEventRecordFn(events[2*profileSlot],stream),"profile cuEventRecord");
+            if(!profiling)profileGap=true;
+        }
         if(ok&&e.boundPair!=pairSerial){
             ok=cv(cpuCall(3,[&]{return setImage(e.handle,"SrcImage0",inputs[reset?parity:1-parity].image);}),"SetImage previous")&&
                 cv(cpuCall(4,[&]{return setImage(e.handle,"SrcImage1",inputs[parity].image);}),"SetImage current")&&
@@ -429,6 +456,7 @@ struct VfgBackend::Impl {
             hr(completion->Signal(value),"release rejected VFG completion");
             ok=false;
         }
+        if(ok)e.lastSubmittedFence=value;
         return ok;
     }
     void checkCudaCompletion(bool ctxAlreadyCurrent=false){
@@ -447,6 +475,9 @@ struct VfgBackend::Impl {
             hr(completion->Signal(queuedFence),"release VFG waits after CUDA fault");
     }
     void work(){
+        // Keep CUDA submission responsive under high-priority engine/audio load
+        // without competing with MMCSS "Pro Audio" real-time threads.
+        SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_ABOVE_NORMAL);
         // Keep the CUDA context bound persistently on this dedicated worker thread
         // (avoids per-subframe cuCtxPushCurrent/cuCtxPopCurrent overhead).
         Current workerCtx(*this,false);
@@ -787,6 +818,7 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     if(!hr(context.device()->CreateFence(0,D3D12_FENCE_FLAG_SHARED,IID_PPV_ARGS(&p.producer)),"CreateFence producer")||
        !hr(context.device()->CreateFence(0,D3D12_FENCE_FLAG_SHARED,IID_PPV_ARGS(&p.completion)),"CreateFence completion")||
        !p.importFence(p.producer.Get(),p.inputSemaphore)||!p.importFence(p.completion.Get(),p.outputSemaphore))return false;
+    p.pairDrainEvent=CreateEventW(nullptr,FALSE,FALSE,nullptr);
     // With the GPU pair test the SDK's own detection is off: it made every
     // NvVFX_Run wait on the GPU (measured 2026-10-11: host 3.5 ms -> 0.13 ms per
     // 4K Run) and repeated per subframe (+0.2 ms GPU each).
@@ -1003,6 +1035,7 @@ void VfgBackend::shutdown(){
     if(!p.highFlowPatch.reset())log::error("vfg-flow-scale","cannot prove VFG High flow patch restoration; keeping safe state until process exit");
     if(!p.ampereCompat.reset())log::error("vfg-ampere","cannot prove restoration; compatibility modules retained until process exit");
     p.producer.Reset();p.completion.Reset();
+    if(p.pairDrainEvent){CloseHandle(p.pairDrainEvent);p.pairDrainEvent=nullptr;}
     for(auto i=p.libraries.rbegin();i!=p.libraries.rend();++i)FreeLibrary(*i);
     impl_=std::make_unique<Impl>();
 #endif

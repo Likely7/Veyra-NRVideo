@@ -547,7 +547,8 @@ bool TelemetrySampler::start(const std::filesystem::path& csv) {
                "sched_wait_p95_ms,process_cpu_p95_ms,present_cpu_p95_ms,frames,generated,capture_received,capture_dropped,"
                "capture_rate_skipped,preview_skipped,fg_budget_limited,display_vrr,composition_mode,content_fps,"
                "nominal_source_fps,display_refresh_hz,source_w,source_h,applying,"
-               "scanout_fps,scanout_low1_fps,scanout_drops,scanout_repeats\n", st.file);
+               "scanout_fps,scanout_low1_fps,scanout_drops,scanout_repeats,"
+               "scanout_supported,scanout_composed,display_lock_active,scanout_displayed,scanout_multi_repeats\n", st.file);
     std::fflush(st.file);
     if (PdhOpenQueryW(nullptr, 0, &st.query) == ERROR_SUCCESS) {
         if (PdhAddEnglishCounterW(st.query, L"\\GPU Engine(*)\\Utilization Percentage", 0, &st.engine) != ERROR_SUCCESS) st.engine = nullptr;
@@ -730,8 +731,12 @@ void TelemetrySampler::run() {
             opt(sample.scanoutFps); opt(sample.scanoutLow1Fps);
             add(",%llu,%llu", static_cast<unsigned long long>(sample.scanoutDrops),
                 static_cast<unsigned long long>(sample.scanoutRepeats));
+            add(",%d,%d,%d,%llu,%llu",
+                int(sample.scanoutSupported), int(sample.scanoutComposed), int(sample.displayLockActive),
+                static_cast<unsigned long long>(sample.scanoutDisplayed),
+                static_cast<unsigned long long>(sample.scanoutMultiRepeats));
         } else {
-            for (int c = 0; c < 29; ++c) empty();
+            for (int c = 0; c < 34; ++c) empty();
         }
         row += '\n';
         if (st.file) { std::fputs(row.c_str(), st.file); std::fflush(st.file); }

@@ -885,9 +885,9 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
             ++received;latestArrival=arrival;
             recentArrivals.push_back(arrival);
             while(recentArrivals.size()>1&&(recentArrivals.size()>1024||arrival-recentArrivals.front()>std::chrono::seconds(2)))recentArrivals.pop_front();
+            if(frameEvent)SetEvent(frameEvent);
         }
         wake.notify_one();
-        if(frameEvent)SetEvent(frameEvent);
     }
     bool allocateFrames(const SourceOpenDesc& desc){auto& p=*this;
     // Native capture with the graph's device: the three mailbox frames are
@@ -959,9 +959,9 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                 ++compressedDecoded;
                 if((compressedDecoded%600)==0)log::info("capture-decode",std::format("decoded={} errors={} queueDrops={} reorderDrops={} decodeMs={:.3f} convertMs={:.3f} workers={} backend={} (parallel MJPEG)",
                     compressedDecoded,compressedErrors,compressedDropped,reorderDrops,decoder.decodeMsAverage(),decoder.convertMsAverage(),1+extraDecodeThreads.size(),decoder.backendName()));
+                if(frameEvent)SetEvent(frameEvent);
             }
             wake.notify_one();decodeWake.notify_one();
-            if(frameEvent)SetEvent(frameEvent);
         }
     }
     void decodeLoop(){
@@ -1041,11 +1041,10 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                 pendingDuration=captureDuration(stamp.start,stamp.end,stamp.completeTime,nominalDuration100ns);
                 ++compressedDecoded;
                 if((compressedDecoded%600)==0)log::info("capture-decode",std::format("decoded={} errors={} queueDrops={} decodeMs={:.3f} convertMs={:.3f} backend={} (decode worker)",compressedDecoded,compressedErrors,compressedDropped,compressedDecoder.decodeMsAverage(),compressedDecoder.convertMsAverage(),compressedDecoder.backendName()));
+                // Signal under mutex so readWithWait()'s ResetEvent can never race ahead of SetEvent.
+                if(frameEvent)SetEvent(frameEvent);
             }
             wake.notify_one();decodeWake.notify_one();
-            // The engine waits on this event; the callback's signal fired before
-            // the picture existed.
-            if(frameEvent)SetEvent(frameEvent);
         }
     }
     HRESULT STDMETHODCALLTYPE SampleCB(double time,IMediaSample* sample)override{
@@ -1205,10 +1204,12 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                 recentArrivals.push_back(arrival);
                 while(recentArrivals.size()>1&&(recentArrivals.size()>1024||arrival-recentArrivals.front()>std::chrono::seconds(2)))recentArrivals.pop_front();
                 timingSequence=received;copied100ns=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count()/100;
+                // Signal manual-reset frameEvent while holding mutex so readWithWait()
+                // cannot consume pending + ResetEvent before SetEvent fires (stale-signal spin).
+                if((publishedNewPending||callbackError||driverCadenceLost)&&frameEvent)SetEvent(frameEvent);
             }
         }
         if(enqueued)decodeWake.notify_one();
-        if(publishedNewPending&&frameEvent)SetEvent(frameEvent);
         if(repeatCount==1||(repeatCount&&repeatCount%50==0))
             log::info("capture-mailbox",std::format("retainedFirstCopies={} (same-picture repeat discarded, original timestamp retained)",repeatCount));
         if(timingSequence&&(timingSequence%120==0||lockWaitMs>5))log::info("capture-callback",std::format("source={} entryToLockMs={:.3f} entryToCopiedMs={:.3f} bytes={} compressed={} arrivalDeltaMs={:.3f} ptsDeltaMs={:.3f} sampleDurationMs={:.3f} (callback cost, not display latency)",timingSequence,lockWaitMs,(copied100ns-std::chrono::duration_cast<std::chrono::nanoseconds>(arrival.time_since_epoch()).count()/100)/10000.0,sample->GetActualDataLength(),compressedPath,arrivalDeltaMs,ptsDeltaMs,hasStopTime?double(sampleEnd-sampleStart)/10000:-1));
@@ -3181,6 +3182,7 @@ SourceReadStatus CaptureCardSource::readWithWait(pipeline::FramePacket& packet,c
             }
         }
         if(!p.pending){
+            if(p.frameEvent)ResetEvent(p.frameEvent);
             if(Impl::Clock::now()-p.lastFrame<=Impl::videoGapTimeout)return SourceReadStatus::Waiting;
             noVideoAfterRun_=p.sequence==0;
             log::warn("capture-video-gap",std::format("received={} delivered={} dropped={} nominalFps={:.3f} extent={}x{} format={} compressed={} (no new frame for 3 seconds)",

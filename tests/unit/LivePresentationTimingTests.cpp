@@ -1945,6 +1945,44 @@ int main(){
             check(afterIdle.low1Fps && std::abs(*afterIdle.low1Fps - 60.0) < 0.5,
                   "ScanoutTelemetryTracker >2 s idle gap avoids fabricating 3 s freeze and recovers ~60.0 fps 1% low");
         }
+
+        // 6. multiRepeatsTotal counts fixed-refresh gaps with dr >= 3 && dp >= 1, ignoring dr <= 2 and VRR.
+        {
+            ScanoutTelemetryTracker fixedTracker(kQpcFreq);
+            int64_t qpc = 60000000;
+            uint32_t p = 1, r = 1;
+            fixedTracker.observe(makeSample(p, r, r, qpc, kPeriod60, false));
+            // Normal 1-refresh step (dr=1, dp=1) -> must NOT increment multiRepeatsTotal.
+            ++p; ++r; qpc += int64_t(std::llround(kPeriod60));
+            fixedTracker.observe(makeSample(p, r, r, qpc, kPeriod60, false));
+            // Single clean repeat (dr=2, dp=1) -> must NOT increment multiRepeatsTotal.
+            ++p; r += 2; qpc += int64_t(std::llround(2.0 * kPeriod60));
+            fixedTracker.observe(makeSample(p, r, r, qpc, kPeriod60, false));
+            check(fixedTracker.snapshot(qpc, true, 2).multiRepeatsTotal == 0,
+                  "ScanoutTelemetryTracker multiRepeatsTotal stays 0 for dr==1 and dr==2");
+            // Multi-refresh stalls (dr=3, dp=1 and dr=4, dp=1) on fixed-refresh -> increments twice.
+            ++p; r += 3; qpc += int64_t(std::llround(3.0 * kPeriod60));
+            fixedTracker.observe(makeSample(p, r, r, qpc, kPeriod60, false));
+            ++p; r += 4; qpc += int64_t(std::llround(4.0 * kPeriod60));
+            fixedTracker.observe(makeSample(p, r, r, qpc, kPeriod60, false));
+            check(fixedTracker.snapshot(qpc, true, 2).multiRepeatsTotal == 2,
+                  "ScanoutTelemetryTracker multiRepeatsTotal increments for fixed-refresh dr>=3 && dp>=1");
+            fixedTracker.reset(qpc);
+            check(fixedTracker.snapshot(qpc, true, 2).multiRepeatsTotal == 0,
+                  "ScanoutTelemetryTracker::reset clears multiRepeatsTotal");
+
+            // VRR active: dr >= 3 && dp >= 1 must NEVER increment multiRepeatsTotal.
+            ScanoutTelemetryTracker vrrTracker(kQpcFreq);
+            int64_t vqpc = 70000000;
+            uint32_t vp = 1, vr = 1;
+            vrrTracker.observe(makeSample(vp, vr, vr, vqpc, kPeriod60, true));
+            ++vp; vr += 3; vqpc += int64_t(std::llround(3.0 * kPeriod60));
+            vrrTracker.observe(makeSample(vp, vr, vr, vqpc, kPeriod60, true));
+            ++vp; vr += 5; vqpc += int64_t(std::llround(5.0 * kPeriod60));
+            vrrTracker.observe(makeSample(vp, vr, vr, vqpc, kPeriod60, true));
+            check(vrrTracker.snapshot(vqpc, true, 2).multiRepeatsTotal == 0,
+                  "ScanoutTelemetryTracker multiRepeatsTotal stays 0 when VRR is active");
+        }
     }
     return failed?1:0;
 }

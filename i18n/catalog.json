@@ -1051,6 +1051,20 @@
       "tr": "%1 / %2 format"
     },
     {
+      "zh": "%1 Hz 固定刷新 · 锁帧已生效",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "%1 Hz 固定更新率 · 鎖幀已生效",
+      "en": "%1 Hz fixed refresh · Display lock active",
+      "ja": "%1 Hz 固定リフレッシュ・フレームロック有効",
+      "ko": "%1 Hz 고정 주사율 · 프레임 잠금 활성",
+      "es": "Refresco fijo de %1 Hz · Bloqueo de pantalla activo",
+      "fr": "Rafraîchissement fixe %1 Hz · Verrouillage actif",
+      "de": "%1 Hz feste Bildwiederholrate · Display-Lock aktiv",
+      "pt-BR": "Atualização fixa de %1 Hz · Trava de exibição ativa",
+      "ru": "Фикс. %1 Гц · блокировка вывода активна",
+      "tr": "%1 Hz sabit yenileme · Ekran kilidi etkin"
+    },
+    {
       "zh": "%1 · 去重后约 %2 fps",
       "src": "src/ui/bridge/Status.cpp",
       "zh-TW": "%1 · 去重後約 %2 fps",
@@ -8849,6 +8863,20 @@
       "tr": "XeSS etkinleştirilemedi; önceki ayarlar geri yüklendi"
     },
     {
+      "zh": "XeSS 模式下无法统计真实上屏",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "XeSS 模式下無法統計實際顯示",
+      "en": "True display scanout cannot be measured in XeSS mode",
+      "ja": "XeSS モードでは実表示を計測できません",
+      "ko": "XeSS 모드에서는 실제 표시를 측정할 수 없습니다",
+      "es": "No se puede medir la salida real en pantalla en modo XeSS",
+      "fr": "L'affichage réel ne peut pas être mesuré en mode XeSS",
+      "de": "Die echte Anzeige kann im XeSS-Modus nicht gemessen werden",
+      "pt-BR": "Não é possível medir a exibição real no modo XeSS",
+      "ru": "Реальный вывод на экран не измеряется в режиме XeSS",
+      "tr": "XeSS modunda gerçek ekran çıkışı ölçülemez"
+    },
+    {
       "zh": "XeSS 自行调度呈现，此项当前不生效，选择会保留",
       "src": "qml/ProPage.qml",
       "zh-TW": "XeSS 自行排程呈現，此項目前不生效，選擇會保留",
@@ -9535,6 +9563,20 @@
       "tr": "Ekran"
     },
     {
+      "zh": "上屏 %1 fps · 1% low %2 · 丢帧 %3 · 重复 %4",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "顯示 %1 fps · 1% low %2 · 掉幀 %3 · 重複 %4",
+      "en": "Display %1 fps · 1% low %2 · Drops %3 · Repeats %4",
+      "ja": "実表示 %1 fps · 1% low %2 · ドロップ %3 · 重複 %4",
+      "ko": "표시 %1 fps · 1% low %2 · 드롭 %3 · 반복 %4",
+      "es": "Pantalla %1 fps · 1% low %2 · Perdidos %3 · Repetidos %4",
+      "fr": "Écran %1 fps · 1% low %2 · Perdus %3 · Répétés %4",
+      "de": "Anzeige %1 fps · 1% low %2 · Verworfen %3 · Wiederholt %4",
+      "pt-BR": "Tela %1 fps · 1% low %2 · Perdidos %3 · Repetidos %4",
+      "ru": "Вывод %1 fps · 1% low %2 · Пропуски %3 · Повторы %4",
+      "tr": "Ekran %1 fps · 1% low %2 · Düşen %3 · Tekrar %4"
+    },
+    {
       "zh": "上屏 FPS: %1 (1% low %2 · 丢帧 %3 · 重复 %4)",
       "src": "src/ui/bridge/Export.cpp",
       "zh-TW": "顯示 FPS: %1 (1% low %2 · 掉幀 %3 · 重複 %4)",
@@ -9575,6 +9617,34 @@
       "pt-BR": "Perdas / repetições",
       "ru": "Пропуски / повторы",
       "tr": "Düşen / tekrar kare"
+    },
+    {
+      "zh": "上屏丢帧异常",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "顯示掉幀異常",
+      "en": "Scanout drops detected",
+      "ja": "表示ドロップ異常",
+      "ko": "표시 드롭 이상",
+      "es": "Caída grave en pantalla",
+      "fr": "Pertes d'affichage critiques",
+      "de": "Kritische Bildverluste",
+      "pt-BR": "Perdas críticas na exibição",
+      "ru": "Критичные пропуски вывода",
+      "tr": "Ciddi ekran kare kaybı"
+    },
+    {
+      "zh": "上屏波动偏大",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "顯示波動偏大",
+      "en": "Scanout pacing unstable",
+      "ja": "表示間隔のばらつき大",
+      "ko": "표시 간격 변동 큼",
+      "es": "Ritmo en pantalla inestable",
+      "fr": "Cadence d'affichage instable",
+      "de": "Anzeigetakt instabil",
+      "pt-BR": "Ritmo de exibição instável",
+      "ru": "Нестабильный темп вывода",
+      "tr": "Ekran zamanlaması dengesiz"
     },
     {
       "zh": "上屏等待偏高",
@@ -13901,6 +13971,20 @@
       "pt-BR": "O Windows não pode medir diretamente a exibição real no modo Permitir tearing ou XeSS",
       "ru": "Windows не может напрямую измерять реальный вывод на экран в режиме «Разрешить разрывы кадра» или XeSS",
       "tr": "Windows, Yırtılmaya izin ver veya XeSS modunda gerçek ekran çıkışını doğrudan ölçemez"
+    },
+    {
+      "zh": "允许撕裂模式下无法统计真实上屏",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "允許撕裂模式下無法統計實際顯示",
+      "en": "True display scanout cannot be measured in Allow tearing mode",
+      "ja": "ティアリングを許可モードでは実表示を計測できません",
+      "ko": "티어링 허용 모드에서는 실제 표시를 측정할 수 없습니다",
+      "es": "No se puede medir la salida real en pantalla en modo Permitir tearing",
+      "fr": "L'affichage réel ne peut pas être mesuré en mode Autoriser le déchirement",
+      "de": "Die echte Anzeige kann im Modus „Tearing erlauben“ nicht gemessen werden",
+      "pt-BR": "Não é possível medir a exibição real no modo Permitir tearing",
+      "ru": "Реальный вывод на экран не измеряется в режиме «Разрешить разрывы кадра»",
+      "tr": "Yırtılmaya izin ver modunda gerçek ekran çıkışı ölçülemez"
     },
     {
       "zh": "允许本机控制录制和截图",
@@ -20190,6 +20274,20 @@
       "tr": "Her zaman son adım"
     },
     {
+      "zh": "固定刷新锁帧已生效",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "固定更新率鎖幀已生效",
+      "en": "Fixed-refresh display lock active",
+      "ja": "固定リフレッシュのフレームロック有効",
+      "ko": "고정 주사율 프레임 잠금 활성",
+      "es": "Bloqueo de refresco fijo activo",
+      "fr": "Verrouillage sur rafraîchissement fixe actif",
+      "de": "Display-Lock bei fester Bildwiederholrate aktiv",
+      "pt-BR": "Trava de atualização fixa ativa",
+      "ru": "Блокировка вывода на фиксированной частоте активна",
+      "tr": "Sabit yenileme ekran kilidi etkin"
+    },
+    {
       "zh": "固定节点不能复制",
       "src": "src/engine/EffectChain.cpp",
       "zh-TW": "固定節點不能複製",
@@ -22878,6 +22976,20 @@
       "tr": "Ön ayar olarak kaydet"
     },
     {
+      "zh": "存在上屏丢帧",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "存在顯示掉幀",
+      "en": "Scanout drops",
+      "ja": "表示ドロップあり",
+      "ko": "표시 드롭 있음",
+      "es": "Fotogramas perdidos",
+      "fr": "Images perdues",
+      "de": "Anzeige-Verluste",
+      "pt-BR": "Quadros perdidos",
+      "ru": "Есть пропуски вывода",
+      "tr": "Ekran kare kaybı var"
+    },
+    {
       "zh": "安全",
       "src": "qml/ProDisplayPanel.qml",
       "zh-TW": "安全",
@@ -24626,6 +24738,20 @@
       "pt-BR": "Taxa de atualização variável ativa",
       "ru": "Переменная частота экрана активна",
       "tr": "Ekran değişken yenilemesi etkin"
+    },
+    {
+      "zh": "屏幕实际呈现存在明显长帧间隔；请确认全屏播放、同步模式为“自动”，必要时降低补帧档位或处理分辨率。",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "螢幕實際呈現存在明顯長幀間隔；請確認全螢幕播放、同步模式為「自動」，必要時降低補幀檔位或處理解析度。",
+      "en": "Noticeable long intervals occurred on the display; confirm fullscreen playback and Sync set to “Auto”, and lower the frame generation tier or processing resolution if needed.",
+      "ja": "画面の実際の表示間隔に顕著な長い遅延があります。全画面再生と同期モード「自動」を確認し、必要に応じてフレーム生成の品質や処理解像度を下げてください。",
+      "ko": "실제 화면 표시에 눈에 띄는 긴 프레임 간격이 발생했습니다. 전체 화면 재생과 동기화 모드 “자동”을 확인하고 필요하면 프레임 생성 단계나 처리 해상도를 낮추세요.",
+      "es": "Se detectaron intervalos largos visibles en pantalla; confirma la reproducción en pantalla completa y el modo de sincronización en “Automático”, y baja el nivel de interpolación o la resolución de procesamiento si hace falta.",
+      "fr": "Des intervalles longs notables se sont produits à l'écran ; vérifiez le mode plein écran et la synchronisation sur « Automatique », et réduisez le niveau d'interpolation ou la résolution de traitement si besoin.",
+      "de": "Auf dem Bildschirm traten spürbar lange Bildintervalle auf; prüfe Vollbildwiedergabe und Synchronisation auf „Automatisch“ und senke bei Bedarf die Zwischenbild-Stufe oder Verarbeitungsauflösung.",
+      "pt-BR": "Ocorreram intervalos longos visíveis na tela; confirme a reprodução em tela cheia e a sincronização em “Automático”, e reduza o nível de interpolação ou a resolução de processamento se necessário.",
+      "ru": "При реальном выводе на экран возникали заметные длинные интервалы; убедитесь, что включён полноэкранный режим и синхронизация «Авто», а при необходимости снизьте уровень интерполяции или разрешение обработки.",
+      "tr": "Ekranda belirgin uzun kare aralıkları oluştu; tam ekran oynatmayı ve eşitleme modunun “Otomatik” olduğunu doğrulayın, gerekirse kare üretimi düzeyini veya işleme çözünürlüğünü düşürün."
     },
     {
       "zh": "屏幕捕获",
@@ -28744,6 +28870,20 @@
       "tr": "Geçerli kullanıcı için kaydedildi. Yönetici olarak çalışan OBS ve diğer yayın uygulamaları sistem bileşenleri gerektirir."
     },
     {
+      "zh": "当前会话未采集到真实上屏数据",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "目前工作階段未擷取到實際顯示資料",
+      "en": "No true display scanout data was captured in this session",
+      "ja": "このセッションでは実表示データが記録されませんでした",
+      "ko": "이 세션에서는 실제 표시 데이터가 수집되지 않았습니다",
+      "es": "No se capturaron datos reales de salida en pantalla en esta sesión",
+      "fr": "Aucune donnée d'affichage réel n'a été recueillie lors de cette session",
+      "de": "In dieser Sitzung wurden keine echten Anzeigedaten erfasst",
+      "pt-BR": "Nenhum dado de exibição real foi capturado nesta sessão",
+      "ru": "В этом сеансе данные реального вывода на экран не собраны",
+      "tr": "Bu oturumda gerçek ekran çıkışı verisi toplanamadı"
+    },
+    {
       "zh": "当前修改尚未保存：",
       "src": "src/ui/QmlPlayerBridge.cpp",
       "zh-TW": "當前修改尚未儲存：",
@@ -28812,6 +28952,20 @@
       "pt-BR": "Este pacote não possui os componentes de execução para esta funcionalidade",
       "ru": "В этом пакете отсутствуют компоненты среды выполнения для этой функции",
       "tr": "Bu pakette bu özelliğin çalışma zamanı bileşenleri yok"
+    },
+    {
+      "zh": "当前处于窗口系统合成，容易顶掉补帧画面；建议切换全屏播放，或在同步设置中开启自动同步并避免额外叠加层。",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "目前處於視窗系統合成，容易頂掉補幀畫面；建議切換全螢幕播放，或在同步設定中開啟自動同步並避免額外疊加層。",
+      "en": "Windowed system composition easily overwrites generated frames; switch to fullscreen playback, keep Sync set to Auto, and avoid extra overlays.",
+      "ja": "ウィンドウのシステム合成では生成フレームが上書きされやすくなります。全画面再生に切り替え、同期を「自動」にし、余分なオーバーレイを閉じてください。",
+      "ko": "창 모드의 시스템 합성은 생성 프레임을 쉽게 덮어쓸 수 있습니다. 전체 화면 재생으로 전환하고 동기화를 자동으로 설정하며 추가 오버레이를 피하세요.",
+      "es": "La composición en ventana suele sobrescribir fotogramas generados; cambia a pantalla completa, mantén la sincronización en Automático y evita superposiciones adicionales.",
+      "fr": "La composition en mode fenêtré écrase facilement les images générées ; passez en plein écran, gardez la synchronisation sur Automatique et évitez les superpositions supplémentaires.",
+      "de": "Die Systemkomposition im Fenstermodus verdrängt erzeugte Bilder leicht; wechsle in den Vollbildmodus, nutze automatische Synchronisation und vermeide zusätzliche Overlays.",
+      "pt-BR": "A composição do sistema em modo janela facilmente descarta quadros gerados; mude para tela cheia, mantenha a sincronização em Automático e evite sobreposições extras.",
+      "ru": "Системная композиция в оконном режиме легко вытесняет сгенерированные кадры; перейдите в полноэкранный режим, оставьте синхронизацию «Авто» и отключите лишние оверлеи.",
+      "tr": "Pencereli sistem birleştirme üretilen kareleri kolayca ezebilir; tam ekran oynatmaya geçin, eşitlemeyi Otomatik konumda tutun ve fazladan katmanları kapatın."
     },
     {
       "zh": "当前字幕库：%1（替换或放入新版数据库可覆盖内置库）",
@@ -33250,6 +33404,20 @@
       "pt-BR": "Enviar FPS: %1",
       "ru": "Представить FPS: %1",
       "tr": "Gönderim FPS'si: %1"
+    },
+    {
+      "zh": "提交侧 1% low 看似较高（%1 fps），但屏幕上仍有明显长间隔；建议切换全屏、确认同步模式为“自动”并降低 GPU 压力。",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "提交側 1% low 看似較高（%1 fps），但螢幕上仍有明顯長間隔；建議切換全螢幕、確認同步模式為「自動」並降低 GPU 壓力。",
+      "en": "Submit-side 1% low looks high (%1 fps), yet the screen still had noticeable long intervals; switch to fullscreen, confirm Sync is “Auto”, and reduce GPU load.",
+      "ja": "送信側の 1% low は高く見えますが（%1 fps）、実際の画面では長い間隔が発生しています。全画面に切り替え、同期モード「自動」を確認し、GPU 負荷を下げてください。",
+      "ko": "제출 측 1% low는 높아 보이지만(%1 fps) 실제 화면에서는 긴 간격이 발생했습니다. 전체 화면으로 전환하고 동기화 모드를 “자동”으로 확인한 뒤 GPU 부하를 낮추세요.",
+      "es": "El 1% low de envío parece alto (%1 fps), pero en pantalla aún hubo intervalos largos visibles; cambia a pantalla completa, confirma la sincronización en “Automático” y reduce la carga de la GPU.",
+      "fr": "Le 1% low côté soumission paraît élevé (%1 fps), mais l'écran subit encore de longs intervalles ; passez en plein écran, vérifiez la synchronisation « Automatique » et allégez la charge GPU.",
+      "de": "Der eingereichte 1% low wirkt hoch (%1 fps), auf dem Bildschirm traten aber dennoch lange Intervalle auf; wechsle in den Vollbildmodus, stelle Synchronisation auf „Automatisch“ und senke die GPU-Last.",
+      "pt-BR": "O 1% low de envio parece alto (%1 fps), mas a tela ainda teve intervalos longos visíveis; mude para tela cheia, confirme a sincronização em “Automático” e reduza a carga da GPU.",
+      "ru": "Показатель 1% low при отправке выглядит высоким (%1 fps), но на экране всё равно возникали длинные интервалы; перейдите в полноэкранный режим, включите синхронизацию «Авто» и снизьте нагрузку на GPU.",
+      "tr": "Gönderim tarafı 1% low yüksek görünse de (%1 fps) ekranda belirgin uzun aralıklar oluştu; tam ekrana geçin, eşitleme modunun “Otomatik” olduğunu doğrulayın ve GPU yükünü azaltın."
     },
     {
       "zh": "提交帧率",
@@ -40588,6 +40756,20 @@
       "tr": "sistem bileşimi algılandı"
     },
     {
+      "zh": "检测到系统合成，全屏可避免被顶掉",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "偵測到系統合成，全螢幕可避免被頂掉",
+      "en": "System composition detected · Fullscreen avoids dropped frames",
+      "ja": "システム合成を検出・全画面でドロップを回避できます",
+      "ko": "시스템 합성 감지됨 · 전체 화면으로 드롭 방지 가능",
+      "es": "Composición del sistema detectada · Pantalla completa evita pérdidas",
+      "fr": "Composition système détectée · Le plein écran évite les pertes",
+      "de": "Systemkomposition erkannt · Vollbild vermeidet Bildverluste",
+      "pt-BR": "Composição do sistema detectada · Tela cheia evita perdas",
+      "ru": "Обнаружена системная композиция · Полноэкранный режим уберёт пропуски",
+      "tr": "Sistem birleştirme algılandı · Tam ekran kare kaybını önler"
+    },
+    {
       "zh": "检测到网络丢包，已自动跳过 %1 处",
       "src": "src/ui/QmlPlayerBridge.cpp",
       "zh-TW": "偵測到網路丟包，已自動跳過 %1 處",
@@ -47098,6 +47280,90 @@
       "tr": "4K60 NV12, 1440p60 HDR ya da 4K30 HDR arayın. Gönderiden örnekler"
     },
     {
+      "zh": "真实上屏 1% low 偏低",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "實際顯示 1% low 偏低",
+      "en": "True display 1% low is low",
+      "ja": "実表示 1% low が低下しています",
+      "ko": "실제 표시 1% low가 낮음",
+      "es": "El 1% low real en pantalla es bajo",
+      "fr": "Le 1% low d'affichage réel est bas",
+      "de": "Echter Anzeige-1%-low zu niedrig",
+      "pt-BR": "O 1% low de exibição real está baixo",
+      "ru": "Низкий реальный 1% low вывода",
+      "tr": "Gerçek ekran 1% low değeri düşük"
+    },
+    {
+      "zh": "真实上屏 1% low 偏低（中位 %1 fps）",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "實際顯示 1% low 偏低（中位 %1 fps）",
+      "en": "True display 1% low is low (median %1 fps)",
+      "ja": "実表示 1% low が低下（中央値 %1 fps）",
+      "ko": "실제 표시 1% low 낮음(중앙값 %1 fps)",
+      "es": "El 1% low real en pantalla es bajo (mediana %1 fps)",
+      "fr": "Le 1% low d'affichage réel est bas (médiane %1 fps)",
+      "de": "Echter Anzeige-1%-low zu niedrig (Median %1 fps)",
+      "pt-BR": "O 1% low de exibição real está baixo (mediana %1 fps)",
+      "ru": "Низкий реальный 1% low вывода (медиана %1 fps)",
+      "tr": "Gerçek ekran 1% low düşük (medyan %1 fps)"
+    },
+    {
+      "zh": "真实上屏 1% low 偏低（中位 %1 fps，达标线 %2 fps）",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "實際顯示 1% low 偏低（中位 %1 fps，達標線 %2 fps）",
+      "en": "True display 1% low is low (median %1 fps, target %2 fps)",
+      "ja": "実表示 1% low が低下（中央値 %1 fps、基準 %2 fps）",
+      "ko": "실제 표시 1% low 낮음(중앙값 %1 fps, 기준 %2 fps)",
+      "es": "El 1% low real en pantalla es bajo (mediana %1 fps, objetivo %2 fps)",
+      "fr": "Le 1% low d'affichage réel est bas (médiane %1 fps, cible %2 fps)",
+      "de": "Echter Anzeige-1%-low zu niedrig (Median %1 fps, Ziel %2 fps)",
+      "pt-BR": "O 1% low de exibição real está baixo (mediana %1 fps, meta %2 fps)",
+      "ru": "Низкий реальный 1% low вывода (медиана %1 fps, норма %2 fps)",
+      "tr": "Gerçek ekran 1% low düşük (medyan %1 fps, hedef %2 fps)"
+    },
+    {
+      "zh": "真实上屏存在丢帧",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "實際顯示存在掉幀",
+      "en": "True display scanout dropped frames",
+      "ja": "実表示でフレームドロップが発生しています",
+      "ko": "실제 표시에서 프레임 드롭이 발생함",
+      "es": "La salida real en pantalla perdió fotogramas",
+      "fr": "Des images ont été perdues à l'affichage réel",
+      "de": "Bei der echten Anzeige wurden Bilder verworfen",
+      "pt-BR": "A exibição real perdeu quadros",
+      "ru": "При реальном выводе на экран пропущены кадры",
+      "tr": "Gerçek ekran çıkışında kare kaybı oluştu"
+    },
+    {
+      "zh": "真实上屏存在丢帧（稳态 %1 帧）",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "實際顯示存在掉幀（穩態 %1 幀）",
+      "en": "True display scanout dropped frames (%1 steady)",
+      "ja": "実表示でフレームドロップ発生（定常 %1 フレーム）",
+      "ko": "실제 표시 프레임 드롭 발생(정상 상태 %1프레임)",
+      "es": "Pérdida real de fotogramas en pantalla (%1 en estado estable)",
+      "fr": "Pertes d'images à l'affichage réel (%1 en régime stable)",
+      "de": "Echte Anzeigeverluste (%1 Bilder im Dauerbetrieb)",
+      "pt-BR": "Perda real de quadros na tela (%1 em regime estável)",
+      "ru": "Пропуски при реальном выводе (%1 кадров в установившемся режиме)",
+      "tr": "Gerçek ekran çıkışında kare kaybı (kararlı %1 kare)"
+    },
+    {
+      "zh": "真实上屏存在丢帧（稳态 %1 帧，约 %2 帧/分钟）",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "實際顯示存在掉幀（穩態 %1 幀，約 %2 幀/分鐘）",
+      "en": "True display scanout dropped frames (%1 steady, ~%2/min)",
+      "ja": "実表示でフレームドロップ発生（定常 %1 フレーム、約 %2/分）",
+      "ko": "실제 표시 프레임 드롭 발생(정상 상태 %1프레임, 분당 약 %2)",
+      "es": "Pérdida real de fotogramas en pantalla (%1 estables, ~%2/min)",
+      "fr": "Pertes d'images à l'affichage réel (%1 stables, ~%2/min)",
+      "de": "Echte Anzeigeverluste (%1 im Dauerbetrieb, ~%2/Min.)",
+      "pt-BR": "Perda real de quadros na tela (%1 estáveis, ~%2/min)",
+      "ru": "Пропуски при реальном выводе (%1 кадров, ~%2/мин)",
+      "tr": "Gerçek ekran çıkışında kare kaybı (kararlı %1 kare, ~%2/dk)"
+    },
+    {
       "zh": "真实上屏帧率",
       "src": "qml/ProDisplayPanel.qml",
       "zh-TW": "實際顯示幀率",
@@ -47138,6 +47404,34 @@
       "pt-BR": "Taxa real de exibição (composição em janela, estatísticas DXGI) · Perdas %1 · Repetições %2",
       "ru": "Реальная частота вывода (оконная композиция, статистика DXGI) · Пропуски %1 · Повторы %2",
       "tr": "Gerçek ekran kare hızı (pencereli birleştirme, DXGI yenileme istatistiği) · Düşen %1 · Tekrar %2"
+    },
+    {
+      "zh": "真实上屏异常",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "實際顯示異常",
+      "en": "Scanout degraded",
+      "ja": "実表示異常",
+      "ko": "실제 표시 이상",
+      "es": "Salida degradada",
+      "fr": "Affichage dégradé",
+      "de": "Anzeige beeinträchtigt",
+      "pt-BR": "Exibição degradada",
+      "ru": "Просадка вывода",
+      "tr": "Ekran çıkışı bozuldu"
+    },
+    {
+      "zh": "真实上屏检测",
+      "src": "qml/PerfDiagnosticsDialog.qml",
+      "zh-TW": "實際顯示檢測",
+      "en": "True Display Scanout",
+      "ja": "実表示チェック",
+      "ko": "실제 표시 점검",
+      "es": "Comprobación real en pantalla",
+      "fr": "Contrôle d'affichage réel",
+      "de": "Echte Anzeigeprüfung",
+      "pt-BR": "Verificação real de exibição",
+      "ru": "Проверка реального вывода",
+      "tr": "Gerçek Ekran Çıkışı"
     },
     {
       "zh": "睡眠（可唤醒）",
@@ -59292,6 +59586,20 @@
       "tr": "Cihazı bağladıktan sonra önce temel görüntüyü kontrol etmek için iyileştirmeyi kapatın, sonra ihtiyacınız olanı açın"
     },
     {
+      "zh": "连续重复 ≥3 次刷新：%1 次",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "連續重複 ≥3 次更新：%1 次",
+      "en": "Stalls repeating ≥3 refreshes: %1",
+      "ja": "3 リフレッシュ以上の連続重複：%1 回",
+      "ko": "3회 이상 연속 반복 새로고침: %1회",
+      "es": "Repeticiones seguidas de ≥3 refrescos: %1",
+      "fr": "Répétitions consécutives ≥3 rafraîchissements : %1",
+      "de": "Mehrfach-Wiederholungen (≥3 Refreshes): %1",
+      "pt-BR": "Repetições consecutivas ≥3 atualizações: %1",
+      "ru": "Повторы ≥3 обновлений подряд: %1",
+      "tr": "≥3 yenileme üst üste tekrar: %1"
+    },
+    {
       "zh": "退出 Xbox 账号？",
       "src": "qml/XboxSourceDialog.qml",
       "zh-TW": "登出 Xbox 帳號？",
@@ -59838,6 +60146,20 @@
       "tr": "Herhangi bir DX12 GPU için evrensel AI video kare üretimi (2X / 3X); temiz görüntü sunar ancak GPU yükü ve gecikmesi daha yüksektir"
     },
     {
+      "zh": "通过 · 无丢帧",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "通過 · 無掉幀",
+      "en": "Pass · No drops",
+      "ja": "合格・ドロップなし",
+      "ko": "통과 · 드롭 없음",
+      "es": "Correcto · 0 perdidos",
+      "fr": "OK · 0 perte",
+      "de": "OK · 0 Verluste",
+      "pt-BR": "OK · 0 perdas",
+      "ru": "Норма · без пропусков",
+      "tr": "Geçti · Kayıp yok"
+    },
+    {
       "zh": "通透锐利",
       "src": "qml/NrTuningWindow.qml",
       "zh-TW": "通透銳利",
@@ -59878,6 +60200,20 @@
       "pt-BR": "Experimente se a imagem apresentar artefatos em uma GPU integrada Intel. Desative a decodificação por software e reconecte.",
       "ru": "Попробуйте при искажении изображения на встроенной графике Intel. Отключите программное декодирование и переподключитесь.",
       "tr": "Intel tümleşik ekran kartında video bozuluyorsa bunu deneyin. Uygulamak için yazılımla çözmeyi kapatıp yeniden bağlanın."
+    },
+    {
+      "zh": "部分帧提交偏晚被下一帧顶掉或屏幕重复显示上一帧；检查是否开启了同步模式“自动”、全屏独占并降低 GPU 负载。",
+      "src": "src/ui/PerfDiagnostics.cpp",
+      "zh-TW": "部分幀提交偏晚被下一幀頂掉或螢幕重複顯示上一幀；檢查是否開啟了同步模式「自動」、全螢幕獨佔並降低 GPU 負載。",
+      "en": "Some frames were presented late and overwritten by the next frame or caused repeated refreshes; verify Sync is “Auto”, use fullscreen, and reduce GPU load.",
+      "ja": "一部フレームの送信が遅れて次のフレームに上書きされたか、前のフレームが重複表示されました。同期モード「自動」と全画面表示を確認し、GPU 負荷を下げてください。",
+      "ko": "일부 프레임이 늦게 제출되어 다음 프레임에 덮어씌워졌거나 이전 프레임이 반복 표시되었습니다. 동기화 모드 “자동”과 전체 화면을 확인하고 GPU 부하를 낮추세요.",
+      "es": "Algunos fotogramas llegaron tarde y fueron sobrescritos por el siguiente o repitieron el anterior; verifica la sincronización en “Automático”, usa pantalla completa y reduce la carga de la GPU.",
+      "fr": "Certaines images ont été soumises trop tard et remplacées par la suivante ou ont répété la précédente ; vérifiez la synchronisation « Automatique », utilisez le plein écran et réduisez la charge GPU.",
+      "de": "Einige Bilder wurden zu spät eingereicht und vom nächsten überschrieben oder führten zu wiederholten Refreshes; prüfe Synchronisation auf „Automatisch“, nutze Vollbild und senke die GPU-Last.",
+      "pt-BR": "Alguns quadros foram enviados tarde e substituídos pelo próximo ou repetiram o anterior; verifique a sincronização em “Automático”, use tela cheia e reduza a carga da GPU.",
+      "ru": "Часть кадров подавалась с опозданием и вытеснялась следующим кадром либо вызывала повтор предыдущего; проверьте синхронизацию «Авто», полноэкранный режим и снизьте нагрузку на GPU.",
+      "tr": "Bazı kareler geç gönderildiği için sonraki kareyle ezildi veya önceki kare tekrarlandı; eşitleme modunun “Otomatik” olduğunu doğrulayın, tam ekran kullanın ve GPU yükünü azaltın."
     },
     {
       "zh": "部分轨道当前封装装不下，未保留（详见队列说明）",
