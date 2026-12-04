@@ -1146,7 +1146,10 @@ bool EnhanceGraph::createResources()
         rgbTex_=makeTexture(context_.device(),packedWidth,srcH_,DXGI_FORMAT_R8G8B8A8_UNORM,false);
         if(!rgbTex_)return false;
         for(unsigned i=0;i<2;++i){upRgb_[i]=makeUploadBuffer(context_.device(),rgbPitch_*srcH_);
-            if(!upRgb_[i]||FAILED(upRgb_[i]->Map(0,nullptr,reinterpret_cast<void**>(&mappedRgb_[i]))))return false;
+            // Empty read range: the CPU only writes this upload heap. A null
+            // range tells the runtime the whole buffer might be read back.
+            const D3D12_RANGE noRead{0,0};
+            if(!upRgb_[i]||FAILED(upRgb_[i]->Map(0,&noRead,reinterpret_cast<void**>(&mappedRgb_[i]))))return false;
         }
     }
     srcRgba_ = makeTexture(context_.device(), srcW_, srcH_, DXGI_FORMAT_R16G16B16A16_FLOAT, true);
@@ -1372,9 +1375,12 @@ bool EnhanceGraph::createResources()
 
     // Persistent mapping of the NV12 upload ring (before any views).
     bool uploadsMapped = true;
+    const D3D12_RANGE noRead{0,0};
     for (int i = 0; i < 2; ++i) {
-        if (FAILED(upLuma_[i]->Map(0, nullptr, reinterpret_cast<void**>(&mappedLuma_[i]))) ||
-            FAILED(upChroma_[i]->Map(0, nullptr, reinterpret_cast<void**>(&mappedChroma_[i])))) {
+        // Write-only persistent map. These pointers are never read; scene
+        // samples come from the source or the capture proxy (CaptureUploadFrame.h).
+        if (FAILED(upLuma_[i]->Map(0, &noRead, reinterpret_cast<void**>(&mappedLuma_[i]))) ||
+            FAILED(upChroma_[i]->Map(0, &noRead, reinterpret_cast<void**>(&mappedChroma_[i])))) {
             uploadsMapped = false;
         }
     }

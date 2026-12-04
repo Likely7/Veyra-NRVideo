@@ -34,12 +34,62 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <emmintrin.h>
+#if defined(_MSC_VER)
 #include <intrin.h>
+#else
+#include <cpuid.h>
+#endif
+#include <emmintrin.h>
 #include <smmintrin.h>
+#if defined(_MSC_VER) || defined(__AVX2__)
+#include <immintrin.h>
+#endif
 #include <vector>
 
 namespace veyra::pipeline {
+
+#if !defined(_MSC_VER)
+inline unsigned __popcnt(unsigned value) { return __builtin_popcount(value); }
+#endif
+
+// True when this binary can execute AVX2 and the OS has enabled the YMM state.
+// MSVC emits the AVX2 intrinsics without compiling the rest of the file for
+// AVX2, so the check stays. A GCC/Clang build with -mavx2 already requires it.
+inline bool pictureCompareAvx2() {
+#if defined(__AVX2__) && !defined(_MSC_VER)
+    return true;
+#elif defined(_MSC_VER) || defined(__AVX2__)
+    static const bool enabled = [] {
+        int info[4] = {};
+#if defined(_MSC_VER)
+        __cpuid(info, 0);
+        if (info[0] < 7) return false;
+        __cpuid(info, 1);
+        const bool osxsave = (info[2] & (1 << 27)) != 0;
+        const bool avx = (info[2] & (1 << 28)) != 0;
+        if (!osxsave || !avx) return false;
+        const unsigned long long xcr = _xgetbv(0);
+        if ((xcr & 0x6) != 0x6) return false;
+        __cpuidex(info, 7, 0);
+        return (info[1] & (1 << 5)) != 0;
+#else
+        unsigned eax = 0, ebx = 0, ecx = 0, edx = 0;
+        if (!__get_cpuid(1, &eax, &ebx, &ecx, &edx)) return false;
+        const bool osxsave = (ecx & (1u << 27)) != 0;
+        const bool avx = (ecx & (1u << 28)) != 0;
+        if (!osxsave || !avx) return false;
+        const unsigned int xcr = 0, eaxXcr = 0;
+        __asm__ volatile("xgetbv" : "=a"(eax), "=d"(edx) : "c"(xcr));
+        if ((eax & 0x6) != 0x6) return false;
+        if (!__get_cpuid_count(7, 0, &eax, &ebx, &ecx, &edx)) return false;
+        return (ebx & (1u << 5)) != 0;
+#endif
+    }();
+    return enabled;
+#else
+    return false;
+#endif
+}
 
 struct PicturePlane {
     const uint8_t* data = nullptr;
@@ -77,6 +127,18 @@ public:
     explicit PictureReference(unsigned space = 0) : space_(uint64_t(space & 0xFF) << 56) {}
     void reset() { valid_ = false; pending_ = false; }
 
+    // AVX2 when the OS has enabled it (i9-9900K and every RTX 4060 Ti host).
+    // A compile without the AVX2 intrinsics, or a CPU whose XCR0 has AVX off,
+    // stays on the SSE2 path. `wide` in the span helpers forces the choice the
+    // tests check; production observe() asks for wide and accepts the fallback.
+    static bool avx2Available() { return pictureCompareAvx2(); }
+    static void compareSpanBytes(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, bool wide, uint64_t& over, unsigned& max) {
+        compareBytes(a, b, n, band, over, max, wide);
+    }
+    static void compareSpanWords(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, bool wide, uint64_t& over, unsigned& max) {
+        compareWords(a, b, n, band, over, max, wide);
+    }
+
     // band: per-component tolerance in the stored unit (bandFor(); ignored for Exact).
     // deferCopy: a new picture is numbered at once but becomes the reference only
     // in commit(), which the caller runs with the same planes after it handed the
@@ -91,11 +153,12 @@ public:
         if (valid_ && !pending_ && total == bytes_ && kind == kind_ && band == band_) {
             const uint64_t decided = std::max<uint64_t>(tolerance + 1, kDecidedOver);
             const uint8_t* ref = reference_.data(); unsigned max = 0;
+            const bool wide = pictureCompareAvx2();
             for (unsigned p = 0; p < count && r.over < decided; ++p)
                 for (unsigned y = 0; y < planes[p].rows && r.over < decided; ++y, ref += planes[p].rowBytes) {
                     const uint8_t* row = planes[p].data + size_t(y) * planes[p].pitch;
-                    if (kind == PictureComponents::Words) compareWords(row, ref, planes[p].rowBytes, band, r.over, max);
-                    else compareBytes(row, ref, planes[p].rowBytes, band, r.over, max);
+                    if (kind == PictureComponents::Words) compareWords(row, ref, planes[p].rowBytes, band, r.over, max, wide);
+                    else compareBytes(row, ref, planes[p].rowBytes, band, r.over, max, wide);
                 }
             r.max8 = band ? (max * kBand8 + band / 2) / band : max;
             if (r.over <= tolerance) { r.id = space_ | id_; r.repeat = true; return r; }
@@ -125,9 +188,33 @@ private:
                 std::memcpy(ref, planes[p].data + size_t(y) * planes[p].pitch, planes[p].rowBytes);
         valid_ = true;
     }
-    static void compareBytes(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& max) {
+    static void compareBytes(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& max, bool wide) {
+        size_t i = 0; uint64_t count = 0;
+#if defined(_MSC_VER) || defined(__AVX2__)
+        // 32-byte steps, then a scalar tail. Mixing SSE after AVX in this
+        // function would pay a transition stall on every row; the narrow path
+        // below stays SSE2 and is the one a CPU without AVX2 runs.
+        if (wide && pictureCompareAvx2()) {
+            const __m256i limit = _mm256_set1_epi8(char(band)), zero = _mm256_setzero_si256();
+            __m256i peak = zero;
+            for (; i + 32 <= n; i += 32) {
+                const __m256i x = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i)), y = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i));
+                const __m256i d = _mm256_or_si256(_mm256_subs_epu8(x, y), _mm256_subs_epu8(y, x));
+                peak = _mm256_max_epu8(peak, d);
+                const unsigned within = unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_subs_epu8(d, limit), zero)));
+                count += __popcnt(~within);
+            }
+            alignas(32) uint8_t lanes[32]; _mm256_store_si256(reinterpret_cast<__m256i*>(lanes), peak);
+            for (const uint8_t v : lanes) max = std::max<unsigned>(max, v);
+            for (; i < n; ++i) { const unsigned d = a[i] > b[i] ? a[i] - b[i] : b[i] - a[i]; max = std::max(max, d); count += d > band; }
+            over += count;
+            return;
+        }
+#else
+        (void)wide;
+#endif
         const __m128i limit = _mm_set1_epi8(char(band)), zero = _mm_setzero_si128();
-        __m128i peak = zero; size_t i = 0; uint64_t count = 0;
+        __m128i peak = zero;
         for (; i + 16 <= n; i += 16) {
             const __m128i x = _mm_loadu_si128(reinterpret_cast<const __m128i*>(a + i)), y = _mm_loadu_si128(reinterpret_cast<const __m128i*>(b + i));
             const __m128i d = _mm_or_si128(_mm_subs_epu8(x, y), _mm_subs_epu8(y, x));
@@ -140,9 +227,34 @@ private:
         over += count;
     }
     // Little-endian 16-bit components (P010/P016 and >8-bit planar frames).
-    static void compareWords(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& max) {
+    static void compareWords(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& max, bool wide) {
+        size_t i = 0; uint64_t count = 0;
+#if defined(_MSC_VER) || defined(__AVX2__)
+        if (wide && pictureCompareAvx2()) {
+            const __m256i limit = _mm256_set1_epi16(short(band)), zero = _mm256_setzero_si256();
+            __m256i peak = zero;
+            for (; i + 32 <= n; i += 32) {
+                const __m256i x = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i)), y = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i));
+                const __m256i d = _mm256_or_si256(_mm256_subs_epu16(x, y), _mm256_subs_epu16(y, x));
+                peak = _mm256_max_epu16(peak, d);
+                // Two mask bits per 16-bit component, same as the SSE2 path.
+                const unsigned within = unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi16(_mm256_subs_epu16(d, limit), zero)));
+                count += __popcnt(~within) / 2;
+            }
+            alignas(32) uint16_t lanes[16]; _mm256_store_si256(reinterpret_cast<__m256i*>(lanes), peak);
+            for (const uint16_t v : lanes) max = std::max<unsigned>(max, v);
+            for (; i + 2 <= n; i += 2) {
+                const unsigned x = a[i] | (unsigned(a[i + 1]) << 8), y = b[i] | (unsigned(b[i + 1]) << 8), d = x > y ? x - y : y - x;
+                max = std::max(max, d); count += d > band;
+            }
+            over += count;
+            return;
+        }
+#else
+        (void)wide;
+#endif
         const __m128i limit = _mm_set1_epi16(short(band)), zero = _mm_setzero_si128();
-        __m128i peak = zero; size_t i = 0; uint64_t count = 0;
+        __m128i peak = zero;
         for (; i + 16 <= n; i += 16) {
             const __m128i x = _mm_loadu_si128(reinterpret_cast<const __m128i*>(a + i)), y = _mm_loadu_si128(reinterpret_cast<const __m128i*>(b + i));
             const __m128i d = _mm_or_si128(_mm_subs_epu16(x, y), _mm_subs_epu16(y, x));
