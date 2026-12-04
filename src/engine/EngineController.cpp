@@ -262,6 +262,13 @@ bool EngineController::remotePlayMappedController(uint64_t destination, std::wea
     target->setMappedController(std::move(input), remotePlayTouchpadPressOnly_);
     return true;
 }
+void EngineController::setRemotePlayGyroToStick(const remoteplay::GyroToStick::Config& cfg, const remoteplay::AimCurve& curve) {
+    std::lock_guard lock(mutex_);
+    gyroToStickConfig_ = cfg;
+    gyroAimCurve_ = curve;
+    if (activeRemote_) activeRemote_->setGyroToStick(cfg, curve);
+    if (controlRemote_) controlRemote_->setGyroToStick(cfg, curve);
+}
 bool EngineController::remotePlayInputActive() const {
     std::lock_guard lock(mutex_);
     return snapshot_.remotePlay && (snapshot_.running || snapshot_.transport == TransportState::Opening);
@@ -296,10 +303,13 @@ void EngineController::controlLoop(std::stop_token stop){
         if(old){const auto closing=Clock::now();old->close();veyra::log::info("remoteplay-control",std::format("controller-only session closed in {:.0f} ms",elapsedMs(closing)));}
         if(request&&!stop.stop_requested()){
             auto session=std::make_shared<source::RemotePlaySessionSource>();
+            {std::lock_guard lock(mutex_);session->setGyroToStick(gyroToStickConfig_,gyroAimCurve_);}
             const bool ok=session->connect(std::move(*request));
             veyra::log::info("remoteplay-control",std::format("controller-only session start ok={} alive={}",ok,session->alive()));
             // Kept even when the start failed: its status carries the reason.
-            std::lock_guard lock(mutex_);controlRemote_=std::move(session);
+            std::lock_guard lock(mutex_);
+            session->setGyroToStick(gyroToStickConfig_,gyroAimCurve_);
+            controlRemote_=std::move(session);
         }
         {std::lock_guard lock(controlMutex_);controlBusy_=controlStarting_=false;}
         controlIdle_.notify_all();
@@ -785,7 +795,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     auto remote=remoteRequest?std::make_shared<source::RemotePlaySessionSource>(true):nullptr;
     const bool isRemote=bool(remote);
-    {std::lock_guard lock(mutex_);activeRemote_=remote;}
+    {std::lock_guard lock(mutex_);if(remote)remote->setGyroToStick(gyroToStickConfig_,gyroAimCurve_);activeRemote_=remote;}
 #else
     (void)remoteRequest;const bool isRemote=false;
 #endif

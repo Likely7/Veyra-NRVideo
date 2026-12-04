@@ -149,6 +149,223 @@ ColumnLayout {
         }
     }
 
+    Rectangle {
+        id: gyroAimCard
+        objectName: "controller-panel-gyro-aim"
+        Layout.fillWidth: true
+        visible: !page.keyboard && !page.xbox && !!page.bridge
+        implicitHeight: gyroCol.implicitHeight + 24
+        color: Theme.card2
+        radius: Theme.rCard
+        border.width: 1
+        border.color: Theme.stroke2
+        readonly property var cfg: page.bridge?.ps5GyroAim ?? ({})
+        readonly property int mode: Number(cfg.mode ?? 0)
+        readonly property bool activeMode: mode > 0
+
+        ColumnLayout {
+            id: gyroCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 12
+            spacing: 10
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("陀螺仪瞄准（映射右摇杆）")
+                    color: Theme.t1
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fsBody
+                    font.weight: Font.DemiBold
+                }
+                ControllerPanelButton {
+                    text: qsTr("L2 自动校准")
+                    enabled: page.control.gyro === true
+                    onClicked: page.bridge?.ps5L2AutoCalibrate()
+                }
+                ControllerPanelButton {
+                    text: qsTr("静止校准")
+                    enabled: page.control.gyro === true
+                    onClicked: page.bridge?.ps5Calibrate()
+                }
+            }
+
+            Text {
+                id: l2CalStatusText
+                Layout.fillWidth: true
+                property string statusStr: String(gyroAimCard.cfg.calStatus ?? "")
+                visible: statusStr.length > 0
+                text: statusStr
+                color: Theme.accent
+                font.family: Theme.fontUi
+                font.pixelSize: Theme.fsSmall
+                wrapMode: Text.WordWrap
+            }
+
+            VRow {
+                label: qsTr("启用方式")
+                VSelect {
+                    id: gyroModeBox
+                    implicitWidth: 168
+                    readonly property var modeOptions: [
+                        { id: "0", label: qsTr("关闭") },
+                        { id: "1", label: qsTr("仅按住 L2 瞄准") },
+                        { id: "3", label: qsTr("L2 瞄准或 R2 开火") }
+                    ]
+                    value: {
+                        const m = String(gyroAimCard.mode)
+                        const hit = modeOptions.find(o => o.id === m)
+                        return hit ? hit.label : qsTr("关闭")
+                    }
+                    options: modeOptions
+                    onPicked: id => page.bridge?.ps5GyroAimSet("mode", Number(id))
+                }
+            }
+
+            VRow {
+                visible: gyroAimCard.activeMode
+                label: qsTr("横向灵敏度")
+                RowLayout {
+                    spacing: 8
+                    VSlider {
+                        id: gyroSensX
+                        Layout.preferredWidth: 120
+                        from: 0.2; to: 8.0; stepSize: 0.1
+                        valueFromModel: true
+                        value: Number(gyroAimCard.cfg.sensX ?? 1.5)
+                        defaultValue: 1.5
+                        resettable: true
+                        live: false
+                        onMoved: v => page.bridge?.ps5GyroAimSet("sensX", v)
+                    }
+                    VSliderValue {
+                        Layout.minimumWidth: 44
+                        text: Number(gyroSensX.displayedValue).toFixed(2) + "×"
+                        slider: gyroSensX
+                    }
+                }
+            }
+
+            VRow {
+                visible: gyroAimCard.activeMode
+                label: qsTr("纵向灵敏度")
+                RowLayout {
+                    spacing: 8
+                    VSlider {
+                        id: gyroSensY
+                        Layout.preferredWidth: 120
+                        from: 0.2; to: 8.0; stepSize: 0.1
+                        valueFromModel: true
+                        value: Number(gyroAimCard.cfg.sensY ?? 1.8)
+                        defaultValue: 1.8
+                        resettable: true
+                        live: false
+                        onMoved: v => page.bridge?.ps5GyroAimSet("sensY", v)
+                    }
+                    VSliderValue {
+                        Layout.minimumWidth: 44
+                        text: Number(gyroSensY.displayedValue).toFixed(2) + "×"
+                        slider: gyroSensY
+                    }
+                }
+            }
+
+            VRow {
+                visible: gyroAimCard.activeMode
+                label: qsTr("游戏死区补偿")
+                RowLayout {
+                    spacing: 8
+                    VSlider {
+                        id: gyroDz
+                        Layout.preferredWidth: 120
+                        from: 0.0; to: 0.30; stepSize: 0.01
+                        valueFromModel: true
+                        value: Number(gyroAimCard.cfg.deadzone ?? 0.12)
+                        defaultValue: 0.12
+                        resettable: true
+                        live: false
+                        onMoved: v => page.bridge?.ps5GyroAimSet("deadzone", v)
+                    }
+                    VSliderValue {
+                        Layout.minimumWidth: 44
+                        text: Math.round(gyroDz.displayedValue * 100) + "%"
+                        slider: gyroDz
+                    }
+                }
+            }
+
+            VRow {
+                visible: gyroAimCard.activeMode
+                label: qsTr("响应曲线反演")
+                RowLayout {
+                    spacing: 8
+                    VSlider {
+                        id: gyroCurve
+                        Layout.preferredWidth: 120
+                        from: 0.8; to: 2.6; stepSize: 0.05
+                        valueFromModel: true
+                        value: Number(gyroAimCard.cfg.curve ?? 1.0)
+                        defaultValue: 1.0
+                        resettable: true
+                        live: false
+                        onMoved: v => page.bridge?.ps5GyroAimSet("curve", v)
+                    }
+                    VSliderValue {
+                        Layout.minimumWidth: 44
+                        text: Number(gyroCurve.displayedValue).toFixed(2)
+                        slider: gyroCurve
+                    }
+                }
+            }
+
+            VRow {
+                visible: gyroAimCard.activeMode
+                label: qsTr("防手抖阈值")
+                RowLayout {
+                    spacing: 8
+                    VSlider {
+                        id: gyroTight
+                        Layout.preferredWidth: 120
+                        from: 0.0; to: 0.08; stepSize: 0.002
+                        valueFromModel: true
+                        value: Number(gyroAimCard.cfg.tightening ?? 0.0)
+                        defaultValue: 0.0
+                        resettable: true
+                        live: false
+                        onMoved: v => page.bridge?.ps5GyroAimSet("tightening", v)
+                    }
+                    VSliderValue {
+                        Layout.minimumWidth: 44
+                        text: Number(gyroTight.displayedValue).toFixed(3)
+                        slider: gyroTight
+                    }
+                }
+            }
+
+            VRow {
+                visible: gyroAimCard.activeMode
+                label: qsTr("重力空间投影（Player Space）")
+                VSwitch {
+                    checked: gyroAimCard.cfg.playerSpace !== false
+                    onToggled: on => page.bridge?.ps5GyroAimSet("playerSpace", on)
+                }
+            }
+
+            VRow {
+                visible: gyroAimCard.activeMode
+                label: qsTr("反转垂直轴")
+                VSwitch {
+                    checked: gyroAimCard.cfg.invertY === true
+                    onToggled: on => page.bridge?.ps5GyroAimSet("invertY", on)
+                }
+            }
+        }
+    }
+
     Text {
         Layout.fillWidth: true
         objectName: "controller-panel-default-binding-hint"

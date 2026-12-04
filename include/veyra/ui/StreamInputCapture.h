@@ -88,6 +88,7 @@ public:
     QVariantList drivingAlternateBindings() const;
     QString driveKeyLabel() const;
     bool driving() const { return mapper_.driving(); }
+    const remoteplay::AimCurve& measuredAimCurve() const { return mapper_.tuning().measuredCurve; }
     Q_INVOKABLE void selectDriving(bool on);
     Q_INVOKABLE void learnDriveKey(QObject* learningControls);
     Q_INVOKABLE void learnQuickKey(QObject* learningControls);

@@ -2,6 +2,7 @@
 // Private bridge state shared by cohesive implementation modules.
 // Public QML API, ownership, polling and settings contracts remain in QmlPlayerBridge.h.
 #include "veyra/media/FFmpegDeinterlacer.h"
+#include "veyra/remoteplay/GyroToStick.h"
 #include "veyra/ui/QmlPlayerBridge.h"
 #include "StartupFullscreenRequest.h"
 #include "veyra/gfx/PresentSink.h"
@@ -522,6 +523,71 @@ struct QmlPlayerBridge::Impl {
     bool ps5ControlNoPair = false;           // switched on without a pairing; cleared once pairings exist
 #if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_XBOX)
     remoteplay::ControllerInput controller;
+    remoteplay::GyroToStick gyroToStick;
+    bool gyroToStickSynced = false;
+    int l2AutoCalStage = 0; // 0=idle, 1=waiting L2, 2=sampling stationary noise under L2
+    int l2AutoCalSamples = 0;
+    double l2AutoCalPeakNoise = 0.0;
+    QString l2AutoCalStatus;
+    void syncGyroToStick() {
+        remoteplay::GyroToStick::Config cfg;
+        cfg.mode = prefs.value(QStringLiteral("ps5GyroAimMode"), 0).toInt();
+        cfg.sensitivityX = prefs.value(QStringLiteral("ps5GyroAimSensX"), 1.5).toDouble();
+        cfg.sensitivityY = prefs.value(QStringLiteral("ps5GyroAimSensY"), 1.8).toDouble();
+        cfg.gameDeadzone = prefs.value(QStringLiteral("ps5GyroAimDeadzone"), 0.12).toDouble();
+        cfg.gameCurve = prefs.value(QStringLiteral("ps5GyroAimCurve"), 1.0).toDouble();
+        cfg.tightening = prefs.value(QStringLiteral("ps5GyroAimTightening"), 0.0).toDouble();
+        cfg.invertY = prefBool("ps5GyroAimInvertY", false);
+        cfg.playerSpace = prefBool("ps5GyroAimPlayerSpace", true);
+        gyroToStick.setConfig(cfg);
+        gyroToStickSynced = true;
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+        const remoteplay::AimCurve curve = streamInput ? streamInput->measuredAimCurve() : remoteplay::AimCurve{};
+        engine.setRemotePlayGyroToStick(gyroToStick.config(), curve);
+#endif
+    }
+    bool pollGyroCalibration(const remoteplay::ControllerState& state) {
+        if (!gyroToStickSynced) syncGyroToStick();
+        if (l2AutoCalStage <= 0) return false;
+        const QString prevStatus = l2AutoCalStatus;
+        const bool l2Held = state.l2 >= 25;
+        const bool stickMoved = std::hypot(double(state.rightX) / 32767.0, double(state.rightY) / 32767.0) > 0.25;
+        if (stickMoved) {
+            l2AutoCalStage = 0;
+            l2AutoCalStatus = QStringLiteral("检测到右摇杆移动，已取消自动校准。");
+        } else if (l2AutoCalStage == 1) {
+            if (l2Held) {
+                controller.calibrate();
+                l2AutoCalStage = 2;
+                l2AutoCalSamples = 0;
+                l2AutoCalPeakNoise = 0.0;
+                l2AutoCalStatus = QStringLiteral("正在按住 L2 采集零偏与静止抖动，请稳住手柄 1.5 秒…");
+            }
+        } else if (l2AutoCalStage == 2) {
+            if (!l2Held) {
+                l2AutoCalStage = 0;
+                l2AutoCalStatus = QStringLiteral("已松开 L2，自动校准已取消。");
+            } else if (state.motionValid) {
+                const double spd = std::hypot(double(state.gyro[0]), double(state.gyro[1]));
+                if (spd < 0.10) {
+                    l2AutoCalPeakNoise = std::max(l2AutoCalPeakNoise, spd);
+                    ++l2AutoCalSamples;
+                }
+                if (l2AutoCalSamples >= 300) { // ~1.2s at 4ms
+                    const double bestTight = std::clamp(std::round(l2AutoCalPeakNoise * 1.05 * 500.0) / 500.0, 0.0, 0.015);
+                    prefs[QStringLiteral("ps5GyroAimTightening")] = bestTight;
+                    const double sx = prefs.value(QStringLiteral("ps5GyroAimSensX"), 1.5).toDouble();
+                    const double sy = prefs.value(QStringLiteral("ps5GyroAimSensY"), 1.8).toDouble();
+                    if (sy < sx * 1.15) prefs[QStringLiteral("ps5GyroAimSensY")] = std::round(sx * 1.2 * 20.0) / 20.0;
+                    syncGyroToStick();
+                    savePrefs();
+                    l2AutoCalStage = 0;
+                    l2AutoCalStatus = QStringLiteral("L2 体感自动校准完成 · 零偏已扣 · 防手抖 %1").arg(bestTight, 0, 'f', 3);
+                }
+            }
+        }
+        return l2AutoCalStatus != prevStatus;
+    }
     // One SDL pad reader shared by PS5 stream, PS5 手柄控制, PC and Xbox streaming.
     // Each user acquires it and only the last release stops it, so the timer of a
     // source that just ended never cuts off the pad the next source started using.

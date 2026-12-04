@@ -1,5 +1,6 @@
 #pragma once
 #include "RemotePlaySource.h"
+#include "veyra/remoteplay/GyroToStick.h"
 #include "veyra/sink/CaptureAudioSession.h"
 #include <atomic>
 #include <condition_variable>
@@ -31,6 +32,7 @@ public:
     void close() noexcept override;
     void controller(remoteplay::ControllerState state);
     void setMappedController(std::weak_ptr<remoteplay::MappedController>, bool touchpadPressOnly);
+    void setGyroToStick(const remoteplay::GyroToStick::Config&, const remoteplay::AimCurve& = {});
     bool loginPin(uint64_t requestId,std::string_view pin);
     remoteplay::ControllerFeedback takeFeedback();
     remoteplay::SessionInbox::Snapshot sessionSnapshot() const;
@@ -70,6 +72,8 @@ private:
     remoteplay::ControllerState controller_;
     std::weak_ptr<remoteplay::MappedController> mappedController_;
     bool mappedPressOnly_ = false;
+    remoteplay::GyroToStick gyroToStick_;
+    remoteplay::AimCurve gyroAimCurve_;
     std::deque<ControllerUpdate> pendingControllers_;
     remoteplay::HostTime controllerStamp_=0;
     uint64_t skipped_=0;
