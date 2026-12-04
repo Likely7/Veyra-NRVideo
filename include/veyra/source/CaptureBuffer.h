@@ -38,4 +38,40 @@ constexpr long captureDesiredVideoBuffers(CaptureBufferMode mode, long width, lo
     }
     return 0;
 }
+
+// Pools the sink used to require even when the policy above asked for fewer.
+// Uncompressed direct-connect required 3; compressed required 4.
+constexpr long captureHistoricalVideoBuffers(bool compressed) { return compressed ? 4 : 3; }
+
+// Sink allocator floor. A positive captureDesiredVideoBuffers result is both
+// the upstream suggestion and this floor. DriverDefault, and any connect whose
+// size is not known yet, keeps the historical floor so we do not shrink a pool
+// the user asked us to leave alone or a frame whose extent we could not read.
+constexpr long captureSinkVideoBuffers(CaptureBufferMode mode, long width, long height, bool compressed) {
+    if (width <= 0 || height <= 0) return captureHistoricalVideoBuffers(compressed);
+    const long desired = captureDesiredVideoBuffers(mode, width, height);
+    return desired > 0 ? desired : captureHistoricalVideoBuffers(compressed);
+}
+
+// MJPEG pictures do not depend on each other, so the undecoded waiting line
+// uses the same count as the pin pool. Inter-frame codecs stay at 3: emptying
+// that line waits for a keyframe and can add latency.
+constexpr long captureMjpegQueueLimit(CaptureBufferMode mode, long width, long height) {
+    if (width <= 0 || height <= 0) return 3;
+    const long desired = captureDesiredVideoBuffers(mode, width, height);
+    return desired > 0 ? desired : 3;
+}
+
+// Advisory compressed allocator bytes. 512 KiB covers a typical 1080p MJPEG
+// picture. A larger declared biSizeImage is kept so a high-bitrate frame is
+// not why a smaller buffer count is rejected. 0 and other placeholders outside
+// 32 KiB..8 MiB stay on the 512 KiB floor.
+constexpr long captureCompressedBufferBytes(long declaredImageBytes) {
+    constexpr long kFloor = 512 * 1024;
+    constexpr long kMin = 32 * 1024;
+    constexpr long kMax = 8 * 1024 * 1024;
+    if (declaredImageBytes >= kMin && declaredImageBytes <= kMax && declaredImageBytes > kFloor)
+        return declaredImageBytes;
+    return kFloor;
+}
 }
