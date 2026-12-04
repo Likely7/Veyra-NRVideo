@@ -3820,10 +3820,12 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             resolved.range==ColorRange::Full?0.0f:1.0f,resolved.matrix==YuvMatrix::BT2020NCL?2.0f:resolved.matrix==YuvMatrix::BT601?0.0f:1.0f,resolved.primaries==ColorPrimaries::BT2020?1.0f:0.0f,uintBits(desc_.packedInput)};
         if(desc_.packedInput){
             c[8]=desc_.hdrWorking()?1.f:0.f;c[9]=toneMapPeakNits_;c[10]=203.f;
-            if(desc_.packedInput==8){
-                if(resolved.range==ColorRange::Limited&&resolved.fullRangeChroma)c[4]=2.f;
+            // 4/5 = UYVY/YVYU, 8 = Y210. Location 0 keeps the co-sited filter.
+            if(desc_.packedInput==4||desc_.packedInput==5||desc_.packedInput==8)
                 c[11]=uintBits(unsigned(resolved.chromaLocation));
-            }
+            if(desc_.packedInput==8&&resolved.range==ColorRange::Limited&&resolved.fullRangeChroma)c[4]=2.f;
+        }else if(desc_.yuy2Input){
+            c[7]=uintBits(unsigned(resolved.chromaLocation));
         }
         if(grade)packColorGradeConstants(colorTables_,c+(desc_.packedInput?12:8));
         if(resolved.scRgb){c[4]=desc_.hdrWorking()?1.f:2.f;c[5]=toneMapPeakNits_;}

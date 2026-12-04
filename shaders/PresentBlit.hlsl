@@ -14,8 +14,8 @@ cbuffer PresentBlitConstants : register(b0)
 {
     // 64 = 输出前加抖动（12 位源量化到 10 位交换链时抑制色带）。
     // 64 = dither before output (suppresses banding when a 12-bit source is quantised
-    // onto a 10-bit swapchain).
-    float4 srcDims; // z flags: 1=sRGB encode, 2=fine, 4=PQ encode, 8=SDR white, 16=HDR curve, 32=PQ, 64/128=rotation, 256=dither decode
+    // onto a 10-bit swapchain). 1024 = 8-bit SDR resample dither (display only).
+    float4 srcDims; // z flags: 1=sRGB encode, 2=fine, 4=PQ encode, 8=SDR white, 16=HDR curve, 32=PQ, 64/128=rotation, 256=alpha, 512=10-bit dither, 1024=8-bit resample dither
     float4 dstDims; // x/y=client extent z/w=view center
     // Custom: static HDR brightness curve, applied on absolute nits before the PQ
     // encode. See veyra/engine/HdrOutputTuning.h for the contract; every field is
@@ -234,6 +234,16 @@ float DitherOffset(uint2 pixel)
     return (noise - 0.5) / 1023.0;
 }
 
+// Half an 8-bit code, held just inside the UNORM rounding boundary so a
+// value that is already an exact code stays that code. Filtered resamples
+// land between codes; this turns the step into stable screen-space noise.
+// One extra arithmetic sequence in the existing blit. No pass, no fetch.
+float SdrResampleDither(uint2 pixel)
+{
+    float noise = frac(52.9829189 * frac(dot(float2(pixel), float2(0.06711056, 0.00583715))));
+    return (noise - 0.5) * (0.998 / 255.0);
+}
+
 float4 psMain(VSOut input) : SV_Target
 {
     // zoom==0 retains the original contract for diagnostic harness callers.
@@ -258,12 +268,16 @@ float4 psMain(VSOut input) : SV_Target
     const float2 dx=ddx(p),dy=ddy(p);
     if(outside)return float4(0,0,0,(flags&256)?0:1);
     float4 color;
+    bool resampled=true;
     if(flags&2){
         // Source texels per output pixel along each source axis (a quarter turn
         // swaps which screen axis drives which).
         const float2 scale=max(abs(dx),abs(dy));
         const int2 last=int2(width,height)-1;
-        color=all(scale<1.001)?MagnifySample(p,last):MinifySample(p,max(scale,1.0),size);
+        const bool magnify=all(scale<1.001);
+        color=magnify?MagnifySample(p,last):MinifySample(p,max(scale,1.0),size);
+        // 1:1 aligned pixels are a texel load. Leave them byte-exact.
+        resampled=!magnify||any(abs(p-round(p))>=0.0005);
     }else color=sourceTex.SampleLevel(linearClamp,uv,0);
     if((flags&256)&&color.a>1e-6)color.rgb/=color.a;
     if(flags&32)color.rgb=HdrDecodePq(color.rgb);
@@ -279,6 +293,13 @@ float4 psMain(VSOut input) : SV_Target
     if(flags&512){
         const int2 p=int2(input.pos.xy);
         color.rgb=saturate(color.rgb+DitherOffset(uint2(p)));
+    }
+    // SDR swapchain is 8-bit. Dither only pixels the scaler actually mixed,
+    // and only while every channel is still an SDR code. HDR values above 1
+    // and exact 1:1 copies are left alone. The 8-bit video frame, screenshots
+    // and the virtual camera do not go through this write.
+    if((flags&1024)&&resampled&&all(color.rgb<=1.0001)){
+        color.rgb=saturate(color.rgb+SdrResampleDither(uint2(input.pos.xy)));
     }
     return color;
 }
