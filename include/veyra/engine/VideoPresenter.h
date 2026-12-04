@@ -45,7 +45,7 @@ public:
     static bool prepareOpening(gfx::D3D12DeviceContext&,pipeline::EnhanceGraph&,PreparedOpening&);
     bool open(gfx::D3D12DeviceContext&, HWND, pipeline::EnhanceGraph&, bool captureCompatible=false,
               bool mediaClockPaced=false,std::unique_ptr<PreparedOpening> prepared={},HWND temporarySurface=nullptr);
-    bool present(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid=true,int comparison=0,bool baseReference=false,float split=.5f,pipeline::FrameIdentity identity={},PreviewView view={},int64_t sourcePts100ns=-1,bool retainUnchanged=false);
+    bool present(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid=true,int comparison=0,bool baseReference=false,float split=.5f,pipeline::FrameIdentity identity={},PreviewView view={},int64_t sourcePts100ns=-1,bool retainUnchanged=false,int64_t pacingOffset100ns=0);
     // P1 (deep-perf 2026-11-30): record and submit a GPU-ready frame's present blit
     // into the current back buffer ahead of its deadline; the matching present() then
     // only flips. The blit used to start 1.7-2 ms after the deadline whenever a VFG
@@ -312,7 +312,7 @@ private:
     bool windowInMotion()const;
     std::chrono::steady_clock::time_point regionCheckedAt_{};
     bool windowOccluded_=false;
-    bool presentImpl(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly);
+    bool presentImpl(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly,int64_t pacingOffset100ns=0);
     bool preparedStillCurrent();
     bool finishPresent(gfx::D3D12DeviceContext&,gfx::CommandSlotRing& ring,std::chrono::steady_clock::time_point presentStart,double slotWaitStart,
                        bool resized,std::chrono::steady_clock::time_point resizeEnd,std::chrono::steady_clock::time_point beginEnd,

@@ -1293,7 +1293,7 @@ struct LiveRecorder::State {
     mutable std::mutex m;
     bool replayMode=false;
     RecordingSettings settings;
-    bool armed=false;
+    std::atomic<bool> armed{false};
     std::shared_ptr<Segment> current,pendingCapture;
     std::vector<std::shared_ptr<Segment>> finishing;
     std::wstring baseName;
@@ -1431,7 +1431,8 @@ void LiveRecorder::stop(const std::wstring& note){
     veyra::log::info("live-recorder",std::format("{} requested note={}",s.replayMode?"replay buffer stop":"stop",utf8(note)));
 }
 
-bool LiveRecorder::active() const{std::lock_guard lock(s_->m);return s_->armed;}
+bool LiveRecorder::active() const{return s_->armed.load(std::memory_order_acquire);}
+bool LiveRecorder::blocksPrepareAhead() const{return active();}
 
 RecordingStatus LiveRecorder::status() const{
     auto& s=*s_;

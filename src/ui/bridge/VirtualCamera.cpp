@@ -23,12 +23,19 @@ void QmlPlayerBridge::setVirtualCameraEnabled(bool enabled){
     cameraAction(*this,[&]{
         std::wstring error;
         const bool before=virtualCameraEnabled();
+        const auto previousError=impl_->virtualCameraState.value("error").toString();
         if(impl_->engine.setVirtualCamera(enabled,uint32_t(virtualCameraFps()),error)){
             if(enabled&&!before)emit notice(tr("虚拟摄像机已启用，在直播软件中选择 Veyra Virtual Camera"),false);
-        }else if(!error.empty()&&!impl_->engine.virtualCameraSnapshot().failed){
-            emit notice(i18n::text(error),true);
+            pollVirtualCamera();
+        }else{
+            pollVirtualCamera();
+            if(!error.empty()){
+                const auto translated=i18n::text(error);
+                if(previousError==translated||!impl_->virtualCameraState.value("failed").toBool()||
+                   impl_->virtualCameraState.value("error").toString()!=translated)
+                    emit notice(translated,true);
+            }
         }
-        pollVirtualCamera();
     });
 }
 void QmlPlayerBridge::uninstallVirtualCamera(){

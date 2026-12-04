@@ -7421,20 +7421,6 @@
       "tr": "VFG işleme çözünürlüğü kabul edilmedi; önceki ayar korundu"
     },
     {
-      "zh": "VFG 自动调控",
-      "src": "qml/NodePage.qml",
-      "zh-TW": "VFG 自動調控",
-      "en": "VFG auto regulation",
-      "ja": "VFG 自動調整",
-      "ko": "VFG 자동 조절",
-      "es": "Regulación automática VFG",
-      "fr": "Régulation automatique VFG",
-      "de": "VFG automatische Regelung",
-      "pt-BR": "Regulação automática do VFG",
-      "ru": "Автоматическая регулировка VFG",
-      "tr": "VFG otomatik ayarlama"
-    },
-    {
       "zh": "VFG 补帧画质",
       "src": "qml/ProPage.qml",
       "zh-TW": "VFG 補幀畫質",
@@ -9129,18 +9115,18 @@
       "tr": ". Donanımsal çözme, özellikle 4K'da bellek ayıramamış olabilir. Oynatıcıyı yeniden başlatın; tekrarlarsa Ayarlar → Oynatma bölümünden Yazılımla çözme'yi seçin"
     },
     {
-      "zh": "。推荐「自动」：窗口用「高」，不抢 OBS、浏览器、游戏等同时运行的程序；全屏用「实时」，最跟手。显卡满载时「实时」会自动退回「高」。",
+      "zh": "。推荐「自动」：窗口用「高」，不抢 OBS、浏览器等程序；全屏用「实时」，最跟手（持续高负载或系统合成时平稳退回「高」）。手动选择「实时」将始终保持实时，不再自动降档。",
       "src": "qml/SettingsPage.qml",
-      "zh-TW": "。推薦「自動」：視窗用「高」，不搶 OBS、瀏覽器、遊戲等同時執行的程式；全螢幕用「即時」，最跟手。顯示卡滿載時「即時」會自動退回「高」。",
-      "en": ". “Auto” is recommended: High in a window, so OBS, browsers and games running alongside are not starved; Realtime in fullscreen for the most responsive feel. When the GPU is fully loaded, Realtime drops back to High automatically.",
-      "ja": "。「自動」がおすすめです：ウィンドウでは「高」で、同時に動く OBS・ブラウザー・ゲームを妨げません。全画面では「リアルタイム」で最も応答よく動きます。GPU が満杯になると「リアルタイム」は自動で「高」に戻ります。",
-      "ko": ". \"자동\"을 권장합니다: 창에서는 \"높음\"으로 함께 실행 중인 OBS·브라우저·게임을 방해하지 않고, 전체 화면에서는 \"실시간\"으로 가장 즉각적으로 반응합니다. GPU가 가득 차면 \"실시간\"은 자동으로 \"높음\"으로 돌아갑니다.",
-      "es": ". Se recomienda «Automático»: alta en ventana, para no quitar recursos a OBS, navegadores o juegos abiertos a la vez; tiempo real a pantalla completa, con la mejor respuesta. Con la GPU al máximo, tiempo real vuelve solo a alta.",
-      "fr": ". « Auto » est recommandé : haute en fenêtre, pour ne pas pénaliser OBS, les navigateurs ou les jeux ouverts en même temps ; temps réel en plein écran, pour la meilleure réactivité. Quand le GPU est saturé, temps réel repasse automatiquement en haute.",
-      "de": ". „Automatisch“ wird empfohlen: Im Fenster Hoch, damit gleichzeitig laufende Programme wie OBS, Browser oder Spiele nicht ausgebremst werden; im Vollbild Echtzeit für die direkteste Reaktion. Bei voll ausgelasteter GPU fällt Echtzeit automatisch auf Hoch zurück.",
-      "pt-BR": ". Recomendamos “Automático”: alta em janela, para não atrapalhar OBS, navegadores ou jogos abertos ao mesmo tempo; tempo real em tela cheia, com a melhor resposta. Com a GPU no limite, tempo real volta sozinho para alta.",
-      "ru": ". Рекомендуется «Авто»: в окне — «Высокий», чтобы не мешать одновременно запущенным OBS, браузерам и играм; во весь экран — «Реального времени», с самой быстрой реакцией. При полной загрузке видеокарты «Реального времени» автоматически возвращается к «Высокому».",
-      "tr": ". “Otomatik” önerilir: pencerede “Yüksek” kullanılır, böylece eşzamanlı çalışan OBS, tarayıcı ve oyunlar etkilenmez; tam ekranda en akıcı tepki için “Gerçek Zamanlı” kullanılır. GPU tam yüke ulaştığında “Gerçek Zamanlı” otomatik olarak “Yüksek” düzeyine iner."
+      "zh-TW": "。推薦「自動」：視窗用「高」，不搶 OBS、瀏覽器等程式；全螢幕用「即時」，最跟手（持續高負載或系統合成時平穩退回「高」）。手動選擇「即時」將始終保持即時，不再自動降檔。",
+      "en": ". Recommended: Auto uses High in windowed mode so OBS, browsers, and other apps stay responsive, and Realtime in fullscreen for lowest latency (smoothly stepping back to High under sustained overload or DWM composition). Manually selecting Realtime stays at Realtime without automatic fallback.",
+      "ja": "。「自動」を推奨：ウィンドウ時は「高」でOBSやブラウザ等を邪魔せず、フルスクリーン時は「リアルタイム」で最も応答性が高く動作します（高負荷が続く場合やシステム合成時は滑らかに「高」へ戻ります）。手動で「リアルタイム」を選んだ場合は自動降格せず常に維持します。",
+      "ko": ". '자동' 권장: 창 모드에서는 '높음'으로 OBS·브라우저 등의 간섭을 피하고, 전체 화면에서는 '실시간'으로 가장 빠르게 반응합니다(지속적인 과부하나 시스템 합성 시 부드럽게 '높음'으로 전환). 수동으로 '실시간'을 선택하면 자동 강등 없이 항상 유지됩니다.",
+      "es": ". Recomendado: Automático usa Alta en ventana para no interferir con OBS o el navegador y Tiempo real en pantalla completa para máxima respuesta (bajando suavemente a Alta ante sobrecarga sostenida o composición del sistema). Elegir Tiempo real manualmente lo mantiene fijo sin degradación automática.",
+      "fr": ". Recommandé : Automatique utilise Élevée en mode fenêtré pour ne pas gêner OBS ou le navigateur, et Temps réel en plein écran pour la meilleure réactivité (repassant en douceur à Élevée en cas de surcharge prolongée ou de composition système). Choisir Temps réel manuellement reste actif sans rétrogradation automatique.",
+      "de": ". Empfohlen: Automatisch nutzt Hoch im Fenstermodus, um OBS und Browser nicht auszubremsen, und Echtzeit im Vollbild für schnellste Reaktion (wechselt bei anhaltender Überlast oder System-Komposition sanft auf Hoch). Manuell gewähltes Echtzeit bleibt dauerhaft aktiv ohne automatisches Herabstufen.",
+      "pt-BR": ". Recomendado: Automático usa Alta em janela para não travar OBS e navegadores, e Tempo real em tela cheia para menor latência (recuando suavemente para Alta sob sobrecarga contínua ou composição do sistema). Selecionar Tempo real manualmente permanece fixo sem rebaixamento automático.",
+      "ru": ". Рекомендуется «Авто»: в окне используется «Высокий», не мешая OBS и браузеру, а в полноэкранном режиме — «Реального времени» (плавно снижаясь до «Высокого» при длительной перегрузке или композиции DWM). Ручной выбор «Реального времени» не снижается автоматически.",
+      "tr": ". Önerilen: Otomatik, pencere modunda OBS ve tarayıcıları yavaşlatmamak için Yüksek; tam ekranda en düşük gecikme için Gerçek Zamanlı kullanır (sürekli aşırı yük veya sistem bileşiminde yumuşakça Yükseğe döner). Manuel Gerçek Zamanlı seçimi otomatik düşürülmez."
     },
     {
       "zh": "「像素格式」会列出当前分辨率和帧率下可以用的选项。这几种常见格式的区别如下。",
@@ -9533,6 +9519,20 @@
       "pt-BR": "Item anterior",
       "ru": "Предыдущий элемент",
       "tr": "Önceki öğe"
+    },
+    {
+      "zh": "上屏等待偏高",
+      "src": "src/ui/bridge/Preferences.cpp",
+      "zh-TW": "上屏等待偏高",
+      "en": "high scanout wait",
+      "ja": "画面出力待ちが高い",
+      "ko": "화면 출력 대기 높음",
+      "es": "espera de salida alta",
+      "fr": "attente d'affichage élevée",
+      "de": "hohe Scanout-Wartezeit",
+      "pt-BR": "espera de exibição alta",
+      "ru": "высокое ожидание вывода",
+      "tr": "ekran çıkışı beklemesi yüksek"
     },
     {
       "zh": "上次",
@@ -10359,20 +10359,6 @@
       "pt-BR": "O uso da página Pro GPU conta apenas isso GPU",
       "ru": "Использование GPU страницы Pro учитывает только этот GPU",
       "tr": "Pro sayfasındaki GPU kullanımı yalnızca bu ekran kartını sayar"
-    },
-    {
-      "zh": "专治部分 30 帧主机游戏出帧不均导致的“一顿一顿”；开了补帧仍规律小卡时开启，正常流畅时保持关闭（关了延迟更低）",
-      "src": "qml/ProPage.qml",
-      "zh-TW": "專治部分 30 幀主機遊戲出幀不均導致的「一頓一頓」；開了補幀仍規律小卡時開啟，正常流暢時保持關閉（關了延遲更低）",
-      "en": "Fixes rhythmic micro-stutter from uneven 30 fps console games; enable if FG still judders regularly, otherwise leave off for lower latency",
-      "ja": "一部の 30fps コンソールゲームで起きる周期的なカクつきを緩和。補間オンでも規則的にカクつくときだけオンにし、通常はオフ（低遅延）推奨",
-      "ko": "일부 30fps 콘솔 게임의 불규칙한 프레임으로 인한 주기적 끊김을 완화합니다. 보간 시에도 규칙적으로 끊길 때만 켜고 평소엔 끄세요(저지연)",
-      "es": "Corrige tirones rítmicos de juegos de consola a 30 fps irregulares; actívalo solo si persiste el judder con FG (desactivado da menor latencia)",
-      "fr": "Corrige les micro-saccades rythmiques des jeux console 30 ips irréguliers ; activez-le seulement si des saccades persistent (plus faible latence si désactivé)",
-      "de": "Behebt rhythmisches Mikroruckeln bei ungleichmäßigen 30-fps-Konsolenspielen; nur bei spürbarem Ruckeln aktivieren (aus = geringere Latenz)",
-      "pt-BR": "Corrige engasgos rítmicos de jogos de console em 30 fps irregulares; ative só se ainda houver judder com FG (desligado reduz latência)",
-      "ru": "Устраняет ритмичные рывки консольных игр в 30 к/с; включайте только при заметных подёргиваниях с FG (выкл. даёт меньшую задержку)",
-      "tr": "Dengesiz 30 fps konsol oyunlarındaki ritmik mikro takılmaları giderir; FG açıkken düzenli sarsıntı sürüyorsa açın, aksi halde daha düşük gecikme için kapalı bırakın"
     },
     {
       "zh": "丝滑防抖",
@@ -12279,20 +12265,6 @@
       "tr": "Yalnızca zorunlu SDR önizleme kapalıyken tam ekranda HDR kaynak oynatırken (veya RTX Video HDR açıkken) Windows HDR'ı otomatik etkinleştirir, tam ekrandan çıkıldığında veya kapatıldığında eski hâline döndürür"
     },
     {
-      "zh": "仅在播放文件时生效；采集卡和 XeSS 不使用此项",
-      "src": "qml/ProPage.qml",
-      "zh-TW": "僅在播放檔案時生效；擷取卡和 XeSS 不使用此項",
-      "en": "Only applies to file playback; capture cards and XeSS do not use it",
-      "ja": "ファイル再生時のみ有効。キャプチャーカードと XeSS では使われません",
-      "ko": "파일 재생에서만 적용됩니다. 캡처 카드와 XeSS는 사용하지 않습니다",
-      "es": "Solo se aplica al reproducir archivos; la capturadora y XeSS no lo usan",
-      "fr": "Ne s'applique qu'à la lecture de fichiers ; la carte d'acquisition et XeSS ne l'utilisent pas",
-      "de": "Gilt nur für Dateiwiedergabe; Capture-Karten und XeSS nutzen es nicht",
-      "pt-BR": "Só se aplica à reprodução de arquivos; placa de captura e XeSS não usam",
-      "ru": "Действует только при воспроизведении файлов; карта захвата и XeSS это не используют",
-      "tr": "Yalnızca dosya oynatmada geçerlidir; yakalama kartları ve XeSS bunu kullanmaz"
-    },
-    {
       "zh": "仅开镜",
       "src": "qml/ControllerFeelPage.qml",
       "zh-TW": "僅開鏡",
@@ -13621,20 +13593,6 @@
       "pt-BR": "Reparar",
       "ru": "Исправить",
       "tr": "Onar"
-    },
-    {
-      "zh": "修复主机游戏卡顿（帧节奏整理）",
-      "src": "qml/ProPage.qml",
-      "zh-TW": "修復主機遊戲卡頓（幀節奏整理）",
-      "en": "Fix Console Judder (Frame Pacing)",
-      "ja": "コンソールゲームの周期カクつき緩和",
-      "ko": "콘솔 게임 끊김 완화 (프레임 페이싱)",
-      "es": "Suavizar tirones de consola (ritmo)",
-      "fr": "Corriger les saccades console (rythme)",
-      "de": "Konsolen-Ruckler glätten (Frame-Pacing)",
-      "pt-BR": "Corrigir engasgos de console (ritmo)",
-      "ru": "Сгладить рывки консоли (ритм кадров)",
-      "tr": "Konsol Sarsıntısını Gider (Kare Zamanlaması)"
     },
     {
       "zh": "修复组件",
@@ -23228,20 +23186,6 @@
       "tr": "Canlı yakalama"
     },
     {
-      "zh": "实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效（性能优化版高/中档不适用）",
-      "src": "qml/NodePage.qml",
-      "zh-TW": "即時擷取 2X 時，目前檔位來不及趕上螢幕更新，這一對畫面就改用下一檔，不掉幀也不增延遲。多佔約 2 GB 顯存，顯存不足時不生效（效能最佳化版高/中檔不適用）",
-      "en": "During live 2X capture, if the current tier misses the display deadline, that frame pair falls back to the next lighter tier without dropping frames or adding latency. Uses ~2 GB extra VRAM; inactive when VRAM is low (not applicable to Perf Optimized High/Medium)",
-      "ja": "ライブキャプチャ 2X 時に現在の品質が画面リフレッシュに間に合わない場合、そのフレームペアのみ下位プリセットへ切り替えてコマ落ちや遅延増加を防ぎます。約 2 GB の追加 VRAM を使用し、不足時は無効です（パフォーマンス最適化版の高/中は非対応）",
-      "ko": "실시간 캡처 2X 중 현재 등급이 화면 주사율을 따라가지 못하면 해당 프레임 쌍만 하위 등급으로 전환해 프레임 드롭과 지연 증가를 막습니다. 약 2 GB의 추가 VRAM을 사용하며 부족 시 비활성화됩니다(성능 최적화 버전 높음/중간 미적용)",
-      "es": "En captura en vivo 2X, si el nivel actual no alcanza el refresco de pantalla, ese par de fotogramas pasa al siguiente nivel más ligero sin perder fotogramas ni añadir latencia. Usa ~2 GB extra de VRAM y se desactiva si falta memoria (no aplica a Alto/Medio optimizado)",
-      "fr": "En capture directe 2X, si le niveau actuel ne tient pas la cadence de l'écran, cette paire d'images bascule sur le niveau inférieur sans perte d'images ni latence supplémentaire. Consomme ~2 Go de VRAM en plus et se désactive si la mémoire est insuffisante (non applicable à Élevé/Moyen optimisé)",
-      "de": "Bei Live-Aufnahme mit 2X wechselt das jeweilige Bildpaar auf die nächstleichtere Stufe, falls die aktuelle Stufe das Display-Limit verpasst – ohne Bildverlust oder Zusatzlatenz. Benötigt ca. 2 GB mehr VRAM und ist bei knappem VRAM inaktiv (gilt nicht für Performance-Optimiert Hoch/Mittel)",
-      "pt-BR": "Na captura ao vivo 2X, se o nível atual não acompanhar a taxa de atualização da tela, esse par de quadros usa o nível inferior sem perder quadros nem aumentar a latência. Usa ~2 GB extras de VRAM e fica inativo se faltar memória (não aplicável a Alto/Médio otimizado)",
-      "ru": "При живом захвате 2X, если текущий уровень не успевает к обновлению экрана, эта пара кадров переключается на более лёгкий уровень без потери кадров и задержки. Требует ~2 ГБ доп. видеопамяти и отключается при нехватке (не применяется к оптимизированным Высокому/Среднему)",
-      "tr": "Canlı 2X yakalamada mevcut seviye ekran yenilemesine yetişemezse, o kare çifti kare atlamadan ve gecikme eklemeden bir alt seviyeye geçer. Yaklaşık 2 GB ek VRAM kullanır, yetersizse devre dışı kalır (Performans Optimize Yüksek/Orta için geçerli değildir)"
-    },
-    {
       "zh": "实时预览，设置对所有文件生效",
       "src": "qml/SubtitleSettingsDialog.qml",
       "zh-TW": "即時預覽，設定對所有檔案生效",
@@ -26560,46 +26504,74 @@
       "tr": "Etkin: %1"
     },
     {
-      "zh": "已生效：%1（抖音直播伴侣运行中，暂不使用实时）",
+      "zh": "已生效：%1（AMD 计算兼容）",
       "src": "src/ui/bridge/Preferences.cpp",
-      "zh-TW": "已生效：%1（抖音直播伴侶執行中，暫不使用即時）",
-      "en": "Active: %1 (Douyin Live Companion is running, so Realtime is not used for now)",
-      "ja": "適用済み：%1（抖音直播伴侶の実行中はリアルタイムを使用しません）",
-      "ko": "적용: %1 (Douyin Live Companion 실행 중에는 실시간 우선순위를 사용하지 않음)",
-      "es": "Activo: %1 (El Compañero Vivo de Doyin está funcionando, por lo que no se utiliza en tiempo real por ahora)",
-      "fr": "Active & #160;: %1 (Douyin Live Companion est en cours d'exécution, donc le temps réel n'est pas utilisé pour le moment)",
-      "de": "Aktiv: %1 (Douyin Live Companion läuft, also wird Realtime vorerst nicht verwendet)",
-      "pt-BR": "Activo: %1 (Douyin Live Companion está em execução, então o tempo real não é usado por enquanto)",
-      "ru": "Активный: %1 (Douyin Live Companion работает, поэтому в режиме реального времени пока не используется)",
-      "tr": "Etkin: %1 (Douyin Live Companion çalıştığı için şimdilik Gerçek zamanlı kullanılmıyor)"
+      "zh-TW": "已生效：%1（AMD 計算相容）",
+      "en": "Active: %1 (AMD compute compatibility)",
+      "ja": "適用中：%1（AMD コンピュート互換）",
+      "ko": "적용됨: %1 (AMD 연산 호환성)",
+      "es": "Activo: %1 (compatibilidad de cómputo AMD)",
+      "fr": "Actif : %1 (compatibilité de calcul AMD)",
+      "de": "Aktiv: %1 (AMD-Compute-Kompatibilität)",
+      "pt-BR": "Ativo: %1 (compatibilidade de computação AMD)",
+      "ru": "Активно: %1 (совместимость вычислений AMD)",
+      "tr": "Etkin: %1 (AMD hesaplama uyumluluğu)"
     },
     {
-      "zh": "已生效：%1（显卡满载或上屏等待变长，已从“实时”临时退回，恢复正常 10 秒后再用实时）",
+      "zh": "已生效：%1（OBS 兼容 · 抖音直播伴侣）",
       "src": "src/ui/bridge/Preferences.cpp",
-      "zh-TW": "已生效：%1（顯示卡滿載或上屏等待變長，已從「即時」暫時退回，恢復正常 10 秒後再用即時）",
-      "en": "Active: %1 (GPU fully loaded or frames waiting longer to reach the screen; temporarily moved off Realtime, which returns after 10 s back to normal)",
-      "ja": "適用中：%1（GPU が満載、または画面表示までの待ちが長いため、「リアルタイム」から一時的に戻しています。正常に戻って 10 秒後に再びリアルタイムを使用）",
-      "ko": "적용됨: %1(GPU 과부하 또는 화면 표시 대기가 길어져 '실시간'에서 잠시 낮춤, 정상으로 돌아오고 10초 뒤 다시 실시간 사용)",
-      "es": "Activo: %1 (GPU al máximo o los fotogramas tardan más en llegar a la pantalla; se dejó tiempo real temporalmente y vuelve tras 10 s normales)",
-      "fr": "Actif : %1 (GPU saturé ou images plus lentes à atteindre l’écran ; temps réel suspendu temporairement, il revient après 10 s de retour à la normale)",
-      "de": "Aktiv: %1 (GPU voll ausgelastet oder Bilder warten länger auf die Anzeige; Echtzeit vorübergehend verlassen, kehrt nach 10 s Normalbetrieb zurück)",
-      "pt-BR": "Ativo: %1 (GPU no limite ou quadros demorando mais para chegar à tela; saiu do tempo real temporariamente e volta após 10 s normais)",
-      "ru": "Действует: %1 (видеокарта загружена полностью или кадры дольше ждут вывода на экран; режим реального времени временно снят и вернётся через 10 с нормальной работы)",
-      "tr": "Etkin: %1 (GPU tam yükte veya karelerin ekrana çıkma beklemesi uzadı; Gerçek Zamanlı'dan geçici olarak çıkıldı, normale döndükten 10 sn sonra geri alınır)"
+      "zh-TW": "已生效：%1（OBS 相容 · 抖音直播伴侶）",
+      "en": "Active: %1 (OBS compatibility · Douyin Live Companion)",
+      "ja": "適用中：%1（OBS 互換・Douyin ライブコンパニオン）",
+      "ko": "적용됨: %1 (OBS 호환 · Douyin 라이브 컴패니언)",
+      "es": "Activo: %1 (compatibilidad OBS · Douyin Live Companion)",
+      "fr": "Actif : %1 (compatibilité OBS · Douyin Live Companion)",
+      "de": "Aktiv: %1 (OBS-Kompatibilität · Douyin Live Companion)",
+      "pt-BR": "Ativo: %1 (compatibilidade OBS · Douyin Live Companion)",
+      "ru": "Активно: %1 (совместимость OBS · Douyin Live Companion)",
+      "tr": "Etkin: %1 (OBS uyumluluğu · Douyin Live Companion)"
     },
     {
-      "zh": "已生效：%1（直播 / OBS 兼容已限制实时优先级）",
+      "zh": "已生效：%1（OBS 兼容）",
       "src": "src/ui/bridge/Preferences.cpp",
-      "zh-TW": "已生效：%1（直播 / OBS 相容已限制即時優先順序）",
-      "en": "Active: %1 (Streaming / OBS compatibility caps Realtime priority)",
-      "ja": "適用中：%1（配信 / OBS 互換性によりリアルタイム優先度を制限）",
-      "ko": "적용됨: %1(방송 / OBS 호환 모드가 실시간 우선순위를 제한함)",
-      "es": "Activo: %1 (la compatibilidad con OBS limita la prioridad en tiempo real)",
-      "fr": "Actif : %1 (la compatibilité OBS limite la priorité temps réel)",
-      "de": "Aktiv: %1 (OBS-Kompatibilität begrenzt die Echtzeitpriorität)",
-      "pt-BR": "Ativa: %1 (a compatibilidade com o OBS limita a prioridade em tempo real)",
-      "ru": "Действует: %1 (совместимость с OBS ограничивает приоритет реального времени)",
-      "tr": "Etkin: %1 (Yayın / OBS uyumluluğu Gerçek Zamanlı önceliği sınırlar)"
+      "zh-TW": "已生效：%1（OBS 相容）",
+      "en": "Active: %1 (OBS compatibility)",
+      "ja": "適用中：%1（OBS 互換）",
+      "ko": "적용됨: %1 (OBS 호환)",
+      "es": "Activo: %1 (compatibilidad OBS)",
+      "fr": "Actif : %1 (compatibilité OBS)",
+      "de": "Aktiv: %1 (OBS-Kompatibilität)",
+      "pt-BR": "Ativo: %1 (compatibilidade OBS)",
+      "ru": "Активно: %1 (совместимость OBS)",
+      "tr": "Etkin: %1 (OBS uyumluluğu)"
+    },
+    {
+      "zh": "已生效：%1（外部程序兼容限制）",
+      "src": "src/ui/bridge/Preferences.cpp",
+      "zh-TW": "已生效：%1（外部程式相容限制）",
+      "en": "Active: %1 (external app compatibility cap)",
+      "ja": "適用中：%1（外部アプリ互換制限）",
+      "ko": "적용됨: %1 (외부 앱 호환성 제한)",
+      "es": "Activo: %1 (límite por compatibilidad externa)",
+      "fr": "Actif : %1 (limite de compatibilité externe)",
+      "de": "Aktiv: %1 (Kompatibilitätsbegrenzung durch externe App)",
+      "pt-BR": "Ativo: %1 (limite de compatibilidade externa)",
+      "ru": "Активно: %1 (ограничение совместимости внешних программ)",
+      "tr": "Etkin: %1 (harici uygulama uyumluluk sınırı)"
+    },
+    {
+      "zh": "已生效：%1（抖音直播伴侣）",
+      "src": "src/ui/bridge/Preferences.cpp",
+      "zh-TW": "已生效：%1（抖音直播伴侶）",
+      "en": "Active: %1 (Douyin Live Companion)",
+      "ja": "適用中：%1（Douyin ライブコンパニオン）",
+      "ko": "적용됨: %1 (Douyin 라이브 컴패니언)",
+      "es": "Activo: %1 (Douyin Live Companion)",
+      "fr": "Actif : %1 (Douyin Live Companion)",
+      "de": "Aktiv: %1 (Douyin Live Companion)",
+      "pt-BR": "Ativo: %1 (Douyin Live Companion)",
+      "ru": "Активно: %1 (Douyin Live Companion)",
+      "tr": "Etkin: %1 (Douyin Live Companion)"
     },
     {
       "zh": "已生效：此前检测到 VFG 中档触发 CUDA 显存故障，当前已自动避开中档（保留高档或改用低档）。更新驱动或重启显卡后可清除记录重试。",
@@ -27258,20 +27230,6 @@
       "pt-BR": "Geração de quadros",
       "ru": "Генерация кадров",
       "tr": "Kare üretimi"
-    },
-    {
-      "zh": "帧节奏修复",
-      "src": "qml/NodePage.qml",
-      "zh-TW": "幀節奏修復",
-      "en": "Frame pacing repair",
-      "ja": "フレームペーシング補正",
-      "ko": "프레임 페이싱 보정",
-      "es": "Corregir la cadencia",
-      "fr": "Corriger la cadence",
-      "de": "Bildabstände korrigieren",
-      "pt-BR": "Corrigir cadência",
-      "ru": "Коррекция интервалов кадров",
-      "tr": "Kare zamanlaması onarımı"
     },
     {
       "zh": "帧节奏修复 · 已重排 %1%",
@@ -32160,20 +32118,6 @@
       "tr": "Mevcut ayarları ön ayar olarak kaydet…"
     },
     {
-      "zh": "把所选倍率当上限，按游戏实时帧率逐对选用最接近目标帧率（输出上限或屏幕刷新率）的倍率，游戏掉帧时输出仍保持平稳；不重建补帧 · 默认关闭",
-      "src": "qml/NodePage.qml",
-      "zh-TW": "把所選倍率當上限，按遊戲即時幀率逐對選用最接近目標幀率（輸出上限或螢幕更新率）的倍率，遊戲掉幀時輸出仍保持平穩；不重建補幀 · 預設關閉",
-      "en": "Treats the chosen multiplier as a ceiling and, for each pair of frames, uses the one that lands closest to the target (the output cap or the screen refresh rate) at the game's live frame rate, so the output stays even when the game dips; frame generation is not rebuilt · off by default",
-      "ja": "選んだ倍率を上限とし、ゲームの実際のフレームレートに合わせて、目標（出力上限または画面のリフレッシュレート）に最も近い倍率をフレームの組ごとに選びます。ゲームのフレームが落ちても出力は安定し、フレーム生成は再構築しません · 既定はオフ",
-      "ko": "선택한 배율을 상한으로 삼아 게임의 실시간 프레임 속도에 맞춰 목표(출력 상한 또는 화면 주사율)에 가장 가까운 배율을 프레임 쌍마다 고릅니다. 게임 프레임이 떨어져도 출력이 고르게 유지되며 프레임 생성은 다시 만들지 않습니다 · 기본값 끔",
-      "es": "Trata al multiplicador elegido como un techo y, para cada par de fotogramas, utiliza el que aterriza más cerca del objetivo (la gorra de salida o la tasa de actualización de pantalla) a la velocidad de fotograma en vivo del juego, por lo que la salida se mantiene incluso cuando el juego de saltos; generación de fotograma no se reconstruye · apagado por defecto",
-      "fr": "Traite le multiplicateur choisi comme un plafond et, pour chaque paire d’images, utilise celui qui se trouve le plus près de la cible (le plafond de sortie ou le taux de rafraîchissement d'écran) au taux de l'image en direct du jeu, de sorte que la sortie reste même lorsque le jeu plonge; génération d’image n'est pas reconstruit · off par défaut",
-      "de": "Behandelt den gewählten Multiplikator als Decke und verwendet für jedes Frames-Paar denjenigen, der am nächsten zum Ziel landet (Ausgabekappe oder Bildschirmwiederholrate) bei der Live-Frame-Rate des Spiels, so dass die Ausgabe auch dann bleibt, wenn das Spiel einbricht; Frame-Generierung wird nicht neu erstellt · standardmäßig ausgeschaltet",
-      "pt-BR": "Trata o multiplicador escolhido como um teto e, para cada par de quadros, usa o que pousa mais próximo do alvo (a tampa de saída ou a taxa de atualização da tela) na taxa de quadros ao vivo do jogo, então a saída permanece mesmo quando o jogo mergulha; a geração de quadros não é reconstruída · off por padrão",
-      "ru": "Относится к выбранному множителю как к потолку и для каждой пары кадров использует тот, который ближе всего подходит к цели (концентратор вывода или частота обновления экрана) с частотой живого кадра игры, поэтому выход остается даже тогда, когда игра падает; генерация кадра не перестраивается по умолчанию.",
-      "tr": "Seçilen çarpanı tavan kabul eder ve her kare çifti için oyunun canlı kare hızında hedefe (çıkış sınırı veya ekran yenileme hızı) en yakın düşeni kullanır, böylece oyun düştüğünde çıkış düzgün kalır; kare üretimi yeniden kurulmaz · varsayılan olarak kapalı"
-    },
-    {
       "zh": "把更多码率分配给暗部、天空和细腻表面，减少画面色块（仅 NVIDIA NVENC）",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "把更多碼率分配給暗部、天空和細膩表面，減少畫面色塊（僅 NVIDIA NVENC）",
@@ -34624,20 +34568,6 @@
       "tr": "Dosya artık mevcut değil"
     },
     {
-      "zh": "文件播放：严格补帧节奏",
-      "src": "qml/NodePage.qml",
-      "zh-TW": "檔案播放：嚴格補幀節奏",
-      "en": "Strict frame pacing for files",
-      "ja": "ファイル再生時の厳密なフレームペーシング",
-      "ko": "파일 재생 시 엄격한 프레임 페이싱",
-      "es": "Cadencia estricta al reproducir archivos",
-      "fr": "Cadence stricte pour les fichiers",
-      "de": "Striktes Frame-Pacing für Dateien",
-      "pt-BR": "Ritmo estrito de quadros em arquivos",
-      "ru": "Строгий ритм кадров при воспроизведении файлов",
-      "tr": "Dosyalar için katı kare zamanlaması"
-    },
-    {
       "zh": "文件收尾失败",
       "src": "src/engine/LiveRecorder.cpp",
       "zh-TW": "檔案收尾失敗",
@@ -36934,18 +36864,32 @@
       "tr": "Ekran kartı {} karesinde sıfırlandı; ilk {:.1f} sn kaydedildi, kalanı dışa aktarılıyor"
     },
     {
-      "zh": "显卡满载或上屏等待变长：GPU 优先级已从“实时”临时降为“高”，避免桌面、OBS 和游戏被拖慢；恢复正常 10 秒后自动恢复",
+      "zh": "显卡持续满载",
+      "src": "src/ui/bridge/Preferences.cpp",
+      "zh-TW": "顯示卡持續滿載",
+      "en": "sustained GPU overload",
+      "ja": "GPU 高負荷が継続",
+      "ko": "GPU 과부하 지속",
+      "es": "sobrecarga sostenida de GPU",
+      "fr": "surcharge GPU prolongée",
+      "de": "anhaltende GPU-Volllast",
+      "pt-BR": "sobrecarga contínua de GPU",
+      "ru": "длительная перегрузка GPU",
+      "tr": "sürekli GPU aşırı yükü"
+    },
+    {
+      "zh": "显卡持续满载或上屏等待偏高：GPU 优先级已自动暂降为“高”，避免桌面与其他程序卡顿；恢复正常后将自动切回“实时”",
       "src": "src/ui/QmlPlayerBridge.cpp",
-      "zh-TW": "顯示卡滿載或上屏等待變長：GPU 優先順序已從「即時」暫時降為「高」，避免桌面、OBS 和遊戲被拖慢；恢復正常 10 秒後自動恢復",
-      "en": "GPU fully loaded or frames waiting longer to reach the screen: GPU priority temporarily lowered from Realtime to High so the desktop, OBS and games are not slowed; it returns after 10 s back to normal",
-      "ja": "GPU が満載、または画面表示までの待ちが長いため、GPU 優先度を「リアルタイム」から一時的に「高」に下げました。デスクトップ、OBS、ゲームが遅くならないようにするためです。正常に戻って 10 秒後に自動で戻ります",
-      "ko": "GPU 과부하 또는 화면 표시 대기가 길어져 GPU 우선순위를 '실시간'에서 '높음'으로 잠시 낮췄습니다. 데스크톱, OBS, 게임이 느려지지 않도록 하기 위함이며 정상으로 돌아오고 10초 뒤 자동으로 복원됩니다",
-      "es": "GPU al máximo o fotogramas que tardan más en llegar a la pantalla: la prioridad de GPU bajó temporalmente de tiempo real a alta para no ralentizar el escritorio, OBS ni los juegos; vuelve tras 10 s normales",
-      "fr": "GPU saturé ou images plus lentes à atteindre l’écran : la priorité GPU est passée temporairement de temps réel à haute pour ne pas ralentir le bureau, OBS et les jeux ; elle revient après 10 s de retour à la normale",
-      "de": "GPU voll ausgelastet oder Bilder warten länger auf die Anzeige: GPU-Priorität vorübergehend von Echtzeit auf Hoch gesenkt, damit Desktop, OBS und Spiele nicht ausgebremst werden; sie kehrt nach 10 s Normalbetrieb zurück",
-      "pt-BR": "GPU no limite ou quadros demorando mais para chegar à tela: a prioridade da GPU caiu temporariamente de tempo real para alta para não deixar a área de trabalho, o OBS e os jogos lentos; volta após 10 s normais",
-      "ru": "Видеокарта загружена полностью или кадры дольше ждут вывода на экран: приоритет GPU временно снижен с реального времени до высокого, чтобы не тормозили рабочий стол, OBS и игры; он вернётся через 10 с нормальной работы",
-      "tr": "GPU tam yükte veya karelerin ekrana ulaşma beklemesi uzadı: Masaüstü, OBS ve oyunların yavaşlamaması için GPU önceliği \"Gerçek Zamanlı\" yerine geçici olarak \"Yüksek\" yapıldı; normale döndükten 10 sn sonra otomatik geri yüklenir"
+      "zh-TW": "顯示卡持續滿載或上屏等待偏高：GPU 優先順序已自動暫降為「高」，避免桌面與其他程式卡頓；恢復正常後將自動切回「即時」",
+      "en": "Sustained GPU overload or high scanout wait: GPU priority automatically stepped down to High to keep the desktop and other apps smooth; it will return to Realtime once load settles",
+      "ja": "GPU 高負荷または出力待ちの上昇が継続したため、デスクトップや他アプリの遅延を防ぐよう GPU 優先度を一時的に「高」へ下げました。安定すると自動的に「リアルタイム」へ戻ります",
+      "ko": "GPU 과부하 또는 화면 출력 대기가 지속되어 바탕화면과 다른 앱의 버벅임을 막기 위해 GPU 우선순위를 일시적으로 '높음'으로 낮췄습니다. 안정되면 자동으로 '실시간'으로 복귀합니다",
+      "es": "Sobrecarga sostenida de GPU o espera de salida alta: la prioridad de GPU bajó temporalmente a Alta para evitar tirones en el escritorio y otras apps; volverá a Tiempo real al estabilizarse",
+      "fr": "Surcharge GPU prolongée ou attente d'affichage élevée : priorité GPU abaissée temporairement à Élevée pour préserver la fluidité du bureau ; retour automatique en Temps réel dès stabilisation",
+      "de": "Anhaltende GPU-Überlast oder hohe Scanout-Wartezeit: GPU-Priorität vorübergehend auf Hoch gesenkt, damit Desktop und andere Apps flüssig bleiben; kehrt nach Beruhigung automatisch zu Echtzeit zurück",
+      "pt-BR": "Sobrecarga contínua de GPU ou espera de exibição alta: prioridade de GPU reduzida temporariamente para Alta para manter a área de trabalho fluida; retornará a Tempo real ao estabilizar",
+      "ru": "Длительная перегрузка GPU или высокое ожидание вывода: приоритет GPU временно снижен до «Высокого» для плавности рабочего стола и других программ; вернётся к «Реального времени» после стабилизации",
+      "tr": "Sürekli GPU aşırı yükü veya yüksek ekran beklemesi: masaüstü ve diğer uygulamaların akıcı kalması için GPU önceliği geçici olarak Yükseğe düşürüldü; yük normale dönünce otomatik Gerçek Zamanlıya geçer"
     },
     {
       "zh": "显卡绘制：动画更顺，带阴影与模糊；占用显存和 GPU，可能与小飞机等监控软件冲突",
@@ -40420,6 +40364,20 @@
       "tr": "OBS algılandı. GPU önceliği \"Yüksek\" ile sınırlandı. Arayüzü yazılım çizimine geçirmek için Veyra'yı yeniden başlatın."
     },
     {
+      "zh": "检测到 OBS。重启 Veyra 后界面将使用软件绘制。",
+      "src": "src/ui/QmlPlayerBridge.cpp",
+      "zh-TW": "偵測到 OBS。重新啟動 Veyra 後介面將使用軟體繪製。",
+      "en": "OBS detected. The interface will use software rendering after restarting Veyra.",
+      "ja": "OBS を検出しました。Veyra の再起動後、UI はソフトウェア描画を使用します。",
+      "ko": "OBS가 감지되었습니다. Veyra를 다시 시작하면 UI가 소프트웨어 렌더링을 사용합니다.",
+      "es": "OBS detectado. La interfaz usará renderizado por software tras reiniciar Veyra.",
+      "fr": "OBS détecté. L'interface utilisera le rendu logiciel après le redémarrage de Veyra.",
+      "de": "OBS erkannt. Die Oberfläche nutzt nach einem Neustart von Veyra Software-Rendering.",
+      "pt-BR": "OBS detectado. A interface usará renderização por software após reiniciar o Veyra.",
+      "ru": "Обнаружен OBS. После перезапуска Veyra интерфейс будет использовать программную отрисовку.",
+      "tr": "OBS algılandı. Veyra yeniden başlatıldıktan sonra arayüz yazılım çizimi kullanacak."
+    },
+    {
       "zh": "检测到 RTSS 屏显服务",
       "src": "qml/Main.qml",
       "zh-TW": "偵測到 RTSS 螢幕顯示服務",
@@ -40530,6 +40488,20 @@
       "pt-BR": "Resolução de renderização %1x%2 detectada; restaurada para ela antes da SR",
       "ru": "Обнаружено разрешение рендеринга %1x%2; перед SR картинка восстанавливается до него",
       "tr": "%1x%2 işleme çözünürlüğü algılandı; SR'den önce ona geri döndürüldü"
+    },
+    {
+      "zh": "检测到系统合成",
+      "src": "src/ui/bridge/Preferences.cpp",
+      "zh-TW": "偵測到系統合成",
+      "en": "DWM composition active",
+      "ja": "システム合成を検出",
+      "ko": "시스템 합성 감지됨",
+      "es": "composición del sistema activa",
+      "fr": "composition système active",
+      "de": "System-Komposition erkannt",
+      "pt-BR": "composição do sistema ativa",
+      "ru": "обнаружена композиция DWM",
+      "tr": "sistem bileşimi algılandı"
     },
     {
       "zh": "检测到网络丢包，已自动跳过 %1 处",
@@ -47868,6 +47840,20 @@
       "tr": "Her Zaman Üstte"
     },
     {
+      "zh": "窗口被遮挡",
+      "src": "src/ui/bridge/Preferences.cpp",
+      "zh-TW": "視窗被遮擋",
+      "en": "window occluded",
+      "ja": "ウィンドウが覆われています",
+      "ko": "창이 가려짐",
+      "es": "ventana cubierta",
+      "fr": "fenêtre recouverte",
+      "de": "Fenster verdeckt",
+      "pt-BR": "janela encoberta",
+      "ru": "окно перекрыто",
+      "tr": "pencere örtülü"
+    },
+    {
       "zh": "立体体块 / 锐利材质",
       "src": "qml/NrTuningWindow.qml",
       "zh-TW": "立體體塊 / 銳利材質",
@@ -48202,6 +48188,20 @@
       "pt-BR": "Aguardando PIN de entrada",
       "ru": "Ожидание PIN-кода входа",
       "tr": "Oturum açma PIN'i bekleniyor"
+    },
+    {
+      "zh": "等待确认直出全屏",
+      "src": "src/ui/bridge/Preferences.cpp",
+      "zh-TW": "等待確認直出全螢幕",
+      "en": "verifying direct fullscreen",
+      "ja": "フルスクリーン直出力を確認中",
+      "ko": "직접 전체 화면 확인 중",
+      "es": "verificando pantalla completa directa",
+      "fr": "vérification du plein écran direct",
+      "de": "prüfe direktes Vollbild",
+      "pt-BR": "verificando tela cheia direta",
+      "ru": "проверка прямого полноэкранного вывода",
+      "tr": "doğrudan tam ekran doğrulanıyor"
     },
     {
       "zh": "等待输出纹理释放超时",
@@ -50248,20 +50248,6 @@
       "tr": "Otomatik · "
     },
     {
-      "zh": "自动 · 已生效：%1",
-      "src": "src/ui/bridge/Preferences.cpp",
-      "zh-TW": "自動 · 已生效：%1",
-      "en": "Auto · Active: %1",
-      "ja": "自動 · 適用済み：%1",
-      "ko": "자동 · 적용: %1",
-      "es": "Auto · Activo: %1",
-      "fr": "Auto · Actif : %1",
-      "de": "Auto · Aktiv: %1",
-      "pt-BR": "Auto · Ativo: %1",
-      "ru": "Авто · Активно: %1",
-      "tr": "Otomatik · Etkin: %1"
-    },
-    {
       "zh": "自动 · 当前全屏（%1）",
       "src": "src/ui/bridge/Preferences.cpp",
       "zh-TW": "自動 · 目前全螢幕（%1）",
@@ -50276,18 +50262,32 @@
       "tr": "Otomatik · Tam Ekran (%1)"
     },
     {
-      "zh": "自动 · 当前全屏（%1，当前画面未满足实时条件）",
+      "zh": "自动 · 当前全屏（%1，%2）",
       "src": "src/ui/bridge/Preferences.cpp",
-      "zh-TW": "自動 · 目前全螢幕（%1，目前畫面未符合即時條件）",
-      "en": "Auto · Fullscreen (%1, Realtime conditions not met)",
-      "ja": "自動 · 全画面（%1、リアルタイムの条件を満たしていません）",
-      "ko": "자동 · 전체 화면(%1, 실시간 적용 조건 미충족)",
-      "es": "Automático · Pantalla completa (%1, no se cumplen los requisitos del modo en tiempo real)",
-      "fr": "Auto · Plein écran (%1, conditions du mode temps réel non remplies)",
-      "de": "Auto · Vollbild (%1, Voraussetzungen für Echtzeit nicht erfüllt)",
-      "pt-BR": "Automático · Tela cheia (%1, requisitos de tempo real não atendidos)",
-      "ru": "Авто · Полный экран (%1, условия для реального времени не выполнены)",
-      "tr": "Otomatik · Tam Ekran (%1, Gerçek Zamanlı koşullar karşılanmıyor)"
+      "zh-TW": "自動 · 目前全螢幕（%1，%2）",
+      "en": "Auto · Fullscreen (%1, %2)",
+      "ja": "自動・フルスクリーン（%1、%2）",
+      "ko": "자동 · 전체 화면 (%1, %2)",
+      "es": "Automático · Pantalla completa (%1, %2)",
+      "fr": "Auto · Plein écran (%1, %2)",
+      "de": "Auto · Vollbild (%1, %2)",
+      "pt-BR": "Auto · Tela cheia (%1, %2)",
+      "ru": "Авто · Полный экран (%1, %2)",
+      "tr": "Otomatik · Tam ekran (%1, %2)"
+    },
+    {
+      "zh": "自动 · 当前窗口（%1，窗口模式）",
+      "src": "src/ui/bridge/Preferences.cpp",
+      "zh-TW": "自動 · 目前視窗（%1，視窗模式）",
+      "en": "Auto · Windowed (%1, windowed mode)",
+      "ja": "自動・ウィンドウ（%1、ウィンドウモード）",
+      "ko": "자동 · 창 모드 (%1, 창 모드)",
+      "es": "Automático · Ventana (%1, modo ventana)",
+      "fr": "Auto · Fenêtré (%1, mode fenêtré)",
+      "de": "Auto · Fenster (%1, Fenstermodus)",
+      "pt-BR": "Auto · Janela (%1, modo janela)",
+      "ru": "Авто · Окно (%1, оконный режим)",
+      "tr": "Otomatik · Pencere (%1, pencere modu)"
     },
     {
       "zh": "自动 · 恒定质量",
@@ -51198,20 +51198,6 @@
       "pt-BR": "Adaptativo · agora %1X",
       "ru": "Адаптивный * теперь %1X",
       "tr": "Uyarlamalı · şu an %1X"
-    },
-    {
-      "zh": "自适应倍率",
-      "src": "qml/NodePage.qml",
-      "zh-TW": "自適應倍率",
-      "en": "Adaptive multiplier",
-      "ja": "適応倍率",
-      "ko": "적응형 배율",
-      "es": "Multiplicador adaptativo",
-      "fr": "Multiplicateur adaptatif",
-      "de": "Adaptiver Multiplikator",
-      "pt-BR": "Multiplicador adaptativo",
-      "ru": "Адаптивный множитель",
-      "tr": "Uyarlamalı çarpan"
     },
     {
       "zh": "自适应超宽屏",
@@ -61266,20 +61252,6 @@
       "tr": "Zincirde çok fazla düğüm var"
     },
     {
-      "zh": "锁 30 帧但送帧不均（17/50 ms 交替）的主机游戏，补帧前把真实帧排回均匀间隔；只处理能确认是不均匀送帧的情况，最多晚一个采集刷新 · 需自动去重 · 默认关闭",
-      "src": "qml/NodePage.qml",
-      "zh-TW": "鎖 30 幀但送幀不均（17/50 ms 交替）的主機遊戲，補幀前把真實幀排回均勻間隔；只處理能確認是不均勻送幀的情況，最多晚一個擷取更新 · 需自動去重 · 預設關閉",
-      "en": "For console games locked to 30 FPS whose frames arrive unevenly (17/50 ms in turn), puts the real frames back on an even spacing before frames are generated; it only acts on what it can confirm as uneven delivery and shows a frame at most one capture refresh later · needs automatic duplicate removal · off by default",
-      "ja": "30 FPS 固定なのにフレームの届き方が不均一（17/50 ms の交互）なゲーム機のゲームで、フレーム生成の前に実フレームを均等な間隔へ並べ直します。不均一な送出と確認できる場合だけ働き、遅れは最大でキャプチャ 1 回のリフレッシュ分です · 自動重複除去が必要 · 既定はオフ",
-      "ko": "30 FPS로 고정됐지만 프레임이 고르지 않게 들어오는(17/50 ms 교대) 콘솔 게임에서 프레임 생성 전에 실제 프레임을 고른 간격으로 다시 배치합니다. 고르지 않은 전송으로 확인되는 경우에만 작동하며 최대 캡처 주사 한 번만큼 늦어집니다 · 자동 중복 제거 필요 · 기본값 끔",
-      "es": "Para los juegos de consola bloqueados a 30 FPS cuyos marcos llegan desigualmente (17/50 ms a su vez), pone los fotogramas reales de nuevo en un espaciado incluso antes de que se generen marcos; sólo actúa en lo que puede confirmar como entrega desigual y muestra un marco a la mayoría de una actualización de captura más adelante · necesita eliminación duplicada automática · apagado por defecto",
-      "fr": "Pour les jeux de console verrouillés à 30 FPS dont les images arrivent inégalement (17/50 ms à leur tour), replace les images réels sur un espacement pair avant que les images ne soient générés; il agit uniquement sur ce qu'il peut confirmer comme une livraison inégale et montre une image au plus une capture rafraîchir plus tard · nécessite la suppression automatique du duplicata · off par défaut",
-      "de": "Für Konsolenspiele, die auf 30 FPS gesperrt sind, deren Frames ungleichmäßig ankommen (17/50 ms nacheinander), setzt die realen Frames wieder auf einen gleichmäßigen Abstand, bevor Frames generiert werden; es wirkt nur auf das, was es als ungleichmäßige Lieferung bestätigen kann und zeigt einen Frame höchstens eine Aufnahmeaktualisierung später · erfordert automatische doppelte Entfernung · standardmäßig aus.",
-      "pt-BR": "Para jogos de console bloqueados para 30 FPS cujos quadros chegam desigualmente (17/50 ms por sua vez), coloca os quadros reais de volta em um espaçamento uniforme antes que frames são gerados; ele só atua sobre o que pode confirmar como entrega irregular e mostra um frame no máximo uma atualização de captura mais tarde · precisa de remoção duplicada automática · fora por padrão",
-      "ru": "Для консольных игр, заблокированных до 30 FPS, кадры которых приходят неравномерно (17/50 мс в свою очередь), помещает реальные кадры обратно на равномерное расстояние до того, как кадры генерируются; он действует только на то, что он может подтвердить как неравномерная доставка, и показывает кадр не более одного обновления захвата позже · требует автоматического удаления дубликатов · по умолчанию",
-      "tr": "30 FPS'ye kilitli olup kareleri düzensiz gelen (sırayla 17/50 ms) konsol oyunları için, kareler üretilmeden önce gerçek kareleri yeniden eşit aralığa yerleştirir; yalnızca düzensiz teslim olduğunu doğrulayabildiği durumlarda devreye girer ve bir kareyi en fazla bir yakalama yenilemesi kadar geç gösterir · otomatik tekrar kaldırma gerektirir · varsayılan olarak kapalı"
-    },
-    {
       "zh": "锁定全屏",
       "src": "qml/CineBar.qml",
       "zh-TW": "鎖定全螢幕",
@@ -64484,20 +64456,6 @@
       "pt-BR": "Saturação mín.",
       "ru": "Насыщенность мин.",
       "tr": "Doygunluk en az"
-    },
-    {
-      "zh": "首张生成帧赶不上显示时间时跳过本组，减少晚帧，可能降低输出帧率。",
-      "src": "qml/NodePage.qml",
-      "zh-TW": "第一張生成幀趕不上顯示時間時跳過整組，減少延遲幀，但可能降低輸出幀率。",
-      "en": "Skip a group if its first generated frame would arrive late. This can reduce output FPS.",
-      "ja": "最初の生成フレームが表示に間に合わない場合はグループをスキップします。出力 FPS が下がることがあります。",
-      "ko": "첫 생성 프레임이 늦어지면 그룹을 건너뜁니다. 출력 FPS가 낮아질 수 있습니다.",
-      "es": "Omite el grupo si su primer fotograma generado llegaría tarde. Puede reducir los FPS de salida.",
-      "fr": "Ignore le groupe si sa première image générée devait arriver en retard. Le débit de sortie peut diminuer.",
-      "de": "Überspringt eine Gruppe, wenn ihr erstes generiertes Bild zu spät käme. Die Ausgabe-FPS können sinken.",
-      "pt-BR": "Pula o grupo se o primeiro quadro gerado for chegar atrasado. Isso pode reduzir os FPS de saída.",
-      "ru": "Пропускать группу, если первый сгенерированный кадр опоздает. Частота кадров на выходе может снизиться.",
-      "tr": "İlk üretilen karesi geç kalacak bir grubu atla. Bu çıkış FPS'sini düşürebilir."
     },
     {
       "zh": "首次使用可能要为这张显卡编译 GPU 内核，需要几分钟；完成后自动应用，之后启动约 1 秒。期间显示未应用 NR 的画面。",

@@ -208,13 +208,34 @@ QString QmlPlayerBridge::gpuPriorityStatus() const {
     if(status.state==gfx::GpuPriorityState::Pending)return automatic?tr("自动（窗口高 · 全屏实时），创建显卡会话后生效"):tr("创建显卡会话后生效");
     if(status.state==gfx::GpuPriorityState::Unavailable)return tr("系统不支持调整 GPU 优先级");
     if(status.state==gfx::GpuPriorityState::Rejected)return tr("系统未接受设置，当前：%1").arg(status.actual<0?tr("未知"):name(status.actual));
-    if(status.capped&&impl_->obsCompatCap)return tr("已生效：%1（直播 / OBS 兼容已限制实时优先级）").arg(name(status.actual));
-    if(status.overloadCapped&&status.actual>=0&&status.actual<5)return tr("已生效：%1（显卡满载或上屏等待变长，已从“实时”临时退回，恢复正常 10 秒后再用实时）").arg(name(status.actual));
-    if(status.capped)return tr("已生效：%1（抖音直播伴侣运行中，暂不使用实时）").arg(name(status.actual));
-    if(automatic&&impl_->presentation.fullscreen&&status.autoHeld)return tr("自动 · 当前全屏（%1，当前画面未满足实时条件）").arg(name(status.actual));
-    if(automatic&&impl_->presentation.fullscreen)return tr("自动 · 当前全屏（%1）").arg(name(status.actual));
-    if(automatic)return tr("自动 · 已生效：%1").arg(name(status.actual));
-    return tr("已生效：%1").arg(name(status.actual));
+    const QString actualText=status.actual<0?tr("未知"):name(status.actual);
+    if(status.computeCapped)return tr("已生效：%1（AMD 计算兼容）").arg(actualText);
+    if(status.coRunningCapped){
+        const auto obsRaw=impl_->prefString("obsCompat").toStdString();
+        const auto obsLegacy=impl_->prefs.value(QStringLiteral("obsGameCapture"));
+        const auto obsMode=obsCompatibilityMode(obsRaw,obsLegacy.isValid()?std::optional(obsLegacy.toBool()):std::nullopt);
+        const bool obsPriorityCapped=obsMode==ObsCompatibility::On||(obsCompatibilityEnabled(obsMode,impl_->obsRunning)&&automatic);
+        if(impl_->liveCompanionCap&&obsPriorityCapped)return tr("已生效：%1（OBS 兼容 · 抖音直播伴侣）").arg(actualText);
+        if(obsPriorityCapped)return tr("已生效：%1（OBS 兼容）").arg(actualText);
+        if(impl_->liveCompanionCap)return tr("已生效：%1（抖音直播伴侣）").arg(actualText);
+        return tr("已生效：%1（外部程序兼容限制）").arg(actualText);
+    }
+    if(status.overloadCapped&&status.actual>=0&&status.actual<5){
+        const QString reason=status.overloadReason==gfx::GpuPriorityHoldReason::ScanoutWait?tr("上屏等待偏高")
+            :status.overloadReason==gfx::GpuPriorityHoldReason::DwmComposition?tr("检测到系统合成")
+            :tr("显卡持续满载");
+        return tr("自动 · 当前全屏（%1，%2）").arg(actualText,reason);
+    }
+    if(automatic&&impl_->presentation.fullscreen&&status.autoHeld){
+        const QString reason=status.autoHoldReason==gfx::GpuPriorityHoldReason::DwmComposition?tr("检测到系统合成")
+            :status.autoHoldReason==gfx::GpuPriorityHoldReason::WindowOccluded?tr("窗口被遮挡")
+            :status.autoHoldReason==gfx::GpuPriorityHoldReason::ScanoutWait?tr("上屏等待偏高")
+            :tr("等待确认直出全屏");
+        return tr("自动 · 当前全屏（%1，%2）").arg(actualText,reason);
+    }
+    if(automatic&&impl_->presentation.fullscreen)return tr("自动 · 当前全屏（%1）").arg(actualText);
+    if(automatic)return tr("自动 · 当前窗口（%1，窗口模式）").arg(actualText);
+    return tr("已生效：%1").arg(actualText);
 }
 bool QmlPlayerBridge::enhancementPrewarmAvailable() const {
     // PreviewGpuSession::prepare refuses RTX 30/40 (patched FG sessions keep the
@@ -828,18 +849,21 @@ void QmlPlayerBridge::applyCoRunningCap() {
     const auto legacy = impl_->prefs.value(QStringLiteral("obsGameCapture"));
     const auto mode = obsCompatibilityMode(raw, legacy.isValid()?std::optional(legacy.toBool()):std::nullopt);
     const bool obs = obsCompatibilityEnabled(mode,impl_->obsRunning);
-    const bool cap = impl_->liveCompanionCap || obs;
-    if (cap != impl_->coRunningCapApplied) {
-        impl_->coRunningCapApplied = cap;
-        gfx::setGpuPriorityCap(cap ? gfx::GpuPriority::High : gfx::GpuPriority::Realtime);
-    }
+    // Explicit obsCompat == "on" and Douyin live companion are hard compat caps;
+    // obsCompat == "auto" only caps automatic GPU priority, never a manual Realtime override.
+    const bool hardCap = impl_->liveCompanionCap || mode == ObsCompatibility::On;
+    const bool autoObsCap = mode == ObsCompatibility::Automatic && obs;
+    impl_->coRunningCapApplied = hardCap || autoObsCap;
+    gfx::setGpuPriorityCap(hardCap ? gfx::GpuPriority::High : gfx::GpuPriority::Realtime);
+    gfx::setGpuPriorityAutoCap(autoObsCap ? gfx::GpuPriority::High : gfx::GpuPriority::Realtime);
     if(obs==impl_->obsCompatCap)return;
     impl_->obsCompatCap=obs;
     impl_->obsJudderSamples=0;
     impl_->obsJudderHintShown=false;
-    veyra::log::info("gpu-priority",std::format("OBS compatibility active={} mode={} obsRunning={} cap={}",
-        obs,int(mode),impl_->obsRunning,cap?"High":"none"));
-    if(obs&&gfx::gpuPriorityStatus().requested==gfx::GpuPriority::Realtime)
+    veyra::log::info("gpu-priority",std::format("OBS compatibility active={} mode={} obsRunning={} hardCap={} autoCap={}",
+        obs,int(mode),impl_->obsRunning,hardCap?"High":"none",autoObsCap?"High":"none"));
+    const auto status = gfx::gpuPriorityStatus();
+    if(obs&&status.requested==gfx::GpuPriority::Realtime&&(mode==ObsCompatibility::On||status.automatic))
         emit notice(tr("直播 / OBS 兼容：GPU 优先级最高用“高”，不用“实时”，避免 OBS 合成和编码掉帧"),false);
     emit preferencesChanged();
 }
@@ -863,7 +887,7 @@ void QmlPlayerBridge::updateLiveCompanionCompat() {
     const auto status = gfx::gpuPriorityStatus();
     veyra::log::warn("overlay-hooks", std::format("Douyin live companion {}: GPU priority cap={} requested={} actual={}",
         running ? "running" : "gone", running ? "high" : "none", int(status.requested), status.actual));
-    if (running && status.capped)
+    if (running && status.coRunningCapped)
         emit notice(tr("检测到抖音直播伴侣：GPU 优先级暂时从“实时”降为“高”，避免两个程序争用显卡时卡死；直播伴侣退出后自动恢复"), false);
     emit preferencesChanged();
 }

@@ -2030,18 +2030,18 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // (1200 samples), so one disturbance pinned the logged P95 for 20 s.
             TimingWindow liveAges{std::chrono::seconds(2)},liveWaits{std::chrono::seconds(2)};
             TimingWindow liveReady{std::chrono::seconds(2)};
-            // GPU overload guard (2.2.3 stabilisation P0-1, GpuOverloadGuard.h): a manual
-            // Realtime class is held at High while the GPU is overloaded. Engine side only:
-            // fed per completed job (readiness) and per processed frame (FG decisions).
+            // GPU overload guard (2.2.4 redesign, GpuOverloadGuard.h): only runs under
+            // Automatic fullscreen Realtime; manual Realtime is a hard user override.
             GpuOverloadGuard overloadGuard;
-            // D1: a confirmation from an earlier session must not carry over (review P1).
+            // A confirmation from an earlier session must not carry over.
             AutoRealtimeGate autoRealtimeGate;
             const bool priorAutoPolicy=GetEnvironmentVariableW(L"VEYRA_TEST_P3_LEGACY",nullptr,0)!=0;
             gfx::setGpuPriorityAutoRealtime(false);
             OnExit autoRealtimeReset{[]{gfx::setGpuPriorityAutoRealtime(false);}};
             int64_t fgLastFull100ns=0,fgLastStep100ns=0,fgLastBudgetStep100ns=0,overloadGuardSteadyFrom=0,fgStepSince100ns=0;
-            unsigned fgStepEffective=0;bool fgStepFaster=false,fgStepMixed=false,fgStepAutoRegOnly=false,fgStepLogged=false;
-            uint64_t overloadGuardRevision=UINT64_MAX;double overloadGuardIntervalMs=0;
+            unsigned fgStepEffective=0,fgFullPairsStreak=0;bool fgStepFaster=false,fgStepMixed=false,fgStepAutoRegOnly=false,fgStepLogged=false;
+            uint64_t overloadGuardRevision=UINT64_MAX,overloadGuardPresenterGen=UINT64_MAX;
+            bool overloadGuardFullscreen=false;double overloadGuardIntervalMs=0;
             gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::Realtime);
             OnExit releaseOverloadCap{[]{gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::Realtime);}};
             TimingWindow livePresent{std::chrono::seconds(1)};
@@ -2590,7 +2590,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 {std::lock_guard lock(mutex_);snapshot_.presentationEffective=presentationEffective;snapshot_.presentationRevision=revision;snapshot_.presentationStatus=message;snapshot_.presentationProviderOwned=presenter->providerOwnedPresentation();}
                 veyra::log::info("pacing",std::format("revision={} requested={}/{}/{} effective={}/{}/{} displayQueuePaced={} variableRefresh={} vrrLevel={} vrrSync={}",revision,requested.enabled,unsigned(requested.mode),unsigned(requested.display),presentationEffective.enabled,unsigned(presentationEffective.mode),unsigned(presentationEffective.display),presentationPaced,requested.variableRefresh,gfx::vrrLevel(presenter->displayVrr()),presenter->vrrSync()));
             };
-            auto clearFgStepState=[&]{fgLastFull100ns=fgLastStep100ns=fgLastBudgetStep100ns=fgStepSince100ns=0;fgStepEffective=0;fgStepFaster=fgStepMixed=fgStepAutoRegOnly=fgStepLogged=false;};
+            auto clearFgStepState=[&]{fgLastFull100ns=fgLastStep100ns=fgLastBudgetStep100ns=fgStepSince100ns=0;fgStepEffective=0;fgFullPairsStreak=0;fgStepFaster=fgStepMixed=fgStepAutoRegOnly=fgStepLogged=false;};
             auto drainLivePresentation=[&]{liveDisplayCapacityStalled=false;liveDisplayHistoryResetPending=false;cadence.reset();if(liveScheduler){++presentationDrains;liveScheduler->cancel();pollCompletions();pendingCompletions.clear();}pairLatency.reset();contentLagReserve.reset();lastContentLagReserve100ns=0;vblankNudge100ns=0;clearFullTierBackoff();deadlineMargin.reset();fgRejectionHold.reset();resetDisplayLock();};
             const bool preciseDeadlines=GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_DEADLINE_WAIT",nullptr,0)==0;
             // Files wake on the frame's fence too (capture always has): polling the
@@ -5415,6 +5415,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const bool budgetStepped=skipped||out.fgFastForBudget||out.fgReduced;
                     const bool modelStepped=out.fgFast||out.fgMixedFallback;
                     if(budgetStepped||modelStepped){
+                        fgFullPairsStreak=0;
                         if(!fgStepSince100ns)fgStepSince100ns=stepNow;
                         fgLastStep100ns=stepNow;
                         if(budgetStepped)fgLastBudgetStep100ns=stepNow;
@@ -5423,7 +5424,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         fgStepMixed=out.fgMixedFallback&&!out.fgReduced;
                         fgStepFaster=(out.fgFastForBudget&&!fgStepMixed)||out.fgFast||(out.fgReduced&&out.fgFast);
                         fgStepAutoRegOnly=!budgetStepped&&out.fgFast;
-                    }else if(out.fgEvaluated>0){fgLastFull100ns=stepNow;fgStepSince100ns=0;fgStepMixed=false;fgStepFaster=false;fgStepAutoRegOnly=false;}
+                    }else if(out.fgEvaluated>0){
+                        // Require 4 consecutive full-rate pairs before clearing step-down state
+                        // so a single successful 3X/4X probe pair never causes UI flicker.
+                        if(++fgFullPairsStreak>=4){
+                            fgLastFull100ns=stepNow;fgStepSince100ns=0;
+                            fgStepMixed=false;fgStepFaster=false;fgStepAutoRegOnly=false;
+                        }
+                    }
                 }
                 previewSkippedSinceSubmit=0;
                 if(transaction||frames==0){
@@ -5878,10 +5886,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             const bool deviationValid=!isCapture&&!isImage&&!fileAwaitingVideo&&!paused_;
                             const double entryDeviation=deviationValid?nowMs()-itemPtsMs:0;
                             const auto presentBeginHost=host100ns();
+                            const int64_t lockPacingOffset100ns=(lockDecision&&lockDecision->target>presentBeginHost)?(lockDecision->target-presentBeginHost):0;
                             const auto begin=Clock::now();const auto before=presenter->submittedCount();
                             presenter->reflexFrame(watch->reflexFrame);
                             presenter->observeHdrCoverage(hdrCoverageObserved_.load());
-                            if(!presenter->present(ctx,ring,*graph,item.lease->slot,generated,item.lease->referencesValid,comparisonMode_,comparisonBase_,comparisonSplit_,item.identity,previewView(),item.pts100ns))return {State::Failed};
+                            if(!presenter->present(ctx,ring,*graph,item.lease->slot,generated,item.lease->referencesValid,comparisonMode_,comparisonBase_,comparisonSplit_,item.identity,previewView(),item.pts100ns,false,lockPacingOffset100ns))return {State::Failed};
                             const auto presentEndHost=host100ns();
                             const double returnDeviation=deviationValid?nowMs()-itemPtsMs:0;
                             item.lease->consumerFence=presenter->consumerFenceValue(ring.lastSignaledValue());const bool didPresent=presenter->submittedCount()>before;s.blit=presenter->blitTiming(ctx.fence());
@@ -6190,35 +6199,67 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 loopTrace.mark("flowSnapshot");
                 measured.sourceFrames=measured.flow.counters.sourceAccepted;measured.validGenerated=measured.flow.counters.fgReadyValid;measured.submitted=measured.flow.counters.realPresented+measured.flow.counters.generatedPresented;measured.expired=measured.flow.counters.generatedExpiredAfterEval;
                 const double ageP95=liveScheduler?completed.ageP95:captureAges.p95(),waitP95=liveScheduler?completed.waitP95:scheduleWaits.p95(),presentP95=liveScheduler?completed.presentP95:presentTimes.p95();
-                {// GPU overload guard (P0-1): only acts while the user's own choice is Realtime.
+                {// GPU priority state machine (2.2.4 redesign): AutoRealtimeGate & GpuOverloadGuard
+                 // operate strictly under Automatic fullscreen Realtime; manual modes are hard user overrides.
                     const auto now=host100ns();
-                    if(options.settings.revision!=overloadGuardRevision){
+                    const bool revChanged=options.settings.revision!=overloadGuardRevision;
+                    const bool fsChanged=presentationEffective.fullscreen!=overloadGuardFullscreen;
+                    const auto curPresenterGen=presenter->generation();
+                    const bool genChanged=curPresenterGen!=overloadGuardPresenterGen;
+                    if(revChanged||fsChanged||genChanged){
                         overloadGuardRevision=options.settings.revision;
-                        overloadGuardSteadyFrom=now+2*GpuOverloadGuard::kSecond100ns;
-                        fgLastFull100ns=fgLastStep100ns=fgLastBudgetStep100ns=fgStepSince100ns=0;fgStepLogged=false;
-                        fgStepFaster=fgStepMixed=fgStepAutoRegOnly=false;
-                    }
-                    {
-                        const auto priority=gfx::gpuPriorityStatus();
-                        if(priority.automatic&&priority.requested==gfx::GpuPriority::Realtime){
-                            const int mode=presenter->displayCompositionMode();
-                            const bool occluded=!priorAutoPolicy&&presenter->videoWindowOccluded();
-                            if(autoRealtimeGate.update(now,mode,occluded)){
-                                gfx::setGpuPriorityAutoRealtime(autoRealtimeGate.confirmed());
-                                veyra::log::info("gpu-priority",std::format("auto realtime {} compositionMode={} videoWindowOccluded={} latchedHigh={}",
-                                    autoRealtimeGate.confirmed()?"confirmed":"held at High",mode,occluded,autoRealtimeGate.latchedHigh()));
-                            }
-                        }else if(autoRealtimeGate.confirmed()){
+                        overloadGuardFullscreen=presentationEffective.fullscreen;
+                        overloadGuardPresenterGen=curPresenterGen;
+                        overloadGuardSteadyFrom=now+4*GpuOverloadGuard::kSecond100ns;
+                        if(revChanged){
+                            fgLastFull100ns=fgLastStep100ns=fgLastBudgetStep100ns=fgStepSince100ns=0;
+                            fgFullPairsStreak=0;fgStepLogged=false;
+                            fgStepFaster=fgStepMixed=fgStepAutoRegOnly=false;
+                        }
+                        if(revChanged||(fsChanged&&!presentationEffective.fullscreen)){
+                            if(overloadGuard.engaged())gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::Realtime);
+                            overloadGuard.reset();
                             autoRealtimeGate.reset();
                             gfx::setGpuPriorityAutoRealtime(false);
                         }
                     }
-                    if(gfx::gpuPriorityStatus().requested!=gfx::GpuPriority::Realtime){
+                    const int compMode=presenter->displayCompositionMode();
+                    {
+                        const auto mapGateReason=[](AutoRealtimeGate::HoldReason r){
+                            switch(r){
+                                case AutoRealtimeGate::HoldReason::DwmComposition:return gfx::GpuPriorityHoldReason::DwmComposition;
+                                case AutoRealtimeGate::HoldReason::Occluded:return gfx::GpuPriorityHoldReason::WindowOccluded;
+                                case AutoRealtimeGate::HoldReason::ScanoutLatch:return gfx::GpuPriorityHoldReason::ScanoutWait;
+                                case AutoRealtimeGate::HoldReason::Pending:return gfx::GpuPriorityHoldReason::AutoPending;
+                                default:return gfx::GpuPriorityHoldReason::None;
+                            }
+                        };
+                        const auto priority=gfx::gpuPriorityStatus();
+                        if(priority.automatic&&priority.requested==gfx::GpuPriority::Realtime){
+                            const bool occluded=!priorAutoPolicy&&presenter->videoWindowOccluded();
+                            const bool changed=autoRealtimeGate.update(now,compMode,occluded);
+                            const auto holdReason=mapGateReason(autoRealtimeGate.holdReason());
+                            gfx::setGpuPriorityAutoRealtime(autoRealtimeGate.confirmed(),holdReason);
+                            if(changed){
+                                veyra::log::info("gpu-priority",std::format("auto realtime {} compositionMode={} videoWindowOccluded={} latchedHigh={} reason={}",
+                                    autoRealtimeGate.confirmed()?"confirmed":"held at High",compMode,occluded,autoRealtimeGate.latchedHigh(),unsigned(holdReason)));
+                            }
+                        }else if(autoRealtimeGate.confirmed()||autoRealtimeGate.latchedHigh()||autoRealtimeGate.holdReason()!=AutoRealtimeGate::HoldReason::Pending){
+                            autoRealtimeGate.reset();
+                            gfx::setGpuPriorityAutoRealtime(false);
+                        }
+                    }
+                    const auto guardPriority=gfx::gpuPriorityStatus();
+                    const bool guardEligible=guardPriority.automatic&&
+                        guardPriority.requested==gfx::GpuPriority::Realtime&&
+                        (guardPriority.actual==int(gfx::GpuPriority::Realtime)||overloadGuard.engaged());
+                    if(!guardEligible){
                         if(overloadGuard.engaged()){
                             gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::Realtime);
-                            veyra::log::info("gpu-priority","overload guard released: Realtime is no longer the selected class");
+                            veyra::log::info("gpu-priority","overload guard released: automatic Realtime is no longer active");
                         }
-                        overloadGuard.reset();
+                        if(!guardPriority.automatic||guardPriority.requested!=gfx::GpuPriority::Realtime)overloadGuard.reset();
+                        else overloadGuard.clearPending();
                     }else{
                         GpuOverloadGuard::Input in;
                         in.now=now;in.intervalMs=overloadGuardIntervalMs;
@@ -6227,22 +6268,27 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         in.steady=!isImage&&!paused_&&seekSeconds_<0&&now>=overloadGuardSteadyFrom;
                         in.scanoutP95Ms=presenter->displayScanoutP95Ms();
                         {const double hz=presenter->displayRefreshHz();in.refreshMs=hz>=1.0?1000.0/hz:0.0;}
+                        in.compositionMode=compMode;
                         const int change=overloadGuard.update(in);
                         if(change>0){
-                            const auto priority=gfx::gpuPriorityStatus();
-                            if(!priorAutoPolicy&&priority.automatic&&priority.actual==int(gfx::GpuPriority::Realtime)&&
-                               overloadGuard.reason()==GpuOverloadGuard::Reason::ScanoutWait&&autoRealtimeGate.reportSlowScanout()){
-                                autoRealtimeGate.update(now,0);
-                                gfx::setGpuPriorityAutoRealtime(false);
-                                veyra::log::warn("gpu-priority","auto realtime held at High for the rest of this session after two slow-scanout guards");
-                            }
-                            gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::High);
-                            veyra::log::warn("gpu-priority",std::format("overload guard engaged reason={} readyP95Ms={:.2f} intervalMs={:.2f} fgSteppedDown={} gpuUtil={:.1f} scanoutP95Ms={:.2f} refreshMs={:.2f} fullscreen={}: the selected Realtime class is held at High (4) until 10 s without overload, so other programs and the desktop keep running",
-                                GpuOverloadGuard::reasonName(overloadGuard.reason()),overloadGuard.lastReadyP95Ms(),in.intervalMs,in.fgSteppedDown,in.gpuUtil,in.scanoutP95Ms,in.refreshMs,presentationEffective.fullscreen));
+                            const auto mapGuardReason=[](GpuOverloadGuard::Reason r){
+                                switch(r){
+                                    case GpuOverloadGuard::Reason::ScanoutWait:return gfx::GpuPriorityHoldReason::ScanoutWait;
+                                    case GpuOverloadGuard::Reason::DwmComposition:return gfx::GpuPriorityHoldReason::DwmComposition;
+                                    default:return gfx::GpuPriorityHoldReason::GpuOverload;
+                                }
+                            };
+                            const auto releaseSec=overloadGuard.releaseDuration100ns()>=0
+                                ?overloadGuard.releaseDuration100ns()/GpuOverloadGuard::kSecond100ns:-1;
+                            gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::High,mapGuardReason(overloadGuard.reason()));
+                            veyra::log::warn("gpu-priority",std::format("overload guard engaged reason={} trip={} releaseSec={} readyP95Ms={:.2f} intervalMs={:.2f} gpuUtil={:.1f} scanoutP95Ms={:.2f} refreshMs={:.2f} compositionMode={} fullscreen={}: automatic Realtime held at High (4)",
+                                GpuOverloadGuard::reasonName(overloadGuard.reason()),overloadGuard.tripCount(),releaseSec,
+                                overloadGuard.lastReadyP95Ms(),in.intervalMs,in.gpuUtil,in.scanoutP95Ms,in.refreshMs,
+                                in.compositionMode,presentationEffective.fullscreen));
                         }else if(change<0){
                             gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::Realtime);
-                            veyra::log::info("gpu-priority",std::format("overload guard released after 10 s without overload readyP95Ms={:.2f} intervalMs={:.2f} gpuUtil={:.1f} autoLatchedHigh={}",
-                                overloadGuard.lastReadyP95Ms(),in.intervalMs,in.gpuUtil,autoRealtimeGate.latchedHigh()));
+                            veyra::log::info("gpu-priority",std::format("overload guard released trip={} readyP95Ms={:.2f} intervalMs={:.2f} gpuUtil={:.1f}",
+                                overloadGuard.tripCount(),overloadGuard.lastReadyP95Ms(),in.intervalMs,in.gpuUtil));
                         }
                     }
                 }

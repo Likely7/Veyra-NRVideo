@@ -16,7 +16,8 @@ VPage {
     signal requestPage(string page)
     property Item fullscreenBackground
     property var fullscreenDisplays: []
-    property bool dockPinned: false
+    property real topChromeInset: 0
+    dragStripHeight: 56 + root.topChromeInset
 
     property string section: "look"
     property bool hdrAdvancedExpanded: false
@@ -69,7 +70,7 @@ VPage {
         anchors.left: parent.left
         anchors.leftMargin: 14
         anchors.top: parent.top
-        anchors.topMargin: root.dockPinned ? 60 : 14
+        anchors.topMargin: 14 + root.topChromeInset
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 14
         width: 220
@@ -150,7 +151,7 @@ VPage {
         anchors.right: parent.right
         anchors.rightMargin: 14
         anchors.top: parent.top
-        anchors.topMargin: root.dockPinned ? 60 : 14
+        anchors.topMargin: 14 + root.topChromeInset
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 14
         radius: Theme.rCard
@@ -396,7 +397,7 @@ VPage {
                                     { id: "last", label: qsTr("记住上次大小") }
                                 ]
                                 options: sizes
-                                value: (sizes.find(o => o.id === (veyra.preferences.windowSize || "1280x800")) || sizes[0]).label
+                                value: (sizes.find(o => o.id === (veyra.preferences.windowSize || "1600x1000")) || sizes[1]).label
                                 onPicked: id => veyra.setPreference("windowSize", id)
                             }
                         }
@@ -1096,7 +1097,7 @@ VPage {
                     VGroup {
                         VRow {
                             label: qsTr("GPU 优先级")
-                            hint: veyra.gpuPriorityStatus + qsTr("。推荐「自动」：窗口用「高」，不抢 OBS、浏览器、游戏等同时运行的程序；全屏用「实时」，最跟手。显卡满载时「实时」会自动退回「高」。")
+                            hint: veyra.gpuPriorityStatus + qsTr("。推荐「自动」：窗口用「高」，不抢 OBS、浏览器等程序；全屏用「实时」，最跟手（持续高负载或系统合成时平稳退回「高」）。手动选择「实时」将始终保持实时，不再自动降档。")
                             VSeg {
                                 objectName: "set-gpu-priority"
                                 options: [{ id: "auto", label: qsTr("自动") }, { id: "normal", label: qsTr("普通") }, { id: "high", label: qsTr("高") }, { id: "realtime", label: qsTr("实时") }]

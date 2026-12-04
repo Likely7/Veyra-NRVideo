@@ -629,7 +629,7 @@ QString QmlPlayerBridge::fgEffectiveDetail() const { return impl_->fgEffectiveDe
 bool QmlPlayerBridge::fgOverBudget() const {
     const auto& s = impl_->snapshot;
     return s.running && !s.image && s.applied.multiplier > 1 &&
-        (s.fgBudgetLimited || impl_->runAction == tr("性能不足"));
+        (impl_->history.fgScheduleLimited(s) || impl_->runAction == tr("性能不足"));
 }
 bool QmlPlayerBridge::vfgAdaMediumLocked() const {
     return impl_->engine.vfgAdaFaultLockActive();
@@ -696,6 +696,12 @@ QString QmlPlayerBridge::fgDowngradeLabel() const {
 }
 bool QmlPlayerBridge::applyFgDowngrade() {
     if (!fgOverBudget()) return false;
+    auto finish = [&]() {
+        impl_->history.clearFgScheduleLimited();
+        if (impl_->runAction == tr("性能不足")) impl_->runAction.clear();
+        emit perfChanged();
+        return true;
+    };
     const auto s = settings();
     const int mult = fgMultiplier();
     if (s.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg ||
@@ -705,13 +711,13 @@ bool QmlPlayerBridge::applyFgDowngrade() {
             if (s.vfgFlowResolution > 540) {
                 setVfgFlowResolution(540);
                 emit notice(tr("已将 VFG 渲染分辨率降至 540p 以保流畅"), false);
-                return true;
+                return finish();
             }
             if (mult > 2) {
                 const int next = mult > 6 ? 6 : mult > 4 ? 4 : mult - 1;
                 setFgMultiplier(next);
                 emit notice(tr("已将补帧倍率降至 %1X 以保流畅").arg(next), false);
-                return true;
+                return finish();
             }
         } else {
             const uint32_t flowRes = s.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg
@@ -719,23 +725,23 @@ bool QmlPlayerBridge::applyFgDowngrade() {
             if (flowRes > 480) {
                 setVfgHighFlowResolution(480);
                 emit notice(tr("已将 VFG 渲染分辨率降至 480p 以保流畅"), false);
-                return true;
+                return finish();
             }
             if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg) {
                 setVfgQuality(1);
                 emit notice(tr("已将 VFG 降为中档以保流畅"), false);
-                return true;
+                return finish();
             }
             if (mult > 2) {
                 const int next = mult > 6 ? 6 : mult > 4 ? 4 : mult - 1;
                 setFgMultiplier(next);
                 emit notice(tr("已将补帧倍率降至 %1X 以保流畅").arg(next), false);
-                return true;
+                return finish();
             }
             if (flowRes > 384) {
                 setVfgHighFlowResolution(384);
                 emit notice(tr("已将 VFG 渲染分辨率降至 384p 以保流畅"), false);
-                return true;
+                return finish();
             }
         }
     } else if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg) {
@@ -752,37 +758,37 @@ bool QmlPlayerBridge::applyFgDowngrade() {
                 setVfgQuality(1);
                 emit notice(tr("已将 VFG 降为中档以保流畅"), false);
             }
-            return true;
+            return finish();
         }
         if (mult > 2) {
             const int next = mult > 6 ? 6 : mult > 4 ? 4 : mult - 1;
             setFgMultiplier(next);
             emit notice(tr("已将补帧倍率降至 %1X 以保流畅").arg(next), false);
-            return true;
+            return finish();
         }
         if (s.vfgQuality != 0) {
             setVfgQuality(0);
             emit notice(tr("已将 VFG 降为低档以保流畅"), false);
-            return true;
+            return finish();
         }
     } else if (mult > 2) {
         const int next = mult > 4 ? 4 : mult - 1;
         setFgMultiplier(next);
         emit notice(tr("已将补帧倍率降至 %1X 以保流畅").arg(next), false);
-        return true;
+        return finish();
     } else if (s.frameGenerationBackend == engine::FrameGenerationBackend::Dlss && dlssgLiteAvailable() && !s.dlssgLite) {
         setDlssgLite(true);
         emit notice(tr("已开启 DLSS 性能模式以降低显卡负载"), false);
-        return true;
+        return finish();
     }
     if (nrAnyEnabled() && s.nrReuse == engine::NrReuseMode::Off) {
         setNrReuseMode(1);
         emit notice(tr("已开启 NR 隔帧复用（自动）以降低显卡负载"), false);
-        return true;
+        return finish();
     }
     setFgEnabled(false);
     emit notice(tr("已关闭补帧以优先保证源帧流畅"), false);
-    return true;
+    return finish();
 }
 int QmlPlayerBridge::outputRateMode() const { return int(impl_->presentation.outputRate); }
 void QmlPlayerBridge::setOutputRateMode(int value) {

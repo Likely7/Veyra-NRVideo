@@ -34,6 +34,7 @@ public:
     void sessionEnded(); // Remains enabled; old pictures are invalidated.
     VirtualCameraStatus status() const;
     bool needsFrame()const override;
+    bool blocksPrepareAhead()const override;
     bool record(ID3D12GraphicsCommandList*,const Frame&) override;
     void submitted(ID3D12Fence*,uint64_t) override;
     void discarded() override;

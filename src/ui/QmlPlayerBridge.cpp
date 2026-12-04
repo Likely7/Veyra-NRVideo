@@ -76,6 +76,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         suspendGameSub();
         flushHdrMemory();
         impl_->hdrTitleApplied.clear();
+        impl_->gpuOverloadNoticed=false;
         liveTranslation_->setPlayback(impl_->snapshot.sessionId, false, true);
         endExclusionMove(false);impl_->exclusionSelected=-1;beginProtectionDraw(QString{});
         emit protectionChanged();
@@ -155,14 +156,19 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     // this refresh (to save ~30 file checks per tick) so such options could stay greyed
     // out until a restart. Restored in the stabilisation (P1, B5).
     auto* capabilityTimer=new QTimer(this);
-    connect(capabilityTimer,&QTimer::timeout,this,[this,reported=currentEffectCapabilities(),reportedVfgLock=vfgAdaMediumLocked(),priorityRevision=uint64_t(-1)]() mutable {
+    connect(capabilityTimer,&QTimer::timeout,this,[this,reported=currentEffectCapabilities(),reportedVfgLock=vfgAdaMediumLocked(),priorityRevision=uint64_t(-1),overloadNoticeSession=uint64_t(0)]() mutable {
         if(gfx::gpuPriorityStatus().state==gfx::GpuPriorityState::Pending)gfx::applyRequestedGpuPriority();
         const auto priority=gfx::gpuPriorityStatus();
         if(priority.revision!=priorityRevision){priorityRevision=priority.revision;emit preferencesChanged();}
-        // The engine's overload guard decides; the interface only tells the user (P0-1).
-        if(priority.overloadCapped!=impl_->gpuOverloadNoticed){
-            impl_->gpuOverloadNoticed=priority.overloadCapped;
-            if(priority.overloadCapped)emit notice(tr("显卡满载或上屏等待变长：GPU 优先级已从“实时”临时降为“高”，避免桌面、OBS 和游戏被拖慢；恢复正常 10 秒后自动恢复"),false);
+        const uint64_t session=impl_->snapshot.sessionId;
+        if(session!=overloadNoticeSession){
+            overloadNoticeSession=session;
+            impl_->gpuOverloadNoticed=false;
+        }
+        // The engine's overload guard decides; show the toast at most once per playback session.
+        if(priority.overloadCapped&&impl_->snapshot.running&&!impl_->gpuOverloadNoticed){
+            impl_->gpuOverloadNoticed=true;
+            emit notice(tr("显卡持续满载或上屏等待偏高：GPU 优先级已自动暂降为“高”，避免桌面与其他程序卡顿；恢复正常后将自动切回“实时”"),false);
         }
         const auto next=currentEffectCapabilities(true);
         const bool nextVfgLock=vfgAdaMediumLocked();
@@ -927,8 +933,12 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                     const bool wasObsCompatible=self->impl_->obsCompatCap;
                     self->impl_->obsRunning = scan.obs && !ignoreObs;
                     self->applyCoRunningCap();
-                    if(!wasObsCompatible&&self->impl_->obsCompatCap&&needGpuUiCheck)
-                        emit self->notice(tr("检测到 OBS。GPU 优先级已限制为“高”，重启 Veyra 后界面将使用软件绘制。"),false);
+                    if(!wasObsCompatible&&self->impl_->obsCompatCap&&needGpuUiCheck){
+                        const auto p=gfx::gpuPriorityStatus();
+                        emit self->notice(p.coRunningCapped
+                            ? tr("检测到 OBS。GPU 优先级已限制为“高”，重启 Veyra 后界面将使用软件绘制。")
+                            : tr("检测到 OBS。重启 Veyra 后界面将使用软件绘制。"),false);
+                    }
                     // O1e: OBS takes the newest frame at its canvas rate (usually 60); an output
                     // rate that is not a whole multiple or divisor of 60 (90 = 30 fps x 3) is
                     // shown unevenly in the stream. Said once while compatibility is in effect.

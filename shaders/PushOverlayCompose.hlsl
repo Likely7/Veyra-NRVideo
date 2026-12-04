@@ -29,9 +29,9 @@ void main(uint3 id : SV_DispatchThreadID) {
     if (!masked(p)) return;
     const int2 zone = int2(zoneX, zoneY);
     const float3 a = realA[p + zone].rgb, b = realB[p + zone].rgb;
-    // An unchanged stroke in both masks is opaque here. Moving background
-    // around a thin outline must not leak into its steady center.
-    if (maskA[p].x > 0.5 && maskB[p].x > 0.5 && all(abs(a - b) < 0.5 / 1023.0)) {
+    // An unchanged stroke in both masks is opaque here. Tolerate small codec/capture noise
+    // so moving background around a thin outline does not leak into steady subtitle strokes.
+    if (maskA[p].x > 0.5 && maskB[p].x > 0.5 && all(abs(a - b) <= 0.012)) {
         outTex[p + zone] = float4(lerp(a, b, t), genTex[p].a);
         return;
     }

@@ -17,24 +17,45 @@ struct Api {
 };
 std::mutex mutex;
 GpuPriorityStatus current;
+// Hard compatibility caps: apply even to manual user overrides (AMD HIP crash prevention,
+// explicit obsCompat=="on", Douyin live companion).
 GpuPriority cap=GpuPriority::Realtime;
 GpuPriority computeCap=GpuPriority::Realtime;
+// Automatic-only caps: only apply when current.automatic == true; manual Normal/High/Realtime
+// is a hard user override that autoCap, overloadCap, and autoCompatCap must never demote.
+GpuPriority autoCompatCap=GpuPriority::Realtime;
 GpuPriority overloadCap=GpuPriority::Realtime;
 GpuPriority autoCap=GpuPriority::High;
+GpuPriorityHoldReason overloadReason=GpuPriorityHoldReason::None;
+GpuPriorityHoldReason autoHoldReason=GpuPriorityHoldReason::AutoPending;
 GpuPriority lower(GpuPriority a,GpuPriority b){return int(a)<=int(b)?a:b;}
-GpuPriority effective(){
-    return lower(lower(current.requested,current.automatic?autoCap:GpuPriority::Realtime),lower(lower(cap,computeCap),overloadCap));
-}
+GpuPriority compatCap(){return lower(cap,computeCap);}
+GpuPriority autoOnlyCap(){return current.automatic?lower(lower(autoCap,overloadCap),autoCompatCap):GpuPriority::Realtime;}
+GpuPriority effective(){return lower(current.requested,lower(compatCap(),autoOnlyCap()));}
 void publish(GpuPriorityState state,int actual,uint32_t status){
+    const bool computeCapped=int(computeCap)<int(current.requested);
+    const bool coRunningCapped=int(cap)<int(current.requested)||(current.automatic&&int(autoCompatCap)<int(current.requested));
+    const bool overloaded=current.automatic&&int(overloadCap)<int(current.requested);
     const bool autoHeld=current.automatic&&int(autoCap)<int(current.requested);
-    // Below the request because of a cap (live companion, compute runtime, overload);
-    // the automatic Realtime hold is reported separately.
-    const bool capped=int(lower(current.requested,lower(lower(cap,computeCap),overloadCap)))<int(current.requested);
-    const bool overloaded=int(overloadCap)<int(current.requested);
-    if(current.state==state&&current.actual==actual&&current.status==status&&current.capped==capped&&current.overloadCapped==overloaded&&current.autoHeld==autoHeld)return;
-    current.state=state;current.actual=actual;current.status=status;current.capped=capped;current.overloadCapped=overloaded;current.autoHeld=autoHeld;++current.revision;
-    log::info("gpu-priority",std::format("requested={} automatic={} actual={} state={} ntstatus=0x{:08X} cap={} computeCap={} overloadCap={} autoCap={}",
-        int(current.requested),current.automatic,actual,int(state),status,int(cap),int(computeCap),int(overloadCap),int(autoCap)));
+    // Below the request because of a compatibility or overload cap; automatic Realtime hold
+    // is reported separately via autoHeld.
+    const bool capped=computeCapped||coRunningCapped||overloaded;
+    const auto nextOverloadReason=overloaded?overloadReason:GpuPriorityHoldReason::None;
+    const auto nextAutoHoldReason=autoHeld?autoHoldReason:GpuPriorityHoldReason::None;
+    if(current.state==state&&current.actual==actual&&current.status==status&&
+       current.capped==capped&&current.computeCapped==computeCapped&&
+       current.coRunningCapped==coRunningCapped&&current.overloadCapped==overloaded&&
+       current.autoHeld==autoHeld&&current.overloadReason==nextOverloadReason&&
+       current.autoHoldReason==nextAutoHoldReason)return;
+    current.state=state;current.actual=actual;current.status=status;
+    current.capped=capped;current.computeCapped=computeCapped;
+    current.coRunningCapped=coRunningCapped;current.overloadCapped=overloaded;
+    current.autoHeld=autoHeld;current.overloadReason=nextOverloadReason;
+    current.autoHoldReason=nextAutoHoldReason;++current.revision;
+    log::info("gpu-priority",std::format(
+        "requested={} automatic={} actual={} state={} ntstatus=0x{:08X} cap={} computeCap={} autoCompatCap={} overloadCap={} autoCap={} overloadReason={} autoHoldReason={}",
+        int(current.requested),current.automatic,actual,int(state),status,int(cap),int(computeCap),int(autoCompatCap),
+        int(overloadCap),int(autoCap),unsigned(nextOverloadReason),unsigned(nextAutoHoldReason)));
 }
 void applyLocked(){
     static Api api;
@@ -72,11 +93,12 @@ void requestGpuPriority(GpuPriority priority,bool automatic){
     if(current.requested!=priority||current.automatic!=automatic){current.requested=priority;current.automatic=automatic;++current.revision;}
     applyLocked();
 }
-void setGpuPriorityAutoRealtime(bool confirmed){
+void setGpuPriorityAutoRealtime(bool confirmed,GpuPriorityHoldReason reason){
     std::lock_guard lock(mutex);
     const auto value=confirmed?GpuPriority::Realtime:GpuPriority::High;
-    if(autoCap==value)return;
-    autoCap=value;++current.revision;
+    const auto nextReason=confirmed?GpuPriorityHoldReason::None:reason;
+    if(autoCap==value&&autoHoldReason==nextReason)return;
+    autoCap=value;autoHoldReason=nextReason;++current.revision;
     applyLocked();
 }
 void applyRequestedGpuPriority(){std::lock_guard lock(mutex);applyLocked();}
@@ -87,6 +109,13 @@ void setGpuPriorityCap(GpuPriority value){
     cap=value;++current.revision;
     applyLocked();
 }
+void setGpuPriorityAutoCap(GpuPriority value){
+    if(value!=GpuPriority::Normal&&value!=GpuPriority::High&&value!=GpuPriority::Realtime)return;
+    std::lock_guard lock(mutex);
+    if(autoCompatCap==value)return;
+    autoCompatCap=value;++current.revision;
+    applyLocked();
+}
 void setGpuPriorityComputeCap(GpuPriority value){
     if(value!=GpuPriority::Normal&&value!=GpuPriority::High&&value!=GpuPriority::Realtime)return;
     std::lock_guard lock(mutex);
@@ -94,11 +123,12 @@ void setGpuPriorityComputeCap(GpuPriority value){
     computeCap=value;++current.revision;
     applyLocked();
 }
-void setGpuPriorityOverloadCap(GpuPriority value){
+void setGpuPriorityOverloadCap(GpuPriority value,GpuPriorityHoldReason reason){
     if(value!=GpuPriority::Normal&&value!=GpuPriority::High&&value!=GpuPriority::Realtime)return;
     std::lock_guard lock(mutex);
-    if(overloadCap==value)return;
-    overloadCap=value;++current.revision;
+    const auto nextReason=value==GpuPriority::Realtime?GpuPriorityHoldReason::None:reason;
+    if(overloadCap==value&&overloadReason==nextReason)return;
+    overloadCap=value;overloadReason=nextReason;++current.revision;
     applyLocked();
 }
 GpuPriorityStatus gpuPriorityStatus(){std::lock_guard lock(mutex);return current;}

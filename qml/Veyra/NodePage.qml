@@ -16,6 +16,8 @@ import QtQuick.Shapes
 
 VPage {
     id: root
+    property real topChromeInset: 0
+    dragStripHeight: 14 + root.topChromeInset
     property alias videoBackgroundHost: videoArea
     signal requestPage(string page)
     signal requestDialog(string key)
@@ -46,10 +48,10 @@ VPage {
     readonly property bool shortLayout: height < 400
     readonly property real minimumVideoCardHeight: shortLayout ? statsBar.height + 44 : 180
     readonly property real maximumVideoCardHeight:
-        Math.max(minimumVideoCardHeight, height - 28 - 10 - (shortLayout ? 110 : 200))
+        Math.max(minimumVideoCardHeight, height - 28 - root.topChromeInset - 10 - (shortLayout ? 110 : 200))
     readonly property real videoCardHeight: Math.max(statsBar.height + 1,
         Math.min(root.videoHeight, maximumVideoCardHeight))
-    readonly property rect videoViewport: Qt.rect(14, 14, Math.max(1, root.width - 28),
+    readonly property rect videoViewport: Qt.rect(14, 14 + root.topChromeInset, Math.max(1, root.width - 28),
         Math.max(1, root.videoCardHeight - statsBar.height))
     // Where a node picked from the add menu lands (world coordinates).
     property var addAt: null
@@ -380,7 +382,10 @@ VPage {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        anchors.margins: 14
+        anchors.leftMargin: 14
+        anchors.rightMargin: 14
+        anchors.bottomMargin: 14
+        anchors.topMargin: 14 + root.topChromeInset
         spacing: 0
         states: State {
             name: "overlay"
@@ -430,7 +435,7 @@ VPage {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                height: root.shortLayout ? 40 : (compact ? 72 : 40) + nodeStatus.implicitHeight + 8
+                height: root.shortLayout ? 40 : (compact ? 72 : 40) + 28 + 8
                 color: Theme.card
 
                 GridLayout {
@@ -578,10 +583,15 @@ VPage {
                     ProPage.StatusSummary {
                         id: nodeStatus
                         visible: !root.shortLayout
+                        compact: true
+                        clip: true
                         Layout.row: statsBar.compact ? 2 : 1
                         Layout.column: 0
                         Layout.columnSpan: statsBar.compact ? 8 : 9
                         Layout.fillWidth: true
+                        Layout.preferredHeight: 28
+                        Layout.minimumHeight: 28
+                        Layout.maximumHeight: 28
                         Layout.bottomMargin: 4
                     }
                 }
@@ -1982,26 +1992,6 @@ VPage {
                     }
                 }
                 VRow {
-                    label: qsTr("VFG 自动调控")
-                    visible: veyra.fgBackendName === "vfg" && !veyra.vfgPerfOptimizedLocked
-                    enabled: veyra.vfgQuality !== 0 && veyra.fgMultiplier === 2 && !((veyra.vfgQuality === 2 || veyra.vfgQuality === 1) && veyra.vfgPerfOptimized && veyra.vfgPerfOptimizedAvailable)
-                    opacity: enabled ? 1 : 0.5
-                    hint: qsTr("实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效（性能优化版高/中档不适用）")
-                    VSwitch { objectName: "node-vfg-auto-regulate"; checked: veyra.vfgAutoRegulate; onToggled: checked => veyra.vfgAutoRegulate = checked }
-                }
-                VRow {
-                    label: qsTr("自适应倍率")
-                    visible: veyra.fgMultiplier > 2 && (veyra.fgBackendName === "dlss" || veyra.fgBackendName === "anr" || veyra.fgBackendName === "vfg")
-                    hint: qsTr("把所选倍率当上限，按游戏实时帧率逐对选用最接近目标帧率（输出上限或屏幕刷新率）的倍率，游戏掉帧时输出仍保持平稳；不重建补帧 · 默认关闭")
-                    VSwitch { objectName: "node-fg-adaptive"; checked: veyra.fgAdaptive; onToggled: checked => veyra.fgAdaptive = checked }
-                }
-                VRow {
-                    label: qsTr("帧节奏修复")
-                    visible: veyra.fgBackendName !== "xess"
-                    hint: qsTr("锁 30 帧但送帧不均（17/50 ms 交替）的主机游戏，补帧前把真实帧排回均匀间隔；只处理能确认是不均匀送帧的情况，最多晚一个采集刷新 · 需自动去重 · 默认关闭")
-                    VSwitch { objectName: "node-pacing-repair"; checked: veyra.pacingRepair; onToggled: checked => veyra.pacingRepair = checked }
-                }
-                VRow {
                     label: qsTr("画面边缘修补")
                     enabled: veyra.fgBackendName !== "xess"
                     opacity: enabled ? 1 : 0.45
@@ -2020,12 +2010,6 @@ VPage {
                         current: String(veyra.fgMotionSource)
                         onPicked: id => veyra.fgMotionSource = Number(id)
                     }
-                }
-                VRow {
-                    label: qsTr("文件播放：严格补帧节奏")
-                    visible: veyra.sourceKind === "file"
-                    hint: qsTr("首张生成帧赶不上显示时间时跳过本组，减少晚帧，可能降低输出帧率。")
-                    VSwitch { checked: veyra.fgStrict; onToggled: checked => veyra.fgStrict = checked }
                 }
                 NvidiaLowLatencyEditor { namePrefix: "node" }
                 VRow {

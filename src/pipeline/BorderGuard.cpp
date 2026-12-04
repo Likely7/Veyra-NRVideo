@@ -611,7 +611,7 @@ void BorderGuard::compose(ID3D12GraphicsCommandList* list, StateTracker& tracker
         const float rc[16] = {
             bits(workW_), bits(workH_), bits(b.ox), bits(b.oy),
             bits(b.w), bits(b.h), bits(b.id), bits(bandW_), bits(bandH_),
-            bits(outputMode_), bits(rFlags), bits(histW_), bits(histH_), 0.0f, 0.0f, 0.0f
+            bits(outputMode_), bits(rFlags), bits(histW_), bits(histH_), interpT, 0.0f, 0.0f
         };
         resolvePass_.setConstants(list, rc);
         list->Dispatch((b.w + 15u) / 16u, (b.h + 15u) / 16u, 1u);

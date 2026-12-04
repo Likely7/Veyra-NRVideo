@@ -144,12 +144,14 @@ bool HudLock::compose(ID3D12GraphicsCommandList* list, StateTracker& tracker, un
     c[3] = std::bit_cast<float>(uint32_t(staticLock_));
     c[4] = std::bit_cast<float>(dynamicActive() ? cellSize_ : 0u);
     const bool useNewer = dynamicActive() && useNewerHud;
+    const bool needOther = useNewer || (staticLock_ && real_[1 - heldParity] != nullptr);
     c[5] = std::bit_cast<float>(uint32_t(useNewer));
+    c[6] = std::bit_cast<float>(uint32_t(needOther));
     tracker.queueUavAccess(list, generated);
     tracker.queueTransition(list, real_[heldParity], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     tracker.queueTransition(list, state_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     if (dynamicActive()) tracker.queueTransition(list, protectionMask_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    if (useNewer) tracker.queueTransition(list, real_[1 - heldParity], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    if (needOther) tracker.queueTransition(list, real_[1 - heldParity], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     tracker.flushBarriers(list);
     const UINT base = (slot * 2 + heldParity) * kComposeStride;
     compose_.bind(list, c, gpuHandleOf(compose_, base).ptr, gpuHandleOf(compose_, base + 4).ptr);
@@ -158,7 +160,7 @@ bool HudLock::compose(ID3D12GraphicsCommandList* list, StateTracker& tracker, un
     tracker.queueTransition(list, state_.Get(), D3D12_RESOURCE_STATE_COMMON);
     tracker.queueTransition(list, real_[heldParity], D3D12_RESOURCE_STATE_COMMON);
     if (dynamicActive()) tracker.queueTransition(list, protectionMask_.Get(), D3D12_RESOURCE_STATE_COMMON);
-    if (useNewer) tracker.queueTransition(list, real_[1 - heldParity], D3D12_RESOURCE_STATE_COMMON);
+    if (needOther) tracker.queueTransition(list, real_[1 - heldParity], D3D12_RESOURCE_STATE_COMMON);
     tracker.flushBarriers(list);
     return true;
 }

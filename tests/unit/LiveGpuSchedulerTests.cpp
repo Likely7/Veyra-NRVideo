@@ -509,39 +509,45 @@ int main(){
               "logs, the interface and probe decisions keep the measured 33.06 ms instead of the 0.2 ms base");
         kept.reset();check(!kept.predictedFull(t),"a new settings revision forgets it");
     }
-    {// GpuOverloadGuard (2.2.3 stabilisation P0-1): manual Realtime falls back to High under overload.
+    {// GpuOverloadGuard & AutoRealtimeGate (2.2.4 redesign):
         using G=veyra::engine::GpuOverloadGuard;
         const int64_t S=G::kSecond100ns,frame=333333;const double interval=33.333;
-        auto feed=[&](G& g,int64_t from,int64_t to,double readyMs,bool stepped,double util,bool steady,int& events){
-            for(int64_t t=from;t<to;t+=frame){g.observeReady(t,readyMs);G::Input in;in.now=t;in.intervalMs=interval;in.fgSteppedDown=stepped;in.gpuUtil=util;in.steady=steady;events+=g.update(in)!=0;}
+        auto feed=[&](G& g,int64_t from,int64_t to,double readyMs,bool stepped,double util,bool steady,int& events,int compMode=-1){
+            for(int64_t t=from;t<to;t+=frame){g.observeReady(t,readyMs);G::Input in;in.now=t;in.intervalMs=interval;in.fgSteppedDown=stepped;in.gpuUtil=util;in.steady=steady;in.compositionMode=compMode;events+=g.update(in)!=0;}
         };
         int events=0;G light;feed(light,0,30*S,20.0,false,70.0,true,events);
-        check(!light.engaged()&&events==0,"a load that fits (ready 20 ms of 33 ms, 70% GPU) never leaves Realtime");
-        G ready;events=0;feed(ready,0,S/2,57.0,false,-1,true,events);
-        check(!ready.engaged(),"half a second of queued GPU work does not switch yet");
-        feed(ready,S/2,3*S/2,57.0,false,-1,true,events);
-        check(ready.engaged()&&ready.reason()==G::Reason::Ready&&events==1,"ready P95 57 ms on a 33 ms interval for 1 s drops to High once");
-        events=0;feed(ready,3*S/2,6*S,20.0,false,60.0,true,events);
-        check(ready.engaged()&&events==0,"under 10 clean seconds it stays at High");
-        feed(ready,6*S,13*S,20.0,false,60.0,true,events);
-        check(!ready.engaged()&&events==1,"10 clean seconds restore Realtime");
-        G stepped;events=0;feed(stepped,0,2*S,25.0,true,55.0,true,events);
-        check(stepped.engaged()&&stepped.reason()==G::Reason::FgStepDown,"frame generation stepping down for over a second drops to High");
-        events=0;feed(stepped,2*S,20*S,25.0,true,55.0,true,events);
-        check(stepped.engaged()&&events==0,"it stays at High while FG keeps stepping down");
-        G util;events=0;feed(util,0,2*S,25.0,false,96.0,true,events);
-        check(util.engaged()&&util.reason()==G::Reason::GpuUtil,"96% GPU utilisation for over a second drops to High");
-        events=0;feed(util,2*S,20*S,25.0,false,88.0,true,events);
-        check(util.engaged()&&events==0,"88% utilisation is not clean enough to go back (hysteresis)");
-        G transient;events=0;feed(transient,0,5*S,80.0,true,99.0,false,events);
-        check(!transient.engaged()&&events==0,"opening / applying settings (not steady) never switches");
+        check(!light.engaged()&&events==0,"a load that fits (ready 20 ms, 70% GPU) never leaves Realtime");
+        // False-positive removal: pipelined readyP95 and adaptive FG step-down must NOT trip the guard.
+        G noFalsePositives;events=0;feed(noFalsePositives,0,10*S,80.0,true,75.0,true,events);
+        check(!noFalsePositives.engaged()&&events==0,"high ready P95 and FG step-down alone never engage GpuOverloadGuard");
+        // Multi-sample confirmation (4.0 s): a 1 s or 3.5 s GPU spike must NOT engage.
+        G spike1s;events=0;feed(spike1s,0,1*S,20.0,false,98.0,true,events);
+        feed(spike1s,1*S,4*S,20.0,false,70.0,true,events);
+        check(!spike1s.engaged()&&events==0,"a 1 s 98% GPU spike does not engage GpuOverloadGuard");
+        G util;events=0;feed(util,0,35*S/10,25.0,false,96.0,true,events);
+        check(!util.engaged()&&events==0,"3.5 s of 96% GPU does not engage yet (requires 4 s)");
+        feed(util,35*S/10,5*S,25.0,false,96.0,true,events);
+        check(util.engaged()&&util.reason()==G::Reason::GpuUtil&&util.tripCount()==1&&events==1,"96% GPU utilisation sustained for 4 s drops to High once");
+        events=0;feed(util,5*S,40*S,25.0,false,88.0,true,events);
+        check(util.engaged()&&events==0,"88% utilisation is not clean enough to release (hysteresis < 85%)");
+        G transient;events=0;feed(transient,0,10*S,80.0,true,99.0,false,events);
+        check(!transient.engaged()&&events==0,"opening / applying / fullscreen settle (not steady) never switches");
         G flicker;events=0;
-        for(int64_t t=0;t<20*S;t+=frame){const bool hot=t%(2*S)<S*15/100;flicker.observeReady(t,hot?57.0:15.0);G::Input in;in.now=t;in.intervalMs=interval;in.steady=true;events+=flicker.update(in)!=0;}
-        check(!flicker.engaged()&&events==0,"0.15 s hiccups every 2 s never hold for the 1 s needed to switch");
-        G heldState;events=0;feed(heldState,0,2*S,57.0,false,-1,true,events);
-        feed(heldState,2*S,20*S,10.0,false,30.0,false,events);
+        for(int64_t t=0;t<20*S;t+=frame){const bool hot=t%(3*S)<15*S/10;flicker.observeReady(t,15.0);G::Input in;in.now=t;in.intervalMs=interval;in.gpuUtil=hot?98.0:70.0;in.steady=true;events+=flicker.update(in)!=0;}
+        check(!flicker.engaged()&&events==0,"1.5 s GPU spikes every 3 s never hold for the 4 s needed to switch");
+        G heldState;events=0;feed(heldState,0,5*S,20.0,false,96.0,true,events);
+        feed(heldState,5*S,40*S,10.0,false,30.0,false,events);
         check(heldState.engaged()&&events==1,"transient states hold the current state instead of counting as clean");
-        // D1 (2.2.3 plan, #437): Present -> scanout P95 over 3 refresh periods (and 8 ms) engages.
+        // Explicit DWM composition (compositionMode == 0) engages after 3.0 s.
+        G dwmComp;events=0;feed(dwmComp,0,25*S/10,10.0,false,40.0,true,events,0);
+        check(!dwmComp.engaged()&&events==0,"2.5 s of explicit DWM composition does not engage yet");
+        feed(dwmComp,25*S/10,35*S/10,10.0,false,40.0,true,events,0);
+        check(dwmComp.engaged()&&dwmComp.reason()==G::Reason::DwmComposition&&events==1,"3 s of explicit DWM composition engages High");
+        events=0;feed(dwmComp,35*S/10,35*S,10.0,false,40.0,true,events,0);
+        check(dwmComp.engaged()&&events==0,"ongoing DWM composition stays at High");
+        feed(dwmComp,35*S,61*S,10.0,false,40.0,true,events,-1);
+        check(!dwmComp.engaged()&&events==1,"clearing DWM composition releases after 25 s clean");
+        // Scanout wait: Present -> scanout P95 > max(3 refresh periods, 10 ms) sustained 4 s engages.
         const auto scanoutRun=[&](G& guard,int64_t from,int64_t to,double scanoutMs,double refreshMs){
             int changes=0;
             for(int64_t t=from;t<to;t+=S/10){
@@ -552,42 +558,72 @@ int main(){
             return changes;
         };
         G composed;
-        check(scanoutRun(composed,0,3*S,28.1,4.167)==1&&composed.engaged()&&composed.reason()==G::Reason::ScanoutWait,
-              "composed flip at Realtime (28 ms at 240 Hz) holds High");
-        check(scanoutRun(composed,3*S,20*S,12.1,4.167)==0&&composed.engaged(),"12 ms at High (2.9 periods) is not clean: High stays");
-        check(scanoutRun(composed,20*S,40*S,3.0,4.167)==1&&!composed.engaged(),"independent flip again (one period) releases after 10 s");
+        check(scanoutRun(composed,0,2*S,28.1,4.167)==0&&!composed.engaged(),"2 s of slow scanout does not engage yet (requires 4 s)");
+        check(scanoutRun(composed,2*S,5*S,28.1,4.167)==1&&composed.engaged()&&composed.reason()==G::Reason::ScanoutWait,
+              "slow scanout sustained 4 s (28 ms at 240 Hz) holds High");
+        check(scanoutRun(composed,5*S,35*S,12.1,4.167)==0&&composed.engaged(),"12.1 ms at High (above 10 ms floor) is not clean: High stays");
+        check(scanoutRun(composed,35*S,55*S,3.0,4.167)==0&&composed.engaged(),"20 s clean is not enough to release (requires 25 s)");
+        check(scanoutRun(composed,55*S,61*S,3.0,4.167)==1&&!composed.engaged(),"direct flip releases after 25 s clean");
+        G floor320;
+        check(scanoutRun(floor320,0,10*S,9.5,3.125)==0&&!floor320.engaged(),"9.5 ms at 320 Hz stays under the 10 ms scanout floor");
         G direct;
         check(scanoutRun(direct,0,10*S,4.0,4.167)==0&&!direct.engaged(),"one refresh of scanout wait never engages");
         G slowPanel;
         check(scanoutRun(slowPanel,0,10*S,30.0,16.7)==0&&!slowPanel.engaged(),"two periods at 60 Hz is no harm signal");
         G unknown;
         check(scanoutRun(unknown,0,10*S,-1.0,4.167)==0&&!unknown.engaged(),"no scanout statistics engage nothing");
-        // AutoRealtimeGate requires an affirmative, sustained direct-presentation report.
-        veyra::engine::AutoRealtimeGate gate;
+        // Exponential release backoff: 25 s -> 60 s -> 120 s -> 4th trip latches High for stint; reset() clears cleanly.
+        auto stepGuard=[&](G& g,int64_t& cur,int64_t dur,double gpuUtil){
+            int changes=0;const int64_t end=cur+dur;
+            for(;cur<end;cur+=S/2){G::Input in;in.now=cur;in.intervalMs=16.7;in.gpuUtil=gpuUtil;in.steady=true;changes+=g.update(in)!=0;}
+            return changes;
+        };
+        G backoff;int64_t bt=0;
+        check(stepGuard(backoff,bt,5*S,97.0)==1&&backoff.engaged()&&backoff.tripCount()==1&&backoff.releaseDuration100ns()==25*S,"trip 1 engages with 25 s release backoff");
+        check(stepGuard(backoff,bt,24*S,50.0)==0&&backoff.engaged(),"trip 1 still holds at 24 s clean");
+        check(stepGuard(backoff,bt,2*S,50.0)==1&&!backoff.engaged(),"trip 1 releases at 25 s clean");
+        check(stepGuard(backoff,bt,5*S,97.0)==1&&backoff.engaged()&&backoff.tripCount()==2&&backoff.releaseDuration100ns()==60*S,"trip 2 engages with 60 s release backoff");
+        check(stepGuard(backoff,bt,59*S,50.0)==0&&backoff.engaged(),"trip 2 still holds at 59 s clean");
+        check(stepGuard(backoff,bt,2*S,50.0)==1&&!backoff.engaged(),"trip 2 releases at 60 s clean");
+        check(stepGuard(backoff,bt,5*S,97.0)==1&&backoff.engaged()&&backoff.tripCount()==3&&backoff.releaseDuration100ns()==120*S,"trip 3 engages with 120 s release backoff");
+        check(stepGuard(backoff,bt,119*S,50.0)==0&&backoff.engaged(),"trip 3 still holds at 119 s clean");
+        check(stepGuard(backoff,bt,2*S,50.0)==1&&!backoff.engaged(),"trip 3 releases at 120 s clean");
+        check(stepGuard(backoff,bt,5*S,97.0)==1&&backoff.engaged()&&backoff.tripCount()==4&&backoff.latchedHigh(),"trip 4 latches High for the fullscreen stint");
+        check(stepGuard(backoff,bt,300*S,50.0)==0&&backoff.engaged()&&backoff.latchedHigh(),"trip 4 stays latched High even after 300 s clean");
+        backoff.reset();
+        check(!backoff.engaged()&&!backoff.latchedHigh()&&backoff.tripCount()==0,"reset clears overload backoff and latch on fullscreen exit");
+        check(stepGuard(backoff,bt,5*S,97.0)==1&&backoff.tripCount()==1&&backoff.releaseDuration100ns()==25*S,"after reset trip count restarts at 1 (25 s)");
+        // AutoRealtimeGate: -1 promotes in fullscreen, 3 s occlusion grace ignores toasts, reset clears latch cleanly.
+        using Gate=veyra::engine::AutoRealtimeGate;
+        Gate gate;
         bool changed=false;for(int64_t t=0;t<3*S;t+=S/10)changed|=gate.update(t,0);
-        check(!changed&&!gate.confirmed(),"reported DWM composition keeps Auto at High");
-        changed=false;for(int64_t t=3*S;t<6*S;t+=S/10)changed|=gate.update(t,-1);
-        check(!changed&&!gate.confirmed(),"an unavailable DXGI composition report keeps fullscreen Auto at High");
-        gate.update(6*S,1);
-        check(gate.update(8*S,1)&&gate.confirmed(),"a confirmed overlay enables fullscreen Realtime");
-        check(!gate.update(8*S+1,-1)&&gate.confirmed(),"a transient missing report preserves the confirmed mode");
-        check(gate.update(10*S,-1)&&!gate.confirmed(),"a sustained missing report returns fullscreen Auto to High");
-        gate.update(11*S,2);
-        check(gate.update(13*S,2)&&gate.confirmed(),"a confirmed independent flip enables fullscreen Realtime");
-        changed=false;for(int64_t t=13*S;t<13*S+5*S/10;t+=S/10)changed|=gate.update(t,0);
+        check(!changed&&!gate.confirmed()&&gate.holdReason()==Gate::HoldReason::DwmComposition,"reported DWM composition keeps Auto at High");
+        changed=false;for(int64_t t=3*S;t<=5*S;t+=S/10)changed|=gate.update(t,-1);
+        check(changed&&gate.confirmed(),"unavailable DXGI composition report (-1) promotes fullscreen Auto to Realtime after 2 s");
+        changed=false;for(int64_t t=6*S;t<7*S;t+=S/10)changed|=gate.update(t,-1,true);
+        check(!changed&&gate.confirmed(),"1 s transient toast occlusion preserves fullscreen Realtime");
+        check(!gate.update(7*S,-1,false)&&gate.confirmed(),"clearing transient occlusion keeps Realtime");
+        changed=false;for(int64_t t=8*S;t<105*S/10;t+=S/10)changed|=gate.update(t,-1,true);
+        check(!changed&&gate.confirmed(),"2.5 s toast occlusion stays within the 3 s grace");
+        check(!gate.update(106*S/10,-1,false)&&gate.confirmed(),"toast ending before 3 s never drops priority");
+        check(!gate.update(11*S,-1,true)&&gate.confirmed(),"occlusion countdown starts cleanly");
+        check(!gate.update(139*S/10,-1,true)&&gate.confirmed(),"2.9 s occlusion has not dropped yet");
+        check(gate.update(14*S,-1,true)&&!gate.confirmed()&&gate.holdReason()==Gate::HoldReason::Occluded,"3 s sustained occlusion drops Auto back to High");
+        check(!gate.update(15*S,2,false)&&!gate.confirmed(),"unoccluded direct flip begins 2 s re-confirmation");
+        check(!gate.update(169*S/10,2,false)&&!gate.confirmed(),"1.9 s unoccluded is not enough to re-promote yet");
+        check(gate.update(17*S,2,false)&&gate.confirmed(),"2 s unoccluded independent flip restores Realtime");
+        changed=false;for(int64_t t=18*S;t<185*S/10;t+=S/10)changed|=gate.update(t,0);
         check(!changed&&gate.confirmed(),"half a second of composition does not switch");
-        for(int64_t t=13*S+5*S/10;t<15*S;t+=S/10)changed|=gate.update(t,3);
-        check(changed&&!gate.confirmed(),"a second of composition failure returns to High");
-        gate.update(16*S,2);
-        check(gate.update(18*S,2)&&gate.confirmed(),"clean fullscreen restores Realtime");
-        check(gate.update(18*S+1,2,true)&&!gate.confirmed(),"known window occlusion immediately restores High");
+        for(int64_t t=185*S/10;t<195*S/10;t+=S/10)changed|=gate.update(t,3);
+        check(changed&&!gate.confirmed()&&gate.holdReason()==Gate::HoldReason::DwmComposition,"a second of composition failure returns to High");
+        gate.update(20*S,1);
+        check(gate.update(22*S,1)&&gate.confirmed(),"a confirmed overlay enables fullscreen Realtime");
         check(!gate.reportSlowScanout()&&!gate.latchedHigh(),"one active Realtime scanout trip can recover");
-        gate.update(19*S,2);
-        check(gate.update(21*S,2)&&gate.confirmed(),"exposed window can confirm Realtime again");
-        check(gate.reportSlowScanout()&&gate.update(21*S+1,2)&&!gate.confirmed(),"second scanout trip latches High");
+        check(gate.reportSlowScanout()&&gate.update(22*S+1,2)&&!gate.confirmed()&&gate.latchedHigh(),"second scanout trip latches High");
         gate.reset();
-        gate.update(22*S,2);
-        check(!gate.update(25*S,2)&&gate.latchedHigh()&&!gate.confirmed(),"latch survives a fullscreen toggle in this session");
+        check(!gate.latchedHigh()&&!gate.confirmed(),"fullscreen exit reset clears AutoRealtimeGate latch cleanly");
+        gate.update(23*S,-1);
+        check(gate.update(25*S,-1)&&gate.confirmed()&&!gate.latchedHigh(),"re-entering fullscreen after reset can confirm Realtime again");
     }
     {// Issue #481: Auto-Dedup FSR FG 2X clock alignment, warmingHistory B-deadline, and hold reset.
         using namespace veyra::engine;

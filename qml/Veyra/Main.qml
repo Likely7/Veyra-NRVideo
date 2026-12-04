@@ -20,8 +20,8 @@ import "Keyboard.js" as K
 
 Window {
     id: root
-    width: 1280
-    height: 800
+    width: 1600
+    height: 1000
     // 极简 follows the film, and a portrait film needs a narrow window (the dock is
     // about 330px wide).
     minimumWidth: cinema ? 360 : 720
@@ -40,6 +40,8 @@ Window {
     readonly property int controllerInset: controllerPanel.rightInset
     readonly property int videoAreaWidth: Math.max(0, width - controllerInset)
     onControllerInsetChanged: Qt.callLater(videoHost.syncRect)
+    readonly property real topChromeInset: (!root.fullscreen && (dock.pinned || perfPill.visible)) ? 48 : 0
+    onTopChromeInsetChanged: Qt.callLater(videoHost.syncRect)
     // The node page splitter: height of its video card (picture + 40px bar).
     property real nodeVideoHeight: 330
     // Every navigation goes through here: "专业" means the node page while the
@@ -272,7 +274,7 @@ Window {
         case "node":
             return root.nodePage ? root.nodePage.videoViewport : { x: 0, y: 0, width: 0, height: 0 }
         case "exp":
-            return ExportLayout.calculate(videoAreaWidth, height, root.exportPage ? root.exportPage.compactTab : false).video
+            return ExportLayout.calculate(videoAreaWidth, height, root.exportPage ? root.exportPage.compactTab : false, root.topChromeInset).video
         default:
             return { x: 0, y: 0, width: 0, height: 0 }
         }
@@ -324,6 +326,7 @@ Window {
             }
             sourceComponent: ProPage {
                 pageId: "pro"
+                topChromeInset: root.topChromeInset
                 onVideoViewportChanged: if (root.page === "pro" && !root.fullscreen) videoHost.syncRect()
                 home: pages
                 onboardingActive: root.onboardingActive
@@ -355,7 +358,8 @@ Window {
             }
             sourceComponent: NodePage {
                 pageId: "node"
-                dragStripHeight: 14
+                topChromeInset: root.topChromeInset
+                dragStripHeight: 14 + root.topChromeInset
                 onVideoViewportChanged: if (root.page === "node" && !root.fullscreen) videoHost.syncRect()
                 home: pages
                 videoHeight: root.nodeVideoHeight
@@ -384,7 +388,7 @@ Window {
             id: exportLoader
             active: root.page === "exp" || root.shownPage === "exp" || root.leavingPage === "exp"
             onLoaded: if (root.page === "exp" && !root.fullscreen) Qt.callLater(videoHost.syncRect)
-            sourceComponent: ExportPage { pageId: "exp"; home: pages; onRequestPage: p => root.goPage(p) }
+            sourceComponent: ExportPage { pageId: "exp"; home: pages; topChromeInset: root.topChromeInset; onRequestPage: p => root.goPage(p) }
         }
         Loader {
             id: settingsLoader
@@ -395,7 +399,7 @@ Window {
             sourceComponent: SettingsPage {
                 pageId: "set"
                 home: pages
-                dockPinned: dock.pinned
+                topChromeInset: root.topChromeInset
                 fullscreenBackground: ultrawideBackground
                 fullscreenDisplays: root.fullscreenDisplays
                 onSectionChanged: root.settingsSection = section
@@ -1336,7 +1340,7 @@ Window {
         visible: warningText.length > 0 && warningText !== dismissedText && !root.fullscreen && dialogs.dialog === ""
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: dock.pinned ? 56 : 14
+        anchors.topMargin: 14 + root.topChromeInset
         width: Math.min(640, root.videoAreaWidth - 48)
         height: warnRow.implicitHeight + 14
         radius: 10
@@ -1377,7 +1381,7 @@ Window {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.leftMargin: 16
-        anchors.topMargin: dock.pinned ? 56 : 14
+        anchors.topMargin: 14 + root.topChromeInset
         width: applyingRow.implicitWidth + 20
         height: applyingRow.implicitHeight + 10
         radius: 9
@@ -1416,8 +1420,8 @@ Window {
         visible: (recording || finished) && !(diag && diag.quiet) && !overPicture
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.topMargin: 12
-        anchors.rightMargin: 16
+        anchors.topMargin: 10
+        anchors.rightMargin: 16 + root.controllerInset
         width: perfPillRow.implicitWidth + 20
         height: perfPillRow.implicitHeight + 12
         radius: 9
@@ -1576,8 +1580,8 @@ Window {
     // 设置 → 启动窗口大小: a fixed size or the last one, clamped to the screen
     // and centred. A --size test switch resizes after this, so tests keep theirs.
     function applyStartupSize() {
-        const choice = veyra.preferences.windowSize || "1280x800"
-        const text = choice === "last" ? (veyra.preferences.lastWindow || "1280x800") : choice
+        const choice = veyra.preferences.windowSize || "1600x1000"
+        const text = choice === "last" ? (veyra.preferences.lastWindow || "1600x1000") : choice
         const wh = text.split("x").map(Number)
         if (wh.length !== 2 || !(wh[0] > 0) || !(wh[1] > 0)) return
         // Centred on the monitor the pointer is on when Veyra starts (the one it was

@@ -18,8 +18,9 @@ import QtQuick.Effects
 
 VPage {
     id: root
+    property real topChromeInset: 0
     readonly property bool nrWarmingUp: nrWarmup.active
-    dragStripHeight: head.compact ? 92 : 56
+    dragStripHeight: (head.compact ? 92 : 56) + root.topChromeInset
     property alias videoBackgroundHost: videoArea
     signal requestPage(string page)
     signal requestDialog(string key)
@@ -313,8 +314,22 @@ VPage {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: 14
-        readonly property bool compactActions: width < 850
+        anchors.leftMargin: 14
+        anchors.rightMargin: 14
+        anchors.topMargin: 14 + root.topChromeInset
+        FontMetrics { id: actionMetrics; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; font.weight: Font.Medium }
+        readonly property real expandedActionsWidth:
+            modeSwitch.implicitWidth
+            + (25 + 24 + actionMetrics.advanceWidth(qsTr("截图")))
+            + (9 + 7 + 24 + actionMetrics.advanceWidth(recordLabel.text))
+            + (actionMetrics.advanceWidth(qsTr("虚拟摄像机")) + 6 + 34)
+            + (actionMetrics.advanceWidth(qsTr("即时回放")) + 6 + 34)
+            + (veyra.replayEnabled ? (25 + 24 + actionMetrics.advanceWidth(replayBtn.text) + 8) : 0)
+            + 32 + (root.controllerPanelAvailable ? 40 : 0) + 32
+            + (25 + 24 + actionMetrics.advanceWidth(qsTr("自动配置")))
+            + (68 + Math.min(180, actionMetrics.advanceWidth(presetBtn.text)))
+            + 8 * 8
+        readonly property bool compactActions: width < 1080 || width - expandedActionsWidth < 400
         readonly property bool compact: width < 972 || width - headActions.implicitWidth < 320
         height: compact ? 72 : 32
 
@@ -326,11 +341,20 @@ VPage {
             width: head.compact ? head.width : Math.max(0, head.width - actionViewport.width - 16)
             height: 32
             spacing: 8
+            clip: true
             readonly property real loadingSpace: sourceLoading.visible ? sourceLoading.implicitWidth + spacing : 0
-            // The source button uses 68 px for its two icons and padding.
-            readonly property real titleAndFormatSpace: width - 68 - spacing * (formatTag.visible ? 2 : 1)
-                - loadingSpace - (outputTag.visible ? outputTag.implicitWidth + spacing : 0)
-            readonly property real formatLimit: Math.max(40, titleAndFormatSpace - 32)
+            // Reserve a readable floor for sourceBtn (68px chrome + 96px text), formatTag, loading, and trailing spacer before showing outputTag.
+            readonly property real minFormatSpace: formatTag.visible ? Math.min(formatTag.implicitWidth, 120) + spacing : 0
+            readonly property real outputNeededWidth: 164 + minFormatSpace + loadingSpace + spacing + outputTag.implicitWidth + spacing
+            readonly property real reservedOtherFull:
+                (formatTag.visible ? formatTag.implicitWidth + spacing : 0)
+                + loadingSpace
+                + (outputTag.visible ? outputTag.implicitWidth + spacing : 0)
+                + spacing
+            readonly property real maxPossibleSourceText: Math.max(0, width - 68 - loadingSpace
+                - (outputTag.visible ? outputTag.implicitWidth + spacing : 0)
+                - (formatTag.visible ? spacing : 0) - spacing)
+            readonly property real sourceFloor: Math.max(32, Math.min(96, maxPossibleSourceText))
 
             // pages-pro.js data-srcbtn: what is playing, with a chevron for the menu.
             VButton {
@@ -340,11 +364,9 @@ VPage {
                         : veyra.sourceKind === "image" ? "image" : veyra.sourceKind === "file" ? "film" : "video"
                 text: veyra.sourceTitle.length > 0 ? veyra.sourceTitle : qsTr("片源")
                 tip: text
-                maxTextWidth: sourceLoading.visible
-                    ? Math.max(32, Math.min(260, sourceInfo.titleAndFormatSpace
-                        - (formatTag.visible ? Math.min(formatTag.implicitWidth, sourceInfo.formatLimit) : 0)))
-                    : Math.max(64, Math.min(260, sourceInfo.width - formatTag.implicitWidth
-                                           - (outputTag.visible ? outputTag.implicitWidth + 8 : 0) - 74))
+                maxTextWidth: Math.max(sourceInfo.sourceFloor,
+                    Math.min(260, sourceInfo.width - 68 - sourceInfo.reservedOtherFull))
+                Layout.maximumWidth: Math.max(68, sourceInfo.width)
                 trailingIcon: "down"
                 onClicked: sourceMenu.openAt(this, "down")
             }
@@ -354,8 +376,11 @@ VPage {
                 objectName: "pro-format-tag"
                 text: veyra.sourceFormatText.length > 0 ? veyra.sourceFormatText : qsTr("未打开")
                 visible: veyra.openingSource !== true || veyra.sourceFormatText.length > 0
-                Layout.maximumWidth: sourceLoading.visible ? sourceInfo.formatLimit : Infinity
-                elideText: sourceLoading.visible
+                elideText: true
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredWidth: implicitWidth
+                Layout.maximumWidth: implicitWidth
                 ToolTip.visible: formatHover.hovered && width < implicitWidth
                 ToolTip.text: text
                 HoverHandler { id: formatHover }
@@ -418,11 +443,16 @@ VPage {
                 id: outputTag
                 objectName: "pro-output-summary"
                 visible: veyra.outputSummary.length > 0
-                    && (!sourceLoading.visible || sourceInfo.width >= 100 + sourceInfo.spacing * 4
-                        + sourceLoading.implicitWidth + formatTag.implicitWidth + implicitWidth)
+                    && sourceInfo.width >= sourceInfo.outputNeededWidth
                 text: qsTr("输出 ") + veyra.outputSummary.replace("x", "×")
+                elideText: true
+                Layout.minimumWidth: 0
+                Layout.maximumWidth: implicitWidth
+                ToolTip.visible: outputHover.hovered && width < implicitWidth
+                ToolTip.text: text
+                HoverHandler { id: outputHover }
             }
-            Item { Layout.fillWidth: true }
+            Item { Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 0 }
         }
 
         Flickable {
@@ -450,6 +480,7 @@ VPage {
             // View toggle. Choosing 节点 asks first, because switching rebuilds the
             // whole processing chain (design note: 切换需要确认，会重建处理链).
             VSeg {
+                id: modeSwitch
                 objectName: "pro-mode-switch"
                 options: [{ id: "list", label: qsTr("列表"), icon: "list" }, { id: "node", label: qsTr("节点"), icon: "nodes" }]
                 current: veyra.nodeMode === 1 ? "node" : "list"
@@ -673,12 +704,12 @@ VPage {
     // One geometry contract for this layout and Main's native video HWND.
     // These are available before the first layout pass when a source is opened.
     readonly property real videoColumnWidth: Math.max(1, root.width - root.inspectorWidth - 14 * 2 - 10)
-    readonly property real metersHeight: Math.max(172, meter3Content.implicitHeight + 28, stageGrid.implicitHeight + 66)
-    readonly property real pictureSpace: root.height - 14 * 2 - head.height - 10 - transport.height
+    readonly property real metersHeight: Math.max(176, stageGrid.implicitHeight + 66)
+    readonly property real pictureSpace: root.height - 14 * 2 - root.topChromeInset - head.height - 10 - transport.height
     readonly property bool showMeters: root.onboardingActive || pictureSpace >= metersHeight + 10 + 80
     readonly property real videoCardHeight: Math.max(transport.height + 1,
         pictureSpace + transport.height - (showMeters ? metersHeight + 10 : 0))
-    readonly property rect videoViewport: Qt.rect(14, 14 + head.height + 10,
+    readonly property rect videoViewport: Qt.rect(14, 14 + root.topChromeInset + head.height + 10,
         root.videoColumnWidth, root.videoCardHeight - transport.height)
 
     // --- video + transport bar -------------------------------------------
@@ -1252,6 +1283,7 @@ VPage {
         Rectangle {
             id: meter3
             readonly property bool wide: width >= 380
+            clip: true
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.preferredWidth: 230
@@ -1262,8 +1294,8 @@ VPage {
             ColumnLayout {
                 id: meter3Content
                 anchors.fill: parent
-                anchors.margins: 14
-                spacing: 6
+                anchors.margins: 12
+                spacing: 4
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -1271,7 +1303,7 @@ VPage {
                     ColumnLayout {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignTop
-                        spacing: 6
+                        spacing: 4
                         VEyebrow { text: qsTr("帧率与节奏") }
 
                         // The submit rate is the headline, as an overlay such as RTSS shows
@@ -1585,19 +1617,12 @@ VPage {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
-                        visible: (veyra.flowBackend || "").length > 0 || (veyra.fgDowngradeLabel || "").length > 0
+                        visible: (veyra.flowBackend || "").length > 0
                         Text {
                             visible: (veyra.flowBackend || "").length > 0
                             text: qsTr("光流：") + (veyra.flowBackend || "")
                             color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11
                             Layout.fillWidth: true; elide: Text.ElideRight
-                        }
-                        VButton {
-                            objectName: "pipeline-fg-downgrade"
-                            visible: (veyra.fgDowngradeLabel || "").length > 0
-                            primary: true
-                            text: veyra.fgDowngradeLabel || ""
-                            onClicked: veyra.applyFgDowngrade()
                         }
                     }
                 }
@@ -2420,50 +2445,6 @@ VPage {
                                 }
                             }
                             VRow {
-                                label: qsTr("VFG 自动调控")
-                                visible: veyra.fgBackendName === "vfg" && !veyra.vfgPerfOptimizedLocked
-                                enabled: veyra.vfgQuality !== 0 && veyra.fgMultiplier === 2 && !((veyra.vfgQuality === 2 || veyra.vfgQuality === 1) && veyra.vfgPerfOptimized && veyra.vfgPerfOptimizedAvailable)
-                                opacity: enabled ? 1 : 0.5
-                                hint: qsTr("实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效（性能优化版高/中档不适用）")
-                                VSwitch {
-                                    objectName: "list-vfg-auto-regulate"
-                                    checked: veyra.vfgAutoRegulate
-                                    onToggled: checked => veyra.vfgAutoRegulate = checked
-                                }
-                            }
-                            VRow {
-                                label: qsTr("文件播放：严格补帧节奏")
-                                visible: veyra.sourceKind === "file"
-                                // XeSS paces in its own SDK and never reads this (EngineController admitFile).
-                                hint: veyra.fgBackendName === "xess" ? qsTr("仅在播放文件时生效；采集卡和 XeSS 不使用此项") : qsTr("首张生成帧赶不上显示时间时跳过本组，减少晚帧，可能降低输出帧率。")
-                                VSwitch {
-                                    checked: veyra.fgStrict
-                                    onToggled: checked => veyra.fgStrict = checked
-                                }
-                            }
-                            VRow {
-                                objectName: "list-fg-adaptive"
-                                label: qsTr("自适应倍率")
-                                visible: veyra.fgMultiplier > 2 && (veyra.fgBackendName === "dlss" || veyra.fgBackendName === "anr" || veyra.fgBackendName === "vfg")
-                                hint: qsTr("把所选倍率当上限，按游戏实时帧率逐对选用最接近目标帧率（输出上限或屏幕刷新率）的倍率，游戏掉帧时输出仍保持平稳；不重建补帧 · 默认关闭")
-                                VSwitch {
-                                    objectName: "list-fg-adaptive-switch"
-                                    checked: veyra.fgAdaptive
-                                    onToggled: checked => veyra.fgAdaptive = checked
-                                }
-                            }
-                            VRow {
-                                objectName: "list-pacing-repair"
-                                label: qsTr("修复主机游戏卡顿（帧节奏整理）")
-                                visible: veyra.fgBackendName !== "xess"
-                                hint: qsTr("专治部分 30 帧主机游戏出帧不均导致的“一顿一顿”；开了补帧仍规律小卡时开启，正常流畅时保持关闭（关了延迟更低）")
-                                VSwitch {
-                                    objectName: "list-pacing-repair-switch"
-                                    checked: veyra.pacingRepair
-                                    onToggled: checked => veyra.pacingRepair = checked
-                                }
-                            }
-                            VRow {
                                 visible: veyra.fgEnabled
                                 enabled: veyra.fgBackendName !== "xess"
                                 opacity: enabled ? 1 : 0.45
@@ -2603,6 +2584,7 @@ VPage {
 
             // .insp-foot
             RowLayout {
+                id: inspFooter
                 objectName: "pro-inspector-footer"
                 Layout.fillWidth: true
                 Layout.margins: insp.height < 240 ? 6 : 10
@@ -2633,6 +2615,69 @@ VPage {
                     onClicked: destroyConfirm.ask(qsTr("还原全部画质设置？"),
                         qsTr("将关闭并清除所有 NR 层、美颜层、超分、补帧、HDR、色彩、抗锯齿、遮罩与稳定设置，无法撤销。音频与显示设置不受影响。"),
                         qsTr("全部还原"), () => veyra.resetCurrentPage())
+                }
+            }
+        }
+
+        // Pinned non-layout overlay callout for sustained FG overload: never resizes
+        // videoViewport, never cuts a videoCover hole over the native HWND, and never
+        // shifts inspector scroll position.
+        Rectangle {
+            id: fgDowngradeCallout
+            objectName: "fg-downgrade-callout"
+            z: 20
+            property string dismissedLabel: ""
+            readonly property string label: veyra.fgDowngradeLabel || ""
+            readonly property string resetKey: String(veyra.running === true) + "|" + String(veyra.sourceTitle || "")
+                + "|" + String(veyra.fgEnabled === true) + "|" + String(veyra.fgBackendName || "")
+                + "|" + String(veyra.fgMultiplier || 0) + "|" + String(veyra.vfgQuality || 0)
+                + "|" + String(veyra.vfgFlowResolution || 0) + "|" + String(veyra.vfgHighFlowResolution || 0)
+                + "|" + String(veyra.srEnabled === true) + "|" + String(veyra.nrAnyEnabled === true)
+                + "|" + String((veyra.chain || []).length)
+            onResetKeyChanged: dismissedLabel = ""
+            onLabelChanged: if (label.length === 0) dismissedLabel = ""
+            visible: label.length > 0 && label !== dismissedLabel && insp.height >= 160
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
+            anchors.bottomMargin: inspFooter.height + (insp.height < 240 ? 12 : 20) + 8
+            height: fgCalloutRow.implicitHeight + 16
+            radius: Theme.rCtl
+            color: Theme.light ? Qt.rgba(0.99, 0.96, 0.90, 0.97) : Qt.rgba(0.16, 0.12, 0.08, 0.96)
+            border.width: 1
+            border.color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.50 : 0.55)
+            MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: wheel => wheel.accepted = true }
+            RowLayout {
+                id: fgCalloutRow
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 6
+                anchors.topMargin: 8
+                anchors.bottomMargin: 8
+                spacing: 8
+                VIcon { name: "alert"; size: 15; color: Theme.warn; Layout.alignment: Qt.AlignVCenter }
+                VButton {
+                    objectName: "fg-one-click-downgrade"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    primary: true
+                    text: fgDowngradeCallout.label
+                    tip: fgDowngradeCallout.label
+                    onClicked: {
+                        if (veyra.applyFgDowngrade) veyra.applyFgDowngrade()
+                    }
+                }
+                VButton {
+                    objectName: "fg-downgrade-dismiss"
+                    icon: true
+                    ghost: true
+                    iconName: "x"
+                    implicitWidth: 26
+                    implicitHeight: 26
+                    tip: qsTr("收起")
+                    onClicked: fgDowngradeCallout.dismissedLabel = fgDowngradeCallout.label
                 }
             }
         }
