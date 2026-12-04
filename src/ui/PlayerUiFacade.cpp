@@ -131,9 +131,14 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
        pending_.vfgQuality==requestedVfgQuality_){
         pending_.frameGenerationBackend=snapshot.desired.frameGenerationBackend;
         pending_.multiplier=snapshot.desired.multiplier;
-        pending_.vfgQuality=snapshot.desired.vfgQuality;pendingFgRevision_=0;
-        veyra::log::info("ui-fg-rollback",std::format("rejectedRevision={} restoredBackend={} restoredMultiplier={}",
-            snapshot.rejectedRevision,int(pending_.frameGenerationBackend),pending_.multiplier));
+        pending_.vfgQuality=snapshot.desired.vfgQuality;
+        // #454: the engine clears vfgAutoRegulate together with a VFG downgrade.
+        // Leaving the UI copy true resubmits High as High+auto and the latch
+        // fires again. The switch is also disabled at Low, so the user cannot
+        // turn the stale value off.
+        pending_.vfgAutoRegulate=snapshot.desired.vfgAutoRegulate;pendingFgRevision_=0;
+        veyra::log::info("ui-fg-rollback",std::format("rejectedRevision={} restoredBackend={} restoredMultiplier={} restoredVfgQuality={} restoredVfgAutoRegulate={}",
+            snapshot.rejectedRevision,int(pending_.frameGenerationBackend),pending_.multiplier,pending_.vfgQuality,int(pending_.vfgAutoRegulate)));
     }
     Frame frame;
     frame.snapshot = snapshot;
