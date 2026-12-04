@@ -9521,6 +9521,62 @@
       "tr": "Önceki öğe"
     },
     {
+      "zh": "上屏",
+      "src": "qml/FullscreenTimingPanel.qml",
+      "zh-TW": "顯示",
+      "en": "Display",
+      "ja": "表示",
+      "ko": "표시",
+      "es": "Pantalla",
+      "fr": "Écran",
+      "de": "Anzeige",
+      "pt-BR": "Tela",
+      "ru": "Вывод",
+      "tr": "Ekran"
+    },
+    {
+      "zh": "上屏 FPS: %1 (1% low %2 · 丢帧 %3 · 重复 %4)",
+      "src": "src/ui/bridge/Export.cpp",
+      "zh-TW": "顯示 FPS: %1 (1% low %2 · 掉幀 %3 · 重複 %4)",
+      "en": "Display FPS: %1 (1% low %2 · dropped %3 · repeated %4)",
+      "ja": "実表示 FPS：%1 (1% low %2 · ドロップ %3 · 重複 %4)",
+      "ko": "표시 FPS: %1 (1% low %2 · 드롭 %3 · 반복 %4)",
+      "es": "FPS en pantalla: %1 (1% low %2 · perdidos %3 · repetidos %4)",
+      "fr": "FPS affichés : %1 (1% low %2 · perdus %3 · répétés %4)",
+      "de": "Anzeige-FPS: %1 (1% low %2 · verworfen %3 · wiederholt %4)",
+      "pt-BR": "FPS exibidos: %1 (1% low %2 · perdidos %3 · repetidos %4)",
+      "ru": "Реальный FPS: %1 (1% low %2 · пропущено %3 · повторов %4)",
+      "tr": "Ekran FPS: %1 (1% low %2 · düşen %3 · tekrar %4)"
+    },
+    {
+      "zh": "上屏 FPS: 未测量",
+      "src": "src/ui/bridge/Export.cpp",
+      "zh-TW": "顯示 FPS: 未測量",
+      "en": "Display FPS: Not measured",
+      "ja": "実表示 FPS：未計測",
+      "ko": "표시 FPS: 측정되지 않음",
+      "es": "FPS en pantalla: Sin medir",
+      "fr": "FPS affichés : Non mesuré",
+      "de": "Anzeige-FPS: Ungemessen",
+      "pt-BR": "FPS exibidos: Não medido",
+      "ru": "Реальный FPS: Нет замера",
+      "tr": "Ekran FPS: Ölçülmedi"
+    },
+    {
+      "zh": "上屏丢帧 / 重复",
+      "src": "qml/ProDisplayPanel.qml",
+      "zh-TW": "顯示掉幀 / 重複",
+      "en": "Scanout drops / repeats",
+      "ja": "表示ドロップ / 重複",
+      "ko": "표시 드롭 / 반복",
+      "es": "Perdidos / repetidos",
+      "fr": "Pertes / répétitions",
+      "de": "Ausfälle / Wiederholungen",
+      "pt-BR": "Perdas / repetições",
+      "ru": "Пропуски / повторы",
+      "tr": "Düşen / tekrar kare"
+    },
+    {
       "zh": "上屏等待偏高",
       "src": "src/ui/bridge/Preferences.cpp",
       "zh-TW": "上屏等待偏高",
@@ -10401,6 +10457,20 @@
       "pt-BR": "Perdido %1",
       "ru": "Потерянный %1",
       "tr": "Kayıp %1"
+    },
+    {
+      "zh": "丢帧 %1 · 重复 %2",
+      "src": "qml/ProDisplayPanel.qml",
+      "zh-TW": "掉幀 %1 · 重複 %2",
+      "en": "Dropped %1 · Repeated %2",
+      "ja": "ドロップ %1 · 重複 %2",
+      "ko": "드롭 %1 · 반복 %2",
+      "es": "Perdidos %1 · Repetidos %2",
+      "fr": "Perdus %1 · Répétés %2",
+      "de": "Verworfen %1 · Wiederholt %2",
+      "pt-BR": "Perdidos %1 · Repetidos %2",
+      "ru": "Пропущено %1 · Повторов %2",
+      "tr": "Düşen %1 · Tekrar %2"
     },
     {
       "zh": "两台电脑接在同一个局域网，这里会自动出现；也可以在下面手填它的 IP。首次使用需要配对。",
@@ -12405,6 +12475,20 @@
       "tr": "Yalnızca cilt: saç ve arka plan efektleri korur"
     },
     {
+      "zh": "仅统计最近 10 秒真实上屏间隔的最慢 1%（折算为帧率），不混用提交帧率；需要约 10 秒上屏记录，允许撕裂或 XeSS 模式下无法统计",
+      "src": "src/ui/bridge/Playback.cpp",
+      "zh-TW": "僅統計最近 10 秒實際顯示間隔的最慢 1%（換算為幀率），不混用提交幀率；需要約 10 秒顯示記錄，允許撕裂或 XeSS 模式下無法統計",
+      "en": "Measures only the slowest 1% of true display scanout intervals in the last 10 s (converted to FPS), never mixed with submit rate; needs about 10 s of scanout samples and is unavailable in Allow tearing or XeSS mode",
+      "ja": "直近 10 秒の実表示間隔で最も遅い 1% のみをフレームレート換算して統計します（送信フレームレートは混用しません）。約 10 秒分の表示記録が必要で、ティアリング許可または XeSS モードでは計測できません",
+      "ko": "지난 10초 동안 실제 표시 간격 중 가장 느린 1%만 프레임률로 환산해 집계하며 제출 프레임률과 섞지 않습니다. 약 10초의 표시 기록이 필요하며 티어링 허용 또는 XeSS 모드에서는 측정할 수 없습니다",
+      "es": "Mide solo el 1% más lento de los intervalos reales en pantalla de los últimos 10 s (convertido a FPS), sin mezclar con la tasa de envío; requiere unos 10 s de registros y no está disponible en modo Permitir tearing o XeSS",
+      "fr": "Mesure uniquement le 1% le plus lent des intervalles d'affichage réels des 10 dernières s (converti en FPS), sans mélange avec la fréquence d'envoi ; nécessite environ 10 s de mesures et est indisponible en mode Autoriser le déchirement ou XeSS",
+      "de": "Erfasst nur das langsamste 1% der echten Anzeigeintervalle der letzten 10 s (in FPS umgerechnet), ohne Vermischung mit der Übergaberate; benötigt ca. 10 s Anzeigedaten und ist im Modus „Tearing erlauben“ oder XeSS nicht verfügbar",
+      "pt-BR": "Mede apenas o 1% mais lento dos intervalos reais de exibição nos últimos 10 s (convertido em FPS), sem misturar com a taxa de envio; requer cerca de 10 s de registros e não está disponível no modo Permitir tearing ou XeSS",
+      "ru": "Учитывает только самый медленный 1% реальных интервалов вывода за последние 10 с (в пересчёте на FPS), не смешивая с частотой передачи; требуется около 10 с данных вывода, недоступно в режиме «Разрешить разрывы кадра» и XeSS",
+      "tr": "Yalnızca son 10 sn'deki gerçek ekran çıkış aralıklarının en yavaş yüzde 1'lik dilimini (FPS'ye çevrilmiş) ölçer, gönderim hızıyla karıştırılmaz; yaklaşık 10 sn kayıt gerekir ve Yırtılmaya izin ver veya XeSS modunda ölçülemez"
+    },
+    {
       "zh": "仅美乐威 Pro Capture（PCIe 内置卡）可用；USB Capture 系列不支持",
       "src": "qml/CaptureSourceDialog.qml",
       "zh-TW": "僅美樂威 Pro Capture（PCIe 內建卡）可用；USB Capture 系列不支援",
@@ -13803,6 +13887,20 @@
       "pt-BR": "Permitir tearing",
       "ru": "Разрешить разрывы кадра",
       "tr": "Yırtılmaya izin ver"
+    },
+    {
+      "zh": "允许撕裂或 XeSS 模式下 Windows 无法直接统计真实上屏",
+      "src": "src/ui/bridge/Playback.cpp",
+      "zh-TW": "允許撕裂或 XeSS 模式下 Windows 無法直接統計實際顯示",
+      "en": "Windows cannot directly measure true display scanout in Allow tearing or XeSS mode",
+      "ja": "ティアリング許可または XeSS モードでは Windows が実表示を直接計測できません",
+      "ko": "티어링 허용 또는 XeSS 모드에서는 Windows가 실제 표시를 직접 측정할 수 없습니다",
+      "es": "Windows no puede medir directamente la salida real en pantalla en modo Permitir tearing o XeSS",
+      "fr": "Windows ne peut pas mesurer directement l'affichage réel en mode Autoriser le déchirement ou XeSS",
+      "de": "Windows kann die echte Anzeige im Modus „Tearing erlauben“ oder XeSS nicht direkt messen",
+      "pt-BR": "O Windows não pode medir diretamente a exibição real no modo Permitir tearing ou XeSS",
+      "ru": "Windows не может напрямую измерять реальный вывод на экран в режиме «Разрешить разрывы кадра» или XeSS",
+      "tr": "Windows, Yırtılmaya izin ver veya XeSS modunda gerçek ekran çıkışını doğrudan ölçemez"
     },
     {
       "zh": "允许本机控制录制和截图",
@@ -20834,18 +20932,18 @@
       "tr": "Web sitesindeki PSN Hesap Kimliğini eşleştirme alanına kopyalayın, sonra konsolun 8 haneli eşleştirme kodunu girin."
     },
     {
-      "zh": "在视频上显示提交 FPS 和 1% Low。全屏时按 %1 切换。",
+      "zh": "在视频上显示提交 FPS、上屏 FPS 和真实上屏 1% Low（允许撕裂或 XeSS 模式下上屏与 1% Low 显示 --）。全屏时按 %1 切换。",
       "src": "qml/SettingsPage.qml",
-      "zh-TW": "在影片上顯示提交 FPS 和 1% Low。全螢幕時按 %1 切換。",
-      "en": "Show submitted FPS and 1% low on the video. Press %1 in fullscreen to toggle.",
-      "ja": "映像に送信 FPS と 1% Low を表示します。全画面で %1 を押して切り替えます。",
-      "ko": "영상에 제출 FPS와 1% Low를 표시합니다. 전체 화면에서 %1 키로 전환하세요.",
-      "es": "Muestra los FPS enviados y el 1% bajo sobre el vídeo. Pulsa %1 a pantalla completa para alternar.",
-      "fr": "Affiche les FPS soumis et le 1% low sur la vidéo. Appuyez sur %1 en plein écran pour basculer.",
-      "de": "Zeigt übermittelte FPS und 1% Low im Video an. Im Vollbild mit %1 umschalten.",
-      "pt-BR": "Mostra os FPS enviados e o 1% low no vídeo. Pressione %1 em tela cheia para alternar.",
-      "ru": "Показывает число отправленных кадров в секунду и 1% Low поверх видео. В полноэкранном режиме нажмите %1 для переключения.",
-      "tr": "Gönderilen FPS'yi ve 1% low değerini videoda göster. Tam ekranda açıp kapatmak için %1 tuşuna basın."
+      "zh-TW": "在影片上顯示提交 FPS、上屏 FPS 和實際顯示 1% Low（允許撕裂或 XeSS 模式下上屏與 1% Low 顯示 --）。全螢幕時按 %1 切換。",
+      "en": "Show submit FPS, display FPS, and true display 1% Low on the video (in Allow tearing or XeSS mode, display FPS and 1% Low show --). Press %1 in fullscreen to toggle.",
+      "ja": "映像に送信 FPS、表示 FPS、実表示 1% Low を表示します（ティアリング許可または XeSS モードでは表示 FPS と 1% Low が -- になります）。全画面で %1 を押して切り替えます。",
+      "ko": "영상에 제출 FPS, 표시 FPS 및 실제 표시 1% Low를 표시합니다(티어링 허용 또는 XeSS 모드에서는 표시 FPS와 1% Low가 --로 표시됩니다). 전체 화면에서 %1 키로 전환하세요.",
+      "es": "Muestra los FPS enviados, los FPS en pantalla y el 1% Low real sobre el vídeo (en modo Permitir tearing o XeSS, los FPS en pantalla y el 1% Low muestran --). Pulsa %1 a pantalla completa para alternar.",
+      "fr": "Affiche les FPS soumis, les FPS affichés et le 1% Low réel sur la vidéo (en mode Autoriser le déchirement ou XeSS, les FPS affichés et le 1% Low affichent --). Appuyez sur %1 en plein écran pour basculer.",
+      "de": "Zeigt Übergabe-FPS, Anzeige-FPS und echte Anzeige-1% Low im Video an (im Modus „Tearing erlauben“ oder XeSS zeigen Anzeige-FPS und 1% Low --). Im Vollbild mit %1 umschalten.",
+      "pt-BR": "Mostra os FPS enviados, os FPS de exibição e o 1% Low real no vídeo (no modo Permitir tearing ou XeSS, os FPS de exibição e o 1% Low mostram --). Pressione %1 em tela cheia para alternar.",
+      "ru": "Показывает FPS передачи, реальный FPS экрана и реальный 1% Low поверх видео (в режиме «Разрешить разрывы кадра» или XeSS экранный FPS и 1% Low показывают --). В полноэкранном режиме нажмите %1 для переключения.",
+      "tr": "Videoda gönderim FPS, ekran FPS ve gerçek ekran 1% Low değerlerini gösterir (Yırtılmaya izin ver veya XeSS modunda ekran FPS ve 1% Low -- olur). Tam ekranda açıp kapatmak için %1 tuşuna basın."
     },
     {
       "zh": "在首页打开「采集卡」，进入 HDMI 画面的采集设置。",
@@ -38292,20 +38390,6 @@
       "tr": "Son 10 sn · Tuşlar P50/P95 %1 ms · Fare P50/P95 %2 ms · Gönderim aralığı P95 %3 ms · Tam çubuk %4%"
     },
     {
-      "zh": "最近 10 秒里最慢的 1% 提交间隔折算的帧率，和 RTSS 等叠加工具的算法相同",
-      "src": "qml/ProDisplayPanel.qml",
-      "zh-TW": "最近 10 秒裡最慢的 1% 提交間隔折算的幀率，和 RTSS 等疊加工具的算法相同",
-      "en": "The frame rate of the slowest 1% of submit intervals in the last 10 s, computed the same way as overlays such as RTSS",
-      "ja": "直近 10 秒で最も遅い 1% の提出間隔から求めたフレームレート。RTSS などのオーバーレイと同じ計算方法です",
-      "ko": "지난 10초 동안 제출 간격 중 가장 느린 1%의 프레임 속도로, RTSS와 같은 오버레이와 동일한 방식으로 계산됩니다.",
-      "es": "La tasa de fotograma del 1% más lento de los intervalos de envío en los últimos 10 s, computó de la misma manera que superposiciones tales como RTSS",
-      "fr": "Le taux d'encadrement du 1% le plus lent des intervalles de soumission dans les 10 derniers s, calculé de la même manière que les recouvrements tels que RTSS",
-      "de": "Die Bildrate des langsamsten 1% der Sendeintervalle in den letzten 10 s, berechnet auf die gleiche Weise wie Overlays wie RTSS",
-      "pt-BR": "A taxa de quadros do 1% mais lento dos intervalos de submissão nos últimos 10 s, calculada da mesma forma que sobreposições como RTSS",
-      "ru": "Частота кадров самого медленного 1% интервалов представления за последние 10 с, вычисляется так же, как и наложения, такие как RTSS",
-      "tr": "Son 10 sn'deki gönderim aralıklarının en yavaş yüzde 1'lik diliminin kare hızı; RTSS gibi katmanlarla aynı şekilde hesaplanır"
-    },
-    {
       "zh": "最近一组未送显生成帧",
       "src": "src/ui/bridge/Status.cpp",
       "zh-TW": "最近一組未送顯生成幀",
@@ -47012,6 +47096,48 @@
       "pt-BR": "Procure 4K60 NV12, 1440p60 HDR ou 4K30 HDR. Exemplos do post",
       "ru": "Ищите 4K60 NV12, 1440p60 HDR или 4K30 HDR. Примеры из поста",
       "tr": "4K60 NV12, 1440p60 HDR ya da 4K30 HDR arayın. Gönderiden örnekler"
+    },
+    {
+      "zh": "真实上屏帧率",
+      "src": "qml/ProDisplayPanel.qml",
+      "zh-TW": "實際顯示幀率",
+      "en": "True display rate",
+      "ja": "実表示フレームレート",
+      "ko": "실제 표시 프레임률",
+      "es": "Tasa real en pantalla",
+      "fr": "Fréquence affichée réelle",
+      "de": "Echte Anzeigerate",
+      "pt-BR": "Taxa real de exibição",
+      "ru": "Реальная частота вывода",
+      "tr": "Gerçek ekran kare hızı"
+    },
+    {
+      "zh": "真实上屏帧率（独立翻转，基于 DXGI 刷新统计）· 上屏丢帧 %1 · 重复 %2",
+      "src": "src/ui/bridge/Playback.cpp",
+      "zh-TW": "實際顯示幀率（獨立翻轉，基於 DXGI 重新整理統計）· 顯示掉幀 %1 · 重複 %2",
+      "en": "True display frame rate (independent flip, DXGI refresh stats) · Scanout drops %1 · Repeats %2",
+      "ja": "実表示フレームレート（独立フリップ、DXGI リフレッシュ統計）· 表示ドロップ %1 · 重複 %2",
+      "ko": "실제 표시 프레임률(독립 플립, DXGI 주사 통계 기반) · 표시 드롭 %1 · 반복 %2",
+      "es": "Tasa real en pantalla (flip independiente, estadísticas DXGI) · Perdidos %1 · Repetidos %2",
+      "fr": "Fréquence réelle affichée (basculement indépendant, stats DXGI) · Pertes %1 · Répétitions %2",
+      "de": "Echte Anzeigebildrate (Independent Flip, DXGI-Refresh-Statistik) · Ausfälle %1 · Wiederholungen %2",
+      "pt-BR": "Taxa real de exibição (flip independente, estatísticas DXGI) · Perdas %1 · Repetições %2",
+      "ru": "Реальная частота вывода (независимый переворот, статистика DXGI) · Пропуски %1 · Повторы %2",
+      "tr": "Gerçek ekran kare hızı (bağımsız flip, DXGI yenileme istatistiği) · Düşen %1 · Tekrar %2"
+    },
+    {
+      "zh": "真实上屏帧率（窗口合成，基于 DXGI 刷新统计）· 上屏丢帧 %1 · 重复 %2",
+      "src": "src/ui/bridge/Playback.cpp",
+      "zh-TW": "實際顯示幀率（視窗合成，基於 DXGI 重新整理統計）· 顯示掉幀 %1 · 重複 %2",
+      "en": "True display frame rate (windowed composition, DXGI refresh stats) · Scanout drops %1 · Repeats %2",
+      "ja": "実表示フレームレート（ウィンドウ合成、DXGI リフレッシュ統計）· 表示ドロップ %1 · 重複 %2",
+      "ko": "실제 표시 프레임률(창 합성, DXGI 주사 통계 기반) · 표시 드롭 %1 · 반복 %2",
+      "es": "Tasa real en pantalla (composición en ventana, estadísticas DXGI) · Perdidos %1 · Repetidos %2",
+      "fr": "Fréquence réelle affichée (composition fenêtrée, stats DXGI) · Pertes %1 · Répétitions %2",
+      "de": "Echte Anzeigebildrate (Fensterkomposition, DXGI-Refresh-Statistik) · Ausfälle %1 · Wiederholungen %2",
+      "pt-BR": "Taxa real de exibição (composição em janela, estatísticas DXGI) · Perdas %1 · Repetições %2",
+      "ru": "Реальная частота вывода (оконная композиция, статистика DXGI) · Пропуски %1 · Повторы %2",
+      "tr": "Gerçek ekran kare hızı (pencereli birleştirme, DXGI yenileme istatistiği) · Düşen %1 · Tekrar %2"
     },
     {
       "zh": "睡眠（可唤醒）",
@@ -62454,20 +62580,6 @@
       "pt-BR": "Requer direitos de administrador",
       "ru": "Нужны права администратора",
       "tr": "Yönetici hakları gerekli"
-    },
-    {
-      "zh": "需要约 10 秒的提交记录才能计算；XeSS 自行呈现生成帧时可能无法计算",
-      "src": "qml/ProPage.qml",
-      "zh-TW": "需要約 10 秒的提交記錄才能計算；XeSS 自行呈現生成影格時可能無法計算",
-      "en": "Needs about 10 seconds of presents; may be unavailable while XeSS presents its own generated frames",
-      "ja": "約 10 秒分の表示記録が必要です。XeSS が生成フレームを自分で表示する場合は計算できないことがあります",
-      "ko": "약 10초 분량의 표시 기록이 필요합니다. XeSS가 생성 프레임을 직접 표시할 때는 계산되지 않을 수 있습니다",
-      "es": "Hacen falta unos 10 segundos de presentaciones; puede no estar disponible cuando XeSS presenta sus propios fotogramas",
-      "fr": "Il faut environ 10 secondes d'affichages ; peut manquer quand XeSS affiche lui-même ses images générées",
-      "de": "Benötigt etwa 10 Sekunden Ausgaben; kann fehlen, wenn XeSS seine generierten Frames selbst ausgibt",
-      "pt-BR": "Precisa de cerca de 10 segundos de apresentações; pode faltar quando o XeSS apresenta os próprios quadros gerados",
-      "ru": "Нужно около 10 секунд вывода; может быть недоступно, когда XeSS сам выводит сгенерированные кадры",
-      "tr": "Hesaplama için yaklaşık 10 saniyelik kare sunumu gerekir; XeSS kendi ürettiği kareleri doğrudan sunarken kullanılamayabilir"
     },
     {
       "zh": "需要重启软件",

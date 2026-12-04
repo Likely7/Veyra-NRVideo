@@ -480,6 +480,7 @@ VPage {
 
                     // .nv-stats: each entry separated by a hairline, mono numbers.
                     Flickable {
+                        id: statsScroll
                         objectName: "node-stats-scroll"
                         visible: !root.shortLayout
                         Layout.row: statsBar.compact ? 1 : 0
@@ -501,20 +502,24 @@ VPage {
                         RowLayout {
                         id: statItems
                         height: parent.height
-                        spacing: 0
+                        spacing: 6
                         Repeater {
                             id: statRepeater
                             model: [
-                                { k: qsTr("输入"), v: veyra.sourceSummary, hi: false },
-                                { k: qsTr("输出"), v: veyra.outputSummary.length > 0 ? veyra.outputSummary : qsTr("未测"), hi: false },
-                                { k: veyra.submitFpsLabel + " fps", v: veyra.submitFpsKnown ? veyra.submitFps.toFixed(1) : qsTr("未测"), hi: true },
-                                { k: qsTr("1% low"), v: veyra.submitLowFpsKnown ? veyra.submitLowFps.toFixed(1) : "—", hi: false },
-                                { k: qsTr("待呈现"), v: veyra.queuedFramesKnown ? veyra.queuedFrames.toFixed(0) + qsTr(" 帧") : qsTr("未测"), hi: false }
+                                { k: qsTr("输入"), v: veyra.sourceSummary, hi: false, tip: "" },
+                                { k: qsTr("输出"), v: veyra.outputSummary.length > 0 ? veyra.outputSummary : qsTr("未测"), hi: false, tip: "" },
+                                { k: veyra.submitFpsLabel, v: veyra.submitFpsKnown ? veyra.submitFps.toFixed(1) : qsTr("未测"), hi: false, tip: "" },
+                                { k: qsTr("上屏"), v: veyra.scanoutFpsKnown ? veyra.scanoutFps.toFixed(1) : "—", hi: true, tip: veyra.scanoutFpsHint },
+                                { k: qsTr("1% low"), v: veyra.scanoutLowFpsKnown ? veyra.scanoutLowFps.toFixed(1) : "—", hi: false, tip: veyra.scanoutLowFpsHint },
+                                { k: qsTr("待呈现"), v: veyra.queuedFramesKnown ? veyra.queuedFrames.toFixed(0) + qsTr(" 帧") : qsTr("未测"), hi: false, tip: "" }
                             ]
                             delegate: RowLayout {
                                 required property var modelData
                                 required property int index
                                 spacing: 5
+                                HoverHandler { id: statItemHover }
+                                ToolTip.visible: statItemHover.hovered && modelData.tip.length > 0 && statsScroll.contentWidth <= statsScroll.width
+                                ToolTip.text: modelData.tip
                                 Rectangle {
                                     implicitWidth: 1; implicitHeight: 12
                                     color: Theme.stroke
@@ -528,7 +533,7 @@ VPage {
                                 }
                                 Text {
                                     text: modelData.v.length > 0 ? modelData.v : "—"
-                                    color: modelData.hi && veyra.submitFpsKnown ? Theme.ok : Theme.t1
+                                    color: modelData.hi && veyra.scanoutFpsKnown ? Theme.ok : Theme.t1
                                     font.family: Theme.fontMono
                                     font.pixelSize: modelData.hi ? 14 : 12
                                     font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold

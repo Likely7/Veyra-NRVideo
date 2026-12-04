@@ -188,6 +188,11 @@ struct PlayerSnapshot {
     diagnostics::FrameMetrics metrics;
     std::optional<double> submissionFps;
     std::optional<double> submissionLow1Fps; // 1% low of the presents, as an overlay reports it
+    bool scanoutStatsSupported=false;
+    bool scanoutComposed=false;
+    std::optional<double> scanoutFps;
+    std::optional<double> scanoutLow1Fps;
+    uint64_t scanoutDrops=0,scanoutRepeats=0;
     uint32_t flowPerf=0;int contentFps=0;
     uint64_t frames=0,generated=0;
     uint64_t captureReceived=0,captureDropped=0,nrEvaluated=0,nvofExecuted=0;

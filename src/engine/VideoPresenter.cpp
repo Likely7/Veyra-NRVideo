@@ -1105,12 +1105,18 @@ bool VideoPresenter::finishPresent(gfx::D3D12DeviceContext& ctx,gfx::CommandSlot
         const auto scanout=displayStats?sink_.takeDisplayLatency():gfx::PresentSink::DisplayLatencySummary{};
         displayCompositionMode_=scanout.compositionMode;
         displayScanoutP95Ms_=scanout.samples>=10?scanout.p95Ms:-1;
-        displayedFps_=scanout.scanoutElapsedMs>=200.0?(double(scanout.scanoutDisplayed)*1000.0/scanout.scanoutElapsedMs):-1.0;
+        const auto liveTelemetry=displayStats?sink_.scanoutTelemetry():gfx::ScanoutTelemetry{};
+        if(liveTelemetry.supported&&liveTelemetry.fps>0.0){
+            displayedFps_=liveTelemetry.fps;
+        }else{
+            displayedFps_=scanout.scanoutElapsedMs>=200.0?(double(scanout.scanoutDisplayed)*1000.0/scanout.scanoutElapsedMs):-1.0;
+        }
         lastScanoutDrops_=scanout.scanoutDrops;
         lastScanoutRepeats_=scanout.scanoutRepeats;
         const bool vrrCapable = gfx::vrrPresentationAvailable(vrr_);
         // ADL reports FreeSync availability in this mode, without a scanout-active flag.
-        const bool vrrActive = (!vrr_.amd && vrrSync_) || vrr_.enabled || vrr_.inVrrMode;
+        const bool vrrActive = currentVrrActive();
+        sink_.setVrrActive(vrrActive);
         if(scanout.samples||scanout.compositionMode>=0||scanout.scanoutDisplayed>0)veyra::log::info("display-latency",std::format("presentToScanoutP50Ms={:.3f} presentToScanoutP95Ms={:.3f} presentToScanoutMaxMs={:.3f} samples={} replacedAtLeast={} compositionMode={} refreshHz={:.3f} vrrCapable={} vrrActive={} displayedFps={:.2f} scanoutDrops={} scanoutRepeats={} (DXGI frame statistics: Present call to the vblank that showed it, VSync and Automatic DXGI presents; Automatic dates only frames named as shown; compositionMode 0 composed 1 overlay 2 none 3 failure -1 unknown; not a photon measurement)",scanout.p50Ms,scanout.p95Ms,scanout.maxMs,scanout.samples,scanout.replacedAtLeast,scanout.compositionMode,sink_.displayRefreshHz(),vrrCapable,vrrActive,displayedFps_,scanout.scanoutDrops,scanout.scanoutRepeats));
         const double sampleSeconds = scanoutSampleAt_.time_since_epoch().count() > 0
             ? std::chrono::duration<double>(presentEnd - scanoutSampleAt_).count() : 0;
@@ -1230,6 +1236,7 @@ void VideoPresenter::applyDisplayState(const DisplayState& state){
     refreshHz_=hz;sink_.setDisplayRefreshHz(hz);
     if(!(vrr==vrr_)||!refreshQueried_)veyra::log::info("display-vrr",std::format("level={} known={} monitorSupportsVrr={} currentlyCapable={} trueGsync={} capsKnown={} possible={} requested={} active={} displayInVrrMode={} indicator={} simulated={} driver={} status={} refreshHz={:.3f} (NVIDIA G-SYNC / G-SYNC Compatible or AMD FreeSync state of the window's monitor; read-only monitor query, per-application setup is a separate explicit action)",gfx::vrrLevel(vrr),vrr.known,vrr.supportsVrr,vrr.currentlyCapable,vrr.trueGsync,vrr.capsKnown,vrr.possible,vrr.requested,vrr.enabled,vrr.inVrrMode,vrr.indicator,vrr.simulated,vrr.amd?"amd":"nvidia",vrr.status,hz));
     vrr_=vrr;refreshQueried_=true;displayStateSerial_=state.serial;
+    sink_.setVrrActive(currentVrrActive());
 }
 double VideoPresenter::displayRefreshHz(){
     if(!window_)return 0;
@@ -1240,6 +1247,7 @@ double VideoPresenter::displayRefreshHz(){
         // Never apply the previous monitor's VRR/cap to a moved window; its own
         // stored state (an earlier visit) applies at once when there is one.
         refreshMonitor_=monitor;refreshHz_=0;vrr_={};refreshQueried_=false;displayStateSerial_=0;reason="monitor-change";
+        sink_.setVrrActive(currentVrrActive());
         tearingDetector_.resetWindow();scanoutSampleAt_={};displayCompositionMode_=-1;displayScanoutP95Ms_=-1;displayedFps_=-1.0;lastScanoutDrops_=0;lastScanoutRepeats_=0;
     }
     if(const auto generation=displayStates_->generation();generation!=displayGeneration_){displayGeneration_=generation;reason="display-change";}
@@ -1317,6 +1325,7 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
     displayRefreshHz();
     const bool wasVrrSync=vrrSync_;
     vrrSync_=vrrSyncWanted(requested,vrr_);
+    sink_.setVrrActive(currentVrrActive());
     // VRR presentation just started: ask the driver once more whether it runs.
     if(vrrSync_&&!wasVrrSync)vrrConfirmAt_=std::chrono::steady_clock::now()+std::chrono::seconds(3);
     if(vrrSync_){requested.display=DisplaySync::Vsync;effective.display=DisplaySync::Vsync;}

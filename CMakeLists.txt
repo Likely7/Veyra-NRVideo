@@ -1090,6 +1090,7 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   target_compile_features(veyra_live_timing_tests PRIVATE cxx_std_20)
   target_compile_options(veyra_live_timing_tests PRIVATE /utf-8)
   target_include_directories(veyra_live_timing_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_test(NAME veyra_live_timing COMMAND veyra_live_timing_tests)
 
   # Frame pacing repair and the adaptive multiplier (ported from PushFPS): header-only logic.
   add_executable(veyra_frame_pacing_repair_tests tests/unit/FramePacingRepairTests.cpp)

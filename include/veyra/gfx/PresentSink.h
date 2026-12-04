@@ -12,6 +12,7 @@
 #include <wrl/client.h>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -19,6 +20,7 @@
 #include <vector>
 
 #include "veyra/Result.h"
+#include "veyra/gfx/ScanoutTelemetry.h"
 #include "veyra/gfx/XessPresenter.h"
 
 namespace veyra::gfx {
@@ -157,6 +159,9 @@ public:
         int compositionMode=-1;
     };
     DisplayLatencySummary takeDisplayLatency();
+    void setVrrActive(bool active);
+    void resetScanoutPace();
+    ScanoutTelemetry scanoutTelemetry() const;
     void setEarlyReleaseActive(bool active){earlyReleaseActive_=active;}
     HANDLE latencyHandle() const {
         return pacing_ && !(testCapacityHoldUntil_ && GetTickCount64() < testCapacityHoldUntil_)
@@ -222,6 +227,9 @@ private:
     bool applyColorSpace();
     void resetRefreshPeriodWindow();
     void resetScanoutState();
+    bool scanoutMonitorEligible() const;
+    bool shouldRunScanoutMonitor() const;
+    void syncScanoutMonitorPeriod();
     bool waitForQueueIdle();
     void recreateSwapChain(UINT flags);
 
@@ -284,8 +292,10 @@ private:
     bool earlyReleaseActive_=false;
     double testVirtualRefreshHz_=0,testVirtualPhaseMs_=0;
     int64_t virtualGridEpoch100ns_=0;
-    struct ScanoutLogger;
-    std::unique_ptr<ScanoutLogger> scanoutLogger_;
+    struct ScanoutMonitor;
+    std::unique_ptr<ScanoutMonitor> scanoutMonitor_;
+    bool vrrActive_ = false;
+    std::atomic<int> lastCompositionMode_{-1};
     bool displayLatencyEnabled_=true;
     std::vector<double> displayLatencyMs_;
     ComPtr<ID3D12Fence> idleFence_;

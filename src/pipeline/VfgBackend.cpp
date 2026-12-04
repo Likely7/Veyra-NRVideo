@@ -495,6 +495,8 @@ struct VfgBackend::Impl {
             states[job.parity+2*(job.sub-1)].store(ok?SubmissionState::Succeeded:SubmissionState::Failed);
             logCpu();
             {std::lock_guard lock(jobsMutex);--outstanding;}
+            // PERMANENT INVARIANT (AGENTS.md — 60/120 Hz fixed-refresh frame pacing & 1% low):
+            // NEVER remove or zero this 4X mixed High-subframe yield by default.
             // A mixed tier's High subframe finishes close to its deadline (e.g. 4X middle
             // subframe). Letting the GPU go idle briefly once that subframe completes lets
             // its post-FG copyOutput and presentation blit execute without waiting for the
@@ -616,6 +618,7 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     p.gpuShotChange=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_AUTO_SHOT_CHANGE",nullptr,0)==0;
     p.profileCpu=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_CPU_PROFILE",nullptr,0)>0;
     {wchar_t delay[16]{};if(GetEnvironmentVariableW(L"VEYRA_TEST_VFG_DELAY_MS",delay,16))p.testRunDelayMs=std::clamp(_wtof(delay),0.0,40.0);}
+    // Permanent 60/120 Hz frame pacing invariant (AGENTS.md): 4X mixed High-subframe yield (default 1.0 ms).
     {wchar_t yield[16]{};if(GetEnvironmentVariableW(L"VEYRA_TEST_VFG_SUBFRAME_YIELD_MS",yield,16))p.subframeYieldMs=std::clamp(_wtof(yield),0.0,3.0);}
     wchar_t reject[16]{};
     const auto rejectLength=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_REJECT_RUN",reject,16);

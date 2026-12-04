@@ -88,6 +88,8 @@ public:
     HANDLE latencyHandle()const{return sink_.latencyHandle();}
     gfx::PresentSink::RefreshGrid refreshGrid()const{return sink_.refreshGrid();}
     void setEarlyReleaseActive(bool active){sink_.setEarlyReleaseActive(active);}
+    void resetScanoutPace(){sink_.resetScanoutPace();}
+    gfx::ScanoutTelemetry scanoutTelemetry()const{return sink_.scanoutTelemetry();}
     double displayedFps()const{return displayedFps_;}
     uint64_t lastScanoutDrops()const{return lastScanoutDrops_;}
     uint64_t lastScanoutRepeats()const{return lastScanoutRepeats_;}
@@ -165,6 +167,9 @@ public:
     }
     void updateFrameStats(std::optional<double> fps,std::optional<double> low){
         if(frameStatsCorner_>=0)frameStats_.update(fps,low);
+    }
+    void updateFrameStats(std::optional<double> submitFps,std::optional<double> scanoutFps,std::optional<double> scanoutLow){
+        if(frameStatsCorner_>=0)frameStats_.update(submitFps,scanoutFps,scanoutLow);
     }
     diagnostics::GpuSample blitTiming(ID3D12Fence* f,uint64_t revision=0,uint64_t epoch=0){gpuTimer_.collect(presentationFence_?presentationFence_.Get():f);if((revision&&gpuTimer_.last().identity.settingsRevision!=revision)||(epoch&&gpuTimer_.last().identity.epoch!=epoch)){diagnostics::GpuSample pending;pending.state=diagnostics::SampleState::Pending;return pending;}return gpuTimer_.last().gpu[size_t(diagnostics::GpuStage::Blit)];}
     // Application-side frame-generation timing for present-sink backends
@@ -347,6 +352,7 @@ private:
     std::optional<std::chrono::steady_clock::time_point> vrrConfirmAt_;
     void startDisplayState();
     void applyDisplayState(const DisplayState&);
+    bool currentVrrActive()const{return (!vrr_.amd&&vrrSync_)||vrr_.enabled||vrr_.inVrrMode;}
     uint32_t xessInputId_=0;
     struct XessWork {pipeline::FrameIdentity identity{};uint32_t id=0;};
     std::array<XessWork,4> xessWork_{};

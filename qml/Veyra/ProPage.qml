@@ -1306,34 +1306,88 @@ VPage {
                         spacing: 4
                         VEyebrow { text: qsTr("帧率与节奏") }
 
-                        // The submit rate is the headline, as an overlay such as RTSS shows
-                        // it: both count Present calls. Panel scanout is not measured, so
-                        // there is no separate display rate (it only ever said 未测). The
-                        // 1% low is the 99th-percentile present interval of the last 10 s.
+                        // Three compact columns: submit rate, true DXGI scanout rate, and
+                        // true scanout 1% low (never mixed with submission intervals).
                         RowLayout {
-                            spacing: 6
-                            Text {
-                                objectName: "fps-submit"
-                                text: veyra.submitFpsKnown ? veyra.submitFps.toFixed(1) : qsTr("未测")
-                                color: veyra.submitFpsKnown ? Theme.ok : Theme.t3
-                                font.family: Theme.fontMono
-                                font.pixelSize: 22
-                                font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
+                            Layout.fillWidth: true
+                            spacing: 5
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 1
+                                Text {
+                                    objectName: "fps-submit"
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: veyra.submitFpsKnown ? veyra.submitFps.toFixed(1) : qsTr("未测")
+                                    color: veyra.submitFpsKnown ? Theme.t1 : Theme.t3
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 15
+                                    font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: veyra.submitFpsLabel
+                                    color: Theme.t3
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 10
+                                }
                             }
-                            Text { text: veyra.submitFpsLabel + " fps"; color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11 }
-                            Rectangle { implicitWidth: 1; implicitHeight: 12; color: Theme.stroke2 }
-                            Text {
-                                objectName: "fps-low1"
-                                text: veyra.submitLowFpsKnown ? veyra.submitLowFps.toFixed(1) : "—"
+                            Rectangle { implicitWidth: 1; implicitHeight: 22; color: Theme.stroke2 }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 1
+                                HoverHandler { id: scanoutFpsHover }
+                                ToolTip.visible: scanoutFpsHover.hovered && veyra.scanoutFpsHint.length > 0
+                                ToolTip.text: veyra.scanoutFpsHint
+                                Text {
+                                    objectName: "fps-scanout"
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: veyra.scanoutFpsKnown ? veyra.scanoutFps.toFixed(1) : "—"
+                                    color: veyra.scanoutFpsKnown ? Theme.ok : Theme.t3
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 16
+                                    font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: qsTr("上屏")
+                                    color: Theme.t3
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 10
+                                }
+                            }
+                            Rectangle { implicitWidth: 1; implicitHeight: 22; color: Theme.stroke2 }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 1
                                 HoverHandler { id: lowFpsHover }
-                                ToolTip.visible: lowFpsHover.hovered && !veyra.submitLowFpsKnown
-                                ToolTip.text: qsTr("需要约 10 秒的提交记录才能计算；XeSS 自行呈现生成帧时可能无法计算")
-                                color: Theme.t1
-                                font.family: Theme.fontMono
-                                font.pixelSize: 13
-                                font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
+                                ToolTip.visible: lowFpsHover.hovered && veyra.scanoutLowFpsHint.length > 0
+                                ToolTip.text: veyra.scanoutLowFpsHint
+                                Text {
+                                    objectName: "fps-low1"
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: veyra.scanoutLowFpsKnown ? veyra.scanoutLowFps.toFixed(1) : "—"
+                                    color: veyra.scanoutLowFpsKnown ? Theme.t1 : Theme.t3
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 15
+                                    font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: qsTr("1% low")
+                                    color: Theme.t3
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 10
+                                }
                             }
-                            Text { text: qsTr("1% low"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11 }
                         }
                         // Frame-time line (design .spark): submit interval over the last
                         // 12 s, the dashed line is the source frame budget.

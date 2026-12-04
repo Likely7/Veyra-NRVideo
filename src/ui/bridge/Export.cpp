@@ -367,6 +367,15 @@ QString QmlPlayerBridge::diagnosticsReport() const {
     lines << tr("源: %1x%2 旋转 %3° 标称 %4 fps")
                  .arg(s.sourceWidth).arg(s.sourceHeight).arg(s.sourceRotationDegrees)
                  .arg(s.nominalSourceFps, 0, 'f', 2);
+    if (s.scanoutStatsSupported && s.scanoutFps) {
+        lines << tr("上屏 FPS: %1 (1% low %2 · 丢帧 %3 · 重复 %4)")
+                     .arg(*s.scanoutFps, 0, 'f', 2)
+                     .arg(s.scanoutLow1Fps ? QString::number(*s.scanoutLow1Fps, 'f', 2) : QStringLiteral("—"))
+                     .arg(qulonglong(s.scanoutDrops))
+                     .arg(qulonglong(s.scanoutRepeats));
+    } else {
+        lines << tr("上屏 FPS: 未测量");
+    }
     lines << tr("提交 FPS: %1").arg(s.submissionFps ? QString::number(*s.submissionFps, 'f', 2) : tr("未测量"));
     lines << tr("晚点: 当前 %1 ms / P95 %2 ms").arg(s.lateMs, 0, 'f', 2).arg(s.lateP95Ms, 0, 'f', 2);
     lines << tr("调度等待 P95: %1 ms").arg(s.schedulingWaitP95Ms, 0, 'f', 2);

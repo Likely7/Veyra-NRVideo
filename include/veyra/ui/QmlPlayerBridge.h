@@ -103,7 +103,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QString fgProviderText READ fgProviderText NOTIFY fgChoicesChanged)
     Q_PROPERTY(int fgMaxMultiplier READ fgMaxMultiplier NOTIFY mediaStateChanged)
     Q_PROPERTY(bool fgEnabled READ fgEnabled WRITE setFgEnabled NOTIFY chainChanged)
-    Q_PROPERTY(QString submitFpsLabel READ submitFpsLabel NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString submitFpsLabel READ submitFpsLabel NOTIFY telemetryChanged)
     Q_PROPERTY(bool captureHalfRateSuggested READ captureHalfRateSuggested NOTIFY mediaStateChanged)
     Q_PROPERTY(QVariantList fgMultiplierChoices READ fgMultiplierChoices NOTIFY fgChoicesChanged)
     Q_PROPERTY(bool fgStrict READ fgStrict WRITE setFgStrict NOTIFY settingsChanged)
@@ -371,14 +371,23 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(double previewAspect READ previewAspect NOTIFY compareChanged)
 
     // --- live performance --------------------------------------------------
-    // Submit FPS only. There is deliberately no "display FPS": the user asked
-    // for it to be left out (MSI Afterburner reads the real panel rate, and a
-    // number we cannot measure must not be shown as if we measured it).
+    // Submit FPS (Present calls) plus true scanout FPS & true scanout 1% low
+    // (DXGI frame statistics). Scanout metrics never fall back to submit rates.
     Q_PROPERTY(double submitFps READ submitFps NOTIFY telemetryChanged)
     Q_PROPERTY(bool submitFpsKnown READ submitFpsKnown NOTIFY telemetryChanged)
     // 1% low of the presents over the last ten seconds (FramePaceWindow).
     Q_PROPERTY(double submitLowFps READ submitLowFps NOTIFY telemetryChanged)
     Q_PROPERTY(bool submitLowFpsKnown READ submitLowFpsKnown NOTIFY telemetryChanged)
+    Q_PROPERTY(bool scanoutStatsActive READ scanoutStatsActive NOTIFY telemetryChanged)
+    Q_PROPERTY(double scanoutFps READ scanoutFps NOTIFY telemetryChanged)
+    Q_PROPERTY(bool scanoutFpsKnown READ scanoutFpsKnown NOTIFY telemetryChanged)
+    Q_PROPERTY(double scanoutLowFps READ scanoutLowFps NOTIFY telemetryChanged)
+    Q_PROPERTY(bool scanoutLowFpsKnown READ scanoutLowFpsKnown NOTIFY telemetryChanged)
+    Q_PROPERTY(bool scanoutComposed READ scanoutComposed NOTIFY telemetryChanged)
+    Q_PROPERTY(double scanoutDrops READ scanoutDrops NOTIFY telemetryChanged)
+    Q_PROPERTY(double scanoutRepeats READ scanoutRepeats NOTIFY telemetryChanged)
+    Q_PROPERTY(QString scanoutFpsHint READ scanoutFpsHint NOTIFY telemetryChanged)
+    Q_PROPERTY(QString scanoutLowFpsHint READ scanoutLowFpsHint NOTIFY telemetryChanged)
     Q_PROPERTY(double lateMs READ lateMs NOTIFY telemetryChanged)
     Q_PROPERTY(double lateP95Ms READ lateP95Ms NOTIFY telemetryChanged)
     Q_PROPERTY(QString metricsSummary READ metricsSummary NOTIFY telemetryChanged)
@@ -1108,6 +1117,16 @@ public:
     bool submitFpsKnown() const;
     double submitLowFps() const;
     bool submitLowFpsKnown() const;
+    bool scanoutStatsActive() const;
+    double scanoutFps() const;
+    bool scanoutFpsKnown() const;
+    double scanoutLowFps() const;
+    bool scanoutLowFpsKnown() const;
+    bool scanoutComposed() const;
+    double scanoutDrops() const;
+    double scanoutRepeats() const;
+    QString scanoutFpsHint() const;
+    QString scanoutLowFpsHint() const;
     double lateMs() const;
     double lateP95Ms() const;
     QString metricsSummary() const;

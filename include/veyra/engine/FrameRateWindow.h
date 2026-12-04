@@ -61,6 +61,7 @@ private:
 class FramePaceWindow {
 public:
     void reset(){last_=0;intervals_.clear();}
+    void breakContinuity(){last_=0;}
     void complete(int64_t now){
         if(last_>0&&now>last_&&now-last_<=kGap)intervals_.push_back({now,now-last_});
         last_=now;

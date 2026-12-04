@@ -242,28 +242,38 @@ bool PresentSink::setMonitorHdrEnabled(HMONITOR monitor,bool enable){
     return true;
 }
 
-// Test only. VEYRA_TEST_SCANOUT_LOG=<file> records every Present() ("P,id,qpcBefore,qpcAfter")
-// and, from an instance-owned polling thread, every newly shown present with the vblank DXGI
-// dated it to ("S,presentCount,presentRefreshCount,syncRefreshCount,syncQpc"). Stopped cleanly
-// before ResizeBuffers and shutdown so no swapchain reference or race ever leaks.
-struct PresentSink::ScanoutLogger {
-    ScanoutLogger() = default;
-    ~ScanoutLogger() { close(); }
-    bool open(const std::wstring& path) {
-        close();
+// Lightweight DXGI scanout polling monitor. Polls IDXGISwapChain::GetFrameStatistics
+// into ScanoutTelemetryTracker whenever display latency stats are active (non-XeSS,
+// non-tearing). When VEYRA_TEST_SCANOUT_LOG=<file> is set, also records every Present()
+// ("P,id,qpcBefore,qpcAfter") and newly shown present ("S,presentCount,presentRefreshCount,
+// syncRefreshCount,syncQpc") at 500 us / THREAD_PRIORITY_HIGHEST. Stopped cleanly before
+// ResizeBuffers, Tearing switches, and shutdown so no swapchain reference or race ever leaks.
+struct PresentSink::ScanoutMonitor {
+    explicit ScanoutMonitor(double qpcFrequency)
+        : qpcFreq_(qpcFrequency), tracker_(qpcFrequency) {}
+    ~ScanoutMonitor() { close(); }
+    bool openLog(const std::wstring& path) {
+        std::lock_guard lock(mutex_);
+        if (file_) {
+            std::fclose(file_);
+            file_ = nullptr;
+            hasFile_.store(false, std::memory_order_relaxed);
+        }
         if (path.empty()) return false;
         static std::mutex openedMutex;
         static std::wstring lastOpenedPath;
         bool append = false;
         {
-            std::lock_guard lock(openedMutex);
+            std::lock_guard openedLock(openedMutex);
             append = (lastOpenedPath == path);
             if (!append) lastOpenedPath = path;
         }
         if (_wfopen_s(&file_, path.c_str(), append ? L"a" : L"w") != 0) {
             file_ = nullptr;
+            hasFile_.store(false, std::memory_order_relaxed);
             return false;
         }
+        hasFile_.store(true, std::memory_order_relaxed);
         if (!append) {
             LARGE_INTEGER f{};
             QueryPerformanceFrequency(&f);
@@ -272,9 +282,33 @@ struct PresentSink::ScanoutLogger {
         }
         return true;
     }
+    bool hasLogFile() const { return hasFile_.load(std::memory_order_relaxed); }
+    bool isRunning() const { return running_.load(std::memory_order_acquire); }
+    void setPeriodQpc(double periodQpc) {
+        periodQpc_.store(periodQpc > 0.0 ? periodQpc : 0.0, std::memory_order_relaxed);
+    }
+    void setVrrActive(bool active) {
+        vrrActive_.store(active, std::memory_order_relaxed);
+    }
+    void reset(int64_t nowQpc = 0) {
+        std::lock_guard lock(mutex_);
+        tracker_.reset(nowQpc);
+    }
+    void resetPace() {
+        std::lock_guard lock(mutex_);
+        tracker_.resetPace();
+    }
+    void observeDisjoint(int64_t nowQpc = 0) {
+        std::lock_guard lock(mutex_);
+        tracker_.observeDisjoint(nowQpc);
+    }
+    ScanoutTelemetry snapshot(int64_t nowQpc, bool active, int compositionMode) const {
+        std::lock_guard lock(mutex_);
+        return tracker_.snapshot(nowQpc, active, compositionMode);
+    }
     void start(IDXGISwapChain* chain) {
         stop();
-        if (!file_ || !chain) return;
+        if (!chain) return;
         chain_ = chain;
         running_.store(true, std::memory_order_release);
         thread_ = std::thread([this] { run(); });
@@ -292,6 +326,7 @@ struct PresentSink::ScanoutLogger {
         if (file_) {
             std::fclose(file_);
             file_ = nullptr;
+            hasFile_.store(false, std::memory_order_relaxed);
         }
     }
     void present(UINT id, LONGLONG before, LONGLONG after) {
@@ -300,29 +335,61 @@ struct PresentSink::ScanoutLogger {
     }
 private:
     void run() {
-        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+        const bool fileMode = hasFile_.load(std::memory_order_relaxed);
+        SetThreadPriority(GetCurrentThread(), fileMode ? THREAD_PRIORITY_HIGHEST : THREAD_PRIORITY_ABOVE_NORMAL);
         HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
-        UINT last = 0;
+        UINT lastLoggedPresent = 0;
         while (running_.load(std::memory_order_acquire)) {
             DXGI_FRAME_STATISTICS stats{};
-            if (SUCCEEDED(chain_->GetFrameStatistics(&stats)) && stats.PresentCount != last && stats.SyncQPCTime.QuadPart) {
-                last = stats.PresentCount;
+            const HRESULT hr = chain_->GetFrameStatistics(&stats);
+            if (FAILED(hr)) {
+                if (hr == DXGI_ERROR_FRAME_STATISTICS_DISJOINT) {
+                    LARGE_INTEGER nowQpc{};
+                    QueryPerformanceCounter(&nowQpc);
+                    std::lock_guard lock(mutex_);
+                    tracker_.observeDisjoint(nowQpc.QuadPart);
+                }
+            } else if (stats.SyncQPCTime.QuadPart) {
+                const double periodQpc = periodQpc_.load(std::memory_order_relaxed);
+                const bool vrrActive = vrrActive_.load(std::memory_order_relaxed);
                 std::lock_guard lock(mutex_);
-                if (file_)
+                tracker_.observe({stats.PresentCount, stats.PresentRefreshCount,
+                                  stats.SyncRefreshCount, stats.SyncQPCTime.QuadPart,
+                                  periodQpc, vrrActive});
+                if (file_ && stats.PresentCount != lastLoggedPresent) {
+                    lastLoggedPresent = stats.PresentCount;
                     std::fprintf(file_, "S,%u,%u,%u,%lld\n", stats.PresentCount, stats.PresentRefreshCount,
                                  stats.SyncRefreshCount, stats.SyncQPCTime.QuadPart);
+                }
             }
-            LARGE_INTEGER due;
-            due.QuadPart = -5000;
-            if (timer && SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, 5);
-            else Sleep(1);
+            LARGE_INTEGER due{};
+            DWORD waitMs = 5;
+            DWORD sleepFallbackMs = 1;
+            if (fileMode) {
+                due.QuadPart = -5000;
+            } else {
+                const double periodQpc = periodQpc_.load(std::memory_order_relaxed);
+                const double periodMs = (periodQpc > 0.0 && qpcFreq_ > 0.0)
+                    ? (periodQpc * 1000.0 / qpcFreq_) : 10.0;
+                const double pollMs = std::clamp(periodMs / 2.5, 1.0, 4.0);
+                due.QuadPart = -LONGLONG(std::llround(pollMs * 10000.0));
+                waitMs = 10;
+                sleepFallbackMs = DWORD((std::max)(1L, std::lround(pollMs)));
+            }
+            if (timer && SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, waitMs);
+            else Sleep(sleepFallbackMs);
         }
         if (timer) CloseHandle(timer);
         std::lock_guard lock(mutex_);
         if (file_) std::fflush(file_);
     }
+    double qpcFreq_ = 10000000.0;
     std::FILE* file_ = nullptr;
-    std::mutex mutex_;
+    std::atomic<bool> hasFile_{false};
+    mutable std::mutex mutex_;
+    ScanoutTelemetryTracker tracker_;
+    std::atomic<double> periodQpc_{0.0};
+    std::atomic<bool> vrrActive_{false};
     std::thread thread_;
     std::atomic<bool> running_{false};
     ComPtr<IDXGISwapChain> chain_;
@@ -343,6 +410,7 @@ void PresentSink::resetRefreshPeriodWindow()
     refreshQpc_ = 0;
     lastSyncQpc_ = 0;
     lastSyncRefresh_ = 0;
+    syncScanoutMonitorPeriod();
 }
 
 void PresentSink::resetScanoutState()
@@ -362,6 +430,62 @@ void PresentSink::resetScanoutState()
     resetRefreshPeriodWindow();
     latchMs_ = 1.5;
     displayLatencyMs_.clear();
+    lastCompositionMode_.store(-1, std::memory_order_relaxed);
+    if (scanoutMonitor_) {
+        LARGE_INTEGER nowQpc{};
+        QueryPerformanceCounter(&nowQpc);
+        scanoutMonitor_->reset(nowQpc.QuadPart);
+    }
+}
+
+bool PresentSink::scanoutMonitorEligible() const
+{
+    return displayLatencyEnabled_ && !xess_ && swapChain_ &&
+        !(desc_.tearing && !desc_.vsync && tearingSupported_);
+}
+
+bool PresentSink::shouldRunScanoutMonitor() const
+{
+    if (!scanoutMonitor_ || xess_ || !swapChain_) return false;
+    const bool tearingActive = desc_.tearing && !desc_.vsync && tearingSupported_;
+    if (tearingActive) return false;
+    return displayLatencyEnabled_ || scanoutMonitor_->hasLogFile();
+}
+
+void PresentSink::syncScanoutMonitorPeriod()
+{
+    if (!scanoutMonitor_) return;
+    static const double frequency = [] { LARGE_INTEGER f{}; QueryPerformanceFrequency(&f); return double(f.QuadPart); }();
+    const double period = refreshQpc_ > 0.0
+        ? refreshQpc_
+        : (displayRefreshHz_ >= 1.0 ? frequency / displayRefreshHz_ : 0.0);
+    scanoutMonitor_->setPeriodQpc(period);
+}
+
+void PresentSink::setVrrActive(bool active)
+{
+    vrrActive_ = active;
+    if (scanoutMonitor_) scanoutMonitor_->setVrrActive(active);
+}
+
+void PresentSink::resetScanoutPace()
+{
+    if (scanoutMonitor_) scanoutMonitor_->resetPace();
+}
+
+ScanoutTelemetry PresentSink::scanoutTelemetry() const
+{
+    const int compMode = lastCompositionMode_.load(std::memory_order_relaxed);
+    if (!scanoutMonitor_ || !scanoutMonitorEligible()) {
+        ScanoutTelemetry t;
+        t.compositionMode = compMode;
+        t.composed = (compMode == 0);
+        t.supported = false;
+        return t;
+    }
+    LARGE_INTEGER nowQpc{};
+    QueryPerformanceCounter(&nowQpc);
+    return scanoutMonitor_->snapshot(nowQpc.QuadPart, scanoutMonitor_->isRunning(), compMode);
 }
 
 void PresentSink::setDisplayRefreshHz(double hz)
@@ -372,6 +496,7 @@ void PresentSink::setDisplayRefreshHz(double hz)
         latchMs_ = 1.5;
     }
     displayRefreshHz_ = hz;
+    syncScanoutMonitorPeriod();
 }
 
 bool PresentSink::applyColorSpace()
@@ -412,7 +537,9 @@ LRESULT CALLBACK PresentSink::wndProcThunk(HWND hwnd, UINT msg, WPARAM wp, LPARA
 bool PresentSink::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
                              const Desc& desc, Status& status,std::unique_ptr<XessPresenter> preparedXess)
 {
-    scanoutLogger_.reset();
+    scanoutMonitor_.reset();
+    lastCompositionMode_.store(-1, std::memory_order_relaxed);
+    vrrActive_ = false;
     device_ = device;
     // These are borrowed until shutdown. Bind the current queue before any
     // fallible creation: a failed reopen must never signal the previous queue.
@@ -614,13 +741,18 @@ bool PresentSink::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
         virtualGridEpoch100ns_=0;
     }
     if(!xess_){
+        LARGE_INTEGER f{};
+        QueryPerformanceFrequency(&f);
+        auto monitor=std::make_unique<ScanoutMonitor>(double(f.QuadPart));
         wchar_t scanoutPath[512]{};
         if(GetEnvironmentVariableW(L"VEYRA_TEST_SCANOUT_LOG",scanoutPath,512)>0){
-            auto logger=std::make_unique<ScanoutLogger>();
-            if(logger->open(scanoutPath)){
-                logger->start(swapChain_.Get());
-                scanoutLogger_=std::move(logger);
-            }
+            monitor->openLog(scanoutPath);
+        }
+        monitor->setVrrActive(vrrActive_);
+        scanoutMonitor_=std::move(monitor);
+        syncScanoutMonitorPeriod();
+        if(shouldRunScanoutMonitor()){
+            scanoutMonitor_->start(swapChain_.Get());
         }
     }
     log::info("display-refresh",std::format("monitor refresh={:.3f} Hz at swapchain creation (0 = unknown); submissions above this rate cannot all be scanned out",displayRefreshHz_));
@@ -710,11 +842,11 @@ bool PresentSink::present(Status& status)
         // overhead never adds to capture-to-display latency.
         sampleDisplayLatency();
     }
-    if(SUCCEEDED(hr)&&!xess_&&scanoutLogger_){
+    if(SUCCEEDED(hr)&&!xess_&&scanoutMonitor_&&scanoutMonitor_->hasLogFile()){
         LARGE_INTEGER after{};QueryPerformanceCounter(&after);
         UINT id=presentId;
         if(!id)swapChain_->GetLastPresentCount(&id);
-        scanoutLogger_->present(id,presentQpc.QuadPart,after.QuadPart);
+        scanoutMonitor_->present(id,presentQpc.QuadPart,after.QuadPart);
     }
     if(presentContractDirty_||attemptedPresentCount_<=3||attemptedPresentCount_%120==0){
         log::info("present-contract",std::format("backend={} sync={} flags=0x{:X} hr=0x{:X}",xess_?"XeSS":"DXGI",syncInterval,flags,unsigned(hr)));
@@ -839,6 +971,7 @@ void PresentSink::sampleDisplayLatency(){
             refreshQpc_=(refreshPeriodCount_%2)
                 ?sorted[refreshPeriodCount_/2]
                 :0.5*(sorted[refreshPeriodCount_/2-1]+sorted[refreshPeriodCount_/2]);
+            syncScanoutMonitorPeriod();
         }
     }
     lastSyncQpc_=stats.SyncQPCTime.QuadPart;lastSyncRefresh_=stats.SyncRefreshCount;
@@ -901,10 +1034,12 @@ void PresentSink::sampleDisplayLatency(){
         if(pending.replaceable&&pending.id!=stats.PresentCount)continue;
         if(pending.id!=stats.PresentCount&&(!newestQpc||newestQpc-double(pending.qpc)>double(stats.PresentCount-pending.id)*period*1.25))continue;
         const double ms=(scanout-double(stats.PresentCount-pending.id)*period-double(pending.qpc))*1000.0/frequency;
-        // Non-ratcheting latch refinement: never add +0.001/frame (which ratcheted latchMs_ upward
-        // under early-released presents and killed display-locked pacing after ~20-27 s). Refining
-        // downward only from genuine [0.5, 2.0] ms scanouts is monotonically safe even while display
-        // lock is active because a frame cannot physically scan out faster than the hardware latch.
+        // PERMANENT INVARIANT (AGENTS.md — 60/120 Hz fixed-refresh frame pacing & 1% low):
+        // Downward-only non-ratcheting latch refinement. NEVER add a +0.001/frame upward ratchet
+        // (which ratcheted latchMs_ upward under early-released presents and silently killed
+        // DisplayLockedPacing after ~20-27 s). Refining downward only from genuine [0.5, 2.0] ms
+        // scanouts is monotonically safe even while display lock is active because a frame cannot
+        // physically scan out faster than the hardware latch.
         if(pending.id==stats.PresentCount&&ms>=0.5&&ms<=2.0)
             latchMs_=std::clamp(std::min(latchMs_,ms),0.5,2.0);
         if(ms>=0&&ms<1000&&displayLatencyMs_.size()<4096)displayLatencyMs_.push_back(ms);
@@ -960,6 +1095,7 @@ PresentSink::DisplayLatencySummary PresentSink::takeDisplayLatency(){
     DXGI_FRAME_STATISTICS_MEDIA statistics{};
     if(displayLatencyEnabled_&&!xess_&&swapChain_&&SUCCEEDED(swapChain_.As(&media))&&SUCCEEDED(media->GetFrameStatisticsMedia(&statistics)))
         summary.compositionMode=int(statistics.CompositionMode);
+    lastCompositionMode_.store(summary.compositionMode,std::memory_order_relaxed);
     return summary;
 }
 
@@ -989,6 +1125,21 @@ bool PresentSink::configurePacing(bool enabled,bool vsync,bool tearing){
         }
         while(stale<4096&&WaitForSingleObject(latencyHandle_,0)==WAIT_OBJECT_0)++stale;
         capacityAcquired_=true;
+    }
+    if (scanoutMonitor_) {
+        const bool wantMonitor = shouldRunScanoutMonitor();
+        if (!wantMonitor && scanoutMonitor_->isRunning()) {
+            scanoutMonitor_->stop();
+            LARGE_INTEGER nowQpc{};
+            QueryPerformanceCounter(&nowQpc);
+            scanoutMonitor_->reset(nowQpc.QuadPart);
+        } else if (wantMonitor && !scanoutMonitor_->isRunning()) {
+            LARGE_INTEGER nowQpc{};
+            QueryPerformanceCounter(&nowQpc);
+            scanoutMonitor_->reset(nowQpc.QuadPart);
+            syncScanoutMonitorPeriod();
+            scanoutMonitor_->start(swapChain_.Get());
+        }
     }
     log::info("pacing",std::format("DXGI enabled={} maximumLatency={} vsync={} tearing={} hr=0x{:X} staleLatencyCounts={}",enabled,enabled?1:3,vsync,tearing,unsigned(hr),stale));
     return SUCCEEDED(hr);
@@ -1057,8 +1208,8 @@ void PresentSink::resize(uint32_t width, uint32_t height)
     // work on the presenting queue, pause scanout polling, then release ALL back-buffer references.
     if (!waitForQueueIdle()) return;
     trace.mark("queueIdle");
-    const bool restartLogger = scanoutLogger_ != nullptr;
-    if (restartLogger) scanoutLogger_->stop();
+    const bool hadMonitor = scanoutMonitor_ != nullptr && scanoutMonitor_->isRunning();
+    if (hadMonitor) scanoutMonitor_->stop();
     for (auto& b : backBuffers_) b.Reset();
     trace.mark("releaseBuffers");
     HRESULT hr = swapChain_->ResizeBuffers(bufferCount_, width, height,
@@ -1073,7 +1224,12 @@ void PresentSink::resize(uint32_t width, uint32_t height)
             log::error("present", std::format("ResizeBuffers FAILED hr=0x{:X} (queue idle, buffers released; failures in a row={}; "
                 "an injected overlay/capture hook can hold the buffers)", static_cast<unsigned>(hr), resizeFailures_));
         refetchBackBuffers();
-        if (restartLogger && swapChain_) scanoutLogger_->start(swapChain_.Get());
+        if (hadMonitor && shouldRunScanoutMonitor()) {
+            LARGE_INTEGER nowQpc{};
+            QueryPerformanceCounter(&nowQpc);
+            scanoutMonitor_->observeDisjoint(nowQpc.QuadPart);
+            scanoutMonitor_->start(swapChain_.Get());
+        }
         return;
     }
     if (resizeFailures_ > 0) log::info("present", std::format("ResizeBuffers recovered after {} failures", resizeFailures_));
@@ -1093,7 +1249,8 @@ void PresentSink::resize(uint32_t width, uint32_t height)
     bufferExtentH_ = height_;
     pendingResize_ = true;
     resetScanoutState();
-    if (restartLogger && swapChain_) scanoutLogger_->start(swapChain_.Get());
+    syncScanoutMonitorPeriod();
+    if (shouldRunScanoutMonitor()) scanoutMonitor_->start(swapChain_.Get());
     log::info("present", std::format("present-sink: resized to {}x{}", width_, height_));
 }
 
@@ -1109,9 +1266,9 @@ void PresentSink::shutdown()
     // must also be released BEFORE the D3D12 queue it presents on.
     if (shutdownCalled_) return; // second call (destructor) has nothing left
     shutdownCalled_ = true;
-    // Stop and release the scanout logger before touching backbuffers/swapchain
+    // Stop and release the scanout monitor before touching backbuffers/swapchain
     // so the polling thread never holds an extra IDXGISwapChain ref during teardown.
-    scanoutLogger_.reset();
+    scanoutMonitor_.reset();
     // XeSS owns a proxy swapchain and may have copied tagged inputs on the
     // presenting queue. Its shutdown contract requires that work to finish.
     waitForQueueIdle();

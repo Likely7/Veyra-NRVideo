@@ -920,9 +920,19 @@ ColumnLayout {
             value: veyra.submitFpsKnown ? veyra.submitFps.toFixed(2) : qsTr("未测量")
         }
         VRow {
+            label: qsTr("真实上屏帧率")
+            hint: veyra.scanoutFpsHint
+            value: veyra.scanoutFpsKnown ? veyra.scanoutFps.toFixed(2) : "—"
+        }
+        VRow {
             label: qsTr("1% low")
-            hint: qsTr("最近 10 秒里最慢的 1% 提交间隔折算的帧率，和 RTSS 等叠加工具的算法相同")
-            value: veyra.submitLowFpsKnown ? veyra.submitLowFps.toFixed(2) : "—"
+            hint: veyra.scanoutLowFpsHint
+            value: veyra.scanoutLowFpsKnown ? veyra.scanoutLowFps.toFixed(2) : "—"
+        }
+        VRow {
+            visible: veyra.scanoutStatsActive
+            label: qsTr("上屏丢帧 / 重复")
+            value: qsTr("丢帧 %1 · 重复 %2").arg(Math.round(veyra.scanoutDrops)).arg(Math.round(veyra.scanoutRepeats))
         }
         VRow {
             label: qsTr("晚点 P95")

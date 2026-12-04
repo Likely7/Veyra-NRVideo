@@ -898,8 +898,18 @@ PlayerSnapshot EngineController::snapshot()const{
 #endif
     auto& flow=copy.metrics.flow;
     if(!playing||flow.latest.frame.settingsRevision!=copy.applied.revision)flow.fgPresented.reset();
-    if(!playing){flow.sourceCompletedFps=flow.outputCompletedFps=flow.validGeneratedFps=flow.presentSubmitFps=flow.xessSdkSubmitFps=0;flow.presentLow1Fps.reset();}
-    copy.fps=flow.sourceCompletedFps;copy.submissionFps=flow.presentSubmitFps;copy.submissionLow1Fps=flow.presentLow1Fps;
+    if(!playing){
+        flow.sourceCompletedFps=flow.outputCompletedFps=flow.validGeneratedFps=flow.presentSubmitFps=flow.xessSdkSubmitFps=0;
+        flow.presentLow1Fps.reset();
+        copy.scanoutStatsSupported=false;
+        copy.scanoutComposed=false;
+        copy.scanoutFps.reset();
+        copy.scanoutLow1Fps.reset();
+        copy.metrics.displayFps.reset();
+    }
+    copy.fps=flow.sourceCompletedFps;
+    copy.submissionFps=playing?std::optional<double>(flow.presentSubmitFps):std::nullopt;
+    copy.submissionLow1Fps=flow.presentLow1Fps;
     return copy;
 }
 void EngineController::status(const std::wstring& s,bool failed){std::lock_guard lock(mutex_);snapshot_.status=s;snapshot_.failed=failed;if(failed)snapshot_.transport=TransportState::Failed;}
@@ -3729,6 +3739,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     veyra::log::info("seek-latency",std::format("request={} targetSeconds={:.3f} drainAndDemuxMs={:.3f}",activeSeekId,seek,elapsedMs(seekStarted)));
                     initialFileFramePending=false;av_frame_free(&cachedFrame);out={};hasOutput=false;
                     discardBefore=seek*1000;seekPreviewPending=true;reset=true;pendingResetCause=pipeline::ResetReason::Seek;anchorMs=discardBefore;anchor=Clock::now();lastAudioClockMs=discardBefore;audioClockExhausted=false;audioRebuffering=false;if(audioStarted){audioPipe.setPaused(paused_);if(!switchedAudio||std::abs(seek-trackPosition)>.001)audioPipe.requestSeek(discardBefore);}
+                    if(frameFlow)frameFlow->resetPace();
+                    if(presenter)presenter->resetScanoutPace();
                     bufferingGate.rearm(gateNow());   // 跳转后同理：先清空再填
                 }
                 if(!transaction&&((paused_&&!seekPreviewPending)||(isImage&&hasOutput))){
@@ -3763,7 +3775,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         }
                     }
                     drainLivePresentation();
-                    if(!wasPaused){holdFileAudio();if(physicalCapture)captureSource.videoReset();
+                    if(!wasPaused){holdFileAudio();if(frameFlow)frameFlow->resetPace();if(presenter)presenter->resetScanoutPace();if(physicalCapture)captureSource.videoReset();
 #ifdef VEYRA_ENABLE_REMOTEPLAY
                     if(remote)remote->videoReset();
 #endif
@@ -3786,7 +3798,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     loopTrace.excludeIdle(Clock::now()-idleStarted);
                     continue;
                 }
-                if(wasPaused&&!paused_){holdFileAudio();audioRebuffering=false;if(audioStarted)audioPipe.setPaused(false);anchor=Clock::now();anchorMs=out.ptsMs;reset=true;pendingResetCause=pipeline::ResetReason::PauseResume;wasPaused=false;resetDisplayLock();}
+                if(wasPaused&&!paused_){holdFileAudio();audioRebuffering=false;if(audioStarted)audioPipe.setPaused(false);anchor=Clock::now();anchorMs=out.ptsMs;reset=true;pendingResetCause=pipeline::ResetReason::PauseResume;wasPaused=false;resetDisplayLock();if(frameFlow)frameFlow->resetPace();if(presenter)presenter->resetScanoutPace();}
                 // Backpressure before reading the capacity-one source mailbox:
                 // when a lease frees we consume the newest available sample.
                 if(liveScheduler&&!transaction){
@@ -5727,8 +5739,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             const int64_t fileSpan100ns=!legacyFileCadence&&pairFrames.a100ns>=0&&pairFrames.b100ns>pairFrames.a100ns&&
                                 pairFrames.b100ns-pairFrames.a100ns<10000000?pairFrames.b100ns-pairFrames.a100ns:int64_t(sourceIntervalMs*10000);
                             // Fixed-refresh display-locked pacing (DisplayLockedPacing.h):
-                            // Strict scope: live FG streams in Automatic sync without VRR, custom cap,
-                            // provider-owned presentation, held FG fallback, or single-frame skip.
+                            // PERMANENT INVARIANT (AGENTS.md — 60/120 Hz fixed-refresh frame pacing & 1% low):
+                            // Strict scope enforced by DisplayLockedPacing::eligible(): live FG streams in
+                            // Automatic sync without VRR, custom cap, provider-owned presentation, held FG
+                            // fallback, or single-frame skip. Preserve prepareAhead(item, generated) before
+                            // release so flips complete in kPreparedFlip100ns instead of inline blit latency.
                             std::optional<DisplayLockedPacing::Decision> lockDecision;
                             DisplayLockedPacing::Grid lockGrid;
                             bool lockVirtual=false;
@@ -5740,14 +5755,28 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 const auto lockNow=host100ns();
                                 const auto grid=presenter->refreshGrid();
                                 const auto vrr=presenter->displayVrr();
-                                const bool driverVrr=!grid.virtualGrid&&(vrr.enabled||vrr.inVrrMode);
-                                const bool gridFresh=grid.virtualGrid||(grid.lastVblank100ns>0&&lockNow-grid.lastVblank100ns<10000000);
-                                const bool periodValid=(grid.measured||grid.virtualGrid)&&grid.period100ns>=55000.0&&
-                                    (grid.virtualGrid||(grid.nominalPeriod100ns>0.0&&std::abs(grid.period100ns-grid.nominalPeriod100ns)<=0.02*grid.nominalPeriod100ns));
-                                const double outputInterval=sourceIntervalMs*10000.0/std::max(1u,batch.batch.count);
-                                const double ratio=grid.period100ns>0.0?outputInterval/grid.period100ns:0.0;
-                                const double runway=grid.period100ns-grid.latch100ns-double(DisplayLockedPacing::kGuard100ns+DisplayLockedPacing::kPreparedFlip100ns);
-                                if(!driverVrr&&gridFresh&&periodValid&&ratio>=0.9&&ratio<=2.6&&runway>=30000.0){
+                                DisplayLockedPacing::EligibilityInput lockIn;
+                                lockIn.appFg=appFg;
+                                lockIn.liveStream=isLiveStream;
+                                lockIn.timelinePaced=timeline.paced();
+                                lockIn.pairFgHeld=pairFgHeld;
+                                lockIn.disabled=displayLockDisabled;
+                                lockIn.hasLease=bool(item.lease);
+                                lockIn.batchCount=batch.batch.count;
+                                lockIn.automaticSync=(presentationEffective.display==DisplaySync::Automatic);
+                                lockIn.customOutputRate=(presentationEffective.outputRate==OutputRateMode::Custom);
+                                lockIn.providerOwnedPresentation=presenter->providerOwnedPresentation();
+                                lockIn.vrrSync=presenter->vrrSync();
+                                lockIn.driverVrr=!grid.virtualGrid&&(vrr.enabled||vrr.inVrrMode);
+                                lockIn.virtualGrid=grid.virtualGrid;
+                                lockIn.gridMeasured=grid.measured;
+                                lockIn.now100ns=lockNow;
+                                lockIn.lastVblank100ns=grid.lastVblank100ns;
+                                lockIn.period100ns=grid.period100ns;
+                                lockIn.nominalPeriod100ns=grid.nominalPeriod100ns;
+                                lockIn.latch100ns=grid.latch100ns;
+                                lockIn.sourceIntervalMs=sourceIntervalMs;
+                                if(DisplayLockedPacing::eligible(lockIn)){
                                     lockEligible=true;
                                     lockVirtual=grid.virtualGrid;
                                     lockGrid={grid.lastVblank100ns,grid.period100ns,grid.latch100ns};
@@ -5764,6 +5793,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                     auto d=displayLock.decide(lockGrid,deadline,lockNow,generated,
                                         alreadyPrepared?DisplayLockedPacing::kPreparedFlip100ns:DisplayLockedPacing::kUnpreparedFlip100ns,
                                         displayLockAllowance.value());
+                                    // Permanent 60/120 Hz pacing invariant: pre-blit ahead of dPrep.release
+                                    // so the subsequent flip meets kPreparedFlip100ns instead of blocking behind CUDA.
                                     if(!alreadyPrepared&&!d.drop){
                                         const auto dPrep=displayLock.decide(lockGrid,deadline,lockNow,generated,
                                             DisplayLockedPacing::kPreparedFlip100ns,displayLockAllowance.value());
@@ -6189,7 +6220,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     dualSrRuns(options.settings,ctx.adapter().isNvidia,isImage,amdNrAdapter,isCapture),
                     options.settings.dualSrTarget,{},srSizing);
                 measured.decodeCpuMs=decodeMs;measured.submitCpuMs=std::chrono::duration<double,std::milli>(processDone-processStart).count();measured.gpuWaitCpuMs=gpuWaitMs;measured.deadlineWaitCpuMs=frameWaitMs;measured.presentCpuMs=framePresentMs;measured.queueWatermark=out.batch.count;
-                if(const double dispFps=presenter->displayedFps();dispFps>0.0)measured.displayFps=dispFps;
+                const auto scanoutTelemetry=presenter->scanoutTelemetry();
+                const std::optional<double> scanoutFpsOpt=(scanoutTelemetry.supported&&scanoutTelemetry.fps>0.0)
+                    ?std::optional<double>(scanoutTelemetry.fps):std::nullopt;
+                if(scanoutFpsOpt)measured.displayFps=*scanoutFpsOpt;
+                else if(const double dispFps=presenter->displayedFps();dispFps>0.0)measured.displayFps=dispFps;
                 measured.resolution.flow={graph->flowWidth(),graph->flowHeight()};
                 measured.resolution.base=measured.resolution.fg=measured.resolution.output={graph->workWidth(),graph->workHeight()};
                 LiveStats completed;if(liveScheduler)completed=liveStats;
@@ -6200,8 +6235,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 loopTrace.mark("flowUpdate");
                 const bool updateFrameStats=presenter->frameStatsNeedsUpdate();
                 measured.flow=frameFlow->snapshot(host100ns(),updateFrameStats);
-                if(updateFrameStats)
-                    presenter->updateFrameStats(measured.flow.presentSubmitFps,measured.flow.presentLow1Fps);
+                if(updateFrameStats){
+                    const bool xessPresenting=options.fg&&options.settings.frameGenerationBackend==FrameGenerationBackend::XeSS&&measured.flow.xessSdkSubmitFps>0.0;
+                    const std::optional<double> osdSubmitFps=std::optional<double>(xessPresenting?measured.flow.xessSdkSubmitFps:measured.flow.presentSubmitFps);
+                    // Fullscreen OSD shows SUB (submit), OUT (true DXGI scanout), and 1% LOW
+                    // (strictly true scanout 1% low, never falling back to submission 1% low).
+                    const std::optional<double> osdLow1=scanoutTelemetry.supported?scanoutTelemetry.low1Fps:std::nullopt;
+                    presenter->updateFrameStats(osdSubmitFps,scanoutFpsOpt,osdLow1);
+                }
                 recorder_->setPresentRateHint(measured.flow.presentSubmitFps);
                 replay_->setPresentRateHint(measured.flow.presentSubmitFps);
                 loopTrace.mark("flowSnapshot");
@@ -6362,6 +6403,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 const auto autoExtent=graph->autoNrExtent();
                 const auto smartExtent=graph->smartSrExtent();
                 ++frames;{std::lock_guard lock(mutex_);snapshot_.metrics=measured;snapshot_.nrPreparing=graph->nrPreparing();
+                    snapshot_.scanoutStatsSupported=scanoutTelemetry.supported;
+                    snapshot_.scanoutComposed=scanoutTelemetry.composed;
+                    snapshot_.scanoutFps=scanoutFpsOpt;
+                    snapshot_.scanoutLow1Fps=scanoutTelemetry.supported?scanoutTelemetry.low1Fps:std::nullopt;
+                    snapshot_.scanoutDrops=scanoutTelemetry.dropsTotal;
+                    snapshot_.scanoutRepeats=scanoutTelemetry.repeatsTotal;
                     snapshot_.sourceHdrLabel=sourceHdrLabel;
                     snapshot_.colorStatus=std::move(colorStatus);snapshot_.position=(isCapture||isImage?pts:lastFilePresentedMs)/1000;snapshot_.frames=sourceFrames;snapshot_.generated=graphStats.fgGeneratedFrames;snapshot_.lateMs=lateness;snapshot_.lateP95Ms=lateP95Ms;
                     snapshot_.videoHdrActive=graph->videoHdrActive();

@@ -5,6 +5,15 @@
 #include <cstdint>
 
 namespace veyra::engine {
+// PERMANENT INVARIANT (AGENTS.md — 60/120 Hz fixed-refresh frame pacing & 1% low):
+//   1. NEVER remove or bypass symmetric bounded release (`safeReleaseFor`); slamming real
+//      frames a full refresh early destroys Present() symmetry and collapses 1% low.
+//   2. NEVER revert `kHardMiss100ns` to drop frames on minor jitter inside a conservative
+//      latch window (causes guaranteed 30 fps stutter holes on 60 Hz panels).
+//   3. NEVER weaken `EligibilityInput` / `eligible()` scope (must stay strictly live FG,
+//      fixed-refresh Automatic sync, no VRR, no custom cap, no provider-owned presentation,
+//      measured/fresh grid within +-2% of nominal, ratio in [0.9, 2.6], runway >= 3.0 ms).
+//
 // Fixed-refresh display-locked presentation for live frame generation.
 //
 // With Present(0,0) on a fixed-refresh panel, every refresh scans out the newest frame that was
@@ -59,6 +68,46 @@ public:
     static constexpr int64_t kPreparedFlip100ns=3500,kUnpreparedFlip100ns=10000;
     static constexpr double kIntegerRatioTolerance=0.08;
     static constexpr unsigned kAnchorFrames=3;
+
+    struct EligibilityInput {
+        bool appFg = false;
+        bool liveStream = false;
+        bool timelinePaced = false;
+        bool pairFgHeld = false;
+        bool disabled = false;
+        bool hasLease = false;
+        unsigned batchCount = 0;
+        bool automaticSync = false;
+        bool customOutputRate = false;
+        bool providerOwnedPresentation = false;
+        bool vrrSync = false;
+        bool driverVrr = false;
+        bool virtualGrid = false;
+        bool gridMeasured = false;
+        int64_t now100ns = 0;
+        int64_t lastVblank100ns = 0;
+        double period100ns = 0.0;
+        double nominalPeriod100ns = 0.0;
+        double latch100ns = 0.0;
+        double sourceIntervalMs = 0.0;
+    };
+
+    static bool eligible(const EligibilityInput& in) {
+        if (!in.appFg || !in.liveStream || !in.timelinePaced || in.pairFgHeld || in.disabled ||
+            !in.hasLease || in.batchCount <= 1 || !in.automaticSync || in.customOutputRate ||
+            in.providerOwnedPresentation || in.vrrSync || in.driverVrr) {
+            return false;
+        }
+        const bool gridFresh = in.virtualGrid ||
+            (in.lastVblank100ns > 0 && in.now100ns - in.lastVblank100ns < 10000000);
+        const bool periodValid = (in.gridMeasured || in.virtualGrid) && in.period100ns >= 55000.0 &&
+            (in.virtualGrid || (in.nominalPeriod100ns > 0.0 &&
+                std::abs(in.period100ns - in.nominalPeriod100ns) <= 0.02 * in.nominalPeriod100ns));
+        const double outputInterval = in.sourceIntervalMs * 10000.0 / double((std::max)(1u, in.batchCount));
+        const double ratio = in.period100ns > 0.0 ? outputInterval / in.period100ns : 0.0;
+        const double runway = in.period100ns - in.latch100ns - double(kGuard100ns + kPreparedFlip100ns);
+        return gridFresh && periodValid && ratio >= 0.9 && ratio <= 2.6 && runway >= 30000.0;
+    }
 
     void reset(){lastTarget_=0;lastDeadline_=0;anchoredCount_=0;}
     bool locked()const{return lastTarget_!=0;}

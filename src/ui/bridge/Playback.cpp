@@ -124,6 +124,36 @@ bool QmlPlayerBridge::submitFpsKnown() const { return xessPresenting(impl_->snap
 double QmlPlayerBridge::submitLowFps() const { return submitLowFpsKnown() ? *impl_->snapshot.submissionLow1Fps : 0.0; }
 bool QmlPlayerBridge::submitLowFpsKnown() const { return !xessPresenting(impl_->snapshot) && impl_->snapshot.submissionLow1Fps.has_value(); }
 QString QmlPlayerBridge::submitFpsLabel() const { return xessPresenting(impl_->snapshot) ? tr("SDK 提交") : tr("提交"); }
+bool QmlPlayerBridge::scanoutStatsActive() const {
+    const auto& s = impl_->snapshot;
+    return !xessPresenting(s) && s.scanoutStatsSupported && s.scanoutFps.has_value();
+}
+bool QmlPlayerBridge::scanoutFpsKnown() const { return scanoutStatsActive(); }
+double QmlPlayerBridge::scanoutFps() const { return scanoutStatsActive() ? *impl_->snapshot.scanoutFps : 0.0; }
+bool QmlPlayerBridge::scanoutLowFpsKnown() const {
+    return scanoutStatsActive() && impl_->snapshot.scanoutLow1Fps.has_value();
+}
+double QmlPlayerBridge::scanoutLowFps() const {
+    return scanoutLowFpsKnown() ? *impl_->snapshot.scanoutLow1Fps : 0.0;
+}
+bool QmlPlayerBridge::scanoutComposed() const { return impl_->snapshot.scanoutComposed; }
+double QmlPlayerBridge::scanoutDrops() const { return double(impl_->snapshot.scanoutDrops); }
+double QmlPlayerBridge::scanoutRepeats() const { return double(impl_->snapshot.scanoutRepeats); }
+QString QmlPlayerBridge::scanoutFpsHint() const {
+    const auto& s = impl_->snapshot;
+    if (scanoutStatsActive()) {
+        if (s.scanoutComposed) {
+            return tr("真实上屏帧率（窗口合成，基于 DXGI 刷新统计）· 上屏丢帧 %1 · 重复 %2")
+                .arg(qulonglong(s.scanoutDrops)).arg(qulonglong(s.scanoutRepeats));
+        }
+        return tr("真实上屏帧率（独立翻转，基于 DXGI 刷新统计）· 上屏丢帧 %1 · 重复 %2")
+            .arg(qulonglong(s.scanoutDrops)).arg(qulonglong(s.scanoutRepeats));
+    }
+    return tr("允许撕裂或 XeSS 模式下 Windows 无法直接统计真实上屏");
+}
+QString QmlPlayerBridge::scanoutLowFpsHint() const {
+    return tr("仅统计最近 10 秒真实上屏间隔的最慢 1%（折算为帧率），不混用提交帧率；需要约 10 秒上屏记录，允许撕裂或 XeSS 模式下无法统计");
+}
 double QmlPlayerBridge::lateMs() const { return impl_->snapshot.lateMs; }
 double QmlPlayerBridge::lateP95Ms() const { return impl_->snapshot.lateP95Ms; }
 QString QmlPlayerBridge::metricsSummary() const {
