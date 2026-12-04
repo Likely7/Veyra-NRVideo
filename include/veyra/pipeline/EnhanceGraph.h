@@ -1054,9 +1054,10 @@ public:
     uint64_t failedNgxResult() const;
     bool vfgAdaMediumMemoryFault() const;
     const std::wstring& driverRequirementNotice() const {return driverRequirementNotice_;}
-    // DLSS-G performance mode: 0 not requested (or not DLSS FG), 1 active,
-    // 2 its runtime is missing, 3 this GPU keeps the default runtime (RTX
-    // 40/30 multi-frame patches are audited for 310.9.1 only).
+    // DLSS-G performance mode (ngx/DlssgLite.h): 0 not requested, 1 active,
+    // 2 runtime missing, 3 this GPU keeps the stock runtime because the
+    // multi-frame unlock does not apply to 310.9.16, 4 the performance
+    // runtime was rejected and the stock runtime is running instead.
     uint32_t dlssgLiteState() const {return dlssgLiteState_;}
     bool fgCapabilityAvailable() const { return fgCapsAvailable_; }
     int fgMultiFrameCountMax() const { return fgMultiFrameMax_; }
