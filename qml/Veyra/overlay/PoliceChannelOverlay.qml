@@ -132,7 +132,16 @@ Item {
     property real retainedStatusTime: 0
     readonly property real displayTimeSec: statusPresence.exiting ? retainedStatusTime : currentTimeSec
     property bool presentationReady: false
-    onDisplayedStatusChanged: prepareGeometry()
+    onDisplayedStatusChanged: { prepareGeometry(); Qt.callLater(arrangeStatusContent) }
+    // A native HUD window may not have received a frame yet. Column positions
+    // must be measured before the reveal, rather than waiting for render polish.
+    function arrangeStatusContent() {
+        function arrange(item) {
+            for (const child of item.children) arrange(child)
+            if (typeof item.forceLayout === "function") item.forceLayout()
+        }
+        arrange(statusContent)
+    }
     onHasAnyStatusChanged: refreshStatusPresentation()
     function inputFact(value) {
         return value && value.updatedAt !== undefined && value.updatedAt !== null
@@ -1334,6 +1343,7 @@ Item {
                         id: statusEntryMeasure
                         interval: root.reducedMotion ? 0 : 32
                         onTriggered: {
+                            root.arrangeStatusContent()
                             cardW.snap(); cardH.snap()
                             statusWrapper.entryLayoutReady = true
                         }
