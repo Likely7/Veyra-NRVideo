@@ -24,10 +24,6 @@ if(NOT WIN32)
   message(STATUS "Veyra player is Windows-only; the Linux OBS filter is not built")
   return()
 endif()
-# The virtual camera module is removed. The target name stays so the Windows
-# build command that still requests it has something to build.
-add_custom_target(veyra_virtualcam_components)
-
 # Ninja matches the localized /showIncludes prefix against the compiler's
 # piped output. Keep the bytes as emitted, which may differ from the console
 # code page.
@@ -1758,7 +1754,6 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   add_executable(veyra_qml_ui WIN32 apps/veyra-qml/main.cpp apps/veyra-qml/ProfileInstance.cpp apps/veyra-qml/GameSubSelfTest.cpp
     src/ui/QmlDataDirectory.cpp src/ui/QmlDiskCache.cpp)
   target_compile_definitions(veyra_qml_ui PRIVATE VEYRA_GAMESUB_SELFTEST_VERSION="${VEYRA_DISPLAY_VERSION}")
-  add_dependencies(veyra_qml_ui veyra_virtualcam_components)
   # The diagnostics dialog runs it from the program folder.
   add_dependencies(veyra_qml_ui veyra_frame_analyzer)
   if(VEYRA_UPDATE_PUBLIC_KEY)
