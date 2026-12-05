@@ -205,7 +205,7 @@ void NvidiaVrrProfileController::run(Operation operation) {
         busy_ = false; emit changed();
         log::info("vrr-profile", "operation=" + std::to_string(int(operation)) + " status=" + std::to_string(driverStatus_)
             + " error=" + std::to_string(int(error_)) + " changed=" + std::to_string(result->mutation.changed));
-        if (operation != Operation::Check) emit notice(summary() + QStringLiteral("。") + detail(),
+        if (operation != Operation::Check) emit notice(summary() + QStringLiteral(". ") + detail(),
             error_ != gfx::VrrProfileError::None || storageError_ || backupConflict_);
     });
     // Value copies only; destroying the controller cancels its completion
