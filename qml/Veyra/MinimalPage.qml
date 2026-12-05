@@ -65,7 +65,7 @@ VPage {
         Text {
             anchors.centerIn: parent
             visible: stageTap.enabled
-            text: qsTr("点击画面选择片源")
+            text: qsTr("Click the picture to choose a source")
             color: Theme.t3
             font.family: Theme.fontUi
             font.pixelSize: Theme.fsH3
@@ -151,10 +151,10 @@ VPage {
     VMenu {
         id: sourceMenu
         objectName: "min-source-menu"
-        title: qsTr("片源")
-        items: [{ label: qsTr("屏幕捕获…"), icon: "monitor", act: "screen" },
+        title: qsTr("Source")
+        items: [{ label: qsTr("Screen capture…"), icon: "monitor", act: "screen" },
                 { sep: true },
-                { label: qsTr("采集卡设置…"), icon: "settings", act: "capture" }]
+                { label: qsTr("Capture card settings…"), icon: "settings", act: "capture" }]
         onPicked: (i, o) => {
             if (o.act === "file") veyra.openFileDialog()
             else if (o.act === "network") veyra.openNetworkDialog()

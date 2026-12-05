@@ -277,7 +277,7 @@ Rectangle {
                     Text {
                         anchors.centerIn: previewFrame
                         visible: !veyra.liveTimeshift.available && (previewFrame.status === Image.Loading || previewFrame.status === Image.Error)
-                        text: previewFrame.status === Image.Loading ? qsTr("加载中") : qsTr("预览不可用")
+                        text: previewFrame.status === Image.Loading ? qsTr("Loading") : qsTr("Preview unavailable")
                         color: Qt.rgba(1, 1, 1, 0.5)
                         font.family: Theme.fontUi
                         font.pixelSize: 11
@@ -365,7 +365,7 @@ Rectangle {
                 Text {
                     id: liveReturnLabel
                     anchors.centerIn: parent
-                    text: qsTr("回到直播")
+                    text: qsTr("Go live")
                     color: liveRetHover.hovered ? Theme.accentInk : Theme.accent
                     font.family: Theme.fontUi
                     font.pixelSize: 10
@@ -395,7 +395,7 @@ Rectangle {
                     visible: bar.hasTimeline && !bar.narrowWorkspace && !veyra.liveTimeshift.available
                     implicitWidth: 24; implicitHeight: 24; iconSize: 13
                     glyph: "skipback"
-                    tip: qsTr("上一集")
+                    tip: qsTr("Previous Episode")
                     onTapped: veyra.playAdjacentTrack(-1)
                 }
 
@@ -427,14 +427,14 @@ Rectangle {
                     visible: bar.hasTimeline && !bar.narrowWorkspace && !veyra.liveTimeshift.available
                     implicitWidth: 24; implicitHeight: 24; iconSize: 13
                     glyph: "skipfwd"
-                    tip: qsTr("下一集")
+                    tip: qsTr("Next Episode")
                     onTapped: veyra.playAdjacentTrack(1)
                 }
 
                 BarIconBtn {
                     visible: bar.hasTimeline && !bar.compact && !bar.narrowWorkspace
                     glyph: "back10"
-                    tip: qsTr("后退 10 秒")
+                    tip: qsTr("Back 10 s")
                     onTapped: veyra.seekBy(-10)
                 }
                 // Live console streams use the existing transport slot for disconnect.
@@ -447,7 +447,7 @@ Rectangle {
                 BarIconBtn {
                     visible: !stopStream.visible && bar.hasTimeline && !bar.compact && !bar.narrowWorkspace
                     glyph: "fwd10"
-                    tip: qsTr("前进 10 秒")
+                    tip: qsTr("Forward 10 s")
                     onTapped: veyra.seekBy(10)
                 }
 
@@ -498,7 +498,7 @@ Rectangle {
                         spacing: 4
                         BarIconBtn {
                             glyph: (veyra.muted || veyra.volume <= 0.005) ? "volx" : "vol"
-                            tip: (veyra.muted || veyra.volume <= 0.005) ? qsTr("取消静音") : qsTr("静音")
+                            tip: (veyra.muted || veyra.volume <= 0.005) ? qsTr("Unmute") : qsTr("Mute")
                             active: veyra.muted || veyra.volume <= 0.005
                             onTapped: bar.toggleMute()
                         }
@@ -573,7 +573,7 @@ Rectangle {
                         id: titleText
                         Layout.fillWidth: false
                         Layout.maximumWidth: Math.max(80, parent.width - (specText.visible ? Math.min(specText.implicitWidth, 160) + 12 : 0))
-                        text: veyra.sourceName.length > 0 ? veyra.sourceName : qsTr("未打开")
+                        text: veyra.sourceName.length > 0 ? veyra.sourceName : qsTr("Not open")
                         color: Theme.t1
                         font.family: Theme.fontUi
                         font.pixelSize: 12
@@ -625,7 +625,7 @@ Rectangle {
                         Text {
                             id: presetLabel
                             Layout.maximumWidth: bar.compact ? 56 : 84
-                            text: veyra.currentPresetName.length > 0 ? veyra.currentPresetName : qsTr("预设")
+                            text: veyra.currentPresetName.length > 0 ? veyra.currentPresetName : qsTr("Presets")
                             elide: Text.ElideRight
                             color: Theme.t1
                             font.family: Theme.fontUi
@@ -635,14 +635,14 @@ Rectangle {
                     }
                     HoverHandler { id: presetHover; cursorShape: Qt.PointingHandCursor }
                     ToolTip.visible: presetHover.hovered && !bar.menuOpen
-                    ToolTip.text: presetLabel.truncated ? veyra.currentPresetName : qsTr("切换画质预设")
+                    ToolTip.text: presetLabel.truncated ? veyra.currentPresetName : qsTr("Switch quality preset")
                     TapHandler { id: presetTap; gesturePolicy: TapHandler.WithinBounds; onTapped: presetMenu.openAt(presetPill, "up") }
                 }
 
                 BarIconBtn {
                     visible: false
                     glyph: "cc"
-                    tip: qsTr("字幕")
+                    tip: qsTr("Subtitles")
                     active: veyra.subtitlePrimary >= 0 || veyra.gameSubEnabled === true
                     onTapped: ccMenu.openAt(this, "up")
                 }
@@ -669,7 +669,7 @@ Rectangle {
                     icon: true
                     iconName: "gamepad"
                     ghost: !bar.controllerPanelOpen
-                    tip: qsTr("手柄映射")
+                    tip: qsTr("Controller mapping")
                     onClicked: bar.requestControllerPanel()
                 }
 
@@ -678,7 +678,7 @@ Rectangle {
                     id: moreBtn
                     objectName: "cine-more"
                     glyph: "more"
-                    tip: qsTr("更多操作")
+                    tip: qsTr("More actions")
                     active: moreMenu.visible || loadMenu.visible
                     onTapped: moreMenu.openAt(moreBtn, "up")
                 }
@@ -686,7 +686,7 @@ Rectangle {
                 BarIconBtn {
                     objectName: "cine-fullscreen"
                     glyph: "max"
-                    tip: bar.fullscreen ? qsTr("退出全屏") : qsTr("全屏")
+                    tip: bar.fullscreen ? qsTr("Exit fullscreen") : qsTr("Fullscreen")
                     onTapped: bar.requestFullscreen()
                 }
             }
@@ -699,14 +699,14 @@ Rectangle {
     VMenu {
         id: presetMenu
         aboveLimit: bar.menuBottomLimit
-        title: qsTr("预设")
+        title: qsTr("Presets")
         readonly property var mk: p => ({ label: p.name, note: p.note, checked: p.name === veyra.currentPresetName,
-                                          tag: p.nodeMode ? qsTr("节点") : "", preset: p.index })
-        readonly property var scenarios: (veyra.scenarioPresets || []).map(s => ({ label: s.label, note: s.note, tag: qsTr("方案"), scenario: s.id }))
-        items: (scenarios.length > 0 ? [{ head: qsTr("推荐场景方案") }].concat(scenarios) : [])
-            .concat([{ head: qsTr("列表预设") }]).concat(veyra.presets.filter(p => !p.nodeMode).map(mk))
-            .concat([{ head: qsTr("节点预设") }]).concat(veyra.presets.filter(p => p.nodeMode).map(mk))
-            .concat([{ sep: true }, { label: qsTr("去专业模式管理预设…"), icon: "sliders", act: "pro" }])
+                                          tag: p.nodeMode ? qsTr("Nodes") : "", preset: p.index })
+        readonly property var scenarios: (veyra.scenarioPresets || []).map(s => ({ label: s.label, note: s.note, tag: qsTr("Scenario"), scenario: s.id }))
+        items: (scenarios.length > 0 ? [{ head: qsTr("Recommended Scenarios") }].concat(scenarios) : [])
+            .concat([{ head: qsTr("List presets") }]).concat(veyra.presets.filter(p => !p.nodeMode).map(mk))
+            .concat([{ head: qsTr("Node presets") }]).concat(veyra.presets.filter(p => p.nodeMode).map(mk))
+            .concat([{ sep: true }, { label: qsTr("Manage presets in Pro mode…"), icon: "sliders", act: "pro" }])
         onPicked: (i, o) => {
             if (o.act === "pro") bar.requestPage("pro")
             else if (o.scenario) veyra.applyScenarioPreset(o.scenario)
@@ -717,16 +717,16 @@ Rectangle {
     VMenu {
         id: ccMenu
         aboveLimit: bar.menuBottomLimit
-        title: qsTr("字幕")
-        items: (veyra.isCapture ? [] : [{ label: qsTr("关闭", "off"), checked: veyra.subtitlePrimary < 0, track: -1 }]
+        title: qsTr("Subtitles")
+        items: (veyra.isCapture ? [] : [{ label: qsTr("Off", "off"), checked: veyra.subtitlePrimary < 0, track: -1 }]
             .concat(veyra.subtitleTracks.map(t => ({ label: t.label, note: t.note, track: t.index,
                                                      disabled: !t.usable, checked: t.index === veyra.subtitlePrimary })))
-            .concat([{ label: qsTr("加载外部字幕…"), icon: "import", act: "load" },
+            .concat([{ label: qsTr("Load external subtitles…"), icon: "import", act: "load" },
                      { sep: true }]))
-            .concat([{ label: qsTr("电台/播客字幕"), note: veyra.gameSubStatus || veyra.gameSubDatabaseName,
+            .concat([{ label: qsTr("Radio/podcast subtitles"), note: veyra.gameSubStatus || veyra.gameSubDatabaseName,
                          checked: veyra.gameSubEnabled === true, act: "gamesub" },
-                     { label: qsTr("字幕设置…"), note: qsTr("字体、字号、描边、位置、延时"), icon: "type", act: "dlg" },
-                     { label: qsTr("实时翻译设置…"), note: qsTr("语音 / 画面文字实时翻译"), icon: "type", act: "translation" }])
+                     { label: qsTr("Subtitle settings…"), note: qsTr("Font, size, outline, position, delay"), icon: "type", act: "dlg" },
+                     { label: qsTr("Live translation settings…"), note: qsTr("Live Speech / Screen Text Translation"), icon: "type", act: "translation" }])
         onPicked: (i, o) => {
             if (o.act === "load") veyra.loadSubtitleDialog()
             else if (o.act === "gamesub") veyra.gameSubEnabled = !veyra.gameSubEnabled
@@ -740,20 +740,20 @@ Rectangle {
         id: moreMenu
         objectName: "cine-more-menu"
         aboveLimit: bar.menuBottomLimit
-        title: qsTr("更多操作")
+        title: qsTr("More actions")
         items: {
             const list = [
-                { label: qsTr("载入片源…"), icon: "folder", act: "load" },
-                { label: qsTr("播放列表"), icon: "list", act: "playlist" },
-                { label: qsTr("旋转画面 90°"), note: veyra.previewRotation ? (veyra.previewRotation + "°") : "", icon: "rotatecw", act: "rotate" },
+                { label: qsTr("Load source..."), icon: "folder", act: "load" },
+                { label: qsTr("Playlist"), icon: "list", act: "playlist" },
+                { label: qsTr("Rotate picture 90°"), note: veyra.previewRotation ? (veyra.previewRotation + "°") : "", icon: "rotatecw", act: "rotate" },
                 { sep: true },
-                { label: qsTr("专业调节（画质 / 补帧 / 色彩）"), icon: "sliders", act: "pro" }
+                { label: qsTr("Pro Controls (Enhance / FG / Color)"), icon: "sliders", act: "pro" }
             ]
-            list.push({ label: qsTr("设置"), icon: "settings", act: "set" })
+            list.push({ label: qsTr("Settings"), icon: "settings", act: "set" })
             list.push({ sep: true })
             if (bar.fullscreen)
-                list.push({ label: qsTr("锁定全屏"), note: "Ctrl+L", icon: "lock", act: "lock" })
-            list.push({ label: qsTr("隐藏播放条"), note: qsTr("顶部胶囊可重新打开"), icon: "eyeoff", act: "hide" })
+                list.push({ label: qsTr("Lock fullscreen"), note: "Ctrl+L", icon: "lock", act: "lock" })
+            list.push({ label: qsTr("Hide playback bar"), note: qsTr("Reopen from the top dock"), icon: "eyeoff", act: "hide" })
             return list
         }
         onPicked: (i, o) => {
@@ -775,10 +775,10 @@ Rectangle {
         id: loadMenu
         objectName: "cine-load-menu"
         aboveLimit: bar.menuBottomLimit
-        title: qsTr("载入片源")
+        title: qsTr("Load source")
         items: [
-            { label: qsTr("采集卡"), note: qsTr("HDMI 采集设备"), icon: "video", act: "capture" },
-            { label: qsTr("屏幕捕获"), note: qsTr("窗口或显示器"), icon: "monitor", act: "screen" }
+            { label: qsTr("Capture card"), note: qsTr("HDMI capture device"), icon: "video", act: "capture" },
+            { label: qsTr("Screen capture"), note: qsTr("Window or display"), icon: "monitor", act: "screen" }
         ]
         onPicked: (i, o) => {
             switch (o.act) {

@@ -162,6 +162,19 @@ VPage {
                 font.pixelSize: Theme.fsH1
                 font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
             }
+            Text {
+                objectName: "home-edition"
+                Layout.alignment: Qt.AlignHCenter
+                Layout.maximumWidth: 560
+                visible: !root.introHold
+                text: "Veyra - CodyKoInABox Edition (experimental)"
+                color: Theme.t2
+                font.family: Theme.fontUi
+                font.pixelSize: Theme.fsBody
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+            }
+
             ForkNotice { fill: false; alignCenter: true }
             Item {
                 id: sponsorLine
@@ -176,7 +189,7 @@ VPage {
                     spacing: 5
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: qsTr("本软件开源免费，如果对你有帮助，你可以 →")
+                        text: qsTr("This software is free and open source. If it helps you, you can →")
                         color: sponsorHover.hovered ? Theme.t1 : Theme.t2
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fsBody
@@ -189,7 +202,7 @@ VPage {
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: qsTr("请作者喝杯咖啡")
+                        text: qsTr("Buy the author a coffee")
                         color: Theme.accent
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fsBody
@@ -210,7 +223,7 @@ VPage {
         VButton {
             objectName: "home-playlist"
             Layout.alignment: Qt.AlignHCenter
-            text: qsTr("播放列表 · 导入文件夹"); iconName: "list"
+            text: qsTr("Playlist · Import folder"); iconName: "list"
             onClicked: veyra.showPlaylist()
         }
 
@@ -232,19 +245,19 @@ VPage {
             // landing during the rebuild was lost (field report 2026-10-02).
             function cardSub(act) {
                 switch (act) {
-                case "file": return qsTr("MP4 · MKV · 图片")
-                case "capture": return veyra.hasCaptureSession ? veyra.captureSessionSummary.split(" · ")[0] : qsTr("HDMI 采集设备")
-                case "ps5": return qsTr("PSN 远程 / 局域网")
-                case "moonlight": return veyra.moonlight && veyra.moonlight.state.lastLabel ? veyra.moonlight.state.lastLabel : qsTr("Sunshine 主机")
-                case "xbox": return veyra.xbox && veyra.xbox.state.lastLabel ? veyra.xbox.state.lastLabel : qsTr("账号登录 · 实验")
-                default: return qsTr("窗口或显示器")
+                case "file": return qsTr("MP4 · MKV · images")
+                case "capture": return veyra.hasCaptureSession ? veyra.captureSessionSummary.split(" · ")[0] : qsTr("HDMI capture device")
+                case "ps5": return qsTr("PSN Remote / LAN")
+                case "moonlight": return veyra.moonlight && veyra.moonlight.state.lastLabel ? veyra.moonlight.state.lastLabel : qsTr("Sunshine host")
+                case "xbox": return veyra.xbox && veyra.xbox.state.lastLabel ? veyra.xbox.state.lastLabel : qsTr("Account sign-in · experimental")
+                default: return qsTr("Window or display")
                 }
             }
             Repeater {
                 id: sourceCards
                 model: [
-                    { glyph: "video", title: qsTr("采集卡"), act: "capture" },
-                    { glyph: "monitor", title: qsTr("屏幕捕获"), act: "screen" }
+                    { glyph: "video", title: qsTr("Capture card"), act: "capture" },
+                    { glyph: "monitor", title: qsTr("Screen capture"), act: "screen" }
                 ]
                 // The layout owns the slot's position, so the card inside it is free to
                 // move its own y for the hover lift (a y set on a layout child is
@@ -356,7 +369,7 @@ VPage {
                         anchors.right: parent.right
                         anchors.margins: 12
                         visible: modelData.act === "capture" && veyra.ps5Control.enabled === true
-                        text: qsTr("PS5 手柄")
+                        text: qsTr("PS5 pad")
                         kind: "acc"
                     }
                     HoverHandler { id: cardHover; cursorShape: Qt.PointingHandCursor }
@@ -374,7 +387,7 @@ VPage {
         VButton {
             objectName: "home-network"
             Layout.alignment: Qt.AlignHCenter
-            text: qsTr("播放地址…")
+            text: qsTr("Open media URL…")
             iconName: "cast"
             onClicked: veyra.openNetworkDialog()
         }
@@ -417,7 +430,7 @@ VPage {
                     Layout.fillWidth: true
                     spacing: 2
                     Text {
-                        text: qsTr("继续上次")
+                        text: qsTr("Continue last")
                         color: Theme.t1
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fsBody
@@ -433,7 +446,7 @@ VPage {
                     }
                 }
                 VButton {
-                    text: qsTr("开始")
+                    text: qsTr("Start")
                     iconName: "play"
                     primary: true
                     onClicked: veyra.resumeLastSource()
@@ -467,7 +480,7 @@ VPage {
                 Text {
                     height: 28
                     verticalAlignment: Text.AlignVCenter
-                    text: qsTr("最近")
+                    text: qsTr("Recent")
                     color: Theme.t3
                     font.family: Theme.fontUi
                     font.pixelSize: 12
@@ -508,7 +521,7 @@ VPage {
                         }
                     }
                     ToolTip.visible: chipHover.hovered && (!modelData.exists || chipText.truncated)
-                    ToolTip.text: modelData.exists ? modelData.label : qsTr("文件已不存在")
+                    ToolTip.text: modelData.exists ? modelData.label : qsTr("The file no longer exists")
                     HoverHandler { id: chipHover; cursorShape: modelData.exists ? Qt.PointingHandCursor : Qt.ArrowCursor }
                     TapHandler { onTapped: if (modelData.exists) veyra.openPath(modelData.path) }
                 }
@@ -522,10 +535,10 @@ VPage {
                 anchors.right: parent.right
                 anchors.rightMargin: 10
                 anchors.top: parent.top
-                text: qsTr("清空")
+                text: qsTr("Clear")
                 iconName: "trash"
                 primary: true
-                tip: qsTr("只清空这个列表，不会删除文件。")
+                tip: qsTr("Only clears this list; no file is deleted.")
                 onClicked: clearRecentConfirm.open()
             }
         }
@@ -539,7 +552,7 @@ VPage {
         spacing: 4
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("第一次使用？")
+            text: qsTr("First time here?")
             color: Theme.t2
             font.family: Theme.fontUi
             font.pixelSize: Theme.fsBody
@@ -547,7 +560,7 @@ VPage {
         VButton {
             id: guideEntry
             objectName: "home-onboarding"
-            text: qsTr("查看新手引导")
+            text: qsTr("Open the quick tour")
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
             Accessible.name: text
@@ -561,7 +574,7 @@ VPage {
         VButton {
             objectName: "home-guide"
             ghost: true
-            text: qsTr("画质与采集速查指南")
+            text: qsTr("Picture & Capture Quick Guide")
             onClicked: root.requestGuide()
         }
     }
@@ -579,10 +592,10 @@ VPage {
         id: clearRecentConfirm
         objectName: "home-clear-recent-confirm"
         glyph: "film"
-        title: qsTr("清空最近播放记录？")
-        text: qsTr("只清空这个列表，不会删除文件。")
-        acceptText: qsTr("清空")
-        rejectText: qsTr("取消")
+        title: qsTr("Clear recent playback history?")
+        text: qsTr("Only clears this list; no file is deleted.")
+        acceptText: qsTr("Clear")
+        rejectText: qsTr("Cancel")
         onAccepted: veyra.clearRecentFiles()
     }
 }

@@ -31,7 +31,7 @@ Window {
     // window opaque as well, including while its first frame is being produced.
     color: typeof vySoftwareUi !== "undefined" && vySoftwareUi ? (cinema ? Theme.videoBlack : Theme.bgOuter) : "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
-    title: "Veyra " + veyra.version + " · CodyKoInABox experimental"
+    title: "Veyra - CodyKoInABox Edition (experimental) " + veyra.version
 
     // Page ids match the prototype's PAGES keys so a design screenshot and an
     // app screenshot can be compared under the same name.
@@ -562,7 +562,7 @@ Window {
         const placement = fullscreenPlacement
         if (placement && !fullscreenDisplays.some(display => display.id === placement.target)) {
             restoreFullscreenWindow(true)
-            toast.show(qsTr("全屏显示器已断开，已恢复窗口。"), true)
+            toast.show(qsTr("The fullscreen display was disconnected. The window was restored."), true)
         }
     }
     property bool fullLocked: false
@@ -648,7 +648,7 @@ Window {
     function toggleFullscreen() {
         if (fullRestorePending) return
         if (!fullscreen && veyra.fullscreenMemorySafe === false) {
-            toast.show(qsTr("本次播放检测到全屏显存持续增长，请使用窗口播放；重新打开片源后可再次测试全屏。"), true)
+            toast.show(qsTr("VRAM kept growing in fullscreen during this session. Use windowed playback; reopen the source to test fullscreen again."), true)
             veyra.logUi("ui-fullscreen", "blocked after sustained video-memory growth")
             return
         }
@@ -1075,7 +1075,7 @@ Window {
             if (grabbed) stop()
             else if (++attempts >= 10) {
                 stop()
-                toast.show(qsTr("点击画面开始键鼠控制"), false)
+                toast.show(qsTr("Click the picture to start keyboard & mouse control"), false)
             }
         }
     }
@@ -1145,13 +1145,13 @@ Window {
     readonly property bool pillHidden: veyra.preferences.cinePillHidden === true
     function setPillHidden(hidden) {
         veyra.setPreference("cinePillHidden", hidden)
-        toast.show(hidden ? qsTr("播放条已隐藏 · 鼠标移到顶部，点胶囊里的眼睛可重新打开") : qsTr("播放条已显示"), false)
+        toast.show(hidden ? qsTr("Playback bar hidden · move the pointer to the top and click the eye in the dock to bring it back") : qsTr("Playback bar shown"), false)
     }
     function toggleLock() {
         fullLocked = !fullLocked
         if (fullLocked) dock.opened = false
         else { fullControls = true; fullHide.restart() }
-        toast.show(fullLocked ? qsTr("已锁定全屏 · Ctrl+L 解锁，Esc 退出全屏") : qsTr("已解锁全屏"), false)
+        toast.show(fullLocked ? qsTr("Fullscreen locked · Ctrl+L to unlock, Esc to leave fullscreen") : qsTr("Fullscreen unlocked"), false)
         veyra.logUi("ui-fullscreen", "locked=" + fullLocked + " shortcut=Ctrl+L")
     }
     // Subtitles keep clear of the slim floating island when visible.
@@ -1163,7 +1163,7 @@ Window {
         && !root.fullLocked && !root.ps5InputLocked && !veyra.moonlightCaptured
     function toggleGameSub() {
         veyra.gameSubEnabled = !veyra.gameSubEnabled
-        toast.show(qsTr("电台/播客字幕") + " · " + (veyra.gameSubEnabled ? qsTr("已开启") : qsTr("已关闭")), false)
+        toast.show(qsTr("Radio/podcast subtitles") + " · " + (veyra.gameSubEnabled ? qsTr("On") : qsTr("Off")), false)
     }
     // Rebindable (设置 → 快捷键); the hold-to-compare key is handled by the bridge's
     // application event filter because it needs the key release too.
@@ -1362,7 +1362,7 @@ Window {
             }
             VButton {
                 objectName: "backend-warning-dismiss"
-                icon: true; ghost: true; iconName: "x"; tip: qsTr("知道了")
+                icon: true; ghost: true; iconName: "x"; tip: qsTr("Got it")
                 implicitWidth: 24; implicitHeight: 24
                 onClicked: backendWarningBanner.dismissedText = backendWarningBanner.warningText
             }
@@ -1392,7 +1392,7 @@ Window {
             VSpinner { size: 13; anchors.verticalCenter: parent.verticalCenter }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("正在应用画质设置…")
+                text: qsTr("Applying picture settings…")
                 color: Theme.t1
                 font.family: Theme.fontUi; font.pixelSize: 12
             }
@@ -1439,9 +1439,9 @@ Window {
                 anchors.verticalCenter: parent.verticalCenter
                 color: "#ECEAF2"; font.family: Theme.fontUi; font.pixelSize: 12
                 text: !perfPill.diag ? ""
-                      : perfPill.recording ? qsTr("诊断记录中 %1 / %2 · Ctrl+Alt+M 标记").arg(perfPill.clock(perfPill.diag.elapsedSeconds)).arg(perfPill.clock(perfPill.diag.durationSeconds))
-                      : perfPill.diag.state === "analyzing" ? qsTr("诊断：正在分析…")
-                      : qsTr("诊断完成 · 查看结果")
+                      : perfPill.recording ? qsTr("Diagnostics recording %1 / %2 · Ctrl+Alt+M to mark").arg(perfPill.clock(perfPill.diag.elapsedSeconds)).arg(perfPill.clock(perfPill.diag.durationSeconds))
+                      : perfPill.diag.state === "analyzing" ? qsTr("Diagnostics: analysing…")
+                      : qsTr("Diagnostics done · view result")
             }
         }
         MouseArea {
@@ -1458,10 +1458,10 @@ Window {
     }
     Connections {
         target: veyra.perfDiagnostics
-        function onMarked(number) { if (!veyra.perfDiagnostics.quiet) toast.show(qsTr("已标记 #%1").arg(number), false) }
+        function onMarked(number) { if (!veyra.perfDiagnostics.quiet) toast.show(qsTr("Marked #%1").arg(number), false) }
         function onFinished(ok) {
             if (veyra.perfDiagnostics.quiet) return
-            toast.show(ok ? qsTr("性能诊断完成，点右上角查看结果") : qsTr("性能诊断已结束，分析没有完成，原始数据已保存"), !ok, ok)
+            toast.show(ok ? qsTr("Performance diagnostics finished — click the top-right badge to see the result") : qsTr("Performance diagnostics ended without an analysis; the raw data was kept"), !ok, ok)
         }
     }
 
@@ -1471,13 +1471,13 @@ Window {
         id: overlayRestart
         objectName: "overlay-restart-confirm"
         property string kind: "rtss"
-        readonly property string product: kind === "nvidia" ? qsTr("NVIDIA 信息浮窗") : qsTr("游戏加加（GamePP）")
-        title: kind === "rtss" ? qsTr("检测到 RTSS 屏显服务") : qsTr("检测到 %1").arg(product)
+        readonly property string product: kind === "nvidia" ? qsTr("NVIDIA in-game overlay") : qsTr("GamePP")
+        title: kind === "rtss" ? qsTr("RTSS on-screen display service detected") : qsTr("%1 detected").arg(product)
         text: kind === "rtss"
-              ? qsTr("检测到 RTSS 屏显服务正在运行。开启兼容绘制需重启 Veyra，重启后 OSD 仅显示在视频上。现在重启吗？当前播放或串流将停止。")
-              : qsTr("%1 正在运行。它会同时挂接界面和视频两个画面，可能让 Veyra 卡死；开启兼容绘制需重启 Veyra，重启后界面改用软件绘制，它只作用在视频上。现在重启吗？当前播放或串流将停止。").arg(product)
-        acceptText: qsTr("重启")
-        rejectText: qsTr("稍后")
+              ? qsTr("The RTSS on-screen display service is running. Restart Veyra to enable compatible rendering and show the OSD on the video only. Restart now? Current playback or streaming will stop.")
+              : qsTr("%1 is running. It hooks both the interface and the video, which can freeze Veyra. Restart Veyra to enable compatible rendering: the interface is then drawn in software and %1 only affects the video. Restart now? Current playback or streaming will stop.").arg(product)
+        acceptText: qsTr("Restart")
+        rejectText: qsTr("Later")
         onAccepted: veyra.restartForOverlayCompatibility()
     }
 
@@ -1534,7 +1534,7 @@ Window {
         active: root.test.motionProbe === "seg"
         x: 40; y: 160; z: 100
         sourceComponent: VSeg {
-            options: [{ id: "a", label: qsTr("自动") }, { id: "b", label: qsTr("有限 / Limited") }, { id: "c", label: qsTr("完整 / Full") }]
+            options: [{ id: "a", label: qsTr("Auto") }, { id: "b", label: qsTr("Limited") }, { id: "c", label: qsTr("Full") }]
             current: "a"
         }
     }
@@ -1606,7 +1606,7 @@ Window {
     Component {
         id: classicIntroComp
         ClassicIntro {
-            skipText: qsTr("单击或按任意键跳过")
+            skipText: qsTr("Click or press any key to skip")
             onFrame: { logoTarget = root.introLogoTarget(); titleTarget = root.introTitleTarget() }
             onRevealHome: homePage.introHold = false
             onFinished: root.endIntro()
@@ -1615,7 +1615,7 @@ Window {
     Component {
         id: lightIntroComp
         LightIntro {
-            skipText: qsTr("单击或按任意键跳过")
+            skipText: qsTr("Click or press any key to skip")
             onFrame: { logoTarget = root.introLogoTarget(); titleTarget = root.introTitleTarget() }
             onRevealHome: homePage.introHold = false
             onFinished: root.endIntro()
@@ -1624,7 +1624,7 @@ Window {
     Component {
         id: duskIntroComp
         DuskIntro {
-            skipText: qsTr("单击或按任意键跳过")
+            skipText: qsTr("Click or press any key to skip")
             musicClock: () => -1
             onFrame: target = root.introTarget()
             onRevealHome: homePage.introHold = false
@@ -1766,7 +1766,7 @@ Window {
             onTapped: root.stopStartupMusicForSession()
         }
         ToolTip.visible: musicHover.hovered
-        ToolTip.text: qsTr("停止本次启动音乐")
+        ToolTip.text: qsTr("Stop music for this launch")
     }
     // The menu anchors on laid-out buttons, so it opens once the page has settled.
     // --full-bar shown|hidden: enter fullscreen with the control window held shown
