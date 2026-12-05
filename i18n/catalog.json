@@ -2731,20 +2731,6 @@
       "tr": "B · Performans"
     },
     {
-      "zh": "BMD HDR 帧的 EOTF 不受支持；仅接受 SDR、PQ 或 HLG，拒绝猜测颜色传递",
-      "src": "src/source/DeckLinkDriver.cpp",
-      "zh-TW": "BMD HDR 影格的 EOTF 不受支援；僅接受 SDR、PQ 或 HLG，不猜測色彩傳遞",
-      "en": "Unsupported BMD EOTF. Only SDR, PQ and HLG are supported; the transfer function will not be guessed.",
-      "ja": "BMD の EOTF は未対応です。SDR、PQ、HLG のみ対応し、伝達関数の推測は行いません。",
-      "ko": "지원하지 않는 BMD 전달 함수입니다. SDR·PQ·HLG만 지원하며 모르는 값은 추정해서 처리하지 않습니다.",
-      "es": "EOTF de DMO sin soporte. Sólo SDR, PQ y HLG son compatibles; la función de transferencia no se adivinará.",
-      "fr": "BMD EOTF non pris en charge. Seulement SDR, PQ et HLG sont supportés; la fonction de transfert ne sera pas devinée.",
-      "de": "Nur SDR, PQ und HLG werden unterstützt; die Übertragungsfunktion wird nicht erraten.",
-      "pt-BR": "Não suportado BMD EOTF. Apenas SDR, PQ e HLG são suportados; a função de transferência não será adivinhada.",
-      "ru": "Поддерживаются только SDR, PQ и HLG; функция передачи не будет угадываться.",
-      "tr": "Desteklenmeyen BMD EOTF. Yalnızca SDR, PQ ve HLG desteklenir; aktarım işlevi tahmin edilmez."
-    },
-    {
       "zh": "BMD HDR 需要 10 位原生输入格式",
       "src": "src/source/CaptureCardSource.cpp",
       "zh-TW": "BMD HDR 需要 10 位元原生輸入格式",
@@ -2773,62 +2759,6 @@
       "tr": "BMD PCM ses yapılandırması başarısız; video devam ediyor."
     },
     {
-      "zh": "BMD 制式回调异常",
-      "src": "src/source/DeckLinkDriver.cpp",
-      "zh-TW": "BMD 制式回呼異常",
-      "en": "BMD format callback failed.",
-      "ja": "BMD 形式コールバックでエラーが発生しました。",
-      "ko": "BMD 형식 콜백이 실패했습니다.",
-      "es": "El callback de formato BMD falló.",
-      "fr": "Le rappel au format BMD a échoué.",
-      "de": "BMD Format Callback fehlgeschlagen.",
-      "pt-BR": "O retorno de chamadas do formato BMD falhou.",
-      "ru": "Обратный вызов формата BMD провалился.",
-      "tr": "BMD format geri çağrısı başarısız."
-    },
-    {
-      "zh": "BMD 原生接口 {} 失败（0x{:08X}），请检查驱动、输入制式和设备占用",
-      "src": "src/source/DeckLinkDriver.cpp",
-      "zh-TW": "BMD 原生介面 {} 失敗（0x{:08X}），請檢查驅動、輸入制式與裝置占用",
-      "en": "BMD native API {} failed (0x{:08X}). Check the driver, input format and device access.",
-      "ja": "BMD ネイティブ API {} が失敗しました（0x{:08X}）。ドライバー、入力形式、デバイスの使用状況を確認してください。",
-      "ko": "BMD 네이티브 API {}이 실패했습니다(0x{:08X}). 드라이버, 입력 형식 및 장치 액세스를 확인하십시오.",
-      "es": "BMD API nativa {} falló (0x {:08X}). Compruebe el controlador, el formato de entrada y el acceso a los dispositivos.",
-      "fr": "L'API native de BMD {} a échoué (0x {:08X}). Vérifiez le pilote, le format d'entrée et l'accès au périphérique.",
-      "de": "BMD native API {} failed (0x{:08X}). Überprüfen Sie Treiber, Eingabeformat und Gerätezugriff.",
-      "pt-BR": "A API nativa da DMO {} falhou (0x {:08X}). Verifique o driver, formato de entrada e acesso ao dispositivo.",
-      "ru": "BMD native API {} failed (0x{:08X}). Проверьте драйвер, формат ввода и доступ к устройству.",
-      "tr": "BMD yerel API {} başarısız (0x{:08X}). Sürücüyü, giriş formatını ve cihaz erişimini kontrol edin."
-    },
-    {
-      "zh": "BMD 原生接口不可用，请安装 Desktop Video 驱动或使用 DirectShow 入口",
-      "src": "src/source/DeckLinkCapture.cpp",
-      "zh-TW": "BMD 原生介面無法使用，請安裝 Desktop Video 驅動或使用 DirectShow 入口",
-      "en": "Native BMD capture is unavailable. Install Desktop Video or use DirectShow.",
-      "ja": "BMD ネイティブ入力を使用できません。Desktop Video をインストールするか DirectShow を使用してください。",
-      "ko": "BMD 네이티브 캡처를 사용할 수 없습니다. Desktop Video를 설치하거나 DirectShow를 선택하세요.",
-      "es": "La captura de DMO nativa no está disponible. Instalar vídeo de escritorio o utilizar DirectShow.",
-      "fr": "La capture de BMD n'est pas disponible. Installez des vidéos de bureau ou utilisez DirectShow.",
-      "de": "Native BMD-Aufnahme ist nicht verfügbar. Installieren Sie Desktop Video oder verwenden Sie DirectShow.",
-      "pt-BR": "A captura de BMD nativa não está disponível. Instale o vídeo do desktop ou use DirectShow.",
-      "ru": "Нативный захват BMD недоступен. Установите Desktop Video или используйте DirectShow.",
-      "tr": "Yerel BMD yakalama kullanılamıyor. Desktop Video'yu kurun veya DirectShow kullanın."
-    },
-    {
-      "zh": "BMD 原生设备当前不可用，请确认设备连接和 Desktop Video 状态，然后刷新设备列表",
-      "src": "src/source/DeckLinkDriver.cpp",
-      "zh-TW": "BMD 原生裝置目前不可用，請確認裝置連線與 Desktop Video 狀態，再重新整理裝置清單",
-      "en": "The native BMD device is unavailable. Check its connection and Desktop Video status, then refresh the device list.",
-      "ja": "BMD ネイティブデバイスが利用できません。接続と Desktop Video の状態を確認してデバイス一覧を更新してください。",
-      "ko": "BMD 네이티브 장치를 사용할 수 없습니다. 연결과 Desktop Video 상태를 확인한 뒤 장치 목록을 새로 고치세요.",
-      "es": "El dispositivo BMD nativo no está disponible. Compruebe su conexión y estado de Video de Escritorio, luego refresque la lista de dispositivos.",
-      "fr": "L'appareil BMD natif n'est pas disponible. Vérifiez sa connexion et son statut de Desktop Video, puis rafraîchissez la liste des appareils.",
-      "de": "Das native BMD-Gerät ist nicht verfügbar. Überprüfen Sie die Verbindung und den Desktop-Video-Status und aktualisieren Sie dann die Geräteliste.",
-      "pt-BR": "O dispositivo BMD nativo não está disponível. Verifique sua conexão e status do Desktop Video e, em seguida, atualize a lista de dispositivos.",
-      "ru": "Нативное устройство BMD недоступно. Проверьте его соединение и статус Desktop Video, а затем обновите список устройств.",
-      "tr": "Yerel BMD cihazı kullanılamıyor. Bağlantısını ve Desktop Video durumunu kontrol edip cihaz listesini yenileyin."
-    },
-    {
       "zh": "BMD 实际信号为 {:.3f} FPS，与请求的 {:.3f} FPS 不一致；设为 0 可跟随实际信号",
       "src": "src/source/CaptureCardSource.cpp",
       "zh-TW": "BMD 實際訊號為 {:.3f} FPS，與要求的 {:.3f} FPS 不一致；設為 0 可沿用實際訊號",
@@ -2841,188 +2771,6 @@
       "pt-BR": "O sinal de DMO é {:.3f} FPS, mas {:.3f} FPS foi solicitado. Defina 0 para seguir o sinal.",
       "ru": "Для этого требуется {:.3f} FPS, но {:.3f} FPS. Установите 0, чтобы следовать сигналу.",
       "tr": "BMD sinyali {:.3f} FPS, ancak {:.3f} FPS istendi. Sinyali izlemek için 0 yapın."
-    },
-    {
-      "zh": "BMD 帧回调异常",
-      "src": "src/source/DeckLinkDriver.cpp",
-      "zh-TW": "BMD 影格回呼異常",
-      "en": "BMD frame callback failed.",
-      "ja": "BMD フレームコールバックでエラーが発生しました。",
-      "ko": "BMD 프레임 콜백이 실패했습니다.",
-      "es": "La respuesta del fotograma de DMO falló.",
-      "fr": "Callback de l’image BMD a échoué.",
-      "de": "BMD Frame Callback ist fehlgeschlagen.",
-      "pt-BR": "A chamada de imagem BMD falhou.",
-      "ru": "Отзыв кадров BMD не удался.",
-      "tr": "BMD kare geri çağrısı başarısız."
-    },
-    {
-      "zh": "BMD 帧布局已改变，正在重新协商采集",
-      "src": "src/source/DeckLinkCapture.cpp",
-      "zh-TW": "BMD 影格配置已變更，正在重新協商擷取",
-      "en": "BMD frame layout changed; renegotiating capture.",
-      "ja": "BMD フレーム配置が変わりました。キャプチャを再設定しています。",
-      "ko": "BMD 프레임 구성이 바뀌어 캡처 형식을 다시 확인하고 있습니다.",
-      "es": "El diseño de fotogramas BMD cambió; la captura renegociadora.",
-      "fr": "La disposition de l’image BMD a changé; renégocier la capture.",
-      "de": "BMD-Frame-Layout geändert; Neuverhandlung Capture.",
-      "pt-BR": "O layout do quadro BMD mudou; renegociando captura.",
-      "ru": "Макет кадра BMD изменился; пересмотр захвата.",
-      "tr": "BMD kare düzeni değişti; yakalama yeniden müzakere ediliyor."
-    },
-    {
-      "zh": "BMD 所选输入口不可用，或驱动未应用该输入口；请重新选择 HDMI/SDI 输入",
-      "src": "src/source/DeckLinkDriver.cpp",
-      "zh-TW": "所選 BMD 輸入埠不可用，或驅動程式未套用該輸入埠；請重新選擇 HDMI/SDI 輸入",
-      "en": "The selected BMD connector is unavailable or the driver did not apply it. Select the HDMI/SDI input again.",
-      "ja": "選択した BMD 入力端子が利用できないか、ドライバーが設定を適用していません。HDMI/SDI 入力を選び直してください。",
-      "ko": "선택한 BMD 커넥터를 사용할 수 없거나 드라이버가 적용하지 않았습니다. HDMI/SDI 입력을 다시 선택하세요.",
-      "es": "El conector BMD seleccionado no está disponible o el controlador no lo aplicó. Seleccione la entrada HDMI /SDI de nuevo.",
-      "fr": "Le connecteur BMD sélectionné n'est pas disponible ou le pilote ne l'a pas appliqué. Sélectionnez à nouveau l'entrée HDMI /SDI.",
-      "de": "Der ausgewählte BMD-Anschluss ist nicht verfügbar oder der Treiber hat ihn nicht angewendet. Wählen Sie den HDMI /SDI-Eingang erneut aus.",
-      "pt-BR": "O conector BMD selecionado não está disponível ou o driver não o aplica. Selecione novamente a entrada HDMI /SDI.",
-      "ru": "Выбранный разъем BMD недоступен или драйвер не применил его. Выберите HDMI /SDI вход снова.",
-      "tr": "Seçilen BMD bağlayıcısı kullanılamıyor ya da sürücü uygulamadı. HDMI/SDI girişini yeniden seçin."
-    },
-    {
-      "zh": "BMD 无法读取有效画面或源时间戳",
-      "src": "src/source/DeckLinkDriver.cpp",
-      "zh-TW": "BMD 無法讀取有效畫面或來源時間戳記",
-      "en": "BMD could not read valid video or source timestamps.",
-      "ja": "BMD の有効な映像またはソースのタイムスタンプを取得できません。",
-      "ko": "BMD에서 유효한 영상이나 원본 타임스탬프를 읽지 못했습니다.",
-      "es": "La DMO no podía leer imágenes válidas de vídeo o de origen.",
-      "fr": "BMD ne pouvait pas lire des horodatages vidéo ou source valides.",
-      "de": "BMD konnte keine gültigen Video- oder Quell-Zeitstempel lesen.",
-      "pt-BR": "A DMO não conseguiu ler as datas válidas.",
-      "ru": "BMD не может читать действительное видео или метки времени источника.",
-      "tr": "BMD geçerli video veya kaynak zaman damgası okuyamadı."
-    },
-    {
-      "zh": "BMD 未在 {} 输入检测到有效信号。请在设备列表选择与 OBS 一致的 HDMI/SDI 输入口，并选择自动检测或匹配实际信号的手动制式。",
-      "src": "src/source/DeckLinkCapture.cpp",
-      "zh-TW": "BMD 未在 {} 輸入偵測到有效訊號。請在裝置清單選擇與 OBS 相同的 HDMI/SDI 輸入埠，再選擇自動偵測或符合實際訊號的手動制式。",
-      "en": "BMD detected no valid signal on the {} input. Select the same HDMI/SDI connector as OBS, then choose automatic detection or the matching manual signal mode.",
-      "ja": "BMD は {} 入力で有効な信号を検出できませんでした。OBS と同じ HDMI/SDI 端子を選択し、自動検出または実際の信号に合う手動モードを選んでください。",
-      "ko": "BMD가 {} 입력에서 신호를 감지하지 못했습니다. OBS에서 쓰는 HDMI/SDI 단자를 선택한 뒤 자동 감지 또는 입력 신호에 맞는 형식을 지정하세요.",
-      "es": "BMD no detectó ninguna señal válida en la entrada {}. Seleccione el mismo conector HDMI /SDI que OBS, luego elija la detección automática o el modo de señal manual de coincidencia.",
-      "fr": "BMD n'a détecté aucun signal valide sur l'entrée {}. Sélectionnez le même HDMI /SDI comme OBS, puis choisissez la détection automatique ou le mode de signal manuel correspondant.",
-      "de": "BMD erkannte kein gültiges Signal am {} Eingang. Wählen Sie den gleichen HDMI / SDI-Anschluss wie OBS und wählen Sie dann die automatische Erkennung oder den passenden manuellen Signalmodus.",
-      "pt-BR": "A DMO não detectou nenhum sinal válido na entrada {}. Selecione o mesmo conector HDMI /SDI como OBS, em seguida, escolha detecção automática ou o modo de sinal manual correspondente.",
-      "ru": "BMD не обнаружила ни одного действительного сигнала на входе {}. Выберите тот же разъем HDMI/SDI, что и OBS, затем выберите автоматическое обнаружение или соответствующий режим ручного сигнала.",
-      "tr": "BMD {} girişinde geçerli sinyal algılamadı. OBS'deki ile aynı HDMI/SDI bağlayıcısını seçin, ardından otomatik algılamayı ya da eşleşen manuel sinyal modunu seçin."
-    },
-    {
-      "zh": "BMD 标记 HDR，但驱动未提供 HDR 元数据接口",
-      "src": "src/source/DeckLinkDriver.cpp",
-      "zh-TW": "BMD 標記 HDR，但驅動未提供 HDR 中繼資料介面",
-      "en": "BMD reports HDR, but the driver provides no HDR metadata interface.",
-      "ja": "BMD は HDR を報告していますが、ドライバーに HDR メタデータのインターフェイスがありません。",
-      "ko": "BMD는 HDR을 보고하지만 드라이버는 HDR 메타데이터 인터페이스를 제공하지 않습니다.",
-      "es": "BMD reporta HDR, pero el controlador no proporciona HDR interfaz de metadatos.",
-      "fr": "Rapports BMD HDR, mais le pilote ne fournit aucune interface de métadonnées HDR.",
-      "de": "BMD meldet HDR, aber der Treiber stellt keine HDR Metadatenschnittstelle bereit.",
-      "pt-BR": "Relatórios de DMO HDR, mas o controlador não fornece interface de metadados HDR.",
-      "ru": "BMD сообщает HDR, но драйвер не предоставляет HDR интерфейс метаданных.",
-      "tr": "BMD HDR bildiriyor ama sürücü HDR meta veri arayüzü sağlamıyor."
-    },
-    {
-      "zh": "BMD 输入不支持所选制式/像素格式",
-      "src": "src/source/DeckLinkDriver.cpp",
-      "zh-TW": "BMD 輸入不支援所選制式／像素格式",
-      "en": "BMD input does not support the selected video/pixel format.",
-      "ja": "BMD 入力は選択した映像／ピクセル形式に対応していません。",
-      "ko": "BMD 입력은 선택한 비디오/픽셀 형식을 지원하지 않습니다.",
-      "es": "La entrada BMD no admite el formato de vídeo/pixel seleccionado.",
-      "fr": "L'entrée BMD ne supporte pas le format vidéo/pixel sélectionné.",
-      "de": "Der BMD-Eingang unterstützt das ausgewählte Video-/Pixelformat nicht.",
-      "pt-BR": "A entrada BMD não suporta o formato de vídeo/pixel selecionado.",
-      "ru": "Ввод BMD не поддерживает выбранный формат видео/пикселей.",
-      "tr": "BMD girişi seçilen video/piksel formatını desteklemiyor."
-    },
-    {
-      "zh": "BMD 输入信号丢失，正在等待 HDMI/SDI 信号锁定",
-      "src": "src/source/DeckLinkCapture.cpp",
-      "zh-TW": "BMD 輸入訊號遺失，正在等待 HDMI/SDI 訊號鎖定",
-      "en": "BMD input signal lost; waiting for HDMI/SDI signal lock.",
-      "ja": "BMD 入力信号が失われました。HDMI/SDI の信号ロックを待っています。",
-      "ko": "BMD 입력 신호가 손실되었습니다. HDMI/SDI 신호 잠금을 기다리는 중입니다.",
-      "es": "BMD señal de entrada perdida; esperando por HDMI /SDI señal de bloqueo.",
-      "fr": "Signal d'entrée BMD perdu; attendant le verrouillage HDMI /SDI.",
-      "de": "BMD Eingangssignal verloren; Warten auf HDMI /SDI Signalsperre.",
-      "pt-BR": "Sinal de entrada de DMO perdido; à espera de HDMI / bloqueio de sinal SDI.",
-      "ru": "Входной сигнал BMD потерян; ожидание блокировки сигнала HDMI /SDI.",
-      "tr": "BMD giriş sinyali kayboldu; HDMI/SDI sinyal kilidi bekleniyor."
-    },
-    {
-      "zh": "BMD 输入制式/颜色格式已变化，正在重新检测信号",
-      "src": "src/source/DeckLinkCapture.cpp",
-      "zh-TW": "BMD 輸入制式／色彩格式已變更，正在重新偵測訊號",
-      "en": "BMD input mode/color format changed; detecting the signal again.",
-      "ja": "BMD 入力モード／色形式が変わりました。信号を再検出しています。",
-      "ko": "BMD 입력 모드/색상 형식이 변경되었습니다. 신호를 다시 감지합니다.",
-      "es": "Modo de entrada BMD/formato de color cambiado; detectando la señal de nuevo.",
-      "fr": "Mode d'entrée BMD/format couleur changé; détection du signal à nouveau.",
-      "de": "BMD-Eingabemodus/Farbformat geändert; erneutes Erkennen des Signals.",
-      "pt-BR": "O modo de entrada/formato de cor da DMO mudou; detectando o sinal novamente.",
-      "ru": "Изменился режим ввода/цветовой формат BMD; снова обнаружен сигнал.",
-      "tr": "BMD giriş modu/renk formatı değişti; sinyal yeniden algılanıyor."
-    },
-    {
-      "zh": "BMD 输入颜色/行距合同已变化，正在重建处理链",
-      "src": "src/source/DeckLinkCapture.cpp",
-      "zh-TW": "BMD 輸入色彩／列距契約已變更，正在重建處理鏈",
-      "en": "BMD input color/stride changed; rebuilding the processing chain.",
-      "ja": "BMD 入力の色／行ストライドが変わりました。処理パイプラインを再構築しています。",
-      "ko": "BMD 입력 색상이나 픽셀 행 간격이 바뀌어 처리 구성을 다시 만듭니다.",
-      "es": "Cambió el color/estride de entrada BMD; reconstruyendo la cadena de procesamiento.",
-      "fr": "La couleur d'entrée/l'étrier BMD a changé; reconstruction de la chaîne de traitement.",
-      "de": "BMD Eingabe Farbe / Schritt geändert; Wiederaufbau der Verarbeitungskette.",
-      "pt-BR": "A cor/estilo de entrada BMD foi alterada; reconstruindo a cadeia de processamento.",
-      "ru": "Изменился цвет ввода/страйд BMD, была восстановлена цепочка обработки.",
-      "tr": "BMD giriş rengi/satır aralığı değişti; işleme zinciri yeniden kuruluyor."
-    },
-    {
-      "zh": "BMD 返回无效帧布局、时间戳或不受支持的 HDR 位深",
-      "src": "src/source/DeckLinkCapture.cpp",
-      "zh-TW": "BMD 傳回無效影格配置、時間戳記或不受支援的 HDR 位元深度",
-      "en": "BMD returned an invalid frame layout, timestamp or unsupported HDR bit depth.",
-      "ja": "BMD が無効なフレーム配置、タイムスタンプ、または未対応の HDR ビット深度を返しました。",
-      "ko": "BMD가 잘못된 프레임 레이아웃, 타임스탬프 또는 지원되지 않는 HDR 비트 깊이를 반환했습니다.",
-      "es": "BMD devolvió un diseño de fotograma inválido, timetamp o unsupported HDR bit profundidad.",
-      "fr": "BMD a renvoyé une mise en page d’image invalide, un timestamp ou une profondeur de bits non supportée HDR.",
-      "de": "BMD hat ein ungültiges Frame-Layout, einen Zeitstempel oder eine nicht unterstützte HDR-Bittiefe zurückgegeben.",
-      "pt-BR": "A BMD devolveu um layout de frame inválido, data- horário ou profundidade de bits HDR não suportada.",
-      "ru": "BMD возвращала недействительный макет кадра, временную метку или неподдерживаемую HDR битовую глубину.",
-      "tr": "BMD geçersiz bir kare düzeni, zaman damgası veya desteklenmeyen HDR bit derinliği döndürdü."
-    },
-    {
-      "zh": "BMD 返回未支持的像素格式",
-      "src": "src/source/DeckLinkDriver.cpp",
-      "zh-TW": "BMD 傳回未支援的像素格式",
-      "en": "BMD returned an unsupported pixel format.",
-      "ja": "BMD が未対応のピクセル形式を返しました。",
-      "ko": "BMD가 지원되지 않는 픽셀 형식을 반환했습니다.",
-      "es": "BMD devolvió un formato de píxel sin soporte.",
-      "fr": "BMD a retourné un format de pixel non pris en charge.",
-      "de": "BMD hat ein nicht unterstütztes Pixelformat zurückgegeben.",
-      "pt-BR": "A BMD devolveu um formato de pixel não suportado.",
-      "ru": "BMD вернула неподдерживаемый формат пикселей.",
-      "tr": "BMD desteklenmeyen bir piksel formatı döndürdü."
-    },
-    {
-      "zh": "BMD 返回未知颜色空间",
-      "src": "src/source/DeckLinkDriver.cpp",
-      "zh-TW": "BMD 傳回未知色彩空間",
-      "en": "BMD returned an unknown color space.",
-      "ja": "BMD が不明な色空間を返しました。",
-      "ko": "BMD가 알 수 없는 색상 공간을 반환했습니다.",
-      "es": "BMD devolvió un espacio de color desconocido.",
-      "fr": "BMD a retourné un espace de couleur inconnu.",
-      "de": "BMD gab einen unbekannten Farbraum zurück.",
-      "pt-BR": "A DMO devolveu um espaço de cores desconhecido.",
-      "ru": "БМД вернула неизвестное цветовое пространство.",
-      "tr": "BMD bilinmeyen bir renk uzayı döndürdü."
     },
     {
       "zh": "BMD 采集帧缓冲分配失败",
@@ -6077,20 +5825,6 @@
       "tr": "PSN Uzak Bağlantı / LAN · Kimlik bilgileri yerel olarak şifrelenir"
     },
     {
-      "zh": "PSN 连接失败，请检查登录、主机远程游玩设置及网络。",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "PSN 連線失敗，請檢查登入狀態、主機遙控遊玩設定與網路。",
-      "en": "PSN connection failed. Please check your sign-in, console Remote Play settings, and network.",
-      "ja": "PSN 接続に失敗しました。サインイン状態、コンソールのリモートプレイ設定、ネットワークを確認してください。",
-      "ko": "PSN 연결에 실패했습니다. 로그인 상태, 콘솔 리모트 플레이 설정 및 네트워크를 확인하세요.",
-      "es": "Error de conexión con PSN. Comprueba tu sesión, los ajustes de Uso a distancia de la consola y la red.",
-      "fr": "Échec de la connexion PSN. Vérifiez votre session, les paramètres de Lecture à distance de la console et le réseau.",
-      "de": "PSN-Verbindung fehlgeschlagen. Bitte überprüfe deine Anmeldung, die Remote-Play-Einstellungen der Konsole und das Netzwerk.",
-      "pt-BR": "Falha na conexão com a PSN. Verifique seu login, as configurações de Uso Remoto do console e a rede.",
-      "ru": "Не удалось подключиться через PSN. Проверьте вход, настройки Дистанционной игры на консоли и сеть.",
-      "tr": "PSN bağlantısı başarısız oldu. Lütfen oturumunuzu, konsolun Uzaktan Oynama ayarlarını ve ağı kontrol edin."
-    },
-    {
       "zh": "Patreon 主页",
       "src": "qml/SponsorPanel.qml",
       "zh-TW": "Patreon 主頁",
@@ -6145,132 +5879,6 @@
       "pt-BR": "Streaming PlayStation",
       "ru": "Стриминг PlayStation",
       "tr": "PlayStation Yayını"
-    },
-    {
-      "zh": "PlayStation 串流处理异常，已停止自动恢复，请查看日志。",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "PlayStation 串流處理異常，已停止自動恢復，請檢視日誌。",
-      "en": "PlayStation streaming encountered an error and automatic recovery has stopped. Please check the log.",
-      "ja": "PlayStation ストリーミング処理でエラーが発生したため、自動復旧を停止しました。ログを確認してください。",
-      "ko": "PlayStation 스트리밍 처리 중 오류가 발생해 자동 복구가 중단되었습니다. 로그를 확인하세요.",
-      "es": "Error en el procesamiento de la transmisión de PlayStation; se detuvo la recuperación automática. Consulta el registro.",
-      "fr": "Erreur lors du traitement du streaming PlayStation ; la récupération automatique a été arrêtée. Veuillez consulter le journal.",
-      "de": "Fehler bei der Verarbeitung des PlayStation-Streams; automatische Wiederherstellung gestoppt. Bitte prüfe das Protokoll.",
-      "pt-BR": "Erro no processamento do streaming do PlayStation; a recuperação automática foi interrompida. Verifique o log.",
-      "ru": "Сбой обработки стриминга PlayStation, автовосстановление остановлено. Проверьте журнал.",
-      "tr": "PlayStation yayın işlemede hata oluştu, otomatik kurtarma durduruldu. Lütfen günlüğü kontrol edin."
-    },
-    {
-      "zh": "PlayStation 串流未恢复，请检查主机及网络后点击连接；无需重新配对。",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "PlayStation 串流未恢復，請檢查主機與網路後點選連線；無需重新配對。",
-      "en": "PlayStation stream did not recover. Please check your console and network, then click Connect; no re-pairing needed.",
-      "ja": "PlayStation ストリーミングが復旧しませんでした。コンソールとネットワークを確認して「接続」をクリックしてください。再ペアリングは不要です。",
-      "ko": "PlayStation 스트리밍이 복구되지 않았습니다. 콘솔과 네트워크를 확인한 뒤 연결을 클릭하세요. 다시 페어링할 필요는 없습니다.",
-      "es": "La transmisión de PlayStation no se recuperó. Comprueba la consola y la red y haz clic en Conectar; no hace falta volver a vincular.",
-      "fr": "Le flux PlayStation n'a pas pu être rétabli. Vérifiez la console et le réseau puis cliquez sur Connecter ; aucune réassociation n'est nécessaire.",
-      "de": "Der PlayStation-Stream konnte nicht wiederhergestellt werden. Prüfe Konsole und Netzwerk und klicke auf Verbinden; erneutes Koppeln ist nicht nötig.",
-      "pt-BR": "O streaming do PlayStation não se recuperou. Verifique o console e a rede e clique em Conectar; não é preciso parear novamente.",
-      "ru": "Стриминг PlayStation не восстановился. Проверьте консоль и сеть, затем нажмите «Подключиться»; повторное сопряжение не требуется.",
-      "tr": "PlayStation yayını kurtarılamadı. Lütfen konsolu ve ağı kontrol edip Bağlan'a tıklayın; yeniden eşleştirme gerekmez."
-    },
-    {
-      "zh": "PlayStation 串流连接失败，请检查主机及网络；已保存的配对无需重输。",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "PlayStation 串流連線失敗，請檢查主機與網路；已儲存的配對無需重輸。",
-      "en": "PlayStation stream connection failed. Please check your console and network; your saved pairing does not need to be re-entered.",
-      "ja": "PlayStation ストリーミング接続に失敗しました。コンソールとネットワークを確認してください。保存済みのペアリング情報は再入力不要です。",
-      "ko": "PlayStation 스트리밍 연결에 실패했습니다. 콘솔과 네트워크를 확인하세요. 저장된 페어링은 다시 입력할 필요가 없습니다.",
-      "es": "Error al conectar la transmisión de PlayStation. Comprueba la consola y la red; no necesitas volver a introducir la vinculación guardada.",
-      "fr": "Échec de la connexion au flux PlayStation. Vérifiez la console et le réseau ; l'association enregistrée n'a pas besoin d'être ressaisie.",
-      "de": "Verbindung zum PlayStation-Stream fehlgeschlagen. Prüfe Konsole und Netzwerk; die gespeicherte Kopplung muss nicht erneut eingegeben werden.",
-      "pt-BR": "Falha ao conectar ao streaming do PlayStation. Verifique o console e a rede; não é necessário reinserir o pareamento salvo.",
-      "ru": "Не удалось подключиться к стримингу PlayStation. Проверьте консоль и сеть; сохранённое сопряжение вводить заново не нужно.",
-      "tr": "PlayStation yayın bağlantısı başarısız oldu. Lütfen konsolu ve ağı kontrol edin; kayıtlı eşleştirmeyi yeniden girmeniz gerekmez."
-    },
-    {
-      "zh": "PlayStation 仍被串流会话占用，请结束其他串流或稍后重试；无需重新配对。",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "PlayStation 仍被其他串流工作階段佔用，請結束其他串流或稍後重試；無需重新配對。",
-      "en": "PlayStation is still occupied by another streaming session. Please end the other stream or try again later; no re-pairing needed.",
-      "ja": "PlayStation は別のストリーミングセッションで使用中です。他のストリームを終了するか、しばらくしてから再試行してください。再ペアリングは不要です。",
-      "ko": "PlayStation이 다른 스트리밍 세션에서 아직 사용 중입니다. 다른 스트리밍을 종료하거나 잠시 후 다시 시도하세요. 다시 페어링할 필요는 없습니다.",
-      "es": "PlayStation sigue ocupada por otra sesión de transmisión. Finaliza la otra transmisión o inténtalo más tarde; no hace falta volver a vincular.",
-      "fr": "La PlayStation est encore occupée par une autre session de streaming. Fermez l'autre flux ou réessayez plus tard ; aucune réassociation n'est nécessaire.",
-      "de": "PlayStation wird noch von einer anderen Streaming-Sitzung belegt. Beende den anderen Stream oder versuche es später erneut; erneutes Koppeln ist nicht nötig.",
-      "pt-BR": "O PlayStation ainda está ocupado por outra sessão de streaming. Encerre o outro stream ou tente novamente mais tarde; não é preciso parear novamente.",
-      "ru": "PlayStation всё ещё занята другим сеансом стриминга. Завершите другой стрим или повторите попытку позже; повторное сопряжение не требуется.",
-      "tr": "PlayStation hâlâ başka bir yayın oturumu tarafından kullanılıyor. Lütfen diğer yayını sonlandırın veya daha sonra tekrar deneyin; yeniden eşleştirme gerekmez."
-    },
-    {
-      "zh": "PlayStation 已结束或拒绝串流，请检查主机状态后重新连接。",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "PlayStation 已結束或拒絕串流，請檢查主機狀態後重新連線。",
-      "en": "PlayStation ended or rejected the stream. Please check the console status and reconnect.",
-      "ja": "PlayStation がストリーミングを終了または拒否しました。コンソールの状態を確認して再接続してください。",
-      "ko": "PlayStation에서 스트리밍을 종료하거나 거부했습니다. 콘솔 상태를 확인한 후 다시 연결하세요.",
-      "es": "PlayStation finalizó o rechazó la transmisión. Comprueba el estado de la consola y vuelve a conectarte.",
-      "fr": "La PlayStation a mis fin au flux ou l'a refusé. Vérifiez l'état de la console puis reconnectez-vous.",
-      "de": "PlayStation hat den Stream beendet oder abgelehnt. Bitte prüfe den Konsolenstatus und verbinde dich erneut.",
-      "pt-BR": "O PlayStation encerrou ou recusou o streaming. Verifique o status do console e reconecte.",
-      "ru": "PlayStation завершила или отклонила стриминг. Проверьте состояние консоли и подключитесь снова.",
-      "tr": "PlayStation yayını sonlandırdı veya reddetti. Lütfen konsol durumunu kontrol edip yeniden bağlanın."
-    },
-    {
-      "zh": "PlayStation 手柄控制中断，正在重新连接（{}/3）…",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "PlayStation 控制器連線中斷，正在重新連線（{}/3）…",
-      "en": "PlayStation controller connection interrupted, reconnecting ({}/3)…",
-      "ja": "PlayStation コントローラー接続が中断されました。再接続中（{}/3）…",
-      "ko": "PlayStation 컨트롤러 제어가 중단되었습니다. 다시 연결 중({}/3)…",
-      "es": "Control del mando de PlayStation interrumpido, reconectando ({}/3)…",
-      "fr": "Contrôle de la manette PlayStation interrompu, reconnexion ({}/3)…",
-      "de": "PlayStation-Controller-Steuerung unterbrochen, Verbindung wird wiederhergestellt ({}/3)…",
-      "pt-BR": "Controle do PlayStation interrompido, reconectando ({}/3)…",
-      "ru": "Управление контроллером PlayStation прервано, переподключение ({}/3)…",
-      "tr": "PlayStation kontrolcü bağlantısı kesildi, yeniden bağlanılıyor ({}/3)…"
-    },
-    {
-      "zh": "PlayStation 手柄控制没有恢复，请检查主机及网络后重新打开；无需重新配对。",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "PlayStation 控制器控制未恢復，請檢查主機與網路後重新開啟；無需重新配對。",
-      "en": "PlayStation controller control did not recover. Please check your console and network and reopen; no re-pairing needed.",
-      "ja": "PlayStation コントローラー制御が復旧しませんでした。コンソールとネットワークを確認して開き直してください。再ペアリングは不要です。",
-      "ko": "PlayStation 컨트롤러 제어가 복구되지 않았습니다. 콘솔과 네트워크를 확인한 뒤 다시 열어 주세요. 다시 페어링할 필요는 없습니다.",
-      "es": "El control del mando de PlayStation no se recuperó. Comprueba la consola y la red y vuelve a abrirlo; no hace falta volver a vincular.",
-      "fr": "Le contrôle de la manette PlayStation n'a pas pu être rétabli. Vérifiez la console et le réseau puis rouvrez ; aucune réassociation n'est nécessaire.",
-      "de": "Die PlayStation-Controller-Steuerung konnte nicht wiederhergestellt werden. Prüfe Konsole und Netzwerk und öffne sie erneut; erneutes Koppeln ist nicht nötig.",
-      "pt-BR": "O controle do PlayStation não se recuperou. Verifique o console e a rede e abra novamente; não é preciso parear novamente.",
-      "ru": "Управление контроллером PlayStation не восстановилось. Проверьте консоль и сеть и откройте снова; повторное сопряжение не требуется.",
-      "tr": "PlayStation kontrolcü denetimi kurtarılamadı. Lütfen konsolu ve ağı kontrol edip yeniden açın; yeniden eşleştirme gerekmez."
-    },
-    {
-      "zh": "PlayStation 手柄控制连接失败，请检查主机及网络；已保存的配对无需重输。",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "PlayStation 控制器控制連線失敗，請檢查主機與網路；已儲存的配對無需重輸。",
-      "en": "PlayStation controller connection failed. Please check your console and network; your saved pairing does not need to be re-entered.",
-      "ja": "PlayStation コントローラー接続に失敗しました。コンソールとネットワークを確認してください。保存済みのペアリング情報は再入力不要です。",
-      "ko": "PlayStation 컨트롤러 제어 연결에 실패했습니다. 콘솔과 네트워크를 확인하세요. 저장된 페어링은 다시 입력할 필요가 없습니다.",
-      "es": "Error al conectar el control del mando de PlayStation. Comprueba la consola y la red; no necesitas volver a introducir la vinculación guardada.",
-      "fr": "Échec de la connexion du contrôle de la manette PlayStation. Vérifiez la console et le réseau ; l'association enregistrée n'a pas besoin d'être ressaisie.",
-      "de": "Verbindung zur PlayStation-Controller-Steuerung fehlgeschlagen. Prüfe Konsole und Netzwerk; die gespeicherte Kopplung muss nicht erneut eingegeben werden.",
-      "pt-BR": "Falha ao conectar o controle do PlayStation. Verifique o console e a rede; não é necessário reinserir o pareamento salvo.",
-      "ru": "Не удалось подключить управление контроллером PlayStation. Проверьте консоль и сеть; сохранённое сопряжение вводить заново не нужно.",
-      "tr": "PlayStation kontrolcü bağlantısı başarısız oldu. Lütfen konsolu ve ağı kontrol edin; kayıtlı eşleştirmeyi yeniden girmeniz gerekmez."
-    },
-    {
-      "zh": "PlayStation 正在释放上一个串流会话，等待后自动重试（{}/3）…",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "PlayStation 正在釋放上一個串流工作階段，等待後自動重試（{}/3）…",
-      "en": "PlayStation is releasing the previous streaming session; waiting before retrying automatically ({}/3)…",
-      "ja": "PlayStation が前回のストリーミングセッションを解放しています。待機後に自動再試行します（{}/3）…",
-      "ko": "PlayStation이 이전 스트리밍 세션을 해제하고 있습니다. 잠시 후 자동으로 다시 시도합니다({}/3)…",
-      "es": "PlayStation está liberando la sesión de transmisión anterior; reintentando automáticamente tras esperar ({}/3)…",
-      "fr": "La PlayStation libère la session de streaming précédente ; nouvelle tentative automatique après attente ({}/3)…",
-      "de": "PlayStation gibt die vorherige Streaming-Sitzung frei; automatischer Neuversuch nach Wartezeit ({}/3)…",
-      "pt-BR": "O PlayStation está liberando a sessão de streaming anterior; tentando novamente automaticamente após aguardar ({}/3)…",
-      "ru": "PlayStation завершает предыдущий сеанс стриминга, автоматический повтор после ожидания ({}/3)…",
-      "tr": "PlayStation önceki yayın oturumunu serbest bırakıyor, bekledikten sonra otomatik yeniden denenecek ({}/3)…"
     },
     {
       "zh": "PlayStation 要求登录 PIN，请在弹出的登录窗口输入",
@@ -7701,34 +7309,6 @@
       "tr": "WASAPI ses uç noktası kullanılamıyor; video devam ediyor."
     },
     {
-      "zh": "WebView2 启动失败",
-      "src": "src/source/XboxWebSource.cpp",
-      "zh-TW": "WebView2 啟動失敗",
-      "en": "WebView2 failed to start",
-      "ja": "WebView2 の起動に失敗",
-      "ko": "WebView2 시작 실패",
-      "es": "WebView2 no pudo iniciarse",
-      "fr": "Échec du démarrage de WebView2",
-      "de": "WebView2 konnte nicht starten",
-      "pt-BR": "Falha ao iniciar o WebView2",
-      "ru": "Не удалось запустить WebView2",
-      "tr": "WebView2 başlatılamadı"
-    },
-    {
-      "zh": "WebView2 运行出错（",
-      "src": "src/source/XboxWebSource.cpp",
-      "zh-TW": "WebView2 執行出錯（",
-      "en": "WebView2 runtime error (",
-      "ja": "WebView2 実行エラー（",
-      "ko": "WebView2 실행 오류(",
-      "es": "Error del runtime WebView2 (",
-      "fr": "Erreur du runtime WebView2 (",
-      "de": "WebView2-Laufzeitfehler (",
-      "pt-BR": "Erro do runtime WebView2 (",
-      "ru": "Ошибка среды WebView2 (",
-      "tr": "WebView2 çalışma zamanı hatası ("
-    },
-    {
       "zh": "Windows 10 FSR 4 ML 补帧解锁（实验）",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "Windows 10 FSR 4 ML 補幀解鎖（實驗）",
@@ -8037,34 +7617,6 @@
       "tr": "Xbox yayını kesildi; yeniden bağlanın."
     },
     {
-      "zh": "Xbox 串流出错：",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "Xbox 串流出錯：",
-      "en": "Xbox streaming error: ",
-      "ja": "Xbox ストリーミングのエラー：",
-      "ko": "Xbox 스트리밍 오류: ",
-      "es": "Xbox error de transmisión: ",
-      "fr": "Xbox Erreur de diffusion: ",
-      "de": "Xbox Streamingfehler: ",
-      "pt-BR": "Xbox erro de transmissão: ",
-      "ru": "Xbox Потоковая ошибка: ",
-      "tr": "Xbox yayın hatası: "
-    },
-    {
-      "zh": "Xbox 串流持续未收到可用关键帧。请重新连接并保留日志。",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "Xbox 串流持續未收到可用關鍵影格。請重新連線並保留日誌。",
-      "en": "The Xbox stream did not receive a usable keyframe. Reconnect and keep the log.",
-      "ja": "Xbox ストリームで有効なキーフレームを受信できませんでした。再接続してログを保存してください。",
-      "ko": "Xbox 스트림에서 사용할 수 있는 키 프레임을 받지 못했습니다. 다시 연결하고 로그를 보관하세요.",
-      "es": "La transmisión de Xbox no recibió un fotograma clave válido. Vuelve a conectar y conserva el registro.",
-      "fr": "Le flux Xbox n’a reçu aucune image clé utilisable. Reconnectez-vous et conservez le journal.",
-      "de": "Der Xbox-Stream hat kein nutzbares Schlüsselbild empfangen. Verbinde dich erneut und bewahre das Protokoll auf.",
-      "pt-BR": "A transmissão do Xbox não recebeu um quadro-chave utilizável. Reconecte e guarde o log.",
-      "ru": "В потоке Xbox не получен пригодный ключевой кадр. Переподключитесь и сохраните журнал.",
-      "tr": "Xbox yayını kullanılabilir bir anahtar kare almadı. Yeniden bağlanın ve günlüğü saklayın."
-    },
-    {
       "zh": "Xbox 串流正在运行",
       "src": "qml/ControllerConnectionPage.qml",
       "zh-TW": "Xbox 串流正在執行",
@@ -8191,48 +7743,6 @@
       "tr": "Xbox kumanda kontrol bağlantısı başarısız oldu. Konsolun uzaktan özelliklerini ve ağ proxy/TUN ayarlarını kontrol edip yeniden deneyin."
     },
     {
-      "zh": "Xbox 服务结束了串流（",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "Xbox 服務結束了串流（",
-      "en": "The Xbox service ended the stream (",
-      "ja": "Xbox サービスがストリームを終了しました（",
-      "ko": "Xbox 서비스에서 스트림을 종료했습니다(",
-      "es": "El servicio Xbox terminó el flujo (",
-      "fr": "Le service Xbox a mis fin au flux (",
-      "de": "Der Dienst Xbox beendete den Stream ()",
-      "pt-BR": "O serviço Xbox terminou o fluxo (",
-      "ru": "Xbox сервис закончил поток (",
-      "tr": "Xbox hizmeti yayını sonlandırdı ("
-    },
-    {
-      "zh": "Xbox 服务返回错误（HTTP %1）。",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "Xbox 服務返回錯誤（HTTP %1）。",
-      "en": "The Xbox service returned an error (HTTP %1).",
-      "ja": "Xbox サービスがエラーを返しました（HTTP %1）。",
-      "ko": "Xbox 서비스에서 오류(HTTP %1)를 반환했습니다.",
-      "es": "El servicio Xbox devolvió un error (HTTP %1).",
-      "fr": "Le service Xbox a retourné une erreur (HTTP %1.",
-      "de": "Der Dienst Xbox hat einen Fehler zurückgegeben (HTTP %1).",
-      "pt-BR": "O serviço Xbox devolveu um erro (HTTP %1).",
-      "ru": "Xbox Возвращается ошибка (HTTP %1).",
-      "tr": "Xbox hizmeti bir hata döndürdü (HTTP %1)."
-    },
-    {
-      "zh": "Xbox 服务返回错误（HTTP {}）。",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "Xbox 服務返回錯誤（HTTP {}）。",
-      "en": "The Xbox service returned an error (HTTP {}).",
-      "ja": "Xbox サービスがエラーを返しました（HTTP {}）。",
-      "ko": "Xbox 서비스에서 오류(HTTP {})를 반환했습니다.",
-      "es": "El servicio Xbox devolvió un error (HTTP {}).",
-      "fr": "Le service Xbox a retourné une erreur (HTTP {}.",
-      "de": "Der Dienst Xbox hat einen Fehler zurückgegeben (HTTP {}).",
-      "pt-BR": "O serviço Xbox devolveu um erro (HTTP {}).",
-      "ru": "Xbox Возвращается ошибка (HTTP {}).",
-      "tr": "Xbox hizmeti bir hata döndürdü (HTTP {})."
-    },
-    {
       "zh": "Xbox 没有返回可解码的画面，请重新连接。",
       "src": "src/engine/EngineController.cpp",
       "zh-TW": "Xbox 沒有返回可解碼的畫面，請重新連接。",
@@ -8247,20 +7757,6 @@
       "tr": "Xbox çözülebilir bir görüntü göndermedi; yeniden bağlanın."
     },
     {
-      "zh": "Xbox 登录已失效，请重新登录。",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "Xbox 登入已失效，請重新登入。",
-      "en": "Xbox sign-in has expired; sign in again.",
-      "ja": "Xbox のサインインの有効期限が切れました。再度サインインしてください。",
-      "ko": "Xbox 로그인이 만료되었습니다. 다시 로그인하세요.",
-      "es": "Xbox registro ha expirado; regístrese de nuevo.",
-      "fr": "Xbox l'inscription a expiré; inscrivez-vous à nouveau.",
-      "de": "Xbox Die Anmeldung ist abgelaufen; erneut anmelden.",
-      "pt-BR": "Xbox o login expirou; entre novamente.",
-      "ru": "Xbox Срок регистрации истек; введите еще раз.",
-      "tr": "Xbox oturumunun süresi doldu; yeniden oturum açın."
-    },
-    {
       "zh": "Xbox 的 720p 保活画面收到即丢弃，采集卡负责实际画面和声音。",
       "src": "qml/ControllerConnectionPage.qml",
       "zh-TW": "Xbox 的 720p 保活畫面收到即丟棄，實際畫面及聲音來自擷取卡。",
@@ -8273,48 +7769,6 @@
       "pt-BR": "O Veyra descarta o sinal Xbox de 720p usado para manter a conexão. O vídeo e o áudio vêm da placa de captura.",
       "ru": "Veyra отбрасывает вспомогательный поток Xbox 720p. Изображение и звук поступают с карты захвата.",
       "tr": "Veyra, Xbox'ın 720p canlı tutma yayınını atar. Görüntü ve sesi yakalama kartı sağlar."
-    },
-    {
-      "zh": "Xbox 视频解码连续失败，恢复后仍无法出画。请重连，并保留日志。",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "Xbox 影片解碼連續失敗，恢復後仍無法顯示畫面。請重新連線，並保留日誌。",
-      "en": "Xbox video decoding failed repeatedly and could not recover a picture. Reconnect and keep the logs.",
-      "ja": "Xbox の映像デコードが連続して失敗し、復旧後も映像を表示できませんでした。再接続し、ログを保存してください。",
-      "ko": "Xbox 영상 디코딩이 반복해서 실패했습니다. 다시 연결하고 문제 확인을 위해 로그를 보관하세요.",
-      "es": "Xbox video decodificación falló repetidamente y no pudo recuperar una imagen. Reconecte y mantenga los registros.",
-      "fr": "Xbox Le décodage vidéo a échoué à plusieurs reprises et n'a pas pu récupérer une image. Reconnectez et conservez les journaux.",
-      "de": "Xbox Video-Dekodierung scheiterte wiederholt und konnte ein Bild nicht wiederherstellen. Verbinden und halten Sie die Protokolle.",
-      "pt-BR": "Xbox a decodificação de vídeo falhou repetidamente e não conseguiu recuperar uma imagem. Reconectar e manter os registos.",
-      "ru": "Xbox Декодирование видео неоднократно терпело неудачу и не могло восстановить изображение. Соедините и сохраните бревна.",
-      "tr": "Xbox video çözme tekrar tekrar başarısız oldu ve görüntü kurtarılamadı. Yeniden bağlanın ve günlükleri saklayın."
-    },
-    {
-      "zh": "Xbox 连接失败：",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "Xbox 連線失敗：",
-      "en": "Xbox connection failed: ",
-      "ja": "Xbox 接続に失敗しました：",
-      "ko": "Xbox 연결 실패: ",
-      "es": "Xbox conexión falló: ",
-      "fr": "Xbox La connexion a échoué: ",
-      "de": "Xbox Verbindung fehlgeschlagen: ",
-      "pt-BR": "Xbox ligação falhou: ",
-      "ru": "Xbox соединение не удалось: ",
-      "tr": "Xbox bağlantısı başarısız: "
-    },
-    {
-      "zh": "Xbox 连接失败：SDP 交换出错（",
-      "src": "src/source/XboxWebSource.cpp",
-      "zh-TW": "Xbox 連接失敗：SDP 交換出錯（",
-      "en": "Xbox connection failed: SDP exchange error (",
-      "ja": "Xbox 接続失敗：SDP 交換エラー（",
-      "ko": "Xbox 연결 실패: SDP 교환 오류(",
-      "es": "Falló la conexión con Xbox: error de intercambio SDP (",
-      "fr": "Échec de la connexion Xbox : erreur d’échange SDP (",
-      "de": "Xbox-Verbindung fehlgeschlagen: SDP-Austauschfehler (",
-      "pt-BR": "Falha na conexão com o Xbox: erro na troca SDP (",
-      "ru": "Не удалось подключиться к Xbox: ошибка обмена SDP (",
-      "tr": "Xbox bağlantısı başarısız: SDP değişim hatası ("
     },
     {
       "zh": "Xbox 重连失败：",
@@ -8511,34 +7965,6 @@
       "pt-BR": "XeSS usa movimento zero por defeito; FSR ainda calcula o seu próprio fluxo óptico",
       "ru": "XeSS использует нулевое движение по умолчанию; FSR все еще вычисляет свой собственный оптический поток",
       "tr": "XeSS varsayılan olarak sıfır hareket kullanır; FSR yine kendi optik akışını hesaplar"
-    },
-    {
-      "zh": "[原生] {} · Driver ({})",
-      "src": "src/source/DeckLinkDriver.cpp",
-      "zh-TW": "[原生] {} · Driver ({})",
-      "en": "[Native] {} · Driver ({})",
-      "ja": "[ネイティブ] {} · Driver ({})",
-      "ko": "[네이티브] {} · 드라이버 ({})",
-      "es": "[Native] {} · Conductor ({})",
-      "fr": "[Native] {} · Conducteur ({})",
-      "de": "[nativ] {} · Treiber ({})",
-      "pt-BR": "[Native] {} · Condutor ({})",
-      "ru": "[родной] {} · Водитель ({})",
-      "tr": "[Yerel] {} · Sürücü ({})"
-    },
-    {
-      "zh": "[原生] {} · {}",
-      "src": "src/source/DeckLinkDriver.cpp",
-      "zh-TW": "[原生] {} · {}",
-      "en": "[Native] {} · {}",
-      "ja": "[ネイティブ] {} · {}",
-      "ko": "[네이티브] {} · {}",
-      "es": "[Native] {} · {}",
-      "fr": "[Native] {} · {}",
-      "de": "[nativ] {} · {}",
-      "pt-BR": "[Nativo] {} · {}",
-      "ru": "[родной] {} · {}",
-      "tr": "[Yerel] {} · {}"
     },
     {
       "zh": "{} | 输入 {}×{} / 底图 {}×{} / NR {}×{} / 光流 {}×{} / FG与输出 {}×{} | {}",
@@ -9913,34 +9339,6 @@
       "tr": "%1 ile eşleştirme"
     },
     {
-      "zh": "与主机的加密连接失败，主机的证书可能已改变，请重新配对。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "與主機的加密連接失敗，主機的證書可能已改變，請重新配對。",
-      "en": "The encrypted connection to the host failed; the host's certificate may have changed. Pair again.",
-      "ja": "ホストとの暗号化接続に失敗しました。ホストの証明書が変わった可能性があります。再ペアリングしてください。",
-      "ko": "호스트에 대한 암호화된 연결이 실패했습니다. 호스트의 인증서가 변경되었을 수 있습니다. 다시 페어링하세요.",
-      "es": "La conexión cifrada con el host falló; el certificado del host puede haber cambiado. Paren otra vez.",
-      "fr": "La connexion chiffrée à l'hôte a échoué; le certificat de l'hôte peut avoir changé. Recoupez-vous.",
-      "de": "Die verschlüsselte Verbindung zum Host ist fehlgeschlagen; das Zertifikat des Hosts hat sich möglicherweise geändert. Wieder ein Paar.",
-      "pt-BR": "A conexão criptografada à máquina falhou; o certificado da máquina pode ter mudado. Emparelhem-se outra vez.",
-      "ru": "Зашифрованное соединение с хостом не удалось; сертификат хоста, возможно, изменился. Снова пара.",
-      "tr": "Sunucuyla şifreli bağlantı başarısız; sunucunun sertifikası değişmiş olabilir. Yeniden eşleştirin."
-    },
-    {
-      "zh": "与主机的连接中断了。",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "與主機的連接中斷了。",
-      "en": "The connection to the host was lost.",
-      "ja": "ホストとの接続が切れました。",
-      "ko": "호스트와의 연결이 끊어졌습니다.",
-      "es": "Se perdió la conexión con el anfitrión.",
-      "fr": "La connexion avec l'hôte a été perdue.",
-      "de": "Die Verbindung zum Host ging verloren.",
-      "pt-BR": "A ligação com o hospedeiro foi perdida.",
-      "ru": "Связь с хозяином была потеряна.",
-      "tr": "Sunucuyla bağlantı kesildi."
-    },
-    {
       "zh": "与鼠标驱动的档位填同一个值。想调快慢，请调灵敏度。",
       "src": "qml/ControllerFeelPage.qml",
       "zh-TW": "填寫與滑鼠驅動程式相同的 DPI。要調整快慢，請調整靈敏度。",
@@ -10375,20 +9773,6 @@
       "tr": "Orta Ton Derinliği"
     },
     {
-      "zh": "串流中断，正在重新连接（{}/3）…",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "串流中斷，正在重新連接（{}/3）…",
-      "en": "Stream interrupted, reconnecting ({}/3)…",
-      "ja": "ストリーミングが中断されました。再接続中（{}/3）…",
-      "ko": "스트림이 중단되었습니다. 다시 연결하는 중입니다({}/3)…",
-      "es": "Corriente interrumpida, reconectándose ({} /3)...",
-      "fr": "Stream interrompu, reconnexion ({} /3)...",
-      "de": "Stream unterbrochen, Wiederverbindung ({} /3)...",
-      "pt-BR": "Fluxo interrompido, reconectando ({} /3)...",
-      "ru": "Поток прерывается, пересоединяется ({}/3)...",
-      "tr": "Yayın kesildi, yeniden bağlanılıyor ({}/3)…"
-    },
-    {
       "zh": "串流中断，请检查主机和网络后重新连接。",
       "src": "src/engine/EngineController.cpp",
       "zh-TW": "串流中斷，請檢查主機和網路後重新連接。",
@@ -10401,20 +9785,6 @@
       "pt-BR": "Fluxo interrompido; verifique a máquina e a rede e reconecte- se.",
       "ru": "Поток прерывается; проверьте хост и сеть и переподключитесь.",
       "tr": "Yayın kesildi; sunucuyu ve ağı kontrol edip yeniden bağlanın."
-    },
-    {
-      "zh": "串流会话已在服务器端结束。",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "串流會話已在伺服器端結束。",
-      "en": "The streaming session was ended on the server side.",
-      "ja": "ストリーミングセッションはサーバー側で終了しました。",
-      "ko": "스트리밍 세션이 서버 측에서 종료되었습니다.",
-      "es": "La sesión de streaming se terminó en el lado servidor.",
-      "fr": "La session de streaming s'est terminée du côté serveur.",
-      "de": "Die Streaming-Sitzung wurde auf der Serverseite beendet.",
-      "pt-BR": "A sessão de streaming foi terminada no lado do servidor.",
-      "ru": "Сеанс потоковой передачи был завершен на стороне сервера.",
-      "tr": "Yayın oturumu sunucu tarafında sonlandırıldı."
     },
     {
       "zh": "串流你自己的 Xbox 主机 · 非官方实验功能 · 增强与调色沿用软件自己的处理链",
@@ -10445,20 +9815,6 @@
       "tr": "Yayın çözünürlüğü"
     },
     {
-      "zh": "串流刚开始就被主机结束，常见原因是主机无法抓取画面（受保护内容或显示器未连接）。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "串流剛開始就被主機結束，常見原因是主機無法抓取畫面（受保護內容或顯示器未連接）。",
-      "en": "The host ended the stream right after it started; usually the host cannot capture the picture (protected content or no display connected).",
-      "ja": "開始直後にホストがストリーミングを終了しました。多くはホストが映像を取得できないことが原因です（保護されたコンテンツ、またはディスプレイ未接続）。",
-      "ko": "호스트가 연결 직후 스트리밍을 종료했습니다. 보호된 콘텐츠나 연결된 디스플레이가 없어 화면을 캡처하지 못했을 수 있습니다.",
-      "es": "El host terminó el flujo justo después de que comenzó; generalmente el host no puede capturar la imagen (contenido protegido o no pantalla conectada).",
-      "fr": "L'hôte a terminé le flux juste après qu'il ait commencé; habituellement, l'hôte ne peut pas capturer l'image (contenu protégé ou aucun affichage connecté).",
-      "de": "Der host beendete den stream direkt nach dem start; normalerweise kann der host das bild nicht aufnehmen (geschützter inhalt oder kein display angeschlossen).",
-      "pt-BR": "A máquina terminou o fluxo logo após o início; normalmente a máquina não consegue capturar a imagem (conteúdo protegido ou nenhum visor conectado).",
-      "ru": "Хост заканчивал поток сразу после его запуска; обычно хост не может захватить изображение (защищенный контент или не подключенный дисплей).",
-      "tr": "Sunucu yayını başladıktan hemen sonra sonlandırdı; genellikle sunucu görüntüyü yakalayamıyordur (korumalı içerik veya bağlı ekran yok)."
-    },
-    {
       "zh": "串流另一台电脑（Sunshine 主机）· 增强与调色沿用软件自己的处理链",
       "src": "qml/PcSourceDialog.qml",
       "zh-TW": "串流另一台電腦（Sunshine 主機）· 增強與調色沿用軟體自己的處理鏈",
@@ -10471,20 +9827,6 @@
       "pt-BR": "Transmita outro PC (Sunshine host) · realce e cor use o pipeline deste aplicativo",
       "ru": "Поток другой PC (Sunshine хост) · улучшение и использование цвета собственного конвейера этого приложения",
       "tr": "Başka bir PC'yi yayınlayın (Sunshine sunucusu) · iyileştirme ve renk bu uygulamanın kendi işlem hattını kullanır"
-    },
-    {
-      "zh": "串流处理异常，已停止，请查看日志。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "串流處理異常，已停止，請查看日誌。",
-      "en": "Streaming hit an error and stopped; see the log.",
-      "ja": "ストリーミングで異常が発生し停止しました。ログを確認してください。",
-      "ko": "스트리밍에 오류가 발생하여 중지되었습니다. 로그를 참조하십시오.",
-      "es": "Streaming golpeó un error y se detuvo; vea el registro.",
-      "fr": "Le streaming a frappé une erreur et s'est arrêté; voir le journal.",
-      "de": "Streaming traf einen Fehler und stoppte; siehe Protokoll.",
-      "pt-BR": "A transmissão atingiu um erro e parou; veja o log.",
-      "ru": "Стриминг попал в ошибку и остановился; смотрите журнал.",
-      "tr": "Yayında hata oluştu ve durdu; günlüğe bakın."
     },
     {
       "zh": "串流尺寸切换失败",
@@ -10753,132 +10095,6 @@
       "tr": "Sunucuda bir oyun çalışıyor. Bağlantıyı kesmek onu sonlandırmaz; devam etmek için seçip başlatın."
     },
     {
-      "zh": "主机上正在显示受保护的内容，无法串流。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "主機上正在顯示受保護的內容，無法串流。",
-      "en": "The host is showing protected content and cannot stream.",
-      "ja": "ホストに保護されたコンテンツが表示されているため、ストリーミングできません。",
-      "ko": "호스트가 보호된 콘텐츠를 표시하고 있어 스트리밍할 수 없습니다.",
-      "es": "El host está mostrando contenido protegido y no puede transmitir.",
-      "fr": "L'hôte affiche du contenu protégé et ne peut pas diffuser.",
-      "de": "Der Host zeigt geschützte Inhalte und kann nicht streamen.",
-      "pt-BR": "A máquina está a mostrar conteúdo protegido e não pode transmitir.",
-      "ru": "Хост показывает защищенный контент и не может транслировать.",
-      "tr": "Sunucu korumalı içerik gösteriyor ve yayın yapamıyor."
-    },
-    {
-      "zh": "主机上没有配置任何游戏或程序（在 Sunshine 网页的 Applications 里添加）。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "主機上沒有設定任何遊戲或程式（在 Sunshine 網頁的 Applications 裡添加）。",
-      "en": "No games or programs are set up on the host (add them under Applications in the Sunshine web page).",
-      "ja": "ホストにゲームやプログラムが設定されていません（Sunshine の Web ページの Applications で追加してください）。",
-      "ko": "호스트에 등록된 게임·프로그램이 없습니다. Sunshine 관리 페이지의 Applications에서 추가하세요.",
-      "es": "No hay juegos o programas en el host (add them under Applications in the Sunshine web page).",
-      "fr": "Aucun jeu ou programme n'est mis en place sur l'hôte (ajoutez-les sous Applications dans la page web Sunshine.",
-      "de": "Es werden keine Spiele oder Programme auf dem Host eingerichtet (fügen Sie sie unter Anwendungen auf der Sunshine Webseite hinzu).",
-      "pt-BR": "Nenhum jogo ou programas são configurados no host (adicione-os sob Aplicações na página web Sunshine).",
-      "ru": "Никакие игры или программы не устанавливаются на хосте (добавьте их под Приложениями на веб-странице Sunshine).",
-      "tr": "Sunucuda ayarlanmış oyun veya program yok (Sunshine web sayfasında Uygulamalar altından ekleyin)."
-    },
-    {
-      "zh": "主机上的游戏已经退出，串流结束。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "主機上的遊戲已經退出，串流結束。",
-      "en": "The game on the host has exited; streaming ended.",
-      "ja": "ホストのゲームが終了したため、ストリーミングを終了しました。",
-      "ko": "호스트의 게임이 종료되었습니다. 스트리밍이 종료되었습니다.",
-      "es": "El juego en el host ha salido; el streaming terminó.",
-      "fr": "Le jeu sur l'hôte est sorti; streaming terminé.",
-      "de": "Das Spiel auf dem Host ist beendet; Streaming beendet.",
-      "pt-BR": "O jogo na máquina terminou; a transmissão terminou.",
-      "ru": "Игра на хосте вышла; стриминг закончился.",
-      "tr": "Sunucudaki oyun kapandı; yayın sona erdi."
-    },
-    {
-      "zh": "主机上输入的 PIN 和这里显示的不一致，请重新配对。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "主機上輸入的 PIN 和這裡顯示的不一致，請重新配對。",
-      "en": "The PIN entered on the host does not match the one shown here; pair again.",
-      "ja": "ホストで入力した PIN がここに表示されたものと一致しません。再ペアリングしてください。",
-      "ko": "호스트에 입력된 PIN이 여기에 표시된 PIN과 일치하지 않습니다. 다시 페어링하세요.",
-      "es": "El PIN entró en el host no coincide con el que se muestra aquí; par de nuevo.",
-      "fr": "Le NIP entré sur l'hôte ne correspond pas à celui montré ici; pairez à nouveau.",
-      "de": "Die auf dem Host eingegebene PIN stimmt nicht mit der hier gezeigten überein; wieder paaren.",
-      "pt-BR": "O PIN introduzido na máquina não corresponde ao mostrado aqui; pare novamente.",
-      "ru": "PIN-код, введенный на хозяине, не соответствует показанному здесь; снова пара.",
-      "tr": "Sunucuya girilen PIN burada gösterilenle eşleşmiyor; yeniden eşleştirin."
-    },
-    {
-      "zh": "主机不再认得这台电脑（可能在 Sunshine 里被删除了），请重新配对。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "主機不再認得這台電腦（可能在 Sunshine 裡被刪除了），請重新配對。",
-      "en": "The host no longer recognizes this PC (it may have been removed in Sunshine); pair again.",
-      "ja": "ホストがこの PC を認識しなくなりました（Sunshine で削除された可能性があります）。再ペアリングしてください。",
-      "ko": "호스트가 더 이상 이 PC를 인식하지 못합니다(Sunshine에서 제거되었을 수 있음). 다시 페어링하세요.",
-      "es": "El anfitrión ya no reconoce esto PC (puede haber sido eliminado en Sunshine); par de nuevo.",
-      "fr": "L'hôte ne reconnaît plus cela PC (il peut avoir été enlevé en Sunshine); paire à nouveau.",
-      "de": "Der Host erkennt dies nicht mehr PC (es wurde möglicherweise in Sunshine entfernt); wieder paaren.",
-      "pt-BR": "O host já não reconhece isso PC (pode ter sido removido em Sunshine); par novamente.",
-      "ru": "При этом хозяин больше не распознает это PC (возможно, оно было удалено в Sunshine); пара снова.",
-      "tr": "Sunucu artık bu PC'yi tanımıyor (Sunshine'dan kaldırılmış olabilir); yeniden eşleştirin."
-    },
-    {
-      "zh": "主机不支持所选的 HDR 编码。HDR 需要主机支持 HEVC 10-bit 或 AV1 10-bit。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "主機不支援所選的 HDR 編碼。HDR 需要主機支援 HEVC 10-bit 或 AV1 10-bit。",
-      "en": "The host does not support the selected HDR codec. HDR needs HEVC 10-bit or AV1 10-bit on the host.",
-      "ja": "ホストは選択した HDR コーデックに対応していません。HDR にはホストの HEVC 10bit または AV1 10bit 対応が必要です。",
-      "ko": "호스트가 선택한 HDR 코덱을 지원하지 않습니다. HDR에는 호스트에 HEVC 10비트 또는 AV1 10비트가 필요합니다.",
-      "es": "El host no admite el codec HDR seleccionado. HDR necesita HEVC 10 bits o AV1 10 bits en el host.",
-      "fr": "L'hôte ne supporte pas le codec HDR sélectionné. HDR nécessite HEVC 10 bits ou AV1 10 bits sur l'hôte.",
-      "de": "Der Host unterstützt den ausgewählten HDR Codec nicht. HDR benötigt HEVC 10-Bit oder AV1 10-Bit auf dem Host.",
-      "pt-BR": "A máquina não suporta o codec seleccionado HDR. HDR necessidades HEVC 10 bits ou AV1 10 bits no hospedeiro.",
-      "ru": "Хост не поддерживает выбранный кодек HDR. HDR требуется HEVC 10-битный или AV1 10-битный на хосте.",
-      "tr": "Sunucu seçilen HDR kodeğini desteklemiyor. HDR için sunucuda HEVC 10 bit veya AV1 10 bit gerekir."
-    },
-    {
-      "zh": "主机不支持所选的编码。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "主機不支援所選的編碼。",
-      "en": "The host does not support the selected codec.",
-      "ja": "ホストは選択したコーデックに対応していません。",
-      "ko": "호스트가 선택한 코덱을 지원하지 않습니다.",
-      "es": "El host no admite el codec seleccionado.",
-      "fr": "L'hôte ne supporte pas le codec sélectionné.",
-      "de": "Der Host unterstützt den ausgewählten Codec nicht.",
-      "pt-BR": "A máquina não suporta o codec seleccionado.",
-      "ru": "Хост не поддерживает выбранный кодек.",
-      "tr": "Sunucu seçilen kodeği desteklemiyor."
-    },
-    {
-      "zh": "主机不支持所选的编码，请改成「自动」。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "主機不支援所選的編碼，請改成「自動」。",
-      "en": "The host does not support the selected codec; change it to Auto.",
-      "ja": "ホストは選択したコーデックに対応していません。「自動」に変更してください。",
-      "ko": "호스트가 선택한 코덱을 지원하지 않습니다. 자동으로 변경하세요.",
-      "es": "El host no admite el codec seleccionado; cambiarlo a Auto.",
-      "fr": "L'hôte ne supporte pas le codec sélectionné; le changer en Auto.",
-      "de": "Der Host unterstützt den ausgewählten Codec nicht; ändern Sie ihn in Auto.",
-      "pt-BR": "A máquina não suporta o codec seleccionado; altere- o para Auto.",
-      "ru": "Хост не поддерживает выбранный кодек; измените его на Auto.",
-      "tr": "Sunucu seçilen kodeği desteklemiyor; Otomatik olarak değiştirin."
-    },
-    {
-      "zh": "主机不认识这台电脑，请重新配对。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "主機不認識這台電腦，請重新配對。",
-      "en": "The host does not recognize this PC; pair again.",
-      "ja": "ホストがこの PC を認識していません。再ペアリングしてください。",
-      "ko": "호스트가 이 PC를 인식하지 못합니다. 다시 페어링하세요.",
-      "es": "El anfitrión no reconoce este PC; par de nuevo.",
-      "fr": "L'hôte ne reconnaît pas ce PC; paire à nouveau.",
-      "de": "Der Host erkennt dies nicht PC; wieder paaren.",
-      "pt-BR": "O host não reconhece este PC; par novamente.",
-      "ru": "При этом хозяин не признает этого PC; пара снова.",
-      "tr": "Sunucu bu PC'yi tanımıyor; yeniden eşleştirin."
-    },
-    {
       "zh": "主机列表",
       "src": "qml/XboxSourceDialog.qml",
       "zh-TW": "主機列表",
@@ -10935,34 +10151,6 @@
       "tr": "Sunucu adresi"
     },
     {
-      "zh": "主机报告远程游玩协议版本不匹配，请检查主机系统和 Veyra 版本。",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "主機回報遠端遊玩通訊協定版本不符，請檢查主機系統和 Veyra 版本。",
-      "en": "The console reported a Remote Play protocol mismatch. Check the console software and Veyra version.",
-      "ja": "本体からリモートプレイのプロトコルが一致しないと報告されました。本体ソフトウェアと Veyra のバージョンを確認してください。",
-      "ko": "콘솔에서 리모트 플레이 프로토콜 버전이 일치하지 않는다고 보고했습니다. 콘솔 시스템과 Veyra 버전을 확인하세요.",
-      "es": "La consola informó una incompatibilidad del protocolo de Uso a distancia. Revisa el sistema de la consola y la versión de Veyra.",
-      "fr": "La console signale une incompatibilité du protocole de Lecture à distance. Vérifiez le logiciel système et la version de Veyra.",
-      "de": "Die Konsole meldet einen Versionskonflikt beim Remote-Play-Protokoll. Prüfe Systemsoftware und Veyra-Version.",
-      "pt-BR": "O console informou incompatibilidade no protocolo do Uso remoto. Confira o sistema do console e a versão do Veyra.",
-      "ru": "Консоль сообщила о несовместимой версии протокола Remote Play. Проверьте ПО консоли и версию Veyra.",
-      "tr": "Konsol bir Remote Play protokol uyuşmazlığı bildirdi. Konsol yazılımını ve Veyra sürümünü kontrol edin."
-    },
-    {
-      "zh": "主机拒绝了 Account ID，请在获取指南中使用当前配对用户的 PSN 账号重新查询。",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "主機拒絕了 Account ID，請依照取得指南，使用目前配對使用者的 PSN 帳號重新查詢。",
-      "en": "The console rejected the Account ID. Follow the lookup guide with the PSN account of the user you want to pair.",
-      "ja": "本体が Account ID を拒否しました。取得ガイドに従い、ペアリングするユーザーの PSN アカウントで調べ直してください。",
-      "ko": "콘솔이 Account ID를 거부했습니다. 찾기 안내에 따라 페어링할 사용자의 PSN 계정으로 다시 확인하세요.",
-      "es": "La consola rechazó el Account ID. Sigue la guía de búsqueda con la cuenta PSN del usuario que quieres vincular.",
-      "fr": "La console a refusé l’Account ID. Suivez le guide avec le compte PSN de l’utilisateur à associer.",
-      "de": "Die Konsole hat die Account-ID abgelehnt. Verwende die Anleitung mit dem PSN-Konto des zu koppelnden Benutzers.",
-      "pt-BR": "O console rejeitou o Account ID. Siga o guia de consulta com a conta PSN do usuário que deseja parear.",
-      "ru": "Консоль отклонила Account ID. Выполните поиск по инструкции с учётной записью PSN пользователя для сопряжения.",
-      "tr": "Konsol Hesap Kimliğini reddetti. Eşleştirmek istediğiniz kullanıcının PSN hesabıyla arama kılavuzunu izleyin."
-    },
-    {
       "zh": "主机拒绝了串流（{} {}）。",
       "src": "include/veyra/xbox/ErrorDiagnostics.h",
       "zh-TW": "主機拒絕了串流（{} {}）。",
@@ -10975,48 +10163,6 @@
       "pt-BR": "O hospedeiro recusou o fluxo ({} {}).",
       "ru": "При этом хозяин отказался от потока {}{}.",
       "tr": "Sunucu yayını reddetti ({} {})."
-    },
-    {
-      "zh": "主机拒绝了启动请求（{}）。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "主機拒絕了啟動請求（{}）。",
-      "en": "The host refused the start request ({}).",
-      "ja": "ホストが開始要求を拒否しました（{}）。",
-      "ko": "호스트가 시작 요청을 거부했습니다({}).",
-      "es": "El anfitrión rechazó la solicitud de inicio ({}).",
-      "fr": "L'hôte a refusé la demande de départ ({}).",
-      "de": "Der Host lehnte die Startanforderung ab ({}).",
-      "pt-BR": "A máquina recusou o pedido inicial ({}).",
-      "ru": "Хозяин отказался от стартовой заявки {}.",
-      "tr": "Sunucu başlatma isteğini reddetti ({})."
-    },
-    {
-      "zh": "主机拒绝了已保存的配对，请使用同一 PSN 账号和主机新生成的配对码重新配对。",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "主機拒絕了已儲存的配對，請使用相同的 PSN 帳號和主機新產生的配對碼重新配對。",
-      "en": "The console rejected the saved pairing. Pair again with the same PSN account and a new code from the console.",
-      "ja": "本体が保存済みのペアリングを拒否しました。同じ PSN アカウントと本体で発行した新しいコードでペアリングしてください。",
-      "ko": "콘솔이 저장된 페어링을 거부했습니다. 동일한 PSN 계정과 콘솔의 새 코드로 다시 페어링하세요.",
-      "es": "La consola rechazó la vinculación guardada. Vuelve a vincular con la misma cuenta PSN y un código nuevo de la consola.",
-      "fr": "La console a refusé l’association enregistrée. Associez-la de nouveau avec le même compte PSN et un nouveau code de la console.",
-      "de": "Die Konsole hat die gespeicherte Kopplung abgelehnt. Kopple erneut mit demselben PSN-Konto und einem neuen Code der Konsole.",
-      "pt-BR": "O console rejeitou o pareamento salvo. Pareie novamente com a mesma conta PSN e um novo código do console.",
-      "ru": "Консоль отклонила сохранённое сопряжение. Используйте ту же учётную запись PSN и новый код консоли.",
-      "tr": "Konsol kayıtlı eşleştirmeyi reddetti. Aynı PSN hesabı ve konsoldan alınan yeni bir kodla yeniden eşleştirin."
-    },
-    {
-      "zh": "主机拒绝了请求（%1）。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "主機拒絕了請求（%1）。",
-      "en": "The host refused the request (%1).",
-      "ja": "ホストが要求を拒否しました（%1）。",
-      "ko": "호스트가 요청을 거부했습니다(%1).",
-      "es": "El anfitrión rechazó la solicitud (%1).",
-      "fr": "L'hôte a refusé la demande (%1).",
-      "de": "Der Host lehnte die Anfrage ab (%1).",
-      "pt-BR": "O anfitrião recusou o pedido (%1).",
-      "ru": "Хозяин отклонил просьбу %1.",
-      "tr": "Sunucu isteği reddetti (%1)."
     },
     {
       "zh": "主机按这个尺寸编码；软件的超分与增强在收到之后再做",
@@ -11075,34 +10221,6 @@
       "tr": "Konsol Xbox hizmetlerine kayıtlı değil. Xbox'ta Ayarlar → Cihazlar ve bağlantılar → Uzaktan özellikler bölümünden uzaktan özellikleri etkinleştirin, güç modunu Uyku olarak ayarlayıp yeniden deneyin."
     },
     {
-      "zh": "主机未提供可识别的拒绝原因，请将本次连接的诊断日志提供给维护者。",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "主機未提供可辨識的拒絕原因，請將這次連線的診斷記錄提供給維護者。",
-      "en": "The console did not provide a recognized reason. Share the diagnostic log for this connection with the maintainers.",
-      "ja": "本体から判別可能な拒否理由が得られませんでした。この接続の診断ログを開発者に共有してください。",
-      "ko": "콘솔에서 확인 가능한 거부 사유를 보내지 않았습니다. 이번 연결의 진단 로그를 유지보수 담당자에게 공유하세요.",
-      "es": "La consola no envió un motivo reconocido. Comparte el registro de diagnóstico de esta conexión con los responsables.",
-      "fr": "La console n’a fourni aucun motif reconnu. Partagez le journal de diagnostic de cette connexion avec les mainteneurs.",
-      "de": "Die Konsole hat keinen erkennbaren Grund gemeldet. Teile das Diagnoseprotokoll dieser Verbindung mit dem Entwicklerteam.",
-      "pt-BR": "O console não forneceu um motivo reconhecido. Envie o log de diagnóstico desta conexão aos mantenedores.",
-      "ru": "Консоль не сообщила распознаваемую причину. Передайте разработчикам журнал диагностики этого подключения.",
-      "tr": "Konsol tanınan bir neden bildirmedi. Bu bağlantının tanılama günlüğünü geliştiricilerle paylaşın."
-    },
-    {
-      "zh": "主机正在和另一台设备配对，请稍后再试。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "主機正在和另一台裝置配對，請稍後再試。",
-      "en": "The host is pairing with another device; try again shortly.",
-      "ja": "ホストは別のデバイスとペアリング中です。しばらくしてから再試行してください。",
-      "ko": "호스트가 다른 장치와 페어링 중입니다. 잠시 후 다시 시도해 보세요.",
-      "es": "El host está emparejado con otro dispositivo; inténtalo de nuevo en breve.",
-      "fr": "L'hôte s'associe à un autre appareil; essayez à nouveau rapidement.",
-      "de": "Der Host koppelt sich mit einem anderen Gerät; versuchen Sie es in Kürze erneut.",
-      "pt-BR": "O host está emparelhando com outro dispositivo; tente novamente em breve.",
-      "ru": "Хост подключается к другому устройству; попробуйте снова.",
-      "tr": "Sunucu başka bir cihazla eşleşiyor; kısa süre sonra tekrar deneyin."
-    },
-    {
       "zh": "主机正在输出 HDR10 时，选 P010、Y210 或 P210，再把这里设为「HDR · PQ」。NV12、YUY2 和 RGB24 走「SDR · 709」。修改后重新连接才生效。",
       "src": "qml/OnboardingGuide.qml",
       "zh-TW": "主機正在輸出 HDR10 時，選擇 P010、Y210 或 P210，再將這裡設為「HDR · PQ」。NV12、YUY2 和 RGB24 請選「SDR · 709」。變更後重新連線才會生效。",
@@ -11115,48 +10233,6 @@
       "pt-BR": "Se o console estiver enviando HDR10, selecione P010, Y210 ou P210 e ajuste a entrada para HDR · PQ. Use SDR · 709 com NV12, YUY2 ou RGB24. Reconecte a fonte para aplicar a alteração.",
       "ru": "Если консоль выдаёт HDR10, выберите P010, Y210 или P210 и установите HDR · PQ. Для NV12, YUY2 и RGB24 используйте SDR · 709. Чтобы применить изменения, подключите источник заново.",
       "tr": "Konsolunuz HDR10 gönderirken P010, Y210 veya P210 seçin ve girişi HDR · PQ yapın. NV12, YUY2 veya RGB24 için SDR · 709 kullanın. Değişikliği uygulamak için yeniden bağlanın."
-    },
-    {
-      "zh": "主机正在运行另一个游戏。先选它继续，或点「退出游戏」结束它（未保存的进度会丢失），再开始新的。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "主機正在執行另一個遊戲。先選它繼續，或點「退出遊戲」結束它（未儲存的進度會丟失），再開始新的。",
-      "en": "The host is running another game. Select it to continue, or click Quit game to end it (unsaved progress is lost), then start a new one.",
-      "ja": "ホストで別のゲームが実行中です。それを選んで続けるか、「ゲームを終了」を押して終了してから（保存していない進行状況は失われます）新しく開始してください。",
-      "ko": "호스트가 다른 게임을 실행 중입니다. 해당 게임을 선택해 게임 종료를 누른 뒤 새 게임을 시작하세요. 저장하지 않은 진행 내용은 사라집니다.",
-      "es": "El anfitrión está ejecutando otro juego. Seleccione para continuar, o haga clic en el juego Quit para terminarlo (el progreso sin salvar se pierde), luego empezar una nueva.",
-      "fr": "L'hôte dirige un autre jeu. Sélectionnez-le pour continuer, ou cliquez sur Quitter le jeu pour y mettre fin (les progrès non enregistrés sont perdus), puis lancez un nouveau jeu.",
-      "de": "Der Gastgeber läuft ein anderes Spiel. Wählen Sie es aus, um fortzufahren, oder klicken Sie auf Das Spiel beenden, um es zu beenden (nicht gespeicherter Fortschritt ist verloren), und starten Sie dann einen neuen.",
-      "pt-BR": "A máquina está a executar outro jogo. Selecione-o para continuar, ou clique em Sair do jogo para acabar com ele (o progresso não salvo é perdido), em seguida, iniciar um novo.",
-      "ru": "Хозяин запускает еще одну игру. Выберите его, чтобы продолжить, или нажмите «Выйти из игры», чтобы закончить его (несохраненный прогресс потерян), а затем начните новую.",
-      "tr": "Sunucuda başka bir oyun çalışıyor. Devam etmek için onu seçin ya da sonlandırmak için Oyundan çık'a tıklayın (kaydedilmemiş ilerleme kaybolur), sonra yenisini başlatın."
-    },
-    {
-      "zh": "主机没有及时回应，请检查网络。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "主機沒有及時回應，請檢查網路。",
-      "en": "The host did not respond in time; check the network.",
-      "ja": "ホストの応答がありません。ネットワークを確認してください。",
-      "ko": "호스트가 제때 응답하지 않았습니다. 네트워크를 확인하세요.",
-      "es": "El host no respondió a tiempo; comprueba la red.",
-      "fr": "L'hôte n'a pas répondu à temps; vérifiez le réseau.",
-      "de": "Der Host hat nicht rechtzeitig geantwortet; Überprüfen Sie das Netzwerk.",
-      "pt-BR": "O host não respondeu a tempo; verifique a rede.",
-      "ru": "Хост не ответил вовремя; проверьте сеть.",
-      "tr": "Sunucu zamanında yanıt vermedi; ağı kontrol edin."
-    },
-    {
-      "zh": "主机没有返回串流地址。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "主機沒有返回串流地址。",
-      "en": "The host returned no streaming address.",
-      "ja": "ホストがストリーミングのアドレスを返しませんでした。",
-      "ko": "호스트가 스트리밍 주소를 반환하지 않았습니다.",
-      "es": "El anfitrión no devolvió ninguna dirección de transmisión.",
-      "fr": "L'hôte n'a retourné aucune adresse de streaming.",
-      "de": "Der Host hat keine Streaming-Adresse zurückgegeben.",
-      "pt-BR": "A máquina não devolveu nenhum endereço de transmissão.",
-      "ru": "Хост не возвращал потоковый адрес.",
-      "tr": "Sunucu yayın adresi döndürmedi."
     },
     {
       "zh": "主机没有返回可解码的画面，请检查主机和网络后重新连接。",
@@ -11187,34 +10263,6 @@
       "tr": "Sunucuya şu an ulaşılamıyor (çevrimdışı, uykuda ya da adresi değişmiş). Açıp Yenile'ye tıklayın."
     },
     {
-      "zh": "主机的回应无法识别（不是 Sunshine / GameStream 主机？）。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "主機的回應無法識別（不是 Sunshine / GameStream 主機？）。",
-      "en": "The host's reply was not recognized (not a Sunshine / GameStream host?).",
-      "ja": "ホストの応答を認識できません（Sunshine / GameStream ホストではない？）。",
-      "ko": "호스트 응답을 인식하지 못했습니다. Sunshine 또는 GameStream 호스트인지 확인하세요.",
-      "es": "La respuesta del anfitrión no fue reconocida (no un Sunshine / GameStream host?).",
-      "fr": "La réponse de l'hôte n'a pas été reconnue (pas un hôte Sunshine / GameStream?).",
-      "de": "Die Antwort des Hosts wurde nicht erkannt (kein Sunshine / GameStream-Host?).",
-      "pt-BR": "A resposta do host não foi reconhecida (não é uma Sunshine / GameStream host?).",
-      "ru": "Ответ хоста не был распознан (не Sunshine / хост GameStream?).",
-      "tr": "Sunucunun yanıtı tanınmadı (Sunshine / GameStream sunucusu değil mi?)."
-    },
-    {
-      "zh": "主机的证书与配对时保存的不一致（主机重装过，或这不是配对过的那台）。请删除这台主机后重新配对。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "主機的證書與配對時儲存的不一致（主機重裝過，或這不是配對過的那台）。請刪除這台主機後重新配對。",
-      "en": "The host's certificate does not match the one saved at pairing (the host was reinstalled, or this is not the paired one). Remove this host and pair again.",
-      "ja": "ホストの証明書がペアリング時に保存したものと一致しません（ホストが再インストールされたか、ペアリングしたホストではありません）。このホストを削除して再ペアリングしてください。",
-      "ko": "호스트의 인증서가 페어링 시 저장된 인증서와 일치하지 않습니다(호스트가 다시 설치되었거나 페어링된 인증서가 아닙니다). 이 호스트를 제거하고 다시 페어링하세요.",
-      "es": "El certificado del host no coincide con el guardado en el emparejado (el host fue reinstalado, o éste no es el emparejado). Retire este host y pare de nuevo.",
-      "fr": "Le certificat de l'hôte ne correspond pas à celui enregistré lors de l'appariement (l'hôte a été réinstallé, ou ce n'est pas celui-ci). Enlevez cet hôte et doublez à nouveau.",
-      "de": "Das Zertifikat des Hosts stimmt nicht mit dem beim Pairing gespeicherten überein (der Host wurde neu installiert oder dies ist nicht der gepaarte). Entfernen Sie diesen Host und Pair erneut.",
-      "pt-BR": "O certificado da máquina não corresponde ao salvo no emparelhamento (a máquina foi reinstalada, ou este não é o emparelhado). Remova esta máquina e emparelhe novamente.",
-      "ru": "Сертификат хоста не соответствует тому, который был сохранен при спаривании (хост был переустановлен, или это не спаренный). Удалите этого хозяина и снова попаритесь.",
-      "tr": "Sunucunun sertifikası eşleştirmede kaydedilenle eşleşmiyor (sunucu yeniden kurulmuş ya da eşleştirilen sunucu bu değil). Bu sunucuyu kaldırıp yeniden eşleştirin."
-    },
-    {
       "zh": "主机被占用",
       "src": "qml/CaptureSourceDialog.qml",
       "zh-TW": "主機使用中",
@@ -11241,20 +10289,6 @@
       "pt-BR": "O console deve ser conectado com a mesma conta, com recursos remotos habilitados em Configurações → Dispositivos e conexões → Recursos remotos",
       "ru": "Консоль должна быть подписана с той же учетной записью, с удаленными функциями, включенными в Настройки → Устройства и соединения → Удаленные функции",
       "tr": "Konsolda aynı hesapla oturum açılmış ve Ayarlar → Cihazlar ve bağlantılar → Uzak özellikler altında uzak özellikler etkinleştirilmiş olmalıdır"
-    },
-    {
-      "zh": "主机转换画面失败。开启 HDR 时，主机桌面分辨率与串流分辨率不兼容会这样。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "主機轉換畫面失敗。開啟 HDR 時，主機桌面解析度與串流解析度不相容會這樣。",
-      "en": "The host failed to convert the picture. With HDR on, this happens when the host desktop resolution is incompatible with the stream resolution.",
-      "ja": "ホストで映像の変換に失敗しました。HDR オン時、ホストのデスクトップ解像度とストリーミング解像度が合わないと発生します。",
-      "ko": "호스트의 영상 변환이 실패했습니다. HDR을 켰을 때 호스트 화면 해상도와 스트리밍 해상도가 맞지 않으면 발생할 수 있습니다.",
-      "es": "El anfitrión no logró convertir la imagen. Con HDR encendido, esto sucede cuando la resolución de escritorio host es incompatible con la resolución de flujo.",
-      "fr": "L'hôte n'a pas converti l'image. Avec HDR en marche, cela se produit lorsque la résolution du bureau hôte est incompatible avec la résolution du flux.",
-      "de": "Der Gastgeber konnte das Bild nicht konvertieren. Mit HDR on geschieht dies, wenn die Host-Desktop-Auflösung mit der Stream-Auflösung inkompatibel ist.",
-      "pt-BR": "A máquina falhou em converter a imagem. Com HDR on, isso acontece quando a resolução do desktop do host é incompatível com a resolução do fluxo.",
-      "ru": "Ведущему не удалось преобразовать картину. При включении HDR это происходит, когда разрешение рабочего стола хоста несовместимо с разрешением потока.",
-      "tr": "Sunucu görüntüyü dönüştüremedi. HDR açıkken, sunucunun masaüstü çözünürlüğü yayın çözünürlüğüyle uyumsuz olduğunda bu olur."
     },
     {
       "zh": "主机连上了，但数据通道握手超时。请检查 Windows 代理、Clash TUN 模式或加速器分流设置（建议关闭 TUN 或改用 V2 增强版传输引擎）后重试。",
@@ -11297,20 +10331,6 @@
       "pt-BR": "As credenciais de emparelhamento de console estão criptografadas no diretório de dados do usuário.",
       "ru": "Консольные парные учетные данные шифруются в каталоге пользовательских данных.",
       "tr": "Konsol eşleştirme bilgileri kullanıcı veri klasöründe şifreli tutulur."
-    },
-    {
-      "zh": "主机长时间没有准备好串流。请确认主机开着并且网络正常。",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "主機長時間沒有準備好串流。請確認主機開著並且網路正常。",
-      "en": "The host was not ready to stream for a long time. Make sure it is on and the network works.",
-      "ja": "ホストが長時間ストリーミングの準備ができていません。電源とネットワークを確認してください。",
-      "ko": "호스트의 스트리밍 준비가 지연되고 있습니다. 전원과 네트워크를 확인하세요.",
-      "es": "El anfitrión no estaba listo para fluir durante mucho tiempo. Asegúrese de que está encendida y la red funciona.",
-      "fr": "L'hôte n'était pas prêt à diffuser pendant longtemps. Assurez-vous qu'il est allumé et que le réseau fonctionne.",
-      "de": "Der Gastgeber war lange Zeit nicht bereit zu streamen. Stellen Sie sicher, dass es eingeschaltet ist und das Netzwerk funktioniert.",
-      "pt-BR": "O anfitrião não estava pronto para transmitir por muito tempo. Certifique-se de que está ligado e que a rede funciona.",
-      "ru": "Хозяин долго не был готов к стриму. Убедитесь, что он включен и сеть работает.",
-      "tr": "Sunucu uzun süre yayına hazır olmadı. Açık olduğundan ve ağın çalıştığından emin olun."
     },
     {
       "zh": "主机高清重制",
@@ -12363,34 +11383,6 @@
       "tr": "Düşük Gecikmeli Rekabetçi Yakalama"
     },
     {
-      "zh": "低延迟采集中",
-      "src": "src/source/MagewellCapture.cpp",
-      "zh-TW": "低延遲擷取中",
-      "en": "Low-latency capture on",
-      "ja": "低遅延キャプチャー中",
-      "ko": "저지연 캡처 사용",
-      "es": "Captura de baja potencia",
-      "fr": "Capture à faible latence",
-      "de": "Erfassung niedriger Latenz",
-      "pt-BR": "Captação de baixa latência em",
-      "ru": "Низкая задержка захвата",
-      "tr": "Düşük gecikmeli yakalama açık"
-    },
-    {
-      "zh": "低延迟采集中 · 一帧从开始进卡到完整进内存 {:.1f} ms",
-      "src": "src/source/MagewellCapture.cpp",
-      "zh-TW": "低延遲擷取中 · 一幀從開始進卡到完整進記憶體 {:.1f} ms",
-      "en": "Low-latency capture on · a frame takes {:.1f} ms from entering the card to fully in memory",
-      "ja": "低遅延キャプチャー中 · 1 フレームがカードに入ってからメモリに揃うまで {:.1f} ms",
-      "ko": "저지연 캡처 켜짐 · 카드 수신 후 메모리 전송 완료까지 {:.1f}ms",
-      "es": "Captura de baja latencia en · un marco toma {:.1f} ms desde la entrada de la tarjeta hasta completamente en memoria",
-      "fr": "Prise de faible latence sur · une image prend {:.1f} ms de l'entrée de la carte à la mémoire complète",
-      "de": "Low Latenz Capture auf · ein Frame nimmt {:.1f} ms vom Betreten der Karte bis zum vollständigen Speicher",
-      "pt-BR": "Captura de baixa latência em · um quadro leva {:.1f} ms desde a introdução do cartão até à memória completa",
-      "ru": "Захват с низкой задержкой · кадр принимает {:.1f} ms От ввода карты до полной памяти",
-      "tr": "Düşük gecikmeli yakalama açık · bir karenin karta girişinden belleğe tamamen yazılmasına kadar {:.1f} ms geçiyor"
-    },
-    {
       "zh": "低延迟队列",
       "src": "qml/NodePage.qml",
       "zh-TW": "低延遲佇列",
@@ -12851,34 +11843,6 @@
       "pt-BR": "Salve a última imagem e som (%1)",
       "ru": "Сохранить последнюю картинку и звук (%1)",
       "tr": "En son görüntü ve sesi kaydet (%1)"
-    },
-    {
-      "zh": "保存的 BMD 制式不可用，请重新选择",
-      "src": "src/source/DeckLinkCapture.cpp",
-      "zh-TW": "儲存的 BMD 制式無法使用，請重新選擇",
-      "en": "Saved BMD format is unavailable. Select a format again.",
-      "ja": "保存された BMD 形式を使用できません。形式を選び直してください。",
-      "ko": "저장된 BMD 형식을 사용할 수 없습니다. 형식을 다시 선택하세요.",
-      "es": "El formato BMD guardado no está disponible. Seleccione un formato de nuevo.",
-      "fr": "Le format BMD sauvegardé n'est pas disponible. Sélectionnez à nouveau un format.",
-      "de": "Das gespeicherte BMD-Format ist nicht verfügbar. Wählen Sie erneut ein Format aus.",
-      "pt-BR": "O formato BMD salvo não está disponível. Selecione um formato novamente.",
-      "ru": "Сохраненный формат BMD недоступен. Выберите формат еще раз.",
-      "tr": "Kayıtlı BMD formatı kullanılamıyor. Yeniden bir format seçin."
-    },
-    {
-      "zh": "保存的 BMD 输入口无效，请重新选择设备和 HDMI/SDI 输入",
-      "src": "src/source/DeckLinkDriver.cpp",
-      "zh-TW": "儲存的 BMD 輸入埠無效，請重新選擇裝置及 HDMI/SDI 輸入",
-      "en": "The saved BMD input connection is invalid. Select the device and HDMI/SDI input again.",
-      "ja": "保存された BMD 入力端子が無効です。デバイスと HDMI/SDI 入力を選び直してください。",
-      "ko": "저장된 BMD 입력 연결이 잘못되었습니다. 장치와 HDMI/SDI 입력을 다시 선택하세요.",
-      "es": "La conexión de entrada BMD guardada es nula. Seleccione el dispositivo y HDMI /SDI de nuevo.",
-      "fr": "La connexion d'entrée BMD enregistrée est invalide. Sélectionnez à nouveau l'appareil et l'entrée HDMI /SDI.",
-      "de": "Der gespeicherte BMD-Eingangsanschluss ist ungültig. Wählen Sie das Gerät und HDMI /SDI-Eingabe erneut aus.",
-      "pt-BR": "A conexão de entrada BMD salva é inválida. Selecione o dispositivo e HDMI /SDI input novamente.",
-      "ru": "Сохраненное входное соединение BMD является недействительным. Выберите устройство и HDMI /SDI вход снова.",
-      "tr": "Kayıtlı BMD giriş bağlantısı geçersiz. Cihazı ve HDMI/SDI girişini yeniden seçin."
     },
     {
       "zh": "保存超时",
@@ -15022,20 +13986,6 @@
       "pt-BR": "Saída O",
       "ru": "Выход O",
       "tr": "Çıkış O"
-    },
-    {
-      "zh": "出错了：%1",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "出錯了：%1",
-      "en": "Something went wrong: %1",
-      "ja": "エラーが発生しました：%1",
-      "ko": "문제가 발생했습니다: %1",
-      "es": "Algo salió mal: %1",
-      "fr": "Quelque chose s'est mal passé: %1",
-      "de": "Etwas ging schief: %1",
-      "pt-BR": "Algo correu mal. %1",
-      "ru": "Что-то пошло не так: %1",
-      "tr": "Bir sorun oluştu: %1"
     },
     {
       "zh": "分区光影与分频微调（13 项）",
@@ -19686,20 +18636,6 @@
       "tr": "Telefonunuzda ya da tarayıcınızda şunu açın: "
     },
     {
-      "zh": "在手机或浏览器打开 %1，输入上面的登录码，用你的 Xbox（微软）账号登录。登录完成后这里会自动继续。",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "在手機或瀏覽器開啟 %1，輸入上面的登入碼，用你的 Xbox（微軟）帳號登入。登入完成後這裡會自動繼續。",
-      "en": "On your phone or browser, open %1, enter the code above and sign in with your Xbox (Microsoft) account. This continues automatically once you have signed in.",
-      "ja": "スマートフォンまたはブラウザーで %1 を開き、上のコードを入力して Xbox（Microsoft）アカウントでサインインしてください。完了すると自動で続行します。",
-      "ko": "휴대폰이나 브라우저에서 %1을 열고 위의 코드를 입력한 후 Xbox(Microsoft) 계정으로 로그인하세요. 로그인하면 자동으로 계속됩니다.",
-      "es": "En su teléfono o navegador, abra %1, introduzca el código de arriba y inicie sesión con su Xbox (Microsoft). Esto continúa automáticamente una vez que hayas firmado.",
-      "fr": "Sur votre téléphone ou navigateur, ouvrez %1, entrez le code ci-dessus et connectez-vous avec votre Xbox (Microsoft) compte. Cela se poursuit automatiquement une fois que vous avez signé.",
-      "de": "Öffnen Sie auf Ihrem Telefon oder Browser %1, geben Sie den oben genannten Code ein und melden Sie sich mit Ihrem Xbox (Microsoft) Konto. Dies wird automatisch fortgesetzt, sobald Sie sich angemeldet haben.",
-      "pt-BR": "No seu telemóvel ou navegador, abra %1, insira o código acima e entre com o seu Xbox (Microsoft) conta. Isto continua automaticamente uma vez que você tenha assinado.",
-      "ru": "На вашем телефоне или браузере откройте %1, введите код выше и войдите с вашим Xbox (Microsoft). Это происходит автоматически после того, как вы вошли в систему.",
-      "tr": "Telefonunuzda ya da tarayıcınızda %1 adresini açın, yukarıdaki kodu girin ve Xbox (Microsoft) hesabınızla oturum açın. Oturum açtıktan sonra otomatik devam eder."
-    },
-    {
       "zh": "在最后一层 NR 之后稳住未变化的像素。",
       "src": "qml/NodePage.qml",
       "zh-TW": "在最後一層 NR 之後穩住未變化的像素。",
@@ -19880,20 +18816,6 @@
       "pt-BR": "Na tela inicial, abra Placa de captura para configurar a captura do sinal HDMI.",
       "ru": "На главной странице откройте «Карта захвата», чтобы настроить захват сигнала HDMI.",
       "tr": "HDMI girişinizi ayarlamak için ana sayfada Yakalama kartı'nı açın."
-    },
-    {
-      "zh": "地址格式不对。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "地址格式不對。",
-      "en": "The address format is wrong.",
-      "ja": "アドレスの形式が正しくありません。",
-      "ko": "주소 형식이 잘못되었습니다.",
-      "es": "El formato de la dirección está mal.",
-      "fr": "Le format d'adresse est incorrect.",
-      "de": "Das Adressformat ist falsch.",
-      "pt-BR": "O formato do endereço está errado.",
-      "ru": "Формат адреса неправильный.",
-      "tr": "Adres formatı yanlış."
     },
     {
       "zh": "场景氛围与关联",
@@ -23214,20 +22136,6 @@
       "tr": "Son konumdan devam edildi: %1"
     },
     {
-      "zh": "已从本机删除；主机没有回应，它那边的配对记录需要在 Sunshine 网页里自己清除。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "已從本機刪除；主機沒有回應，它那邊的配對記錄需要在 Sunshine 網頁裡自己清除。",
-      "en": "Removed from this PC; the host did not respond, so its pairing record has to be cleared in the Sunshine web page.",
-      "ja": "この PC から削除しました。ホストが応答しないため、ホスト側のペアリング記録は Sunshine の Web ページで削除してください。",
-      "ko": "이 PC에서 제거되었습니다. 호스트가 응답하지 않으므로 Sunshine 웹페이지에서 페어링 기록을 지워야 합니다.",
-      "es": "Quitado de este PC; el anfitrión no respondió, por lo que su registro de emparejamiento tiene que ser aclarado en la página web Sunshine.",
-      "fr": "Supprimé de ce PC; l'hôte n'a pas répondu, de sorte que son enregistrement d'appariement doit être effacé dans la page web Sunshine.",
-      "de": "Aus dieser PC entfernt; der Host hat nicht geantwortet, daher muss sein Pairing-Datensatz auf der Sunshine Webseite gelöscht werden.",
-      "pt-BR": "Removido deste PC; o host não respondeu, então seu registro de pareamento tem que ser limpo na página Sunshine.",
-      "ru": "Удаленный из этого PC; хост не ответил, поэтому его запись сопряжения должна быть очищена на веб-странице Sunshine.",
-      "tr": "Bu PC'den kaldırıldı; sunucu yanıt vermediği için eşleştirme kaydının Sunshine web sayfasından silinmesi gerekiyor."
-    },
-    {
       "zh": "已使用这套权重推理",
       "src": "src/ui/bridge/Chain.cpp",
       "zh-TW": "已使用這套權重推論",
@@ -23522,20 +22430,6 @@
       "tr": "Oynatma kaynağı değişti; kayıt kaydedildi"
     },
     {
-      "zh": "已删除。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "已刪除。",
-      "en": "Removed.",
-      "ja": "削除しました。",
-      "ko": "제거됨.",
-      "es": "Retirada.",
-      "fr": "Supprimé.",
-      "de": "Abgenommen.",
-      "pt-BR": "Removido.",
-      "ru": "Убрали.",
-      "tr": "Kaldırıldı."
-    },
-    {
       "zh": "已刷新显示器状态：系统 HDR %1 · 可变刷新 %2",
       "src": "src/ui/bridge/Status.cpp",
       "zh-TW": "已重新整理顯示器狀態：系統 HDR %1 · 可變更新 %2",
@@ -23676,20 +22570,6 @@
       "tr": "İptal edildi · yeniden başlatılabilir"
     },
     {
-      "zh": "已取消。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "已取消。",
-      "en": "Cancelled.",
-      "ja": "キャンセルしました。",
-      "ko": "취소.",
-      "es": "Cancelado.",
-      "fr": "Annulé.",
-      "de": "Storniert.",
-      "pt-BR": "Cancelado.",
-      "ru": "Отменен.",
-      "tr": "İptal edildi."
-    },
-    {
       "zh": "已取消启动默认预设",
       "src": "qml/ManagePresetsDialog.qml",
       "zh-TW": "已取消啟動預設預設",
@@ -23746,20 +22626,6 @@
       "tr": "Arama iptal edildi"
     },
     {
-      "zh": "已取消登录。",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "已取消登入。",
-      "en": "Sign-in cancelled.",
-      "ja": "サインインをキャンセルしました。",
-      "ko": "로그인이 취소되었습니다.",
-      "es": "Inicie sesión cancelada.",
-      "fr": "Signature annulée.",
-      "de": "Sign-in abgesagt.",
-      "pt-BR": "Inscrição cancelada.",
-      "ru": "Регистрация отменена.",
-      "tr": "Oturum açma iptal edildi."
-    },
-    {
       "zh": "已取消配对",
       "src": "src/ui/bridge/RemotePlay.cpp",
       "zh-TW": "已取消配對",
@@ -23772,20 +22638,6 @@
       "pt-BR": "Pareamento cancelado",
       "ru": "Сопряжение отменено",
       "tr": "Eşleştirme iptal edildi"
-    },
-    {
-      "zh": "已取消配对。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "已取消配對。",
-      "en": "Pairing cancelled.",
-      "ja": "ペアリングをキャンセルしました。",
-      "ko": "페어링이 취소되었습니다.",
-      "es": "Pareado cancelado.",
-      "fr": "L'appariement est annulé.",
-      "de": "Pairing abgesagt.",
-      "pt-BR": "O pareamento foi cancelado.",
-      "ru": "Парирование отменено.",
-      "tr": "Eşleştirme iptal edildi."
     },
     {
       "zh": "已取消：完成 %1 / %2",
@@ -23870,20 +22722,6 @@
       "pt-BR": "Activado, à espera da imagem processada.",
       "ru": "Включено, ожидание обработанной картины.",
       "tr": "Etkin, işlenmiş görüntü bekleniyor."
-    },
-    {
-      "zh": "已和主机配对",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "已和主機配對",
-      "en": "Paired with the host",
-      "ja": "ホストとペアリング済み",
-      "ko": "호스트와 페어링됨",
-      "es": "Junto con el anfitrión",
-      "fr": "Jumelé avec l'hôte",
-      "de": "Gepaart mit dem Gastgeber",
-      "pt-BR": "Emparelhado com a máquina",
-      "ru": "В паре с хозяином",
-      "tr": "Sunucuyla eşleştirildi"
     },
     {
       "zh": "已在「采集卡」里打开 PS5 手柄控制：连接采集卡时只用远程游玩传手柄",
@@ -24838,34 +23676,6 @@
       "tr": "PSN oturumu açıldı"
     },
     {
-      "zh": "已登录 Xbox",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "已登入 Xbox",
-      "en": "Signed in to Xbox",
-      "ja": "Xbox にサインイン済み",
-      "ko": "Xbox에 로그인됨",
-      "es": "Se registró en Xbox",
-      "fr": "Signé à Xbox",
-      "de": "Angemeldet bei Xbox",
-      "pt-BR": "Assinado em Xbox",
-      "ru": "Подпись Xbox",
-      "tr": "Xbox'ta oturum açıldı"
-    },
-    {
-      "zh": "已登录。",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "已登入。",
-      "en": "Signed in.",
-      "ja": "サインインしました。",
-      "ko": "로그인했습니다.",
-      "es": "Firmada.",
-      "fr": "Signé.",
-      "de": "Unterzeichnet.",
-      "pt-BR": "Assinado.",
-      "ru": "Входите.",
-      "tr": "Oturum açıldı."
-    },
-    {
       "zh": "已登录，但加密存档写入失败；本次可用，重启后需重新登录。",
       "src": "src/ui/PsnService.cpp",
       "zh-TW": "已登入，但加密存檔寫入失敗；本次可使用，重新啟動後需重新登入。",
@@ -24878,20 +23688,6 @@
       "pt-BR": "Sessão iniciada, mas houve falha ao gravar o arquivo criptografado; utilizável nesta sessão, mas será necessário entrar novamente após reiniciar.",
       "ru": "Вход выполнен, но не удалось записать зашифрованные данные; вход действует в этом сеансе, после перезапуска потребуется войти снова.",
       "tr": "Oturum açıldı ancak şifreli kayıt dosyası yazılamadı; bu oturumda kullanılabilir, yeniden başlattıktan sonra tekrar oturum açmanız gerekir."
-    },
-    {
-      "zh": "已登录，但这个账号下没有找到主机。请在主机上用同一个账号登录，并在 设置 → 设备和连接 → 远程功能 里启用远程功能。",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "已登入，但這個帳號下沒有找到主機。請在主機上用同一個帳號登入，並在 設定 → 裝置和連接 → 遠程功能 裡啟用遠程功能。",
-      "en": "Signed in, but no console was found under this account. Sign in on the console with the same account and enable remote features under Settings → Devices & connections → Remote features.",
-      "ja": "サインインしましたが、このアカウントに本体が見つかりません。本体で同じアカウントにサインインし、設定 → デバイスと接続 → リモート機能 でリモート機能を有効にしてください。",
-      "ko": "로그인했지만 이 계정에서 콘솔을 찾을 수 없습니다. 동일한 계정으로 콘솔에 로그인하고 설정 → 장치 및 연결 → 원격 기능에서 원격 기능을 활성화하세요.",
-      "es": "Se registró, pero no se encontró consola bajo esta cuenta. Inicie sesión en la consola con la misma cuenta y active funciones remotas bajo Ajustes → Dispositivos &amp; conexiones → Características remotas.",
-      "fr": "Signé, mais aucune console n'a été trouvée sous ce compte. Connectez-vous sur la console avec le même compte et activez les fonctions distantes sous Paramètres → Appareils et connexions → Fonctions distantes.",
-      "de": "Angemeldet, aber keine Konsole wurde unter diesem Konto gefunden. Melden Sie sich auf der Konsole mit dem gleichen Konto an und aktivieren Sie Remote-Funktionen unter Einstellungen → Geräte & Verbindungen → Remote-Funktionen.",
-      "pt-BR": "Assinado, mas nenhuma consola foi encontrada sob esta conta. Entre no console com a mesma conta e habilite recursos remotos em Configurações → Dispositivos e conexões → Recursos remotos.",
-      "ru": "Зарегистрировано, но консоли под этим аккаунтом не нашлось. Войдите в консоль с той же учетной записью и включите удаленные функции в разделе Настройки → Устройства и соединения → Удаленные функции.",
-      "tr": "Oturum açıldı ama bu hesapta konsol bulunamadı. Konsolda aynı hesapla oturum açın ve Ayarlar → Cihazlar ve bağlantılar → Uzak özellikler altında uzak özellikleri etkinleştirin."
     },
     {
       "zh": "已结束 PS5 手柄控制：PS5 同一时间只允许一个远程游玩连接",
@@ -25090,20 +23886,6 @@
       "tr": "İstendi"
     },
     {
-      "zh": "已请求主机退出游戏。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "已請求主機退出遊戲。",
-      "en": "Asked the host to quit the game.",
-      "ja": "ホストにゲームの終了を要求しました。",
-      "ko": "호스트에 게임 종료를 요청했습니다.",
-      "es": "Pidió al anfitrión que dejara el juego.",
-      "fr": "A demandé à l'hôte de quitter le jeu.",
-      "de": "Bitten Sie den Gastgeber, das Spiel zu beenden.",
-      "pt-BR": "Pediu à máquina para sair do jogo.",
-      "ru": "Попросил хозяина выйти из игры.",
-      "tr": "Sunucudan oyundan çıkması istendi."
-    },
-    {
       "zh": "已请求可变刷新，驱动尚未确认生效（AMD 驱动不报告是否生效，可看显示器菜单中的刷新率）；可检查窗口/全屏 G-SYNC 或 FreeSync 设置，当前状态不代表驱动已关闭",
       "src": "src/ui/bridge/FrameGeneration.cpp",
       "zh-TW": "已請求可變更新率，驅動尚未確認生效（AMD 驅動不回報是否生效，可看顯示器選單中的更新率）；可檢查視窗/全螢幕 G-SYNC 或 FreeSync 設定，目前狀態不代表驅動已關閉",
@@ -25256,20 +24038,6 @@
       "pt-BR": "Sessão da PSN encerrada neste PC; pareamentos via LAN e transmissões em andamento não são afetados.",
       "ru": "Выход из PSN на этом ПК выполнен; сопряжения по локальной сети и текущая трансляция не затронуты.",
       "tr": "Bu bilgisayarda PSN oturumu kapatıldı; LAN eşleştirmeleri ve devam eden akış etkilenmez."
-    },
-    {
-      "zh": "已退出登录，本机保存的登录信息已删除。",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "已登出，本機儲存的登入資訊已刪除。",
-      "en": "Signed out; the sign-in data saved on this PC was deleted.",
-      "ja": "サインアウトしました。この PC に保存されたサインイン情報は削除しました。",
-      "ko": "로그아웃되었습니다. 이 PC에 저장된 로그인 데이터가 삭제되었습니다.",
-      "es": "Firmado; se suprimieron los datos de registro guardados en este PC.",
-      "fr": "Signé; les données de connexion enregistrées sur ce PC ont été supprimées.",
-      "de": "Abgemeldet; die auf dieser PC gespeicherten Anmeldedaten wurden gelöscht.",
-      "pt-BR": "Assinado; os dados de entrada guardados neste PC foram apagados.",
-      "ru": "Зарегистрированные данные, сохраненные на этом PC, были удалены.",
-      "tr": "Oturum kapatıldı; bu PC'de kayıtlı oturum verileri silindi."
     },
     {
       "zh": "已选中",
@@ -26152,20 +24920,6 @@
       "pt-BR": "Escolher automaticamente ao reproduzir",
       "ru": "Выбирать автоматически при воспроизведении",
       "tr": "Oynatmada otomatik seç"
-    },
-    {
-      "zh": "开机",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "開機",
-      "en": "Power on",
-      "ja": "電源オン",
-      "ko": "전원 켜기",
-      "es": "Energía",
-      "fr": "Puissance",
-      "de": "Einschalten",
-      "pt-BR": "Energia ligada",
-      "ru": "Включи питание",
-      "tr": "Aç"
     },
     {
       "zh": "开镜与移动",
@@ -29654,20 +28408,6 @@
       "tr": "Ağ Adresi Aç"
     },
     {
-      "zh": "打开美乐威采集通道失败",
-      "src": "src/source/MagewellCapture.cpp",
-      "zh-TW": "開啟美樂威擷取通道失敗",
-      "en": "Could not open the Magewell capture channel",
-      "ja": "Magewell のキャプチャーチャンネルを開けませんでした",
-      "ko": "Magewell 캡처 채널을 열 수 없습니다.",
-      "es": "No podía abrir el canal de captura Magewell",
-      "fr": "Impossible d'ouvrir le canal de capture Magewell",
-      "de": "Konnte den Magewell Capture Channel nicht öffnen",
-      "pt-BR": "Não foi possível abrir o canal de captura Magewell",
-      "ru": "Не удалось открыть канал захвата Magewell",
-      "tr": "Magewell yakalama kanalı açılamadı"
-    },
-    {
       "zh": "打开自动去重",
       "src": "qml/OnboardingGuide.qml",
       "zh-TW": "開啟自動去除重複幀",
@@ -29806,20 +28546,6 @@
       "pt-BR": "Processar imagens em lote…",
       "ru": "Пакетная обработка изображений…",
       "tr": "Görüntüleri toplu işle…"
-    },
-    {
-      "zh": "找不到与所选设备对应的美乐威 Pro Capture 通道",
-      "src": "src/source/MagewellCapture.cpp",
-      "zh-TW": "找不到與所選裝置對應的美樂威 Pro Capture 通道",
-      "en": "No Magewell Pro Capture channel matches the selected device",
-      "ja": "選択したデバイスに対応する Magewell Pro Capture のチャンネルが見つかりません",
-      "ko": "선택한 장치와 일치하는 Magewell Pro Capture 채널이 없습니다.",
-      "es": "No Magewell El canal Pro Capture coincide con el dispositivo seleccionado",
-      "fr": "Non Magewell Le canal Pro Capture correspond à l'appareil sélectionné",
-      "de": "Kein Magewell Pro Capture-Kanal passt zum ausgewählten Gerät",
-      "pt-BR": "Não Magewell O canal Pro Capture corresponde ao dispositivo seleccionado",
-      "ru": "Канал Magewell Pro Capture не соответствует выбранному устройству",
-      "tr": "Seçilen cihazla eşleşen Magewell Pro Capture kanalı yok"
     },
     {
       "zh": "找不到主程序文件。请使用官方安装包修复，或检查 Windows 安全中心的保护历史记录。",
@@ -32958,34 +31684,6 @@
       "tr": "HUD tüm efektlerden hariç tutulamadı."
     },
     {
-      "zh": "无法建立串流连接（错误码 {}）。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "無法建立串流連接（錯誤碼 {}）。",
-      "en": "Could not establish the streaming connection (error {}).",
-      "ja": "ストリーミング接続を確立できませんでした（エラーコード {}）。",
-      "ko": "스트리밍 연결을 설정할 수 없습니다(오류 {}).",
-      "es": "No podía establecer la conexión de streaming (error {}).",
-      "fr": "Impossible d'établir la connexion de streaming (erreur {}.",
-      "de": "Konnte die Streaming-Verbindung nicht herstellen (Fehler {}).",
-      "pt-BR": "Não foi possível estabelecer a conexão de streaming (error {}).",
-      "ru": "Не удалось установить потоковое соединение (ошибка {}).",
-      "tr": "Yayın bağlantısı kurulamadı (hata {})."
-    },
-    {
-      "zh": "无法开始串流，请查看日志。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "無法開始串流，請查看日誌。",
-      "en": "Could not start streaming; see the log.",
-      "ja": "ストリーミングを開始できませんでした。ログを確認してください。",
-      "ko": "스트리밍을 시작할 수 없습니다. 로그를 참조하십시오.",
-      "es": "No podía empezar a streaming; ver el registro.",
-      "fr": "Impossible de démarrer le streaming; voir le journal.",
-      "de": "Konnte nicht mit dem Streaming beginnen; siehe Protokoll.",
-      "pt-BR": "Não foi possível iniciar a transmissão; veja o registro.",
-      "ru": "Не удалось запустить стриминг; смотрите журнал.",
-      "tr": "Yayın başlatılamadı; günlüğe bakın."
-    },
-    {
       "zh": "无法恢复现有模型，备份保留在 %1",
       "src": "src/ui/TranslationAssets.cpp",
       "zh-TW": "無法復原現有模型，備份保留在 %1",
@@ -35350,20 +34048,6 @@
       "pt-BR": "Nenhuma função ligada",
       "ru": "Ни одна функция не включена",
       "tr": "Hiçbir işlev açık değil"
-    },
-    {
-      "zh": "未启用：",
-      "src": "src/source/MagewellCapture.cpp",
-      "zh-TW": "未啟用：",
-      "en": "Not enabled: ",
-      "ja": "無効：",
-      "ko": "활성화되지 않음: ",
-      "es": "No está habilitado: ",
-      "fr": "Non activé: ",
-      "de": "Nicht aktiviert: ",
-      "pt-BR": "Não habilitado: ",
-      "ru": "Не включено: ",
-      "tr": "Etkin değil: "
     },
     {
       "zh": "未开启",
@@ -37844,20 +36528,6 @@
       "tr": "GPU ve yerel çalışma zamanları başlatılıyor…"
     },
     {
-      "zh": "正在删除…",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "正在刪除…",
-      "en": "Deleting…",
-      "ja": "削除中…",
-      "ko": "삭제 중…",
-      "es": "Eliminar...",
-      "fr": "Supprimer...",
-      "de": "Streichung...",
-      "pt-BR": "A apagar...",
-      "ru": "Удаление...",
-      "tr": "Siliniyor…"
-    },
-    {
       "zh": "正在刷新 PSN 登录…",
       "src": "src/ui/PsnService.cpp",
       "zh-TW": "正在重新整理 PSN 登入…",
@@ -37886,20 +36556,6 @@
       "tr": "Konsola Dinlenme Modu isteği gönderiliyor, lütfen bekleyin…"
     },
     {
-      "zh": "正在取消…",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "正在取消…",
-      "en": "Cancelling…",
-      "ja": "キャンセル中…",
-      "ko": "취소 중…",
-      "es": "Cancelando...",
-      "fr": "Annulation...",
-      "de": "Annullierung...",
-      "pt-BR": "Cancelar...",
-      "ru": "Отмена...",
-      "tr": "İptal ediliyor…"
-    },
-    {
       "zh": "正在取消并回收；等待项保留",
       "src": "src/engine/ExportQueue.cpp",
       "zh-TW": "正在取消並回收；等待項保留",
@@ -37912,34 +36568,6 @@
       "pt-BR": "Cancelar e limpar; itens de espera são mantidos",
       "ru": "Отмена и уборка; ожидающие предметы хранятся",
       "tr": "İptal ediliyor ve temizleniyor; bekleyen öğeler korunuyor"
-    },
-    {
-      "zh": "正在向微软请求登录码…",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "正在向微軟請求登入碼…",
-      "en": "Requesting a sign-in code from Microsoft…",
-      "ja": "Microsoft にサインインコードを要求中…",
-      "ko": "Microsoft에서 로그인 코드를 요청하는 중…",
-      "es": "Solicitar un código de registro de Microsoft...",
-      "fr": "Demander un code de connexion à Microsoft...",
-      "de": "Anfordern eines Anmeldecodes von Microsoft...",
-      "pt-BR": "Solicitando um código de entrada da Microsoft...",
-      "ru": "Запрос кода входа от Microsoft...",
-      "tr": "Microsoft'tan oturum açma kodu isteniyor…"
-    },
-    {
-      "zh": "正在唤醒主机并准备串流…",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "正在喚醒主機並準備串流…",
-      "en": "Waking the console and preparing the stream…",
-      "ja": "本体を起動し、ストリーミングを準備中…",
-      "ko": "콘솔을 깨우고 스트림을 준비하는 중…",
-      "es": "Despertando la consola y preparando el arroyo...",
-      "fr": "En réveillant la console et en préparant le flux...",
-      "de": "Die Konsole wecken und den Stream vorbereiten...",
-      "pt-BR": "Acordar o console e preparar o fluxo...",
-      "ru": "Пробуждение консоли и подготовка потока...",
-      "tr": "Konsol uyandırılıyor ve yayın hazırlanıyor…"
     },
     {
       "zh": "正在处理 %1 / %2：%3",
@@ -37982,20 +36610,6 @@
       "pt-BR": "Processando... você pode cancelar a qualquer momento",
       "ru": "Обработка... Вы можете отменить в любое время",
       "tr": "İşleniyor… istediğiniz zaman iptal edebilirsiniz"
-    },
-    {
-      "zh": "正在处理上一个操作，请稍候，或先点取消。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "正在處理上一個操作，請稍候，或先點取消。",
-      "en": "The previous action is still in progress; wait a moment or click Cancel first.",
-      "ja": "前の操作を処理中です。しばらく待つか、先にキャンセルしてください。",
-      "ko": "이전 작업이 아직 진행 중입니다. 잠시 기다리거나 먼저 취소를 클릭하세요.",
-      "es": "La acción anterior sigue en curso; espere un momento o haga clic en Cancelar primero.",
-      "fr": "L'action précédente est toujours en cours; attendez un moment ou cliquez sur Annuler en premier.",
-      "de": "Die vorherige Aktion ist noch im Gange; warten Sie einen Moment oder klicken Sie zuerst auf Abbrechen.",
-      "pt-BR": "A ação anterior ainda está em andamento; espere um momento ou clique em Cancelar primeiro.",
-      "ru": "Предыдущее действие все еще продолжается; подождите минуту или нажмите Отменить сначала.",
-      "tr": "Önceki işlem hâlâ sürüyor; biraz bekleyin ya da önce İptal'e tıklayın."
     },
     {
       "zh": "正在处理驱动配置…",
@@ -38122,34 +36736,6 @@
       "pt-BR": "Estabelecendo conexão com o PlayStation…",
       "ru": "Установка подключения к PlayStation…",
       "tr": "PlayStation bağlantısı kuruluyor…"
-    },
-    {
-      "zh": "正在建立串流…",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "正在建立串流…",
-      "en": "Setting up the stream…",
-      "ja": "ストリーミングを確立中…",
-      "ko": "스트림 설정 중…",
-      "es": "Configurando el flujo...",
-      "fr": "Mettre en place le flux...",
-      "de": "Einrichten des Streams...",
-      "pt-BR": "A configurar o fluxo...",
-      "ru": "Настройка потока...",
-      "tr": "Yayın ayarlanıyor…"
-    },
-    {
-      "zh": "正在建立连接…",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "正在建立連接…",
-      "en": "Connecting…",
-      "ja": "接続中…",
-      "ko": "연결 중…",
-      "es": "Conectando...",
-      "fr": "Connexion...",
-      "de": "Anschluss...",
-      "pt-BR": "Conectando...",
-      "ru": "Подключение...",
-      "tr": "Bağlanılıyor…"
     },
     {
       "zh": "正在开始屏幕捕获…",
@@ -38348,20 +36934,6 @@
       "tr": "Yakalama cihazları aranıyor… oynatma devam ediyor"
     },
     {
-      "zh": "正在检查主机…",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "正在檢查主機…",
-      "en": "Checking the host…",
-      "ja": "ホストを確認中…",
-      "ko": "호스트 확인 중…",
-      "es": "Revisando el anfitrión...",
-      "fr": "Vérification de l'hôte...",
-      "de": "Den Gastgeber überprüfen...",
-      "pt-BR": "A verificar a máquina...",
-      "ru": "Проверить хозяина...",
-      "tr": "Sunucu kontrol ediliyor…"
-    },
-    {
       "zh": "正在检测渲染分辨率…",
       "src": "src/ui/bridge/Status.cpp",
       "zh-TW": "正在偵測渲染解析度…",
@@ -38402,20 +36974,6 @@
       "pt-BR": "Medindo a resposta da imagem %1% · Esc cancela",
       "ru": "Измерение отклика изображения %1% · Esc отменяет",
       "tr": "Video tepkisi ölçülüyor %1% · Esc iptal eder"
-    },
-    {
-      "zh": "正在登录 Xbox 串流服务…",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "正在登入 Xbox 串流服務…",
-      "en": "Signing in to the Xbox streaming service…",
-      "ja": "Xbox ストリーミングサービスにサインイン中…",
-      "ko": "Xbox 스트리밍 서비스에 로그인하는 중…",
-      "es": "Inicie sesión en el servicio de streaming de Xbox...",
-      "fr": "Connexion au service de streaming Xbox...",
-      "de": "Melden Sie sich beim Xbox Streaming-Dienst an...",
-      "pt-BR": "A iniciar sessão no serviço de streaming Xbox...",
-      "ru": "Вход в стриминговый сервис Xbox...",
-      "tr": "Xbox yayın hizmetinde oturum açılıyor…"
     },
     {
       "zh": "正在等待 PS5 验证…",
@@ -38488,20 +37046,6 @@
       "tr": "Arabelleğe alınıyor {:.1f}/{:.1f} sn"
     },
     {
-      "zh": "正在联系主机…",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "正在聯繫主機…",
-      "en": "Contacting the host…",
-      "ja": "ホストに問い合わせ中…",
-      "ko": "호스트에 접속하는 중…",
-      "es": "Contactar con el anfitrión...",
-      "fr": "Contacter l'hôte...",
-      "de": "Kontaktieren Sie den Gastgeber...",
-      "pt-BR": "A contactar a máquina...",
-      "ru": "Связаться с хозяином...",
-      "tr": "Sunucuyla iletişim kuruluyor…"
-    },
-    {
       "zh": "正在自动重新连接采集卡",
       "src": "src/ui/QmlPlayerBridge.cpp",
       "zh-TW": "正在自動重新連接擷取卡",
@@ -38542,34 +37086,6 @@
       "pt-BR": "Extraindo e verificando o modelo…",
       "ru": "Распаковка и проверка модели…",
       "tr": "Model çıkarılıyor ve doğrulanıyor…"
-    },
-    {
-      "zh": "正在读取主机列表…",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "正在讀取主機列表…",
-      "en": "Reading the host list…",
-      "ja": "ホスト一覧を読み込み中…",
-      "ko": "호스트 목록을 읽는 중…",
-      "es": "Leer la lista de anfitriones...",
-      "fr": "Lire la liste des hôtes...",
-      "de": "Lesen Sie die Hostliste...",
-      "pt-BR": "Lendo a lista de máquinas...",
-      "ru": "Читать список хозяев...",
-      "tr": "Sunucu listesi okunuyor…"
-    },
-    {
-      "zh": "正在读取游戏列表…",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "正在讀取遊戲列表…",
-      "en": "Reading the game list…",
-      "ja": "ゲーム一覧を読み込み中…",
-      "ko": "게임 목록을 읽는 중…",
-      "es": "Leyendo la lista de juego...",
-      "fr": "Lire la liste des jeux...",
-      "de": "Lesen Sie die Spielliste...",
-      "pt-BR": "A ler a lista de jogos...",
-      "ru": "Читать список игр...",
-      "tr": "Oyun listesi okunuyor…"
     },
     {
       "zh": "正在读取设备支持的格式…",
@@ -38754,34 +37270,6 @@
       "tr": "Yayın sunucusuna bağlanılıyor…"
     },
     {
-      "zh": "正在连接主机…（主机在睡眠时唤醒需要一点时间）",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "正在連接主機…（主機在睡眠時喚醒需要一點時間）",
-      "en": "Connecting to the host… (waking a sleeping host takes a moment)",
-      "ja": "ホストに接続中…（スリープ中のホストの起動には少し時間がかかります）",
-      "ko": "호스트에 연결 중… 절전 상태를 해제하는 데 시간이 걸릴 수 있습니다.",
-      "es": "Conectando con el anfitrión... (Despertando un anfitrión para dormir toma un momento)",
-      "fr": "Connexion à l'hôte... (le réveil d'un hôte endormi prend un moment)",
-      "de": "Verbindung zum Host... (Einen schlafenden Gastgeber zu wecken dauert einen Moment)",
-      "pt-BR": "A ligar à máquina... (Despertar um hospedeiro adormecido leva um momento)",
-      "ru": "Подключение к хозяину... (Пробуждение спящего хозяина занимает некоторое время)",
-      "tr": "Sunucuya bağlanılıyor… (uyuyan bir sunucuyu uyandırmak biraz sürer)"
-    },
-    {
-      "zh": "正在退出主机上的游戏…",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "正在退出主機上的遊戲…",
-      "en": "Quitting the game on the host…",
-      "ja": "ホストのゲームを終了中…",
-      "ko": "호스트에서 게임을 종료합니다…",
-      "es": "Dejar el juego en el anfitrión...",
-      "fr": "Arrêter le jeu sur l'hôte...",
-      "de": "Beenden des Spiels auf dem Host...",
-      "pt-BR": "Sair do jogo na máquina...",
-      "ru": "Отказ от игры на хозяине...",
-      "tr": "Sunucudaki oyundan çıkılıyor…"
-    },
-    {
       "zh": "正在通过 PSN 连接…",
       "src": "src/ui/PsnService.cpp",
       "zh-TW": "正在透過 PSN 連線…",
@@ -38948,20 +37436,6 @@
       "pt-BR": "Esta versão não inclui o componente PS5 Remote Play.",
       "ru": "Эта версия не включает в себя компонент PS5 Remote Play.",
       "tr": "Bu sürüm PS5 Remote Play bileşenini içermiyor."
-    },
-    {
-      "zh": "此版本未包含美乐威 SDK 支持",
-      "src": "src/source/MagewellCapture.cpp",
-      "zh-TW": "此版本未包含美樂威 SDK 支援",
-      "en": "This version does not include Magewell SDK support",
-      "ja": "このバージョンには Magewell SDK のサポートが含まれていません",
-      "ko": "이 버전에는 Magewell SDK 지원이 포함되어 있지 않습니다.",
-      "es": "Esta versión no incluye Magewell soporte SDK",
-      "fr": "Cette version n'inclut pas le support SDK Magewell",
-      "de": "Diese Version enthält keine Magewell SDK-Unterstützung",
-      "pt-BR": "Esta versão não inclui suporte a SDK Magewell",
-      "ru": "Эта версия не включает поддержку Magewell SDK.",
-      "tr": "Bu sürüm Magewell SDK desteğini içermiyor"
     },
     {
       "zh": "此补帧提供方暂不支持独立输出限帧，已保留设置",
@@ -39328,34 +37802,6 @@
       "tr": "Kaydedilecek görüntü yok"
     },
     {
-      "zh": "没有可用的 H.264 解码器。",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "沒有可用的 H.264 解碼器。",
-      "en": "No H.264 decoder available.",
-      "ja": "使用できる H.264 デコーダーがありません。",
-      "ko": "H.264 디코더를 사용할 수 없습니다.",
-      "es": "No H.264 decodificador disponible.",
-      "fr": "Pas de décodeur H.264 disponible.",
-      "de": "Kein H.264 Decoder verfügbar.",
-      "pt-BR": "Nenhum decodificador H.264 disponível.",
-      "ru": "Нет H.264 декодера.",
-      "tr": "Kullanılabilir H.264 çözücü yok."
-    },
-    {
-      "zh": "没有可用的美乐威运行库（",
-      "src": "src/source/MagewellCapture.cpp",
-      "zh-TW": "沒有可用的美樂威執行庫（",
-      "en": "No Magewell runtime available (",
-      "ja": "使用できる Magewell ランタイムがありません（",
-      "ko": "Magewell 런타임을 사용할 수 없습니다(",
-      "es": "No Magewell tiempo de ejecución disponible (",
-      "fr": "Pas de Magewell temps d'exécution disponible (",
-      "de": "Keine Magewell Laufzeit verfügbar (",
-      "pt-BR": "Magewell tempo de execução disponível (",
-      "ru": "Нет Magewell времени выполнения",
-      "tr": "Kullanılabilir Magewell çalışma zamanı yok ("
-    },
-    {
       "zh": "没有待导出文件；失败项请先点击重试",
       "src": "src/engine/ExportQueue.cpp",
       "zh-TW": "沒有待匯出檔案；失敗項請先點擊重試",
@@ -39368,20 +37814,6 @@
       "pt-BR": "Nenhum arquivo esperando para exportar; clique em tentar novamente em itens falhou primeiro",
       "ru": "Нет файлов, ожидающих экспорта; сначала нажмите Retry на неудавшиеся элементы",
       "tr": "Dışa aktarılmayı bekleyen dosya yok; önce başarısız öğelerde Yeniden dene'ye tıklayın"
-    },
-    {
-      "zh": "没有收到视频数据。通常是防火墙或端口转发没有放行 UDP 47998–48010。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "沒有收到影片資料。通常是防火墻或端口轉發沒有放行 UDP 47998–48010。",
-      "en": "No video data received. Usually the firewall or port forwarding does not allow UDP 47998–48010.",
-      "ja": "映像データを受信していません。多くはファイアウォールやポート転送で UDP 47998–48010 が許可されていないことが原因です。",
-      "ko": "영상 데이터가 도착하지 않았습니다. 방화벽이나 포트 전달 설정에서 UDP 47998-48010이 허용되는지 확인하세요.",
-      "es": "No se recibieron datos de vídeo. Generalmente el firewall o el reenvío portuario no permite UDP 47998-48010.",
-      "fr": "Aucune donnée vidéo reçue. Habituellement, le pare-feu ou le renvoi de port ne permet pas UDP 47998–48010.",
-      "de": "Keine Videodaten erhalten. Normalerweise erlaubt die Firewall oder Portweiterleitung UDP 47998-48010 nicht.",
-      "pt-BR": "Nenhum dado de vídeo recebido. Normalmente o firewall ou encaminhamento de portas não permite UDP 47998-48010.",
-      "ru": "Никаких видеоданных получено не было. Обычно брандмауэр или переадресация портов не допускают UDP 47998-48010.",
-      "tr": "Video verisi alınmadı. Genellikle güvenlik duvarı ya da bağlantı noktası yönlendirme UDP 47998–48010'a izin vermiyordur."
     },
     {
       "zh": "没有检测到足够的镜头转动。确认手柄已连接、角色能转动视角，也可以手动测死区。",
@@ -41750,20 +40182,6 @@
       "tr": "Görüntü büyütülmüş bir çıkış değil; olduğu gibi işlendi"
     },
     {
-      "zh": "画面中断，正在请求关键帧恢复…",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "畫面中斷，正在請求關鍵幀恢復…",
-      "en": "Picture interrupted; requesting a keyframe to recover…",
-      "ja": "映像が途切れました。キーフレームを要求して復旧中…",
-      "ko": "화면이 중단되었습니다. 복구할 키프레임을 요청하는 중…",
-      "es": "Imagen interrumpida; solicitando un marco clave para recuperar...",
-      "fr": "Photo interrompue; demande d'une image clé pour récupérer...",
-      "de": "Bild unterbrochen; Anfordern eines Keyframes zur Wiederherstellung...",
-      "pt-BR": "Imagem interrompida; solicitando um quadro de chaves para recuperar...",
-      "ru": "Фотография прервана; запросить ключевой кадр для восстановления...",
-      "tr": "Görüntü kesildi; kurtarmak için anahtar kare isteniyor…"
-    },
-    {
       "zh": "画面偏灰、平淡的老片或转制片：提高对比观感。",
       "src": "qml/ProDisplayPanel.qml",
       "zh-TW": "畫面偏灰、平淡的老片或轉製片：提高對比觀感。",
@@ -42492,20 +40910,6 @@
       "tr": "Oturum verileri bu PC'de şifreli saklanır; oturumu kapatmak bunları siler"
     },
     {
-      "zh": "登录失败（%1）。",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "登入失敗（%1）。",
-      "en": "Sign-in failed (%1).",
-      "ja": "サインインに失敗しました（%1）。",
-      "ko": "로그인에 실패했습니다(%1).",
-      "es": "El registro falló (%1).",
-      "fr": "La connexion a échoué (%1).",
-      "de": "Anmeldung fehlgeschlagen (%1).",
-      "pt-BR": "O login falhou (%1).",
-      "ru": "Вход не удался (%1).",
-      "tr": "Oturum açma başarısız (%1)."
-    },
-    {
       "zh": "登录完成后，复制浏览器地址栏中的完整跳转网址并粘贴到这里。",
       "src": "qml/Ps5SourceDialog.qml",
       "zh-TW": "登入完成後，複製瀏覽器網址列中的完整重新導向網址並貼上到這裡。",
@@ -42520,20 +40924,6 @@
       "tr": "Oturum açtıktan sonra tarayıcınızın adres çubuğundaki tam yönlendirme URL'sini kopyalayıp buraya yapıştırın."
     },
     {
-      "zh": "登录码已过期，请重新点“登录”。",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "登入碼已過期，請重新點“登入”。",
-      "en": "The sign-in code has expired; click Sign in again.",
-      "ja": "サインインコードの有効期限が切れました。もう一度「サインイン」を押してください。",
-      "ko": "로그인 코드가 만료되었습니다. 다시 로그인을 클릭하세요.",
-      "es": "El código de registro ha expirado; haga clic en Iniciar sesión de nuevo.",
-      "fr": "Le code de connexion a expiré; cliquez sur Se connecter à nouveau.",
-      "de": "Der Anmeldecode ist abgelaufen; klicken Sie erneut auf Anmelden.",
-      "pt-BR": "O código de login expirou; clique em Entrar novamente.",
-      "ru": "Код входа истек; нажмите снова.",
-      "tr": "Oturum açma kodunun süresi doldu; yeniden Oturum aç'a tıklayın."
-    },
-    {
       "zh": "登录结果网址",
       "src": "qml/Ps5SourceDialog.qml",
       "zh-TW": "登入結果網址",
@@ -42546,20 +40936,6 @@
       "pt-BR": "URL do resultado de login",
       "ru": "URL результата входа",
       "tr": "Oturum açma sonuç URL'si"
-    },
-    {
-      "zh": "登录被拒绝了。",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "登入被拒絕了。",
-      "en": "Sign-in was refused.",
-      "ja": "サインインが拒否されました。",
-      "ko": "로그인이 거부되었습니다.",
-      "es": "Se rechazó la inscripción.",
-      "fr": "L'inscription a été refusée.",
-      "de": "Die Anmeldung wurde abgelehnt.",
-      "pt-BR": "A entrada foi recusada.",
-      "ru": "В регистрации было отказано.",
-      "tr": "Oturum açma reddedildi."
     },
     {
       "zh": "白墙防染色",
@@ -43134,20 +41510,6 @@
       "pt-BR": "Verificação real de exibição",
       "ru": "Проверка реального вывода",
       "tr": "Gerçek Ekran Çıkışı"
-    },
-    {
-      "zh": "睡眠（可唤醒）",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "睡眠（可喚醒）",
-      "en": "Asleep (can be woken)",
-      "ja": "スリープ（起動可能）",
-      "ko": "절전 중 (깨우기 가능)",
-      "es": "Asleep (puede ser despertado)",
-      "fr": "Asleep (peut être réveillé)",
-      "de": "Schlafen (kann geweckt werden)",
-      "pt-BR": "Dormir (pode ser acordado)",
-      "ru": "Сон (можно разбудить)",
-      "tr": "Uykuda (uyandırılabilir)"
     },
     {
       "zh": "瞄准曲线",
@@ -44184,20 +42546,6 @@
       "pt-BR": "Segundo algoritmo de SR",
       "ru": "Второй алгоритм SR",
       "tr": "İkinci SR algoritması"
-    },
-    {
-      "zh": "等待 PlayStation 登录 PIN 超时，请重新连接。",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "等待 PlayStation 登入 PIN 逾時，請重新連線。",
-      "en": "Timed out waiting for PlayStation login PIN. Please reconnect.",
-      "ja": "PlayStation のログイン PIN の待機がタイムアウトしました。再接続してください。",
-      "ko": "PlayStation 로그인 PIN 대기 시간이 초과되었습니다. 다시 연결해 주세요.",
-      "es": "Se agotó el tiempo de espera para el PIN de inicio de sesión de PlayStation. Vuelve a conectar.",
-      "fr": "Délai d'attente dépassé pour le PIN de connexion PlayStation. Veuillez vous reconnecter.",
-      "de": "Zeitüberschreitung beim Warten auf die PlayStation-Anmelde-PIN. Bitte neu verbinden.",
-      "pt-BR": "Tempo esgotado ao aguardar o PIN de login do PlayStation. Reconecte.",
-      "ru": "Истекло время ожидания PIN-кода входа PlayStation. Пожалуйста, переподключитесь.",
-      "tr": "PlayStation giriş PIN'i beklenirken zaman aşımına uğradı. Lütfen yeniden bağlanın."
     },
     {
       "zh": "等待信号",
@@ -45612,76 +43960,6 @@
       "pt-BR": "Modo de baixa latência Magewell",
       "ru": "Режим низкой задержки Magewell",
       "tr": "Magewell düşük gecikme modu"
-    },
-    {
-      "zh": "美乐威低延迟模式持续丢帧，已回到普通采集",
-      "src": "src/source/MagewellCapture.cpp",
-      "zh-TW": "美樂威低延遲模式持續掉幀，已回到一般擷取",
-      "en": "Magewell low-latency capture kept dropping frames. Normal capture resumed.",
-      "ja": "Magewell の低遅延モードでフレーム落ちが続いたため、通常キャプチャーに戻りました。",
-      "ko": "Magewell 저지연 모드에서 프레임 누락이 지속되어 일반 캡처로 돌아갔습니다.",
-      "es": "La captura de baja latencia Magewell siguió perdiendo fotogramas. Se reanudó la captura normal.",
-      "fr": "La capture à faible latence Magewell perdait des images. La capture normale a repris.",
-      "de": "Anhaltende Bildverluste im Magewell-Modus mit niedriger Latenz. Die normale Aufnahme wurde fortgesetzt.",
-      "pt-BR": "A captura Magewell de baixa latência continuou perdendo quadros. A captura normal foi retomada.",
-      "ru": "В режиме Magewell с низкой задержкой продолжались пропуски кадров. Обычный захват возобновлён.",
-      "tr": "Magewell düşük gecikmeli yakalama sürekli kare düşürdü. Normal yakalamaya dönüldü."
-    },
-    {
-      "zh": "美乐威低延迟采集失败，已回到普通采集",
-      "src": "src/source/MagewellCapture.cpp",
-      "zh-TW": "美樂威低延遲擷取失敗，已回到一般擷取",
-      "en": "Magewell low-latency capture failed. Normal capture resumed.",
-      "ja": "Magewell の低遅延キャプチャーが失敗し、通常キャプチャーに戻りました。",
-      "ko": "Magewell 저지연 캡처에 실패하여 일반 캡처로 돌아갔습니다.",
-      "es": "Falló la captura de baja latencia Magewell. Se reanudó la captura normal.",
-      "fr": "La capture à faible latence Magewell a échoué. La capture normale a repris.",
-      "de": "Die Magewell-Aufnahme mit niedriger Latenz ist fehlgeschlagen. Die normale Aufnahme wurde fortgesetzt.",
-      "pt-BR": "A captura Magewell de baixa latência falhou. A captura normal foi retomada.",
-      "ru": "Сбой захвата Magewell с низкой задержкой. Обычный захват возобновлён.",
-      "tr": "Magewell düşük gecikmeli yakalama başarısız. Normal yakalamaya dönüldü."
-    },
-    {
-      "zh": "美乐威低延迟采集超时，已回到普通采集",
-      "src": "src/source/MagewellCapture.cpp",
-      "zh-TW": "美樂威低延遲擷取逾時，已回到一般擷取",
-      "en": "Magewell low-latency capture timed out. Normal capture resumed.",
-      "ja": "Magewell の低遅延キャプチャーがタイムアウトし、通常キャプチャーに戻りました。",
-      "ko": "Magewell 저지연 캡처 시간이 초과되어 일반 캡처로 돌아갔습니다.",
-      "es": "La captura de baja latencia Magewell agotó el tiempo de espera. Se reanudó la captura normal.",
-      "fr": "La capture à faible latence Magewell a expiré. La capture normale a repris.",
-      "de": "Zeitüberschreitung bei der Magewell-Aufnahme mit niedriger Latenz. Die normale Aufnahme wurde fortgesetzt.",
-      "pt-BR": "A captura Magewell de baixa latência excedeu o tempo de espera. A captura normal foi retomada.",
-      "ru": "Истекло время ожидания захвата Magewell с низкой задержкой. Обычный захват возобновлён.",
-      "tr": "Magewell düşük gecikmeli yakalama zaman aşımına uğradı. Normal yakalamaya dönüldü."
-    },
-    {
-      "zh": "美乐威采集启动失败",
-      "src": "src/source/MagewellCapture.cpp",
-      "zh-TW": "美樂威擷取啟動失敗",
-      "en": "Magewell capture could not start",
-      "ja": "Magewell のキャプチャーを開始できませんでした",
-      "ko": "Magewell 캡처를 시작하지 못했습니다",
-      "es": "No se pudo iniciar la captura Magewell",
-      "fr": "Impossible de démarrer la capture Magewell",
-      "de": "Magewell-Aufnahme konnte nicht starten",
-      "pt-BR": "Não foi possível iniciar a captura Magewell",
-      "ru": "Не удалось запустить захват Magewell",
-      "tr": "Magewell yakalama başlatılamadı"
-    },
-    {
-      "zh": "美乐威采集启动失败，已回到普通采集（详见日志 magewell）",
-      "src": "src/source/MagewellCapture.cpp",
-      "zh-TW": "美樂威擷取啟動失敗，已回到普通擷取（詳見日誌 magewell）",
-      "en": "Magewell capture failed to start; back to normal capture (see magewell in the log)",
-      "ja": "Magewell のキャプチャーを開始できず、通常のキャプチャーに戻しました（ログの magewell を参照）",
-      "ko": "Magewell 캡처를 시작하지 못했습니다. 일반 캡처로 돌아가기(로그의 magewell 참조)",
-      "es": "Magewell captura no comenzó; volver a la captura normal (ver magewell en el registro)",
-      "fr": "Magewell La capture a échoué; retour à la capture normale (voir magewell dans le log)",
-      "de": "Magewell Capture konnte nicht starten; zurück zur normalen Capture (siehe Magewell im Protokoll)",
-      "pt-BR": "Magewell não foi possível iniciar a captura; de volta à captura normal (ver mãgewell no registo)",
-      "ru": "Magewell захват не начался; возврат к нормальному захвату (см. Магуэлл в журнале)",
-      "tr": "Magewell yakalama başlatılamadı; normal yakalamaya dönüldü (günlükte magewell kaydına bakın)"
     },
     {
       "zh": "美颜",
@@ -49464,20 +47742,6 @@
       "tr": "Cihaz meşgul. Ondan yakalama yapıyor olabilecek uygulamaları kapatıp tekrar deneyin."
     },
     {
-      "zh": "设备提供此制式，但当前播放器的 BMD 采集最高支持 3840×2160",
-      "src": "src/source/DeckLinkCapture.cpp",
-      "zh-TW": "裝置提供此制式，但目前播放器的 BMD 擷取最高支援 3840×2160",
-      "en": "The device offers this mode, but BMD capture in this player supports up to 3840×2160",
-      "ja": "デバイスはこのモードを提供していますが、このプレイヤーの BMD キャプチャは最大 3840×2160 です",
-      "ko": "장치는 이 모드를 제공하지만 이 플레이어의 BMD 캡처는 최대 3840×2160을 지원합니다.",
-      "es": "El dispositivo ofrece este modo, pero la captura BMD en este reproductor admite hasta 3840×2160",
-      "fr": "L'appareil offre ce mode, mais la capture BMD dans ce lecteur prend en charge jusqu'à 3840×2160",
-      "de": "Das Gerät bietet diesen Modus, aber die BMD-Erfassung in diesem Player unterstützt bis zu 3840 × 2160",
-      "pt-BR": "O dispositivo oferece este modo, mas captura BMD neste jogador suporta até 3840×2160",
-      "ru": "Устройство предлагает этот режим, но захват BMD в этом плеере поддерживает до 3840×2160",
-      "tr": "Cihaz bu modu sunuyor ama bu oynatıcıdaki BMD yakalama en fazla 3840×2160'ı destekliyor"
-    },
-    {
       "zh": "设备提供此格式，但当前播放器不支持其尺寸或像素布局，请选择其他格式",
       "src": "src/source/CaptureCardSource.cpp",
       "zh-TW": "裝置提供此格式，但目前播放器不支援其尺寸或像素配置，請選擇其他格式",
@@ -50192,20 +48456,6 @@
       "tr": "Önce yukarıdaki temel NR katmanını etkinleştirin"
     },
     {
-      "zh": "请先和这台主机配对。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "請先和這台主機配對。",
-      "en": "Pair with this host first.",
-      "ja": "先にこのホストとペアリングしてください。",
-      "ko": "먼저 이 호스트와 페어링하세요.",
-      "es": "Pare con este anfitrión primero.",
-      "fr": "Paire d'abord avec cet hôte.",
-      "de": "Pair mit diesem Gastgeber zuerst.",
-      "pt-BR": "Emparelhe com este anfitrião primeiro.",
-      "ru": "Сначала в паре с этим хозяином.",
-      "tr": "Önce bu sunucuyla eşleştirin."
-    },
-    {
       "zh": "请先完成配对，并填写有效主机地址。",
       "src": "src/ui/bridge/RemotePlay.cpp",
       "zh-TW": "請先完成配對，並填寫有效主機地址。",
@@ -50528,20 +48778,6 @@
       "tr": "Cihaz listesinde eşleşen HDMI/SDI bağlayıcısını seçin. Sürücü seçeneği mevcut sürücü girişini korur. Sinyal algılamayı destekleyen kartlarda Otomatik'i kullanın; kilitlenmemiş sinyal açıkça bildirilir."
     },
     {
-      "zh": "请填写主机的 IP 地址或名称，例如 192.168.1.20。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "請填寫主機的 IP 地址或名稱，例如 192.168.1.20。",
-      "en": "Enter the host's IP address or name, for example 192.168.1.20.",
-      "ja": "ホストの IP アドレスまたは名前を入力してください（例：192.168.1.20）。",
-      "ko": "호스트의 IP 주소 또는 이름을 입력합니다(예: 192.168.1.20).",
-      "es": "Enter la dirección IP o nombre del host, por ejemplo 192.168.1.20.",
-      "fr": "Enter l'adresse IP ou le nom de l'hôte, par exemple 192.168.1.20.",
-      "de": "Enter die IP-Adresse oder den Namen des Hosts, zum Beispiel 192.168.1.20.",
-      "pt-BR": "Enter o endereço IP ou nome da máquina, por exemplo 192.168.1.20.",
-      "ru": "Enter IP-адрес или имя хоста, например 192.168.1.20.",
-      "tr": "Sunucunun IP adresini ya da adını girin, örneğin 192.168.1.20."
-    },
-    {
       "zh": "请填写有效主机地址、Account ID 和 8 位配对码。",
       "src": "src/ui/bridge/RemotePlay.cpp",
       "zh-TW": "請填寫有效主機地址、Account ID 和 8 位配對碼。",
@@ -50722,20 +48958,6 @@
       "pt-BR": "Aguarde que a descoberta do dispositivo termine antes de alternar as interfaces.",
       "ru": "Дождитесь завершения обнаружения устройства перед переключением интерфейсов.",
       "tr": "Arayüz değiştirmeden önce cihaz bulmanın bitmesini bekleyin."
-    },
-    {
-      "zh": "请结束其他远程游玩会话，等待主机释放连接后重试。",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "請結束其他遠端遊玩工作階段，等主機釋放連線後再試一次。",
-      "en": "End other Remote Play sessions, wait for the console to release the connection and try again.",
-      "ja": "他のリモートプレイを終了し、本体が接続を解放してから再試行してください。",
-      "ko": "다른 리모트 플레이 세션을 종료한 뒤 콘솔이 연결을 해제하면 다시 시도하세요.",
-      "es": "Finaliza las otras sesiones de Uso a distancia, espera a que la consola libere la conexión y vuelve a intentarlo.",
-      "fr": "Fermez les autres sessions de Lecture à distance, attendez que la console libère la connexion, puis réessayez.",
-      "de": "Beende andere Remote-Play-Sitzungen. Warte, bis die Konsole die Verbindung freigibt, und versuche es erneut.",
-      "pt-BR": "Encerre outras sessões do Uso remoto, aguarde o console liberar a conexão e tente novamente.",
-      "ru": "Завершите другие сеансы Remote Play, дождитесь освобождения подключения и повторите попытку.",
-      "tr": "Diğer Remote Play oturumlarını sonlandırın, konsolun bağlantıyı serbest bırakmasını bekleyip tekrar deneyin."
     },
     {
       "zh": "请输入 0.25～4.00 之间的倍速",
@@ -53608,20 +51830,6 @@
       "tr": "Bu dil için çeviri bulunamadı; arayüz Basitleştirilmiş Çince olarak kalıyor"
     },
     {
-      "zh": "这个账号下没有找到主机。请在主机上用同一个账号登录，并启用远程功能。",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "這個帳號下沒有找到主機。請在主機上用同一個帳號登入，並啟用遠程功能。",
-      "en": "No console was found under this account. Sign in on the console with the same account and enable remote features.",
-      "ja": "このアカウントに本体が見つかりません。本体で同じアカウントにサインインし、リモート機能を有効にしてください。",
-      "ko": "이 계정에서는 콘솔을 찾을 수 없습니다. 동일한 계정으로 콘솔에 로그인하고 원격 기능을 활성화하세요.",
-      "es": "No se encontró consola bajo esta cuenta. Inicie sesión en la consola con la misma cuenta y active funciones remotas.",
-      "fr": "Aucune console n'a été trouvée sous ce compte. Connectez-vous sur la console avec le même compte et activez les fonctions distantes.",
-      "de": "Keine Konsole wurde unter diesem Konto gefunden. Melden Sie sich auf der Konsole mit dem gleichen Konto an und aktivieren Sie Remote-Funktionen.",
-      "pt-BR": "Nenhuma consola foi encontrada nesta conta. Inicie sessão no console com a mesma conta e habilite recursos remotos.",
-      "ru": "Под этим аккаунтом консоль не была найдена. Войдите в консоль с той же учетной записью и включите удаленные функции.",
-      "tr": "Bu hesapta konsol bulunamadı. Konsolda aynı hesapla oturum açın ve uzak özellikleri etkinleştirin."
-    },
-    {
       "zh": "这个账号所在的国家或地区不提供 Xbox Live。",
       "src": "src/xbox/Account.cpp",
       "zh-TW": "這個帳號所在的國家或地區不提供 Xbox Live。",
@@ -53664,20 +51872,6 @@
       "tr": "Bu Xbox konsolu başka bir cihaz veya oturum tarafından kullanılıyor. Diğer etkin Xbox Uzaktan Oynatma bağlantılarını kapatıp yeniden deneyin."
     },
     {
-      "zh": "这台主机没有 10 位（HDR）编码能力，或选择的编码不支持 HDR。请关闭 HDR，或换编码。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "這台主機沒有 10 位（HDR）編碼能力，或選擇的編碼不支援 HDR。請關閉 HDR，或換編碼。",
-      "en": "This host cannot encode 10-bit (HDR), or the selected codec does not support HDR. Turn HDR off, or change the codec.",
-      "ja": "このホストは 10bit（HDR）でエンコードできないか、選んだコーデックが HDR に非対応です。HDR をオフにするか、コーデックを変更してください。",
-      "ko": "이 호스트는 10비트(HDR)를 인코딩할 수 없거나 선택한 코덱이 HDR을 지원하지 않습니다. HDR을 끄거나 코덱을 변경하세요.",
-      "es": "Este host no puede codificar 10 bits (HDR), o el codec seleccionado no soporta HDR. Apaga HDR o cambia el codec.",
-      "fr": "Cet hôte ne peut pas encoder 10 bits (HDR), ou le codec sélectionné ne supporte pas HDR. Éteindre HDR ou changer le codec.",
-      "de": "Dieser Host kann 10-Bit (HDR) nicht codieren, oder der ausgewählte Codec unterstützt nicht HDR. Schalten Sie HDR aus oder ändern Sie den Codec.",
-      "pt-BR": "Esta máquina não pode codificar 10 bits (HDR), ou o codec selecionado não suporta HDR. Desligue HDR ou altere o codec.",
-      "ru": "Этот хост не может кодировать 10-битный (HDR), или выбранный кодек не поддерживает HDR. Выключите HDR или измените кодек.",
-      "tr": "Bu sunucu 10 bit (HDR) kodlayamıyor ya da seçilen kodek HDR'yi desteklemiyor. HDR'yi kapatın ya da kodeği değiştirin."
-    },
-    {
       "zh": "这台主机没有报告 10 位编码能力",
       "src": "qml/PcSourceDialog.qml",
       "zh-TW": "這台主機沒有報告 10 位編碼能力",
@@ -53706,20 +51900,6 @@
       "tr": "Bu sunucu henüz bu PC ile eşleştirilmedi. Eşleştir'e tıklayın ve uygulamanın gösterdiği PIN'i sunucunun Sunshine web sayfasına girin."
     },
     {
-      "zh": "这台电脑和主机仍是配对状态，不需要重新配对。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "這台電腦和主機仍是配對狀態，不需要重新配對。",
-      "en": "This PC and the host are still paired; no need to pair again.",
-      "ja": "この PC とホストはペアリング済みのままです。再ペアリングは不要です。",
-      "ko": "이 PC와 호스트는 여전히 페어링되어 있습니다. 다시 페어링할 필요가 없습니다.",
-      "es": "Este PC y el anfitrión todavía están emparejados; no hay necesidad de emparejar de nuevo.",
-      "fr": "Ce PC et l'hôte sont toujours appariés; pas besoin de pairer à nouveau.",
-      "de": "Diese PC und der Host sind immer noch gepaart; keine Notwendigkeit, wieder zu paaren.",
-      "pt-BR": "Isto PC e a máquina ainda estão emparelhadas; não há necessidade de emparelhar novamente.",
-      "ru": "Это PC и хозяин все еще в паре; нет необходимости в паре снова.",
-      "tr": "Bu PC ve sunucu hâlâ eşleşik; yeniden eşleştirmeye gerek yok."
-    },
-    {
       "zh": "这台电脑没有可用的补帧方式",
       "src": "qml/AutoTuneDialog.qml",
       "zh-TW": "這台電腦沒有可用的補幀方式",
@@ -53746,34 +51926,6 @@
       "pt-BR": "Estas configurações precisam de uma reconstrução do gasoduto; voltou aos valores anteriores",
       "ru": "Эти настройки нуждаются в восстановлении трубопровода; вернулись к предыдущим значениям.",
       "tr": "Bu ayarlar işlem hattının yeniden kurulmasını gerektiriyor; önceki değerlere dönüldü"
-    },
-    {
-      "zh": "这张 BMD 卡不支持自动检测，请选择与信号一致的手动制式",
-      "src": "src/source/DeckLinkCapture.cpp",
-      "zh-TW": "這張 BMD 卡不支援自動偵測，請選擇與訊號一致的手動制式",
-      "en": "This BMD card does not support automatic detection. Select the manual format matching the signal.",
-      "ja": "この BMD カードは自動検出に対応していません。信号に一致する手動形式を選んでください。",
-      "ko": "이 BMD 카드는 자동 감지를 지원하지 않습니다. 신호와 일치하는 수동 형식을 선택하십시오.",
-      "es": "Esta tarjeta BMD no admite detección automática. Seleccione el formato manual que coincida con la señal.",
-      "fr": "Cette carte BMD ne supporte pas la détection automatique. Sélectionnez le format manuel correspondant au signal.",
-      "de": "Diese BMD-Karte unterstützt keine automatische Erkennung. Wählen Sie das manuelle Format, das dem Signal entspricht.",
-      "pt-BR": "Este cartão BMD não suporta detecção automática. Selecione o formato manual correspondente ao sinal.",
-      "ru": "Эта карта BMD не поддерживает автоматическое обнаружение. Выберите ручной формат, соответствующий сигналу.",
-      "tr": "Bu BMD kartı otomatik algılamayı desteklemiyor. Sinyalle eşleşen manuel formatı seçin."
-    },
-    {
-      "zh": "这张 BMD 卡当前不提供所选输入口，请刷新并重新选择设备输入",
-      "src": "src/source/DeckLinkDriver.cpp",
-      "zh-TW": "這張 BMD 卡目前不提供所選輸入埠，請重新整理並選擇裝置輸入",
-      "en": "This BMD card does not currently expose the selected connector. Refresh and select an available input.",
-      "ja": "この BMD カードは現在、選択した入力端子を提供していません。更新して入力を選び直してください。",
-      "ko": "이 BMD 카드는 현재 선택한 커넥터를 노출하지 않습니다. 새로 고침하고 사용 가능한 입력을 선택합니다.",
-      "es": "Esta tarjeta BMD no expone actualmente el conector seleccionado. Actualizar y seleccionar una entrada disponible.",
-      "fr": "Cette carte BMD n'expose pas actuellement le connecteur sélectionné. Rafraîchir et sélectionner une entrée disponible.",
-      "de": "Diese BMD-Karte stellt derzeit den ausgewählten Stecker nicht frei. Aktualisieren und wählen Sie eine verfügbare Eingabe.",
-      "pt-BR": "Este cartão BMD não expõe atualmente o conector selecionado. Atualizar e selecionar uma entrada disponível.",
-      "ru": "Эта карта BMD в настоящее время не раскрывает выбранный разъем. Обновите и выберите доступный вход.",
-      "tr": "Bu BMD kartı seçilen bağlayıcıyı şu an sunmuyor. Yenileyip kullanılabilir bir giriş seçin."
     },
     {
       "zh": "这张卡只有压缩格式（MJPEG）能用：需要解码，延迟和画质都不如非压缩格式",
@@ -53958,62 +52110,6 @@
       "tr": "Uzak Konsol"
     },
     {
-      "zh": "连不上 Xbox 服务，请检查网络、Windows 代理或 Clash TUN / 加速器分流设置。（",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "連不上 Xbox 服務，請檢查網路、Windows 代理或 Clash TUN / 加速器分流設定。（",
-      "en": "Cannot reach Xbox services. Check your network, Windows proxy, or Clash TUN / booster routing. (",
-      "ja": "Xbox サービスに接続できません。ネットワーク、Windows プロキシ、または Clash TUN / アクセラレーターのルーティング設定を確認してください。（",
-      "ko": "Xbox 서비스에 연결할 수 없습니다. 네트워크, Windows 프록시 또는 Clash TUN / 가속기 라우팅 설정을 확인하세요. (",
-      "es": "No se puede conectar con los servicios de Xbox. Comprueba la red, el proxy de Windows o el enrutamiento de Clash TUN / acelerador. (",
-      "fr": "Impossible de joindre les services Xbox. Vérifiez votre réseau, le proxy Windows ou le routage Clash TUN / accélérateur. (",
-      "de": "Xbox-Dienste nicht erreichbar. Prüfe Netzwerk, Windows-Proxy oder Clash-TUN-/Booster-Routing. (",
-      "pt-BR": "Não foi possível conectar aos serviços do Xbox. Verifique a rede, o proxy do Windows ou o roteamento do Clash TUN / acelerador. (",
-      "ru": "Не удаётся связаться со службами Xbox. Проверьте сеть, прокси Windows или маршрутизацию Clash TUN / ускорителя. (",
-      "tr": "Xbox hizmetlerine ulaşılamıyor. Ağınızı, Windows proxy'nizi veya Clash TUN / hızlandırıcı yönlendirme ayarlarınızı kontrol edin. ("
-    },
-    {
-      "zh": "连不上 Xbox 服务，请检查网络、Windows 代理或 Clash TUN / 加速器分流设置。（%1）",
-      "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "連不上 Xbox 服務，請檢查網路、Windows 代理或 Clash TUN / 加速器分流設定。（%1）",
-      "en": "Cannot reach Xbox services. Check your network, Windows proxy, or Clash TUN / booster routing. (%1)",
-      "ja": "Xbox サービスに接続できません。ネットワーク、Windows プロキシ、または Clash TUN / アクセラレーターのルーティング設定を確認してください。（%1）",
-      "ko": "Xbox 서비스에 연결할 수 없습니다. 네트워크, Windows 프록시 또는 Clash TUN / 가속기 라우팅 설정을 확인하세요. (%1)",
-      "es": "No se puede conectar con los servicios de Xbox. Comprueba la red, el proxy de Windows o el enrutamiento de Clash TUN / acelerador. (%1)",
-      "fr": "Impossible de joindre les services Xbox. Vérifiez votre réseau, le proxy Windows ou le routage Clash TUN / accélérateur. (%1)",
-      "de": "Xbox-Dienste nicht erreichbar. Prüfe Netzwerk, Windows-Proxy oder Clash-TUN-/Booster-Routing. (%1)",
-      "pt-BR": "Não foi possível conectar aos serviços do Xbox. Verifique a rede, o proxy do Windows ou o roteamento do Clash TUN / acelerador. (%1)",
-      "ru": "Не удаётся связаться со службами Xbox. Проверьте сеть, прокси Windows или маршрутизацию Clash TUN / ускорителя. (%1)",
-      "tr": "Xbox hizmetlerine ulaşılamıyor. Ağınızı, Windows proxy'nizi veya Clash TUN / hızlandırıcı yönlendirme ayarlarınızı kontrol edin. (%1)"
-    },
-    {
-      "zh": "连不上主机，请检查网络和主机是否开机。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "連不上主機，請檢查網路和主機是否開機。",
-      "en": "Cannot reach the host; check the network and whether the host is on.",
-      "ja": "ホストに接続できません。ネットワークとホストの電源を確認してください。",
-      "ko": "호스트에 연결할 수 없습니다. 네트워크와 호스트가 켜져 있는지 확인하세요.",
-      "es": "No se puede llegar al host; comprobar la red y si el host está encendido.",
-      "fr": "Impossible d'atteindre l'hôte; vérifiez le réseau et si l'hôte est activé.",
-      "de": "Kann den Host nicht erreichen; Überprüfen Sie das Netzwerk und ob der Host eingeschaltet ist.",
-      "pt-BR": "Não é possível alcançar a máquina; verifique a rede e se a máquina está ligada.",
-      "ru": "Невозможно добраться до хоста; проверьте сеть и включен ли хост.",
-      "tr": "Sunucuya ulaşılamıyor; ağı ve sunucunun açık olup olmadığını kontrol edin."
-    },
-    {
-      "zh": "连不上主机：请确认地址正确、主机已开机且 Sunshine 在运行，并且防火墙放行了 TCP 47984 / 47989。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "連不上主機：請確認地址正確、主機已開機且 Sunshine 在執行，並且防火墻放行了 TCP 47984 / 47989。",
-      "en": "Cannot reach the host: make sure the address is right, the host is on, Sunshine is running, and the firewall allows TCP 47984 / 47989.",
-      "ja": "ホストに接続できません：アドレスが正しいこと、ホストの電源が入っていて Sunshine が動作していること、ファイアウォールで TCP 47984 / 47989 が許可されていることを確認してください。",
-      "ko": "호스트에 연결할 수 없습니다. 주소가 올바른지, 호스트가 켜져 있는지, Sunshine이 실행 중인지, 방화벽이 TCP 47984/47989를 허용하는지 확인하세요.",
-      "es": "No se puede llegar al host: asegúrese de que la dirección es correcta, el host está encendido, Sunshine se está ejecutando, y el firewall permite TCP 47984 / 47989.",
-      "fr": "Impossible d'atteindre l'hôte: assurez-vous que l'adresse est correcte, l'hôte est allumé, Sunshine est en marche, et le pare-feu permet TCP 47984 / 47989.",
-      "de": "Kann den Host nicht erreichen: Stellen Sie sicher, dass die Adresse stimmt, der Host eingeschaltet ist, Sunshine ausgeführt wird und die Firewall TCP 47984/47989 ermöglicht.",
-      "pt-BR": "Não é possível alcançar o host: certifique-se de que o endereço está certo, o host está ligado, Sunshine está em execução, e o firewall permite TCP 47984 / 47989.",
-      "ru": "Невозможно добраться до хоста: убедитесь, что адрес правильный, хост включен, Sunshine работает, а брандмауэр позволяет TCP 47984 / 47989.",
-      "tr": "Sunucuya ulaşılamıyor: adresin doğru olduğundan, sunucunun açık olduğundan, Sunshine'ın çalıştığından ve güvenlik duvarının TCP 47984 / 47989'a izin verdiğinden emin olun."
-    },
-    {
       "zh": "连接",
       "src": "qml/ControllerPanelWindow.qml",
       "zh-TW": "連接",
@@ -54070,20 +52166,6 @@
       "tr": "Bağlanılıyor…"
     },
     {
-      "zh": "连接中断（错误码 {}）。请检查网络和主机。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "連接中斷（錯誤碼 {}）。請檢查網路和主機。",
-      "en": "Connection lost (error {}). Check the network and the host.",
-      "ja": "接続が切れました（エラーコード {}）。ネットワークとホストを確認してください。",
-      "ko": "연결이 끊어졌습니다(오류 {}). 네트워크와 호스트를 확인하세요.",
-      "es": "Conexión perdida (error {}). Revisa la red y el host.",
-      "fr": "Connexion perdue (erreur {}). Vérifiez le réseau et l'hôte.",
-      "de": "Verbindung verloren (Fehler {}). Überprüfen Sie das Netzwerk und den Host.",
-      "pt-BR": "Ligação perdida (erro {}). Verifique a rede e a máquina.",
-      "ru": "Ошибка (ошибка {}). Проверьте сеть и хост.",
-      "tr": "Bağlantı kesildi (hata {}). Ağı ve sunucuyu kontrol edin."
-    },
-    {
       "zh": "连接串流及电脑手柄后可校准",
       "src": "qml/Ps5SourceDialog.qml",
       "zh-TW": "連接串流及電腦手把後可校準",
@@ -54138,20 +52220,6 @@
       "pt-BR": "Mostra a imagem na janela principal uma vez conectada",
       "ru": "Показывает картинку в главном окне после подключения",
       "tr": "Bağlandıktan sonra görüntüyü ana pencerede gösterir"
-    },
-    {
-      "zh": "连接在“{}”阶段失败（错误码 {}）。请确认主机上的 Sunshine 正在运行，并且防火墙放行了 TCP 47984/47989/48010 与 UDP 47998–48010。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "連接在“{}”階段失敗（錯誤碼 {}）。請確認主機上的 Sunshine 正在執行，並且防火墻放行了 TCP 47984/47989/48010 與 UDP 47998–48010。",
-      "en": "The connection failed at the \"{}\" stage (error {}). Make sure Sunshine is running on the host and the firewall allows TCP 47984/47989/48010 and UDP 47998–48010.",
-      "ja": "接続が「{}」の段階で失敗しました（エラーコード {}）。ホストで Sunshine が動作しており、ファイアウォールで TCP 47984/47989/48010 と UDP 47998–48010 が許可されていることを確認してください。",
-      "ko": "\"{}\" 단계에서 연결이 실패했습니다(오류 {}). Sunshine이 호스트에서 실행되고 있고 방화벽이 TCP 47984/47989/48010 및 UDP 47998-48010을 허용하는지 확인하십시오.",
-      "es": "La conexión falló en la etapa \" {} \" (error {}). Asegúrese de que Sunshine se ejecuta en el host y el firewall permite TCP 47984/47989/48010 y UDP 47998-48010.",
-      "fr": "La connexion a échoué au stade \" {} \" (erreur {}). Assurez-vous que Sunshine fonctionne sur l'hôte et le pare-feu permet TCP 47984/47989/48010 et UDP 47998–48010.",
-      "de": "Die Verbindung scheiterte an der \" {} \" -Stufe (Fehler {}). Stellen Sie sicher, dass Sunshine auf dem Host ausgeführt wird und die Firewall TCP 47984/47989/48010 und UDP 47998-48010 ermöglicht.",
-      "pt-BR": "A ligação falhou na fase \" {} \" (erro {}). Certifique-se de que Sunshine está funcionando no host e o firewall permite TCP 47984/47989/48010 e UDP 47998–48010.",
-      "ru": "Соединение провалилось на стадии «{}» (ошибка {}). Убедитесь, что Sunshine работает на хосте, и брандмауэр позволяет использовать TCP 47984/47989/48010 и UDP 47998-48010.",
-      "tr": "Bağlantı \"{}\" aşamasında başarısız oldu (hata {}). Sunucuda Sunshine'ın çalıştığından ve güvenlik duvarının TCP 47984/47989/48010 ve UDP 47998–48010'a izin verdiğinden emin olun."
     },
     {
       "zh": "连接失败",
@@ -54910,34 +52978,6 @@
       "tr": "Eşleştir"
     },
     {
-      "zh": "配对中：请在主机的 Sunshine 网页（https://%1:47990 的 PIN 页面）输入上面的 PIN。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "配對中：請在主機的 Sunshine 網頁（https://%1:47990 的 PIN 頁面）輸入上面的 PIN。",
-      "en": "Pairing: enter the PIN above in the host's Sunshine web page (the PIN page at https://%1:47990).",
-      "ja": "ペアリング中：ホストの Sunshine の Web ページ（https://%1:47990 の PIN ページ）で上の PIN を入力してください。",
-      "ko": "호스트의 Sunshine 관리 페이지(https://%1:47990)를 열고 PIN 페이지에 위 번호를 입력하세요.",
-      "es": "Paring: ingrese el PIN arriba en la página web del host Sunshine (la página PIN en https://%1:47990).",
-      "fr": "Jumelage: saisissez le NIP ci-dessus dans la page web de l'hôte Sunshine (la page du NIP à https://%1:47990).",
-      "de": "Pairing: Geben Sie die PIN oben auf der Webseite des Hosts Sunshine ein (PIN-Seite unter https://%1:47990).)",
-      "pt-BR": "Emparelhamento: insira o PIN acima na página web do anfitrião Sunshine (a página do PIN em https://%1:47990).",
-      "ru": "Парирование: введите PIN-код выше на веб-странице хоста Sunshine (страница PIN-кода на https://%1:47990).)",
-      "tr": "Eşleştirme: yukarıdaki PIN'i sunucunun Sunshine web sayfasına girin (https://%1:47990 adresindeki PIN sayfası)."
-    },
-    {
-      "zh": "配对失败（%1）。请确认主机上的 Sunshine 在运行，并在它的网页里输入了 PIN。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "配對失敗（%1）。請確認主機上的 Sunshine 在執行，並在它的網頁裡輸入了 PIN。",
-      "en": "Pairing failed (%1). Make sure Sunshine is running on the host and the PIN was entered in its web page.",
-      "ja": "ペアリングに失敗しました（%1）。ホストで Sunshine が動作しており、Web ページで PIN を入力したか確認してください。",
-      "ko": "페어링에 실패했습니다(%1). Sunshine이 호스트에서 실행 중이고 웹 페이지에 PIN이 입력되었는지 확인하세요.",
-      "es": "El emparejamiento falló (%1). Asegúrese de que Sunshine se ejecuta en el host y el PIN fue introducido en su página web.",
-      "fr": "L'appariement a échoué (%1). Assurez-vous que Sunshine fonctionne sur l'hôte et que le NIP est entré dans sa page web.",
-      "de": "Pairing fehlgeschlagen (%1). Stellen Sie sicher, dass Sunshine auf dem Host ausgeführt wird und die PIN auf seiner Webseite eingegeben wurde.",
-      "pt-BR": "O pareamento falhou (%1). Certifique-se Sunshine está em execução no host e o PIN foi inserido em sua página web.",
-      "ru": "Парирование не удалось (%1). Убедитесь, что Sunshine работает на хосте и PIN-код был введен на его веб-странице.",
-      "tr": "Eşleştirme başarısız (%1). Sunucuda Sunshine'ın çalıştığından ve PIN'in web sayfasına girildiğinden emin olun."
-    },
-    {
       "zh": "配对失败（{}），检查 PS5 配对码、Account ID 与网络。",
       "src": "src/ui/bridge/RemotePlay.cpp",
       "zh-TW": "配對失敗（{}），檢查 PS5 配對碼、Account ID 與網路。",
@@ -54992,20 +53032,6 @@
       "pt-BR": "Emparelhar e conectar",
       "ru": "Сопрячь и подключить",
       "tr": "Eşleştir ve bağlan"
-    },
-    {
-      "zh": "配对成功。",
-      "src": "src/ui/MoonlightModel.cpp",
-      "zh-TW": "配對成功。",
-      "en": "Paired.",
-      "ja": "ペアリングしました。",
-      "ko": "페어링되었습니다.",
-      "es": "Parecido.",
-      "fr": "Jumelé.",
-      "de": "gepaart.",
-      "pt-BR": "Emparelhado.",
-      "ru": "В паре.",
-      "tr": "Eşleştirildi."
     },
     {
       "zh": "配对成功并已加密保存；现在可以连接。",
@@ -55776,20 +53802,6 @@
       "pt-BR": "Falha na alocação da memória do formato de captura",
       "ru": "Распределение памяти формата захвата не удалось",
       "tr": "Yakalama formatı için bellek ayrılamadı"
-    },
-    {
-      "zh": "采集格式无效",
-      "src": "src/source/MagewellCapture.cpp",
-      "zh-TW": "擷取格式無效",
-      "en": "Invalid capture format",
-      "ja": "キャプチャーフォーマットが不正です",
-      "ko": "잘못된 캡처 형식",
-      "es": "Formato de captura inválido",
-      "fr": "Format de capture non valide",
-      "de": "Ungültiges Erfassungsformat",
-      "pt-BR": "Formato de captura inválido",
-      "ru": "Недействительный формат захвата",
-      "tr": "Geçersiz yakalama formatı"
     },
     {
       "zh": "采集格式无法恢复：{}（0x{:08X}），请刷新并重新选择。",
@@ -56630,20 +54642,6 @@
       "pt-BR": "A velocidade de giro da câmera variou muito. Tente em outra cena ou meça a zona morta manualmente.",
       "ru": "Скорость вращения камеры была нестабильной. Повторите тест в другой сцене или измерьте мёртвую зону вручную.",
       "tr": "Kamera dönüş hızı tutarsızdı. Farklı bir sahne deneyin ya da ölü bölgeyi elle ölçün."
-    },
-    {
-      "zh": "长时间收不到完整画面。网络很不稳定，或码率设得太高。",
-      "src": "src/source/MoonlightSessionSource.cpp",
-      "zh-TW": "長時間收不到完整畫面。網路很不穩定，或位元率設得太高。",
-      "en": "No complete picture for a long time. The network is very unstable, or the bitrate is set too high.",
-      "ja": "長時間、完全な映像が届いていません。ネットワークが非常に不安定か、ビットレートが高すぎます。",
-      "ko": "정상 프레임이 오랫동안 도착하지 않았습니다. 네트워크가 불안정하거나 비트레이트가 너무 높을 수 있습니다.",
-      "es": "No hay imagen completa por mucho tiempo. La red es muy inestable, o el bitrate es demasiado alto.",
-      "fr": "Pas d'image complète depuis longtemps. Le réseau est très instable, ou le débit est trop élevé.",
-      "de": "Lange Zeit kein vollständiges Bild. Das Netzwerk ist sehr instabil oder die Bitrate ist zu hoch eingestellt.",
-      "pt-BR": "Nenhum quadro completo por muito tempo. A rede é muito instável, ou a taxa de bits é muito alta.",
-      "ru": "Долгое время не было полной картины. Сеть очень нестабильна, или битрейт установлен слишком высоко.",
-      "tr": "Uzun süredir tam görüntü yok. Ağ çok kararsız ya da bit hızı çok yüksek ayarlanmış."
     },
     {
       "zh": "长时间运行后若帧率减半，拔插采集卡即可恢复；可向采集卡厂商反馈。",
@@ -60790,34 +58788,6 @@
       "tr": "(kaynak tepe değeri %1 nit)"
     },
     {
-      "zh": "（终止码 {} / 错误 {}）",
-      "src": "src/source/RemotePlaySessionSource.cpp",
-      "zh-TW": "（終止碼 {} / 錯誤 {}）",
-      "en": " (exit code {} / error {})",
-      "ja": "（終了コード {} / エラー {}）",
-      "ko": " (종료 코드 {} / 오류 {})",
-      "es": " (código de salida {} / error {}",
-      "fr": " (code de sortie {} / erreur {})",
-      "de": " (Ausreisecode) {} / Fehler {})",
-      "pt-BR": " (código de saída {} / erro {})",
-      "ru": " (код выхода) {} Ошибка {}",
-      "tr": " (çıkış kodu {} / hata {})"
-    },
-    {
-      "zh": "（超时）。请确认已安装 Microsoft Edge WebView2 运行时。",
-      "src": "src/source/XboxWebSource.cpp",
-      "zh-TW": "（超時）。請確認已安裝 Microsoft Edge WebView2 執行時。",
-      "en": " (timeout). Make sure the Microsoft Edge WebView2 runtime is installed.",
-      "ja": "（タイムアウト）。Microsoft Edge WebView2 ランタイムがインストールされているか確認してください。",
-      "ko": "(시간 초과). Microsoft Edge WebView2 런타임이 설치되어 있는지 확인하세요.",
-      "es": " (tiempo de espera agotado). Asegúrate de tener instalado el runtime Microsoft Edge WebView2.",
-      "fr": " (délai dépassé). Vérifiez que le runtime Microsoft Edge WebView2 est installé.",
-      "de": " (Zeitüberschreitung). Prüfen Sie, ob die Microsoft Edge WebView2-Runtime installiert ist.",
-      "pt-BR": " (tempo esgotado). Verifique se o runtime Microsoft Edge WebView2 está instalado.",
-      "ru": " (тайм-аут). Убедитесь, что установлена среда выполнения Microsoft Edge WebView2.",
-      "tr": " (zaman aşımı). Microsoft Edge WebView2 çalışma zamanının yüklü olduğundan emin olun."
-    },
-    {
       "zh": "（默认存 PNG，HDR 自动转 SDR）",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "（預設存 PNG，HDR 自動轉 SDR）",
@@ -60830,20 +58800,6 @@
       "pt-BR": " (PNG por padrão; HDR convertido para SDR)",
       "ru": " (по умолчанию PNG; HDR автоматически в SDR)",
       "tr": " (varsayılan olarak PNG; HDR otomatik olarak SDR'ye dönüştürülür)"
-    },
-    {
-      "zh": "）。请确认已安装 WebView2 运行时。",
-      "src": "src/source/XboxWebSource.cpp",
-      "zh-TW": "）。請確認已安裝 WebView2 執行時。",
-      "en": "). Make sure the WebView2 runtime is installed.",
-      "ja": "）。WebView2 ランタイムがインストールされているか確認してください。",
-      "ko": "). WebView2 런타임이 설치되어 있는지 확인하세요.",
-      "es": "). Asegúrate de tener instalado el runtime WebView2.",
-      "fr": "). Vérifiez que le runtime WebView2 est installé.",
-      "de": "). Prüfen Sie, ob die WebView2-Runtime installiert ist.",
-      "pt-BR": "). Verifique se o runtime WebView2 está instalado.",
-      "ru": "). Убедитесь, что установлена среда выполнения WebView2.",
-      "tr": "). WebView2 çalışma zamanının yüklü olduğundan emin olun."
     },
     {
       "zh": "），每秒采样；可在「设置 → 性能」更换监控显卡 · 点击打开性能诊断",
