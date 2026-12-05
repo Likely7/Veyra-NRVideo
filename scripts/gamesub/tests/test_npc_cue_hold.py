@@ -74,22 +74,24 @@ class NpcCueHoldTests(unittest.TestCase):
         self.assertEqual(ch.caption(101.8, 0.), first)
         self.assertIsNone(ch.caption(102., 0.))
 
-    def test_repeated_match_cannot_keep_extending_the_same_segment(self):
+    def test_new_match_corrects_deadline_but_republishing_cannot_extend_it(self):
         ch = channel(display())
         first = ch.caption(101.1, 0.)
         ch.published = display(position=1.5, stamp=101.7, token=2)
-        self.assertEqual(ch.caption(101.8, 0.), first)
-        # A later time correction to the already held segment cannot revive it.
+        corrected = ch.caption(101.8, 0.)
+        self.assertEqual(corrected['translated_text'], first['translated_text'])
+        self.assertEqual(corrected['valid_until_us'], 102_200_000)
+        self.assertEqual(ch.caption(102.1, 0.), corrected)
+        # Re-publishing this observation cannot revive the finished segment.
         self.assertIsNone(ch.caption(102.3, 0.))
 
-    def test_new_match_waits_for_current_segment_then_shows_its_own_segment(self):
+    def test_new_match_shows_its_own_segment_without_waiting_for_old_deadline(self):
         for mode in ('precision', 'completion'):
             with self.subTest(mode=mode):
                 ch = channel(display(mode))
                 first = ch.caption(101.1, 0.)
                 ch.published = display(mode, position=2.2, stamp=101.9, token=2)
-                self.assertEqual(ch.caption(101.95, 0.), first)
-                following = ch.caption(102., 0.)
+                following = ch.caption(101.95, 0.)
                 self.assertEqual(following['translated_text'], '第二句自然断句。')
                 self.assertEqual(following['valid_until_us'], 103_700_000)
                 self.assertIsNone(ch.caption(103.7, 0.))

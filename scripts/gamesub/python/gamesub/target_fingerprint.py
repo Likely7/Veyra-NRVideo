@@ -21,6 +21,7 @@ from .fingerprint import Evidence, HOP, Library, Match, mono
 from .police_fingerprint import fast_analyzer, preparation_mono
 from .vendor import stft
 from .vendor.landmark import landmarks2hashes
+from .waveform_templates import FilteredReference
 
 
 @dataclass(frozen=True)
@@ -170,6 +171,8 @@ class WaveformVerifier:
                                  btype='bandpass', output='sos')
 
     def _filter(self, x):
+        if isinstance(x, FilteredReference):
+            return np.asarray(x, dtype=float)
         # Gain and polarity invariant; emphasize transients over engine hum.
         return signal.lfilter([1, -.9], [1], signal.sosfilt(self.sos, x)).astype(float)
 
@@ -241,6 +244,14 @@ class TargetLibrary(Library):
 
     accepts_multichannel = True
     source_kind = 'police'
+
+    def close(self):
+        try:
+            close = getattr(self.references, 'close', None)
+            if close is not None:
+                close()
+        finally:
+            super().close()
 
     @property
     def candidate_ttl(self):

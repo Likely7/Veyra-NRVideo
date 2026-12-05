@@ -1,3 +1,11 @@
+## 2026-12-05 2.2.3 独立版本分支与离线警用模板
+
+将当前版本整理为 `codex/veyra-2.2.3`，保留对应版本历史和已完成的歌词改进。纳入 NPC 新观测修正字幕时间的更新，以及独立的 DCT 波形模板编码/读取、模板资源字段、预滤波识别和关闭处理。三套警用配置采用 `templates` 路径，音频、模板二进制、指纹库和字幕库继续单独维护。
+
+独立检出时发现旧后端测试依赖仓库外的 `scripts.split_resource_pack`，以及缺少 `tests` 包父目录；已将现有工具纳入源码，并补齐 Windows CI 的 Python 路径。初次运行的 3 个导入错误修正后，本版后端 167 项全部通过。复现：从仓库根目录，以 `PYTHONPATH=scripts/gamesub/python:scripts/gamesub`（Windows 使用分号）运行 `python -m unittest discover -s scripts/gamesub/tests -v`。没有执行播放器 C++ 编译、GPU/实机测试或发行打包。提交使用 `[skip ci]`，不触发 push 构建。
+
+版本入口见 [VERSION_BRANCHES.md](VERSION_BRANCHES.md)，模板格式见 [POLICE_WAVEFORM_TEMPLATES.md](POLICE_WAVEFORM_TEMPLATES.md)。
+
 # 当前工作日志
 
 ## 2026-12-02 截图后采集恢复与原生 1:1 去糊

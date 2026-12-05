@@ -184,9 +184,6 @@ class Channel:
         with self.cv:
             offset_ms = round(offset*1000)
             held = getattr(self, 'npc_caption', None)
-            if held and held[0] == offset_ms and now*1e6 < held[1]['valid_until_us']:
-                return held[1]
-            self.npc_caption = None
             conversation = getattr(self.published, 'conversation', None)
             speech_until = conversation.get('speech_valid_until') if conversation is not None else None
             precise = conversation is not None and conversation.get('npc_mode', 'precision') == 'precision'
@@ -195,6 +192,16 @@ class Channel:
             confirmed = (conversation is not None and conversation.get('mode') in ('matched', 'context'))
             if conversation is None:
                 confirmed = self.resource.id == 'npc' or getattr(display, 'source_kind', '') == 'npc'
+            if held and held[0] == offset_ms and now*1e6 < held[1]['valid_until_us']:
+                newer = (confirmed and line.state == 'LOCKED' and line.match is not None
+                         and held[1]['capture_timestamp'] < line.match.capture_timestamp <= now)
+                if not newer:
+                    return held[1]
+                # Holding is for missing observations. A newer acoustic match
+                # supplies the current cue and clock, including corrections to
+                # this segment's end; the old reading deadline cannot block it.
+                self.presentation = None
+            self.npc_caption = None
             cue_hold = False
             if confirmed and line.state == 'LOCKED' and line.match is not None:
                 match = line.match

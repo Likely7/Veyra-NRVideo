@@ -50,7 +50,6 @@
       "backend": "police_target",
       "database": "police/dispatch/fingerprints.sqlite",
       "index": "police/dispatch/compact-postings",
-      "references": "police/reference-assets",
       "config": "police/dispatch/engine.json",
       "subtitles": {
         "zh-Hans": "police/dispatch/subtitles.zh-Hans.sqlite",
@@ -58,7 +57,8 @@
       },
       "police_metadata": "police/police-metadata.sqlite",
       "priority": 30,
-      "revision": "2026-12-05-window235-pending-v1"
+      "revision": "2026-12-05-window235-pending-v1-dct-v1",
+      "templates": "police/templates/police_dispatch"
     },
     {
       "id": "police_officers",
@@ -66,7 +66,6 @@
       "backend": "police_target",
       "database": "police/officers/fingerprints.sqlite",
       "index": "police/officers/compact-postings",
-      "references": "police/reference-assets",
       "config": "police/officers/engine.json",
       "subtitles": {
         "zh-Hans": "police/officers/subtitles.zh-Hans.sqlite",
@@ -74,7 +73,8 @@
       },
       "police_metadata": "police/police-metadata.sqlite",
       "priority": 30,
-      "revision": "2026-12-05-window235-pending-v1"
+      "revision": "2026-12-05-window235-pending-v1-dct-v1",
+      "templates": "police/templates/police_officers"
     },
     {
       "id": "police_radio_supplement",
@@ -82,7 +82,6 @@
       "backend": "police_target",
       "database": "police/supplement/fingerprints.sqlite",
       "index": "police/supplement/compact-postings",
-      "references": "police/reference-assets",
       "config": "police/supplement/engine.json",
       "subtitles": {
         "zh-Hans": "police/supplement/subtitles.zh-Hans.sqlite",
@@ -90,7 +89,8 @@
       },
       "police_metadata": "police/police-metadata.sqlite",
       "priority": 30,
-      "revision": "2026-12-05-window235-pending-v1-subtitles1453-v1"
+      "revision": "2026-12-05-window235-pending-v1-subtitles1453-v1-dct-v1",
+      "templates": "police/templates/police_radio_supplement"
     }
   ]
 }
