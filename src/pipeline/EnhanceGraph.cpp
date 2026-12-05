@@ -35,6 +35,7 @@
 
 #include "veyra/Log.h"
 #include "veyra/pipeline/CaptureUploadFrame.h"
+#include "veyra/pipeline/VfgOverlap.h"
 #include "veyra/Result.h"
 #include "veyra/gfx/CommandSlotRing.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
@@ -6313,7 +6314,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         using CaptureMode=VfgBackend::CaptureMode;
         const auto mode=resetFg?CaptureMode::ResetPair:
             vfgRecordOnly?CaptureMode::HistoryOnly:CaptureMode::ComparePair;
-        if(!vfgBackend_->capture(list,fgFrame,parity,mode)){failedBackend_=engine::FailedBackend::Fg;return false;}
+        // The video textures stay on parity 0/1. The CUDA inputs use a third
+        // slot so this copy does not overwrite the pair that is still running.
+        if(!vfgBackend_->capture(list,fgFrame,vfgCaptureSlot(realFrameIndex_),mode)){failedBackend_=engine::FailedBackend::Fg;return false;}
         tracker_.transition(list,fgFrame,D3D12_RESOURCE_STATE_COMMON);
     }
     if((runFg||amdVfgRecordOnly)&&amdVfgBackend_){

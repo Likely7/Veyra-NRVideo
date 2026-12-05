@@ -666,6 +666,12 @@ struct EnhancementSettings {
     // chosen one would miss its refresh or the budget (LivePresentationTiming.h).
     // A global control kept in shell preferences.
     bool vfgAutoRegulate=false;
+    // Fork default on. The next capture frame is read while the current native
+    // VFG pair is still on the GPU. One completion and the two-batch scheduler
+    // stay the bounds. Over budget, a generated frame past its deadline is
+    // dropped instead of shown late. Preference key vfgOverlapCapture, or
+    // VEYRA_VFG_OVERLAP=0, turns it off for an A/B run.
+    bool vfgOverlapCapture=true;
     // UI "性能优化版": runs VFG on the DirectML + HLSL engine with 3X-8X backbone
     // caching and native unpatched flow resolution scaling. Default ON; toggleable
     // on NVIDIA (OFF reverts to native CUDA VFG), locked ON on AMD GPUs.

@@ -119,6 +119,10 @@ Uma linha `player-timing` já é um agregado de janela. A média no relatório �
 
 `--telemetry` resume o `telemetry.csv` do amostrador de diagnóstico do Windows (`cpu_total`, `cpu_veyra`, `gpu_*`, `nv_*`, `submit_fps`, `low1_fps`, …). `cpu_veyra` é o processo Veyra naquele amostrador. `submit_fps` é taxa de submissão, não FPS do painel.
 
+## A/B do overlap de captura com VFG
+
+O fork lê o próximo quadro de captura enquanto o par VFG atual ainda está na GPU. A preferência `vfgOverlapCapture` nasce ligada. Para o lado antigo da comparação, grave `vfgOverlapCapture` como falso nas preferências do player, ou arranque esse processo com `VEYRA_VFG_OVERLAP=0`. `VEYRA_VFG_OVERLAP=1` força o overlap. O harness não escreve essa preferência nem o ambiente: cada corrida é um processo à parte, e `compare-runs` / `compare-hosts` continuam a ser a diferença entre as duas pastas.
+
 ## O que este harness não mede
 
 Estes quatro limites valem em qualquer máquina e aparecem em `limits`:
