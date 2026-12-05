@@ -202,6 +202,10 @@ jobs:
 
       - name: Run unit tests that do not need a GPU or an audio endpoint
         run: |
+          # Capture-audio and AVerMedia tests link the shared FFmpeg and libdovi
+          # builds. Without those directories the process dies as 0xc0000135
+          # before main. The player package copies the same DLLs later.
+          $env:PATH = "C:\v\installed\x64-windows\bin;C:\dovi\bin;$env:PATH"
           ctest --test-dir C:\b --output-on-failure --timeout 180 `
             --exclude-regex 'screenshot_alpha|veyra_hdmi_bitstream_(endpoint|format-change|missing-device)'
           foreach ($exe in @(
