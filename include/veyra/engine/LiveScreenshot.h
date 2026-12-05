@@ -1,8 +1,15 @@
 #pragma once
 #include "veyra/engine/PresentCapture.h"
-#include "veyra/sink/ImageExportSink.h"
 #include <optional>
 #include <string>
+
+namespace veyra::sink {
+enum class HdrScreenshotMode {
+    AutoSdr = 0,
+    Both = 1,
+    HdrOnly = 2,
+};
+}
 
 namespace veyra::engine {
 
@@ -17,7 +24,7 @@ public:
         bool convertedToSdr = false;
         bool saved = false;
     };
-    void request(std::wstring, sink::HdrScreenshotMode = sink::HdrScreenshotMode::AutoSdr, float = 1000.0f) {}
+    void request(std::wstring, veyra::sink::HdrScreenshotMode = veyra::sink::HdrScreenshotMode::AutoSdr, float = 1000.0f) {}
     bool active() const { return false; }
     bool needsFrame() const override { return false; }
     bool record(ID3D12GraphicsCommandList*, const Frame&) override { return false; }

@@ -1,6 +1,5 @@
 // QML bridge: Capture responsibilities.
 #include "../QmlPlayerBridge_p.h"
-#include "veyra/source/WasapiAudioInput.h"
 #include "veyra/source/CaptureAutoAdapt.h"
 #include <QGuiApplication>
 #include <QWindow>
@@ -18,10 +17,7 @@ namespace veyra::ui {
 // Menu action only. The matched endpoint is stored using the normal capture settings.
 constexpr int kMatchElgatoAudio = std::numeric_limits<int>::min();
 static std::vector<source::CaptureDevice> captureAudioDeviceDetails() {
-    auto devices = source::CaptureCardSource::deviceDetails(true, true);
-    for (auto& endpoint : source::WasapiAudioInput::devices(true))
-        devices.push_back({std::move(endpoint.name), std::move(endpoint.id), false, true, true});
-    return devices;
+    return source::CaptureCardSource::deviceDetails(true, true);
 }
 static QString captureDeviceUiLabel(const source::CaptureDevice& device) {
     return source::decklink::isPath(device.path)
@@ -567,25 +563,9 @@ bool QmlPlayerBridge::startCaptureSession(bool startupFullscreen) {
     if(!format){emit notice(i.captureFormatKey.empty()&&i.capturePrefs.formatKey.empty()?tr("请先选择分辨率和像素格式"):tr("此采集卡无此格式，请重新选择分辨率、帧率和像素格式。"),true);return false;}
     if(!format->supported){emit notice(tr("设备提供此格式，但当前播放器不支持其尺寸或像素布局，请选择其他格式"),true);return false;}
     if(i.captureAudioMissing){emit notice(tr("上次的音频输入未连接，请插回设备或重新选择音频输入"),true);return false;}
-    const int audio = i.captureAudioChoice;
-    const source::CaptureDevice* audioDevice = audio >= 0 && size_t(audio) < i.captureAudio.size() ? &i.captureAudio[size_t(audio)] : nullptr;
-    if (audioDevice && audioDevice->virtualSpeaker) {
-        if (captureVirtualAudioBusy()) {
-            emit notice(tr("正在处理 VB-CABLE 安装器…"), true);
-            return false;
-        }
-        const auto outputs = sink::enumerateRenderEndpoints();
-        const auto preferred = wideOf(i.prefString("audioDevice"));
-        auto output = std::find_if(outputs.begin(), outputs.end(), [&](const auto& device) { return device.id == preferred; });
-        if (output == outputs.end())
-            output = std::find_if(outputs.begin(), outputs.end(), [](const auto& device) { return device.isDefault; });
-        if (output != outputs.end() && output->id == audioDevice->path) {
-            emit notice(tr("虚拟扬声器回录需要将音频输出设为真实耳机或音箱"), true);
-            return false;
-        }
-    }
+    const int audio = source::kCaptureAudioDisabled;
     const auto path = source::CaptureCardSource::makeCapturePath(unsigned(device), i.captureVideo[size_t(device)], format->index, audio,
-                                                                 audioDevice, i.captureColor, i.captureFps, format->key, i.captureAudioChannels);
+                                                                 nullptr, i.captureColor, i.captureFps, format->key, 0);
     if (path.empty()) { emit notice(tr("无法生成采集连接参数"), true); return false; }
     if(!i.persistCaptureSelection())emit notice(tr("采集设置保存失败，请检查配置目录是否可写"),true);
     i.facade.noteCaptureSession({i.captureDevice, format->key, i.facade.presets().entries().empty() ? std::wstring{} : wideOf(currentPresetName()),

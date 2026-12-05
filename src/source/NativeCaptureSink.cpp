@@ -2,7 +2,6 @@
 #include "veyra/source/CaptureMediaType.h"
 #include "veyra/Log.h"
 #include "veyra/sink/AudioFormat.h"
-#include "veyra/sink/BitstreamAudio.h"
 #include <format>
 #include <mmreg.h>
 #include <atomic>
@@ -277,12 +276,5 @@ HRESULT createNativeCaptureSink(const AM_MEDIA_TYPE& type,std::function<HRESULT(
 HRESULT createNativeAudioSink(const AM_MEDIA_TYPE& type,std::function<HRESULT(IMediaSample*)> callback,ComPtr<IBaseFilter>& filter,ComPtr<IPin>& pin){
     filter.Reset();pin.Reset();if(!audioType(type))return VFW_E_INVALIDMEDIATYPE;
     try{filter.Attach(new NativeSink(type,std::move(callback)));return filter.As(&pin);}catch(...){return E_OUTOFMEMORY;}
-}
-HRESULT createBitstreamAudioSink(const AM_MEDIA_TYPE& type,std::function<HRESULT(IMediaSample*)> callback,ComPtr<IBaseFilter>& filter,ComPtr<IPin>& pin){
-    filter.Reset();pin.Reset();
-    if(type.majortype!=MEDIATYPE_Audio||sink::classifyBitstreamSubtype(type.subtype.Data1)==sink::BitstreamKind::None||
-       (type.cbFormat&&!type.pbFormat))return VFW_E_INVALIDMEDIATYPE;
-    // Compressed packets have no PCM sample stride or byte-rate contract.
-    try{filter.Attach(new NativeSink(type,std::move(callback),true));return filter.As(&pin);}catch(...){return E_OUTOFMEMORY;}
 }
 }

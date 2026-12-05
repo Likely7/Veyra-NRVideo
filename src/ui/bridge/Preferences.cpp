@@ -558,23 +558,14 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
         if (gameSubEnabled()) drawSubtitleOverlay();
         return;
     }
-    if (key == "audioDevice") sink::setPreferredRenderEndpoint(impl_->prefString("audioDevice").toStdWString());
-    if (key == "audioForceStereo" || key == "audioDevice" || key == "captureAudioMonitor" || key == "captureHdmiPassthrough") {
-        const bool downmix = impl_->prefBool("audioForceStereo", false);
-        sink::setForceStereoDownmix(downmix);
-        impl_->engine.hdmiBitstream().configure({
-            impl_->prefBool("captureHdmiPassthrough", false) && !downmix && impl_->prefBool("captureAudioMonitor", true),
-            impl_->prefString("audioDevice").toStdWString()});
+    if (key == "audioDevice" || key == "audioForceStereo" || key == "captureAudioMonitor" || key == "captureHdmiPassthrough")
         emit audioDevicesChanged();
-    }
     if (key == QLatin1String("updateDownloadRoute")) {
         const auto route = portable::parseDownloadRoute(impl_->prefString("updateDownloadRoute"));
         static_cast<UpdateChecker*>(updates_)->setDownloadRoute(route.value_or(portable::DownloadRoute::GitHub));
         return;
     }
     if(key==QLatin1String("virtualCameraFps")&&virtualCameraEnabled())setVirtualCameraEnabled(true);
-    if(key==QLatin1String("captureAudioMonitor"))
-        impl_->engine.setCaptureAudioMonitoring(impl_->prefBool("captureAudioMonitor",true));
     // The replay buffer re-arms with what a recording would use.
     static const QStringList replayKeys{"replayEnabled", "replaySeconds", "recordBitrateMbps", "recordFps", "recordHevc", "recordCfr",
                                         "recordAudio", "recordMic", "recordMicDevice", "recordMicTrack", "recordMultipass"};
@@ -743,24 +734,10 @@ QVariantList QmlPlayerBridge::audioDevices() const {
     if (!listed) out << QVariantMap{{"id", chosen}, {"label", tr("已保存的设备（未连接）")}, {"isDefault", false}, {"missing", true}};
     return out;
 }
-QString QmlPlayerBridge::audioOutputStatus() const {
-    const auto bitstream = impl_->engine.hdmiBitstream().state();
-    if (bitstream.status == sink::HdmiBitstreamStatus::Active) {
-        const auto format = tr("%1 码流直通").arg(QString::fromLatin1(sink::bitstreamKindName(bitstream.codec)));
-        return bitstream.endpoint.empty() ? format : QString::fromStdWString(bitstream.endpoint) + " · " + format;
-    }
-    const auto& a = impl_->audioActive;
-    if (!a.valid) return tr("尚未打开音频输出");
-    QString text = QString::fromStdWString(a.name.empty() ? L"(未命名设备)" : a.name) + tr(" · %1 声道").arg(a.channels);
-    if (a.downmix) text += tr(" · 下混");
-    if (a.fallback) text = tr("所选设备不可用，已回落到系统默认：") + text;
-    return text;
-}
-bool QmlPlayerBridge::audioOutputFallback() const { return impl_->audioActive.valid && impl_->audioActive.fallback; }
+QString QmlPlayerBridge::audioOutputStatus() const { return tr("尚未打开音频输出"); }
+bool QmlPlayerBridge::audioOutputFallback() const { return false; }
 void QmlPlayerBridge::refreshAudioDevices() {
-    impl_->audioEndpoints = sink::enumerateRenderEndpoints();
-    impl_->audioActive = sink::activeRenderEndpoint();
-    veyra::log::info("ui-audio", std::format("render endpoints={}", impl_->audioEndpoints.size()));
+    impl_->audioEndpoints.clear();
     emit audioDevicesChanged();
 }
 // --- shortcuts (P4-f) --------------------------------------------------------

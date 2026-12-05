@@ -309,20 +309,6 @@
       "tr": " · %1 kanal"
     },
     {
-      "zh": " · 下混",
-      "src": "src/ui/bridge/Preferences.cpp",
-      "zh-TW": " · 下混",
-      "en": " · downmix",
-      "ja": " · ダウンミックス",
-      "ko": " · 다운믹스",
-      "es": " · mezcla",
-      "fr": " · mixage",
-      "de": " · Downmix",
-      "pt-BR": " · downmix",
-      "ru": " · сведение",
-      "tr": " · kanal azaltma"
-    },
-    {
       "zh": " · 已关闭",
       "src": "qml/ProPage.qml",
       "zh-TW": " · 已關閉",
@@ -1163,20 +1149,6 @@
       "tr": "%1 Veyra'ya enjekte edilmiş"
     },
     {
-      "zh": "%1 码流直通",
-      "src": "src/ui/bridge/Preferences.cpp",
-      "zh-TW": "%1 位元流直通",
-      "en": "%1 passthrough",
-      "ja": "%1 パススルー",
-      "ko": "%1 패스스루",
-      "es": "Paso directo de %1",
-      "fr": "Transmission directe %1",
-      "de": "%1-Passthrough",
-      "pt-BR": "Passagem direta de %1",
-      "ru": "Сквозная передача %1",
-      "tr": "%1 doğrudan geçiş"
-    },
-    {
       "zh": "%1 秒",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "%1 秒",
@@ -1217,20 +1189,6 @@
       "pt-BR": "%1, tecla principal %2, alternativa %3",
       "ru": "%1, основная клавиша %2, дополнительная %3",
       "tr": "%1, birincil %2, alternatif %3"
-    },
-    {
-      "zh": "(未命名设备)",
-      "src": "src/ui/bridge/Preferences.cpp",
-      "zh-TW": "(未命名裝置)",
-      "en": "(unnamed device)",
-      "ja": "（名前のないデバイス）",
-      "ko": "(이름이 없는 장치)",
-      "es": "(dispositivo sin nombre)",
-      "fr": "(appareil sans nom)",
-      "de": "(unbenanntes Gerät)",
-      "pt-BR": "(dispositivo sem nome)",
-      "ru": "(устройство без имени)",
-      "tr": "(adsız cihaz)"
     },
     {
       "zh": "**采集原生 HDR10 时，输入色彩选 HDR · PQ。** 主机开启 HDR，采集页「像素格式」选 **P010、Y210 或 P210**，「输入色彩（SDR / HDR）」选 **HDR · PQ**，然后重新连接。**NV12、YUY2 和 RGB 在这套指南里都用 SDR · 709。**",
@@ -2675,20 +2633,6 @@
       "tr": "BMD HDR yerel 10 bit giriş formatı gerektirir."
     },
     {
-      "zh": "BMD PCM 音频配置失败；视频继续运行",
-      "src": "src/source/CaptureCardSource.cpp",
-      "zh-TW": "BMD PCM 音訊設定失敗；視訊繼續執行",
-      "en": "BMD PCM audio configuration failed; video continues.",
-      "ja": "BMD PCM 音声の設定に失敗しました。映像は継続します。",
-      "ko": "BMD PCM 오디오 구성에 실패했습니다. 영상은 계속됩니다.",
-      "es": "La configuración de audio BMD PCM falló; el vídeo continúa.",
-      "fr": "La configuration audio du PCM de BMD a échoué; la vidéo continue.",
-      "de": "BMD PCM Audio-Konfiguration fehlgeschlagen; Video geht weiter.",
-      "pt-BR": "A configuração de áudio do BMD PCM falhou; o vídeo continua.",
-      "ru": "Конфигурация BMD PCM не удалась, видео продолжается.",
-      "tr": "BMD PCM ses yapılandırması başarısız; video devam ediyor."
-    },
-    {
       "zh": "BMD 实际信号为 {:.3f} FPS，与请求的 {:.3f} FPS 不一致；设为 0 可跟随实际信号",
       "src": "src/source/CaptureCardSource.cpp",
       "zh-TW": "BMD 實際訊號為 {:.3f} FPS，與要求的 {:.3f} FPS 不一致；設為 0 可沿用實際訊號",
@@ -3109,48 +3053,6 @@
       "tr": "Dolby Vision P5: henüz kullanılabilir RPU dönüştürme parametresi yok, bu yüzden kare doğru dönüştürülemiyor (düz YUV çözmeye geri dönülmez)"
     },
     {
-      "zh": "Dolby Vision P5：这一帧没有可用的 RPU 转换参数（缺少 RPU、颜色块为空或整形方式不受支持），无法正确转换，已停止以避免错误颜色",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "Dolby Vision P5：這一幀沒有可用的 RPU 轉換參數（缺少 RPU、顏色區塊為空或整形方式不受支援），無法正確轉換，已停止以避免錯誤顏色",
-      "en": "Dolby Vision P5: this frame has no usable RPU conversion parameters (missing RPU, empty colour block, or an unsupported reshaping method), so it cannot be converted correctly; playback stopped to avoid wrong colours",
-      "ja": "Dolby Vision P5：このフレームには使用できる RPU 変換パラメーターがありません（RPU 欠落、カラーブロックが空、または整形方式が未対応）。正しく変換できないため、誤った色を避けるために停止しました",
-      "ko": "Dolby Vision P5: 이 프레임의 RPU가 없거나 색상 블록이 비어 있거나 지원하지 않는 리셰이핑 방식입니다. 잘못된 색상을 방지하기 위해 재생을 중지했습니다",
-      "es": "Dolby Vision P5: este marco no tiene parámetros de conversión RPU utilizables (permitiendo RPU, bloque de color vacío o un método de remodelación sin soporte), por lo que no puede ser convertido correctamente; la reproducción se detuvo para evitar los colores incorrectos",
-      "fr": "Dolby Vision P5: cette image n'a aucun paramètre de conversion RPU utilisable (sans RPU, bloc de couleur vide, ou méthode de remodelage non supporté), donc il ne peut pas être converti correctement; la lecture s'est arrêtée pour éviter les mauvaises couleurs",
-      "de": "Dolby Vision P5: Dieser Frame hat keine verwendbaren RPU-Konvertierungsparameter (fehlende RPU, leerer Farbblock oder eine nicht unterstützte Umformmethode), so dass er nicht korrekt konvertiert werden kann; die Wiedergabe wird gestoppt, um falsche Farben zu vermeiden",
-      "pt-BR": "Dolby Vision P5: esta moldura não tem parâmetros de conversão RPU utilizáveis (falta de RPU, bloco de cor vazio ou um método de remodelagem não suportado), por isso não pode ser convertido corretamente; a reprodução parou para evitar cores erradas",
-      "ru": "Dolby Vision P5: этот кадр не имеет полезных параметров преобразования RPU (отсутствующий RPU, пустой цветовой блок или неподдерживаемый метод переформирования), поэтому он не может быть преобразован правильно; воспроизведение остановлено, чтобы избежать неправильных цветов.",
-      "tr": "Dolby Vision P5: bu karede kullanılabilir RPU dönüştürme parametresi yok (RPU eksik, renk bloğu boş ya da desteklenmeyen yeniden şekillendirme yöntemi), bu yüzden doğru dönüştürülemiyor; yanlış renkleri önlemek için oynatma durduruldu"
-    },
-    {
-      "zh": "Dolby Vision 基础层颜色与兼容声明不匹配，已停止以避免错误颜色",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "Dolby Vision 基礎層顏色與相容聲明不匹配，已停止以避免錯誤顏色",
-      "en": "Dolby Vision base-layer color does not match its compatibility signalling; stopped to avoid wrong colors",
-      "ja": "Dolby Vision のベースレイヤーの色が互換宣言と一致しないため、誤った色を避けて停止しました",
-      "ko": "Dolby Vision 기본 영상의 색상 정보가 호환성 신호와 달라 처리를 멈췄습니다.",
-      "es": "Dolby El color de capa base de visión no coincide con su señalización de compatibilidad; se detuvo para evitar los colores incorrectos",
-      "fr": "Dolby La couleur de la couche de base de la vision ne correspond pas à sa signalisation de compatibilité; arrêté pour éviter les mauvaises couleurs",
-      "de": "Dolby Vision-Basisschichtfarbe entspricht nicht ihrer Kompatibilitätssignalisierung; gestoppt, um falsche Farben zu vermeiden",
-      "pt-BR": "Dolby A cor da camada base da visão não corresponde à sua sinalização de compatibilidade; parou para evitar cores erradas",
-      "ru": "Dolby Цвет базового уровня не соответствует сигнализации совместимости; остановлен, чтобы избежать неправильных цветов",
-      "tr": "Dolby Vision temel katman rengi uyumluluk sinyaliyle eşleşmiyor; yanlış renkleri önlemek için durduruldu"
-    },
-    {
-      "zh": "Dolby Vision 配置信息不完整",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "Dolby Vision 設定資訊不完整",
-      "en": "Dolby Vision configuration is incomplete",
-      "ja": "Dolby Vision の構成情報が不完全です",
-      "ko": "Dolby Vision 구성이 불완전합니다.",
-      "es": "Dolby Configuración de visión incompleta",
-      "fr": "Dolby La configuration de la vision est incomplète",
-      "de": "Dolby Vision Konfiguration ist unvollständig",
-      "pt-BR": "Dolby A configuração da visão está incompleta",
-      "ru": "Dolby Конфигурация видения неполная",
-      "tr": "Dolby Vision yapılandırması eksik"
-    },
-    {
       "zh": "Elgato HDR 输出模式设置失败，请关闭其他采集程序后重新连接，并检查日志中的 capture-elgato。",
       "src": "src/source/CaptureCardSource.cpp",
       "zh-TW": "Elgato HDR 輸出模式設定失敗，請關閉其他擷取程式後重新連接，並檢查日誌中的 capture-elgato。",
@@ -3387,20 +3289,6 @@
       "pt-BR": "FXAA: mais rápido, um pouco mais suave em geral",
       "ru": "FXAA: самый быстрый, немного мягкий",
       "tr": "FXAA: en hızlısı, genel olarak biraz daha yumuşak"
-    },
-    {
-      "zh": "GC573 的 HDMI LPCM 7.1 格式不可用；视频继续运行",
-      "src": "src/source/CaptureCardSource.cpp",
-      "zh-TW": "GC573 的 HDMI LPCM 7.1 格式無法使用，影片會繼續播放。",
-      "en": "GC573 HDMI LPCM 7.1 is unavailable. Video capture continues.",
-      "ja": "GC573 の HDMI LPCM 7.1 は利用できません。映像のキャプチャは続行します。",
-      "ko": "GC573의 HDMI LPCM 7.1을 사용할 수 없습니다. 영상 캡처는 계속됩니다.",
-      "es": "HDMI LPCM 7.1 no está disponible en la GC573. La captura de vídeo continúa.",
-      "fr": "Le format HDMI LPCM 7.1 de la GC573 est indisponible. La capture vidéo continue.",
-      "de": "HDMI-LPCM 7.1 ist auf der GC573 nicht verfügbar. Die Videoaufnahme läuft weiter.",
-      "pt-BR": "O formato HDMI LPCM 7.1 da GC573 não está disponível. A captura de vídeo continua.",
-      "ru": "Формат HDMI LPCM 7.1 недоступен на GC573. Захват видео продолжается.",
-      "tr": "GC573 HDMI LPCM 7.1 kullanılamıyor. Video yakalama devam ediyor."
     },
     {
       "zh": "GPU / 输入 / 显示资源",
@@ -4481,20 +4369,6 @@
       "tr": "NR çalışmıyor"
     },
     {
-      "zh": "NR 模型权重未能应用，大图已使用原权重；详见诊断日志",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "NR 模型權重未能套用，大圖已使用原權重；詳見診斷日誌",
-      "en": "Could not apply the NR model weights. The large image uses the original weights. See the diagnostic log.",
-      "ja": "NR モデルの重みを適用できませんでした。大きな画像には元の重みを使用しました。診断ログを確認してください。",
-      "ko": "NR 모델 가중치를 적용하지 못했습니다. 큰 이미지는 원래 가중치로 처리했습니다. 진단 로그를 확인하세요.",
-      "es": "No se pudieron aplicar los pesos del modelo NR. La imagen grande usa los pesos originales. Consulta el registro de diagnóstico.",
-      "fr": "Impossible d’appliquer les poids du modèle NR. La grande image utilise les poids d’origine. Consultez le journal de diagnostic.",
-      "de": "Die NR-Modellgewichte konnten nicht angewendet werden. Das große Bild verwendet die Originalgewichte. Siehe Diagnoseprotokoll.",
-      "pt-BR": "Não foi possível aplicar os pesos do modelo NR. A imagem grande usa os pesos originais. Consulte o log de diagnóstico.",
-      "ru": "Не удалось применить веса модели NR. Для большого изображения использованы исходные веса. См. журнал диагностики.",
-      "tr": "NR model ağırlıkları uygulanamadı. Büyük görüntü orijinal ağırlıkları kullanıyor. Tanılama günlüğüne bakın."
-    },
-    {
       "zh": "NR 模型权重未能应用，已使用原权重；详见诊断日志",
       "src": "src/engine/EngineController.cpp",
       "zh-TW": "NR 模型權重未能套用，已使用原權重；詳見診斷日誌",
@@ -4507,20 +4381,6 @@
       "pt-BR": "Não foi possível aplicar os pesos do modelo NR. Os pesos originais estão em uso. Consulte o log de diagnóstico.",
       "ru": "Не удалось применить веса модели NR. Используются исходные веса. См. журнал диагностики.",
       "tr": "NR model ağırlıkları uygulanamadı. Orijinal ağırlıklar kullanılıyor. Tanılama günlüğüne bakın."
-    },
-    {
-      "zh": "NR 模型权重未能应用，已保留上一结果；详见诊断日志",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "NR 模型權重未能套用，已保留上一結果；詳見診斷日誌",
-      "en": "Could not apply the NR model weights. The previous result was kept. See the diagnostic log.",
-      "ja": "NR モデルの重みを適用できなかったため、前回の結果を保持しました。診断ログを確認してください。",
-      "ko": "NR 모델 가중치를 적용하지 못해 이전 결과를 유지했습니다. 진단 로그를 확인하세요.",
-      "es": "No se pudieron aplicar los pesos del modelo NR. Se conservó el resultado anterior. Consulta el registro de diagnóstico.",
-      "fr": "Impossible d’appliquer les poids du modèle NR. Le résultat précédent est conservé. Consultez le journal de diagnostic.",
-      "de": "Die NR-Modellgewichte konnten nicht angewendet werden. Das vorige Ergebnis bleibt erhalten. Siehe Diagnoseprotokoll.",
-      "pt-BR": "Não foi possível aplicar os pesos do modelo NR. O resultado anterior foi mantido. Consulte o log de diagnóstico.",
-      "ru": "Не удалось применить веса модели NR. Сохранён предыдущий результат. См. журнал диагностики.",
-      "tr": "NR model ağırlıkları uygulanamadı. Önceki sonuç korundu. Tanılama günlüğüne bakın."
     },
     {
       "zh": "NR 模型权重未能应用，已恢复上一套参数；详见诊断日志",
@@ -6973,48 +6833,6 @@
       "tr": "Veyra (PID %1) yanıt vermiyor. Bu işlemi Görev Yöneticisi'nde kontrol edip tekrar deneyin."
     },
     {
-      "zh": "WASAPI 音频启动失败；视频继续运行",
-      "src": "src/source/CaptureCardSource.cpp",
-      "zh-TW": "WASAPI 音訊啟動失敗；影片繼續執行",
-      "en": "WASAPI audio failed to start; video keeps running",
-      "ja": "WASAPI オーディオを開始できませんでした。映像は続行します",
-      "ko": "WASAPI 오디오를 시작하지 못했습니다. 영상은 계속 재생됩니다.",
-      "es": "WASAPI audio no comenzó; el vídeo sigue funcionando",
-      "fr": "WASAPI l'audio a échoué à démarrer; vidéo continue à fonctionner",
-      "de": "WASAPI Audio konnte nicht starten; Video läuft weiter",
-      "pt-BR": "WASAPI não foi possível iniciar o áudio; o vídeo continua em execução",
-      "ru": "WASAPI Аудио не удалось запустить; видео продолжает работать",
-      "tr": "WASAPI sesi başlatılamadı; video çalışmaya devam ediyor"
-    },
-    {
-      "zh": "WASAPI 音频端点ID无效；视频继续运行",
-      "src": "src/source/CaptureCardSource.cpp",
-      "zh-TW": "WASAPI 音訊端點ID無效；影片繼續執行",
-      "en": "WASAPI audio endpoint ID is invalid; video keeps running",
-      "ja": "WASAPI オーディオのエンドポイント ID が無効です。映像は続行します",
-      "ko": "WASAPI 오디오 장치 ID가 잘못되었습니다. 영상은 계속 재생됩니다.",
-      "es": "WASAPI audio endpoint ID es inválido; el vídeo se mantiene en funcionamiento",
-      "fr": "WASAPI l'identifiant audio du paramètre n'est pas valide; la vidéo continue à fonctionner",
-      "de": "WASAPI Audio-Endpunkt-ID ist ungültig; Video läuft weiter",
-      "pt-BR": "WASAPI ID do endpoint de áudio é inválido; o vídeo continua em execução",
-      "ru": "WASAPI Идентификатор конечной точки звука недействителен; видео продолжает работать",
-      "tr": "WASAPI ses uç noktası kimliği geçersiz; video çalışmaya devam ediyor"
-    },
-    {
-      "zh": "WASAPI 音频端点无效；视频继续运行",
-      "src": "src/source/CaptureCardSource.cpp",
-      "zh-TW": "WASAPI 音訊端點無效；視訊繼續執行",
-      "en": "WASAPI audio endpoint is unavailable; video continues.",
-      "ja": "WASAPI 音声エンドポイントを使用できません。映像は継続します。",
-      "ko": "WASAPI 오디오 장치를 사용할 수 없습니다. 영상은 계속 재생됩니다.",
-      "es": "WASAPI audio endpoint no está disponible; vídeo continúa.",
-      "fr": "WASAPI le paramètre audio n'est pas disponible; la vidéo continue.",
-      "de": "WASAPI Audio-Endpunkt ist nicht verfügbar; Video geht weiter.",
-      "pt-BR": "WASAPI Endpoint de áudio não está disponível; o vídeo continua.",
-      "ru": "WASAPI конечная точка аудио недоступна; видео продолжается.",
-      "tr": "WASAPI ses uç noktası kullanılamıyor; video devam ediyor."
-    },
-    {
       "zh": "Windows 10 FSR 4 ML 补帧解锁（实验）",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "Windows 10 FSR 4 ML 補幀解鎖（實驗）",
@@ -7573,20 +7391,6 @@
       "pt-BR": "Não foi possível iniciar {}. As configurações compatíveis estão ativas.",
       "ru": "Не удалось запустить {}. Применены совместимые настройки.",
       "tr": "{} başlatılamadı. Uyumlu ayarlar artık etkin."
-    },
-    {
-      "zh": "{}×{} · 分块NR（非整图上下文）· 保存保留完整尺寸",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "{}×{} · 分塊NR（非整圖上下文）· 儲存保留完整尺寸",
-      "en": "{}×{} · tiled NR (no whole-image context) · saved at full size",
-      "ja": "{}×{} · 分割 NR（画像全体の文脈なし）· 保存は元のサイズ",
-      "ko": "{}×{} · 분할 NR 처리 (전체 이미지 정보 미사용) · 원래 크기로 저장",
-      "es": "{} × {} · azulejos NR (sin contexto de imagen completa) · salvado a tamaño completo",
-      "fr": "{} × {} · carrelage NR (aucun contexte d'image entière) · sauvegardé à pleine dimension",
-      "de": "{} × {} · gekachelt NR (kein Gesamtbildkontext) · bei voller Größe gespeichert",
-      "pt-BR": "{} × {} · azulejos NR (sem contexto de imagem inteira) · guardados em tamanho completo",
-      "ru": "{} × {} · черепица NR (без контекста полного изображения) · сохранен в полном размере",
-      "tr": "{}×{} · döşemeli NR (tüm görüntü bağlamı yok) · tam boyutta kaydedildi"
     },
     {
       "zh": "{}去隔行：{} · {:.3f}i → {:.3f}p",
@@ -11185,34 +10989,6 @@
       "pt-BR": "Falha ao salvar: o nome já pode existir",
       "ru": "Спасти не удалось: имя может уже существовать",
       "tr": "Kaydetme başarısız: ad zaten var olabilir"
-    },
-    {
-      "zh": "保存异常，增强结果已保留；可再次保存",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "儲存異常，增強結果已保留；可再次儲存",
-      "en": "Save error; the enhanced result is kept and can be saved again",
-      "ja": "保存エラー。補正結果は保持しています。もう一度保存できます",
-      "ko": "저장하지 못했지만 보정 결과는 유지됩니다. 다시 저장할 수 있습니다.",
-      "es": "Guardar error; el resultado mejorado se mantiene y se puede guardar de nuevo",
-      "fr": "Enregistrer l'erreur; le résultat amélioré est conservé et peut être sauvegardé à nouveau",
-      "de": "Fehler speichern; das verbesserte Ergebnis wird beibehalten und kann wieder gespeichert werden",
-      "pt-BR": "Salvar erro; o resultado melhorado é mantido e pode ser salvo novamente",
-      "ru": "Сохранить ошибку; улучшенный результат сохраняется и может быть сохранен снова",
-      "tr": "Kaydetme hatası; iyileştirilmiş sonuç korundu ve yeniden kaydedilebilir"
-    },
-    {
-      "zh": "保存异常，播放已保留；可再次保存",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "儲存異常，播放已保留；可再次儲存",
-      "en": "Save error; playback kept and can be saved again",
-      "ja": "保存エラー。再生は続行しています。もう一度保存できます",
-      "ko": "저장하지 못했지만 재생은 계속됩니다. 다시 저장할 수 있습니다.",
-      "es": "Guardar error; reproducir guardado y se puede guardar de nuevo",
-      "fr": "Enregistrer l'erreur; la lecture est conservée et peut être sauvegardée à nouveau",
-      "de": "Fehler speichern; Wiedergabe beibehalten und kann wieder gespeichert werden",
-      "pt-BR": "Gravar o erro; a reprodução é mantida e pode ser salva novamente",
-      "ru": "Сохранить ошибку; воспроизведение сохранено и может быть сохранено снова",
-      "tr": "Kaydetme hatası; oynatma sürüyor ve yeniden kaydedilebilir"
     },
     {
       "zh": "保存最近的画面和声音（%1）",
@@ -15346,76 +15122,6 @@
       "tr": "Oyun görüntüsü, yazılar ve arayüz çizgileri için tırtıklı kenarları giderir. Liste modunda NR açıkken NR'den sonra çalışır, böylece NR'nin yeniden çizdiği kenarlar da yumuşatılır; NR yoksa süper çözünürlükten önce kaynak çözünürlükte çalışır, böylece tırtıklar görüntüyle birlikte büyümez."
     },
     {
-      "zh": "去隔行处理失败，请查看诊断",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "去交錯處理失敗，請查看診斷",
-      "en": "Deinterlacing failed. See diagnostics.",
-      "ja": "インターレース解除に失敗しました。診断を確認してください。",
-      "ko": "디인터레이싱에 실패했습니다. 진단을 참조하세요.",
-      "es": "El deinterlamiento falló. Ver diagnóstico.",
-      "fr": "La désentrelacement a échoué. Voir diagnostics.",
-      "de": "Deinterlacing ist fehlgeschlagen. Siehe Diagnose.",
-      "pt-BR": "A desentrelaçamento falhou. Veja diagnósticos.",
-      "ru": "Деинтерлейсинг провалился. Смотрите диагностику.",
-      "tr": "Taramasızlaştırma başarısız. Tanılamaya bakın."
-    },
-    {
-      "zh": "去隔行尾帧输出失败",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "去交錯尾幀輸出失敗",
-      "en": "Could not drain the final deinterlaced frames.",
-      "ja": "末尾フレームのインターレース解除に失敗しました。",
-      "ko": "디인터레이스의 마지막 처리 결과를 가져오지 못했습니다.",
-      "es": "No podía drenar los fotogramas finales desinterlagados.",
-      "fr": "Impossible de drainer les derniers images déentrelacés.",
-      "de": "Konnte die letzten deinterlaced Frames nicht entleeren.",
-      "pt-BR": "Não foi possível drenar os quadros finais desentrelaçados.",
-      "ru": "Не удалось осушить окончательные деинтерлакированные кадры.",
-      "tr": "Son taramasızlaştırılmış kareler boşaltılamadı."
-    },
-    {
-      "zh": "去隔行组件不可用或不支持当前格式；请关闭去隔行或改用软解",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "去交錯元件不可用或不支援目前格式；請關閉去交錯或改用軟解",
-      "en": "The deinterlacing component is missing or this format is unsupported. Disable deinterlacing or select software decoding.",
-      "ja": "インターレース解除コンポーネントがないか形式が非対応です。解除をオフにするかソフトウェアデコードを選択してください。",
-      "ko": "디인터레이스 구성 요소가 없거나 이 형식이 지원되지 않습니다. 디인터레이싱을 비활성화하거나 소프트웨어 디코딩을 선택하십시오.",
-      "es": "El componente de desinterlazamiento falta o este formato no es compatible. Desactivar o seleccionar decodificación de software.",
-      "fr": "Le composant de désentrelacement est manquant ou ce format n'est pas pris en charge. Désactiver la désentrelacement ou sélectionner le décodage logiciel.",
-      "de": "Die Deinterlacing-Komponente fehlt oder dieses Format wird nicht unterstützt. Deinterlacing deaktivieren oder Software-Dekodierung auswählen.",
-      "pt-BR": "Falta o componente desentrelaçamento ou este formato não é suportado. Desactivar a desentrelaçamento ou seleccionar a descodificação do software.",
-      "ru": "Компонент деинтерлейсинга отсутствует или этот формат не поддерживается. Отключить деинтерлейсинг или выбрать программное декодирование.",
-      "tr": "Taramasızlaştırma bileşeni eksik ya da bu format desteklenmiyor. Taramasızlaştırmayı kapatın ya da yazılımla çözmeyi seçin."
-    },
-    {
-      "zh": "去隔行输出失败，请查看诊断",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "去交錯輸出失敗，請查看診斷",
-      "en": "Deinterlaced output failed. See diagnostics.",
-      "ja": "インターレース解除の出力に失敗しました。診断を確認してください。",
-      "ko": "디인터레이스된 출력에 실패했습니다. 진단을 참조하세요.",
-      "es": "La salida desinterlagada falló. Ver diagnóstico.",
-      "fr": "La sortie déentrelacée a échoué. Voir diagnostics.",
-      "de": "Deinterlaced Output fehlgeschlagen. Siehe Diagnose.",
-      "pt-BR": "O resultado desentrelaçado falhou. Veja diagnósticos.",
-      "ru": "Деинтерлированный выпуск не удался. Смотрите диагностику.",
-      "tr": "Taramasızlaştırılmış çıkış başarısız. Tanılamaya bakın."
-    },
-    {
-      "zh": "去隔行输出格式无法导入，已停止处理",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "去隔行輸出格式無法匯入，已停止處理",
-      "en": "Cannot import the deinterlaced output format; processing stopped",
-      "ja": "インターレース解除の出力形式を取り込めないため、処理を停止しました",
-      "ko": "디인터레이스된 출력 형식을 가져올 수 없습니다. 처리가 중지되었습니다",
-      "es": "No puede importar el formato de salida desinterlagado; se detuvo el procesamiento",
-      "fr": "Impossible d'importer le format de sortie déentrelacé; traitement arrêté",
-      "de": "Kann das deinterlaced Ausgabeformat nicht importieren; Verarbeitung gestoppt",
-      "pt-BR": "Não é possível importar o formato de saída desentrelaçado; o processamento parou",
-      "ru": "Невозможно импортировать деинтерлакированный выходной формат; обработка остановлена",
-      "tr": "Taramasızlaştırılmış çıkış formatı içe aktarılamıyor; işleme durdu"
-    },
-    {
       "zh": "参数化亮调",
       "src": "src/ui/bridge/Colour.cpp",
       "zh-TW": "參數化亮調",
@@ -17404,20 +17110,6 @@
       "tr": "DLAA görüntülerde çalışmaz"
     },
     {
-      "zh": "图片保存失败（目标可能已存在）",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "圖片儲存失敗（目標可能已存在）",
-      "en": "Could not save the image (the file may already exist)",
-      "ja": "画像を保存できませんでした（ファイルが既に存在する可能性があります）",
-      "ko": "이미지를 저장할 수 없습니다(파일이 이미 존재할 수 있음).",
-      "es": "No podía guardar la imagen (el archivo ya puede existir)",
-      "fr": "Impossible d'enregistrer l'image (le fichier peut déjà exister)",
-      "de": "Konnte das Bild nicht speichern (die Datei ist möglicherweise bereits vorhanden)",
-      "pt-BR": "Não foi possível salvar a imagem (o arquivo já pode existir)",
-      "ru": "Не удалось сохранить изображение (файл может уже существовать)",
-      "tr": "Görüntü kaydedilemedi (dosya zaten var olabilir)"
-    },
-    {
       "zh": "图片保存未确认完成，请查看诊断",
       "src": "src/ui/bridge/Export.cpp",
       "zh-TW": "圖片儲存未確認完成，請查看診斷",
@@ -17488,20 +17180,6 @@
       "tr": "Görüntü dışa aktarma tamamlandı: %1"
     },
     {
-      "zh": "图片已保存，完整结果仍可继续预览",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "圖片已儲存，完整結果仍可繼續預覽",
-      "en": "Image saved; the full result can still be previewed",
-      "ja": "画像を保存しました。結果は引き続きプレビューできます",
-      "ko": "이미지가 저장되었습니다. 전체 결과는 계속 미리 볼 수 있습니다.",
-      "es": "Imagen guardada; el resultado completo todavía se puede prever",
-      "fr": "Image sauvegardée; le résultat complet peut encore être prévisualisé",
-      "de": "Bild gespeichert; das vollständige Ergebnis kann noch in der Vorschau angezeigt werden",
-      "pt-BR": "Imagem salva; o resultado completo ainda pode ser visualizado",
-      "ru": "Сохранение изображения; полный результат все еще можно просмотреть",
-      "tr": "Görüntü kaydedildi; tam sonuç hâlâ önizlenebilir"
-    },
-    {
       "zh": "图片已保存：",
       "src": "src/engine/EngineController.cpp",
       "zh-TW": "圖片已儲存：",
@@ -17544,20 +17222,6 @@
       "tr": "Görüntü dışa aktarılmadı: %1 (%2)"
     },
     {
-      "zh": "图片资源分配失败",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "圖片資源分配失敗",
-      "en": "Image resource allocation failed",
-      "ja": "画像リソースの確保に失敗しました",
-      "ko": "이미지 리소스 할당 실패",
-      "es": "La asignación de recursos de imagen falló",
-      "fr": "L'allocation des ressources d'image a échoué",
-      "de": "Bildressourcenzuweisung fehlgeschlagen",
-      "pt-BR": "Alocação de recursos de imagem falhou",
-      "ru": "Распределение ресурсов изображения провалилось",
-      "tr": "Görüntü kaynağı ayrılamadı"
-    },
-    {
       "zh": "图示",
       "src": "qml/ControllerBindingsPage.qml",
       "zh-TW": "圖示",
@@ -17570,20 +17234,6 @@
       "pt-BR": "Diagrama",
       "ru": "Схема",
       "tr": "Diyagram"
-    },
-    {
-      "zh": "圆刚独立音频链路异常，正在尝试切换回默认 DirectShow 音频输入",
-      "src": "src/source/CaptureCardSource.cpp",
-      "zh-TW": "圓剛獨立音訊鏈路異常，正在嘗試切換回預設 DirectShow 音訊輸入",
-      "en": "AVerMedia dedicated audio path failed; falling back to default DirectShow audio input",
-      "ja": "AVerMedia 専用音声経路でエラーが発生しました。標準の DirectShow 音声入力へ切り替えています",
-      "ko": "AVerMedia 전용 오디오 경로 오류로 기본 DirectShow 오디오 입력으로 전환을 시도합니다",
-      "es": "Falló la ruta de audio dedicada de AVerMedia; cambiando a la entrada de audio DirectShow predeterminada",
-      "fr": "Échec du flux audio dédié AVerMedia ; bascule vers l'entrée audio DirectShow par défaut",
-      "de": "AVerMedia-Audio-Pfad fehlgeschlagen; wechsle zurück auf Standard-DirectShow-Audioeingang",
-      "pt-BR": "Falha na rota de áudio dedicada AVerMedia; alternando para a entrada de áudio DirectShow padrão",
-      "ru": "Сбой выделенного аудиотракта AVerMedia; переключение на стандартный аудиовход DirectShow",
-      "tr": "AVerMedia özel ses yolu başarısız oldu; varsayılan DirectShow ses girişine geçiliyor"
     },
     {
       "zh": "圆形 ",
@@ -18914,118 +18564,6 @@
       "pt-BR": "Grande",
       "ru": "Крупный",
       "tr": "Büyük"
-    },
-    {
-      "zh": "大图分块增强 {}/{} · 每块独立上下文",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "大圖分塊增強 {}/{} · 每塊獨立上下文",
-      "en": "Large image tiled enhancement {}/{} · each tile has its own context",
-      "ja": "大きな画像を分割して補正 {}/{} · タイルごとに独立した文脈",
-      "ko": "큰 이미지 분할 보정 {}/{} · 영역마다 독립적으로 처리합니다.",
-      "es": "Amplia imagen de refuerzo de azulejos {} / {} · cada ficha tiene su propio contexto",
-      "fr": "Amélioration de carrelage de grande image {} / {} · chaque tuile a son propre contexte",
-      "de": "Erweiterung großer Bildkacheln {} / {} · Jede Kachel hat ihren eigenen Kontext",
-      "pt-BR": "Realce em azulejo de imagem grande {} / {} · cada telha tem seu próprio contexto",
-      "ru": "Большое улучшение изображения {} / {} Каждая плитка имеет свой собственный контекст",
-      "tr": "Büyük görüntü döşemeli iyileştirme {}/{} · her döşemenin kendi bağlamı var"
-    },
-    {
-      "zh": "大图分块增强失败，请查看诊断",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "大圖分塊增強失敗，請查看診斷",
-      "en": "Large image tiled enhancement failed; see diagnostics",
-      "ja": "大きな画像の分割補正に失敗しました。診断を確認してください",
-      "ko": "큰 이미지 분할 보정이 실패했습니다. 진단을 확인하세요.",
-      "es": "Gran aumento de la imagen de azulejos falló; ver diagnóstico",
-      "fr": "L'amélioration de carrelage de grande image a échoué; voir diagnostics",
-      "de": "Erweiterung mit großen Bildkacheln ist fehlgeschlagen; siehe Diagnose",
-      "pt-BR": "O realce em azulejo grande da imagem falhou; veja os diagnósticos",
-      "ru": "Улучшение большого изображения не удалось; см. Диагностика",
-      "tr": "Büyük görüntü döşemeli iyileştirme başarısız; tanılamaya bakın"
-    },
-    {
-      "zh": "大图分块处理不支持美颜，本图未应用美颜",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "大圖分塊處理不支援美顏，本圖未套用美顏",
-      "en": "Beauty is not supported when a large image is processed in tiles; it was not applied to this image",
-      "ja": "大きな画像のタイル処理は美顔に対応していないため、この画像には美顔を適用していません",
-      "ko": "타일에서 큰 이미지를 처리하는 경우 뷰티가 지원되지 않습니다. 이 이미지에는 적용되지 않았습니다",
-      "es": "La belleza no se soporta cuando una imagen grande se procesa en los azulejos; no se aplica a esta imagen",
-      "fr": "La beauté n'est pas supportée lorsqu'une grande image est traitée en tuiles; elle n'a pas été appliquée à cette image",
-      "de": "Schönheit wird nicht unterstützt, wenn ein großes Bild in Kacheln verarbeitet wird; es wurde nicht auf dieses Bild angewendet",
-      "pt-BR": "A beleza não é suportada quando uma imagem grande é processada em peças; não foi aplicada a esta imagem",
-      "ru": "Красота не поддерживается, когда большое изображение обрабатывается в плитках; она не была применена к этому изображению.",
-      "tr": "Büyük bir görüntü döşemeler halinde işlenirken güzelleştirme desteklenmez; bu görüntüye uygulanmadı"
-    },
-    {
-      "zh": "大图参数应用失败，已保留上一结果",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "大圖參數應用失敗，已保留上一結果",
-      "en": "Could not apply settings to the large image; the previous result is kept",
-      "ja": "大きな画像への設定適用に失敗しました。前の結果を保持しています",
-      "ko": "큰 이미지에 설정을 적용할 수 없습니다. 이전 결과가 유지됩니다",
-      "es": "No podía aplicar ajustes a la imagen grande; el resultado anterior se mantiene",
-      "fr": "Impossible d'appliquer les paramètres à la grande image; le résultat précédent est conservé",
-      "de": "Konnte keine Einstellungen auf das große Bild anwenden; das vorherige Ergebnis wird beibehalten",
-      "pt-BR": "Não foi possível aplicar as configurações à imagem grande; o resultado anterior é mantido",
-      "ru": "Не удалось применить настройки к большому изображению; предыдущий результат сохранен",
-      "tr": "Ayarlar büyük görüntüye uygulanamadı; önceki sonuç korundu"
-    },
-    {
-      "zh": "大图呈现失败",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "大圖呈現失敗",
-      "en": "Large image presentation failed",
-      "ja": "大きな画像の表示に失敗しました",
-      "ko": "큰 이미지를 화면에 표시하지 못했습니다.",
-      "es": "Gran presentación de imagen falló",
-      "fr": "La présentation des grandes images a échoué",
-      "de": "Große Bildpräsentation fehlgeschlagen",
-      "pt-BR": "A apresentação da imagem grande falhou",
-      "ru": "Большая презентация изображений провалилась",
-      "tr": "Büyük görüntü sunumu başarısız"
-    },
-    {
-      "zh": "大图预览上传失败",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "大圖預覽上傳失敗",
-      "en": "Large image preview upload failed",
-      "ja": "大きな画像のプレビューのアップロードに失敗しました",
-      "ko": "큰 이미지 미리보기 업로드 실패",
-      "es": "Carga de vista de imagen grande falló",
-      "fr": "Le téléchargement de l'aperçu de grande image a échoué",
-      "de": "Große Bildvorschau Upload fehlgeschlagen",
-      "pt-BR": "O envio da antevisão da imagem foi mal- sucedido",
-      "ru": "Большая предварительная загрузка изображения не удалась",
-      "tr": "Büyük görüntü önizleme yüklemesi başarısız"
-    },
-    {
-      "zh": "大图预览内存不足",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "大圖預覽記憶體不足",
-      "en": "Not enough memory for the large image preview",
-      "ja": "大きな画像のプレビューに必要なメモリが足りません",
-      "ko": "큰 이미지 미리보기를 위한 메모리가 부족합니다.",
-      "es": "No suficiente memoria para la vista previa de imagen grande",
-      "fr": "Pas assez de mémoire pour l'aperçu de grande image",
-      "de": "Nicht genug Speicher für die große Bildvorschau",
-      "pt-BR": "Memória insuficiente para a antevisão da imagem grande",
-      "ru": "Недостаточно памяти для большого предварительного просмотра изображения",
-      "tr": "Büyük görüntü önizlemesi için yeterli bellek yok"
-    },
-    {
-      "zh": "大图预览初始化失败",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "大圖預覽初始化失敗",
-      "en": "Large image preview failed to initialize",
-      "ja": "大きな画像のプレビューの初期化に失敗しました",
-      "ko": "큰 이미지 미리보기를 초기화하지 못했습니다.",
-      "es": "Gran vista previa de imagen falló en inicializar",
-      "fr": "L'aperçu de grande image n'a pas été initialisé",
-      "de": "Große Bildvorschau konnte nicht initialisiert werden",
-      "pt-BR": "A antevisão da imagem grande falhou ao inicializar",
-      "ru": "Превью большого изображения не удалось инициализировать",
-      "tr": "Büyük görüntü önizlemesi başlatılamadı"
     },
     {
       "zh": "大面体块光影",
@@ -26378,20 +25916,6 @@
       "tr": "Seçili ana bilgisayar çevrimdışı"
     },
     {
-      "zh": "所选多声道 PCM 输入不可用；视频继续运行",
-      "src": "src/source/CaptureCardSource.cpp",
-      "zh-TW": "所選多聲道 PCM 輸入無法使用，影像擷取會繼續。",
-      "en": "The selected multichannel PCM input is unavailable. Video capture continues.",
-      "ja": "選択したマルチチャンネル PCM 入力は利用できません。映像のキャプチャは続行します。",
-      "ko": "선택한 다채널 PCM 입력을 사용할 수 없습니다. 영상 캡처는 계속됩니다.",
-      "es": "La entrada PCM multicanal seleccionada no está disponible. La captura de vídeo continúa.",
-      "fr": "L’entrée PCM multicanal sélectionnée est indisponible. La capture vidéo continue.",
-      "de": "Der gewählte Mehrkanal-PCM-Eingang ist nicht verfügbar. Die Videoaufnahme läuft weiter.",
-      "pt-BR": "A entrada PCM multicanal selecionada não está disponível. A captura de vídeo continua.",
-      "ru": "Выбранный многоканальный вход PCM недоступен. Захват видео продолжается.",
-      "tr": "Seçili çok kanallı PCM girişi kullanılamıyor; video yakalama devam ediyor."
-    },
-    {
       "zh": "所选文件的音轨与内嵌字幕",
       "src": "qml/ExportPage.qml",
       "zh-TW": "所選檔案的音軌與內嵌字幕",
@@ -26462,20 +25986,6 @@
       "tr": "Seçilen kare üretimi altyapısı çarpanı %1X olarak ayarladı."
     },
     {
-      "zh": "所选设备不可用，已回落到系统默认：",
-      "src": "src/ui/bridge/Preferences.cpp",
-      "zh-TW": "所選裝置不可用，已回落到系統預設：",
-      "en": "The selected device is unavailable; fell back to the system default: ",
-      "ja": "選択したデバイスを使用できないため、システムの既定に切り替えました：",
-      "ko": "선택한 장치를 사용할 수 없습니다. 시스템 기본값으로 돌아갔습니다. ",
-      "es": "El dispositivo seleccionado no está disponible; cayó de nuevo al predeterminado del sistema: ",
-      "fr": "L'appareil sélectionné n'est pas disponible; il est retourné au système par défaut: ",
-      "de": "Das ausgewählte Gerät ist nicht verfügbar; fiel auf den Systemstandard zurück: ",
-      "pt-BR": "O dispositivo selecionado está indisponível; voltou ao padrão do sistema: ",
-      "ru": "Выбранное устройство недоступно; вернулось к системе по умолчанию: ",
-      "tr": "Seçilen cihaz kullanılamıyor; sistem varsayılanına dönüldü: "
-    },
-    {
       "zh": "所选采集格式的解码器初始化失败，请选择其他格式。",
       "src": "src/source/CaptureCardSource.cpp",
       "zh-TW": "所選擷取格式的解碼器初始化失敗，請選擇其他格式。",
@@ -26488,20 +25998,6 @@
       "pt-BR": "O decodificador para o formato de captura selecionado não pôde inicializar. Escolha outro formato.",
       "ru": "Декодер для выбранного формата захвата не мог инициализироваться. Выберите другой формат.",
       "tr": "Seçilen yakalama formatının çözücüsü başlatılamadı. Başka bir format seçin."
-    },
-    {
-      "zh": "所选音频设备不可用，已切到系统默认设备",
-      "src": "src/ui/QmlPlayerBridge.cpp",
-      "zh-TW": "所選音訊裝置不可用，已切到系統預設裝置",
-      "en": "The selected audio device is unavailable; switched to the system default device",
-      "ja": "選択したオーディオデバイスを使用できないため、システムの既定デバイスに切り替えました",
-      "ko": "선택한 오디오 장치를 사용할 수 없어 시스템 기본 장치로 전환했습니다.",
-      "es": "El dispositivo de audio seleccionado no está disponible; se cambia al dispositivo predeterminado del sistema",
-      "fr": "Le périphérique audio sélectionné n'est pas disponible; il est passé au périphérique par défaut du système.",
-      "de": "Das ausgewählte Audiogerät ist nicht verfügbar; auf das System-Standardgerät umgestellt",
-      "pt-BR": "O dispositivo de áudio seleccionado não está disponível; mudou para o dispositivo predefinido do sistema",
-      "ru": "Выбранное аудиоустройство недоступно; переключено на устройство системы по умолчанию",
-      "tr": "Seçilen ses cihazı kullanılamıyor; sistem varsayılan cihazına geçildi"
     },
     {
       "zh": "手动",
@@ -30592,20 +30088,6 @@
       "tr": "PSN kayıt dosyası çözülemedi; orijinal Windows hesabını kullanın veya tekrar oturum açın."
     },
     {
-      "zh": "无法解码PNG/JPEG",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "無法解碼PNG/JPEG",
-      "en": "Could not decode the PNG/JPEG",
-      "ja": "PNG/JPEG をデコードできません",
-      "ko": "PNG/JPEG를 디코딩할 수 없습니다.",
-      "es": "No podía decodificar el PNG/JPEG",
-      "fr": "Impossible de décoder le PNG/JPEG",
-      "de": "Konnte den PNG/JPEG nicht dekodieren",
-      "pt-BR": "Não foi possível decodificar o PNG/JPEG",
-      "ru": "Не удалось расшифровать PNG/JPEG",
-      "tr": "PNG/JPEG çözülemedi"
-    },
-    {
       "zh": "无法读取 NVIDIA 驱动配置；请检查显卡和驱动是否支持此功能。",
       "src": "src/ui/NvidiaVrrProfileController.cpp",
       "zh-TW": "無法讀取 NVIDIA 驅動程式設定；請檢查顯示卡與驅動程式是否支援此功能。",
@@ -31304,34 +30786,6 @@
       "pt-BR": "Mostrar todas as taxas de quadros",
       "ru": "Показать все доступные частоты кадров",
       "tr": "Kullanılabilir tüm kare hızlarını göster"
-    },
-    {
-      "zh": "显示切换恢复失败",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "顯示切換恢復失敗",
-      "en": "Could not recover after switching the display",
-      "ja": "表示の切り替え後に復旧できませんでした",
-      "ko": "디스플레이를 전환한 후 복구할 수 없습니다.",
-      "es": "No podía recuperarse después de cambiar la pantalla",
-      "fr": "Impossible de récupérer après avoir commuté l'affichage",
-      "de": "Konnte sich nach dem Schalten des Displays nicht erholen",
-      "pt-BR": "Não foi possível recuperar após mudar a tela",
-      "ru": "Не удалось восстановиться после переключения дисплея",
-      "tr": "Ekran değiştirildikten sonra kurtarılamadı"
-    },
-    {
-      "zh": "显示切换排空失败",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "顯示切換排空失敗",
-      "en": "Could not drain while switching the display",
-      "ja": "表示の切り替え時に排出できませんでした",
-      "ko": "디스플레이 전환 전에 대기 중인 작업을 완료하지 못했습니다.",
-      "es": "No podía drenar mientras cambiaba la pantalla",
-      "fr": "Impossible de drainer pendant le changement d'affichage",
-      "de": "Konnte beim Schalten des Displays nicht ablaufen",
-      "pt-BR": "Não foi possível drenar ao alternar a tela",
-      "ru": "Не удалось слить при переключении дисплея",
-      "tr": "Ekran değiştirilirken boşaltılamadı"
     },
     {
       "zh": "显示区域红框",
@@ -34316,20 +33770,6 @@
       "tr": "%1 yakalama kartı bulundu — önce ayarlanacak olanı seçin:"
     },
     {
-      "zh": "检测到 Dolby Vision RPU，但缺少基础层兼容声明，无法确认颜色，已停止",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "檢測到 Dolby Vision RPU，但缺少基礎層相容聲明，無法確認顏色，已停止",
-      "en": "A Dolby Vision RPU was found but the base layer's compatibility signalling is missing, so the colors cannot be confirmed; stopped",
-      "ja": "Dolby Vision RPU を検出しましたが、ベースレイヤーの互換宣言がなく色を確認できないため停止しました",
-      "ko": "Dolby Vision RPU가 발견되었지만 기본 레이어의 호환성 신호가 누락되어 색상을 확인할 수 없습니다. 중지됨",
-      "es": "A Dolby Visión RPU fue encontrado pero falta la señalización de compatibilidad de la capa base, por lo que los colores no pueden ser confirmados; detenido",
-      "fr": "Un RPU Dolby Vision a été trouvé mais la signalisation de compatibilité de la couche de base est manquante, de sorte que les couleurs ne peuvent pas être confirmées; arrêté",
-      "de": "Eine Dolby Vision RPU wurde gefunden, aber die Kompatibilitätssignalisierung der Basisschicht fehlt, so dass die Farben nicht bestätigt werden können; gestoppt",
-      "pt-BR": "Um RPU Dolby Vision foi encontrado, mas falta a sinalização de compatibilidade da camada base, portanto as cores não podem ser confirmadas; parado",
-      "ru": "А. Dolby Было обнаружено видение RPU, но сигнализация совместимости базового слоя отсутствует, поэтому цвета не могут быть подтверждены; остановлено",
-      "tr": "Bir Dolby Vision RPU bulundu ama temel katmanın uyumluluk sinyali eksik, bu yüzden renkler doğrulanamıyor; durduruldu"
-    },
-    {
       "zh": "检测到 OBS 游戏采集和小飞机（RTSS）同时注入 Veyra。两者默认的挂钩方式冲突，OBS 游戏采集可能抓不到画面（任何 D3D12 程序都一样）。在 RTSS 里添加 veyra_qml_ui.exe，并在它的设置中勾选“Use Microsoft Detours API hooking”；或在 OBS 改用窗口采集（Windows 10 1903+）",
       "src": "src/ui/QmlPlayerBridge.cpp",
       "zh-TW": "偵測到 OBS 遊戲擷取和小飛機（RTSS）同時注入 Veyra。兩者預設的掛鉤方式衝突，OBS 遊戲擷取可能抓不到畫面（任何 D3D12 程式都一樣）。在 RTSS 中新增 veyra_qml_ui.exe，並在它的設定中勾選「Use Microsoft Detours API hooking」；或在 OBS 改用視窗擷取（Windows 10 1903+）",
@@ -35098,20 +34538,6 @@
       "pt-BR": "Preparando a imagem de comparação",
       "ru": "Подготовка изображения для сравнения",
       "tr": "Karşılaştırma görüntüsü hazırlanıyor"
-    },
-    {
-      "zh": "正在分块增强大图，保留完整输出尺寸…",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "正在分塊增強大圖，保留完整輸出尺寸…",
-      "en": "Enhancing the large image in tiles, keeping the full output size…",
-      "ja": "大きな画像を分割して補正中（出力サイズはそのまま）…",
-      "ko": "큰 이미지를 영역별로 나눠 보정합니다. 출력 크기는 유지합니다…",
-      "es": "Mejorando la imagen grande en los azulejos, manteniendo el tamaño completo de la salida...",
-      "fr": "Améliorer la grande image dans les tuiles, en maintenant la taille de sortie...",
-      "de": "Das große Bild in Kacheln verbessern, die volle Ausgabegröße beibehalten...",
-      "pt-BR": "Aumentando a imagem grande em azulejos, mantendo o tamanho total de saída...",
-      "ru": "Улучшение большого изображения в плитках, сохранение полного размера вывода...",
-      "tr": "Büyük görüntü döşemeler halinde iyileştiriliyor, tam çıkış boyutu korunuyor…"
     },
     {
       "zh": "正在分析…",
@@ -37354,48 +36780,6 @@
       "tr": "Kaynak Sabitleme Oranı"
     },
     {
-      "zh": "源视频包含损坏数据，已停止处理",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "源影片包含損壞資料，已停止處理",
-      "en": "The source video contains corrupt data; processing stopped",
-      "ja": "ソース動画に破損データが含まれているため、処理を停止しました",
-      "ko": "소스 비디오에 손상된 데이터가 포함되어 있습니다. 처리가 중지되었습니다",
-      "es": "El vídeo fuente contiene datos corruptos; el procesamiento detenido",
-      "fr": "La vidéo source contient des données corrompues; traitement arrêté",
-      "de": "Das Quellvideo enthält korrupte Daten; Verarbeitung gestoppt",
-      "pt-BR": "O vídeo fonte contém dados corrompidos; o processamento parou",
-      "ru": "Источник видео содержит поврежденные данные; обработка прекращена",
-      "tr": "Kaynak video bozuk veri içeriyor; işleme durdu"
-    },
-    {
-      "zh": "源视频包含损坏画面，已停止处理",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "源影片包含損壞畫面，已停止處理",
-      "en": "The source video contains corrupt pictures; processing stopped",
-      "ja": "ソース動画に破損した映像が含まれているため、処理を停止しました",
-      "ko": "소스 비디오에 손상된 화면이 포함되어 있습니다. 처리가 중지되었습니다",
-      "es": "El vídeo fuente contiene imágenes corruptas; el procesamiento se detuvo",
-      "fr": "La vidéo source contient des images corrompues; traitement arrêté",
-      "de": "Das Quellvideo enthält fehlerhafte Bilder; Verarbeitung gestoppt",
-      "pt-BR": "O vídeo fonte contém imagens corrompidas; o processamento parou",
-      "ru": "Источник видео содержит поврежденные изображения; обработка остановлена",
-      "tr": "Kaynak video bozuk görüntüler içeriyor; işleme durdu"
-    },
-    {
-      "zh": "源视频读取失败，已停止处理",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "源影片讀取失敗，已停止處理",
-      "en": "Could not read the source video; processing stopped",
-      "ja": "ソース動画を読み取れないため、処理を停止しました",
-      "ko": "원본 비디오를 읽을 수 없습니다. 처리가 중지되었습니다",
-      "es": "No podía leer el vídeo fuente; el procesamiento se detuvo",
-      "fr": "Impossible de lire la vidéo source; le traitement a cessé",
-      "de": "Konnte das Quellvideo nicht lesen; Verarbeitung gestoppt",
-      "pt-BR": "Não foi possível ler o vídeo fonte; o processamento parou",
-      "ru": "Не смог прочитать исходное видео; обработка прекратилась",
-      "tr": "Kaynak video okunamadı; işleme durdu"
-    },
-    {
       "zh": "滑块键盘微调",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "滑塊鍵盤微調",
@@ -37940,20 +37324,6 @@
       "pt-BR": "Ajuste separadamente sombras/médios/luzes, 3 bandas e limites de segurança",
       "ru": "Раздельная настройка теней/полутонов/светов, 3 частотных полос и пределов",
       "tr": "Gölge/orta ton/parlak alan tepkilerini, 3 frekans bandını ve güvenlik sınırlarını bağımsız ayarlayın"
-    },
-    {
-      "zh": "独立采集音频配置失败；BMD 原生视频继续运行",
-      "src": "src/source/CaptureCardSource.cpp",
-      "zh-TW": "獨立擷取音訊設定失敗；BMD 原生視訊繼續執行",
-      "en": "Separate capture audio configuration failed; native BMD video continues.",
-      "ja": "独立したキャプチャ音声の設定に失敗しました。BMD ネイティブ映像は継続します。",
-      "ko": "별도 캡처 오디오를 설정하지 못했습니다. BMD 네이티브 영상은 계속 재생됩니다.",
-      "es": "Falló la configuración de audio de captura separada; continúa el vídeo BMD nativo.",
-      "fr": "La configuration audio de capture séparée a échoué; la vidéo BMD native continue.",
-      "de": "Separate Capture-Audio-Konfiguration fehlgeschlagen; natives BMD-Video geht weiter.",
-      "pt-BR": "A configuração de áudio de captura separada falhou; o vídeo BMD nativo continua.",
-      "ru": "Отдельная настройка захвата аудио не удалась; родное видео BMD продолжается.",
-      "tr": "Ayrı yakalama sesi yapılandırması başarısız; yerel BMD videosu devam ediyor."
     },
     {
       "zh": "玩 PC 游戏，我强烈推荐上游的 Magpie。它有更多缩放器和画面效果，也更侧重 PC 捕获性能。尤其推荐给玩带反作弊的网游、老游戏或使用模拟器的用户。",
@@ -39524,20 +38894,6 @@
       "tr": "直播伴侣.exe"
     },
     {
-      "zh": "直播兼容模式未能启用，已恢复",
-      "src": "src/engine/EngineControllerImage.cpp",
-      "zh-TW": "直播相容模式未能啟用，已恢復",
-      "en": "Could not enable live-streaming compatibility mode; restored",
-      "ja": "配信互換モードを有効にできなかったため、元に戻しました",
-      "ko": "실시간 스트리밍 호환 모드를 적용하지 못해 이전 설정으로 되돌렸습니다.",
-      "es": "No podía permitir el modo de compatibilidad de corriente en vivo; restaurado",
-      "fr": "Impossible d'activer le mode de compatibilité en direct; restauré",
-      "de": "Konnte keinen Live-Streaming-Kompatibilitätsmodus aktivieren; wiederhergestellt",
-      "pt-BR": "Não foi possível ativar o modo de compatibilidade live-streaming; restaurado",
-      "ru": "Не удалось включить режим совместимости потокового вещания; восстановлен",
-      "tr": "Canlı yayın uyumluluk modu etkinleştirilemedi; geri yüklendi"
-    },
-    {
       "zh": "直播建议开启 Veyra 虚拟摄像机，在 OBS 中添加「视频采集设备」，选择 Veyra Virtual Camera。",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "直播建議開啟 Veyra 虛擬攝影機，在 OBS 中新增「視訊擷取裝置」，選擇 Veyra Virtual Camera。",
@@ -39956,20 +39312,6 @@
       "pt-BR": "Decodificação por hardware",
       "ru": "Аппаратное декодирование",
       "tr": "Donanımsal çözme"
-    },
-    {
-      "zh": "硬件解码输出格式无法导入，且软件回退失败",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "硬體解碼輸出格式無法匯入，且軟體回退失敗",
-      "en": "The hardware decoder's output format cannot be imported, and the software fallback failed",
-      "ja": "ハードウェアデコーダーの出力形式を取り込めず、ソフトウェアへの切り替えにも失敗しました",
-      "ko": "하드웨어 디코더의 출력 형식을 가져올 수 없으며 소프트웨어 폴백이 실패했습니다.",
-      "es": "El formato de salida del decodificador de hardware no puede ser importado, y el fallo del software",
-      "fr": "Le format de sortie du décodeur matériel ne peut pas être importé, et le retour du logiciel a échoué",
-      "de": "Das Ausgabeformat des Hardware-Decoders kann nicht importiert werden, und das Software-Fallback ist fehlgeschlagen",
-      "pt-BR": "O formato de saída do decodificador de hardware não pode ser importado, e o retorno do software falhou",
-      "ru": "Формат вывода аппаратного декодера не может быть импортирован, а резервное программное обеспечение вышло из строя.",
-      "tr": "Donanım çözücüsünün çıkış formatı içe aktarılamıyor ve yazılıma geri dönüş başarısız oldu"
     },
     {
       "zh": "确定",
@@ -44634,20 +43976,6 @@
       "tr": "Mavi: özgün geri yükleme alanı; macenta: yumuşatma alanı. Dışa aktarmada otomatik kapatılır"
     },
     {
-      "zh": "虚拟扬声器回录需要将音频输出设为真实耳机或音箱",
-      "src": "src/sink/CaptureAudioSession.cpp",
-      "zh-TW": "虛擬揚聲器回錄需要將音訊輸出設為真實耳機或音箱",
-      "en": "Select physical headphones or speakers to use virtual speaker loopback",
-      "ja": "仮想スピーカーのループバックを使うには、実際のヘッドホンまたはスピーカーを選択してください",
-      "ko": "가상 스피커 루프백을 사용하려면 실제 헤드폰 또는 스피커를 선택하세요.",
-      "es": "Seleccione auriculares físicos o altavoces para utilizar el torno de altavoces virtual",
-      "fr": "Sélectionnez des écouteurs physiques ou des haut-parleurs pour utiliser le loopback virtuel des haut-parleurs",
-      "de": "Wählen Sie physische Kopfhörer oder Lautsprecher, um virtuelle Lautsprecher Loopback zu verwenden",
-      "pt-BR": "Selecione fones de ouvido físicos ou alto-falantes para usar loopback de alto-falante virtual",
-      "ru": "Выберите физические наушники или динамики для использования виртуальных динамиков",
-      "tr": "Sanal hoparlör geri döngüsünü kullanmak için fiziksel kulaklık ya da hoparlör seçin"
-    },
-    {
       "zh": "虚拟摄像机",
       "src": "qml/ProPage.qml",
       "zh-TW": "虛擬攝影機",
@@ -45208,20 +44536,6 @@
       "tr": "Video"
     },
     {
-      "zh": "视频中途改变分辨率，当前文件处理不支持，已安全停止",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "影片中途改變解析度，當前檔案處理不支援，已安全停止",
-      "en": "The video changes resolution midway, which processing this file does not support; stopped safely",
-      "ja": "動画の途中で解像度が変わりました。このファイルの処理では対応していないため、安全に停止しました",
-      "ko": "영상 중간에 해상도가 바뀌는 파일은 처리할 수 없어 안전하게 멈췄습니다.",
-      "es": "El vídeo cambia la resolución a mitad de camino, que el procesamiento de este archivo no soporta; se detiene con seguridad",
-      "fr": "La vidéo modifie la résolution à mi-chemin, qui traite ce fichier ne prend pas en charge; arrêté en toute sécurité",
-      "de": "Das Video ändert die Auflösung auf halbem Weg, die die Verarbeitung dieser Datei nicht unterstützt; sicher gestoppt",
-      "pt-BR": "O vídeo muda a resolução a meio do caminho, que o processamento deste arquivo não suporta; parou com segurança",
-      "ru": "Видео меняет разрешение на полпути, которое не поддерживает обработка этого файла; безопасно остановлено",
-      "tr": "Video ortasında çözünürlük değiştiriyor; bu dosyanın işlenmesi bunu desteklemiyor; güvenli şekilde durduruldu"
-    },
-    {
       "zh": "视频初始化失败，请查看对应组件的诊断日志",
       "src": "src/engine/EngineController.cpp",
       "zh-TW": "影片初始化失敗，請查看對應組件的診斷日誌",
@@ -45262,20 +44576,6 @@
       "pt-BR": "Não foi possível apresentar o último quadro de vídeo; veja os diagnósticos",
       "ru": "Не смог представить последний видеокадр; см. Диагностика",
       "tr": "Son video karesi sunulamadı; tanılamaya bakın"
-    },
-    {
-      "zh": "视频尾帧解码失败，已停止处理",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "影片尾幀解碼失敗，已停止處理",
-      "en": "Could not decode the last video frame; processing stopped",
-      "ja": "動画の最終フレームをデコードできないため、処理を停止しました",
-      "ko": "마지막 비디오 프레임을 디코딩할 수 없습니다. 처리가 중지되었습니다",
-      "es": "No podía decodificar el último marco de vídeo; se detuvo el procesamiento",
-      "fr": "Impossible de décoder la dernière image vidéo; le traitement a cessé",
-      "de": "Konnte den letzten Videorahmen nicht dekodieren; Verarbeitung gestoppt",
-      "pt-BR": "Não foi possível descodificar o último quadro de vídeo; o processamento parou",
-      "ru": "Не удалось расшифровать последний видеокадр; обработка прекратилась",
-      "tr": "Son video karesi çözülemedi; işleme durdu"
     },
     {
       "zh": "视频已播放完毕",
@@ -45346,34 +44646,6 @@
       "pt-BR": "Codec de vídeo",
       "ru": "Видеокодек",
       "tr": "Video kodeği"
-    },
-    {
-      "zh": "视频解码失败，已停止处理，请检查源文件是否损坏",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "影片解碼失敗，已停止處理，請檢查源檔案是否損壞",
-      "en": "Video decoding failed and processing stopped; check whether the source file is damaged",
-      "ja": "動画のデコードに失敗したため処理を停止しました。ソースファイルが破損していないか確認してください",
-      "ko": "영상 디코딩이 실패해 처리를 멈췄습니다. 원본 파일의 손상 여부를 확인하세요.",
-      "es": "Decodificación de vídeo falló y se detuvo el procesamiento; comprobar si el archivo fuente está dañado",
-      "fr": "Le décodage vidéo a échoué et le traitement s'est arrêté; vérifiez si le fichier source est endommagé",
-      "de": "Video-Dekodierung fehlgeschlagen und Verarbeitung gestoppt; überprüfen, ob die Quelldatei beschädigt",
-      "pt-BR": "A decodificação do vídeo falhou e o processamento parou; verifique se o arquivo fonte está danificado",
-      "ru": "Декодирование видео не удалось и обработка остановлена; проверьте, поврежден ли исходный файл.",
-      "tr": "Video çözme başarısız ve işleme durdu; kaynak dosyanın bozuk olup olmadığını kontrol edin"
-    },
-    {
-      "zh": "视频解码或时间戳错误",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "影片解碼或時間戳錯誤",
-      "en": "Video decoding or timestamp error",
-      "ja": "動画のデコードまたはタイムスタンプのエラー",
-      "ko": "비디오 디코딩 또는 타임스탬프 오류",
-      "es": "Decodificación de vídeo o error de timetamp",
-      "fr": "Erreur de décodage ou d'horodatage vidéo",
-      "de": "Videodecodierung oder Zeitstempelfehler",
-      "pt-BR": "Erro na descodificação ou na hora do vídeo",
-      "ru": "Декодирование видео или ошибка метки времени",
-      "tr": "Video çözme ya da zaman damgası hatası"
     },
     {
       "zh": "视频设备内置音频（已检测）",
@@ -45472,20 +44744,6 @@
       "pt-BR": "Não foi possível cachear o primeiro quadro de vídeo",
       "ru": "Не удалось кэшировать первый видеокадр",
       "tr": "İlk video karesi önbelleğe alınamadı"
-    },
-    {
-      "zh": "视频首帧读取失败",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "影片首幀讀取失敗",
-      "en": "Could not read the first video frame",
-      "ja": "動画の最初のフレームを読み取れませんでした",
-      "ko": "첫 번째 비디오 프레임을 읽을 수 없습니다.",
-      "es": "No podía leer el primer marco de vídeo",
-      "fr": "Impossible de lire la première image vidéo",
-      "de": "Konnte den ersten Videorahmen nicht lesen",
-      "pt-BR": "Não foi possível ler o primeiro quadro de vídeo",
-      "ru": "Не удалось прочесть первый видеокадр",
-      "tr": "İlk video karesi okunamadı"
     },
     {
       "zh": "解压更新包",
@@ -51508,20 +50766,6 @@
       "tr": "Yakalama kartı sinyal hızından az kare veriyor. USB yakalama kartını hub, uzatma kablosu ya da ön panel bağlantı noktası üzerinden değil, doğrudan anakartın arkasındaki USB 3.0 veya daha hızlı bir bağlantı noktasına takın ve konsolun çıkış hızının seçilen yakalama formatıyla eşleştiğinden emin olun."
     },
     {
-      "zh": "采集卡音频启动失败（0x{:08X}），画面继续。请改用该采集卡的 WASAPI 音频端点。",
-      "src": "src/source/CaptureCardSource.cpp",
-      "zh-TW": "擷取卡音訊啟動失敗（0x{:08X}），畫面繼續。請改用該擷取卡的 WASAPI 音訊端點。",
-      "en": "Capture card audio could not start (0x{:08X}). Video continues. Use the card’s WASAPI audio endpoint.",
-      "ja": "キャプチャーカードの音声が開始できませんでした（0x{:08X}）。映像は続行します。カードの WASAPI オーディオエンドポイントを選んでください。",
-      "ko": "캡처 카드 오디오를 시작할 수 없습니다(0x{:08X}). 영상은 계속됩니다. 카드의 WASAPI 오디오 엔드포인트를 사용하세요.",
-      "es": "No se pudo iniciar el audio de la capturadora (0x{:08X}). El vídeo sigue. Usa su dispositivo de audio WASAPI.",
-      "fr": "Le son de la carte de capture n’a pas démarré (0x{:08X}). La vidéo continue. Sélectionnez le périphérique audio WASAPI de la carte.",
-      "de": "Audio der Aufnahmekarte konnte nicht starten (0x{:08X}). Das Video läuft weiter. Wähle den WASAPI-Audioendpunkt der Karte.",
-      "pt-BR": "Não foi possível iniciar o áudio da placa de captura (0x{:08X}). O vídeo continua. Use o dispositivo de áudio WASAPI da placa.",
-      "ru": "Не удалось запустить звук карты захвата (0x{:08X}). Видео продолжается. Используйте аудиоустройство WASAPI этой карты.",
-      "tr": "Yakalama kartı sesi başlatılamadı (0x{:08X}). Video devam ediyor. Kartın WASAPI ses uç noktasını kullanın."
-    },
-    {
       "zh": "采集卡驱动仍在释放上一会话，请稍后手动重试",
       "src": "src/engine/EngineController.cpp",
       "zh-TW": "擷取卡驅動程式仍在釋放上一個工作階段，請稍後手動重試",
@@ -51870,48 +51114,6 @@
       "pt-BR": "Capturar a seleção de entrada",
       "ru": "Выбор входного захвата",
       "tr": "Yakalama girişi seçimi"
-    },
-    {
-      "zh": "采集音频暂不可用，正在重试原音频设备",
-      "src": "src/source/CaptureCardSource.cpp",
-      "zh-TW": "擷取音訊暫不可用，正在重試原音訊裝置",
-      "en": "Capture audio is unavailable for now; retrying the same audio device",
-      "ja": "キャプチャーの音声を一時的に使用できません。元のオーディオデバイスを再試行中",
-      "ko": "지금은 오디오 캡처를 사용할 수 없습니다. 동일한 오디오 장치를 다시 시도하는 중",
-      "es": "El audio de captura no está disponible por ahora; reiniciar el mismo dispositivo de audio",
-      "fr": "Capture audio est indisponible pour le moment; réessayer le même périphérique audio",
-      "de": "Capture Audio ist vorerst nicht verfügbar; Wiederholen des gleichen Audiogeräts",
-      "pt-BR": "A captura de áudio não está disponível por enquanto; a repetição do mesmo dispositivo de áudio",
-      "ru": "Захват аудио пока недоступен; повторная запись того же аудиоустройства",
-      "tr": "Yakalama sesi şimdilik kullanılamıyor; aynı ses cihazı yeniden deneniyor"
-    },
-    {
-      "zh": "采集音频模式已记录；重新连接采集卡后生效",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "擷取音訊模式已記錄；重新連接擷取卡後生效",
-      "en": "Capture audio mode recorded; applies after reconnecting the capture card",
-      "ja": "キャプチャー音声のモードを記録しました。キャプチャーカードの再接続後に反映されます",
-      "ko": "캡처 오디오 모드를 저장했습니다. 캡처 카드를 다시 연결하면 적용됩니다.",
-      "es": "Modo de audio de captura grabado; se aplica después de reconectar la tarjeta de captura",
-      "fr": "Mode audio de capture enregistré; s'applique après la reconnexion de la carte de capture",
-      "de": "Aufnahme-Audiomodus aufgezeichnet; gilt nach Wiederanschließen der Aufnahmekarte",
-      "pt-BR": "Capturar o modo de áudio gravado; aplica- se após reconectar o cartão de captura",
-      "ru": "Захват аудио режим записан; применяется после повторного подключения карты захвата",
-      "tr": "Yakalama sesi modu kaydedildi; yakalama kartı yeniden bağlandıktan sonra uygulanır"
-    },
-    {
-      "zh": "采集音频设备或 PCM 格式不可用；视频继续运行",
-      "src": "src/source/CaptureCardSource.cpp",
-      "zh-TW": "擷取音訊裝置或 PCM 格式不可用；影片繼續執行",
-      "en": "The capture audio device or PCM format is unavailable; video keeps running",
-      "ja": "キャプチャーのオーディオデバイスまたは PCM 形式を使用できません。映像は続行します",
-      "ko": "캡처 오디오 장치나 PCM 형식을 사용할 수 없습니다. 영상은 계속 재생됩니다.",
-      "es": "El dispositivo de captura de audio o formato PCM no está disponible; el vídeo sigue funcionando",
-      "fr": "Le périphérique audio de capture ou format PCM n'est pas disponible; la vidéo continue à fonctionner",
-      "de": "Das Capture-Audiogerät oder PCM-Format ist nicht verfügbar; Video läuft weiter",
-      "pt-BR": "O dispositivo de captura de áudio ou formato PCM não está disponível; o vídeo continua em execução",
-      "ru": "Звуковое устройство захвата или формат PCM недоступны; видео продолжает работать",
-      "tr": "Yakalama ses cihazı ya da PCM formatı kullanılamıyor; video çalışmaya devam ediyor"
     },
     {
       "zh": "采集颜色格式发生变化，请重新连接",
@@ -53034,20 +52236,6 @@
       "tr": "Taramalı"
     },
     {
-      "zh": "隔行视频画面损坏或尺寸改变，已停止处理",
-      "src": "src/source/MediaFileSource.cpp",
-      "zh-TW": "隔行影片畫面損毀或尺寸變更，已停止處理",
-      "en": "The interlaced frame is corrupt or its dimensions changed. Processing stopped.",
-      "ja": "インターレース動画のフレームが破損しているか寸法が変化したため、処理を停止しました。",
-      "ko": "인터레이스 프레임이 손상되었거나 크기가 변경되었습니다. 처리가 중지되었습니다.",
-      "es": "El marco entrelazado es corrupto o sus dimensiones cambiaron. El proceso se detuvo.",
-      "fr": "Le cadre entrelacé est corrompu ou ses dimensions changées. Le traitement s'est arrêté.",
-      "de": "Der interlaced Rahmen ist beschädigt oder seine Dimensionen geändert. Verarbeitung gestoppt.",
-      "pt-BR": "O quadro entrelaçado é corrupto ou suas dimensões alteradas. O processamento parou.",
-      "ru": "Переплетенный каркас поврежден или его размеры изменены. Обработка прекратилась.",
-      "tr": "Taramalı kare bozuk ya da boyutları değişti. İşleme durdu."
-    },
-    {
       "zh": "隔行（{:.2f} 场/秒）",
       "src": "src/source/CaptureCardSource.cpp",
       "zh-TW": "隔行（{:.2f} 場/秒）",
@@ -53552,20 +52740,6 @@
       "tr": "Ses parçası %1"
     },
     {
-      "zh": "音轨切换失败，已保留原音轨",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "音軌切換失敗，已保留原音軌",
-      "en": "Could not switch the audio track; the previous one is kept",
-      "ja": "音声トラックを切り替えられませんでした。元のトラックのままです",
-      "ko": "오디오 트랙을 바꾸지 못해 이전 트랙을 유지합니다.",
-      "es": "No podía cambiar la pista de audio; la anterior se mantiene",
-      "fr": "Impossible de changer la piste audio; la précédente est conservée",
-      "de": "Konnte die Audiospur nicht wechseln; die vorherige bleibt erhalten",
-      "pt-BR": "Não foi possível mudar a faixa de áudio; a anterior é mantida",
-      "ru": "Не удалось переключить звуковую дорожку; предыдущая сохранена",
-      "tr": "Ses parçası değiştirilemedi; önceki korundu"
-    },
-    {
       "zh": "音轨直接复制，不改变声道数。MKV 可保留 ASS 样式和字体；“保留全部”时当前封装装不下的轨道会跳过并提示，手动选中的轨道装不下会报错。",
       "src": "qml/ExportPage.qml",
       "zh-TW": "音軌直接複製，不改變聲道數。MKV 可保留 ASS 樣式和字型；“保留全部”時當前封裝裝不下的軌道會跳過並提示，手動選中的軌道裝不下會報錯。",
@@ -53634,20 +52808,6 @@
       "pt-BR": "O áudio parou por mais de 5 segundos. A reprodução parou; reabriu o vídeo",
       "ru": "Аудио заглохло более 5 секунд. Воспроизведение приостановилось; снова открыть видео",
       "tr": "Ses 5 saniyeden uzun süre takıldı. Oynatma duraklatıldı; videoyu yeniden açın"
-    },
-    {
-      "zh": "音频恢复等待采集驱动停止；稍后重试",
-      "src": "src/source/CaptureCardSource.cpp",
-      "zh-TW": "音訊恢復等待擷取驅動停止；稍後重試",
-      "en": "Audio recovery is waiting for the capture driver to stop; retrying shortly",
-      "ja": "音声の復旧はキャプチャードライバーの停止を待っています。少し後に再試行します",
-      "ko": "캡처 드라이버가 종료되기를 기다리고 있습니다. 곧 오디오 복구를 다시 시도합니다.",
-      "es": "La recuperación de audio está esperando que el controlador de captura se detenga; reiniciar en breve",
-      "fr": "La récupération audio attend l'arrêt du pilote de capture; réessayer bientôt",
-      "de": "Audio-Wiederherstellung wartet auf den Capture-Treiber zu stoppen; in Kürze wiederholen",
-      "pt-BR": "Recuperação de áudio está esperando para o driver de captura parar; tentando novamente em breve",
-      "ru": "Восстановление звука ждет, пока драйвер захвата остановится; повторение в ближайшее время",
-      "tr": "Ses kurtarma, yakalama sürücüsünün durmasını bekliyor; kısa süre sonra yeniden denenecek"
     },
     {
       "zh": "音频设置…",

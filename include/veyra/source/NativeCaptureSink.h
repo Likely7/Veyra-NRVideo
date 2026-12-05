@@ -20,7 +20,6 @@ HRESULT createNativeCaptureSink(const AM_MEDIA_TYPE&,std::function<HRESULT(IMedi
 // allocator requirement, matching captureSinkVideoBuffers for that connect.
 HRESULT createNativeCaptureSink(const AM_MEDIA_TYPE&,std::function<HRESULT(IMediaSample*)>,Microsoft::WRL::ComPtr<IBaseFilter>&,Microsoft::WRL::ComPtr<IPin>&,CaptureAllocatorMode,long buffers=0);
 HRESULT createNativeAudioSink(const AM_MEDIA_TYPE&,std::function<HRESULT(IMediaSample*)>,Microsoft::WRL::ComPtr<IBaseFilter>&,Microsoft::WRL::ComPtr<IPin>&);
-HRESULT createBitstreamAudioSink(const AM_MEDIA_TYPE&,std::function<HRESULT(IMediaSample*)>,Microsoft::WRL::ComPtr<IBaseFilter>&,Microsoft::WRL::ComPtr<IPin>&);
 // Compressed (MJPEG/H.264/HEVC/...) variant: carries the driver payload without
 // a pixel-layout contract; decoding happens in our own backend.
 // buffers/bytes: 0 keeps the historical compressed floor (4 buffers, 512 KiB).
