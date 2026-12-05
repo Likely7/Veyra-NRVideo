@@ -233,6 +233,8 @@ struct QmlPlayerBridge::Impl {
     // Last published snapshot and the revision it came from. Polling compares
     // revisions, so an unchanged snapshot costs one comparison per tick.
     engine::PlayerSnapshot snapshot;
+    // Settings → 性能 "重置计数". Display baselines only; the engine counters stay.
+    live_diagnostics::CounterBaseline liveCounters;
     uint64_t publishedRevision = 0;
     bool haveSnapshot = false;
     bool openingSource = false;
@@ -916,6 +918,7 @@ struct QmlPlayerBridge::Impl {
         }
         if (!frame.changed && haveSnapshot) return fgRollback||nrRollback;
         snapshot = frame.snapshot;
+        liveCounters.observe(snapshot.captureDropped, snapshot.captureRateSkipped);
         publishedRevision = frame.revision;
         haveSnapshot = true;
         if (openingSource && openingSessionId != 0 && snapshot.sessionId == openingSessionId &&
