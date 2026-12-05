@@ -448,7 +448,7 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
             break;
         }
         progress(.995,L"正在收尾：写入封装索引");
-        int muxResult=av_write_trailer(mux);
+        muxResult=av_write_trailer(mux);
         if(muxResult<0){failAv(L"写入封装索引",muxResult);break;}
         ok=written>0;if(counts)counts({sourceCount,generatedCount,holdCount,uint64_t(written)});
     }while(false); }catch(const std::exception& e){veyra::log::error("export",std::format("exception: {}",e.what()));failureReason=L"导出异常，请查看诊断";ok=false;}
