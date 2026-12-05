@@ -208,6 +208,15 @@ jobs:
           $env:PATH = "C:\v\installed\x64-windows\bin;C:\dovi\bin;$env:PATH"
           ctest --test-dir C:\b --output-on-failure --timeout 180 `
             --exclude-regex 'screenshot_alpha|veyra_hdmi_bitstream_(endpoint|format-change|missing-device)'
+          $scratch = Join-Path $env:RUNNER_TEMP 'veyra-unit'
+          Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force $scratch | Out-Null
+          # These three refuse to run without a fresh output directory (exit 2).
+          $withDir = @{
+            'veyra_logger_tests' = 'logger'
+            'veyra_private_frame_trace_tests' = 'private-trace'
+            'veyra_frame_analysis_tests' = 'frame-analysis'
+          }
           foreach ($exe in @(
               'veyra_logger_tests','veyra_edid_peak_tests','veyra_dovi_cm4_trim_tests',
               'veyra_dovi_enhanced_curve_tests','veyra_instance_recovery_tests',
@@ -216,7 +225,15 @@ jobs:
               'veyra_export_timeline_tests','veyra_rtx4060ti_profile_tests',
               'veyra_vrr_profile_tests','veyra_audio_gain_tests','veyra_parity_tests',
               'veyra_pipeline_tests','veyra_scene_tests')) {
-            & (Join-Path C:\b "$exe.exe")
+            $path = Join-Path C:\b "$exe.exe"
+            if ($withDir.ContainsKey($exe)) {
+              $dir = Join-Path $scratch $withDir[$exe]
+              Write-Host "RUN $exe $dir"
+              & $path $dir
+            } else {
+              Write-Host "RUN $exe"
+              & $path
+            }
           }
 
       - name: Stage portable package
