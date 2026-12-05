@@ -233,6 +233,7 @@ class TargetLibrary(Library):
         self.references = references
         self.spectral_references = None
         self.posting_index = posting_index
+        self.track_postings = getattr(posting_index, 'track_postings', None)
         self.raw = TargetExtractor(cfg.rate, cfg.density, 'raw')
         self.target = TargetExtractor(cfg.rate, cfg.density, self.options.extraction)
         self.verifier = WaveformVerifier(cfg.rate, self.options)

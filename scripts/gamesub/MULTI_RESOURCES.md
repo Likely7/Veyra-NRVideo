@@ -81,3 +81,22 @@ The r4 deployment and Windows-runtime paragraphs above are dated records of that
 The common `stage_runtime.py` declares the existing r4 Numba 0.68.1 and llvmlite 0.50.0 pins as Windows wheel dependencies for both player versions. The optional `--opus-dll` and `--opus-license` must be supplied together for development with original audio; packaged police templates do not need them for matching. The script copies the DLL beside `GameSub/runtime/python.exe` and its matching license under `GameSub/licenses/`.
 
 Use `stage_runtime.py --resources SOURCE.json` to assemble the player with resources, or `stage_gamesub_resources.py --resources SOURCE.json --output /path/to/GameSub` for a resource-only stage. `resources.json` points directly to files under `GameSub/police`, `GameSub/music`, `GameSub/npc`, and `GameSub/radio`. Police library names are file prefixes, and revisions are recorded in the manifest. The loader also accepts the earlier directory paths, so existing installs can keep their current manifest. Staging refuses to overwrite an existing set of resources.
+
+### Optional compact download with first-launch preparation
+
+For a fresh portable root with the matching Veyra launcher, add `--compact-resources` to
+`stage_runtime.py --resources SOURCE.json`. When preparing a wheel cache for this
+layout, use `--prepare --compact-resources` together. The packaging host with
+NumPy and zstandard encodes the source files, and the portable runtime carries
+the decoder. The flag is optional; existing flat resource packs still start as
+before. Always launch this layout with the root `Veyra.exe`.
+
+The ZIP carries one lossless index for each eligible police/NPC group and
+compressed copies of the supported police SQLite files. On first launch, under
+the existing installation lock, Veyra restores both indexes and the original
+SQLite bytes, verifies SHA-256, and activates the unchanged resources.json.
+The launcher does not start the player until preparation has finished. On a
+failure, the player can still open. A subsequent launch can retry; use a fresh
+portable folder if different resources are already there. The retained hidden
+payload is available for recovery. Subsequent starts only check the completion
+marker, and playback never decodes or rebuilds archives.

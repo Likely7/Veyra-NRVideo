@@ -2,6 +2,7 @@
 from pathlib import Path
 
 POSTING_FILES = ('index.json', 'counts.npy', 'offsets.npy', 'packed.npy')
+TRACK_POSTING_FILES = ('index.json', 'offsets.npy', 'packed.npy')
 TEMPLATE_FILES = ('templates.json', 'entries.npy', 'packets.bin')
 
 

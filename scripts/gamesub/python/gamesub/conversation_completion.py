@@ -197,12 +197,8 @@ class ScopedMatcher:
             for t, h in lib.hashes(y[shift:]):
                 query[int(h)].add(int(t))
         votes = defaultdict(list)
-        sql = 'SELECT n,t FROM fp WHERE h=? AND n IN ('+','.join('?' for _ in ns)+') LIMIT ?'
         for h, times in query.items():
-            rows = lib.db.execute(sql, (h, *ns, cfg.max_postings+1)).fetchall()
-            if len(rows) > cfg.max_postings:
-                continue
-            for n, rt in rows:
+            for n, rt in lib.scoped_postings(h, ns):
                 for qt in times:
                     votes[n, rt-qt].append((h, qt))
         bins = set((n, d+delta) for n, d in votes for delta in (-1, 0, 1))

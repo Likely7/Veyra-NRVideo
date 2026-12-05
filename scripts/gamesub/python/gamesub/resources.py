@@ -6,7 +6,7 @@ import sqlite3
 
 from .config import Config
 from .fingerprint import Library
-from .resource_files import POSTING_FILES, TEMPLATE_FILES, bundle_paths
+from .resource_files import POSTING_FILES, TEMPLATE_FILES, TRACK_POSTING_FILES, bundle_paths
 
 
 @dataclass(frozen=True)
@@ -24,6 +24,7 @@ class Resource:
     police_metadata: Path | None = None
     templates: Path | None = None
     spectral_templates: Path | None = None
+    track_index: Path | None = None
 
     def __post_init__(self):
         if self.id == 'music':
@@ -37,10 +38,12 @@ class Resource:
         if self.spectral_templates is not None and (self.backend != 'police_target' or self.templates is None or self.references is not None):
             raise ValueError('Spectral templates require the police DCT template backend')
         if self.backend == 'landmark':
+            if self.track_index is not None:
+                raise ValueError('A track index requires compact candidate postings')
             lib = Library(self.database, self.config, readonly=True)
         elif self.backend in ('compact', 'police_target'):
             from .compact_postings import CompactPostings, CompactLibrary
-            posting = CompactPostings(self.index, self.database, self.config)
+            posting = CompactPostings(self.index, self.database, self.config, track_path=self.track_index)
             if self.backend == 'compact':
                 lib = CompactLibrary(self.database, self.config, posting)
             else:
@@ -82,8 +85,8 @@ class Resource:
                 from .police_metadata import PoliceCatalog
                 lib.police_metadata = PoliceCatalog(self.police_metadata)
             if self.conversations:
-                if self.backend != 'landmark':
-                    raise ValueError('NPC conversations require the landmark backend')
+                if self.backend != 'landmark' and not (self.backend == 'compact' and posting.meta.get('full_postings')):
+                    raise ValueError('NPC conversations require a complete landmark index')
                 from .conversation import ConversationCatalog
                 lib.conversations = ConversationCatalog.load(self.conversations, lib)
             return lib
@@ -139,6 +142,7 @@ def load_resources(path, language='zh-Hans', *, issues=None):
             database = location(row.get('database'), 'database')
             subtitles = location(row['subtitles'], 'subtitles') if row.get('subtitles') is not None else None
             index = location(row.get('index'), 'index', group=POSTING_FILES) if backend != 'landmark' else None
+            track_index = location(row['track_index'], 'track_index', group=TRACK_POSTING_FILES) if row.get('track_index') else None
             references = templates = spectral_templates = None
             if backend == 'police_target':
                 if row.get('templates') is not None:
@@ -162,7 +166,7 @@ def load_resources(path, language='zh-Hans', *, issues=None):
             cfg = Config.load(config_path) if config_path is not None else Config(**config)
             output.append(Resource(rid, database, cfg, backend, subtitles, index, references,
                                    int(row.get('priority', 0)), str(row.get('revision', '')),
-                                   conversations, police_metadata, templates, spectral_templates))
+                                   conversations, police_metadata, templates, spectral_templates, track_index))
         except (OSError, ValueError, KeyError, TypeError) as exc:
             if issues is None:
                 raise

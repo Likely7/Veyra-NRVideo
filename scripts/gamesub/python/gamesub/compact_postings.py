@@ -14,26 +14,58 @@ import time
 import numpy as np
 
 from .fingerprint import Library
+from .overlap import verify_index_position
 from .police_fingerprint import fast_analyzer
-from .resource_files import POSTING_FILES, bundle_paths
+from .resource_files import POSTING_FILES, TRACK_POSTING_FILES, bundle_paths
 
 HASHES = 1 << 20
 
 
+class TrackPostings:
+    """All landmarks, sorted by track then time, with direct per-track ranges."""
+    def __init__(self, manifest, metadata_sha256, source_rows):
+        paths = bundle_paths(manifest, TRACK_POSTING_FILES)
+        meta = json.loads(paths['index.json'].read_text('utf-8'))
+        if (meta['version'] != 1 or meta['metadata_sha256'] != metadata_sha256
+                or meta['rows'] != source_rows):
+            raise ValueError('Track postings differ from the candidate index or metadata')
+        self.offsets = np.load(paths['offsets.npy'], mmap_mode='r', allow_pickle=False)
+        self.packed = np.load(paths['packed.npy'], mmap_mode='r', allow_pickle=False)
+        if (self.offsets.dtype != np.dtype('<u4') or self.packed.dtype != np.dtype('<u4')
+                or self.offsets.shape != (meta['track_slots']+1,) or self.packed.shape != (source_rows,)
+                or self.offsets[0] != 0 or self.offsets[-1] != source_rows
+                or np.any(self.offsets[1:] < self.offsets[:-1])):
+            raise ValueError('Incomplete track posting files')
+
+    def reference_rows(self, n, first, last):
+        first, last = max(0, first), min((1 << 12)-1, last)
+        if not 0 <= n < len(self.offsets)-1 or last < first:
+            return np.empty((0, 2), np.int32)
+        track = self.packed[int(self.offsets[n]):int(self.offsets[n+1])]
+        a = track.searchsorted(first << 20, side='left')
+        b = track.searchsorted((last << 20) | (HASHES-1), side='right')
+        p = track[a:b]
+        return np.column_stack((p >> 20, p & (HASHES-1)))
+
+
 class CompactPostings:
-    def __init__(self, directory, library, cfg):
+    def __init__(self, directory, library, cfg, *, track_path=None):
         paths = bundle_paths(directory, POSTING_FILES)
         self.meta = json.loads(paths['index.json'].read_text('utf-8'))
         stat = Path(library).stat()
         if self.meta['signature'] != cfg.signature() or self.meta['cap'] != cfg.max_postings:
             raise ValueError('Compact postings differ from the library/configuration')
+        self.track_postings = None
         if self.meta.get('binding') == 'metadata_sha256':
-            if not self.meta.get('full_postings') or stat.st_size != self.meta['metadata_bytes']:
+            if ((not self.meta.get('full_postings') and track_path is None)
+                    or stat.st_size != self.meta['metadata_bytes']):
                 raise ValueError('Compact metadata binding differs')
             with Path(library).open('rb') as stream:
                 digest = hashlib.file_digest(stream, 'sha256').hexdigest()
             if digest != self.meta['metadata_sha256']:
                 raise ValueError('Compact metadata checksum differs')
+            if track_path is not None:
+                self.track_postings = TrackPostings(track_path, digest, self.meta['source_rows'])
         elif self.meta.get('binding') == 'resource_revision':
             db = sqlite3.connect(Path(library).resolve().as_uri()+'?mode=ro', uri=True)
             try:
@@ -48,6 +80,8 @@ class CompactPostings:
         elif (self.meta['source_bytes'] != stat.st_size
               or self.meta['source_mtime_ns'] != stat.st_mtime_ns):
             raise ValueError('Compact postings differ from the library/configuration')
+        if track_path is not None and self.track_postings is None:
+            raise ValueError('Track postings require a bound compact metadata file')
         self.counts = np.load(paths['counts.npy'], mmap_mode='r')
         self.offsets = np.load(paths['offsets.npy'], mmap_mode='r')
         if self.meta['storage'] != 'packed32':
@@ -66,6 +100,31 @@ class CompactPostings:
             return self.empty
         p = self.packed[int(self.offsets[h]):int(self.offsets[h+1])]
         return np.column_stack((p >> self.frame_bits, p & self.frame_mask))
+
+    def scoped_postings(self, h, tracks):
+        if not self.meta.get('full_postings'):
+            raise ValueError('Scoped lookups require all source postings')
+        if not 0 <= h < HASHES or not len(tracks):
+            return ()
+        pairs = self.packed[int(self.offsets[h]):int(self.offsets[h+1])]
+        keys = pairs >> self.frame_bits
+        lo, hi = keys.searchsorted(tracks), keys.searchsorted(tracks, side='right')
+        # A globally hot hash can still qualify in this specific conversation.
+        if int((hi-lo).sum()) > self.cap:
+            return ()
+        return tuple((int(n), int(t)) for a,b in zip(lo,hi) for n,t in
+                     zip(keys[a:b], pairs[a:b] & self.frame_mask))
+
+    def scoped_times(self, h, n, first, last):
+        if not self.meta.get('full_postings'):
+            raise ValueError('Scoped lookups require all source postings')
+        if not 0 <= h < HASHES or last < first:
+            return ()
+        pairs = self.packed[int(self.offsets[h]):int(self.offsets[h+1])]
+        keys = pairs >> self.frame_bits
+        a, b = keys.searchsorted(n), keys.searchsorted(n, side='right')
+        times = pairs[a:b] & self.frame_mask
+        return tuple(int(t) for t in times[(times >= max(0, first)) & (times <= last)]) if last >= 0 else ()
 
     def reference_rows(self, n, first, last):
         """Recover exact (frame, hash) rows, including hashes above the query cap.
@@ -93,6 +152,7 @@ class CompactLibrary(Library):
     def __init__(self, path, cfg, index):
         super().__init__(path, cfg, readonly=True)
         self.index = index
+        self.track_postings = getattr(index, 'track_postings', None)
         if index.meta.get('query_analyzer', 'fast') == 'fast':
             self.an = fast_analyzer(cfg.density)
             self.overlap_an = fast_analyzer(cfg.overlap_density) if self.overlap_an else None
@@ -103,14 +163,16 @@ class CompactLibrary(Library):
     def _votes(self, query):
         return grouped_votes(query, self.index)
 
+    def scoped_postings(self, h, tracks):
+        return self.index.scoped_postings(h, tracks)
+
+    def scoped_times(self, h, n, first, last):
+        return self.index.scoped_times(h, n, first, last)
+
     def _verify_position(self, n, y, center):
-        if not self.index.meta.get('full_postings'):
+        if self.track_postings is not None or not self.index.meta.get('full_postings'):
             return super()._verify_position(n, y, center)
-        from .overlap import verify_rows
-        if len(y) < 512 or not np.any(y):
-            return None
-        frames = 1 + len(y)//256
-        return verify_rows(self.index.reference_rows(n, center+1, center+frames-3), y, center)
+        return verify_index_position(self.index, n, y, center)
 
 
 class _VoteGroups:

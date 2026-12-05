@@ -12,7 +12,8 @@ PYTHON = ROOT/'python'
 # This packaging step uses only the standard library, even on a build host
 # which has not installed the embedded GameSub runtime's wheels.
 sys.path.insert(0, str(PYTHON if (PYTHON/'gamesub').is_dir() else ROOT.parent))
-from gamesub.resource_files import POSTING_FILES, TEMPLATE_FILES, bundle_paths
+from gamesub.prepare_resources import DISTRIBUTION, REQUEST, READY
+from gamesub.resource_files import POSTING_FILES, TEMPLATE_FILES, TRACK_POSTING_FILES, bundle_paths
 
 
 _LAYOUT = {
@@ -66,6 +67,10 @@ def plan_resources(source):
         if backend != 'landmark' and not row.get('index'):
             raise ValueError(f'{rid}: missing compact posting index')
         category, prefix, db_name = _LAYOUT[rid]
+        if row.get('track_index') is not None:
+            if backend == 'landmark':
+                raise ValueError(f'{rid}: exact track postings require compact candidate postings')
+            db_name = 'tracks.sqlite'
         folder = Path(category)
         dest = dict(row)
         dest['database'] = add(resolve(row.get('database')), folder/(prefix+db_name))
@@ -76,6 +81,7 @@ def plan_resources(source):
             if value is not None and not (key == 'config' and isinstance(value, dict)):
                 dest[key] = add(resolve(value), folder/name)
         for field, stem, names in (('index', 'postings', POSTING_FILES),
+                                  ('track_index', 'track-postings', TRACK_POSTING_FILES),
                                   ('templates', 'dct', TEMPLATE_FILES),
                                   ('spectral_templates', 'spectral', TEMPLATE_FILES)):
             if row.get(field) is not None:
@@ -105,12 +111,12 @@ def plan_resources(source):
     return dict(document, resources=rows), copies
 
 
-def stage_resources(source, output):
+def stage_resources(source, output, *, compact=False):
     """Add resource files to a fresh stage without modifying the input libraries."""
     document, copies = plan_resources(source)
     output = Path(output).resolve()
     names = [name for name in _RESOURCE_DIRS if any(path.parts[0] == name for path in copies)]
-    for name in (*_RESOURCE_DIRS, 'resources.json'):
+    for name in (*_RESOURCE_DIRS, 'resources.json', DISTRIBUTION, REQUEST, READY):
         if (output/name).exists() or (output/name).is_symlink():
             raise FileExistsError(output/name)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -119,25 +125,33 @@ def stage_resources(source, output):
         stage.mkdir()
         for name in names:
             (stage/name).mkdir()
+        if compact:
+            from stage_distribution import write_distribution
+            removed = write_distribution(document, copies, stage)
+        else:
+            removed = set()
+            (stage/'resources.json').write_text(json.dumps(document, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
         for destination, original in copies.items():
+            if destination in removed:
+                continue
             # Legacy compact posting indexes may bind to SQLite's file mtime.
             shutil.copy2(original, stage/destination)
-        (stage/'resources.json').write_text(json.dumps(document, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
         if output.exists():
             # Existing runtime-only scratch stage: write the manifest last.
-            for name in (*names, 'resources.json'):
+            for name in (*names, *((DISTRIBUTION, REQUEST) if compact else ('resources.json',))):
                 (stage/name).rename(output/name)
         else:
             stage.rename(output)
-    return output/'resources.json', len(copies)
+    return output/(REQUEST if compact else 'resources.json'), len(copies)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--resources', type=Path, required=True, help='Manifest pointing at the source libraries')
     parser.add_argument('--output', type=Path, required=True, help='Fresh GameSub resource stage')
+    parser.add_argument('--compact-resources', action='store_true', help='Prepare byte-exact resources on first launch')
     args = parser.parse_args()
-    path, count = stage_resources(args.resources, args.output)
+    path, count = stage_resources(args.resources, args.output, compact=args.compact_resources)
     print(f'Staged {count} asset files: {path}')
 
 

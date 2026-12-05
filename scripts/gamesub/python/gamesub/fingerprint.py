@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import resample_poly
 from .vendor.landmark import Analyzer, landmarks2hashes
-from .overlap import verify_position
+from .overlap import verify_position, verify_index_position
 
 HOP=256
 
@@ -72,6 +72,7 @@ class Evidence:
 
 class Library:
     accepts_multichannel = True
+    track_postings = None
 
     def __init__(self,path,cfg,readonly=False):
         self.cfg=cfg
@@ -131,6 +132,18 @@ class Library:
         rows=self.db.execute('SELECT n,t FROM fp WHERE h=? LIMIT ?', (h,self.cfg.max_postings+1)).fetchall()
         return () if len(rows)>self.cfg.max_postings else rows
 
+    def scoped_postings(self, h, tracks):
+        if not tracks:
+            return ()
+        marks = ','.join('?' for _ in tracks)
+        rows = self.db.execute(f'SELECT n,t FROM fp WHERE h=? AND n IN ({marks}) ORDER BY n,t LIMIT ?',
+                               (h, *tracks, self.cfg.max_postings+1)).fetchall()
+        return tuple(rows) if len(rows) <= self.cfg.max_postings else ()
+
+    def scoped_times(self, h, n, first, last):
+        return tuple(t for t, in self.db.execute(
+            'SELECT t FROM fp WHERE h=? AND n=? AND t BETWEEN ? AND ? ORDER BY t', (h,n,first,last)))
+
     def _votes(self,query):
         votes=defaultdict(list)
         for h,ts in query.items():
@@ -173,6 +186,8 @@ class Library:
         return self.evidence(y,end).discovery
 
     def _verify_position(self,n,y,center):
+        if self.track_postings is not None:
+            return verify_index_position(self.track_postings, n, y, center)
         return verify_position(self.db,n,y,center)
 
     def evidence(self,y,end,expected=None,elapsed=None):

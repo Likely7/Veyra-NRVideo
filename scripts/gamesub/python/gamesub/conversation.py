@@ -126,9 +126,8 @@ class ScopedMatcher(CompletionMatcher):
             fresh = [t for t in times if (t+(h&63))*HOP/lib.cfg.rate >= duration-.6]
             if not fresh:
                 continue
-            rows = lib.db.execute('SELECT t FROM fp WHERE h=? AND n=? AND t BETWEEN ? AND ?',
-                                  (h,n,min(fresh)+center-1,max(fresh)+center+1))
-            for rt, in rows:
+            times_at_position = lib.scoped_times(h,n,min(fresh)+center-1,max(fresh)+center+1)
+            for rt in times_at_position:
                 hits.update((h,t) for t in fresh if abs(rt-t-center)<=1)
         return self.quality(query,hits,duration)
 
@@ -142,12 +141,8 @@ class ScopedMatcher(CompletionMatcher):
         ns = sorted(logical)
         query = self.query(y,end)
         votes = defaultdict(list)
-        sql = 'SELECT n,t FROM fp WHERE h=? AND n IN ('+','.join('?' for _ in ns)+') LIMIT ?'
         for h, times in query.items():
-            rows = lib.db.execute(sql, (h, *ns, cfg.max_postings+1)).fetchall()
-            if len(rows) > cfg.max_postings:
-                continue
-            for n, rt in rows:
+            for n, rt in lib.scoped_postings(h, ns):
                 for qt in times:
                     votes[n, rt-qt].append((h, qt))
         bins = set((n, d+delta) for n, d in votes for delta in (-1, 0, 1))

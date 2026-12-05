@@ -17,6 +17,11 @@ def verify_position(db,n,y,center):
                     (n,center+1,center+frames-3)).fetchall()
     return verify_rows(rows,y,center)
 
+def verify_index_position(index,n,y,center):
+    if len(y)<512 or not np.any(y): return None
+    frames=1+len(y)//256
+    return verify_rows(index.reference_rows(n,center+1,center+frames-3),y,center)
+
 def verify_rows(rows,y,center):
     """Use the same spectral check with SQL or exact compact reference rows."""
     if len(y)<512 or not np.any(y): return None

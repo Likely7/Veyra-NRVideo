@@ -21,6 +21,8 @@ WHEELS = {
     'pyaudiowpatch': '0.2.12.9',
     'numba': '0.68.1', 'llvmlite': '0.50.0',
 }
+COMPACT_WHEELS = {'zstandard': '0.25.0'}
+
 MODULES = {
     'cffi', 'numpy', 'numpy.libs', 'psutil', 'pycparser', 'scipy', 'scipy.libs',
     '_sounddevice.py', '_sounddevice_data', 'sounddevice.py', '_soundfile.py',
@@ -31,17 +33,18 @@ MODULES = {
 }
 
 
-def prepare(runtime, libs):
+def prepare(runtime, libs, *, compact=False):
     if not runtime.is_file():
         runtime.parent.mkdir(parents=True, exist_ok=True)
         temporary = runtime.with_suffix('.download')
         urllib.request.urlretrieve(PYTHON_URL, temporary)
         temporary.replace(runtime)
     libs.mkdir(parents=True, exist_ok=True)
+    wheels = {**WHEELS, **(COMPACT_WHEELS if compact else {})}
     subprocess.run([
         'uv', 'pip', 'install', '--target', str(libs), '--python-version', '3.12',
         '--python-platform', 'x86_64-pc-windows-msvc', '--no-deps',
-        *(f'{name}=={version}' for name, version in WHEELS.items()),
+        *(f'{name}=={version}' for name, version in wheels.items()),
     ], check=True)
 
 
@@ -53,9 +56,10 @@ def copy_runtime(source, dest):
     (dest / 'python312._pth').write_text('python312.zip\n.\n../libs\n../app\nimport site\n', encoding='ascii')
 
 
-def copy_libs(source, dest):
-    selected = MODULES | {
-        f'{name.replace("-", "_")}-{version}.dist-info' for name, version in WHEELS.items()
+def copy_libs(source, dest, *, compact=False):
+    wheels = {**WHEELS, **(COMPACT_WHEELS if compact else {})}
+    selected = MODULES | ({"zstandard"} if compact else set()) | {
+        f'{name.replace("-", "_")}-{version}.dist-info' for name, version in wheels.items()
     }
     required = selected - {'licensing', 'srt_tools'}
     missing = sorted(name for name in required if not (source / name).exists())
@@ -75,7 +79,7 @@ def copy_libs(source, dest):
             path.unlink()
 
 
-def stage(player_dir, runtime, libs, *, opus_dll=None, opus_license=None, resources=None):
+def stage(player_dir, runtime, libs, *, opus_dll=None, opus_license=None, resources=None, compact=False):
     player_dir = player_dir.resolve(strict=True)
     if (opus_dll is None) != (opus_license is None):
         raise ValueError('Supply both --opus-dll and --opus-license for police audio decoding')
@@ -91,6 +95,8 @@ def stage(player_dir, runtime, libs, *, opus_dll=None, opus_license=None, resour
             player_dir = player_dir.parent.parent
     elif not portable_root(player_dir):
         raise FileNotFoundError(f'Expected a Veyra portable root or veyra_qml_ui.exe under {player_dir}')
+    if compact and (resources is None or not portable_root(player_dir)):
+        raise ValueError('Compact resources require a resource manifest and the portable launcher')
     dest = player_dir / 'GameSub'
     if dest.exists():
         raise FileExistsError(f'{dest} already exists; keep a backup or choose a fresh player directory')
@@ -98,7 +104,7 @@ def stage(player_dir, runtime, libs, *, opus_dll=None, opus_license=None, resour
         layout = Path(temp) / 'GameSub'
         layout.mkdir()
         copy_runtime(runtime, layout / 'runtime')
-        copy_libs(libs, layout / 'libs')
+        copy_libs(libs, layout / 'libs', compact=compact)
         if opus_dll is not None:
             # OpusDecoder resolves the DLL beside the embedded Python executable.
             shutil.copy2(opus_dll, layout / 'runtime' / 'opus.dll')
@@ -110,7 +116,7 @@ def stage(player_dir, runtime, libs, *, opus_dll=None, opus_license=None, resour
         stage_hud(layout / 'ui')
         if resources is not None:
             from stage_gamesub_resources import stage_resources
-            stage_resources(resources, layout)
+            stage_resources(resources, layout, compact=compact)
         layout.rename(dest)
     return dest
 
@@ -128,14 +134,16 @@ def main():
                    help='License from the exact Opus source used for --opus-dll')
     p.add_argument('--resources', type=Path,
                    help='Stage the source manifest as flat police/music/npc/radio resource directories')
+    p.add_argument('--compact-resources', action='store_true',
+                   help='Distribute one index and prepare byte-exact resources on first launch')
     args = p.parse_args()
     runtime = args.cache / 'python.zip'
     libs = args.cache / 'libs'
     try:
         if args.prepare:
-            prepare(runtime, libs)
+            prepare(runtime, libs, compact=args.compact_resources)
         dest = stage(args.player_dir, runtime, libs,
-                     opus_dll=args.opus_dll, opus_license=args.opus_license, resources=args.resources)
+                     opus_dll=args.opus_dll, opus_license=args.opus_license, resources=args.resources, compact=args.compact_resources)
     except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile) as exc:
         p.exit(1, f'{exc}\n')
     if args.resources is not None:
