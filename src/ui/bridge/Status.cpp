@@ -310,6 +310,48 @@ bool QmlPlayerBridge::chainTotalMsKnown() const {
         std::isfinite(*sample.mean) && *sample.mean >= 0.0;
 }
 
+bool QmlPlayerBridge::captureFpsKnown() const {
+    const auto& s = impl_->snapshot;
+    return s.running && s.capture;
+}
+live_diagnostics::TimingReading QmlPlayerBridge::decodeTiming() const {
+    const auto& sample = impl_->snapshot.metrics.flow.cpuTiming[size_t(diagnostics::CpuStage::Decode)];
+    return live_diagnostics::timing(queuedFramesKnown(), sample.samples, sample.mean, sample.p95);
+}
+bool QmlPlayerBridge::decodeMsKnown() const { return decodeTiming().known; }
+double QmlPlayerBridge::decodeMs() const { const auto reading = decodeTiming(); return reading.known ? reading.mean : 0.0; }
+bool QmlPlayerBridge::decodeP95Known() const { return decodeTiming().p95Known; }
+double QmlPlayerBridge::decodeP95Ms() const { const auto reading = decodeTiming(); return reading.p95Known ? reading.p95 : 0.0; }
+bool QmlPlayerBridge::enhanceP95Known() const {
+    const auto& sample = impl_->snapshot.metrics.flow.enhancementProcessing;
+    return chainTotalMsKnown() && sample.p95 && std::isfinite(*sample.p95) && *sample.p95 >= 0.0;
+}
+double QmlPlayerBridge::enhanceP95Ms() const {
+    return enhanceP95Known() ? *impl_->snapshot.metrics.flow.enhancementProcessing.p95 : 0.0;
+}
+live_diagnostics::TimingReading QmlPlayerBridge::presentTiming() const {
+    const auto& flow = impl_->snapshot.metrics.flow;
+    return live_diagnostics::timing(queuedFramesKnown(), flow.latencySamples, flow.softwareLatencyMs, flow.softwareLatencyP95Ms);
+}
+bool QmlPlayerBridge::presentLatencyKnown() const { return presentTiming().known; }
+double QmlPlayerBridge::presentLatencyMs() const { const auto reading = presentTiming(); return reading.known ? reading.mean : 0.0; }
+bool QmlPlayerBridge::presentLatencyP95Known() const { return presentTiming().p95Known; }
+double QmlPlayerBridge::presentLatencyP95Ms() const { const auto reading = presentTiming(); return reading.p95Known ? reading.p95 : 0.0; }
+double QmlPlayerBridge::liveDropped() const {
+    return double(impl_->liveCounters.droppedSince(impl_->snapshot.captureDropped));
+}
+double QmlPlayerBridge::liveSkipped() const {
+    return double(impl_->liveCounters.skippedSince(impl_->snapshot.captureRateSkipped));
+}
+bool QmlPlayerBridge::commandSlotsKnown() const { return queuedFramesKnown(); }
+double QmlPlayerBridge::commandSlots() const {
+    return commandSlotsKnown() ? double(impl_->snapshot.metrics.flow.counters.commandSlotsInFlight) : 0.0;
+}
+void QmlPlayerBridge::resetLiveDiagnostics() {
+    impl_->liveCounters.reset(impl_->snapshot.captureDropped, impl_->snapshot.captureRateSkipped);
+    emit snapshotChanged();
+}
+
 
 // --- performance orbs and status light (#13) --------------------------------
 double QmlPlayerBridge::gpuUtilization() const { return std::max(0.0, impl_->gpuUtil.load()); }

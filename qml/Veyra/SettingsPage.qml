@@ -1055,6 +1055,10 @@ VPage {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                     }
+                    LiveDiagnosticsPanel {
+                        Layout.fillWidth: true
+                        active: root.section === "perf"
+                    }
                     VGroup {
                         VRow {
                             label: qsTr("GPU 优先级")
@@ -1560,6 +1564,7 @@ VPage {
                             }
                         }
                     }
+                    ForkNotice { }
                     VGroup {
                         VRow {
                             label: qsTr("下载线路")

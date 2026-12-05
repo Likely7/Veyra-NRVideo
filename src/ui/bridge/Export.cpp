@@ -301,9 +301,11 @@ void QmlPlayerBridge::pauseExport(bool paused) {
 QString QmlPlayerBridge::formatTime(double seconds) const { return mmss(seconds); }
 
 QString QmlPlayerBridge::diagnosticsReport() const {
-    // Engine-reported values only. A diagnostic that guesses is worse than none.
+    // Engine-reported values, plus the fork identity on the first line.
+    // A diagnostic that guesses a measurement is worse than none.
     const auto& s = impl_->snapshot;
     QStringList lines;
+    lines << tr("版本: CodyKoInABox 实验分支，不是官方 Veyra 发行版");
     lines << tr("状态: %1").arg(uiText(s.status));
     lines << tr("源: %1x%2 旋转 %3° 标称 %4 fps")
                  .arg(s.sourceWidth).arg(s.sourceHeight).arg(s.sourceRotationDegrees)

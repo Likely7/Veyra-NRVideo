@@ -35,6 +35,7 @@
 #include "veyra/engine/ExportJobManager.h"
 #include "veyra/engine/EnhancementSettings.h"
 #include "veyra/ui/PlayerUiFacade.h"
+#include "veyra/ui/LiveDiagnosticsView.h"
 
 class QQmlEngine;
 class QJsonObject;
@@ -353,7 +354,23 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool fgActive READ fgActive NOTIFY snapshotChanged)
     Q_PROPERTY(bool captureRecovering READ captureRecovering NOTIFY snapshotChanged)
     Q_PROPERTY(double captureFps READ captureFps NOTIFY snapshotChanged)
+    Q_PROPERTY(bool captureFpsKnown READ captureFpsKnown NOTIFY snapshotChanged)
     Q_PROPERTY(double captureDropped READ captureDropped NOTIFY snapshotChanged)
+    // Settings → 性能. Means and baselines over counters the snapshot already has.
+    Q_PROPERTY(bool decodeMsKnown READ decodeMsKnown NOTIFY snapshotChanged)
+    Q_PROPERTY(double decodeMs READ decodeMs NOTIFY snapshotChanged)
+    Q_PROPERTY(bool decodeP95Known READ decodeP95Known NOTIFY snapshotChanged)
+    Q_PROPERTY(double decodeP95Ms READ decodeP95Ms NOTIFY snapshotChanged)
+    Q_PROPERTY(bool enhanceP95Known READ enhanceP95Known NOTIFY snapshotChanged)
+    Q_PROPERTY(double enhanceP95Ms READ enhanceP95Ms NOTIFY snapshotChanged)
+    Q_PROPERTY(bool presentLatencyKnown READ presentLatencyKnown NOTIFY snapshotChanged)
+    Q_PROPERTY(double presentLatencyMs READ presentLatencyMs NOTIFY snapshotChanged)
+    Q_PROPERTY(bool presentLatencyP95Known READ presentLatencyP95Known NOTIFY snapshotChanged)
+    Q_PROPERTY(double presentLatencyP95Ms READ presentLatencyP95Ms NOTIFY snapshotChanged)
+    Q_PROPERTY(double liveDropped READ liveDropped NOTIFY snapshotChanged)
+    Q_PROPERTY(double liveSkipped READ liveSkipped NOTIFY snapshotChanged)
+    Q_PROPERTY(bool commandSlotsKnown READ commandSlotsKnown NOTIFY snapshotChanged)
+    Q_PROPERTY(double commandSlots READ commandSlots NOTIFY snapshotChanged)
     Q_PROPERTY(QString backendWarning READ backendWarning NOTIFY snapshotChanged)
 
     // --- settings (what the UI shows) --------------------------------------
@@ -1014,7 +1031,22 @@ public:
     bool fgActive() const;
     bool captureRecovering() const;
     double captureFps() const;
+    bool captureFpsKnown() const;
     double captureDropped() const;
+    bool decodeMsKnown() const;
+    double decodeMs() const;
+    bool decodeP95Known() const;
+    double decodeP95Ms() const;
+    bool enhanceP95Known() const;
+    double enhanceP95Ms() const;
+    bool presentLatencyKnown() const;
+    double presentLatencyMs() const;
+    bool presentLatencyP95Known() const;
+    double presentLatencyP95Ms() const;
+    double liveDropped() const;
+    double liveSkipped() const;
+    bool commandSlotsKnown() const;
+    double commandSlots() const;
     QString backendWarning() const;
 
     bool applying() const;
@@ -1563,6 +1595,8 @@ public:
     // Diagnostics for the settings page: what the engine actually reports,
     // never a summary written by hand.
     Q_INVOKABLE QString diagnosticsReport() const;
+    // Settings → 性能. Moves the panel's displayed baselines. Does not touch engine counters.
+    Q_INVOKABLE void resetLiveDiagnostics();
     Q_INVOKABLE void openProjectPage();
     Q_INVOKABLE void copyDiagnostics();
     // Re-reads the runtime manifest (Settings → 组件与许可 calls it when shown).
@@ -1674,6 +1708,8 @@ private:
     QString vrrHintText(int level) const;
     QString vrrSummaryText(int level) const;
     void applyPresentation();
+    live_diagnostics::TimingReading decodeTiming() const;
+    live_diagnostics::TimingReading presentTiming() const;
     void applyAspect(bool force);
     void resumeSource(const QVariantMap& last, bool startupFullscreen);
     void openPath(const QString& path, bool startupFullscreen);

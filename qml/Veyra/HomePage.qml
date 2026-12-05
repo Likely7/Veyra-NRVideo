@@ -155,6 +155,7 @@ VPage {
                 font.pixelSize: Theme.fsH1
                 font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
             }
+            ForkNotice { fill: false; alignCenter: true }
             Item {
                 id: sponsorLine
                 objectName: "home-sponsor"
