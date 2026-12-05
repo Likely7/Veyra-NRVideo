@@ -5,7 +5,7 @@ from pathlib import Path
 import unittest
 from gamesub.police_metadata import PoliceState, project
 
-RECORDS = {d['asset_id']: d for d in json.loads((Path(__file__).parent/'fixtures/police_wanted_metadata.json').read_text())['records']}
+RECORDS = {d['asset_id']: d for d in json.loads((Path(__file__).parent/'fixtures/police_wanted_metadata.json').read_text(encoding='utf-8'))['records']}
 HEAT = 'audio_100417000_07e20e72'
 PURSUIT = 'audio_100417000_000aa8c9'
 QUIET_HEAT = 'audio_1368a000_16b37916'
