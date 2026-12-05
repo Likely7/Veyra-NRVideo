@@ -1,4 +1,5 @@
 #include "veyra/sink/WasapiAudioSink.h"
+#include "veyra/Log.h"
 #include <limits>
 namespace veyra::sink {
 namespace {
@@ -19,11 +20,11 @@ AudioPipeline::AudioPipeline() = default;
 AudioPipeline::~AudioPipeline() { stopThread(); }
 
 bool AudioPipeline::open(const std::wstring&, const std::atomic<bool>*, const std::wstring&, const std::wstring&) {
-    log::info("audio", kRemoved);
+    veyra::log::info("audio", kRemoved);
     return false;
 }
 bool AudioPipeline::open(std::shared_ptr<media::DemuxSession>) {
-    log::info("audio", kRemoved);
+    veyra::log::info("audio", kRemoved);
     return false;
 }
 bool AudioPipeline::selectTrack(int) { return false; }
