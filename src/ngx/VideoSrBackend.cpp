@@ -23,7 +23,7 @@ bool supportedFormat(DXGI_FORMAT format){
     return format==DXGI_FORMAT_R8G8B8A8_UNORM||format==DXGI_FORMAT_B8G8R8A8_UNORM||format==DXGI_FORMAT_R10G10B10A2_UNORM;
 }
 bool supportedQuality(unsigned q){
-    return (q>=1&&q<=4)||(q>=8&&q<=23);
+    return q>=1&&q<=4;
 }
 }
 bool VideoSrBackend::create(NgxCoreHost& core,ID3D12GraphicsCommandList* list,unsigned width,unsigned height,unsigned outWidth,unsigned outHeight){

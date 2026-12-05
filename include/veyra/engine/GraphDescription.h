@@ -389,6 +389,26 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
                 plan.flow=plan.source;
         }
     }
+    // This fork keeps NVIDIA VFG and RTX Video SR tiers 1-4. Other frame
+    // generation, super resolution, denoise, NR, anti-alias and beauty selections
+    // stay in the saved settings and do not run.
+    if(desc.frameGenerationBackend!=FrameGenerationBackend::Vfg){
+        desc.enableFg=false;
+        desc.fgMultiplier=1;
+    }
+    if(!ngxVideoSr(desc.videoSrQuality)){
+        desc.enableSr=false;
+        desc.smartSr=false;
+        desc.dualSr=false;
+        desc.videoSrQuality=2;
+    }
+    desc.enableNr=false;
+    desc.enableNvofStandalone=false;
+    desc.nrBeforeSr=false;
+    desc.videoDenoiseEnabled=false;
+    for(auto& pass:desc.antiAlias)pass.enabled=false;
+    for(auto& pass:desc.beauty)pass.enabled=false;
+    desc.beautyDetection=false;
     desc.flowWidth=plan.flow.width;desc.flowHeight=plan.flow.height;
     desc.fixedExecutionPlan=execution;
     return plan;
