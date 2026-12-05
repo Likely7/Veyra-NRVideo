@@ -1788,7 +1788,8 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   # around, which is not what a player should look like. Diagnostics still reach
   # the log file through the logger.
   add_executable(veyra_qml_ui WIN32 apps/veyra-qml/main.cpp apps/veyra-qml/ProfileInstance.cpp apps/veyra-qml/GameSubSelfTest.cpp
-    src/ui/QmlDataDirectory.cpp src/ui/QmlDiskCache.cpp)
+    apps/veyra-qml/FullscreenMousePassthrough.h src/ui/QmlDataDirectory.cpp src/ui/QmlDiskCache.cpp)
+  set_target_properties(veyra_qml_ui PROPERTIES AUTOMOC ON)
   target_compile_definitions(veyra_qml_ui PRIVATE VEYRA_GAMESUB_SELFTEST_VERSION="${VEYRA_DISPLAY_VERSION}")
   add_dependencies(veyra_qml_ui veyra_virtualcam_components)
   # The diagnostics dialog runs it from the program folder.

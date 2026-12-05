@@ -410,6 +410,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int nrLabPreviewMode READ nrLabPreviewMode NOTIFY nrLabPreviewChanged)
     // List mode's NR master switch: true while any NR layer is on.
     Q_PROPERTY(bool nrAnyEnabled READ nrAnyEnabled NOTIFY nrLayersChanged)
+    Q_PROPERTY(int nrRepeatPasses READ nrRepeatPasses NOTIFY nrLayersChanged)
+    Q_PROPERTY(bool nrFastRepeat READ nrFastRepeat NOTIFY nrLayersChanged)
     Q_PROPERTY(bool srEnabled READ srEnabled WRITE setSrEnabled NOTIFY settingsChanged)
     Q_PROPERTY(int fgMultiplier READ fgMultiplier WRITE setFgMultiplier NOTIFY settingsChanged)
     Q_PROPERTY(bool lowLatency READ lowLatency WRITE setLowLatency NOTIFY settingsChanged)
@@ -1740,6 +1742,9 @@ public:
     // Every NR layer off at once; on again restores the layers that were on.
     Q_INVOKABLE bool setAllNrEnabled(bool enabled);
     bool nrAnyEnabled() const;
+    int nrRepeatPasses() const;
+    bool nrFastRepeat() const;
+    Q_INVOKABLE bool setNrRepeatPasses(int passes, bool fast = false);
     // Node-mode positions are UI state and persist with the chain.
     Q_INVOKABLE bool setEffectPosition(int index, double x, double y);
     Q_INVOKABLE QVariantMap effectDescriptor(const QString& type) const;

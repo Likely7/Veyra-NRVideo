@@ -29,6 +29,16 @@
 </p>
 <!-- veyra-creator-and-tutorials:end -->
 
+> [!NOTE]
+> **Experimental community changes (based on 2.2.4) / Community experimental changes (based on 2.2.4)**
+>
+> This branch contains two community contributions that are **not part of any official release yet**:
+>
+> 1. **NR first-layer repeat & Fast NR boost / NR first-layer repeat and fast boost** — in the Pro NR list, the first layer can run 1–4 chained passes (previous output feeds the next pass, separate layers are never overwritten), plus a Fast NR mode that uses a single real NR instance with a scaled residual (capped at ×5). See `docs/WORKLOG.md` for details and measured local numbers.
+> 2. **Fullscreen mouse passthrough / Fullscreen mouse passthrough** — a new fullscreen playback bar button lets mouse clicks pass through to the game/window behind. Uses a global `Ctrl+Esc` hotkey when registrable, with `Ctrl+Shift+F10` always reserved as the recovery key; window flags are restored when leaving fullscreen. Note: this is a controlled, user-toggled passthrough and does not change capture, drivers or real-time pacing. (Supersedes the “Mouse click-through has been removed” note further down, which refers to the old behavior.)
+>
+> Verification status: MSVC syntax checks, unit tests (`veyra_effect_chain_tests`), i18n extraction check and a local portable build with GPU smoke tests passed; in-game fullscreen input with other processes is **not yet verified**. Treated as a community PR for maintainer review, not an official feature.
+
 <!-- veyra-main-pr-integration -->
 **Veyra 2.2.4** · [Download and release notes](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4)
 

@@ -52,12 +52,13 @@ if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   target_include_directories(veyra_virtualcam_transport PUBLIC "${VCAM_VENDOR}/ipc")
   target_compile_definitions(veyra_virtualcam_transport PRIVATE UNICODE _UNICODE)
   include(ExternalProject)
+  set(VEYRA_VCAM_X86_GENERATOR "Visual Studio 17 2022" CACHE STRING "Visual Studio generator for the 32-bit virtual camera")
   ExternalProject_Add(veyra_virtualcam_x86
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}"
     BINARY_DIR "${CMAKE_BINARY_DIR}/virtualcam-x86"
     DOWNLOAD_COMMAND "" UPDATE_COMMAND ""
     BUILD_ALWAYS TRUE
-    CMAKE_GENERATOR "Visual Studio 17 2022"
+    CMAKE_GENERATOR "${VEYRA_VCAM_X86_GENERATOR}"
     CMAKE_GENERATOR_PLATFORM Win32
     CMAKE_ARGS
       -DCMAKE_BUILD_TYPE=Release

@@ -18,6 +18,9 @@ Window {
     signal requestPage(string page)
     signal requestDialog(string key)
     signal requestFullscreen()
+    signal requestMousePassthrough()
+    property bool mousePassthrough: false
+    property bool mousePassthroughAvailable: false
     signal requestLock()
     signal requestMove()
     signal requestHide()
@@ -99,7 +102,7 @@ Window {
 
     property real fade: shown ? 1 : 0
     Behavior on fade { NumberAnimation { duration: Theme.d(190); easing.type: Easing.OutCubic } }
-    visible: shown || fade > 0.01
+    visible: !mousePassthrough && (shown || fade > 0.01)
     onVisibleChanged: {
         if (visible) syncWindowMask()
         veyra.logUi("ui-fullscreen", "control window visible=" + visible)
@@ -129,6 +132,8 @@ Window {
         height: win.barHeight
         onRadiusChanged: win.syncWindowMask()
         fullscreen: !win.cinema
+        mousePassthroughAvailable: win.mousePassthroughAvailable
+        onRequestMousePassthrough: win.requestMousePassthrough()
         hasTimeline: win.hasTimeline
         menuBottomLimit: win.menuRoom - 12
         opacity: win.fade

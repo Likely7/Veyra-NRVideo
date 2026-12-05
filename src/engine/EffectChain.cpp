@@ -418,6 +418,45 @@ EffectChain toChain(const EnhancementSettings& settings) {
     return chain;
 }
 
+ChainValidation projectListNrRepeat(EffectChain& chain, uint32_t passes,
+                                    std::optional<bool> enabled, NrRepeatMode mode) {
+    if (!passes) return {};
+    if (chain.mode != ChainMode::List || chain.overflow || chain.nodeCount > kMaxChainNodes ||
+        passes > kMaxNrInstances)
+        return {false, "无效的 NR 首层重复次数或链路"};
+    const auto* first = chain.firstOf(EffectType::NrEnhance);
+    if (!first || first->nr.residualStack)
+        return {false, "首层重复需要普通 NR 层作为第一层"};
+    const bool scaleResidual = mode == NrRepeatMode::ScaleResidual && passes > 1;
+    if (scaleResidual && !(first->nr.residual.total >= 0.0f && first->nr.residual.total <= ResidualSettings::kMaxTotal))
+        return {false, "NR residual/correction parameter out of range"};
+    const auto nrCount = chain.countOf(EffectType::NrEnhance);
+    const auto instances = scaleResidual ? 1u : passes;
+    if (chain.nodeCount - nrCount + instances > kMaxChainNodes)
+        return {false, "NR 重复超过链路容量"};
+
+    auto result = std::make_unique<EffectChain>(chain);
+    result->nodeCount = 0;
+    for (uint32_t i = 0; i < chain.nodeCount; ++i) {
+        const auto& node = chain.nodes[i];
+        if (node.type != EffectType::NrEnhance) result->nodes[result->nodeCount++] = node;
+        else if (&node == first) {
+            for (uint32_t j = 0; j < instances; ++j) {
+                auto& pass = result->nodes[result->nodeCount++];
+                pass = node;
+                pass.enabled = enabled.value_or(node.enabled);
+                if (scaleResidual)
+                    pass.nr.residual.total = std::min(node.nr.residual.total * float(passes),
+                                                      ResidualSettings::kMaxTotal);
+            }
+        }
+    }
+    for (uint32_t i = result->nodeCount; i < chain.nodeCount; ++i) result->nodes[i] = ChainNode{};
+    if (const auto valid = validateChain(*result); !valid.accepted) return valid;
+    chain = *result;
+    return {};
+}
+
 std::optional<ChainRuntimeOrder> runtimeOrder(const EffectChain& chain) {
     if (chain.mode == ChainMode::List) return std::nullopt;
     ChainRuntimeOrder order;

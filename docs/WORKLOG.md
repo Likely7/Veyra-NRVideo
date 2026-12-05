@@ -1,5 +1,27 @@
 # 当前工作日志
 
+## 本地改动：NR 首层重复与全屏鼠标穿透
+
+基于 main `20e5f218`，使用本机唯一的 Git 工作树 `C:/Users/WlaDiS/Desktop/Veyra-NRVideo`。专业列表的 NR 处理次数可选独立层或首层 1–4 次；运行链把前一次的输出送入下一次，不写回独立层。当前会话有效，保存画质预设时使用现有格式写入实际使用的处理层（不保存重复关系）。未选单独导出预设时，视频导出共用运行链设置。加载完整链预设、场景方案或切换编辑模式会退出重复模式。
+
+全屏播放条增加鼠标穿透。Windows 全局 `Ctrl+Esc` 可注册时使用，并始终预留 `Ctrl+Shift+F10` 作为恢复键；后者无法注册时不启用穿透。强制离开全屏时恢复原窗口标志。不修改采集、驱动或实时送帧策略。待实测不同进程的无边框游戏输入、全屏视频可见性和恢复键；不保证独占全屏或同屏桌面采集无回授。
+
+验证：MSVC 14.51.36231 `cl /std:c++20 /utf-8 /EHsc /DNOMINMAX /DWIN32_LEAN_AND_MEAN /Iinclude /Zs src/engine/EffectChain.cpp tests/unit/EffectChainTests.cpp` 通过语法检查（未运行单测）；`python -B -X utf8 scripts/i18n/extract.py --check` 通过，4791 条、10 语无缺失；`git diff --check` 通过。执行 `cmake -S . -B E:/项目/Veyra/build/nr-repeat-mouse-passthrough -G "Visual Studio 18 2026" -A x64` 失败：E: 根不可访问，无法创建 CMake `pkgRedirects`。Qt SDK 和项目依赖根未在约定位置找到。初次尝试未生成新 EXE；桌面现有 NVIDIA 正式便携版与 ZIP 未改动。
+
+### 本机 NVIDIA 便携文件夹
+
+按用户后续授权，将 SDK、下载、编译、临时、验证与交付文件保留在本工程 Git 忽略的 `out/`。使用 MSVC 14.51.36231、Ninja（最多 2 个编译任务）、Windows SDK 10.0.26100.0、Qt 6.8.3、OpenSSL 3.5.4（本地静态编译）和 CI 固定的 Optical Flow SDK 5.0.7 头文件（核对两个 SHA-256）。FFmpeg 使用现有发行 ZIP 内的 patched DLL，逐个核对发行与对应源码回执 SHA-256，使用同版源头文件及从其导出表生成的 x64 导入库。libdovi 使用已发行 DLL 及对应源码生成的 cbindgen 0.29.4 头文件。未安装 SDK 或更改全局 PATH。VS 2026 的 x86 虚拟摄像机子工程使用可选生成器参数，不改默认 MSVC 2022 路径。
+
+`out/tmp/configure-local.sh` 与 `out/tmp/build-full.sh` 记录配置和构建命令。第一次完整构建因 MSVC 环境缺 `cppwinrt` 包含路径失败，补齐 SDK 路径后重试通过（`out/logs/full-build-2.log`）。通过 `veyra_effect_chain_tests.exe`（含 1–4 次首层投影、旁路、保留独立层、无效参数与预览/导出图合同），词表检查和 QML 语法检查。用 `out/tmp/stage-portable.py` 生成 `out/portable/Veyra-NVIDIA-local/Veyra.exe`，清单 3240 个应用文件；另用 `sync-built-shaders.py` 核对本次 160 个 DXIL，零不匹配。通过便携启动器播放私有 SDR H.264 样片并正常退出，GPU 初始化为 RTX 3090。以 Qt 原生测试窗口和子 HWND 实测 Windows hit-test 穿透、窗口保留及 `WM_HOTKEY` 恢复；本机 `Ctrl+Esc` 未注册成功，`Ctrl+Shift+F10` 注册成功。未注入物理键，也未在游戏内测试。
+
+此为本机测试包，没有应用安装器、自动更新信任密钥、PS5 Remote Play、Moonlight、Xbox 或 libass（保留内置 ASS 渲染器）；不改变原始发行 ZIP、现有程序设置或系统虚拟摄像机。编译及检查输出于 `out/logs`，样片与私有设置位于 `out/tests/portable-smoke`。
+
+### 快速 NR 首层增强与穿透按钮图标
+
+按用户反馈，将全屏穿透按钮改为图标库已有的 `pointer`；之前的 `mouse` 键没有图形。新增列表快速首层增强：只建一个真实 NR 实例，以倍率乘现有残差 `total`（上限仍为 5），沿用既有残差合成、色域/保护与时域路径。精确串联模式不变，两种模式出图不要求相同；原独立层设置不写回。
+
+本机按上述脚本重编，交付 `out/portable/Veyra-NVIDIA-fast-nr/Veyra.exe`；旧本地便携文件夹未动。通过快速模式投影单测（1–4 倍、单图实例、强度边界、零值与旁路）、10 语词表、QML 语法及 160 个本次 DXIL SHA-256。私有 1080p60 SDR 合成文件在 RTX 3090 上对比三次顺序推理与三倍快速增强：`enhancementProcessingMs` 的秒窗口中位数为 38.93 ms 对 14.00 ms，后两次 NR GPU 样本只出现在顺序推理。此数据不代表真实上屏 FPS 或游戏延迟。两次从便携启动器启动、播放、退出通过。日志见 `out/logs/fast-nr-gpu-smoke.log` 和 `out/tests/fast-nr/`。
+
 ## 2026-12-05 Veyra 2.2.4 正式发布
 
 以用户实测验收的 NVIDIA 与 AMD 正式包直接发布（`E:/项目/Veyra/releases/Veyra-2.2.4-release-20261204`），标签 `v2.2.4` 与 `v2.2.4-sources` 对应产品提交 `d4f731fe9e5cd136c024aa57fcd74299b9b9804e`。包含 2.2.3 之后全部修复与新增功能：统一 NVIDIA/AMD 性能优先 VFG（DirectML + HLSL 含 Flash-LDS 融合 `FGX_Medium`）、60/120/144/180 Hz 全刷 `DisplayLockedPacing` 送显节奏修复、跨刷新率自适应 200 ms 真实 DXGI 上屏 1% Low、假性/粘性补帧调度降档修复、采集卡 WASAPI 与 GC573 5.1/7.1、Dolby Vision/HDR/EDID/HLG/BT.2390 截图、PS5 远程串流/PC 麦克风/自适应扳机自动上下车、Xbox WebView2 V2 与采集卡纯控制修复、GameSub 广播字幕、AMD NR（#417–#420/#491）、Intel Arc FSR4、OBS 虚拟摄像头、专业模式折叠遥测条、CLI/IPC 与 10 语词表。

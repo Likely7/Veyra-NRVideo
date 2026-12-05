@@ -113,7 +113,8 @@ QVariantList QmlPlayerBridge::nrLayers() const {
         for (const auto& control : kFineTuneControls)
             fine.insert(QLatin1String(control.key), n.residual.fineTune.*(control.member));
         out<<QVariantMap{{"index",int(i)},{"id",impl_->chain.mode==engine::ChainMode::Node?impl_->layout.ids[i]:i+2},
-            {"enabled",node.enabled},{"sizePolicy",int(n.sizePolicy)},{"runtime",int(engine::currentNrRuntime(n.runtime))},
+            {"enabled",impl_->listNrPasses && out.isEmpty() ? impl_->listNrRepeatEnabled : node.enabled},
+            {"sizePolicy",int(n.sizePolicy)},{"runtime",int(engine::currentNrRuntime(n.runtime))},
             {"residualStack",n.residualStack},{"stackAvailable",availability[i].earlierReal},{"stackHasBase",availability[i].segmentHasReal},
             {"stackStrength",n.stackStrength},{"stackLimit",n.stackLimit},{"stackDetail",n.stackDetail},
             {"stackRequired",nrStackDependsOn(chain,int(i))},
@@ -392,7 +393,7 @@ bool QmlPlayerBridge::setNrLabPreviewMode(int mode, int index, int expectedModel
     if (impl_->nrPreviewMode==3 && !restoreNrLabPreview()) return false;
     auto preview=impl_->facade.pendingSettings();
     if (mode==1) {
-        if (preview.activeNrLayerCount()<2) return false;
+        if (impl_->listNrPasses || preview.activeNrLayerCount()<2) return false;
         auto runtime=std::make_unique<engine::EffectChain>(impl_->activeRuntime());
         uint32_t selected=uint32_t(index);
         if (impl_->chain.mode==engine::ChainMode::Node) {
@@ -710,7 +711,7 @@ QString QmlPlayerBridge::currentPresetName() const {
             if(document.layout!=impl_->layout)return false;
             return engine::PresetLibrary::matchesChain(document.nodes,impl_->chain);
         }
-        return engine::PresetLibrary::matchesChain(entry.chain,impl_->chain);
+        return engine::PresetLibrary::matchesChain(entry.chain, impl_->listNrPasses ? impl_->activeRuntime() : impl_->chain);
     };
     const auto preferred=std::find_if(entries.begin(),entries.end(),[&](const auto& e){
         return e.name==impl_->lastAppliedPresetName&&match(e);
@@ -1131,6 +1132,10 @@ int QmlPlayerBridge::duplicateNrLayer(int index){
 bool QmlPlayerBridge::removeEffect(int index) {
     auto& c = impl_->chain;
     if (index < 0 || uint32_t(index) >= c.nodeCount) return false;
+    if (impl_->listNrPasses && &c.nodes[index] == c.firstOf(engine::EffectType::NrEnhance)) {
+        emit notice(tr("删除首层前请切换到独立层模式。"), true);
+        return false;
+    }
     if(nrStackDependsOn(c,index)){
         emit notice(uiText("残差层前需要已启用的真实 NR 层"),true);return false;
     }
@@ -1204,6 +1209,20 @@ bool QmlPlayerBridge::moveEffect(int from, int to) {
 bool QmlPlayerBridge::setEffectEnabled(int index, bool enabled) {
     auto& c = impl_->chain;
     if (index < 0 || uint32_t(index) >= c.nodeCount) return false;
+    if (impl_->listNrPasses && &c.nodes[index] == c.firstOf(engine::EffectType::NrEnhance)) {
+        const bool before = impl_->listNrRepeatEnabled;
+        if (before == enabled) return true;
+        impl_->listNrRepeatEnabled = enabled;
+        if (!impl_->revalidate(true)) {
+            const auto error = impl_->validation.message;
+            impl_->listNrRepeatEnabled = before;
+            impl_->revalidate();
+            emit notice(uiText(error), true);
+            return false;
+        }
+        emitChainChanged(); emit settingsChanged();
+        return true;
+    }
     if (c.nodes[index].enabled == enabled) return true;
     if(!enabled&&nrStackDependsOn(c,index)){
         emit notice(uiText("残差层前需要已启用的真实 NR 层"),true);return false;
@@ -1260,13 +1279,50 @@ bool QmlPlayerBridge::setVideoDenoiseStrength(const QString& channel,double valu
     return true;
 }
 
+int QmlPlayerBridge::nrRepeatPasses() const { return int(impl_->listNrPasses); }
+bool QmlPlayerBridge::nrFastRepeat() const { return impl_->listNrPasses && impl_->listNrFastRepeat; }
+
+bool QmlPlayerBridge::setNrRepeatPasses(int passes, bool fast) {
+    if (impl_->chain.mode != engine::ChainMode::List || passes < 0 ||
+        uint32_t(passes) > engine::kMaxNrInstances) return false;
+    const auto before = impl_->listNrPasses;
+    const bool wasFast = impl_->listNrFastRepeat;
+    fast = passes > 0 && fast;
+    if (before == uint32_t(passes) && wasFast == fast) return true;
+    if (!restoreNrLabPreview()) return false;
+    const bool wasEnabled = impl_->listNrRepeatEnabled;
+    if (!before) {
+        const auto* first = impl_->chain.firstOf(engine::EffectType::NrEnhance);
+        impl_->listNrRepeatEnabled = first && first->enabled;
+    }
+    impl_->listNrPasses = uint32_t(passes);
+    impl_->listNrFastRepeat = fast;
+    if (!impl_->revalidate(true)) {
+        const auto error = impl_->validation.message;
+        impl_->listNrPasses = before;
+        impl_->listNrFastRepeat = wasFast;
+        impl_->listNrRepeatEnabled = wasEnabled;
+        impl_->revalidate();
+        emit notice(uiText(error), true);
+        return false;
+    }
+    emitChainChanged(); emit settingsChanged();
+    return true;
+}
+
 bool QmlPlayerBridge::nrAnyEnabled() const {
+    if (impl_->listNrPasses) return impl_->listNrRepeatEnabled;
     const auto& c=impl_->chain;
     for(uint32_t i=0;i<c.nodeCount;++i)if(c.nodes[i].type==engine::EffectType::NrEnhance&&c.nodes[i].enabled)return true;
     return false;
 }
 bool QmlPlayerBridge::setAllNrEnabled(bool enabled) {
-    auto& c=impl_->chain;const auto before=c;
+    auto& c=impl_->chain;
+    if (impl_->listNrPasses) {
+        const auto* first = c.firstOf(engine::EffectType::NrEnhance);
+        return first && setEffectEnabled(int(first - c.nodes.data()), enabled);
+    }
+    const auto before=c;
     std::vector<uint32_t> layers;
     for(uint32_t i=0;i<c.nodeCount;++i)if(c.nodes[i].type==engine::EffectType::NrEnhance)layers.push_back(i);
     if(layers.empty())return false;
@@ -1390,6 +1446,8 @@ bool QmlPlayerBridge::applyPresetIndex(int index) {
     const int selectedNr = remapSelection(impl_->nrIndex(), engine::EffectType::NrEnhance);
     const int selectedColour = remapSelection(impl_->colourIndex(), engine::EffectType::Color);
     auto oldChain = std::make_unique<engine::EffectChain>(impl_->chain);
+    const auto oldNrPasses = impl_->listNrPasses;
+    if (entry.contents & engine::presetContentMask(engine::PresetContent::Chain)) impl_->listNrPasses = 0;
     impl_->chain = candidate;
     impl_->layout = nextLayout;
     if (mode == engine::ChainMode::Node) {
@@ -1399,6 +1457,7 @@ bool QmlPlayerBridge::applyPresetIndex(int index) {
     impl_->facade.setPending(settings);
     if (!impl_->revalidate(true, &previous)) {
         const auto error = impl_->validation.message; impl_->chain = *oldChain; impl_->layout = oldLayout;
+        impl_->listNrPasses = oldNrPasses;
         impl_->draftGlobals = oldGlobals;
         impl_->facade.setPending(previous); impl_->revalidate();
         emit notice(uiText(error), true); return false;
@@ -1530,11 +1589,14 @@ bool QmlPlayerBridge::applyScenarioPreset(const QString& id) {
     }
     engine::fromChain(candidate, s);
     auto oldChain = std::make_unique<engine::EffectChain>(impl_->chain);
+    const auto oldNrPasses = impl_->listNrPasses;
+    impl_->listNrPasses = 0;
     impl_->chain = candidate;
     impl_->facade.setPending(s);
     if (!impl_->revalidate(true, &previous)) {
         const auto error = impl_->validation.message;
         impl_->chain = *oldChain;
+        impl_->listNrPasses = oldNrPasses;
         impl_->facade.setPending(previous);
         impl_->revalidate();
         emit notice(uiText(error), true);
@@ -1599,7 +1661,9 @@ bool QmlPlayerBridge::savePresetAs(const QString& name, int contentsMask, bool n
     entry.name = wideOf(name);
     entry.kind = nodeMode ? engine::ChainMode::Node : engine::ChainMode::List;
     entry.contents = uint32_t(contentsMask);
-    entry.chain = impl_->chain;
+    // The existing preset format stores the current passes as ordinary layers.
+    // The session-only link between them is not serialized.
+    entry.chain = impl_->listNrPasses ? impl_->activeRuntime() : impl_->chain;
     entry.globals=engine::ChainGlobalSettings::capture(impl_->facade.pendingSettings());
     entry.color = impl_->facade.pendingSettings().color;
     entry.fg.multiplier = impl_->facade.pendingSettings().multiplier;
