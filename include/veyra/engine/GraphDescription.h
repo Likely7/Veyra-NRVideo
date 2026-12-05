@@ -408,7 +408,6 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.videoDenoiseEnabled=false;
     for(auto& pass:desc.antiAlias)pass.enabled=false;
     for(auto& pass:desc.beauty)pass.enabled=false;
-    desc.beautyDetection=false;
     desc.flowWidth=plan.flow.width;desc.flowHeight=plan.flow.height;
     desc.fixedExecutionPlan=execution;
     return plan;
