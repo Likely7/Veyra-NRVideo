@@ -6,6 +6,7 @@ from .tracker import Tracker
 
 
 _FINAL_PERIODS = re.compile(r'''[.。．]+(?=[\s.。．"'”’」』）)\]】》〉}»]*$)''')
+_LYRIC_GAP_GRACE = .4
 
 
 def lyric_text(value):
@@ -57,9 +58,11 @@ def song_snapshot(metadata, cues, line, duration, offset, now):
     if not 0 <= position <= duration:
         return None
     at = position + offset
-    # Like a music player, retain the preceding line during inter-line gaps.
-    # The audio clock continues even when the next query has no fresh match.
-    current = next((i for i in range(len(cues)-1, -1, -1) if cues[i][0] <= at), -1)
+    # Bridge short inter-line gaps, but never leave an expired line on screen
+    # during an instrumental passage or while the DJ speaks. The track clock
+    # and metadata remain valid independently of the current lyric.
+    current = next((i for i in range(len(cues)-1, -1, -1)
+                    if cues[i][0] <= at < cues[i][1]+_LYRIC_GAP_GRACE), -1)
     deadline = min(line.expires, line.stamp + duration - line.pos)
     if deadline <= now:
         return None

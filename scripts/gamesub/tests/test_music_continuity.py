@@ -48,6 +48,21 @@ class MusicContinuityTest(unittest.TestCase):
     def test_gap_between_cues_keeps_player_context(self):
         self.lock()
         self.assertEqual(self.display.snapshot(2.9)['music']['current_index'], 10)
+    def test_lyrics_clear_in_a_long_gap_and_after_the_last_cue(self):
+        self.lock()
+        self.display.cues = [(10.,10.85,'Before the host','主持人开口前',''),
+                             (13.,13.8,'After the host','主持人说完后','')]
+        original=self.display.snapshot(2.9)['music']
+        self.assertEqual(original['current_index'],0)
+        for now in (3.5,6.3):
+            with self.subTest(now=now):
+                song=self.display.snapshot(now)['music']
+                self.assertEqual(song['audio_id'],'song-a')
+                self.assertEqual(song['current_index'],-1)
+                self.assertEqual(song['cues'],[])
+        resumed=self.display.snapshot(5.2)['music']
+        self.assertEqual(resumed['current_index'],1)
+        self.assertEqual(resumed['valid_until_us'],original['valid_until_us'])
     def test_one_challenger_does_not_flash_and_confirmed_switch_wins(self):
         self.lock(); self.step(3,hit(3,50,'song-b'))
         self.assertEqual(self.display.snapshot(3.05)['music']['audio_id'],'song-a')
@@ -159,5 +174,14 @@ class MusicRadioCoexistenceTest(unittest.TestCase):
         self.assertEqual(resumed['captions'],[])
         self.assertEqual(resumed['music']['audio_id'],'song-a')
         self.assertEqual(resumed['music']['current_index'],12)
+
+    def test_dialogue_channel_cannot_publish_song_state(self):
+        from gamesub.multi import MultiEngine
+        radio=SimpleNamespace(resource=SimpleNamespace(id='radio',priority=10),cv=threading.Condition(),
+                              published=Display(),caption=lambda *_:None,
+                              music=lambda *_:{'audio_id':'programme'},error='',
+                              processed_windows=0,replaced_windows=0)
+        engine=MultiEngine([]);engine.channels=[radio]
+        self.assertIsNone(engine.snapshot(10.)['music'])
 
 if __name__=='__main__': unittest.main()

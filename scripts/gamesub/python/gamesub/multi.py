@@ -733,10 +733,12 @@ class MultiEngine:
             if key not in seen:
                 selected.append(c)
                 seen.add(key)
-        songs = [value for channel in sorted(self.channels, key=lambda c: -c.resource.priority)
-                 if (value := channel.music(now, self.offset)) is not None]
+        # Only the song resource owns the lyric timeline. In particular,
+        # metadata on a broadcast/dialogue track cannot replace it.
+        song = next((channel.music(now, self.offset) for channel in self.channels
+                     if channel.resource.id == 'music'), None)
         return dict(state='LOCKED' if selected else 'SEARCHING', captions=selected,
-                    music=songs[0] if songs else None, police_status=self.police.snapshot(),
+                    music=song, police_status=self.police.snapshot(),
                     source_text='\n'.join(c['source_text'] for c in selected),
                     translated_text='\n'.join(c['translated_text'] or c['source_text'] for c in selected),
                     audio_id=json_identity(selected),

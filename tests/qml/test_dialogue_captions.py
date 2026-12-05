@@ -149,6 +149,26 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
               and value(lyrics, 'hasTrack'))
     show([npc], music=music, musicPosition='right')
     shot('05_song_priority.png')
+    legacy_lyric = dict(visible=True, source='music', original=music['cues'][1]['original'],
+                        translation=music['cues'][1]['translation'])
+    for side in ('left', 'right'):
+        for channels in ([legacy_lyric, radio], [radio, legacy_lyric]):
+            show(channels, musicPosition=side)
+            check(side+' missing song snapshot keeps only the dialogue',
+                  value(caption, 'primary') == radio['translation'] and value(caption, 'prefix') == '电台：'
+                  and not value(lyrics, 'hasTrack'))
+        show([legacy_lyric, radio], music=music, musicPosition=side)
+        check(side+' lyrics and bottom dialogue are both visible in separate bands',
+              value(caption, 'captionVisible') and value(caption, 'primary') == radio['translation']
+              and value(lyrics, 'hasLyrics') and value(lyrics, 'currentText') == music['cues'][1]['translation']
+              and not value(caption, 'band').intersects(value(lyrics, 'lyricsBounds')))
+        show([radio], music=dict(music, currentIndex=-1, cues=[]), musicPosition=side)
+        check(side+' a lyric gap preserves dialogue and song metadata',
+              value(caption, 'primary') == radio['translation'] and not value(lyrics, 'hasLyrics')
+              and value(lyrics, 'metadataVisible'))
+        show([], music=dict(music, currentIndex=-1, cues=[]), musicPosition=side)
+        check(side+' dialogue can clear without restoring stale lyrics',
+              not value(caption, 'captionVisible') and not value(lyrics, 'hasLyrics'))
     show([npc], music=music, musicPosition='right', musicEnabled=False)
     check('hiding lyrics does not expose unrelated NPC output', not value(caption, 'captionVisible'))
     for track in (dict(music, visible=False), dict(music, audioId='')):

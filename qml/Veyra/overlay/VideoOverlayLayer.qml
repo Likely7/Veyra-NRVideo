@@ -47,15 +47,17 @@ Item {
         && (c.source === "radio" || c.source === "podcast" || c.source === "music")
         && (String(c.original || "").trim().length > 0 || String(c.translation || "").trim().length > 0))
     readonly property var entertainmentCaption: {
-        const channels = channelCaptions.filter(c => c.visible !== false && c.source !== "police"
+        const channels = channelCaptions.filter(c => c.visible !== false && c.source !== "police" && c.source !== "music"
             && (String(c.original || "").trim().length > 0 || String(c.translation || "").trim().length > 0)
-            && ((c.source === "radio" || c.source === "podcast" || !c.source) ? radioEnabled
-                : c.source === "npc" ? (npcEnabled && !(hasRadioCaption || hasSong))
-                : c.source === "music" ? (musicEnabled && !hasSong)
-                : radioEnabled))
-        if (channels.length === 0) return null
+            && (c.source === "npc" ? npcEnabled && !(hasRadioCaption || hasSong) : radioEnabled))
+        // Caption and song snapshots can arrive separately. A legacy lyric
+        // fallback is only shown by itself, never merged into dialogue.
+        if (channels.length === 0) return musicEnabled && !hasSong
+            ? channelCaptions.find(c => c.visible !== false && c.source === "music"
+                && (String(c.original || "").trim().length > 0 || String(c.translation || "").trim().length > 0)) || null
+            : null
         if (channels.length === 1) return channels[0]
-        // Preserve simultaneous entertainment lines without merging police into them.
+        // Preserve simultaneous dialogue lines without changing the song view.
         return {visible:true, source:channels.every(c => c.source === channels[0].source) ? channels[0].source : "",
             original:channels.map(c => String(c.original || "")).join("\n"),
             translation:channels.map(c => String(c.translation || c.original || "")).join("\n")}
