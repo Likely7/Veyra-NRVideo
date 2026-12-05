@@ -5388,6 +5388,20 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     cpuTrace.mark("flowFinish");
     if(previewCheckpoint&&!reset)previewCheckpoint();
     if(haveFlow && !pendingBorderGuardNvof){
+        // Equal extents make FlowAdapt a bit-exact copy. One grouped barrier
+        // pair and CopyResource, instead of a full-frame scale dispatch.
+        auto copyFlow=[&](ID3D12Resource* source,ID3D12Resource* output){
+            tracker_.flushBarriers(list);
+            tracker_.transitionGroup(list, {
+                {source, D3D12_RESOURCE_STATE_COPY_SOURCE},
+                {output, D3D12_RESOURCE_STATE_COPY_DEST},
+            });
+            list->CopyResource(output,source);
+            tracker_.transitionGroup(list, {
+                {source, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+                {output, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE},
+            });
+        };
         auto adapt=[&](ID3D12Resource* output,uint32_t w,uint32_t h,uint32_t descriptor){
             if(output!=flowTex_.Get()&&flowAdaptIsCopy(nvofW_,nvofH_,w,h)){copyFlow(flowTex_.Get(),output);return;}
             tracker_.transition(list,output,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
