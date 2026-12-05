@@ -188,7 +188,10 @@ float2 ReconstructChroma(uint2 pixel)
 //   dv3 = (coefLog2Denom, elBitDepth, outBitDepth, 0)
 //   dv4 = (elWidth, elHeight, 0, 0)
 //   dv6.w == 2 when live, 3 when the residual should be drawn instead.
-float SampleElLuma(float2 pos, int2 elSize)
+//
+// 双线性兜底：只用于不属于 Annex B 范围的几何（EL 既不是全尺寸也不是恰好一半）。
+// Annex B 的两条路径见下面的 UpsampleElLuma / UpsampleElChroma。
+float SampleElLumaBilinear(float2 pos, int2 elSize)
 {
     const float2 texel = pos - 0.5;
     const int2 base = int2(floor(texel));
@@ -205,8 +208,92 @@ float SampleElLuma(float2 pos, int2 elSize)
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
+// Annex B（ETSI GS CCM 001 V1.1.1，informative）的 EL 空间上采样。
+//
+// P7 的增强层通常是 BL 的一半：重建之前必须先放大到 BL 的栅格。规范只给了两条
+// 路径——栅格相同就直接引用原样本，倍率恰好为 2 就用下面的定点滤波器。其余几何
+// 不在 Annex B 的范围内，调用方退回原来的双线性。
+//
+// 顺序是先垂直后水平，每一步各自 Clip3(0, 0xFFFF, ...)，越界样本按像素复制。
+// 系数与 CPU 参考实现 include/veyra/engine/DoviElUpsample.h 逐字对应，两边必须
+// 逐位移一致：水平 8 抽头和 4096（>>12）、亮度垂直 4 抽头和 128（>>7）、色度垂直
+// 2 抽头和 256（>>8）。水平滤波器 EL 三个分量共用同一条。
+//
+// 不能把中间结果夹回 elBitDepth：负系数在锐利边缘必然过冲，那是重建需要的信号。
+int ElTap(int v, int size)
+{
+    return clamp(v, 0, size - 1);
+}
+
+// Clip3(0, 0xFFFF, acc >> shift)。负数右移是算术移位，Clip3 的下界会把它吃成 0，
+// 与 CPU 侧的按符号短路等价。
+uint ElClip16(int acc, int shift)
+{
+    if (acc <= 0) return 0u;
+    return uint(min(acc >> shift, 0xFFFF));
+}
+
+// B.3：EL 亮度垂直，4 抽头两相位。col 必须已在界内。
+uint ElLumaVertical(int col, int y2, int2 elSize)
+{
+    const int n = y2 >> 1;
+    const int a = int(elLumaPlane.Load(int3(col, ElTap(n - 2, elSize.y), 0)));
+    const int b = int(elLumaPlane.Load(int3(col, ElTap(n - 1, elSize.y), 0)));
+    const int c = int(elLumaPlane.Load(int3(col, ElTap(n, elSize.y), 0)));
+    const int d = int(elLumaPlane.Load(int3(col, ElTap(n + 1, elSize.y), 0)));
+    if ((y2 & 1) == 0) return ElClip16(-3 * a + 29 * b + 111 * c - 9 * d + 64, 7);
+    const int e = int(elLumaPlane.Load(int3(col, ElTap(n + 2, elSize.y), 0)));
+    return ElClip16(-9 * b + 111 * c + 29 * d - 3 * e + 64, 7);
+}
+
+// B.3：EL 色度垂直，2 抽头两相位。size 是色度平面的尺寸。
+uint2 ElChromaVertical(int col, int y2, int2 crSize)
+{
+    const int n = y2 >> 1;
+    const uint2 a = elChromaPlane.Load(int3(col, ElTap(n - 1, crSize.y), 0));
+    const uint2 b = elChromaPlane.Load(int3(col, ElTap(n, crSize.y), 0));
+    if ((y2 & 1) == 0)
+        return uint2(ElClip16(64 * int(a.x) + 192 * int(b.x) + 128, 8),
+                     ElClip16(64 * int(a.y) + 192 * int(b.y) + 128, 8));
+    const uint2 c = elChromaPlane.Load(int3(col, ElTap(n + 1, crSize.y), 0));
+    return uint2(ElClip16(192 * int(b.x) + 64 * int(c.x) + 128, 8),
+                 ElClip16(192 * int(b.y) + 64 * int(c.y) + 128, 8));
+}
+
+// B.2：8 抽头水平。偶数相位是纯复制，只有奇数相位走滤波。
+uint ElHorizontalLuma(int x2, int y2, int2 elSize)
+{
+    const int n = x2 >> 1;
+    if ((x2 & 1) == 0) return ElLumaVertical(ElTap(n, elSize.x), y2, elSize);
+    int acc = 2048;
+    acc +=  22 * int(ElLumaVertical(ElTap(n - 3, elSize.x), y2, elSize));
+    acc +=  94 * int(ElLumaVertical(ElTap(n - 2, elSize.x), y2, elSize));
+    acc += -524 * int(ElLumaVertical(ElTap(n - 1, elSize.x), y2, elSize));
+    acc += 2456 * int(ElLumaVertical(ElTap(n, elSize.x), y2, elSize));
+    acc += 2456 * int(ElLumaVertical(ElTap(n + 1, elSize.x), y2, elSize));
+    acc += -524 * int(ElLumaVertical(ElTap(n + 2, elSize.x), y2, elSize));
+    acc +=  94 * int(ElLumaVertical(ElTap(n + 3, elSize.x), y2, elSize));
+    acc +=  22 * int(ElLumaVertical(ElTap(n + 4, elSize.x), y2, elSize));
+    return ElClip16(acc, 12);
+}
+
+uint2 ElHorizontalChroma(int x2, int y2, int2 crSize)
+{
+    const int n = x2 >> 1;
+    if ((x2 & 1) == 0) return ElChromaVertical(ElTap(n, crSize.x), y2, crSize);
+    int2 acc = int2(2048, 2048);
+    const int taps[8] = {22, 94, -524, 2456, 2456, -524, 94, 22};
+    [unroll]
+    for (int i = 0; i < 8; ++i)
+    {
+        acc += taps[i] * int2(ElChromaVertical(ElTap(n - 3 + i, crSize.x), y2, crSize));
+    }
+    return uint2(ElClip16(acc.x, 12), ElClip16(acc.y, 12));
+}
+
 // The layer is 4:2:0, so its chroma plane is half the extent per axis. `pos`
 // arrives in luma pixels; resample bilinearly like luma, then round.
+// 仅用于不属于 Annex B 范围的几何（兜底，与上采样前的行为一致）。
 float2 SampleElChroma(float2 pos, int2 elSize)
 {
     const int2 crSize = int2((elSize + 1) / 2);
@@ -306,6 +393,38 @@ int SegmentOrder(int component, int segment)
     return int(elCurvePlane.Load(int3(component * 59 + segment * 7 + 6, 0, 0)).y + 0.5);
 }
 
+// Annex B 的两条路径 + 兜底。tid 是 BL 全分辨率坐标，elSize 是 EL 平面尺寸。
+//   ① elSize == 全分辨率：栅格相同，直接引用（规范允许的第一种情形）。
+//   ② 2*elSize == 全分辨率：倍率恰好为 2，走 Annex B 定点滤波。
+//   ③ 其余：不属于规范范围，退回双线性（保持旧行为，不丢帧）。
+//
+// dv3.w != 0 时强制走双线性兜底，即使几何恰好符合 ②。这是 A/B 诊断用的：
+// 只有让两条路径都做重建、只换采样算法，比较出来的差值才只是上采样本身的差，
+// 而不是「重建 vs 不重建」的差。
+int UpsampleElLuma(uint2 tid, int2 elSize)
+{
+    const int2 full = int2(yuvDimensions.xy);
+    const bool forceBilinear = abs(dv3.w) > 0.5;
+    if (!forceBilinear && all(elSize == full)) return int(elLumaPlane.Load(int3(tid, 0)));
+    if (!forceBilinear && all(elSize * 2 == full)) return int(ElHorizontalLuma(int(tid.x), int(tid.y), elSize));
+    const float2 pos = float2(tid) * float2(elSize) / float2(full);
+    return int(round(SampleElLumaBilinear(pos, elSize)));
+}
+
+uint2 UpsampleElChroma(uint2 tid, int2 elSize)
+{
+    const int2 crSize = int2((elSize + 1) / 2);
+    const int2 fullCr = int2((yuvDimensions.xy + 1) / 2);
+    // tid 是 BL 的亮度坐标，色度平面按 4:2:0 折半，所有取址都要先降采样。
+    const int2 ct = int2(tid) >> 1;
+    const bool forceBilinear = abs(dv3.w) > 0.5;
+    if (!forceBilinear && all(crSize == fullCr)) return elChromaPlane.Load(int3(ct, 0));
+    if (!forceBilinear && all(crSize * 2 == fullCr)) return ElHorizontalChroma(ct.x, ct.y, crSize);
+    const float2 pos = float2(tid) * float2(elSize) / float2(yuvDimensions.xy);
+    const float2 c = SampleElChroma(pos, elSize);
+    return uint2(uint(round(c.x)), uint(round(c.y)));
+}
+
 // dv4 = (elWidth, elHeight, mmrConstant[0], mmrConstant[1])
 // dv5 = (mmrConstant[2], mode[0], mode[1], mode[2])
 // dv6 = (order[0], order[1], order[2], live flag)
@@ -315,11 +434,10 @@ float3 ReconstructP7(float3 sig, uint2 tid, out int3 residualOut)
     const int outBitDepth = int(dv3.z + 0.5);
     const int coefLog2Denom = int(dv3.x + 0.5);
     const int2 elSize = int2(dv4.xy + 0.5);
-    const float2 pos = float2(tid) * float2(elSize) / float2(yuvDimensions.xy);
-    const float2 elChroma = SampleElChroma(pos, elSize);
-    const int3 e = int3(int(round(SampleElLuma(pos, elSize))),
-                        int(round(elChroma.x)),
-                        int(round(elChroma.y)));
+    // EL 上采样到 BL 栅格之后再重建（Annex B）。上采样前的双线性 + round 会在
+    // 半分辨率层上先丢一次精度，负系数的过冲也被抹平。
+    const uint2 elChroma = UpsampleElChroma(tid, elSize);
+    const int3 e = int3(UpsampleElLuma(tid, elSize), int(elChroma.x), int(elChroma.y));
     const int3 residual = int3(P7Residual(e.x, dv0, elBitDepth, coefLog2Denom),
                                P7Residual(e.y, dv1, elBitDepth, coefLog2Denom),
                                P7Residual(e.z, dv2, elBitDepth, coefLog2Denom));
