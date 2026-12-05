@@ -634,6 +634,25 @@ int main(){
             veyra::source::captureDesiredVideoBuffers(veyra::source::CaptureBufferMode::Minimum,3840,2160)==1&&
             veyra::source::captureDesiredVideoBuffers(veyra::source::CaptureBufferMode::DriverDefault,1920,1080)==0,
             "capture buffer policy: auto 2/3 by size, minimum 1, driver default none");
+        using veyra::source::CaptureBufferMode;
+        check(veyra::source::captureSinkVideoBuffers(CaptureBufferMode::Auto,1920,1080,false)==2&&
+            veyra::source::captureSinkVideoBuffers(CaptureBufferMode::Auto,1920,1080,true)==2&&
+            veyra::source::captureSinkVideoBuffers(CaptureBufferMode::Auto,3840,2160,true)==3&&
+            veyra::source::captureSinkVideoBuffers(CaptureBufferMode::Minimum,1920,1080,true)==1&&
+            veyra::source::captureSinkVideoBuffers(CaptureBufferMode::DriverDefault,1920,1080,false)==3&&
+            veyra::source::captureSinkVideoBuffers(CaptureBufferMode::DriverDefault,1920,1080,true)==4&&
+            veyra::source::captureSinkVideoBuffers(CaptureBufferMode::Auto,0,0,true)==4,
+            "sink floor follows auto/minimum and keeps the historical pool otherwise");
+        check(veyra::source::captureMjpegQueueLimit(CaptureBufferMode::Auto,1920,1080)==2&&
+            veyra::source::captureMjpegQueueLimit(CaptureBufferMode::Minimum,1280,720)==1&&
+            veyra::source::captureMjpegQueueLimit(CaptureBufferMode::Auto,2560,1440)==3&&
+            veyra::source::captureMjpegQueueLimit(CaptureBufferMode::DriverDefault,1920,1080)==3,
+            "MJPEG waiting line matches the pin pool and stays at 3 when not intervening");
+        check(veyra::source::captureCompressedBufferBytes(0)==512*1024&&
+            veyra::source::captureCompressedBufferBytes(1000)==512*1024&&
+            veyra::source::captureCompressedBufferBytes(800*1024)==800*1024&&
+            veyra::source::captureCompressedBufferBytes(16*1024*1024)==512*1024,
+            "compressed allocator bytes keep 512 KiB unless the declared image is larger and plausible");
     }
     {
         using veyra::source::CaptureFormatTier;
