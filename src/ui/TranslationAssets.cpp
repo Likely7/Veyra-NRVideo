@@ -19,6 +19,12 @@
 
 namespace veyra::ui {
 namespace {
+QString windowsSystemExecutable(const wchar_t* name) {
+    wchar_t system[MAX_PATH]{};
+    const UINT n = GetSystemDirectoryW(system, MAX_PATH);
+    if (!n || n >= MAX_PATH) return {};
+    return QString::fromWCharArray(system, n) + QLatin1Char('/') + QString::fromWCharArray(name);
+}
 constexpr ModelFile runtimeFiles[]{
     {"ggml-base.dll", "c65ded825b8b9d462f02f3445d3ee8b7cf7ae5970de12e9d0b41b36ce2e78b08"},
     {"ggml-cpu-alderlake.dll", "9d5214cec94fae675b65f199e577bf4654abde25b3724ac123a3c217775315f7"},
