@@ -19,13 +19,9 @@ if(NOT VEYRA_DISPLAY_VERSION MATCHES "^${PROJECT_VERSION}")
   set(VEYRA_DISPLAY_VERSION "${PROJECT_VERSION}" CACHE STRING "Human-readable version string" FORCE)
 endif()
 
-# ---------------------------------------------------------------------------
-# Linux: the OBS filter module only. Every target below is COM / D3D11 / D3D12
-# / Win32 bound, so the portable part of the pipeline lives in linux/ instead
-# of growing ifdefs through 100k lines of Windows code. See docs/OBS_FILTER.md.
-# ---------------------------------------------------------------------------
+# The player is Windows-only. The Linux OBS filter was removed from this fork.
 if(NOT WIN32)
-  add_subdirectory(linux/obs)
+  message(STATUS "Veyra player is Windows-only; the Linux OBS filter is not built")
   return()
 endif()
 add_subdirectory(src/virtualcam)
