@@ -44,6 +44,7 @@ Item {
     property bool showSourceText: false     // Optional English original, OFF by default
     property real factExpireSec: 45         // Freshness threshold; silence never erases reported facts
     readonly property real statusIdleSec: 60
+    readonly property real statusRadioGap: 12
     property real majorEventDurationSec: 6.5
     property real deploymentDurationSec: 20 // Minimum display lifetime; matching subtitles may extend it.
     property real deploymentCaptionTailSec: 5
@@ -2424,7 +2425,10 @@ Item {
                     x: root.bottomRight ? policeStack.width-width : 0
                     y: root.bottomRight ? 0 : statusSlot.height+majorEventWrapper.height
                     visible: !root.captionOutsideStack
-                    DampedScalar { id: captionGap; target: statusPresence.shown || majorPresence.shown ? 8 : 0 }
+                    DampedScalar {
+                        id: captionGap
+                        target: statusPresence.shown ? root.statusRadioGap : majorPresence.shown ? 8 : 0
+                    }
                     width: captionBoxTop.width
                     height: !root.captionOutsideStack && captionBoxTop.shown ? captionBoxTop.height+Math.round(captionGap.value) : 0
                 }

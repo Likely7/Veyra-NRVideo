@@ -87,8 +87,8 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         a, b = rect(card), rect(plate())
         check(name+' has shared right edge and stable bottom anchor',
               abs(a.right()-right) < .02 and abs(b.right()-right) < .02 and abs(a.bottom()-bottom) < .02)
-        check(name+' places the entire radio above the card with an 8px gap',
-              abs(a.top()-b.bottom()-8*val(police,'hudScale')) < .02)
+        check(name+' places the entire radio above the card with a 12px gap',
+              abs(a.top()-b.bottom()-12*val(police,'hudScale')) < .02)
         check(name+' publishes the actual moved status obstruction', val(police,'statusBounds') == a)
 
     apply()
@@ -159,7 +159,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     check('live card expansion stays attached to the right and bottom safe edges',
           all(abs(r-1888)<.02 and abs(b-948)<.02 and abs(cr-1888)<.02 for r,b,cr,cb,ct in samples))
     check('radio tracks the animated card without overlap or changing its width',
-          all(abs(ct-cb-8)<.02 for r,b,cr,cb,ct in samples) and plate().width()==500)
+          all(abs(ct-cb-12)<.02 for r,b,cr,cb,ct in samples) and plate().width()==500)
     QTest.qWait(900)
     before = val(tick, 'offset')
     apply(policePosition='topLeft')

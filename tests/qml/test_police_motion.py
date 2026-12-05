@@ -123,8 +123,8 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     expansion = sample('expansion')
     check('expansion is monotonic', all(a['height'] <= b['height'] for a,b in zip(expansion, expansion[1:])))
     check('internal layout uses the final width throughout expansion', len({x['inner'] for x in expansion}) == 1)
-    check('radio follows card height with exactly eight pixels of space',
-          all(abs(x['caption_y']-140-x['height']-8) < .01 for x in expansion))
+    check('radio follows card height with exactly twelve pixels of space',
+          all(abs(x['caption_y']-140-x['height']-12) < .01 for x in expansion))
     check('short radio stays independent of the upper width animation',all(x['caption_w'] == 300 for x in expansion))
     check('new content waits for the expanding plate to contain its glyphs',True)
     check('shared frame clock stops after settling',not value(hud,'layoutAnimating'))
@@ -208,7 +208,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     check('major event height grows over multiple frames',len({x['caption_y'] for x in event_in}) > 5)
     apply(full)
     event_out = sample('event_out')
-    check('event removal returns caption to its original gap',abs(plate().mapToScene(QPointF()).y()-140-card.height()-8) < .01)
+    check('event removal returns caption to the 12px detail gap',abs(plate().mapToScene(QPointF()).y()-140-card.height()-12) < .01)
     apply(wide)
     QTest.qWait(70)
     hud.setProperty('reducedMotion',True)
