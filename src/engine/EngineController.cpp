@@ -8,7 +8,6 @@
 #include "veyra/engine/VideoPresenter.h"
 #include "veyra/engine/LiveRecorder.h"
 #include "veyra/engine/HdrDisplayState.h"
-#include "veyra/engine/VideoExportJob.h"
 #include "veyra/engine/LivePresentationTiming.h"
 #include "veyra/engine/PresentationScheduler.h"
 #include "veyra/engine/DeadlineWait.h"
@@ -777,19 +776,8 @@ bool EngineController::setReplay(bool enabled,const RecordingSettings& options,s
 }
 bool EngineController::saveReplay(const std::wstring& directory,std::wstring& error){return replay_->saveReplay(directory,error);}
 RecordingStatus EngineController::replaySnapshot()const{return replay_->status();}
-void EngineController::startExport(const std::wstring& input,const std::wstring& output,PlayerOptions opts,bool hevc){
-    if(opts.nodeOrder){
-        veyra::log::warn("node-order","export has no runtime node-order transport; request rejected before posting");
-        status(L"节点链尚未接入导出执行器，请切换列表模式后导出",false);return;
-    }
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    stopRemoteControl(); // the export replaces the capture run it belonged to
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-    stopXboxControl();
-#endif
-    const auto frozen=opts.snapshot();const int audioStream=opts.audioStreamIndex;
-    post([this,input,output,frozen,audioStream,hevc]{prewarmed_.reset();CoInitializeEx(nullptr,COINIT_MULTITHREADED);auto options=PlayerOptions::from(frozen);options.audioStreamIndex=audioStream;bool ok=exportVideo(input,output,options,hevc,stop_,[this](double p,const std::wstring& s){std::lock_guard lock(mutex_);snapshot_.status=s;snapshot_.position=p;snapshot_.duration=1;snapshot_.running=true;});{std::lock_guard lock(mutex_);snapshot_.running=false;snapshot_.failed=!ok&&!stop_;}CoUninitialize();});
+void EngineController::startExport(const std::wstring&,const std::wstring&,PlayerOptions,bool){
+    log::info("export","video export removed from this fork");
 }
 void EngineController::requestPresentation(PresentationSettings settings){
     if(!settings.valid())return;
@@ -961,6 +949,14 @@ struct MmcssScope {
 };
 }
 void EngineController::run(HWND window,std::wstring path,PlayerOptions options,std::shared_ptr<source::RemotePlayConnectDesc> remoteRequest,std::shared_ptr<source::MoonlightConnectDesc> moonlightRequest,std::shared_ptr<source::XboxConnectDesc> xboxRequest){
+    const bool livePath=remoteRequest||moonlightRequest||xboxRequest
+        ||path.starts_with(L"capture:")||path.starts_with(L"capture2:")||path.starts_with(L"screen:");
+    if(!livePath&&!options.captureReplayForTest){
+        log::info("playback","file and network playback removed from this fork");
+        std::lock_guard lock(mutex_);
+        snapshot_.failed=true;snapshot_.running=false;
+        return;
+    }
     watchdog_->beginSession();
     const bool physicalCapture=path.starts_with(L"capture:")||path.starts_with(L"capture2:");
     const bool testCaptureDriverWait=options.captureReplayForTest

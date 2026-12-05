@@ -382,6 +382,11 @@ void QmlPlayerBridge::openMedia(const QString& path, double startPositionSec,
 }
 
 void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
+    const bool live = path.startsWith(QLatin1String("capture:")) || path.startsWith(QLatin1String("capture2:")) || path.startsWith(QLatin1String("screen:"));
+    if (!live) {
+        qInfo("file and network playback removed from this fork");
+        return;
+    }
     if (path.isEmpty() || !acceptSourceRequest(startupFullscreen)) return;
     QString openTarget = path;
     std::wstring sidecarHint;

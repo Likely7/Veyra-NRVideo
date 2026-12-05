@@ -15,20 +15,6 @@
       "tr": "\nSadece izleme: PC girişi kapalı; kumandayı PS5 yönetiyor."
     },
     {
-      "zh": "\n日志：",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "\n日誌：",
-      "en": "\nLog: ",
-      "ja": "\nログ：",
-      "ko": "\n로그: ",
-      "es": "\nLog: ",
-      "fr": "\nLoger : ",
-      "de": "\nLog: ",
-      "pt-BR": "\nRegisto: ",
-      "ru": "\nЛог: ",
-      "tr": "\nGünlük: "
-    },
-    {
       "zh": "\n时间=",
       "src": "src/base/Log.cpp",
       "zh-TW": "\n時間=",
@@ -2507,20 +2493,6 @@
       "tr": "AMD FSR kare üretimi 2X ile sınırlı; istek uygulanmadı"
     },
     {
-      "zh": "AMD NR 使用内部最高 1080p 处理，保留原尺寸合成与导出",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "AMD NR 使用內部最高 1080p 處理，保留原尺寸合成與匯出",
-      "en": "AMD NR uses internal processing up to 1080p and composites and exports at the original output size.",
-      "ja": "AMD NR は内部で最大 1080p まで処理し、元の出力サイズで合成・書き出します。",
-      "ko": "AMD NR은 내부에서 최대 1080p 상당으로 처리한 뒤 원본 출력 크기에 맞춰 합성·저장합니다.",
-      "es": "AMD NR utiliza procesamiento interno de hasta 1080p y compuestos y exportaciones en el tamaño de salida original.",
-      "fr": "AMD NR utilise le traitement interne jusqu'à 1080p et les composites et les exportations à la taille de la production originale.",
-      "de": "AMD NR verwendet interne Verarbeitung bis 1080p und Composites und Exporte bei der ursprünglichen Ausgabegröße.",
-      "pt-BR": "AMD NR Utiliza o processamento interno até 1080p e os compósitos e as exportações à dimensão da produção original.",
-      "ru": "AMD NR использует внутреннюю обработку до 1080p и композитов и экспортирует при первоначальном размере выпуска.",
-      "tr": "AMD NR dahili olarak 1080p'ye kadar işler; birleştirme ve dışa aktarma özgün çıkış boyutunda yapılır."
-    },
-    {
       "zh": "AMD NR 最高 1080p 像素预算",
       "src": "qml/NrLayerEditor.qml",
       "zh-TW": "AMD NR 最高 1080p 像素預算",
@@ -2561,20 +2533,6 @@
       "pt-BR": "Geração de quadros ML exclusiva AMD RX 9000 (2X); usa FSR 3.1 se o driver não suportar",
       "ru": "ML-генерация кадров для AMD RX 9000 (2X); при отсутствии поддержки драйвера включается FSR 3.1",
       "tr": "AMD RX 9000'e özel ML kare üretimi (2X); sürücü desteklemezse otomatik olarak FSR 3.1'e geçer"
-    },
-    {
-      "zh": "AMD VideoSR 需要在 AMD 显卡上处理",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "AMD VideoSR 需要在 AMD 顯示卡上處理",
-      "en": "AMD VideoSR requires processing on an AMD GPU.",
-      "ja": "AMD VideoSR の処理には AMD GPU が必要です。",
-      "ko": "AMD VideoSR을 처리하려면 AMD GPU가 필요합니다.",
-      "es": "AMD VideoSR requiere una GPU AMD.",
-      "fr": "AMD VideoSR nécessite un GPU AMD.",
-      "de": "AMD VideoSR benötigt eine AMD-GPU.",
-      "pt-BR": "O AMD VideoSR precisa de uma GPU AMD.",
-      "ru": "Для обработки AMD VideoSR требуется GPU AMD.",
-      "tr": "AMD VideoSR, AMD ekran kartında işleme gerektirir."
     },
     {
       "zh": "AMD 光流",
@@ -3149,20 +3107,6 @@
       "pt-BR": "O CBR/VBR precisa de uma taxa de bits",
       "ru": "CBR/VBR нужен битрейт",
       "tr": "CBR/VBR bit hızı gerektirir"
-    },
-    {
-      "zh": "CBR/VBR 需要指定码率；CQ 不使用码率",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "CBR/VBR 需要指定位元率；CQ 不使用位元率",
-      "en": "CBR/VBR needs a bitrate; CQ does not use one",
-      "ja": "CBR/VBR にはビットレートの指定が必要です。CQ では使いません",
-      "ko": "CBR/VBR에는 비트레이트가 필요하며 CQ에서는 사용하지 않습니다.",
-      "es": "CBR/VBR necesita un bitrate; CQ no utiliza uno",
-      "fr": "CBR/VBR a besoin d'un débit; CQ n'en utilise pas un",
-      "de": "CBR / VBR benötigt eine Bitrate; CQ verwendet keine",
-      "pt-BR": "O CBR/VBR precisa de uma taxa de bits; o CQ não usa uma",
-      "ru": "CBR / VBR нуждается в битрейте; CQ не использует его",
-      "tr": "CBR/VBR bit hızı gerektirir; CQ kullanmaz"
     },
     {
       "zh": "CPU 不足或引擎线程被拖住",
@@ -3809,20 +3753,6 @@
       "tr": "GPU / giriş / ekran kaynakları"
     },
     {
-      "zh": "GPU 30 秒内未完成第 {} 帧的增强（显卡未报告重置）；可降低 NR / 超分分辨率后重试",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "GPU 30 秒內未完成第 {} 幀的增強（顯示卡未報告重置）；可降低 NR / 超解析解析度後重試",
-      "en": "The GPU did not finish enhancing frame {} within 30 s (no reset reported); lower the NR / super resolution and try again",
-      "ja": "GPU が 30 秒以内にフレーム {} の処理を終えませんでした（リセットは報告されていません）。NR / 超解像の解像度を下げて再試行してください",
-      "ko": "GPU가 30초 안에 {}번 프레임 보정을 끝내지 못했습니다. 장치 재설정은 보고되지 않았습니다. NR·초해상도 설정을 낮춰 다시 시도하세요.",
-      "es": "El GPU no terminó el marco de mejora {} dentro de 30 s (sin reiniciar reportado); bajar la NR / super resolución e intentar de nuevo",
-      "fr": "Le GPU n'a pas fini d'améliorer l’image {} dans les 30 s (pas de réinitialisation rapportée); abaisser la NR / super résolution et essayer de nouveau",
-      "de": "Der GPU hat die Erweiterung des Frames {} nicht innerhalb von 30 s beendet (kein Reset gemeldet); senken Sie die NR / Superauflösung und versuchen Sie es erneut",
-      "pt-BR": "O GPU não terminou o quadro de reforço {} dentro de 30 s (sem reset comunicado); baixar a NR / super resolução e tentar novamente",
-      "ru": "GPU не закончил улучшение кадра {} в течение 30 с (без сброса); снизить NR / супер разрешение и попробовать снова",
-      "tr": "Ekran kartı {} karesinin iyileştirmesini 30 sn içinde bitirmedi (sıfırlama bildirilmedi); NR / süper çözünürlüğü düşürüp tekrar deneyin"
-    },
-    {
       "zh": "GPU DIS 光流",
       "src": "src/ui/bridge/Status.cpp",
       "zh-TW": "GPU DIS 光流",
@@ -4215,20 +4145,6 @@
       "tr": "HDR, HEVC 10 bit kullanır; 4096'nın üzerindeki boyutlar otomatik olarak HEVC kullanır"
     },
     {
-      "zh": "HDR 画面录制需要 NVIDIA 显卡（HEVC 10bit）；请关闭 HDR 输出后再录制",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "HDR 畫面錄製需要 NVIDIA 顯示卡（HEVC 10bit）；請關閉 HDR 輸出後再錄製",
-      "en": "HDR recording requires an NVIDIA GPU (HEVC 10-bit); disable HDR output to record",
-      "ja": "HDR 録画には NVIDIA GPU（HEVC 10bit）が必要です。HDR 出力をオフにして録画してください",
-      "ko": "HDR 녹화에는 NVIDIA GPU(HEVC 10비트)가 필요합니다. 녹화하려면 HDR 출력을 비활성화하세요.",
-      "es": "HDR grabación requiere una NVIDIA GPU (HEVC 10 bits); deshabilitar HDR salida para grabar",
-      "fr": "HDR l'enregistrement nécessite une sortie NVIDIA GPU (HEVC 10 bits); désactiver HDR pour enregistrer",
-      "de": "HDR Aufnahme erfordert eine NVIDIA GPU (HEVC 10-Bit); Deaktivieren HDR Ausgabe zum Aufzeichnen",
-      "pt-BR": "HDR o registo requer uma saída NVIDIA GPU (HEVC de 10 bits); desactivar HDR a gravação",
-      "ru": "HDR запись требует NVIDIA GPU (HEVC 10-бит); отключить HDR выход для записи",
-      "tr": "HDR kayıt için NVIDIA ekran kartı gerekir (HEVC 10 bit); kaydetmek için HDR çıkışını kapatın"
-    },
-    {
       "zh": "HDR 画面自动经 BT.2390 色调映射保存为 PNG，方便直接分享与预览；SDR 画面仍存 PNG。",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "HDR 畫面自動經 BT.2390 色調對應儲存為 PNG，方便直接分享與預覽；SDR 畫面仍存 PNG。",
@@ -4255,20 +4171,6 @@
       "pt-BR": "HDR compatibilidade flash de geração de quadros",
       "ru": "HDR Совместимость с флэш-памятью поколения кадров",
       "tr": "HDR kare üretimi parlama uyumluluğu"
-    },
-    {
-      "zh": "HDR 视频自动使用 HEVC Main10 编码",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "HDR 影片自動使用 HEVC Main10 編碼",
-      "en": "HDR video automatically uses HEVC Main10",
-      "ja": "HDR 動画は自動的に HEVC Main10 でエンコードします",
-      "ko": "HDR 동영상은 자동으로 HEVC Main10으로 인코딩됩니다",
-      "es": "HDR video automáticamente HEVC Main10",
-      "fr": "HDR la vidéo utilise automatiquement HEVC Principale10",
-      "de": "HDR Video automatisch verwendet HEVC Main10",
-      "pt-BR": "HDR o vídeo usa automaticamente HEVC Principal10",
-      "ru": "HDR Видео используется автоматически HEVC Main10",
-      "tr": "HDR video otomatik olarak HEVC Main10 kullanır"
     },
     {
       "zh": "HDR 输出格式",
@@ -5305,34 +5207,6 @@
       "pt-BR": "NR",
       "ru": "NR",
       "tr": "NR"
-    },
-    {
-      "zh": "NVENC 无法开始录制：",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "NVENC 無法開始錄製：",
-      "en": "NVENC could not start recording: ",
-      "ja": "NVENC 録画を開始できません：",
-      "ko": "NVENC가 녹화를 시작할 수 없습니다: ",
-      "es": "NVENC no podía empezar a grabar: ",
-      "fr": "NVENC n'a pas pu commencer à enregistrer: ",
-      "de": "NVENC konnte die Aufnahme nicht starten: ",
-      "pt-BR": "O NVENC não pôde iniciar a gravação: ",
-      "ru": "NVENC не смогла начать запись: ",
-      "tr": "NVENC kayda başlayamadı: "
-    },
-    {
-      "zh": "NVENC 编码失败：",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "NVENC 編碼失敗：",
-      "en": "NVENC encoding failed: ",
-      "ja": "NVENC エンコードに失敗しました：",
-      "ko": "NVENC 인코딩 실패: ",
-      "es": "La codificación NVENC falló: ",
-      "fr": "L'encodage de NVENC a échoué: ",
-      "de": "NVENC-Codierung fehlgeschlagen: ",
-      "pt-BR": "A codificação NVENC falhou: ",
-      "ru": "Кодирование NVENC не удалось: ",
-      "tr": "NVENC kodlaması başarısız: "
     },
     {
       "zh": "NVIDIA G-SYNC 配置",
@@ -8849,20 +8723,6 @@
       "tr": "[Yerel] {} · {}"
     },
     {
-      "zh": "{} {}X 补帧初始化失败，未替换后端或降低倍率；请查看任务诊断日志",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "{} {}X 補幀初始化失敗，未替換後端或降低倍率；請查看工作診斷日誌",
-      "en": "{} {}X frame generation could not initialize. The backend and multiplier were retained; see the task diagnostic log.",
-      "ja": "{} {}X フレーム生成を初期化できませんでした。バックエンドと倍率は維持されています。タスク診断ログを確認してください。",
-      "ko": "{} {}배 프레임 생성을 초기화하지 못했습니다. 방식과 배율 설정은 유지하며 자세한 내용은 작업 진단 로그를 확인하세요.",
-      "es": "{} {} La generación de fotogramas X no podía inicializar. El backend y el multiplicador fueron retenidos; vea el registro de diagnóstico de tarea.",
-      "fr": "{} {} La génération d’images X ne pouvait pas initialiser. Le moteur et le multiplicateur ont été conservés; voir le journal de diagnostic des tâches.",
-      "de": "{} {}Das Backend und der Multiplikator wurden beibehalten; siehe das Task-Diagnoseprotokoll.",
-      "pt-BR": "{} {} A geração de quadros X não pôde inicializar. A infra-estrutura e o multiplicador foram retidos; veja o registro diagnóstico da tarefa.",
-      "ru": "{} {} Генерация X-кадра не могла инициализироваться. Бэкэнд и множитель были сохранены; см. журнал диагностики задач.",
-      "tr": "{} {}X kare üretimi başlatılamadı. Altyapı ve çarpan korundu; görev tanılama günlüğüne bakın."
-    },
-    {
       "zh": "{} | 输入 {}×{} / 底图 {}×{} / NR {}×{} / 光流 {}×{} / FG与输出 {}×{} | {}",
       "src": "src/engine/EngineController.cpp",
       "zh-TW": "{} | 輸入 {}×{} / 底圖 {}×{} / NR {}×{} / 光流 {}×{} / FG與輸出 {}×{} | {}",
@@ -8931,34 +8791,6 @@
       "pt-BR": "{} Desentrelaçamento: {} · {:.3f} i → {:.3f} p",
       "ru": "{} Деинтерлейсинг: {} · {:.3f} i → {:.3f} p",
       "tr": "{}Taramasızlaştırma: {} · {:.3f}i → {:.3f}p"
-    },
-    {
-      "zh": "{}失败（错误 {}）",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "{}失敗（錯誤 {}）",
-      "en": "{} failed (error {})",
-      "ja": "{}に失敗しました（エラー {}）",
-      "ko": "{} 실패(오류 {})",
-      "es": "{} falló (error {})",
-      "fr": "{} échoué (erreur {})",
-      "de": "{} fehlgeschlagen (Fehler {})",
-      "pt-BR": "{} Falha (erro {})",
-      "ru": "{} неудавшийся (ошибка) {})",
-      "tr": "{} başarısız (hata {})"
-    },
-    {
-      "zh": "{}显卡重置 {} 次，已分 {} 段导出并无损拼接",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "{}顯示卡重置 {} 次，已分 {} 段匯出並無損拼接",
-      "en": "{}GPU reset {} time(s); exported in {} parts and joined without re-encoding",
-      "ja": "{}GPU リセット {} 回、{} 分割で書き出し再エンコードなしで結合しました",
-      "ko": "{}GPU 재설정 {}회 · {}개로 나눠 내보낸 뒤 재인코딩 없이 합쳤습니다.",
-      "es": "{} GPU Tiempo(s) de restablecimiento {}; exportado en partes {} y unido sin recodificación",
-      "fr": "{} GPU réinitialiser {} temps(s); exporté en {} parties et joint sans réencodage",
-      "de": "{}GPU-Reset {} time(s); exportiert in {} parts und verbunden ohne erneute Kodierung",
-      "pt-BR": "{} GPU reset {} time(s); exportado em {} partes e ligado sem recodificação",
-      "ru": "{} GPU перезагрузить {} время(ы); экспортировать в {} части и соединить без повторного кодирования",
-      "tr": "{}GPU {} kez sıfırlandı; {} parça halinde dışa aktarıldı ve yeniden kodlanmadan birleştirildi"
     },
     {
       "zh": "“1% low”读数在台阶式跳动，帧时间本身稳定",
@@ -9353,20 +9185,6 @@
       "tr": "Hızlı Düşür: FG %1X → %2X"
     },
     {
-      "zh": "上一任务仍在回收，请等待取消完成",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "上一任務仍在回收，請等待取消完成",
-      "en": "The previous job is still being cleaned up; wait for the cancel to finish",
-      "ja": "前のジョブを回収中です。キャンセルの完了を待ってください",
-      "ko": "이전 작업이 아직 정리 중입니다. 취소가 완료될 때까지 기다리세요",
-      "es": "El trabajo anterior todavía está siendo limpiado; esperar la cancelación para terminar",
-      "fr": "Le travail précédent est encore en cours de nettoyage; attendez que l'annulation finisse",
-      "de": "Der vorherige Job wird noch bereinigt; warten Sie, bis die Absage abgeschlossen ist",
-      "pt-BR": "A tarefa anterior ainda está sendo limpa; espere o cancelamento terminar",
-      "ru": "Предыдущая работа все еще убирается; дождитесь отмены, чтобы закончить",
-      "tr": "Önceki iş hâlâ temizleniyor; iptalin bitmesini bekleyin"
-    },
-    {
       "zh": "上一批任务仍在执行或回收",
       "src": "src/engine/ExportQueue.cpp",
       "zh-TW": "上一批任務仍在執行或回收",
@@ -9393,34 +9211,6 @@
       "pt-BR": "Anterior",
       "ru": "Назад",
       "tr": "Önceki"
-    },
-    {
-      "zh": "上一段回放仍在保存，请稍后再试",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "上一段回放仍在儲存，請稍後再試",
-      "en": "The previous replay is still being saved; try again shortly",
-      "ja": "前のリプレイを保存中です。しばらくしてからもう一度お試しください",
-      "ko": "이전 리플레이가 아직 저장 중입니다. 잠시 후 다시 시도해 보세요",
-      "es": "La repetición anterior sigue siendo salvada; prueba de nuevo en breve",
-      "fr": "Le replay précédent est encore en cours de sauvegarde; essayez de nouveau bientôt",
-      "de": "Die vorherige Wiederholung wird noch gespeichert; versuchen Sie es in Kürze erneut",
-      "pt-BR": "A repetição anterior ainda está sendo salva; tente novamente em breve",
-      "ru": "Предыдущее повторение все еще сохраняется; попробуйте снова в ближайшее время.",
-      "tr": "Önceki tekrar oynatma hâlâ kaydediliyor; kısa süre sonra tekrar deneyin"
-    },
-    {
-      "zh": "上一段录制仍在保存，请稍后再试",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "上一段錄製仍在儲存，請稍後再試",
-      "en": "The previous recording is still being saved; try again shortly",
-      "ja": "前の録画を保存中です。しばらくしてから再試行してください",
-      "ko": "이전 녹화를 저장 중입니다. 잠시 후 다시 시도하세요.",
-      "es": "La grabación anterior sigue siendo guardada; prueba de nuevo en breve",
-      "fr": "L'enregistrement précédent est toujours en cours de sauvegarde; essayez de nouveau bientôt",
-      "de": "Die vorherige Aufzeichnung wird noch gespeichert; versuchen Sie es in Kürze erneut",
-      "pt-BR": "A gravação anterior ainda está sendo salva; tente novamente em breve",
-      "ru": "Предыдущая запись все еще сохраняется; попробуйте еще раз в ближайшее время.",
-      "tr": "Önceki kayıt hâlâ kaydediliyor; kısa süre sonra tekrar deneyin"
     },
     {
       "zh": "上一集",
@@ -11031,20 +10821,6 @@
       "pt-BR": "Streaming (vale ao reconectar)",
       "ru": "Трансляция (применяется при переподключении)",
       "tr": "Yayın (yeniden bağlanınca uygulanır)"
-    },
-    {
-      "zh": "临时文件清理失败（Windows错误 {}）：{}",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "臨時檔案清理失敗（Windows錯誤 {}）：{}",
-      "en": "Temporary file cleanup failed (Windows error {}): {}",
-      "ja": "一時ファイルの削除に失敗しました（Windows エラー {}）：{}",
-      "ko": "임시 파일 정리 실패(Windows 오류 {}): {}",
-      "es": "La limpieza temporal de archivos falló (Windows error {}): {}",
-      "fr": "Le nettoyage temporaire du fichier a échoué (erreur Windows {}): {}",
-      "de": "Temporäre Dateibereinigung fehlgeschlagen (Windows Fehler {}): {}",
-      "pt-BR": "A limpeza temporária do ficheiro falhou (Windows erro {}): {}",
-      "ru": "Временная очистка файлов не удалась (Windows ошибка {}): {}",
-      "tr": "Geçici dosya temizliği başarısız (Windows hatası {}): {}"
     },
     {
       "zh": "为什么 30 帧游戏也采 60？60 帧采集约每 16.7 ms 取一次画面，30 帧约每 33.3 ms 取一次。新画面有机会更早被采到，实际延迟还看采集卡和驱动。",
@@ -15094,20 +14870,6 @@
       "tr": "Bellek sınırı yalnızca %1 sn (yaklaşık %2 MB) tutuyor; daha düşük kayıt bit hızı daha fazlasını tutar"
     },
     {
-      "zh": "内存不足",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "記憶體不足",
-      "en": "Out of memory",
-      "ja": "メモリ不足",
-      "ko": "메모리 부족",
-      "es": "Memoria insuficiente",
-      "fr": "Mémoire insuffisante",
-      "de": "Nicht genügend Speicher",
-      "pt-BR": "Memória insuficiente",
-      "ru": "Недостаточно памяти",
-      "tr": "Bellek yetersiz"
-    },
-    {
       "zh": "内容亮度超出屏幕能力",
       "src": "qml/ProDisplayPanel.qml",
       "zh-TW": "內容亮度超出屏幕能力",
@@ -15372,90 +15134,6 @@
       "pt-BR": "Reduzir o primeiro resultado para",
       "ru": "Уменьшить первый результат до",
       "tr": "İlk sonucu şuna küçült"
-    },
-    {
-      "zh": "写入回放文件失败（磁盘已满或没有写入权限？）",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "寫入回放檔案失敗（磁碟已滿或沒有寫入權限？）",
-      "en": "Could not write the replay file (disk full or no write permission?)",
-      "ja": "リプレイファイルを書き込めません（ディスクの空き不足、または書き込み権限がありません）",
-      "ko": "리플레이 파일을 쓸 수 없습니다. 디스크 여유 공간과 쓰기 권한을 확인하세요.",
-      "es": "¿No podría escribir el archivo de reproducción (disk full o sin permiso de escritura?)",
-      "fr": "Impossible d'écrire le fichier replay (disque complet ou pas de permission d'écrire?)",
-      "de": "Konnte die Replay-Datei nicht schreiben (disk full oder keine Schreibberechtigung?)",
-      "pt-BR": "Não foi possível gravar o arquivo de repetição (disk full ou não write permission?)",
-      "ru": "Не можете написать файл повтора (полный диск или нет разрешения на запись?)",
-      "tr": "Tekrar oynatma dosyası yazılamadı (disk dolu mu ya da yazma izni yok mu?)"
-    },
-    {
-      "zh": "写入失败（磁盘已满？）",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "寫入失敗（磁盤已滿？）",
-      "en": "Write failed (disk full?)",
-      "ja": "書き込み失敗（ディスク容量不足？）",
-      "ko": "쓰기 실패(디스크 공간 부족?)",
-      "es": "Error de escritura (¿disco lleno?)",
-      "fr": "Échec d'écriture (disque plein ?)",
-      "de": "Schreibfehler (Datenträger voll?)",
-      "pt-BR": "Falha ao gravar (disco cheio?)",
-      "ru": "Ошибка записи (диск переполнен?)",
-      "tr": "Yazma başarısız (disk dolu olabilir mi?)"
-    },
-    {
-      "zh": "写入封装文件头",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "寫入封裝檔案頭",
-      "en": "Write container header",
-      "ja": "コンテナーヘッダーの書き込み",
-      "ko": "컨테이너 헤더 쓰기",
-      "es": "Escribe el encabezado del contenedor",
-      "fr": "Écrire l'en-tête du conteneur",
-      "de": "Schreibe Container Header",
-      "pt-BR": "Gravar o cabeçalho do contentor",
-      "ru": "Заголовок контейнера Write",
-      "tr": "Kapsayıcı başlığını yaz"
-    },
-    {
-      "zh": "写入封装索引",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "寫入封裝索引",
-      "en": "Write container index",
-      "ja": "コンテナーインデックスの書き込み",
-      "ko": "컨테이너 인덱스 쓰기",
-      "es": "Índice de contenedor",
-      "fr": "Index des conteneurs d'écriture",
-      "de": "Schreibcontainerindex",
-      "pt-BR": "Escrever o índice do recipiente",
-      "ru": "Индекс контейнеров",
-      "tr": "Kapsayıcı dizinini yaz"
-    },
-    {
-      "zh": "写入录制文件失败（磁盘已满或没有写入权限？）",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "寫入錄製檔案失敗（磁碟已滿或沒有寫入權限？）",
-      "en": "Could not write the recording (disk full or no write permission?)",
-      "ja": "録画を書き込めません（ディスク容量または書き込み権限を確認してください）",
-      "ko": "녹화 파일을 쓸 수 없습니다. 디스크 여유 공간과 쓰기 권한을 확인하세요.",
-      "es": "¿No podría escribir la grabación (disk full o no hay permiso de escritura?)",
-      "fr": "Ne pouvait pas écrire l'enregistrement (disque complet ou pas de permission d'écrire?)",
-      "de": "Konnte die Aufnahme nicht schreiben (disk full oder keine Schreibberechtigung?)",
-      "pt-BR": "Não foi possível gravar a gravação (disque com ou sem permissão de escrita?)",
-      "ru": "Не могли написать запись (полный диск или нет разрешения на запись?)",
-      "tr": "Kayıt yazılamadı (disk dolu mu ya da yazma izni yok mu?)"
-    },
-    {
-      "zh": "写入视频帧",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "寫入影片幀",
-      "en": "Write video frame",
-      "ja": "動画フレームの書き込み",
-      "ko": "영상 프레임 쓰기",
-      "es": "Escribe el marco de vídeo",
-      "fr": "Écrire l’image vidéo",
-      "de": "Schreibe Video Frame",
-      "pt-BR": "Gravar uma moldura de vídeo",
-      "ru": "Написать видео кадр",
-      "tr": "Video karesini yaz"
     },
     {
       "zh": "写入附属轨道",
@@ -15724,48 +15402,6 @@
       "tr": "Analiz başarısız (kod %1); ham veriler korundu"
     },
     {
-      "zh": "分段临时文件路径过长",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "分段暫存檔路徑過長",
-      "en": "Part file path is too long",
-      "ja": "分割一時ファイルのパスが長すぎます",
-      "ko": "분할 파일 경로가 너무 깁니다.",
-      "es": "La ruta del archivo de la parte es demasiado larga",
-      "fr": "Le chemin du fichier de la partie est trop long",
-      "de": "Part File Pfad ist zu lang",
-      "pt-BR": "O caminho do arquivo de parte é muito longo",
-      "ru": "Путь к файлу слишком длинный",
-      "tr": "Parça dosya yolu çok uzun"
-    },
-    {
-      "zh": "分段拼接失败",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "分段拼接失敗",
-      "en": "Joining the parts failed",
-      "ja": "分割ファイルの結合に失敗しました",
-      "ko": "분할 파일을 합치지 못했습니다.",
-      "es": "Unirse a las partes falló",
-      "fr": "La jonction des parties a échoué",
-      "de": "Verbinden der Teile fehlgeschlagen",
-      "pt-BR": "A ligação às peças falhou",
-      "ru": "Присоединиться к частям не удалось",
-      "tr": "Parçalar birleştirilemedi"
-    },
-    {
-      "zh": "分段拼接失败（{} 错误 {}）",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "分段拼接失敗（{} 錯誤 {}）",
-      "en": "Joining the parts failed ({} error {})",
-      "ja": "分割ファイルの結合に失敗しました（{} エラー {}）",
-      "ko": "분할 파일 결합 실패 ({} 오류 {})",
-      "es": "Unirse a las partes falló ({} error {}",
-      "fr": "La jonction des parties a échoué (erreur {} {})",
-      "de": "Fügen der Teile fehlgeschlagen ({} Fehler {})",
-      "pt-BR": "A ligação às peças falhou ({} erro {})",
-      "ru": "Присоединиться к частям не удалось ({} ошибка {})",
-      "tr": "Parçalar birleştirilemedi ({} hatası {})"
-    },
-    {
       "zh": "分段转向",
       "src": "qml/ControllerFeelPage.qml",
       "zh-TW": "分段轉向",
@@ -15890,20 +15526,6 @@
       "pt-BR": "Alocar código de legendas",
       "ru": "Выделить кодек субтитров",
       "tr": "Altyazı kodeği ayır"
-    },
-    {
-      "zh": "分配编码器参数集内存失败",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "配置編碼器參數集記憶體失敗",
-      "en": "Failed to allocate memory for encoder parameter sets",
-      "ja": "エンコーダーのパラメーターセット用メモリの割り当てに失敗しました",
-      "ko": "인코더 파라미터 세트 메모리 할당에 실패했습니다",
-      "es": "Error al asignar memoria para los conjuntos de parámetros del codificador",
-      "fr": "Échec de l'allocation mémoire pour les jeux de paramètres de l'encodeur",
-      "de": "Speicherzuweisung für Encoder-Parametersätze fehlgeschlagen",
-      "pt-BR": "Falha ao alocar memória para os conjuntos de parâmetros do codificador",
-      "ru": "Не удалось выделить память для наборов параметров кодировщика",
-      "tr": "Kodlayıcı parametre kümeleri için bellek ayrılamadı"
     },
     {
       "zh": "分配轨道数据包",
@@ -16368,20 +15990,6 @@
       "tr": "Parça okuyucu oluştur"
     },
     {
-      "zh": "创建输出文件",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "建立輸出檔案",
-      "en": "Create output file",
-      "ja": "出力ファイルの作成",
-      "ko": "출력 파일 생성",
-      "es": "Crear archivo de salida",
-      "fr": "Créer un fichier de sortie",
-      "de": "Ausgabedatei erstellen",
-      "pt-BR": "Criar arquivo de saída",
-      "ru": "Создайте выходной файл",
-      "tr": "Çıkış dosyası oluştur"
-    },
-    {
       "zh": "创建输出轨道",
       "src": "src/engine/ExportStreams.cpp",
       "zh-TW": "建立輸出軌道",
@@ -16662,20 +16270,6 @@
       "tr": "Yenile"
     },
     {
-      "zh": "刷新并关闭输出文件",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "刷新並關閉輸出檔案",
-      "en": "Flush and close the output file",
-      "ja": "出力ファイルのフラッシュとクローズ",
-      "ko": "출력 파일의 남은 데이터를 기록하고 닫습니다.",
-      "es": "Flush y cerrar el archivo de salida",
-      "fr": "Flush et fermer le fichier de sortie",
-      "de": "Flush und schließen Sie die Ausgabedatei",
-      "pt-BR": "Flush e fechar o arquivo de saída",
-      "ru": "Смыть и закрыть выходной файл",
-      "tr": "Çıkış dosyasını boşalt ve kapat"
-    },
-    {
       "zh": "刷新显示器状态",
       "src": "qml/NodePage.qml",
       "zh-TW": "重新整理顯示器狀態",
@@ -16842,20 +16436,6 @@
       "pt-BR": "Área de transferência ou receita vazia",
       "ru": "Буфер обмена или рецепт пуст",
       "tr": "Pano veya reçete içeriği boş"
-    },
-    {
-      "zh": "剪辑入点已超过源视频时长",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "剪輯入點已超過源影片時長",
-      "en": "The clip's in point is past the end of the source video",
-      "ja": "イン点がソース動画の長さを超えています",
-      "ko": "선택한 구간이 원본 영상의 끝을 넘습니다.",
-      "es": "El clip está en el punto pasado el final del vídeo fuente",
-      "fr": "Le clip en point est passé à la fin de la vidéo source",
-      "de": "Der Clip ist am Ende des Quellvideos vorbei",
-      "pt-BR": "O clipe em ponto é passado o fim do vídeo fonte",
-      "ru": "Клип в точке - это конец исходного видео",
-      "tr": "Klibin giriş noktası kaynak videonun sonunu geçiyor"
     },
     {
       "zh": "副字幕已关闭",
@@ -17404,20 +16984,6 @@
       "tr": "Anlık tekrar"
     },
     {
-      "zh": "即时回放写入失败",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "即時回放寫入失敗",
-      "en": "Instant replay buffering failed",
-      "ja": "インスタントリプレイのバッファーに失敗しました",
-      "ko": "즉시 리플레이 버퍼를 만들지 못했습니다.",
-      "es": "Replay instantánea amortiguación falló",
-      "fr": "Impossible de rejouer le tampon instantané",
-      "de": "Instant Replay Buffering fehlgeschlagen",
-      "pt-BR": "Falha no buffer de repetição instantânea",
-      "ru": "Мгновенная повторная буферизация не удалась",
-      "tr": "Anlık tekrar arabelleğe alınamadı"
-    },
-    {
       "zh": "即时回放已保存：%1",
       "src": "src/ui/bridge/Recording.cpp",
       "zh-TW": "即時回放已儲存：%1",
@@ -17430,20 +16996,6 @@
       "pt-BR": "Repetição instantânea salva: %1",
       "ru": "Мгновенное воспроизведение сохранено: %1",
       "tr": "Anlık tekrar kaydedildi: %1"
-    },
-    {
-      "zh": "即时回放未开启",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "即時回放未開啟",
-      "en": "Instant replay is off",
-      "ja": "インスタントリプレイはオフです",
-      "ko": "즉시 리플레이가 꺼졌습니다.",
-      "es": "La repetición instantánea está apagada",
-      "fr": "Le replay instantané est éteint",
-      "de": "Instant Replay ist ausgeschaltet",
-      "pt-BR": "Replay instantâneo está desligado",
-      "ru": "Мгновенное повторение отключено",
-      "tr": "Anlık tekrar kapalı"
     },
     {
       "zh": "即时回放未开启：设置 → 播放 → 即时回放",
@@ -18762,20 +18314,6 @@
       "tr": "Başka bir Veyra yakalama oturumu bu cihazı kullanıyor. O oturumda yakalamayı durdurup tekrar deneyin."
     },
     {
-      "zh": "另一个Veyra实例已启用虚拟摄像机",
-      "src": "src/engine/VirtualCamera.cpp",
-      "zh-TW": "另一個Veyra執行個體已啟用虛擬攝影機",
-      "en": "Another Veyra instance is using the virtual camera.",
-      "ja": "別の Veyra インスタンスが仮想カメラを使用しています。",
-      "ko": "다른 Veyra 인스턴스가 가상 카메라를 사용 중입니다",
-      "es": "Otra instancia Veyra está usando la cámara virtual.",
-      "fr": "Une autre instance Veyra utilise la caméra virtuelle.",
-      "de": "Eine andere Veyra-Instanz verwendet die virtuelle Kamera.",
-      "pt-BR": "Outra instância Veyra está usando a câmera virtual.",
-      "ru": "Другой пример Veyra — использование виртуальной камеры.",
-      "tr": "Başka bir Veyra örneği sanal kamerayı kullanıyor."
-    },
-    {
       "zh": "另一个串流正在使用主机",
       "src": "qml/ControllerConnectionPage.qml",
       "zh-TW": "另一個串流正在使用主機",
@@ -20050,34 +19588,6 @@
       "tr": "Tekrar %1"
     },
     {
-      "zh": "回放文件收尾失败：",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "回放檔案收尾失敗：",
-      "en": "Could not finish the replay file: ",
-      "ja": "リプレイファイルを完了できません：",
-      "ko": "리플레이 파일을 마무리하지 못했습니다: ",
-      "es": "No podía terminar el archivo de repetición: ",
-      "fr": "Impossible de terminer le fichier replay: ",
-      "de": "Konnte die Replay-Datei nicht beenden: ",
-      "pt-BR": "Não foi possível terminar o arquivo de repetição: ",
-      "ru": "Не удалось закончить файл воспроизведения: ",
-      "tr": "Tekrar oynatma dosyası tamamlanamadı: "
-    },
-    {
-      "zh": "回放里还没有画面",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "回放裡還沒有畫面",
-      "en": "The replay buffer has no picture yet",
-      "ja": "リプレイにまだ映像がありません",
-      "ko": "리플레이 버퍼에 아직 영상이 없습니다.",
-      "es": "El amortiguador no tiene imagen todavía",
-      "fr": "Le tampon replay n'a pas encore d'image",
-      "de": "Der Replay-Buffer hat noch kein Bild",
-      "pt-BR": "O buffer de repetição ainda não tem imagem",
-      "ru": "В буфере повторов пока нет картинки",
-      "tr": "Tekrar arabelleğinde henüz görüntü yok"
-    },
-    {
       "zh": "回放长度",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "回放長度",
@@ -21308,20 +20818,6 @@
       "pt-BR": "Não foi possível drenar durante a recuperação da falha de realce",
       "ru": "Не мог слиться при восстановлении после сбоя усиления",
       "tr": "İyileştirme hatasından kurtarılırken boşaltılamadı"
-    },
-    {
-      "zh": "增强管线初始化失败，请查看诊断",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "增強管線初始化失敗，請查看診斷",
-      "en": "Enhancement pipeline failed to initialize; see diagnostics",
-      "ja": "補正パイプラインの初期化に失敗しました。診断を確認してください",
-      "ko": "화질 보정 구성을 초기화하지 못했습니다. 진단을 확인하세요.",
-      "es": "El oleoducto de mejora no se inicializó; vea diagnóstico",
-      "fr": "Le pipeline d'amélioration n'a pas été initialisé; voir diagnostics",
-      "de": "Enhancement Pipeline konnte nicht initialisiert werden; siehe Diagnose",
-      "pt-BR": "O gasoduto de realce falhou ao inicializar; veja os diagnósticos",
-      "ru": "Усовершенствованный конвейер не удалось инициализировать; см. Диагностика",
-      "tr": "İyileştirme işlem hattı başlatılamadı; tanılamaya bakın"
     },
     {
       "zh": "增强链 GPU 耗时占单帧时间预算（",
@@ -23844,76 +23340,6 @@
       "tr": "Dışa aktarılıyor "
     },
     {
-      "zh": "导出任务的增强参数无效，请查看任务日志中的具体参数错误",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "匯出工作的增強參數無效，請查看工作日誌中的具體參數錯誤",
-      "en": "Invalid export enhancement settings. See the task log for the parameter error.",
-      "ja": "エクスポートの補正設定が無効です。パラメーターエラーはタスクログで確認してください。",
-      "ko": "내보내기 보정 설정이 잘못되었습니다. 잘못된 값은 작업 로그를 확인하세요.",
-      "es": "Ajustes de mejora de las exportaciones inválidos. Vea el registro de tareas para el error del parámetro.",
-      "fr": "Paramètres d'amélioration d'exportation non valides. Voir le journal des tâches pour l'erreur de paramètre.",
-      "de": "Einstellungen für ungültige Exportverbesserungen. Siehe das Task-Log für den Parameterfehler.",
-      "pt-BR": "Configurações de realce de exportação inválidas. Veja o registro de tarefas para o erro do parâmetro.",
-      "ru": "Недействительные настройки расширения экспорта. Смотрите журнал задач для ошибки параметров.",
-      "tr": "Geçersiz dışa aktarma iyileştirme ayarları. Parametre hatası için görev günlüğüne bakın."
-    },
-    {
-      "zh": "导出任务的效果链与冻结参数不一致",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "匯出工作的效果鏈與凍結參數不一致",
-      "en": "The export effect chain does not match the frozen settings",
-      "ja": "エクスポートのエフェクトチェーンが確定した設定と一致しません",
-      "ko": "내보내기 효과 체인이 고정된 설정과 일치하지 않습니다.",
-      "es": "La cadena de efecto de exportación no coincide con la configuración congelada",
-      "fr": "La chaîne des effets d'exportation ne correspond pas aux paramètres gelés",
-      "de": "Die Exporteffektkette entspricht nicht den eingefrorenen Einstellungen",
-      "pt-BR": "A cadeia de efeitos de exportação não corresponde à configuração congelada",
-      "ru": "Цепочка экспортного эффекта не соответствует замороженным настройкам",
-      "tr": "Dışa aktarma efekt zinciri dondurulmuş ayarlarla eşleşmiyor"
-    },
-    {
-      "zh": "导出任务的路径、剪辑、封装或轨道参数无效",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "匯出工作的路徑、剪輯、封裝或軌道參數無效",
-      "en": "Invalid export path, trim, container or track settings",
-      "ja": "エクスポートのパス、トリミング、コンテナ、トラック設定が無効です",
-      "ko": "잘못된 내보내기 경로, 트림, 컨테이너 또는 트랙 설정",
-      "es": "Camino de exportación inválido, trim, contenedor o pista",
-      "fr": "Réglages incorrects du chemin d'exportation, de la garniture, du conteneur ou de la piste",
-      "de": "Ungültige Ausfuhrtrassen-, Trimm-, Container- oder Gleiseinstellungen",
-      "pt-BR": "Caminho de exportação, aparamento, container ou configuração da faixa inválidos",
-      "ru": "Недействительный путь экспорта, отделка, контейнер или настройки трека",
-      "tr": "Geçersiz dışa aktarma yolu, kırpma, kapsayıcı ya da parça ayarları"
-    },
-    {
-      "zh": "导出任务通信协议不匹配",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "匯出工作通訊協定不符",
-      "en": "Export task protocol mismatch",
-      "ja": "エクスポートタスクの通信プロトコルが一致しません",
-      "ko": "내보내기 작업 프로토콜 불일치",
-      "es": "Desigualdad del protocolo de tareas de exportación",
-      "fr": "Inadéquation du protocole de tâche d'exportation",
-      "de": "Inkongruenz des Exportaufgabenprotokolls",
-      "pt-BR": "Erro ao exportar o protocolo de tarefa",
-      "ru": "Несоответствие протокола экспортных задач",
-      "tr": "Dışa aktarma görev protokolü uyuşmazlığı"
-    },
-    {
-      "zh": "导出剪辑范围无效",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "匯出剪輯範圍無效",
-      "en": "Invalid export trim range",
-      "ja": "書き出しのトリミング範囲が不正です",
-      "ko": "내보낼 구간이 잘못되었습니다.",
-      "es": "Gama de trim de exportación inválida",
-      "fr": "Gamme de garnitures d'exportation non valides",
-      "de": "Trimmbereich für ungültige Ausfuhren",
-      "pt-BR": "Intervalo de corte de exportação inválido",
-      "ru": "Недействительный ассортимент экспортной отделки",
-      "tr": "Geçersiz dışa aktarma kırpma aralığı"
-    },
-    {
       "zh": "导出失败：%1",
       "src": "src/ui/bridge/Preferences.cpp",
       "zh-TW": "匯出失敗：%1",
@@ -23926,34 +23352,6 @@
       "pt-BR": "A exportação falhou: %1",
       "ru": "Экспорт провалился: %1",
       "tr": "Dışa aktarma başarısız: %1"
-    },
-    {
-      "zh": "导出失败；详见独立任务日志",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "匯出失敗；詳見獨立任務日誌",
-      "en": "Export failed; see the job's own log",
-      "ja": "書き出しに失敗しました。ジョブのログを確認してください",
-      "ko": "내보내지 못했습니다. 해당 작업의 로그를 확인하세요.",
-      "es": "Exportar falló; ver el propio registro del trabajo",
-      "fr": "L'exportation a échoué; voir le propre journal de travail",
-      "de": "Export fehlgeschlagen; siehe eigenes Protokoll des Jobs",
-      "pt-BR": "A exportação falhou; veja o próprio log da tarefa",
-      "ru": "Экспорт провалился; посмотрите собственный журнал работы",
-      "tr": "Dışa aktarma başarısız; işin kendi günlüğüne bakın"
-    },
-    {
-      "zh": "导出完成",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "匯出完成",
-      "en": "Export finished",
-      "ja": "書き出し完了",
-      "ko": "내보내기 완료",
-      "es": "Exportación finalizada",
-      "fr": "Exportation terminée",
-      "de": "Export abgeschlossen",
-      "pt-BR": "Exportação concluída",
-      "ru": "Экспорт завершён",
-      "tr": "Dışa aktarma tamamlandı"
     },
     {
       "zh": "导出完成后可重启",
@@ -23970,20 +23368,6 @@
       "tr": "Dışa aktarma bitince yeniden başlat"
     },
     {
-      "zh": "导出封装或轨道设置无效",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "匯出封裝或軌道設定無效",
-      "en": "Invalid export container or track settings",
-      "ja": "書き出しのコンテナーまたはトラック設定が不正です",
-      "ko": "잘못된 내보내기 컨테이너 또는 트랙 설정",
-      "es": "Inválido contenedor de exportación o configuración de pista",
-      "fr": "Paramètres de conteneur ou de piste d'exportation non valides",
-      "de": "Ungültige Ausfuhrcontainer oder Gleiseinstellungen",
-      "pt-BR": "Configuração inválida do recipiente de exportação ou da faixa",
-      "ru": "Недействительные настройки экспортного контейнера или трека",
-      "tr": "Geçersiz dışa aktarma kapsayıcısı ya da parça ayarları"
-    },
-    {
       "zh": "导出已取消",
       "src": "src/engine/ExportJobManager.cpp",
       "zh-TW": "匯出已取消",
@@ -23996,48 +23380,6 @@
       "pt-BR": "Exportação cancelada",
       "ru": "Экспорт отменен",
       "tr": "Dışa aktarma iptal edildi"
-    },
-    {
-      "zh": "导出已取消，可重新开始",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "匯出已取消，可重新開始",
-      "en": "Export cancelled; you can start again",
-      "ja": "書き出しをキャンセルしました。再開できます",
-      "ko": "내보내기가 취소되었습니다. 다시 시작할 수 있습니다.",
-      "es": "Exportar cancelado; puede comenzar de nuevo",
-      "fr": "Exportation annulée; vous pouvez recommencer",
-      "de": "Export abgesagt; Sie können wieder anfangen",
-      "pt-BR": "Exportar cancelado; você pode iniciar novamente",
-      "ru": "Отменён экспорт, можно начать заново",
-      "tr": "Dışa aktarma iptal edildi; yeniden başlatabilirsiniz"
-    },
-    {
-      "zh": "导出已暂停",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "匯出已暫停",
-      "en": "Export paused",
-      "ja": "書き出しを一時停止しました",
-      "ko": "내보내기가 일시중지되었습니다.",
-      "es": "Exportación pausada",
-      "fr": "Exportée interrompue",
-      "de": "Ausfuhr angehalten",
-      "pt-BR": "Exportar em pausa",
-      "ru": "Экспорт остановился",
-      "tr": "Dışa aktarma duraklatıldı"
-    },
-    {
-      "zh": "导出异常，请查看诊断",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "匯出異常，請查看診斷",
-      "en": "Export error; see diagnostics",
-      "ja": "書き出しで異常が発生しました。診断を確認してください",
-      "ko": "내보내기 오류; 진단 보기",
-      "es": "Error de exportación; ver diagnóstico",
-      "fr": "Erreur d'exportation; voir diagnostics",
-      "de": "Exportfehler, siehe Diagnose",
-      "pt-BR": "Erro de exportação; veja diagnósticos",
-      "ru": "Экспортная ошибка; см. Диагностика",
-      "tr": "Dışa aktarma hatası; tanılamaya bakın"
     },
     {
       "zh": "导出当前画面",
@@ -24096,20 +23438,6 @@
       "tr": "Dışa aktarma dosyası değiştirilemiyor"
     },
     {
-      "zh": "导出无法定位到剪辑入点",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "匯出無法定位到剪輯入點",
-      "en": "Export could not seek to the clip's in point",
-      "ja": "書き出しでイン点にシークできませんでした",
-      "ko": "내보낼 구간의 시작점을 찾지 못했습니다.",
-      "es": "Exportar no podría buscar el clip en el punto",
-      "fr": "Exporter n'a pas pu chercher dans le clip",
-      "de": "Export konnte nicht auf den Clip in Punkt suchen",
-      "pt-BR": "A exportação não pôde procurar o ponto do clipe",
-      "ru": "Экспорт не мог искать точки клипа",
-      "tr": "Dışa aktarma klibin giriş noktasına atlayamadı"
-    },
-    {
       "zh": "导出时关闭正在播放的内容",
       "src": "qml/ExportPage.qml",
       "zh-TW": "匯出時關閉正在播放的內容",
@@ -24122,20 +23450,6 @@
       "pt-BR": "Fechar o que está a tocar ao exportar",
       "ru": "Закрыть то, что играет при экспорте",
       "tr": "Dışa aktarırken oynatılanı kapat"
-    },
-    {
-      "zh": "导出时显卡多次被系统重置",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "匯出時顯示卡多次被系統重置",
-      "en": "The GPU was reset several times during the export",
-      "ja": "書き出し中に GPU が何度もリセットされました",
-      "ko": "내보내기 중에 GPU가 여러 번 재설정되었습니다.",
-      "es": "El GPU fue reajustado varias veces durante la exportación",
-      "fr": "Le GPU a été réinitialisé plusieurs fois pendant l'exportation.",
-      "de": "Die GPU wurde während des Exports mehrmals zurückgesetzt",
-      "pt-BR": "O GPU foi reiniciado várias vezes durante a exportação",
-      "ru": "GPU был сброшен несколько раз во время экспорта.",
-      "tr": "Dışa aktarma sırasında ekran kartı birkaç kez sıfırlandı"
     },
     {
       "zh": "导出期间可以继续预览其他文件，会和导出抢显卡。",
@@ -24164,20 +23478,6 @@
       "pt-BR": "Configurações de exportação inválidas: %1",
       "ru": "Недействительные настройки экспорта: %1",
       "tr": "Geçersiz dışa aktarma ayarları: %1"
-    },
-    {
-      "zh": "导出进程隔离失败",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "匯出處理程序隔離失敗",
-      "en": "Export process isolation failed",
-      "ja": "書き出しプロセスの分離に失敗しました",
-      "ko": "내보내기 프로세스 격리 실패",
-      "es": "El aislamiento del proceso de exportación falló",
-      "fr": "L'isolement du processus d'exportation a échoué",
-      "de": "Isolierung des Exportprozesses fehlgeschlagen",
-      "pt-BR": "O isolamento do processo de exportação falhou",
-      "ru": "Изоляция экспортного процесса провалилась",
-      "tr": "Dışa aktarma işlem yalıtımı başarısız"
     },
     {
       "zh": "导出进行中，预览已关闭，显卡留给导出",
@@ -24234,20 +23534,6 @@
       "pt-BR": "A predefinição de exportação já não existe; escolha novamente",
       "ru": "Предустановленный экспорт больше не существует; выберите снова",
       "tr": "Dışa aktarma ön ayarı artık yok; yeniden seçin"
-    },
-    {
-      "zh": "导出预读首帧失败",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "匯出預讀首幀失敗",
-      "en": "Export could not read the first frame ahead",
-      "ja": "書き出しで最初のフレームを先読みできませんでした",
-      "ko": "내보내기의 첫 프레임 앞부분을 읽지 못했습니다.",
-      "es": "Exportación no podía leer el primer marco por delante",
-      "fr": "Exporter ne pouvait pas lire le premier cadre devant",
-      "de": "Export konnte den ersten Frame nicht lesen",
-      "pt-BR": "Não foi possível ler o primeiro quadro à frente",
-      "ru": "Экспорт не смог прочесть первый кадр вперед",
-      "tr": "Dışa aktarma ilk kareyi önceden okuyamadı"
     },
     {
       "zh": "导出颜色预设",
@@ -24388,20 +23674,6 @@
       "pt-BR": "Pequeno",
       "ru": "Мелкий",
       "tr": "Küçük"
-    },
-    {
-      "zh": "尚无导出任务",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "尚無匯出任務",
-      "en": "No export job yet",
-      "ja": "書き出しジョブはまだありません",
-      "ko": "아직 내보내기 작업이 없습니다.",
-      "es": "No hay trabajo de exportación todavía",
-      "fr": "Pas encore d'emploi à l'exportation",
-      "de": "Noch kein Exportjob",
-      "pt-BR": "Nenhuma tarefa de exportação ainda",
-      "ru": "Экспортных работ пока нет",
-      "tr": "Henüz dışa aktarma işi yok"
     },
     {
       "zh": "尚未打开音频输出",
@@ -25536,20 +24808,6 @@
       "pt-BR": "Ligar cancelado",
       "ru": "Пробуждение отменено",
       "tr": "Uyandırma iptal edildi"
-    },
-    {
-      "zh": "已取消摄像机组件的管理员授权",
-      "src": "src/engine/VirtualCamera.cpp",
-      "zh-TW": "已取消攝影機元件的系統管理員授權",
-      "en": "Camera component administrator approval was cancelled.",
-      "ja": "カメラコンポーネントの管理者承認をキャンセルしました。",
-      "ko": "카메라 구성 요소의 관리자 승인이 취소되었습니다",
-      "es": "Se canceló la aprobación del administrador del componente de cámara.",
-      "fr": "L'approbation de l'administrateur des composants de la caméra a été annulée.",
-      "de": "Die genehmigung des kamerakomponentenadministrators wurde aufgehoben.",
-      "pt-BR": "A aprovação do administrador de componentes da câmera foi cancelada.",
-      "ru": "Одобрение администратора компонента камеры было отменено.",
-      "tr": "Kamera bileşeni için yönetici onayı iptal edildi."
     },
     {
       "zh": "已取消本次 PlayStation 登录连接。",
@@ -28828,20 +28086,6 @@
       "tr": "Etkin kitaplık: %1 (paketteki sürümü geçersiz kılmak için güncellenmiş veritabanını bu klasöre koyun)"
     },
     {
-      "zh": "当前导出设备不能执行所选补帧后端，未替换后端或降低倍率",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "目前匯出裝置無法執行所選補幀後端，未替換後端或降低倍率",
-      "en": "The export device cannot run the selected frame-generation backend. The backend and multiplier were kept.",
-      "ja": "この書き出しデバイスでは選択した補間バックエンドを実行できません。バックエンドと倍率は保持されています。",
-      "ko": "선택한 장치로 이 프레임 생성 방식을 실행할 수 없습니다. 방식과 배율 설정은 유지합니다.",
-      "es": "El dispositivo de exportación no puede ejecutar el backend de generación de fotograma seleccionado. El backend y el multiplicador fueron guardados.",
-      "fr": "Le périphérique d'exportation ne peut pas exécuter le moteur de génération d’images sélectionné. Le moteur et le multiplicateur ont été conservés.",
-      "de": "Das Exportgerät kann das ausgewählte Frame-Generierungs-Backend nicht ausführen. Das Backend und der Multiplikator wurden beibehalten.",
-      "pt-BR": "O dispositivo de exportação não pode executar a infraestrutura de geração de quadros selecionada. A infra-estrutura e o multiplicador foram mantidos.",
-      "ru": "Экспортное устройство не может запускать выбранный бэкэнд поколения кадра. Бэкэнд и мультипликатор были сохранены.",
-      "tr": "Dışa aktarma cihazı seçilen kare üretimi altyapısını çalıştıramıyor. Altyapı ve çarpan korundu."
-    },
-    {
       "zh": "当前屏幕不支持可变刷新",
       "src": "src/ui/bridge/FrameGeneration.cpp",
       "zh-TW": "目前螢幕不支援可變更新",
@@ -29022,20 +28266,6 @@
       "pt-BR": "Pré-aquecimento não está disponível neste GPU",
       "ru": "Предупреждение недоступно GPU",
       "tr": "Bu ekran kartında önceden ısıtma kullanılamıyor"
-    },
-    {
-      "zh": "当前显卡不能使用所选超分，本次导出关闭超分",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "當前顯示卡不能使用所選超解析，本次匯出關閉超解析",
-      "en": "This GPU cannot use the selected super resolution; it is off for this export",
-      "ja": "この GPU では選択した超解像を使えないため、今回の書き出しではオフにします",
-      "ko": "이 GPU는 선택한 초해상도를 지원하지 않아 이번 내보내기에서는 끕니다.",
-      "es": "Este GPU no puede utilizar la super resolución seleccionada; está apagado para esta exportación",
-      "fr": "Cette GPU ne peut pas utiliser la super résolution sélectionnée; elle est désactivée pour cette exportation",
-      "de": "Diese GPU kann die gewählte Superauflösung nicht verwenden; sie ist für diesen Export ausgeschaltet",
-      "pt-BR": "Isto GPU não pode usar a super resolução seleccionada; está desligado para esta exportação",
-      "ru": "Это GPU не может использовать выбранное супер-разрешение; оно выключено для этого экспорта.",
-      "tr": "Bu ekran kartı seçilen süper çözünürlüğü kullanamıyor; bu dışa aktarma için kapalı"
     },
     {
       "zh": "当前显卡和运行库组合不支持 DLSS 补帧",
@@ -29304,20 +28534,6 @@
       "tr": "Etkin: özel ayarlar (eşleşen ön ayar yok)"
     },
     {
-      "zh": "当前画面尺寸 {}×{} 无法录制",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "目前畫面尺寸 {}×{} 無法錄製",
-      "en": "Cannot record the current frame size {}×{}",
-      "ja": "現在のフレームサイズ {}×{} は録画できません",
-      "ko": "현재 프레임 크기 {}×{}로 녹화할 수 없습니다.",
-      "es": "No se puede grabar el tamaño actual del fotograma {} × {}",
-      "fr": "Impossible d'enregistrer la taille de l’image actuel {} × {}",
-      "de": "Kann die aktuelle Framegröße nicht aufzeichnen {} × {}",
-      "pt-BR": "Não é possível gravar o tamanho do quadro actual {} × {}",
-      "ru": "Невозможно записать текущий размер кадра {} × {}",
-      "tr": "Mevcut kare boyutu {}×{} kaydedilemiyor"
-    },
-    {
       "zh": "当前硬件或包不支持所选效果，请查看组件页",
       "src": "src/ui/QmlPlayerBridge_p.h",
       "zh-TW": "目前硬體或套件不支援所選效果，請查看元件頁",
@@ -29372,20 +28588,6 @@
       "pt-BR": "Este vídeo pode ser HLG (não sinalizado no fluxo) e está sendo exibido como SDR. Ative 'Detecção automática de HLG' em Pro → Exibição para corrigir.",
       "ru": "Это видео может быть в формате HLG (не указано в потоке) и сейчас отображается как SDR. Включите «Автоопределение HLG» в разделе «Профи → Экран» для исправления.",
       "tr": "Bu video HLG olabilir (akışta belirtilmemiş) ve şu anda SDR olarak gösteriliyor. Düzeltmek için Pro → Ekran bölümünden 'Otomatik HLG Algılama'yı etkinleştirebilirsiniz."
-    },
-    {
-      "zh": "当前设备不能执行所选 NR，请选择此显卡可用的 NR 运行库",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "目前裝置無法執行所選 NR，請選擇此顯示卡可用的 NR 執行元件",
-      "en": "This device cannot run the selected NR. Select an NR runtime supported by this GPU.",
-      "ja": "このデバイスでは選択した NR を実行できません。この GPU に対応する NR ランタイムを選択してください。",
-      "ko": "이 장치는 선택한 NR을 실행할 수 없습니다. 이 GPU에서 지원하는 NR 런타임을 선택하세요.",
-      "es": "Este dispositivo no puede ejecutar el NR seleccionado. Seleccione un NR tiempo de ejecución apoyado por este GPU.",
-      "fr": "Ce périphérique ne peut pas exécuter la sélection NR. Sélectionnez un NR runtime supporté par ceci GPU.",
-      "de": "Dieses Gerät kann die ausgewählte NR nicht ausführen. Wählen Sie eine NR Laufzeit, die von dieser unterstützt wird GPU.",
-      "pt-BR": "Este dispositivo não pode executar o selecionado NR. Selecione um NR tempo de execução suportado por este GPU.",
-      "ru": "Это устройство не может запускать выбранное NR. Выберите NR время выполнения, поддерживаемое этим GPU.",
-      "tr": "Bu cihaz seçilen NR'yi çalıştıramıyor. Bu ekran kartının desteklediği bir NR çalışma zamanı seçin."
     },
     {
       "zh": "当前调整会被覆盖，无法撤销。",
@@ -29682,20 +28884,6 @@
       "tr": "Kayıt bölme"
     },
     {
-      "zh": "录制回读缓冲分配失败",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "錄製回讀緩衝區分配失敗",
-      "en": "Could not allocate recording readback buffers",
-      "ja": "録画読み戻しバッファを確保できません",
-      "ko": "녹화 프레임을 읽어올 버퍼를 할당하지 못했습니다.",
-      "es": "No podía asignar amortiguadores de lectura de grabación",
-      "fr": "Impossible d'attribuer des tampons de lecture",
-      "de": "Konnte keine Aufzeichnungsrücklesepuffer zuweisen",
-      "pt-BR": "Não foi possível alocar buffers de leitura",
-      "ru": "Не удалось выделить буферы обратной записи",
-      "tr": "Kayıt geri okuma arabellekleri ayrılamadı"
-    },
-    {
       "zh": "录制声音",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "錄製聲音",
@@ -29780,76 +28968,6 @@
       "tr": "Kayıt kare hızı modu"
     },
     {
-      "zh": "录制描述符分配失败",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "錄製描述元分配失敗",
-      "en": "Could not allocate recording descriptors",
-      "ja": "録画ディスクリプターを確保できません",
-      "ko": "녹화 설명자를 할당할 수 없습니다.",
-      "es": "No podía asignar descriptores de grabación",
-      "fr": "Impossible d'attribuer des descripteurs d'enregistrement",
-      "de": "Konnte keine Aufzeichnungsdeskriptoren zuweisen",
-      "pt-BR": "Não foi possível alocar descritores de gravação",
-      "ru": "Не удалось выделить записывающие дескрипторы",
-      "tr": "Kayıt tanımlayıcıları ayrılamadı"
-    },
-    {
-      "zh": "录制文件仍在保存，已停止录制以避免积压",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "錄製檔案仍在儲存，已停止錄製以避免積壓",
-      "en": "Recording stopped because previous files are still being saved",
-      "ja": "前のファイルを保存中のため、滞留を防ぐために録画を停止しました",
-      "ko": "이전 파일이 아직 저장 중이므로 녹화가 중지되었습니다.",
-      "es": "La grabación se detuvo porque los archivos anteriores todavía están siendo guardados",
-      "fr": "Enregistrement arrêté parce que les fichiers précédents sont encore en cours de sauvegarde",
-      "de": "Aufzeichnung gestoppt, weil frühere Dateien noch gespeichert werden",
-      "pt-BR": "A gravação parou porque os arquivos anteriores ainda estão sendo salvos",
-      "ru": "Запись прекратилась, потому что предыдущие файлы все еще сохраняются.",
-      "tr": "Önceki dosyalar hâlâ kaydedildiği için kayıt durdu"
-    },
-    {
-      "zh": "录制文件收尾失败",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "錄製檔案收尾失敗",
-      "en": "Could not finalize the recording",
-      "ja": "録画ファイルを確定できません",
-      "ko": "녹화를 마무리하지 못했습니다.",
-      "es": "No podía finalizar la grabación",
-      "fr": "Impossible de finaliser l'enregistrement",
-      "de": "Konnte die Aufzeichnung nicht abschließen",
-      "pt-BR": "Não foi possível finalizar a gravação",
-      "ru": "Не удалось завершить запись",
-      "tr": "Kayıt sonlandırılamadı"
-    },
-    {
-      "zh": "录制显存分配失败",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "錄製顯示記憶體分配失敗",
-      "en": "Could not allocate recording GPU memory",
-      "ja": "録画用 GPU メモリーを確保できません",
-      "ko": "녹화 GPU 메모리를 할당할 수 없습니다.",
-      "es": "No podía asignar la grabación GPU memoria",
-      "fr": "Impossible d'attribuer l'enregistrement GPU mémoire",
-      "de": "Konnte Aufnahmespeicher GPU nicht zuweisen",
-      "pt-BR": "Não foi possível alocar a gravação da memória GPU",
-      "ru": "Не удалось выделить запись GPU памяти",
-      "tr": "Kayıt GPU belleği ayrılamadı"
-    },
-    {
-      "zh": "录制画面回读超时",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "錄製畫面回讀逾時",
-      "en": "Recording frame readback timed out",
-      "ja": "録画フレームの読み戻しがタイムアウトしました",
-      "ko": "녹화 프레임을 GPU에서 읽어오는 시간이 초과되었습니다.",
-      "es": "Grabación de fotograma readback timed out",
-      "fr": "Enregistrement du temps de lecture de l’image",
-      "de": "Aufzeichnungsrahmen-Rücklesezeit abgelaufen",
-      "pt-BR": "A gravação do frame readback cronometrado",
-      "ru": "Запись кадров с обратным зачетом времени",
-      "tr": "Kayıt karesi geri okuma zaman aşımına uğradı"
-    },
-    {
       "zh": "录制目录不存在：%1",
       "src": "src/ui/bridge/Preferences.cpp",
       "zh-TW": "錄製資料夾不存在：%1",
@@ -29862,34 +28980,6 @@
       "pt-BR": "A pasta de gravação não existe: %1",
       "ru": "Запись папки не существует: %1",
       "tr": "Kayıt klasörü mevcut değil: %1"
-    },
-    {
-      "zh": "录制目录所在磁盘剩余空间不足 1 GB",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "錄製目錄所在磁碟剩餘空間不足 1 GB",
-      "en": "Less than 1 GB is free on the recording drive",
-      "ja": "録画先ドライブの空き容量が 1 GB 未満です",
-      "ko": "녹화 드라이브의 여유 공간은 1GB 미만입니다.",
-      "es": "Menos de 1 GB está libre en la unidad de grabación",
-      "fr": "Moins de 1 GB est libre sur le lecteur d'enregistrement",
-      "de": "Weniger als 1 GB ist auf dem Aufzeichnungslaufwerk frei",
-      "pt-BR": "Menos de 1 GB está livre na unidade de gravação",
-      "ru": "Меньше 1 GB бесплатно на диске записи",
-      "tr": "Kayıt sürücüsünde 1 GB'tan az boş alan var"
-    },
-    {
-      "zh": "录制目录所在磁盘剩余空间不足，无法保存回放",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "錄製目錄所在磁碟剩餘空間不足，無法儲存回放",
-      "en": "Not enough free space on the recording folder's disk to save the replay",
-      "ja": "録画の保存先のディスクに空きが足りないため、リプレイを保存できません",
-      "ko": "녹화 폴더의 디스크에 리플레이를 저장할 여유 공간이 부족합니다.",
-      "es": "No suficiente espacio libre en el disco de la carpeta de grabación para guardar la repetición",
-      "fr": "Pas assez d'espace libre sur le disque du dossier d'enregistrement pour enregistrer le replay",
-      "de": "Nicht genug freier Speicherplatz auf der Festplatte des Aufzeichnungsordners, um die Wiederholung zu speichern",
-      "pt-BR": "Não há espaço livre suficiente no disco da pasta de gravação para salvar a repetição",
-      "ru": "Недостаточно свободного места на диске папки записи, чтобы сохранить повтор",
-      "tr": "Tekrarı kaydetmek için kayıt klasörünün diskinde yeterli boş alan yok"
     },
     {
       "zh": "录制码率",
@@ -29918,20 +29008,6 @@
       "pt-BR": "Codec da gravação",
       "ru": "Кодек записи",
       "tr": "Kayıt kodeği"
-    },
-    {
-      "zh": "录制转换着色器加载失败",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "錄製轉換著色器載入失敗",
-      "en": "Could not load the recording conversion shader",
-      "ja": "録画変換シェーダーを読み込めません",
-      "ko": "녹화 변환 셰이더를 로드할 수 없습니다.",
-      "es": "No podía cargar el tono de conversión de grabación",
-      "fr": "Impossible de charger le shader de conversion d'enregistrement",
-      "de": "Konnte den Recording Conversion Shader nicht laden",
-      "pt-BR": "Não foi possível carregar o sombreador de conversão de gravação",
-      "ru": "Не удалось загрузить шейдер преобразования записи",
-      "tr": "Kayıt dönüştürme gölgelendiricisi yüklenemedi"
     },
     {
       "zh": "录制采集卡声音需选择输入；本机监听可独立关闭",
@@ -30520,20 +29596,6 @@
       "pt-BR": "CFR é para programas de edição. Se faltar um quadro, o anterior é repetido. Vale a partir da próxima gravação.",
       "ru": "CFR предназначен для видеоредакторов. Вместо пропущенного кадра повторяется предыдущий. Действует со следующей записи.",
       "tr": "CFR video düzenleyiciler içindir. Eksik kareler önceki görüntüyü tekrarlar. Bir sonraki kayda uygulanır."
-    },
-    {
-      "zh": "恒定帧率录制无法赶上录制时钟，已停止",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "恆定幀率錄製無法趕上錄製時鐘，已停止",
-      "en": "Constant frame rate recording stopped because the encoder fell behind.",
-      "ja": "エンコードが間に合わなかったため固定フレームレート録画を停止しました。",
-      "ko": "인코딩이 지연되어 고정 프레임률 녹화를 중지했습니다.",
-      "es": "La grabación a frecuencia constante se detuvo porque el codificador se retrasó.",
-      "fr": "L’enregistrement à fréquence constante s’est arrêté en raison d’un retard de l’encodeur.",
-      "de": "Die Aufnahme mit konstanter Bildrate wurde aufgrund eines Encoder-Rückstands gestoppt.",
-      "pt-BR": "A gravação com taxa constante parou porque o codificador se atrasou.",
-      "ru": "Запись с постоянной частотой остановлена из-за отставания кодировщика.",
-      "tr": "Kodlayıcı geride kaldığı için sabit kare hızlı kayıt durdu."
     },
     {
       "zh": "恒定帧率按所选帧率录制。跟随会在录制开始时确定帧率，并在当前录制段内保持固定。",
@@ -33504,20 +32566,6 @@
       "tr": "Kamera durumu"
     },
     {
-      "zh": "摄像机组件安装或卸载失败，请查看日志",
-      "src": "src/engine/VirtualCamera.cpp",
-      "zh-TW": "攝影機元件安裝或解除安裝失敗，請查看記錄",
-      "en": "Camera component installation or removal failed. See the log.",
-      "ja": "カメラコンポーネントのインストールまたは削除に失敗しました。ログを確認してください。",
-      "ko": "카메라 구성 요소 설치 또는 제거에 실패했습니다. 로그를 확인하세요",
-      "es": "La instalación o eliminación del componente de la cámara falló.",
-      "fr": "L'installation ou la suppression du composant de l'appareil photo a échoué.",
-      "de": "Installation oder Entfernung von Kamerakomponenten ist fehlgeschlagen.",
-      "pt-BR": "A instalação ou remoção de componentes da câmara falhou. Veja o registo.",
-      "ru": "Установка или удаление компонентов камеры не удались.",
-      "tr": "Kamera bileşeni kurulumu ya da kaldırılması başarısız. Günlüğe bakın."
-    },
-    {
       "zh": "摄像机组件已安装，请刷新或重新打开直播软件",
       "src": "src/ui/bridge/VirtualCamera.cpp",
       "zh-TW": "攝影機元件已安裝，請重新整理或重新開啟直播軟體",
@@ -34666,20 +33714,6 @@
       "tr": "Dosya artık mevcut değil"
     },
     {
-      "zh": "文件收尾失败",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "檔案收尾失敗",
-      "en": "Failed to finalize recording file",
-      "ja": "ファイルの終了処理に失敗しました",
-      "ko": "파일 마무리 실패",
-      "es": "Error al finalizar el archivo",
-      "fr": "Échec de finalisation du fichier",
-      "de": "Datei konnte nicht abgeschlossen werden",
-      "pt-BR": "Falha ao finalizar o arquivo",
-      "ru": "Не удалось завершить файл",
-      "tr": "Kayıt dosyası sonlandırılamadı"
-    },
-    {
       "zh": "文件格式不支持、数据损坏或没有字幕内容",
       "src": "src/engine/Subtitles.cpp",
       "zh-TW": "檔案格式不支援、資料損壞或沒有字幕內容",
@@ -35100,20 +34134,6 @@
       "tr": "Geçersiz düzenleme modu"
     },
     {
-      "zh": "无法为本次导出预留唯一临时文件",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "無法為本次匯出預留唯一臨時檔案",
-      "en": "Could not reserve a unique temporary file for this export",
-      "ja": "今回の書き出し用の一時ファイルを確保できませんでした",
-      "ko": "이 내보내기를 위해 고유한 임시 파일을 예약할 수 없습니다.",
-      "es": "No podía reservar un archivo temporal único para esta exportación",
-      "fr": "Impossible de réserver un fichier temporaire unique pour cette exportation",
-      "de": "Konnte keine einmalige temporäre Datei für diesen Export reservieren",
-      "pt-BR": "Não foi possível reservar um ficheiro temporário único para esta exportação",
-      "ru": "Не удалось зарезервировать уникальный временный файл для этого экспорта",
-      "tr": "Bu dışa aktarma için benzersiz bir geçici dosya ayrılamadı"
-    },
-    {
       "zh": "无法保存或清理恢复记录",
       "src": "src/ui/NvidiaVrrProfileController.cpp",
       "zh-TW": "無法儲存或清理還原記錄",
@@ -35184,48 +34204,6 @@
       "tr": "Mevcut ayarlarınız önce kaydedilemediği için test başlatılmadı"
     },
     {
-      "zh": "无法写入内容亮度元数据（MaxCLL/MaxFALL）",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "無法寫入內容亮度元資料（MaxCLL/MaxFALL）",
-      "en": "Could not write the content light metadata (MaxCLL/MaxFALL)",
-      "ja": "コンテンツ輝度メタデータ（MaxCLL/MaxFALL）を書き込めませんでした",
-      "ko": "밝기 메타데이터(MaxCLL/MaxFALL)를 기록하지 못했습니다.",
-      "es": "No podía escribir los metadatos de luz de contenido (MaxCLL/MaxFALL)",
-      "fr": "Impossible d'écrire les métadonnées lumineuses (MaxCLL/MaxFALL)",
-      "de": "Konnte die Inhaltslicht-Metadaten nicht schreiben (MaxCLL/MaxFALL)",
-      "pt-BR": "Não foi possível gravar os metadados de luz de conteúdo (MaxCLL/MaxFALL)",
-      "ru": "Не удалось записать содержание световых метаданных (MaxCLL/MaxFALL)",
-      "tr": "İçerik ışık meta verileri (MaxCLL/MaxFALL) yazılamadı"
-    },
-    {
-      "zh": "无法写入回放文件头",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法寫入回放檔案頭",
-      "en": "Could not write the replay file header",
-      "ja": "リプレイファイルのヘッダーを書き込めません",
-      "ko": "리플레이 파일 헤더를 쓸 수 없습니다.",
-      "es": "No podía escribir el encabezado del archivo de repetición",
-      "fr": "Impossible d'écrire l'en-tête du fichier replay",
-      "de": "Konnte den Replay File Header nicht schreiben",
-      "pt-BR": "Não foi possível gravar o cabeçalho do arquivo de repetição",
-      "ru": "Не удалось написать заголовок файла replay",
-      "tr": "Tekrar dosyası başlığı yazılamadı"
-    },
-    {
-      "zh": "无法写入回放文件头：",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法寫入回放檔案頭：",
-      "en": "Could not write the replay file header: ",
-      "ja": "リプレイファイルのヘッダーを書き込めません：",
-      "ko": "리플레이 파일 헤더를 쓸 수 없습니다: ",
-      "es": "No podía escribir el encabezado del archivo de repetición: ",
-      "fr": "Impossible d'écrire l'en-tête du fichier replay: ",
-      "de": "Konnte den Replay-Datei-Header nicht schreiben: ",
-      "pt-BR": "Não foi possível gravar o cabeçalho do arquivo de repetição: ",
-      "ru": "Не удалось записать заголовок файла replay: ",
-      "tr": "Tekrar dosyası başlığı yazılamadı: "
-    },
-    {
       "zh": "无法写入导出文件",
       "src": "src/engine/ColorLookStore.cpp",
       "zh-TW": "無法寫入匯出檔案",
@@ -35238,48 +34216,6 @@
       "pt-BR": "Não foi possível gravar o arquivo de exportação",
       "ru": "Не удалось написать экспортный файл",
       "tr": "Dışa aktarma dosyası yazılamadı"
-    },
-    {
-      "zh": "无法写入录制文件头",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法寫入錄製檔案標頭",
-      "en": "Cannot write the recording file header",
-      "ja": "録画ファイルのヘッダーを書き込めません",
-      "ko": "녹화 파일 헤더를 쓸 수 없습니다",
-      "es": "No se puede escribir el encabezado del archivo de grabación",
-      "fr": "Impossible d'écrire l'en-tête du fichier d'enregistrement",
-      "de": "Kann den Recording File Header nicht schreiben",
-      "pt-BR": "Não é possível gravar o cabeçalho do ficheiro de gravação",
-      "ru": "Невозможно записать заголовок файла записи",
-      "tr": "Kayıt dosyası başlığı yazılamıyor"
-    },
-    {
-      "zh": "无法写入录制文件头：",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法寫入錄製檔案標頭：",
-      "en": "Could not write the recording header: ",
-      "ja": "録画ヘッダーを書き込めません：",
-      "ko": "녹화 헤더를 쓸 수 없습니다: ",
-      "es": "No podía escribir el encabezado de grabación: ",
-      "fr": "Impossible d'écrire l'en-tête d'enregistrement: ",
-      "de": "Konnte den Recording Header nicht schreiben: ",
-      "pt-BR": "Não foi possível gravar o cabeçalho da gravação: ",
-      "ru": "Не удалось написать заголовок записи: ",
-      "tr": "Kayıt başlığı yazılamadı: "
-    },
-    {
-      "zh": "无法写入文件头",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法寫入檔案頭",
-      "en": "Failed to write file header",
-      "ja": "ファイルヘッダーを書き込めません",
-      "ko": "파일 헤더를 쓸 수 없습니다",
-      "es": "No se pudo escribir la cabecera",
-      "fr": "Impossible d'écrire l'en-tête",
-      "de": "Dateiheader konnte nicht geschrieben werden",
-      "pt-BR": "Não foi possível gravar o cabeçalho",
-      "ru": "Не удалось записать заголовок файла",
-      "tr": "Dosya başlığı yazılamadı"
     },
     {
       "zh": "无法写入更新目录",
@@ -35338,202 +34274,6 @@
       "tr": "luts klasörü oluşturulamadı"
     },
     {
-      "zh": "无法创建临时文件",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法建立臨時檔案",
-      "en": "Failed to create temporary file",
-      "ja": "一時ファイルを作成できません",
-      "ko": "임시 파일을 만들 수 없습니다",
-      "es": "No se pudo crear el archivo temporal",
-      "fr": "Impossible de créer le fichier temporaire",
-      "de": "Temporäre Datei konnte nicht erstellt werden",
-      "pt-BR": "Não foi possível criar arquivo temporário",
-      "ru": "Не удалось создать временный файл",
-      "tr": "Geçici dosya oluşturulamadı"
-    },
-    {
-      "zh": "无法创建临时输出（Windows错误 {}）：{}",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "無法建立臨時輸出（Windows錯誤 {}）：{}",
-      "en": "Could not create the temporary output (Windows error {}): {}",
-      "ja": "一時出力を作成できませんでした（Windows エラー {}）：{}",
-      "ko": "임시 출력을 생성할 수 없습니다(Windows 오류 {}): {}",
-      "es": "No podía crear la salida temporal (Windows error {}): {}",
-      "fr": "Impossible de créer la sortie temporaire (erreur Windows {}): {}",
-      "de": "Konnte die temporäre Ausgabe nicht erzeugen (Windows Fehler {}): {}",
-      "pt-BR": "Não foi possível criar a saída temporária (Windows erro {}): {}",
-      "ru": "Не удалось создать временный выход (Windows ошибка {}): {}",
-      "tr": "Geçici çıkış oluşturulamadı (Windows hatası {}): {}"
-    },
-    {
-      "zh": "无法创建回放文件封装器",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法建立回放檔案封裝器",
-      "en": "Could not create the replay file muxer",
-      "ja": "リプレイファイルのマルチプレクサーを作成できません",
-      "ko": "리플레이 파일의 영상·음성을 합칠 컨테이너를 만들지 못했습니다.",
-      "es": "No podía crear el muxer de archivo de repetición",
-      "fr": "Impossible de créer le fichier replay muxer",
-      "de": "Konnte nicht erstellen Sie die replay-Datei muxer",
-      "pt-BR": "Não foi possível criar o muxer de arquivo de repetição",
-      "ru": "Не удалось создать файл replay muxer",
-      "tr": "Tekrar dosyası birleştiricisi oluşturulamadı"
-    },
-    {
-      "zh": "无法创建回放文件：",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法建立回放檔案：",
-      "en": "Could not create the replay file: ",
-      "ja": "リプレイファイルを作成できません：",
-      "ko": "재생 파일을 생성할 수 없습니다: ",
-      "es": "No podía crear el archivo de reproducción: ",
-      "fr": "Impossible de créer le fichier replay: ",
-      "de": "Die Replay-Datei konnte nicht erstellt werden: ",
-      "pt-BR": "Não foi possível criar o arquivo de repetição: ",
-      "ru": "Не удалось создать файл воспроизведения: ",
-      "tr": "Tekrar dosyası oluşturulamadı: "
-    },
-    {
-      "zh": "无法创建回放视频流",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法建立回放視訊串流",
-      "en": "Could not create the replay video stream",
-      "ja": "リプレイの映像ストリームを作成できません",
-      "ko": "재생 비디오 스트림을 생성할 수 없습니다.",
-      "es": "No podía crear la secuencia de vídeo de repetición",
-      "fr": "Impossible de créer le flux vidéo replay",
-      "de": "Konnte den Replay-Videostream nicht erstellen",
-      "pt-BR": "Não foi possível criar o fluxo de vídeo de repetição",
-      "ru": "Не удалось создать повторный видеопоток",
-      "tr": "Tekrar video akışı oluşturulamadı"
-    },
-    {
-      "zh": "无法创建回放音频流",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法建立回放音訊串流",
-      "en": "Could not create the replay audio stream",
-      "ja": "リプレイの音声ストリームを作成できません",
-      "ko": "재생 오디오 스트림을 생성할 수 없습니다.",
-      "es": "No podía crear la secuencia de audio de repetición",
-      "fr": "Impossible de créer le flux audio replay",
-      "de": "Konnte den Replay-Audiostream nicht erstellen",
-      "pt-BR": "Não foi possível criar o fluxo de áudio de repetição",
-      "ru": "Не удалось создать воспроизведение аудиопотока",
-      "tr": "Tekrar ses akışı oluşturulamadı"
-    },
-    {
-      "zh": "无法创建导出通信资源",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "無法建立匯出通信資源",
-      "en": "Could not create the export communication resources",
-      "ja": "書き出し用の通信リソースを作成できませんでした",
-      "ko": "내보내기 통신 리소스를 생성할 수 없습니다.",
-      "es": "No podía crear los recursos de comunicación de exportación",
-      "fr": "Impossible de créer les ressources de communication à l'exportation",
-      "de": "Konnte die Exportkommunikationsressourcen nicht schaffen",
-      "pt-BR": "Não foi possível criar os recursos de comunicação de exportação",
-      "ru": "Не удалось создать экспортные коммуникационные ресурсы",
-      "tr": "Dışa aktarma iletişim kaynakları oluşturulamadı"
-    },
-    {
-      "zh": "无法创建封装器",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法建立封裝器",
-      "en": "Failed to create muxer",
-      "ja": "マルチプレクサーを作成できません",
-      "ko": "먹서를 생성할 수 없습니다",
-      "es": "No se pudo crear el multiplexor",
-      "fr": "Impossible de créer le multiplexeur",
-      "de": "Muxer konnte nicht erstellt werden",
-      "pt-BR": "Não foi possível criar o muxer",
-      "ru": "Не удалось создать мультиплексор",
-      "tr": "Çoklayıcı (muxer) oluşturulamadı"
-    },
-    {
-      "zh": "无法创建录制封装器",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法建立錄製封裝器",
-      "en": "Cannot create the recording muxer",
-      "ja": "録画の封装器を作成できません",
-      "ko": "녹화 파일의 영상·음성을 합칠 컨테이너를 만들지 못했습니다.",
-      "es": "No se puede crear el muxer de grabación",
-      "fr": "Impossible de créer le muxer d'enregistrement",
-      "de": "Kann den Recording Muxer nicht erstellen",
-      "pt-BR": "Não foi possível criar o muxer de gravação",
-      "ru": "Невозможно создать звукозаписывающий миксер",
-      "tr": "Kayıt birleştiricisi oluşturulamıyor"
-    },
-    {
-      "zh": "无法创建录制文件：",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法建立錄製檔案：",
-      "en": "Could not create the recording file: ",
-      "ja": "録画ファイルを作成できません：",
-      "ko": "녹화 파일을 생성할 수 없습니다: ",
-      "es": "No podía crear el archivo de grabación: ",
-      "fr": "Impossible de créer le fichier d'enregistrement: ",
-      "de": "Konnte die Aufzeichnungsdatei nicht erstellen: ",
-      "pt-BR": "Não foi possível criar o arquivo de gravação: ",
-      "ru": "Не удалось создать файл записи: ",
-      "tr": "Kayıt dosyası oluşturulamadı: "
-    },
-    {
-      "zh": "无法创建录制目录：",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法建立錄製資料夾：",
-      "en": "Cannot create the recording folder: ",
-      "ja": "録画フォルダを作成できません：",
-      "ko": "녹화 폴더를 생성할 수 없습니다: ",
-      "es": "No se puede crear la carpeta de grabación: ",
-      "fr": "Impossible de créer le dossier d'enregistrement: ",
-      "de": "Kann den Aufnahmeordner nicht erstellen: ",
-      "pt-BR": "Não foi possível criar a pasta de gravação: ",
-      "ru": "Невозможно создать папку записи: ",
-      "tr": "Kayıt klasörü oluşturulamıyor: "
-    },
-    {
-      "zh": "无法创建录制视频流",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法建立錄製影片串流",
-      "en": "Cannot create the recording video stream",
-      "ja": "録画の映像ストリームを作成できません",
-      "ko": "녹화 비디오 스트림을 생성할 수 없습니다",
-      "es": "No se puede crear la secuencia de vídeo de grabación",
-      "fr": "Impossible de créer le flux vidéo d'enregistrement",
-      "de": "Kann den Videostream nicht erstellen",
-      "pt-BR": "Não foi possível criar o fluxo de vídeo de gravação",
-      "ru": "Невозможно создать видеопоток записи",
-      "tr": "Kayıt video akışı oluşturulamıyor"
-    },
-    {
-      "zh": "无法创建录制音频流",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法建立錄製音訊串流",
-      "en": "Could not create the recording audio stream",
-      "ja": "録画の音声ストリームを作成できません",
-      "ko": "녹화 오디오 스트림을 생성할 수 없습니다.",
-      "es": "No podía crear la grabación de audio",
-      "fr": "Impossible de créer le flux audio d'enregistrement",
-      "de": "Konnte den Aufnahme-Audiostream nicht erstellen",
-      "pt-BR": "Não foi possível criar o fluxo de áudio de gravação",
-      "ru": "Не удалось создать аудиопоток записи",
-      "tr": "Kayıt ses akışı oluşturulamadı"
-    },
-    {
-      "zh": "无法创建拼接输出",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "無法建立拼接輸出",
-      "en": "Cannot create the joined output",
-      "ja": "結合出力を作成できません",
-      "ko": "결합된 출력을 생성할 수 없습니다.",
-      "es": "No se puede crear la salida unida",
-      "fr": "Impossible de créer la sortie jointe",
-      "de": "Kann den verbundenen Output nicht erstellen",
-      "pt-BR": "Não é possível criar o resultado associado",
-      "ru": "Невозможно создать объединенный выход",
-      "tr": "Birleştirilmiş çıkış oluşturulamıyor"
-    },
-    {
       "zh": "无法创建模型下载目录",
       "src": "src/ui/TranslationAssets.cpp",
       "zh-TW": "無法建立模型下載目錄",
@@ -35546,20 +34286,6 @@
       "pt-BR": "Não foi possível criar a pasta de download",
       "ru": "Не удалось создать папку загрузки модели",
       "tr": "Model indirme klasörü oluşturulamadı"
-    },
-    {
-      "zh": "无法创建流",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法建立流",
-      "en": "Failed to create stream",
-      "ja": "ストリームを作成できません",
-      "ko": "스트림을 생성할 수 없습니다",
-      "es": "No se pudo crear el flujo",
-      "fr": "Impossible de créer le flux",
-      "de": "Stream konnte nicht erstellt werden",
-      "pt-BR": "Não foi possível criar o fluxo",
-      "ru": "Не удалось создать поток",
-      "tr": "Akış oluşturulamadı"
     },
     {
       "zh": "无法创建诊断文件夹：%1",
@@ -35602,20 +34328,6 @@
       "pt-BR": "Não foi possível criar a pasta predefinida",
       "ru": "Не удалось создать предустановленную папку",
       "tr": "Ön ayar klasörü oluşturulamadı"
-    },
-    {
-      "zh": "无法初始化导出进程",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "無法初始化匯出處理程序",
-      "en": "Could not initialize the export process",
-      "ja": "書き出しプロセスを初期化できませんでした",
-      "ko": "내보내기 프로세스를 초기화할 수 없습니다.",
-      "es": "No podía inicializar el proceso de exportación",
-      "fr": "Impossible d'initialiser le processus d'exportation",
-      "de": "Konnte den Exportprozess nicht initialisieren",
-      "pt-BR": "Não foi possível inicializar o processo de exportação",
-      "ru": "Не удалось инициализировать процесс экспорта",
-      "tr": "Dışa aktarma işlemi başlatılamadı"
     },
     {
       "zh": "无法删除 PSN 加密存档，请检查目录权限。",
@@ -35688,34 +34400,6 @@
       "tr": "Windows arşiv aracı başlatılamadı"
     },
     {
-      "zh": "无法启动导出进程",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "無法啟動匯出處理程序",
-      "en": "Could not start the export process",
-      "ja": "書き出しプロセスを起動できませんでした",
-      "ko": "내보내기 프로세스를 시작할 수 없습니다.",
-      "es": "No podía comenzar el proceso de exportación",
-      "fr": "Impossible de lancer le processus d'exportation",
-      "de": "Konnte den Exportprozess nicht starten",
-      "pt-BR": "Não foi possível iniciar o processo de exportação",
-      "ru": "Не удалось запустить экспортный процесс",
-      "tr": "Dışa aktarma işlemi başlatılamadı"
-    },
-    {
-      "zh": "无法启动摄像机安装程序，请查看日志",
-      "src": "src/engine/VirtualCamera.cpp",
-      "zh-TW": "無法啟動攝影機安裝程式，請查看記錄",
-      "en": "Could not start camera component setup. See the log.",
-      "ja": "カメラコンポーネントのセットアップを開始できません。ログを確認してください。",
-      "ko": "카메라 설치 프로그램을 시작하지 못했습니다. 로그를 확인하세요",
-      "es": "No se puede iniciar la configuración del componente de cámara.",
-      "fr": "Impossible de démarrer la configuration des composants de la caméra.",
-      "de": "Das Setup der Kamerakomponenten konnte nicht gestartet werden.",
-      "pt-BR": "Não foi possível iniciar a configuração do componente da câmera. Veja o registro.",
-      "ru": "Не удалось запустить настройку компонентов камеры.",
-      "tr": "Kamera bileşeni kurulumu başlatılamadı. Günlüğe bakın."
-    },
-    {
       "zh": "无法启动本地翻译进程",
       "src": "src/ui/LiveTranslation.cpp",
       "zh-TW": "無法啟動本機翻譯程序",
@@ -35770,34 +34454,6 @@
       "pt-BR": "Não foi possível iniciar a captura; veja os diagnósticos",
       "ru": "Не удалось начать захват; см. Диагностика",
       "tr": "Yakalama başlatılamadı; tanılamaya bakın"
-    },
-    {
-      "zh": "无法复制流参数",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法複製流參數",
-      "en": "Failed to copy stream parameters",
-      "ja": "ストリームパラメータをコピーできません",
-      "ko": "스트림 매개변수를 복사할 수 없습니다",
-      "es": "No se pudieron copiar los parámetros del flujo",
-      "fr": "Impossible de copier les paramètres du flux",
-      "de": "Stream-Parameter konnten nicht kopiert werden",
-      "pt-BR": "Não foi possível copiar parâmetros do fluxo",
-      "ru": "Не удалось скопировать параметры потока",
-      "tr": "Akış parametreleri kopyalanamadı"
-    },
-    {
-      "zh": "无法复制轨道参数",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "無法複製軌道參數",
-      "en": "Cannot copy the track parameters",
-      "ja": "トラックのパラメーターをコピーできません",
-      "ko": "트랙 매개변수를 복사할 수 없습니다.",
-      "es": "No se puede copiar los parámetros de la pista",
-      "fr": "Impossible de copier les paramètres de la piste",
-      "de": "Kann die Streckenparameter nicht kopieren",
-      "pt-BR": "Não foi possível copiar os parâmetros da faixa",
-      "ru": "Невозможно скопировать параметры трека",
-      "tr": "Parça parametreleri kopyalanamıyor"
     },
     {
       "zh": "无法完整删除模型文件",
@@ -35856,20 +34512,6 @@
       "tr": "Yayın bağlantısı kurulamadı (hata {})."
     },
     {
-      "zh": "无法建立导出进程生命周期",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "無法建立匯出處理程序生命周期",
-      "en": "Could not set up the export process lifetime",
-      "ja": "書き出しプロセスのライフサイクルを確立できませんでした",
-      "ko": "내보내기 프로세스 수명을 설정할 수 없습니다.",
-      "es": "No se pudo establecer la vida útil del proceso de exportación",
-      "fr": "Impossible de configurer la durée de vie du processus d'exportation",
-      "de": "Konnte die Laufzeit des Exportprozesses nicht einrichten",
-      "pt-BR": "Não foi possível configurar a duração do processo de exportação",
-      "ru": "Не удалось наладить срок службы экспортного процесса",
-      "tr": "Dışa aktarma işlem ömrü ayarlanamadı"
-    },
-    {
       "zh": "无法开始串流，请查看日志。",
       "src": "src/ui/MoonlightModel.cpp",
       "zh-TW": "無法開始串流，請查看日誌。",
@@ -35882,20 +34524,6 @@
       "pt-BR": "Não foi possível iniciar a transmissão; veja o registro.",
       "ru": "Не удалось запустить стриминг; смотрите журнал.",
       "tr": "Yayın başlatılamadı; günlüğe bakın."
-    },
-    {
-      "zh": "无法开始保存回放",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法開始儲存回放",
-      "en": "Could not start saving the replay",
-      "ja": "リプレイの保存を開始できません",
-      "ko": "리플레이 저장을 시작할 수 없습니다.",
-      "es": "No podía empezar a salvar la repetición",
-      "fr": "Impossible de commencer à enregistrer le replay",
-      "de": "Konnte nicht anfangen, die Wiederholung zu speichern",
-      "pt-BR": "Não foi possível começar a gravar a repetição",
-      "ru": "Не смог начать спасать переигровку",
-      "tr": "Tekrar kaydı başlatılamadı"
     },
     {
       "zh": "无法恢复现有模型，备份保留在 %1",
@@ -35938,20 +34566,6 @@
       "pt-BR": "Não foi possível abrir a mídia",
       "ru": "Не удалось открыть СМИ",
       "tr": "Medya açılamadı"
-    },
-    {
-      "zh": "无法打开录制文件",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法開啟錄制檔案",
-      "en": "Failed to open recording file",
-      "ja": "録画ファイルを開けません",
-      "ko": "녹화 파일을 열 수 없습니다",
-      "es": "No se pudo abrir el archivo grabado",
-      "fr": "Impossible d'ouvrir le fichier enregistré",
-      "de": "Aufnahmedatei konnte nicht geöffnet werden",
-      "pt-BR": "Não foi possível abrir o arquivo gravado",
-      "ru": "Не удалось открыть файл записи",
-      "tr": "Kayıt dosyası açılamadı"
     },
     {
       "zh": "无法打开数据目录",
@@ -36066,34 +34680,6 @@
       "tr": "Sürücü ayarları açılamıyor. Önce yakalamayı kesin ve cihazı kullanan uygulamaları kapatın."
     },
     {
-      "zh": "无法映射导出通信资源",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "無法映射匯出通信資源",
-      "en": "Could not map the export communication resources",
-      "ja": "書き出し用の通信リソースをマップできませんでした",
-      "ko": "내보내기 통신 리소스를 매핑할 수 없습니다.",
-      "es": "No se puede mapear los recursos de comunicación de exportación",
-      "fr": "Impossible de cartographier les ressources de communication à l'exportation",
-      "de": "Konnte die Exportkommunikationsressourcen nicht abbilden",
-      "pt-BR": "Não foi possível mapear os recursos de comunicação de exportação",
-      "ru": "Не удалось составить карту экспортных коммуникационных ресурсов",
-      "tr": "Dışa aktarma iletişim kaynakları eşlenemedi"
-    },
-    {
-      "zh": "无法替换录制文件：",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法替換錄制檔案：",
-      "en": "Failed to replace recording file: ",
-      "ja": "録画ファイルを置換できません：",
-      "ko": "녹화 파일을 교체할 수 없습니다: ",
-      "es": "No se pudo reemplazar el archivo grabado: ",
-      "fr": "Impossible de remplacer le fichier enregistré : ",
-      "de": "Aufnahmedatei konnte nicht ersetzt werden: ",
-      "pt-BR": "Não foi possível substituir o arquivo gravado: ",
-      "ru": "Не удалось заменить файл записи: ",
-      "tr": "Kayıt dosyası değiştirilemedi: "
-    },
-    {
       "zh": "无法构造所选采集格式，请检查分辨率、帧率与驱动能力。",
       "src": "src/source/CaptureCardSource.cpp",
       "zh-TW": "無法建立所選擷取格式，請檢查解析度、影格率與驅動能力。",
@@ -36162,20 +34748,6 @@
       "pt-BR": "Não foi possível compilar os parâmetros da conexão de captura",
       "ru": "Не удалось построить параметры захвата соединения",
       "tr": "Yakalama bağlantı parametreleri oluşturulamadı"
-    },
-    {
-      "zh": "无法获取当前显卡",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法取得目前顯示卡",
-      "en": "Could not obtain the current GPU device",
-      "ja": "現在の GPU デバイスを取得できません",
-      "ko": "현재 GPU 장치를 얻을 수 없습니다",
-      "es": "No podía obtener el dispositivo actual GPU",
-      "fr": "Impossible d'obtenir le dispositif actuel GPU",
-      "de": "Konnte das aktuelle GPU Gerät nicht erhalten",
-      "pt-BR": "Não foi possível obter o dispositivo atual GPU",
-      "ru": "Не удалось получить ток GPU устройства",
-      "tr": "Mevcut GPU cihazı alınamadı"
     },
     {
       "zh": "无法解压模型文件",
@@ -36318,20 +34890,6 @@
       "tr": "İçe aktarılan dosya okunamadı"
     },
     {
-      "zh": "无法读取录制文件",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "無法讀取錄制檔案",
-      "en": "Failed to read recording file",
-      "ja": "録画ファイルを読み取れません",
-      "ko": "녹화 파일을 읽을 수 없습니다",
-      "es": "No se pudo leer el archivo grabado",
-      "fr": "Impossible de lire le fichier enregistré",
-      "de": "Aufnahmedatei konnte nicht gelesen werden",
-      "pt-BR": "Não foi possível ler o arquivo gravado",
-      "ru": "Не удалось прочитать файл записи",
-      "tr": "Kayıt dosyası okunamadı"
-    },
-    {
       "zh": "无法读取源文件",
       "src": "src/engine/ColorLut.cpp",
       "zh-TW": "無法讀取源檔案",
@@ -36358,20 +34916,6 @@
       "pt-BR": "Não foi possível ler a pasta Remote Play; os ficheiros de emparelhamento existentes não são tocados.",
       "ru": "Не удалось прочитать папку Remote Play; существующие парные файлы остались нетронутыми.",
       "tr": "Remote Play klasörü okunamadı; mevcut eşleştirme dosyalarına dokunulmadı."
-    },
-    {
-      "zh": "无法运行导出进程",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "無法執行匯出處理程序",
-      "en": "Could not run the export process",
-      "ja": "書き出しプロセスを実行できません",
-      "ko": "내보내기 프로세스를 실행할 수 없습니다.",
-      "es": "No podía ejecutar el proceso de exportación",
-      "fr": "Impossible d'exécuter le processus d'exportation",
-      "de": "Konnte den Exportprozess nicht ausführen",
-      "pt-BR": "Não foi possível executar o processo de exportação",
-      "ru": "Не удалось запустить экспортный процесс",
-      "tr": "Dışa aktarma işlemi çalıştırılamadı"
     },
     {
       "zh": "无法连接到服务器或地址不可用，请检查网络",
@@ -36850,34 +35394,6 @@
       "tr": "GPU yük altında"
     },
     {
-      "zh": "显卡在导出时被系统重置（第 {} 次），前面已保存，正在从 {:.1f} 秒接着导出",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "顯示卡在匯出時被系統重置（第 {} 次），前面已儲存，正在從 {:.1f} 秒接著匯出",
-      "en": "The GPU was reset during the export (time {}); the part so far is saved, continuing from {:.1f} s",
-      "ja": "書き出し中に GPU がリセットされました（{} 回目）。ここまでは保存済みで、{:.1f} 秒から続けます",
-      "ko": "내보내기 중 GPU 재설정 {}회 · {:.1f}초부터 계속합니다. 이전 구간은 저장했습니다.",
-      "es": "El GPU fue reasentado durante la exportación (tiempo {}); la parte hasta ahora se salva, continuando desde {:.1f} s",
-      "fr": "Le GPU a été réinitialisé pendant l'exportation (temps {}); la pièce est jusqu'à présent sauvée, en continuant à partir de {:.1f} s",
-      "de": "Der GPU wurde während des Exports zurückgesetzt (Zeit {}); der bisherige Teil wird gespeichert, von {:.1f} s fortgesetzt",
-      "pt-BR": "O GPU foi reiniciado durante a exportação (tempo {}); a parte até agora salva, continuando a partir de {:.1f} s",
-      "ru": "GPU был сброшен во время экспорта (время {}); часть до сих пор сохранена, продолжаясь от {:.1f} s",
-      "tr": "Dışa aktarma sırasında ekran kartı sıfırlandı (zaman {}); şimdiye kadarki kısım kaydedildi, {:.1f} sn'den devam ediliyor"
-    },
-    {
-      "zh": "显卡在第 {} 帧被系统重置；前 {:.1f} 秒已保存，接着导出剩余部分",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "顯示卡在第 {} 幀被系統重置；前 {:.1f} 秒已儲存，接著匯出剩餘部分",
-      "en": "The GPU was reset at frame {}; the first {:.1f} s are saved, exporting the rest",
-      "ja": "{} フレーム目で GPU がリセットされました。最初の {:.1f} 秒は保存済みで、残りを書き出します",
-      "ko": "{}번 프레임에서 GPU가 재설정되었습니다. 앞의 {:.1f}초는 저장하고 나머지를 계속 내보냅니다.",
-      "es": "El GPU fue reasentado en el marco {}; el primero {:.1f} s se guardan, exportando el resto",
-      "fr": "Le GPU a été réinitialisé au cadre {}; les premiers {:.1f} s sont enregistrés, exportant le reste",
-      "de": "Der GPU wurde auf frame {} zurückgesetzt; die ersten {:.1f} s werden gespeichert, der Rest wird exportiert",
-      "pt-BR": "O GPU foi reiniciado no quadro {}; o primeiro {:.1f} s são salvos, exportando o resto",
-      "ru": "GPU был сброшен в кадре {}; первые {:.1f} сэкономлены, остальные экспортированы.",
-      "tr": "Ekran kartı {} karesinde sıfırlandı; ilk {:.1f} sn kaydedildi, kalanı dışa aktarılıyor"
-    },
-    {
       "zh": "显卡持续满载",
       "src": "src/ui/bridge/Preferences.cpp",
       "zh-TW": "顯示卡持續滿載",
@@ -36932,34 +35448,6 @@
       "pt-BR": "A GPU não acompanha as configurações atuais de geração de quadros. Alguns quadros usam uma configuração menor ou são pulados. Reduza o multiplicador ou a qualidade, ou desative algumas melhorias.",
       "ru": "Видеокарта не успевает за текущими настройками генерации кадров: часть кадров идёт с пониженной настройкой или пропускается. Уменьшите множитель или качество либо отключите часть улучшений.",
       "tr": "Ekran kartı mevcut kare üretimi ayarlarına yetişemiyor, bu yüzden bazı kareler daha düşük ayar kullanıyor ya da atlanıyor. Çarpanı veya kaliteyi düşürün ya da bazı iyileştirmeleri kapatın."
-    },
-    {
-      "zh": "显卡重置前后两段的编码参数不一致，无法无损拼接",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "顯示卡重置前後兩段的編碼參數不一致，無法無損拼接",
-      "en": "The parts before and after the GPU reset have different encoder parameters and cannot be joined without re-encoding",
-      "ja": "GPU リセット前後の分割でエンコード設定が異なるため、再エンコードなしで結合できません",
-      "ko": "GPU 재설정 전과 후의 부분은 인코더 매개변수가 다르므로 다시 인코딩하지 않으면 결합할 수 없습니다.",
-      "es": "Las partes antes y después del reajuste GPU tienen diferentes parámetros de encoder y no se pueden unir sin recodificar",
-      "fr": "Les parties avant et après la réinitialisation GPU ont différents paramètres d'encodeur et ne peuvent être jointes sans réencodage",
-      "de": "Die Teile vor und nach dem Reset GPU haben unterschiedliche Encoderparameter und können nicht ohne erneute Codierung verbunden werden.",
-      "pt-BR": "As partes antes e depois da redefinição GPU têm parâmetros de codificador diferentes e não podem ser unidas sem recodificação",
-      "ru": "Части до и после сброса GPU имеют разные параметры кодера и не могут быть соединены без повторного кодирования.",
-      "tr": "GPU sıfırlamasından önceki ve sonraki parçaların kodlayıcı parametreleri farklı; yeniden kodlamadan birleştirilemezler"
-    },
-    {
-      "zh": "显卡驱动在第 {} 帧卡死并被系统重置（0x{:X}）。40 系显卡开社区版 NR 时偶发；可关闭 NR、把 NR 内部分辨率调低或换光流后重试",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "顯示卡驅動在第 {} 幀卡死並被系統重置（0x{:X}）。40 系顯示卡開社區版 NR 時偶發；可關閉 NR、把 NR 內部解析度調低或換光流後重試",
-      "en": "The GPU driver hung at frame {} and was reset by the system (0x{:X}). This happens occasionally on RTX 40 GPUs with the community NR; turn NR off, lower the NR internal resolution or change the optical flow, then retry",
-      "ja": "GPU ドライバーがフレーム {} でハングし、システムによりリセットされました（0x{:X}）。RTX 40 シリーズでコミュニティ版 NR を使うとまれに発生します。NR をオフにする、NR の内部解像度を下げる、またはオプティカルフローを変更して再試行してください",
-      "ko": "{}번 프레임에서 GPU 드라이버가 멈춰 시스템이 재설정했습니다 (0x{:X}). RTX 40과 커뮤니티 NR 조합에서 간헐적으로 발생할 수 있습니다. NR을 끄거나 내부 해상도·광학 흐름 설정을 바꿔 다시 시도하세요.",
-      "es": "El piloto GPU colgó en el marco {} y fue reajustado por el sistema (0x {:X}). Esto ocurre ocasionalmente en RTX 40 GPUs con la comunidad NR; apagar NR, bajar la resolución interna NR o cambiar el flujo óptico, luego volver a",
-      "fr": "Le pilote GPU est accroché au cadre {} et a été réinitialisé par le système (0x{:X}). Cela se produit occasionnellement sur les processeurs RTX 40 avec la communauté NR; éteindre NR, diminuer la résolution interne NR ou modifier le flux optique, puis réessayer",
-      "de": "Der GPU Treiber hing am Frame {} und wurde vom System zurückgesetzt (0x {:X}). Dies geschieht gelegentlich auf RTX 40 GPUs mit der Community NR; schalten NR aus, senken Sie die NR interne Auflösung oder ändern Sie den optischen Fluss, dann wiederholen Sie es",
-      "pt-BR": "O condutor GPU pendurou no quadro {} e foi reiniciado pelo sistema (0x {:X}). Isto acontece ocasionalmente em RTX 40 GPUs com a comunidade NR; desliga NR, baixa a resolução interna NR ou altera o fluxo óptico, em seguida, tenta novamente",
-      "ru": "GPU Водитель висел на раме {} и был сброшен системой (0x {:X}). Иногда это происходит на RTX 40 графических процессорах с сообществом NR; выключите NR, уменьшите внутреннее разрешение NR или измените оптический поток, а затем повторите",
-      "tr": "GPU sürücüsü {} karesinde dondu ve sistem tarafından sıfırlandı (0x{:X}). Bu, topluluk NR'siyle RTX 40 ekran kartlarında ara sıra olur; NR'yi kapatın, NR iç çözünürlüğünü düşürün ya da optik akışı değiştirip tekrar deneyin"
     },
     {
       "zh": "显存回收后重建失败，请重新打开片源",
@@ -39118,20 +37606,6 @@
       "tr": "Ayarlanmadı"
     },
     {
-      "zh": "未设置录制保存位置",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "未設定錄製儲存位置",
-      "en": "No recording folder is set",
-      "ja": "録画の保存先が設定されていません",
-      "ko": "녹화 폴더가 설정되지 않았습니다",
-      "es": "No hay carpeta de grabación",
-      "fr": "Aucun dossier d'enregistrement n'est défini",
-      "de": "Kein Aufzeichnungsordner ist gesetzt",
-      "pt-BR": "Nenhuma pasta de gravação está definida",
-      "ru": "Не установлена папка записи",
-      "tr": "Kayıt klasörü ayarlanmadı"
-    },
-    {
       "zh": "未设置快捷键",
       "src": "qml/ProPage.qml",
       "zh-TW": "未設定快速鍵",
@@ -39368,20 +37842,6 @@
       "pt-BR": "Monitoramento local do áudio",
       "ru": "Локальное прослушивание",
       "tr": "Yerel ses izleme"
-    },
-    {
-      "zh": "本次导出使用 AMD FSR 超分",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "本次匯出使用 AMD FSR 超解析",
-      "en": "This export uses AMD FSR super resolution",
-      "ja": "今回の書き出しは AMD FSR 超解像を使用します",
-      "ko": "이 내보내기는 AMD FSR 초해상도를 사용합니다.",
-      "es": "Esta exportación utiliza AMD FSR super resolución",
-      "fr": "Cette exportation utilise AMD FSR superrésolution",
-      "de": "Diese Ausfuhr verwendet AMD FSR Superauflösung",
-      "pt-BR": "Esta exportação utiliza AMD FSR super resolução",
-      "ru": "Этот экспорт использует AMD FSR Супер разрешение",
-      "tr": "Bu dışa aktarma AMD FSR süper çözünürlük kullanıyor"
     },
     {
       "zh": "本次播放检测到全屏显存持续增长，请使用窗口播放；重新打开片源后可再次测试全屏。",
@@ -40994,20 +39454,6 @@
       "tr": "Model ve çalışma zamanı indiriliyor…"
     },
     {
-      "zh": "正在保存正式文件",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "正在儲存正式檔案",
-      "en": "Saving the final file",
-      "ja": "最終ファイルを保存中",
-      "ko": "최종 파일 저장",
-      "es": "Salvando el archivo final",
-      "fr": "Enregistrement du fichier final",
-      "de": "Speichern der endgültigen Datei",
-      "pt-BR": "Salvando o arquivo final",
-      "ru": "Сохранение финального файла",
-      "tr": "Son dosya kaydediliyor"
-    },
-    {
       "zh": "正在保存：%1",
       "src": "src/ui/bridge/Export.cpp",
       "zh-TW": "正在儲存：%1",
@@ -41076,20 +39522,6 @@
       "pt-BR": "Preparando a imagem de comparação",
       "ru": "Подготовка изображения для сравнения",
       "tr": "Karşılaştırma görüntüsü hazırlanıyor"
-    },
-    {
-      "zh": "正在准备独立导出任务",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "正在準備獨立匯出任務",
-      "en": "Preparing the separate export job",
-      "ja": "独立した書き出しジョブを準備中",
-      "ko": "별도 프로세스에서 내보내기 준비",
-      "es": "Preparación del trabajo de exportación separado",
-      "fr": "Préparation du travail d'exportation séparé",
-      "de": "Vorbereitung des separaten Exportauftrags",
-      "pt-BR": "Preparando a tarefa de exportação separada",
-      "ru": "Подготовка отдельной экспортной работы",
-      "tr": "Ayrı dışa aktarma işi hazırlanıyor"
     },
     {
       "zh": "正在分块增强大图，保留完整输出尺寸…",
@@ -41260,20 +39692,6 @@
       "tr": "İptal ediliyor…"
     },
     {
-      "zh": "正在取消并回收任务",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "正在取消並回收任務",
-      "en": "Cancelling and cleaning up the job",
-      "ja": "ジョブをキャンセルして回収中",
-      "ko": "작업 취소 및 정리",
-      "es": "Cancelación y limpieza del trabajo",
-      "fr": "Annulation et nettoyage du travail",
-      "de": "Stornierung und Reinigung des Jobs",
-      "pt-BR": "Cancelar e limpar o trabalho",
-      "ru": "Отмена и уборка работы",
-      "tr": "İptal ediliyor ve iş temizleniyor"
-    },
-    {
       "zh": "正在取消并回收；等待项保留",
       "src": "src/engine/ExportQueue.cpp",
       "zh-TW": "正在取消並回收；等待項保留",
@@ -41428,20 +39846,6 @@
       "tr": "Kuruluyor ya da kaldırılıyor. Windows yönetici istemini tamamlayın."
     },
     {
-      "zh": "正在安装摄像机组件，请等待",
-      "src": "src/engine/VirtualCamera.cpp",
-      "zh-TW": "正在安裝攝影機元件，請稍候",
-      "en": "Camera component setup is already running. Please wait.",
-      "ja": "カメラコンポーネントのセットアップ中です。お待ちください。",
-      "ko": "카메라 구성 요소를 설치 중입니다. 잠시 기다리세요",
-      "es": "La configuración del componente de la cámara ya está funcionando.",
-      "fr": "La configuration des composants de l'appareil photo est déjà en cours. Veuillez patienter.",
-      "de": "Das Setup der Kamerakomponenten läuft bereits.",
-      "pt-BR": "A configuração do componente da câmara já está em execução. Espere por favor.",
-      "ru": "Настройка компонентов камеры уже запущена.",
-      "tr": "Kamera bileşeni kurulumu zaten çalışıyor. Lütfen bekleyin."
-    },
-    {
       "zh": "正在安装更新",
       "src": "qml/UpdateDialog.qml",
       "zh-TW": "正在安裝更新",
@@ -41496,34 +39900,6 @@
       "pt-BR": "Comparando com a imagem original",
       "ru": "Сравнение с исходным изображением",
       "tr": "Orijinal görüntüyle karşılaştırılıyor"
-    },
-    {
-      "zh": "正在导出：{}张源帧 / {}张编码帧（{}）",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "正在匯出：{}張源幀 / {}張編碼幀（{}）",
-      "en": "Exporting: {} source frames / {} encoded frames ({})",
-      "ja": "書き出し中：ソース {} フレーム / エンコード {} フレーム（{}）",
-      "ko": "내보내기: {} 소스 프레임 / {} 인코딩된 프레임({})",
-      "es": "Exportación: {} marcos fuente / {} marcos codificados ({})",
-      "fr": "Exportation: {} images source / {} images encodés ({})",
-      "de": "Ausfuhr: {} Source Frames / {} codierte Frames ({})",
-      "pt-BR": "Exportando: {} quadros de origem / {} quadros codificados ({})",
-      "ru": "Экспорт: {} исходные кадры / {} закодированные кадры ({})",
-      "tr": "Dışa aktarılıyor: {} kaynak kare / {} kodlanmış kare ({})"
-    },
-    {
-      "zh": "正在封装和保存输出",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "正在封裝和儲存輸出",
-      "en": "Muxing and saving the output",
-      "ja": "出力を多重化して保存中",
-      "ko": "출력 다중화 및 저장",
-      "es": "Muxing y ahorro de la salida",
-      "fr": "Muxing et sauvegarde de la sortie",
-      "de": "Muxing und Sparen der Ausgabe",
-      "pt-BR": "Muxando e salvando a saída",
-      "ru": "Смешивание и сохранение выхода",
-      "tr": "Çıkış birleştiriliyor ve kaydediliyor"
     },
     {
       "zh": "正在应用画质设置…",
@@ -41680,20 +40056,6 @@
       "tr": "Klasörler taranıyor…"
     },
     {
-      "zh": "正在拼接显卡重置前后的各段",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "正在拼接顯示卡重置前後的各段",
-      "en": "Joining the parts written before and after the GPU reset",
-      "ja": "GPU リセット前後の分割を結合しています",
-      "ko": "GPU 재설정 전후에 저장한 분할 파일을 합칩니다.",
-      "es": "Unirse a las partes escritas antes y después del reajuste GPU",
-      "fr": "Rejoindre les parties écrites avant et après la réinitialisation GPU",
-      "de": "Verbinden der Teile, die vor und nach dem Zurücksetzen GPU geschrieben wurden",
-      "pt-BR": "Juntando as partes escritas antes e depois do GPU reset",
-      "ru": "Соединение частей, написанных до и после GPU сброса",
-      "tr": "GPU sıfırlamasından önce ve sonra yazılan parçalar birleştiriliyor"
-    },
-    {
       "zh": "正在按队列顺序导出",
       "src": "src/engine/ExportQueue.cpp",
       "zh-TW": "正在按佇列順序匯出",
@@ -41720,34 +40082,6 @@
       "pt-BR": "Reproduzindo",
       "ru": "Воспроизводится",
       "tr": "Oynatılıyor"
-    },
-    {
-      "zh": "正在收尾：写入封装索引",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "正在收尾：寫入封裝索引",
-      "en": "Finishing: writing the container index",
-      "ja": "仕上げ中：コンテナーインデックスを書き込み中",
-      "ko": "마무리: 컨테이너 인덱스 작성",
-      "es": "Finalización: escribir el índice de contenedores",
-      "fr": "Finition: écriture de l'index du conteneur",
-      "de": "Finishing: Schreiben des Container Index",
-      "pt-BR": "Finalização: escrevendo o índice do recipiente",
-      "ru": "Завершение: написание индекса контейнера",
-      "tr": "Tamamlanıyor: kapsayıcı dizini yazılıyor"
-    },
-    {
-      "zh": "正在收尾：等待编码器输出剩余帧",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "正在收尾：等待編碼器輸出剩餘幀",
-      "en": "Finishing: waiting for the encoder's remaining frames",
-      "ja": "仕上げ中：エンコーダーの残りフレームを待機中",
-      "ko": "마무리: 인코더의 남은 프레임을 기다리는 중",
-      "es": "Finalización: esperando los fotogramas restantes del encoder",
-      "fr": "Finition: en attendant les autres images de l'encodeur",
-      "de": "Finishing: Warten auf die verbleibenden Frames des Encoders",
-      "pt-BR": "Finalização: esperando os quadros restantes do codificador",
-      "ru": "Завершение: ожидание оставшихся кадров кодера",
-      "tr": "Tamamlanıyor: kodlayıcının kalan kareleri bekleniyor"
     },
     {
       "zh": "正在收帧",
@@ -42028,20 +40362,6 @@
       "pt-BR": "Buffering {:.1f} / {:.1f} s",
       "ru": "буфер {:.1f} / {:.1f}s",
       "tr": "Arabelleğe alınıyor {:.1f}/{:.1f} sn"
-    },
-    {
-      "zh": "正在编码",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "正在編碼",
-      "en": "Encoding",
-      "ja": "エンコード中",
-      "ko": "인코딩",
-      "es": "Codificación",
-      "fr": "Encodage",
-      "de": "Kodierung",
-      "pt-BR": "Codificação",
-      "ru": "кодирование",
-      "tr": "Kodlanıyor"
     },
     {
       "zh": "正在联系主机…",
@@ -42954,20 +41274,6 @@
       "tr": "Kaydedilecek görüntü yok"
     },
     {
-      "zh": "没有可用的 AAC 编码器，本次录制不含声音",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "沒有可用的 AAC 編碼器，本次錄製不含聲音",
-      "en": "No AAC encoder is available; this recording has no audio",
-      "ja": "AAC エンコーダーが利用できないため、今回は音声なしで録画します",
-      "ko": "AAC 인코더를 사용할 수 없습니다. 이 녹화에는 오디오가 없습니다",
-      "es": "No AAC codificador está disponible; esta grabación no tiene audio",
-      "fr": "Aucun encodeur AAC n'est disponible; cet enregistrement n'a pas d'audio",
-      "de": "Kein AAC Encoder ist verfügbar; diese Aufzeichnung hat kein Audio",
-      "pt-BR": "Nenhum codificador AAC está disponível; esta gravação não tem áudio",
-      "ru": "Нет кодера AAC; эта запись не имеет аудио",
-      "tr": "Kullanılabilir AAC kodlayıcı yok; bu kayıtta ses yok"
-    },
-    {
       "zh": "没有可用的 H.264 解码器。",
       "src": "src/source/XboxSessionSource.cpp",
       "zh-TW": "沒有可用的 H.264 解碼器。",
@@ -43022,34 +41328,6 @@
       "pt-BR": "Magewell tempo de execução disponível (",
       "ru": "Нет Magewell времени выполнения",
       "tr": "Kullanılabilir Magewell çalışma zamanı yok ("
-    },
-    {
-      "zh": "没有可用的视频编码器",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "沒有可用的影片編碼器",
-      "en": "No video encoder available",
-      "ja": "使用できる動画エンコーダーがありません",
-      "ko": "사용 가능한 비디오 인코더가 없습니다.",
-      "es": "No hay video encoder disponible",
-      "fr": "Aucun codeur vidéo disponible",
-      "de": "Kein Video-Encoder verfügbar",
-      "pt-BR": "Nenhum codificador de vídeo disponível",
-      "ru": "Видеокодер недоступен",
-      "tr": "Kullanılabilir video kodlayıcı yok"
-    },
-    {
-      "zh": "没有录到画面，未保存文件",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "沒有錄到畫面，未儲存檔案",
-      "en": "No frames were recorded; no file was saved",
-      "ja": "フレームが録画されていないため、ファイルを保存しませんでした",
-      "ko": "저장된 프레임이 없어 파일을 만들지 않았습니다.",
-      "es": "No se registraron marcos; ningún archivo fue guardado",
-      "fr": "Aucune image n'a été enregistré; aucun fichier n'a été enregistré",
-      "de": "Es wurden keine Frames aufgezeichnet; keine Datei wurde gespeichert",
-      "pt-BR": "Nenhum frame foi gravado; nenhum arquivo foi salvo",
-      "ru": "Фреймы не были записаны; файл не был сохранен",
-      "tr": "Hiç kare kaydedilmedi; dosya kaydedilmedi"
     },
     {
       "zh": "没有待导出文件；失败项请先点击重试",
@@ -43190,20 +41468,6 @@
       "pt-BR": "Nenhuma predefinição de cores selecionada",
       "ru": "не выбранный цвет",
       "tr": "Renk ön ayarı seçilmedi"
-    },
-    {
-      "zh": "没有需要拼接的分段",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "沒有需要拼接的分段",
-      "en": "No parts to join",
-      "ja": "結合する分割がありません",
-      "ko": "합칠 분할 파일이 없습니다.",
-      "es": "No hay partes para unirse",
-      "fr": "Aucune pièce à joindre",
-      "de": "Keine Teile zum Verbinden",
-      "pt-BR": "Sem peças para juntar",
-      "ru": "Нет частей, чтобы присоединиться",
-      "tr": "Birleştirilecek parça yok"
     },
     {
       "zh": "没能更改 Windows 启动项（错误 %1）",
@@ -45754,20 +44018,6 @@
       "tr": "Oyun videosu hazır değil. Oyuna girin ve videonun oynatıldığından emin olun."
     },
     {
-      "zh": "画面尺寸或 HDR 模式变化，已接着写入新文件",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "畫面尺寸或 HDR 模式變更，已接著寫入新檔案",
-      "en": "Frame size or HDR mode changed; recording continues in a new file",
-      "ja": "フレームサイズまたは HDR モードが変わったため、新しいファイルで録画を続けます",
-      "ko": "영상 크기나 HDR 모드가 바뀌어 새 파일에 이어서 녹화합니다.",
-      "es": "Cambio de tamaño de fotograma o modo HDR; la grabación continúa en un nuevo archivo",
-      "fr": "Taille de l’image ou HDR mode modifié; enregistrement continue dans un nouveau fichier",
-      "de": "Frame size oder HDR mode geändert; die Aufzeichnung wird in einer neuen Datei fortgesetzt",
-      "pt-BR": "Tamanho do quadro ou modo HDR alterado; a gravação continua num novo ficheiro",
-      "ru": "Изменился размер кадра или HDR режим; запись продолжается в новом файле",
-      "tr": "Kare boyutu ya da HDR modu değişti; kayıt yeni bir dosyada devam ediyor"
-    },
-    {
       "zh": "画面引擎无响应，已记录诊断信息；如画面未恢复，请关闭软件后重新打开",
       "src": "include/veyra/engine/EngineWatchdog.h",
       "zh-TW": "畫面引擎無回應，已記錄診斷資訊；如畫面未恢復，請關閉軟體後重新開啟",
@@ -46594,20 +44844,6 @@
       "tr": "Hedef artık geçerli değil"
     },
     {
-      "zh": "目标文件已存在，请使用其他名称",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "目標檔案已存在，請使用其他名稱",
-      "en": "The target file already exists; use another name",
-      "ja": "保存先のファイルがすでに存在します。別の名前を使ってください",
-      "ko": "대상 파일이 이미 있습니다. 다른 이름을 사용하세요.",
-      "es": "El archivo de destino ya existe; use otro nombre",
-      "fr": "Le fichier cible existe déjà; utilisez un autre nom",
-      "de": "Die Zieldatei existiert bereits; einen anderen Namen verwenden",
-      "pt-BR": "O arquivo alvo já existe; use outro nome",
-      "ru": "Целевой файл уже существует; используйте другое имя",
-      "tr": "Hedef dosya zaten var; başka bir ad kullanın"
-    },
-    {
       "zh": "目标文件已存在，请换一个文件名",
       "src": "src/ui/bridge/Export.cpp",
       "zh-TW": "目標檔案已存在，請換一個檔名",
@@ -47334,20 +45570,6 @@
       "pt-BR": "Confirmar instalação",
       "ru": "Подтвердить установку",
       "tr": "Kurulumu onayla"
-    },
-    {
-      "zh": "磁盘写入跟不上录制，已停止录制（请换更快的磁盘或降低码率）",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "磁碟寫入跟不上錄製，已停止錄製（請換更快的磁碟或降低位元率）",
-      "en": "Recording stopped: disk writes are too slow (use a faster drive or lower bitrate)",
-      "ja": "ディスク書き込みが追いつかないため録画を停止しました（高速ドライブを使用するかビットレートを下げてください）",
-      "ko": "디스크 쓰기가 느려 녹화를 중지했습니다. 더 빠른 저장 장치를 쓰거나 비트레이트를 낮추세요.",
-      "es": "Parada de grabación: las escrituras de disco son demasiado lentas (utiliza una unidad más rápida o un bitrate inferior)",
-      "fr": "Enregistrement arrêté: les écritures de disque sont trop lentes (utiliser un lecteur plus rapide ou un débit inférieur)",
-      "de": "Aufzeichnung gestoppt: Festplattenschreibvorgänge sind zu langsam (Verwenden Sie ein schnelleres Laufwerk oder eine niedrigere Bitrate)",
-      "pt-BR": "A gravação parou: as gravações de disco são muito lentas (use uma unidade mais rápida ou taxa de bits mais baixa)",
-      "ru": "Запись остановлена: записи на диске слишком медленные (используйте более быстрый диск или более низкий битрейт).",
-      "tr": "Kayıt durdu: disk yazma çok yavaş (daha hızlı bir sürücü ya da daha düşük bit hızı kullanın)"
     },
     {
       "zh": "磁盘可用空间不足，至少需要 %1 MB",
@@ -48666,34 +46888,6 @@
       "tr": "Sistem donanım kodlayıcısı HEVC ({})"
     },
     {
-      "zh": "系统硬件编码器收尾失败：",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "系統硬體編碼器收尾失敗：",
-      "en": "System hardware encoder finalization failed: ",
-      "ja": "システムのハードウェアエンコーダーの終了処理に失敗しました：",
-      "ko": "시스템 하드웨어 인코더 마무리 실패: ",
-      "es": "La finalización del codificador de hardware del sistema falló: ",
-      "fr": "La finalisation de l'encodeur matériel du système a échoué: ",
-      "de": "Systemhardware-Encoder-Finalisierung fehlgeschlagen: ",
-      "pt-BR": "A finalização do codificador de hardware do sistema falhou: ",
-      "ru": "Доработка системного аппаратного кодера не удалась: ",
-      "tr": "Sistem donanım kodlayıcısı sonlandırılamadı: "
-    },
-    {
-      "zh": "系统硬件编码器无法开始录制：",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "系統硬體編碼器無法開始錄製：",
-      "en": "System hardware encoder could not start recording: ",
-      "ja": "システムのハードウェアエンコーダーで録画を開始できません：",
-      "ko": "시스템 하드웨어 인코더가 녹화를 시작할 수 없습니다: ",
-      "es": "El encoder de hardware del sistema no podía empezar a grabar: ",
-      "fr": "L'encodeur matériel du système n'a pas pu commencer à enregistrer: ",
-      "de": "Der System-Hardware-Encoder konnte die Aufzeichnung nicht starten: ",
-      "pt-BR": "O codificador de hardware do sistema não pôde iniciar a gravação: ",
-      "ru": "Системный аппаратный кодер не мог начать запись: ",
-      "tr": "Sistem donanım kodlayıcısı kayda başlayamadı: "
-    },
-    {
       "zh": "系统硬件编码器无法激活",
       "src": "src/sink/MfVideoEncoder.cpp",
       "zh-TW": "系統硬體編碼器無法啟用",
@@ -48706,20 +46900,6 @@
       "pt-BR": "O codificador de hardware do sistema não pode ser ativado",
       "ru": "Системный аппаратный кодер не может быть активирован",
       "tr": "Sistem donanım kodlayıcısı etkinleştirilemiyor"
-    },
-    {
-      "zh": "系统硬件编码失败：",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "系統硬體編碼失敗：",
-      "en": "System hardware encoding failed: ",
-      "ja": "システムのハードウェアエンコードに失敗しました：",
-      "ko": "시스템 하드웨어 인코딩 실패: ",
-      "es": "La codificación de hardware del sistema falló: ",
-      "fr": "L'encodage matériel du système a échoué: ",
-      "de": "Systemhardware-Codierung fehlgeschlagen: ",
-      "pt-BR": "A codificação de hardware do sistema falhou: ",
-      "ru": "Система аппаратного кодирования вышла из строя: ",
-      "tr": "Sistem donanım kodlaması başarısız: "
     },
     {
       "zh": "系统级组件是旧版本，管理员运行的 OBS 等直播软件会看不到画面；请点击“更新组件”",
@@ -49392,48 +47572,6 @@
       "pt-BR": "Não foi possível inicializar o codificador; NVENC: {}; codificador do sistema: {}",
       "ru": "Кодер не удалось инициализировать; NVENC: {}; системный кодер: {}",
       "tr": "Kodlayıcı başlatılamadı; NVENC: {}; sistem kodlayıcısı: {}"
-    },
-    {
-      "zh": "编码器收尾失败，请查看编码器诊断",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "編碼器收尾失敗，請查看編碼器診斷",
-      "en": "Encoder failed to finish; see the encoder diagnostics",
-      "ja": "エンコーダーの終了処理に失敗しました。エンコーダーの診断を確認してください",
-      "ko": "인코더를 마무리하지 못했습니다. 인코더 진단을 확인하세요.",
-      "es": "El encoder no terminó; vea el diagnóstico del encoder",
-      "fr": "L'encodeur a échoué; voir le diagnostic de l'encodeur",
-      "de": "Encoder ist nicht fertig; siehe Encoder-Diagnose",
-      "pt-BR": "O codificador falhou ao terminar; veja os diagnósticos do codificador",
-      "ru": "Энкодер не удалось закончить; см. Диагностика кодера",
-      "tr": "Kodlayıcı bitiremedi; kodlayıcı tanılamasına bakın"
-    },
-    {
-      "zh": "编码器未输出视频参数集（SPS/PPS）",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "編碼器未輸出視訊參數集（SPS/PPS）",
-      "en": "Encoder did not output video parameter sets (SPS/PPS)",
-      "ja": "エンコーダーがビデオパラメーターセット（SPS/PPS）を出力しませんでした",
-      "ko": "인코더가 비디오 파라미터 세트(SPS/PPS)를 출력하지 않았습니다",
-      "es": "El codificador no generó los conjuntos de parámetros de vídeo (SPS/PPS)",
-      "fr": "L'encodeur n'a pas produit les jeux de paramètres vidéo (SPS/PPS)",
-      "de": "Der Encoder hat keine Videoparametersätze (SPS/PPS) ausgegeben",
-      "pt-BR": "O codificador não gerou os conjuntos de parâmetros de vídeo (SPS/PPS)",
-      "ru": "Кодировщик не выдал наборы параметров видео (SPS/PPS)",
-      "tr": "Kodlayıcı video parametre kümelerini (SPS/PPS) üretmedi"
-    },
-    {
-      "zh": "编码器返回了未知帧序号",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "編碼器返回了未知幀序號",
-      "en": "The encoder returned an unknown frame number",
-      "ja": "エンコーダーが不明なフレーム番号を返しました",
-      "ko": "인코더가 알 수 없는 프레임 번호를 반환했습니다.",
-      "es": "El encoder devolvió un número de fotograma desconocido",
-      "fr": "L'encodeur a retourné un numéro d’image inconnu",
-      "de": "Der Encoder gab eine unbekannte Rahmennummer zurück",
-      "pt-BR": "O codificador devolveu um número de quadro desconhecido",
-      "ru": "Кодер вернул неизвестное число кадра",
-      "tr": "Kodlayıcı bilinmeyen bir kare numarası döndürdü"
     },
     {
       "zh": "编码浅层纹理聚焦",
@@ -52404,62 +50542,6 @@
       "tr": "Sanal kamera"
     },
     {
-      "zh": "虚拟摄像机GPU提交栅栏无效",
-      "src": "src/engine/VirtualCamera.cpp",
-      "zh-TW": "虛擬攝影機GPU提交柵欄無效",
-      "en": "Virtual camera received an invalid GPU submission fence.",
-      "ja": "仮想カメラの GPU 送信フェンスが無効です。",
-      "ko": "가상 카메라의 GPU 제출 펜스가 잘못되었습니다",
-      "es": "La cámara virtual recibió una valla de presentación inválida de GPU.",
-      "fr": "La caméra virtuelle a reçu une clôture de soumission GPU invalide.",
-      "de": "Die virtuelle Kamera erhielt einen ungültigen GPU-Eingabezaun.",
-      "pt-BR": "A câmara virtual recebeu uma vedação de submissão inválida da GPU.",
-      "ru": "Виртуальная камера получила недействительный забор GPU.",
-      "tr": "Sanal kamera geçersiz bir GPU gönderim çiti aldı."
-    },
-    {
-      "zh": "虚拟摄像机GPU输出初始化失败",
-      "src": "src/engine/VirtualCamera.cpp",
-      "zh-TW": "虛擬攝影機GPU輸出初始化失敗",
-      "en": "Virtual camera GPU output could not initialize.",
-      "ja": "仮想カメラの GPU 出力を初期化できませんでした。",
-      "ko": "가상 카메라 GPU 출력을 초기화하지 못했습니다",
-      "es": "La salida GPU de cámara virtual no pudo inicializar.",
-      "fr": "Caméra virtuelle La sortie GPU ne pouvait pas initialiser.",
-      "de": "Der GPU-Ausgang einer virtuellen Kamera konnte nicht initialisiert werden.",
-      "pt-BR": "A saída da GPU da câmera virtual não pôde inicializar.",
-      "ru": "Виртуальный вывод GPU камеры не мог инициализироваться.",
-      "tr": "Sanal kamera GPU çıkışı başlatılamadı."
-    },
-    {
-      "zh": "虚拟摄像机卸载失败，请查看日志",
-      "src": "src/engine/VirtualCamera.cpp",
-      "zh-TW": "虛擬攝影機解除安裝失敗，請查看記錄",
-      "en": "Could not remove the virtual camera. See the log.",
-      "ja": "仮想カメラを削除できませんでした。ログを確認してください。",
-      "ko": "가상 카메라 제거에 실패했습니다. 로그를 확인하세요",
-      "es": "No podía quitar la cámara virtual. Ver el registro.",
-      "fr": "Impossible de supprimer la caméra virtuelle. Voir le journal.",
-      "de": "Die virtuelle Kamera konnte nicht entfernt werden.",
-      "pt-BR": "Não foi possível remover a câmera virtual. Veja o registro.",
-      "ru": "Не удалось снять виртуальную камеру.",
-      "tr": "Sanal kamera kaldırılamadı. Günlüğe bakın."
-    },
-    {
-      "zh": "虚拟摄像机工作线程初始化失败",
-      "src": "src/engine/VirtualCamera.cpp",
-      "zh-TW": "虛擬攝影機工作執行緒初始化失敗",
-      "en": "Virtual camera worker could not start.",
-      "ja": "仮想カメラのワーカーを開始できませんでした。",
-      "ko": "가상 카메라 작업 스레드를 시작하지 못했습니다",
-      "es": "El trabajador de cámara virtual no pudo empezar.",
-      "fr": "L'opérateur de caméra virtuelle n'a pas pu démarrer.",
-      "de": "Der virtuelle Kameraarbeiter konnte nicht starten.",
-      "pt-BR": "Não foi possível iniciar o operador de câmara virtual.",
-      "ru": "Работник виртуальной камеры не мог начать работу.",
-      "tr": "Sanal kamera çalışanı başlatılamadı."
-    },
-    {
       "zh": "虚拟摄像机已启用，在直播软件中选择 Veyra Virtual Camera",
       "src": "src/ui/bridge/VirtualCamera.cpp",
       "zh-TW": "虛擬攝影機已啟用，請在直播軟體中選擇 Veyra Virtual Camera",
@@ -52488,48 +50570,6 @@
       "tr": "Sanal kamera işlemi başarısız. Günlüğe bakın."
     },
     {
-      "zh": "虚拟摄像机无法访问显卡",
-      "src": "src/engine/VirtualCamera.cpp",
-      "zh-TW": "虛擬攝影機無法存取顯示卡",
-      "en": "Virtual camera could not access the graphics device.",
-      "ja": "仮想カメラが GPU にアクセスできません。",
-      "ko": "가상 카메라가 그래픽 장치에 접근하지 못했습니다",
-      "es": "La cámara virtual no podía acceder al dispositivo gráfico.",
-      "fr": "La caméra virtuelle n'a pas pu accéder au périphérique graphique.",
-      "de": "Virtuelle Kamera konnte nicht auf das Grafikgerät zugreifen.",
-      "pt-BR": "A câmera virtual não pôde acessar o dispositivo gráfico.",
-      "ru": "Виртуальная камера не могла получить доступ к графическому устройству.",
-      "tr": "Sanal kamera grafik cihazına erişemedi."
-    },
-    {
-      "zh": "虚拟摄像机注册失败，请查看日志",
-      "src": "src/engine/VirtualCamera.cpp",
-      "zh-TW": "虛擬攝影機註冊失敗，請查看記錄",
-      "en": "Virtual camera registration failed. See the log.",
-      "ja": "仮想カメラの登録に失敗しました。ログを確認してください。",
-      "ko": "가상 카메라 등록에 실패했습니다. 로그를 확인하세요",
-      "es": "El registro de la cámara virtual falló.",
-      "fr": "L'enregistrement de la caméra virtuelle a échoué.",
-      "de": "Die Registrierung einer virtuellen Kamera ist fehlgeschlagen.",
-      "pt-BR": "O registo da câmara virtual falhou. Veja o registo.",
-      "ru": "Виртуальная регистрация камеры провалилась.",
-      "tr": "Sanal kamera kaydı başarısız. Günlüğe bakın."
-    },
-    {
-      "zh": "虚拟摄像机组件不完整，请完整解压Veyra软件包",
-      "src": "src/engine/VirtualCamera.cpp",
-      "zh-TW": "虛擬攝影機元件不完整，請完整解壓縮Veyra軟體套件",
-      "en": "Virtual camera components are missing. Extract the complete Veyra package.",
-      "ja": "仮想カメラのコンポーネントが不足しています。Veyra パッケージをすべて展開してください。",
-      "ko": "가상 카메라 구성 요소가 없습니다. Veyra 패키지 전체를 압축 해제하세요",
-      "es": "Faltan componentes de cámara virtual. Extraiga el paquete completo Veyra.",
-      "fr": "Les composants de la caméra virtuelle sont manquants. Extraire le paquet Veyra complet.",
-      "de": "Virtuelle Kamerakomponenten fehlen. Extrahieren Sie das komplette Veyra-Paket.",
-      "pt-BR": "Faltam componentes da câmera virtual. Extraia o pacote Veyra completo.",
-      "ru": "Компоненты виртуальной камеры отсутствуют. Извлеките полный пакет Veyra.",
-      "tr": "Sanal kamera bileşenleri eksik. Veyra paketinin tamamını çıkarın."
-    },
-    {
       "zh": "虚拟摄像机设备已卸载",
       "src": "src/ui/bridge/VirtualCamera.cpp",
       "zh-TW": "虛擬攝影機裝置已解除安裝",
@@ -52542,48 +50582,6 @@
       "pt-BR": "Dispositivo de câmara virtual removido.",
       "ru": "Виртуальное устройство камеры удалено.",
       "tr": "Sanal kamera cihazı kaldırıldı."
-    },
-    {
-      "zh": "虚拟摄像机输出尺寸超出范围（最大8192边长、约3355万像素）",
-      "src": "src/engine/VirtualCamera.cpp",
-      "zh-TW": "虛擬攝影機輸出尺寸超出範圍（最長邊8192、約3355萬像素）",
-      "en": "Virtual camera output exceeds the size limit (8192 per side, about 33.55 million pixels).",
-      "ja": "仮想カメラの出力サイズが上限を超えています（各辺8192、約3355万画素）。",
-      "ko": "가상 카메라 출력 크기가 제한을 초과했습니다(한 변 최대 8192, 약 3355만 픽셀)",
-      "es": "La salida de cámara virtual supera el límite de tamaño (8192 por lado, unos 33.55 millones de píxeles).",
-      "fr": "La sortie de la caméra virtuelle dépasse la limite de taille (8192 par côté, environ 33,55 millions de pixels).",
-      "de": "Die virtuelle Kameraleistung überschreitet die Größengrenze (8192 pro Seite, etwa 33,55 Millionen Pixel).",
-      "pt-BR": "A saída da câmera virtual excede o limite de tamanho (8192 por lado, cerca de 33,55 milhões de pixels).",
-      "ru": "Выход виртуальной камеры превышает лимит размера (8192 на одну сторону, около 33,55 млн пикселей).",
-      "tr": "Sanal kamera çıkışı boyut sınırını aşıyor (kenar başına 8192, yaklaşık 33,55 milyon piksel)."
-    },
-    {
-      "zh": "虚拟摄像机：无法读取输出画面",
-      "src": "src/engine/VirtualCamera.cpp",
-      "zh-TW": "虛擬攝影機：無法讀取輸出畫面",
-      "en": "Virtual camera: could not read the output frame.",
-      "ja": "仮想カメラ：出力フレームを読み取れませんでした。",
-      "ko": "가상 카메라: 출력 프레임을 읽지 못했습니다",
-      "es": "Cámara virtual: no podía leer el marco de salida.",
-      "fr": "Caméra virtuelle : ne pouvait pas lire l’image de sortie.",
-      "de": "Virtuelle Kamera: konnte den Ausgaberahmen nicht lesen.",
-      "pt-BR": "Câmera virtual: não foi possível ler o quadro de saída.",
-      "ru": "Виртуальная камера: не могла прочитать выходной кадр.",
-      "tr": "Sanal kamera: çıkış karesi okunamadı."
-    },
-    {
-      "zh": "虚拟摄像机：显卡已断开，请重新打开播放内容",
-      "src": "src/engine/VirtualCamera.cpp",
-      "zh-TW": "虛擬攝影機：顯示卡已中斷，請重新開啟播放內容",
-      "en": "Virtual camera: graphics device disconnected. Reopen the media.",
-      "ja": "仮想カメラ：GPU が切断されました。メディアを開き直してください。",
-      "ko": "가상 카메라: 그래픽 장치 연결이 끊겼습니다. 미디어를 다시 여세요",
-      "es": "Cámara virtual: dispositivo gráfico desconectado. Reabrir los medios.",
-      "fr": "Caméra virtuelle: périphérique graphique déconnecté. Réouvrir les médias.",
-      "de": "Virtuelle Kamera: Grafikgerät abgeschaltet. Medien wieder öffnen.",
-      "pt-BR": "Câmera virtual: dispositivo gráfico desconectado. Reabrir a mídia.",
-      "ru": "Виртуальная камера: графическое устройство отключено.",
-      "tr": "Sanal kamera: grafik cihazının bağlantısı kesildi. Medyayı yeniden açın."
     },
     {
       "zh": "蛛网图",
@@ -53132,48 +51130,6 @@
       "tr": "Video sunum kuyruğu başarısız"
     },
     {
-      "zh": "视频导出失败，请查看诊断",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "影片匯出失敗，請查看診斷",
-      "en": "Video export failed; see diagnostics",
-      "ja": "動画の書き出しに失敗しました。診断を確認してください",
-      "ko": "비디오 내보내기에 실패했습니다. 진단 보기",
-      "es": "Exportación de vídeo falló; ver diagnóstico",
-      "fr": "L'exportation vidéo a échoué; voir diagnostics",
-      "de": "Videoexport fehlgeschlagen; siehe Diagnose",
-      "pt-BR": "A exportação de vídeo falhou; veja os diagnósticos",
-      "ru": "Экспорт видео не удался, см. Диагностика",
-      "tr": "Video dışa aktarma başarısız; tanılamaya bakın"
-    },
-    {
-      "zh": "视频导出完成",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "影片匯出完成",
-      "en": "Video export finished",
-      "ja": "動画の書き出しが完了しました",
-      "ko": "동영상 내보내기 완료",
-      "es": "Exportación de vídeo terminada",
-      "fr": "Exportation vidéo terminée",
-      "de": "Videoexport fertig",
-      "pt-BR": "Exportação de vídeo terminada",
-      "ru": "Видео экспорт завершен",
-      "tr": "Video dışa aktarma tamamlandı"
-    },
-    {
-      "zh": "视频导出完成（{}）",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "影片匯出完成（{}）",
-      "en": "Video export finished ({})",
-      "ja": "動画の書き出しが完了しました（{}）",
-      "ko": "영상 내보내기 완료 ({})",
-      "es": "Exportación de vídeo terminada ({})",
-      "fr": "Exportation vidéo terminée ({})",
-      "de": "Videoexport beendet ({})",
-      "pt-BR": "Exportação de vídeo terminada ({})",
-      "ru": "Завершился видеоэкспорт {}",
-      "tr": "Video dışa aktarma tamamlandı ({})"
-    },
-    {
       "zh": "视频尾帧呈现失败，请查看诊断",
       "src": "src/engine/EngineController.cpp",
       "zh-TW": "影片尾幀呈現失敗，請查看診斷",
@@ -53214,20 +51170,6 @@
       "pt-BR": "O vídeo terminou de reproduzir",
       "ru": "Видео закончило играть",
       "tr": "Video oynatılması bitti"
-    },
-    {
-      "zh": "视频已编码，但保存文件名失败（Windows错误 {}）；下面保留的临时文件就是完整视频",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "影片已編碼，但無法儲存檔名（Windows 錯誤 {}）。下方的暫存檔是完整影片",
-      "en": "Video encoded. Windows error {} blocked renaming. The temporary file contains the complete video.",
-      "ja": "エンコードが完了しました。Windows エラー {} により名前変更できません。下記の一時ファイルが完全な動画です。",
-      "ko": "인코딩이 완료되었습니다. Windows 오류 {}로 이름을 바꿀 수 없습니다. 아래 임시 파일에 전체 영상이 있습니다.",
-      "es": "Vídeo codificado. El error {} de Windows impidió cambiar el nombre. El archivo temporal contiene el vídeo completo.",
-      "fr": "Vidéo encodée. L’erreur Windows {} a empêché le renommage. Le fichier temporaire contient la vidéo complète.",
-      "de": "Video codiert. Windows-Fehler {} hat das Umbenennen verhindert. Die temporäre Datei enthält das vollständige Video.",
-      "pt-BR": "Vídeo codificado. O erro {} do Windows impediu a renomeação. O arquivo temporário contém o vídeo completo.",
-      "ru": "Видео закодировано. Ошибка Windows {} помешала переименованию. Временный файл содержит полное видео.",
-      "tr": "Video kodlandı. Windows hatası {} yeniden adlandırmayı engelledi. Geçici dosya videonun tamamını içeriyor."
     },
     {
       "zh": "视频恢复上次进度；采集卡沿用上次设备与设置",
@@ -55750,20 +53692,6 @@
       "tr": "Geçerli bir çıkış klasörü seçin"
     },
     {
-      "zh": "请选择本地视频与有效导出设置",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "請選擇本地影片與有效匯出設定",
-      "en": "Choose a local video and valid export settings",
-      "ja": "ローカルの動画と有効な書き出し設定を選んでください",
-      "ko": "로컬 비디오와 유효한 내보내기 설정을 선택하세요",
-      "es": "Elija un vídeo local y ajustes de exportación válidos",
-      "fr": "Choisissez une vidéo locale et des paramètres d'exportation valides",
-      "de": "Wählen Sie ein lokales Video und gültige Exporteinstellungen",
-      "pt-BR": "Escolha um vídeo local e as configurações de exportação válidas",
-      "ru": "Выберите локальное видео и действительные настройки экспорта",
-      "tr": "Yerel bir video ve geçerli dışa aktarma ayarları seçin"
-    },
-    {
       "zh": "请选择输入端口完成连接 · Esc 取消",
       "src": "qml/NodePage.qml",
       "zh-TW": "請選擇輸入端口完成連接 · Esc 取消",
@@ -55846,20 +53774,6 @@
       "pt-BR": "Ler os parâmetros das legendas",
       "ru": "Прочитайте параметры субтитров",
       "tr": "Altyazı parametrelerini oku"
-    },
-    {
-      "zh": "读取录制文件失败",
-      "src": "src/engine/LiveRecorder.cpp",
-      "zh-TW": "讀取錄制檔案失敗",
-      "en": "Failed to read recording file",
-      "ja": "録画ファイルの読み取りに失敗しました",
-      "ko": "녹화 파일 읽기 실패",
-      "es": "Error al leer el archivo grabado",
-      "fr": "Échec de lecture du fichier enregistré",
-      "de": "Lesen der Aufnahmedatei fehlgeschlagen",
-      "pt-BR": "Falha ao ler arquivo gravado",
-      "ru": "Ошибка чтения файла записи",
-      "tr": "Kayıt dosyası okunamadı"
     },
     {
       "zh": "读取源轨道",
@@ -57430,20 +55344,6 @@
       "tr": "Giriş boyutu değişikliği için sunum boşaltılamadı."
     },
     {
-      "zh": "输入尺寸超出GPU单纹理能力",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "輸入尺寸超出GPU單紋理能力",
-      "en": "The input is larger than one GPU texture allows",
-      "ja": "入力サイズが GPU テクスチャ 1 枚の上限を超えています",
-      "ko": "입력이 하나의 GPU 텍스처가 허용하는 것보다 큽니다.",
-      "es": "La entrada es más grande que una textura GPU",
-      "fr": "L'entrée est plus grande qu'une texture GPU permet",
-      "de": "Die Eingabe ist größer als eine GPU Textur erlaubt",
-      "pt-BR": "A entrada é maior do que uma GPU textura permite",
-      "ru": "Ввод больше, чем одна GPU текстура позволяет",
-      "tr": "Giriş tek bir GPU dokusunun izin verdiğinden büyük"
-    },
-    {
       "zh": "输入帧率不足",
       "src": "apps/veyra/ui/LiveStatusHistory.h",
       "zh-TW": "輸入幀率不足",
@@ -57738,20 +55638,6 @@
       "tr": "Çıkış zaten var; üzerine yazılmıyor"
     },
     {
-      "zh": "输出文件已存在，请选择新文件名",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "輸出檔案已存在，請選擇新檔名",
-      "en": "The output file already exists; choose a new file name",
-      "ja": "出力ファイルがすでに存在します。新しいファイル名を選んでください",
-      "ko": "출력 파일이 이미 존재합니다. 새 파일 이름을 선택하세요",
-      "es": "El archivo de salida ya existe; elegir un nuevo nombre de archivo",
-      "fr": "Le fichier de sortie existe déjà; choisissez un nouveau nom de fichier",
-      "de": "Die Ausgabedatei existiert bereits; Wählen Sie einen neuen Dateinamen",
-      "pt-BR": "O arquivo de saída já existe; escolha um novo nome de arquivo",
-      "ru": "Выходной файл уже существует; выберите новое имя файла",
-      "tr": "Çıkış dosyası zaten var; yeni bir dosya adı seçin"
-    },
-    {
       "zh": "输出未达标",
       "src": "apps/veyra/ui/LiveStatusHistory.h",
       "zh-TW": "輸出未達標",
@@ -57848,20 +55734,6 @@
       "pt-BR": "Configurações de saída",
       "ru": "Настройки вывода",
       "tr": "Çıkış ayarları"
-    },
-    {
-      "zh": "输出路径过长",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "輸出路徑過長",
-      "en": "The output path is too long",
-      "ja": "出力パスが長すぎます",
-      "ko": "출력 경로가 너무 깁니다.",
-      "es": "El camino de salida es demasiado largo",
-      "fr": "Le chemin de sortie est trop long",
-      "de": "Der Ausgangspfad ist zu lang",
-      "pt-BR": "O caminho de saída é muito longo",
-      "ru": "Путь выхода слишком длинный",
-      "tr": "Çıkış yolu çok uzun"
     },
     {
       "zh": "输出限帧 · %1 fps",
@@ -59780,20 +57652,6 @@
       "pt-BR": "Alguns quadros foram enviados tarde e substituídos pelo próximo ou repetiram o anterior; verifique a sincronização em “Automático”, use tela cheia e reduza a carga da GPU.",
       "ru": "Часть кадров подавалась с опозданием и вытеснялась следующим кадром либо вызывала повтор предыдущего; проверьте синхронизацию «Авто», полноэкранный режим и снизьте нагрузку на GPU.",
       "tr": "Bazı kareler geç gönderildiği için sonraki kareyle ezildi veya önceki kare tekrarlandı; eşitleme modunun “Otomatik” olduğunu doğrulayın, tam ekran kullanın ve GPU yükünü azaltın."
-    },
-    {
-      "zh": "部分轨道当前封装装不下，未保留（详见队列说明）",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "部分軌道當前封裝裝不下，未保留（詳見佇列說明）",
-      "en": "Some tracks do not fit the current container and were not kept (see the queue notes)",
-      "ja": "現在のコンテナーに保持できないトラックがあり、保持していません（キューの説明を参照）",
-      "ko": "일부 트랙은 현재 컨테이너에 맞지 않아 보관되지 않았습니다(큐 참고 사항 참조).",
-      "es": "Algunas pistas no encajan en el contenedor actual y no se guardan (ver las notas de la cola)",
-      "fr": "Certaines pistes ne correspondent pas au conteneur actuel et n'ont pas été conservées (voir les notes d'attente).",
-      "de": "Einige Tracks passen nicht zum aktuellen Container und wurden nicht beibehalten (siehe die Warteschlangenhinweise)",
-      "pt-BR": "Algumas faixas não se encaixam no recipiente atual e não foram mantidas (veja as notas da fila)",
-      "ru": "Некоторые дорожки не подходят к текущему контейнеру и не хранились (см. примечания к очереди).",
-      "tr": "Bazı parçalar mevcut kapsayıcıya uymuyor ve tutulmadı (kuyruk notlarına bakın)"
     },
     {
       "zh": "部分采集能力读取失败（%1，0x%2）；当前列表可能不完整，请刷新重试。",
@@ -65760,20 +63618,6 @@
       "tr": " (işleme boyutu %1 × %2)"
     },
     {
-      "zh": "（已修复 {} 帧缺失或倒退的时间戳）",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "（已修復 {} 幀缺失或倒退的時間戳）",
-      "en": " (repaired {} frames with missing or backward timestamps)",
-      "ja": "（タイムスタンプの欠落や逆行を {} フレーム修復しました）",
-      "ko": " (타임스탬프가 없거나 역행한 프레임 {}개 복구)",
-      "es": " (reparado {} marcos con los timetamps perdidos o atrasados)",
-      "fr": " (images réparés {} avec horodatage manquant ou en arrière)",
-      "de": " (reparierte {} Frames mit fehlenden oder rückwärts gerichteten Zeitstempeln)",
-      "pt-BR": " (reparados {} quadros com datas em falta ou atrasadas)",
-      "ru": " (отремонтированные {} кадры с отсутствующими или отставшими отметками времени)",
-      "tr": " (zaman damgası eksik ya da geriye giden {} kare onarıldı)"
-    },
-    {
       "zh": "（已跳过）",
       "src": "src/engine/ExportStreams.cpp",
       "zh-TW": "（已跳過）",
@@ -65970,20 +63814,6 @@
       "tr": ": bu tür RPU yeniden oluşturma gerektirir ve henüz doğru gösterilemez"
     },
     {
-      "zh": "；HDR 视频自动使用 HEVC Main10 编码",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "；HDR 影片自動使用 HEVC Main10 編碼",
-      "en": "; HDR video automatically uses HEVC Main10",
-      "ja": "；HDR 動画は自動的に HEVC Main10 でエンコードします",
-      "ko": "; HDR 비디오는 자동으로 HEVC Main10을 사용합니다.",
-      "es": "; HDR vídeo automáticamente HEVC Main10",
-      "fr": "; HDR la vidéo utilise automatiquement HEVC Principale10",
-      "de": "; HDR Video automatisch verwendet HEVC Main10",
-      "pt-BR": "; HDR o vídeo usa automaticamente HEVC Principal10",
-      "ru": "HDR Видео используется автоматически HEVC Main10",
-      "tr": "; HDR video otomatik olarak HEVC Main10 kullanır"
-    },
-    {
       "zh": "；RTX 30 系补帧解锁已应用，但当前驱动/运行库组合下运行时不开放补帧，可改用 AMD FSR 补帧",
       "src": "src/engine/EngineController.cpp",
       "zh-TW": "；RTX 30 系補幀解鎖已應用，但當前驅動/執行庫組合下執行時不開放補幀，可改用 AMD FSR 補幀",
@@ -65998,62 +63828,6 @@
       "tr": "; RTX 30 kare üretimi kilit açma uygulandı ama mevcut sürücü/çalışma zamanıyla çalışma zamanı kare üretimi sunmuyor. Bunun yerine AMD FSR kare üretimini kullanabilirsiniz"
     },
     {
-      "zh": "；RTX Video HDR 初始化失败，本次保留 SDR（错误码见日志）",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "；RTX Video HDR 初始化失敗，本次保留 SDR（錯誤碼見日誌）",
-      "en": "; RTX Video HDR failed to initialize, this export stays SDR (error code in the log)",
-      "ja": "；RTX Video HDR の初期化に失敗したため、今回は SDR のままです（エラーコードはログを参照）",
-      "ko": "; RTX 비디오 HDR을 초기화하지 못했습니다. 이 내보내기는 SDR로 유지됩니다(로그의 오류 코드).",
-      "es": "; RTX Video HDR falló en inicializar, esta exportación permanece SDR (código de terror en el registro)",
-      "fr": "; RTX Vidéo HDR n'a pas initialisé, cette exportation reste SDR (code d'erreur dans le journal)",
-      "de": "; RTX Video HDR konnte nicht initialisiert werden, dieser Export bleibt SDR (Fehlercode im Protokoll)",
-      "pt-BR": "; RTX Vídeo HDR Não inicializou, esta exportação permanece SDR (código de erro no registo)",
-      "ru": "; RTX Видео HDR не удалось инициализировать, этот экспорт остается SDR (код ошибки в журнале)",
-      "tr": "; RTX Video HDR başlatılamadı, bu dışa aktarma SDR kalıyor (hata kodu günlükte)"
-    },
-    {
-      "zh": "；临时文件已保留：",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "；臨時檔案已保留：",
-      "en": "; temporary file kept: ",
-      "ja": "；一時ファイルを保持しました：",
-      "ko": "; 보관된 임시 파일: ",
-      "es": "; archivo temporal guardado: ",
-      "fr": "; fichier temporaire conservé: ",
-      "de": "; vorläufige Akte: ",
-      "pt-BR": "; arquivo temporário mantido: ",
-      "ru": "; временный файл сохранен: ",
-      "tr": "; geçici dosya korundu: "
-    },
-    {
-      "zh": "；各段文件已保留：",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "；各段檔案已保留：",
-      "en": "; the part files are kept: ",
-      "ja": "。分割ファイルは保存されています：",
-      "ko": "; 분할 파일 보관 위치: ",
-      "es": "; los archivos de la parte se guardan: ",
-      "fr": "; les fichiers de pièces sont conservés: ",
-      "de": "; die Teiledateien werden aufbewahrt: ",
-      "pt-BR": "; os arquivos de peças são mantidos: ",
-      "ru": "; файлы части хранятся: ",
-      "tr": "; parça dosyaları korundu: "
-    },
-    {
-      "zh": "；已导出的部分保留在：",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "；已匯出的部分保留在：",
-      "en": "; the exported parts are kept at: ",
-      "ja": "。書き出し済みの部分は次の場所にあります：",
-      "ko": "; 내보낸 분할 파일 보관 위치: ",
-      "es": "; las partes exportadas se mantienen en: ",
-      "fr": "; les pièces exportées sont conservées à: ",
-      "de": "; die ausgeführten Teile werden aufbewahrt bei: ",
-      "pt-BR": "; as partes exportadas são mantidas em: ",
-      "ru": "Экспортируемые части хранятся в: ",
-      "tr": "; dışa aktarılan parçalar şurada korundu: "
-    },
-    {
       "zh": "；当前：",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "；當前：",
@@ -66066,20 +63840,6 @@
       "pt-BR": "; atual: ",
       "ru": "; сейчас: ",
       "tr": "; mevcut: "
-    },
-    {
-      "zh": "；本次导出使用 AMD FSR 超分",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "；本次匯出使用 AMD FSR 超解析",
-      "en": "; this export uses AMD FSR super resolution",
-      "ja": "；今回の書き出しは AMD FSR 超解像を使用します",
-      "ko": "; 이 내보내기는 AMD FSR 초해상도를 사용합니다.",
-      "es": "; este uso de la exportación AMD FSR super resolución",
-      "fr": "; cette utilisation à l'exportation AMD FSR superrésolution",
-      "de": "; dieser Export verwendet AMD FSR Superauflösung",
-      "pt-BR": "; esta exportação utiliza AMD FSR super resolução",
-      "ru": "Этот экспорт использует AMD FSR Супер разрешение",
-      "tr": "; bu dışa aktarma AMD FSR süper çözünürlük kullanıyor"
     },
     {
       "zh": "；本次进程内 CUDA 上下文已受损，请重启 Veyra 后即可正常使用 VFG 高档或低档",
@@ -66362,20 +64122,6 @@
       "tr": "Performans modu çalışma zamanı bu ekran kartında başlamadı; özgün DLSS kare üretimine dönüldü."
     },
     {
-      "zh": "无法分配封装序列头",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "無法分配封裝序列頭",
-      "en": "Could not allocate the muxer sequence header",
-      "ja": "コンテナのシーケンスヘッダを割り当てられませんでした",
-      "ko": "먹서 시퀀스 헤더를 할당할 수 없습니다",
-      "es": "No se pudo asignar la cabecera de secuencia del multiplexor",
-      "fr": "Impossible d'allouer l'en-tête de séquence du muxer",
-      "de": "Muxer-Sequenzheader konnte nicht zugewiesen werden",
-      "pt-BR": "Não foi possível alocar o cabeçalho de sequência do muxer",
-      "ru": "Не удалось выделить заголовок последовательности муксера",
-      "tr": "Çoklayıcı dizi başlığı ayrılamadı"
-    },
-    {
       "zh": "最近一秒同一帧里测到的增强处理，平均 / P95。不含未埋点的阶段。",
       "src": "qml/LiveDiagnosticsPanel.qml",
       "zh-TW": "最近一秒同一幀裡測到的增強處理，平均 / P95。不含未埋點的階段。",
@@ -66472,20 +64218,6 @@
       "pt-BR": "O codificador não forneceu um cabeçalho de sequência (SPS/PPS)",
       "ru": "Кодер не выдал заголовок последовательности (SPS/PPS)",
       "tr": "Kodlayıcı dizi başlığı (SPS/PPS) vermedi"
-    },
-    {
-      "zh": "编码器未输出带序列头的画面，未写入文件",
-      "src": "src/engine/VideoExportJob.cpp",
-      "zh-TW": "編碼器未輸出帶序列頭的畫面，未寫入檔案",
-      "en": "The encoder produced no picture carrying a sequence header, so the file was not written",
-      "ja": "エンコーダがシーケンスヘッダ付きの画面を出さなかったため、ファイルは書き込まれませんでした",
-      "ko": "인코더가 시퀀스 헤더가 있는 화면을 내지 않아 파일을 쓰지 않았습니다",
-      "es": "El codificador no produjo una imagen con cabecera de secuencia, así que no se escribió el archivo",
-      "fr": "L'encodeur n'a produit aucune image portant un en-tête de séquence, le fichier n'a pas été écrit",
-      "de": "Der Encoder lieferte kein Bild mit Sequenzheader, daher wurde keine Datei geschrieben",
-      "pt-BR": "O codificador não produziu imagem com cabeçalho de sequência, então o arquivo não foi escrito",
-      "ru": "Кодер не выдал кадр с заголовком последовательности, файл не записан",
-      "tr": "Kodlayıcı dizi başlığı taşıyan görüntü vermedi, dosya yazılmadı"
     },
     {
       "zh": "自动是现有的低延迟送显。",

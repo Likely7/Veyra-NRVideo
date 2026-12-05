@@ -47,9 +47,6 @@ ALLOWED_UNSIGNED_FILES = {
     'veyra_update_worker.exe',
     # 性能诊断 analyzer (docs/PERF_DIAGNOSTICS.md): own C++ build, no Python inside.
     'veyra_frame_analyzer.exe',
-    'virtualcam/veyra-camera-setup.exe',
-    'virtualcam/veyra-virtualcam32.dll',
-    'virtualcam/veyra-virtualcam64.dll',
     'runtime/amd-nr-rdna3/veyra_amd_nr_worker.exe',
     'runtime/amd-nr-rdna3/zluda/nvapi64.dll',
     'runtime/amd-nr-rdna3/zluda/nvcuda.dll',
@@ -118,7 +115,7 @@ def validate_payload(name):
         raise ValueError('Forbidden candidate payload: ' + name)
     if any(part.startswith(('user-data', 'qml-preferences', 'last-applied', 'presets.v1')) for part in parts):
         raise ValueError('User data in candidate: ' + name)
-    if p.suffix.lower() == '.exe' and name not in {'veyra_qml_ui.exe', 'veyra_frame_analyzer.exe', 'virtualcam/veyra-camera-setup.exe',
+    if p.suffix.lower() == '.exe' and name not in {'veyra_qml_ui.exe', 'veyra_frame_analyzer.exe',
                                                   'runtime/amd-nr-rdna3/veyra_amd_nr_worker.exe',
                                                   'GameSub/runtime/python.exe', 'GameSub/runtime/pythonw.exe'}:
         raise ValueError('Unexpected executable: ' + name)
@@ -330,13 +327,6 @@ def main():
         copy(dovi_root / 'LICENSE', 'licenses/libdovi/LICENSE.txt')
 
     tree(args.build / 'qml/Veyra', 'qml/Veyra')
-    # Own DirectShow camera servers (both consumer architectures), not proprietary runtimes.
-    for bits in (64, 32):
-        component = args.build / 'virtualcam' / f'veyra-virtualcam{bits}.dll'
-        if not component.is_file():
-            raise RuntimeError(f'Missing virtual camera component: {component}')
-        copy(component, 'virtualcam/' + component.name)
-    copy(args.build / 'virtualcam/veyra-camera-setup.exe', 'virtualcam/veyra-camera-setup.exe')
     for f in sorted((args.build / 'shaders').rglob('*.dxil')):
         copy(f, 'shaders/' + f.relative_to(args.build / 'shaders').as_posix())
     # --no-system-d3d-compiler (issue #436, 2.2.3 plan G4): windeployqt otherwise ships an
