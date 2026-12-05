@@ -21,6 +21,7 @@
 #include "veyra/pipeline/ColorMetadata.h"
 #include "veyra/FileIdentity.h"
 #include "veyra/Log.h"
+#include "veyra/sink/AudioFormat.h"
 #include <windows.h>
 #include <cfgmgr32.h>
 #include <tlhelp32.h>
