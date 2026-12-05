@@ -1142,8 +1142,31 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
         // Two real outputs + generated scratch; XeSS also holds two graph UI
         // textures and two presenter composition targets (estimated at work size).
         +(desc_.writesProtectedOutput()?uint64_t(workW_)*workH_*outputBytes*(presentSinkFg()?7u:3u):0);
+    uint64_t estimateBytes=estimate;
+    {
+        // The lump above still prices the historical full-size guidance. Drop the
+        // bytes createResources will not allocate: optical-flow fields with no
+        // consumer, the NV12 ring on YUY2/RGB/packed ingress, and the work-sized
+        // zero-motion texture when only non-temporal SR (RTX Video SR) is on.
+        uint64_t omitted=0;
+        if(!allocateFullFlowTextures()){
+            omitted+=uint64_t(nvofW_)*nvofH_*(8u+4u+1u);
+            omitted+=uint64_t(rawW_)*rawH_*(4u+1u);
+            if(flowConsistency_)omitted+=uint64_t(rawW_)*rawH_*(4u+1u);
+        }
+        if(!planarYuvIngress()){
+            const uint64_t sample=desc_.wideYuvInput()?2u:1u;
+            const uint64_t luma=uint64_t(srcW_)*srcH_*sample;
+            const uint64_t chroma=uint64_t((srcW_+1)/2)*desc_.chromaHeight(srcH_)*sample*2u;
+            omitted+=luma+chroma+2u*(luma+chroma);
+        }
+        if(srEnabled_&&!fullZeroMotionTexture())omitted+=uint64_t(workW_)*workH_*4u;
+        if(omitted>estimateBytes)omitted=estimateBytes;
+        estimateBytes-=omitted;
+        veyra::log::info("memory",std::format("omitted unused guidance={}MiB",omitted>>20));
+    }
     if(context_.videoMemoryInfo(budget,usage)){
-        veyra::log::info("memory",std::format("graph lower-bound={}MiB budget={}MiB usage={}MiB; SDK allocations additional",estimate>>20,budget>>20,usage>>20));
+        veyra::log::info("memory",std::format("graph lower-bound={}MiB budget={}MiB usage={}MiB; SDK allocations additional",estimateBytes>>20,budget>>20,usage>>20));
         // Keep measured WDDM headroom for SDK-owned allocations. There is no
         // resolution cap or silent resize: reject the transaction when its
         // conservative reservation cannot fit, preserving the previous graph.
@@ -1160,9 +1183,9 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
         const uint64_t stagedReserve=stagedSr?((nrEnabled_?(1024ull<<20):0)+
             (vfg?uint64_t(workW_)*workH_*128u:0)+srModels*(256ull<<20)):0;
         const uint64_t sdkReserve=stagedReserve+dlaaInstances*(256ull<<20);
-        const uint64_t required=estimate+sdkReserve;
+        const uint64_t required=estimateBytes+sdkReserve;
         const uint64_t available=budget>usage?budget-usage:0;
-        veyra::log::info("memory",std::format("admission textures={}MiB sdkReserve={}MiB available={}MiB headroom={}%",estimate>>20,sdkReserve>>20,available>>20,stagedSr?20:0));
+        veyra::log::info("memory",std::format("admission textures={}MiB sdkReserve={}MiB available={}MiB headroom={}%",estimateBytes>>20,sdkReserve>>20,available>>20,stagedSr?20:0));
         const uint64_t limit = stagedSr ? available*4/5 : available;
         if (usage >= budget || required > limit) {
             if (rifeBytes && required - rifeBytes <= limit && usage < budget) {
@@ -1181,7 +1204,8 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     chromaSize_ = chromaPitch_ * desc_.chromaHeight(srcH_);
     dPitch_ = (static_cast<size_t>(workW_) * 4 + 255) & ~size_t(255);
     const size_t dSize = dPitch_ * workH_;
-    nv12Buf_.resize(lumaSize_ + chromaSize_);
+    if(planarYuvIngress())nv12Buf_.resize(lumaSize_ + chromaSize_);
+    else nv12Buf_.clear();
 
     if(!gpuTimer_.initialize(context_.device(),ring_->queue()))veyra::log::warn("gpu-timestamp","GPU timing unavailable");
     if (!initHudProtect()) return false;
@@ -1270,19 +1294,24 @@ bool EnhanceGraph::createResources()
     // PLACED_FOOTPRINT CopyTextureRegion instead of the retired RAW-buffer
     // SRV dispatch - the RAW SRV was the one descriptor kind that tripped the
     // injected layer (device removal / blocked NVOF; r33b evidence 2026-09-06).
-    upLuma_[0] = makeUploadBuffer(context_.device(), lumaSize_);
-    upLuma_[1] = makeUploadBuffer(context_.device(), lumaSize_);
-    upChroma_[0] = makeUploadBuffer(context_.device(), chromaSize_);
-    upChroma_[1] = makeUploadBuffer(context_.device(), chromaSize_);
+    // YUY2, packed and RGB ingress never sample the planar ring. A 1x1 texture
+    // keeps the existing descriptors valid without a 1080p upload heap.
+    const bool planarYuv=planarYuvIngress();
+    const size_t lumaUpload=planarYuv?lumaSize_:256u;
+    const size_t chromaUpload=planarYuv?chromaSize_:256u;
+    upLuma_[0] = makeUploadBuffer(context_.device(), lumaUpload);
+    upLuma_[1] = makeUploadBuffer(context_.device(), lumaUpload);
+    upChroma_[0] = makeUploadBuffer(context_.device(), chromaUpload);
+    upChroma_[1] = makeUploadBuffer(context_.device(), chromaUpload);
     const bool needDepthTex=presentSinkFg()||(fgEnabled_&&(desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss||desc_.frameGenerationBackend==engine::FrameGenerationBackend::Anr||fsrEnabled()));
     const bool needZeroDepthTex=nrEnabled_||(srEnabled_&&desc_.finalSrQuality()==0);
-    const bool needZeroMotionTex=nrEnabled_||srEnabled_||presentSinkFg()||(fgEnabled_&&(desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss||desc_.frameGenerationBackend==engine::FrameGenerationBackend::Anr||fsrEnabled()));
+    const bool needZeroMotionTex=fullZeroMotionTexture();
     const auto guidanceUploadBytes=[&](bool full)->size_t{return full?(dPitch_*workH_):size_t(256);};
     upDepth_ = makeUploadBuffer(context_.device(), guidanceUploadBytes(needDepthTex));
     upZeroDepth_ = makeUploadBuffer(context_.device(), guidanceUploadBytes(needZeroDepthTex));
     upZeroMotion_ = makeUploadBuffer(context_.device(), guidanceUploadBytes(needZeroMotionTex));
-    lumaTex_ = makeTexture(context_.device(), srcW_, srcH_, desc_.wideYuvInput()?DXGI_FORMAT_R16_UNORM:DXGI_FORMAT_R8_UNORM, true);
-    chromaTex_ = makeTexture(context_.device(), (srcW_+1) / 2, desc_.chromaHeight(srcH_), desc_.wideYuvInput()?DXGI_FORMAT_R16G16_UNORM:DXGI_FORMAT_R8G8_UNORM, true);
+    lumaTex_ = makeTexture(context_.device(), planarYuv?srcW_:1u, planarYuv?srcH_:1u, desc_.wideYuvInput()?DXGI_FORMAT_R16_UNORM:DXGI_FORMAT_R8_UNORM, true);
+    chromaTex_ = makeTexture(context_.device(), planarYuv?(srcW_+1)/2:1u, planarYuv?desc_.chromaHeight(srcH_):1u, desc_.wideYuvInput()?DXGI_FORMAT_R16G16_UNORM:DXGI_FORMAT_R8G8_UNORM, true);
     if(desc_.rgbInput||desc_.yuy2Input||desc_.packedInput){
         if((desc_.yuy2Input||desc_.packedInput==4||desc_.packedInput==5||desc_.packedInput==8)&&srcW_%2)return false;
         if(desc_.rgbInput&&(desc_.yuy2Input||desc_.packedInput))return false;
@@ -1461,8 +1490,15 @@ bool EnhanceGraph::createResources()
             if(!texture)return false;
         }
     }
-    confTex_ = makeTexture(context_.device(), nvofW_, nvofH_, DXGI_FORMAT_R8_UNORM, true);
-    flowTex_ = makeTexture(context_.device(), nvofW_, nvofH_, DXGI_FORMAT_R16G16_FLOAT, true);
+    // Optical-flow fields stay full size only for a real consumer (NVOF, FSR/DLSS
+    // motion, DLAA, border guard). VFG and RTX Video SR tiers 1-4 do not sample them.
+    const bool fullFlow=allocateFullFlowTextures();
+    const uint32_t flowW=fullFlow?nvofW_:1u,flowH=fullFlow?nvofH_:1u;
+    const uint32_t gridW=fullFlow?rawW_:1u,gridH=fullFlow?rawH_:1u;
+    veyra::log::info("graph",std::format("guidance footprint planarYuv={} flow={}x{} grid={}x{} zeroMotion={}",
+        planarYuv?1:0,flowW,flowH,gridW,gridH,needZeroMotionTex?1:0));
+    confTex_ = makeTexture(context_.device(), flowW, flowH, DXGI_FORMAT_R8_UNORM, true);
+    flowTex_ = makeTexture(context_.device(), flowW, flowH, DXGI_FORMAT_R16G16_FLOAT, true);
     depthTex_ = makeTexture(context_.device(), needDepthTex?workW_:1u, needDepthTex?workH_:1u, DXGI_FORMAT_R32_FLOAT, false);
     // Valid placeholder descriptors keep disabled FG inexpensive. Enabling it
     // is a graph rebuild, so no in-flight descriptor is resized in place.
@@ -1477,15 +1513,15 @@ bool EnhanceGraph::createResources()
     }
     nrZeroMotion_ = makeTexture(context_.device(), needZeroMotionTex?workW_:1u, needZeroMotionTex?workH_:1u, DXGI_FORMAT_R16G16_FLOAT, false);
     nrZeroDepth_ = makeTexture(context_.device(), needZeroDepthTex?workW_:1u, needZeroDepthTex?workH_:1u, DXGI_FORMAT_R32_FLOAT, false);
-    nvofRawTex_ = makeTexture(context_.device(), rawW_, rawH_, DXGI_FORMAT_R16G16_SINT, false);
-    nvofCostTex_ = makeTexture(context_.device(), rawW_, rawH_, DXGI_FORMAT_R8_UINT, false);
+    nvofRawTex_ = makeTexture(context_.device(), gridW, gridH, DXGI_FORMAT_R16G16_SINT, false);
+    nvofCostTex_ = makeTexture(context_.device(), gridW, gridH, DXGI_FORMAT_R8_UINT, false);
     if(flowConsistency_){
-        nvofReverseTex_=makeTexture(context_.device(),rawW_,rawH_,DXGI_FORMAT_R16G16_SINT,false);
-        nvofReverseCostTex_=makeTexture(context_.device(),rawW_,rawH_,DXGI_FORMAT_R8_UINT,false);
+        nvofReverseTex_=makeTexture(context_.device(),gridW,gridH,DXGI_FORMAT_R16G16_SINT,false);
+        nvofReverseCostTex_=makeTexture(context_.device(),gridW,gridH,DXGI_FORMAT_R8_UINT,false);
         if(!nvofReverseTex_||!nvofReverseCostTex_)return false;
     }
-    nvofInA_ = makeTexture(context_.device(), nvofW_, nvofH_, DXGI_FORMAT_B8G8R8A8_UNORM, true);
-    nvofInB_ = makeTexture(context_.device(), nvofW_, nvofH_, DXGI_FORMAT_B8G8R8A8_UNORM, true);
+    nvofInA_ = makeTexture(context_.device(), flowW, flowH, DXGI_FORMAT_B8G8R8A8_UNORM, true);
+    nvofInB_ = makeTexture(context_.device(), flowW, flowH, DXGI_FORMAT_B8G8R8A8_UNORM, true);
     nvofCurrentIsB_ = true;
     nvofEncodePending_ = false;
 
@@ -1748,6 +1784,30 @@ bool EnhanceGraph::needsExternalFlow() const
     return !desc_.noFeatures && !desc_.stillImage && (nvofStandalone_ ||
         (presentSinkFg() && desc_.fgUsesFlow()) || inGraphFgFlow || borderGuardFlow ||
         (srEnabled_ && desc_.srUsesFlow() && temporalSrPass(desc_)) || dlaaRequested());
+}
+
+bool EnhanceGraph::allocateFullFlowTextures() const
+{
+    if(needsExternalFlow())return true;
+    // Admission runs before createAntiAlias fills dlaa_. A NVIDIA DLAA request
+    // still needs the field; a copy-through DLAA (no RTX, still image) does not.
+    if(desc_.stillImage||desc_.noFeatures||desc_.noNgx||!context_.adapter().isNvidia)return false;
+    for(const auto& pass:desc_.antiAlias)if(pass.enabled&&pass.usesDlaa())return true;
+    return false;
+}
+
+bool EnhanceGraph::planarYuvIngress() const
+{
+    return !desc_.rgbInput&&!desc_.yuy2Input&&!desc_.packedInput;
+}
+
+bool EnhanceGraph::fullZeroMotionTexture() const
+{
+    // DLSS SR samples this at the work extent. RTX Video SR, VFG and RIFE do not.
+    const bool dlssSr=srEnabled_&&(desc_.finalSrQuality()==0||desc_.firstSrRuns(0));
+    const bool fgZero=presentSinkFg()||(fgEnabled_&&(desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss||
+        desc_.frameGenerationBackend==engine::FrameGenerationBackend::Anr||engine::fsrFrameGeneration(desc_.frameGenerationBackend)));
+    return nrEnabled_||dlssSr||fgZero;
 }
 
 bool EnhanceGraph::prepareNvofGrid()

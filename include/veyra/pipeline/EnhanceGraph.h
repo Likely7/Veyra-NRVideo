@@ -1074,6 +1074,12 @@ private:
     bool createResources();
     bool initZeroAndDepthTextures();
     bool needsExternalFlow() const;
+    // Full optical-flow textures. needsExternalFlow() is false until DLAA instances
+    // exist, so this also honors a DLAA request still sitting in the description.
+    bool allocateFullFlowTextures() const;
+    bool planarYuvIngress() const;
+    // Work-sized zero-motion field. RTX Video SR does not sample it.
+    bool fullZeroMotionTexture() const;
     bool borderGuardUsesOwnFastFlow() const;
     bool ensureComparisonReferences();
     bool prepareNvofGrid();
