@@ -950,13 +950,14 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                     const auto* payload=reinterpret_cast<const uint8_t*>(data);
                     const size_t bytes=size_t(sample->GetActualDataLength());
                     CompressedSample entry;entry.payload=takePayload();entry.payload.assign(payload,payload+bytes);
-                    if(compressedQueue.size()>=compressedQueueLimit){
+                    const auto overflow=capturePacketOverflow(compressedQueue.size(),compressedQueueLimit,codec==CaptureCodec::Mjpeg);
+                    if(overflow!=CapturePacketOverflow::Keep){
                         // MJPEG is intra-only: dropping a queued packet skips one picture and
                         // leaves every other frame and its timestamp intact. It is counted
                         // as a drop (bounded skip keeps NR/FG history), never as a
                         // discontinuity - marking it bad reset the whole temporal history
                         // on every overflow (field log: ~20 resets per second at 1440p144).
-                        if(codec==CaptureCodec::Mjpeg){returnPayload(std::move(compressedQueue.front().payload));compressedQueue.pop_front();++compressedDropped;++dropped;}
+                        if(overflow==CapturePacketOverflow::DropOldest){returnPayload(std::move(compressedQueue.front().payload));compressedQueue.pop_front();++compressedDropped;++dropped;}
                         else{
                             compressedDropped+=compressedQueue.size();dropped+=compressedQueue.size();
                             for(auto& queued:compressedQueue)returnPayload(std::move(queued.payload));
@@ -1760,9 +1761,7 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
     if(p.grab&&(FAILED(p.grab->SetBufferSamples(FALSE))||FAILED(p.grab->SetCallback(&p,0))))return false;
     if(!p.allocateFrames(desc))return false;
     if(compressedPath){
-        p.compressedQueueLimit=p.codec==CaptureCodec::Mjpeg
-            ?size_t(captureMjpegQueueLimit(static_cast<CaptureBufferMode>(p.bufferMode),long(p.layout.width),long(p.layout.height)))
-            :3;
+        p.compressedQueueLimit=captureCompressedQueueLimit(static_cast<CaptureBufferMode>(p.bufferMode),long(p.layout.width),long(p.layout.height),p.codec==CaptureCodec::Mjpeg);
         // Write targets: the frame the worker is filling plus one spare handed
         // out by read(). Frames are never reused while the caller still owns
         // them (see the pool contract in Impl).

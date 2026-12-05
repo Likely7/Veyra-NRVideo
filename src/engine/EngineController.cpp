@@ -1630,6 +1630,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             LiveArrivalSmoother liveArrival;int64_t liveGeneratedGrace=kLiveGeneratedGrace100ns,nextLiveAnchorLog=0;
             LiveCapturePacer capturePacer;
             bool capturePacerActive=false;
+            int capturePaceHoldState=-1;
             FgCostSettling vfgCostSettling;
             double vfgChosenFgMs=0,vfgFastFgMs=0;uint64_t vfgFastPairs=0,vfgFastBudgetPairs=0,vfgChosenPairs=0;int64_t vfgChosenAt=0,nextVfgFastLog=0;
             uint64_t generatedDropDeadline=0,generatedDropCapacity=0,generatedDropCap=0;
@@ -3998,13 +3999,23 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 const bool pairPacing=pairAnchoredLive&&options.fg;
                 // A regular raw capture clock can absorb delivery jitter before
                 // the real frame is presented. The job still uses the original
-                // media PTS and the existing two-batch scheduler.
-                const bool smoothCapture=cardTiming&&!options.fg&&!dedupActive&&!legacyLivePacing&&
+                // media PTS and the existing two-batch scheduler. The hold is
+                // a queue: Automatic and tearing already show the newest frame,
+                // so only explicit VSync (not variable refresh) keeps it.
+                const bool paceHolds=liveCapturePaceHolds(presentationEffective.display,presenter->vrrSync());
+                if(isCapture&&int(paceHolds)!=capturePaceHoldState){
+                    capturePaceHoldState=int(paceHolds);
+                    const char* syncName=presentationEffective.display==DisplaySync::Vsync?"vsync":presentationEffective.display==DisplaySync::Tearing?"tearing":"automatic";
+                    veyra::log::info("capture-pacing",std::format("holdEnabled={} display={} vrr={} (explicit VSync without variable refresh waits; Automatic and tearing submit the newest frame)",
+                        paceHolds,syncName,presenter->vrrSync()?1:0));
+                }
+                const bool smoothCapture=paceHolds&&cardTiming&&!options.fg&&!dedupActive&&!legacyLivePacing&&
                     !captureClockCorrected&&!pkt.pts.isUnknown()&&pkt.arrivalHost100ns>0&&
                     (!physicalCapture||(!nativeCapture&&!captureSource.compressedVideo()));
                 if(!smoothCapture||historyReset||captureDropped)capturePacer.reset();
-                const auto captureDue=smoothCapture&&!rereadCached?
+                const auto pacedDeadline=smoothCapture&&!rereadCached?
                     capturePacer.deadline(samplePts100ns,captureArrival,halfRate?2*capturePeriod:capturePeriod):0;
+                const auto captureDue=liveCaptureScheduleDeadline(paceHolds,pacedDeadline);
                 if(!rereadCached&&bool(captureDue)!=capturePacerActive){
                     capturePacerActive=bool(captureDue);
                     veyra::log::info("capture-pacing",std::format("active={} revision={} source={} jitterMs={:.3f} holdMs={:.3f}",

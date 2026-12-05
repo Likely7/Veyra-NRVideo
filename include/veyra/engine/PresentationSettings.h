@@ -64,6 +64,23 @@ constexpr bool presentationVsync(const PresentationSettings& s) {
 constexpr bool presentationTearing(const PresentationSettings& s) {
     return s.display==DisplaySync::Tearing;
 }
+// LiveCapturePacer can hold a finished capture frame so later Present calls
+// stay evenly spaced. That hold is a queue in front of the display.
+// Automatic submits with Present(0, 0), which replaces a frame the panel has
+// not shown yet, so the newest submit is the one that scans out. Tearing
+// shows the new frame as soon as it is submitted. Explicit VSync is the mode
+// that can keep one frame for a refresh, and the hold stays there. Variable
+// refresh starts the refresh when the frame arrives even though the effective
+// sync flag is VSync, so the same hold would delay the panel.
+constexpr bool liveCapturePaceHolds(DisplaySync display, bool variableRefreshActive) {
+    return display==DisplaySync::Vsync && !variableRefreshActive;
+}
+// Deadline the live timeline may wait on. Zero means present when the frame
+// is ready. A positive pacer result is kept only while the display mode above
+// still has a queue that spacing can smooth.
+constexpr int64_t liveCaptureScheduleDeadline(bool paceHolds, int64_t pacerDeadline) {
+    return paceHolds && pacerDeadline>0 ? pacerDeadline : 0;
+}
 // Media time remains the authority. Spacing adds at most one interval from
 // the current decision; stale generated frames are discarded by the caller.
 class PresentationCadence {
