@@ -2,7 +2,6 @@
 #include "../QmlPlayerBridge_p.h"
 #include "veyra/source/WasapiAudioInput.h"
 #include "veyra/source/CaptureAutoAdapt.h"
-#include "VirtualCaptureAudioSetup.h"
 #include <QGuiApplication>
 #include <QWindow>
 #include <algorithm>
@@ -371,7 +370,7 @@ QString QmlPlayerBridge::captureMagewellStatus() const {
         return tr("找不到美乐威运行库 LibMWCapture.dll（应在软件的 runtime\\magewell 文件夹里，或装美乐威驱动/SDK）");
     return veyra::ui::i18n::text(source::magewell::statusText());
 }
-bool QmlPlayerBridge::captureVirtualAudioInstalled() const { return impl_->captureVirtualAudioInstalled; }
+bool QmlPlayerBridge::captureVirtualAudioInstalled() const { return false; }
 static bool captureVirtualAudioRemovalBlockedBy(const engine::PlayerSnapshot& snapshot) {
     return snapshot.transport == engine::TransportState::Opening ||
            snapshot.transport == engine::TransportState::Stopping ||
@@ -380,42 +379,10 @@ static bool captureVirtualAudioRemovalBlockedBy(const engine::PlayerSnapshot& sn
 bool QmlPlayerBridge::captureVirtualAudioRemovalBlocked() const {
     return impl_->openingSource || captureVirtualAudioRemovalBlockedBy(impl_->snapshot);
 }
-bool QmlPlayerBridge::captureVirtualAudioBusy() const {
-    return impl_->captureVirtualAudioSetup && impl_->captureVirtualAudioSetup->busy();
-}
-void QmlPlayerBridge::setupCaptureVirtualAudio(bool uninstall) {
-    if (captureVirtualAudioBusy()) return;
-    if (uninstall && (impl_->openingSource || captureVirtualAudioRemovalBlockedBy(impl_->engine.snapshot()))) {
-        emit notice(tr("请先断开采集并等待连接结束"), true);
-        return;
-    }
-    auto& i = *impl_;
-    i.captureVirtualAudioInstalled = !source::WasapiAudioInput::devices(true,true).empty();
-    emit captureChanged();
-    if (i.captureVirtualAudioInstalled != uninstall) {
-        emit notice(uninstall ? tr("未检测到已安装的 VB-CABLE") : tr("已检测到 VB-CABLE，无需重复安装"), false);
-        refreshCaptureDevices();
-        return;
-    }
-    if (!i.captureVirtualAudioSetup) {
-        i.captureVirtualAudioSetup = new VirtualCaptureAudioSetup(this);
-        connect(i.captureVirtualAudioSetup, &VirtualCaptureAudioSetup::busyChanged, this, &QmlPlayerBridge::captureChanged);
-        connect(i.captureVirtualAudioSetup, &VirtualCaptureAudioSetup::completed, this,
-            [this](const QString& message, bool warning) {
-                emit notice(message, warning);
-                refreshCaptureDevices();
-            });
-    }
-    i.captureVirtualAudioSetup->start(dataDirectory());
-}
-void QmlPlayerBridge::openCaptureWindowsListen() {
-    if (!VirtualCaptureAudioSetup::openRecordingSettings())
-        emit notice(tr("无法打开 Windows 录制设备，请在声音控制面板打开“录制”"), true);
-}
-void QmlPlayerBridge::openCaptureVirtualAudioVendor() {
-    if (!QDesktopServices::openUrl(QUrl(QStringLiteral("https://vb-audio.com/Cable/"))))
-        emit notice(tr("无法打开 VB-Audio 官网"), true);
-}
+bool QmlPlayerBridge::captureVirtualAudioBusy() const { return false; }
+void QmlPlayerBridge::setupCaptureVirtualAudio(bool) { veyra::log::info("capture-audio", "audio removed from this fork"); }
+void QmlPlayerBridge::openCaptureWindowsListen() { veyra::log::info("capture-audio", "audio removed from this fork"); }
+void QmlPlayerBridge::openCaptureVirtualAudioVendor() { veyra::log::info("capture-audio", "audio removed from this fork"); }
 
 void QmlPlayerBridge::refreshCaptureDevices() {
     if (impl_->captureDriverSettingsOpen) return;
@@ -445,7 +412,7 @@ void QmlPlayerBridge::queryCapture(int kind, std::wstring device, bool startupFu
             if (kind == 0 || kind == 2) {
                 q.video = source::CaptureCardSource::deviceDetails(false, true);
                 q.audio = captureAudioDeviceDetails();
-                if (kind == 0) q.virtualAudioInstalled = !source::WasapiAudioInput::devices(true,true).empty();
+                if (kind == 0) q.virtualAudioInstalled = false;
             }
             if (kind != 0) {
                 q.formats = source::CaptureCardSource::formatsByPath(device,&q.info,preferred,requested);

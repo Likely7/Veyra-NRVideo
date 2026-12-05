@@ -32,9 +32,9 @@ public:
     // Called with confirmed original IEC carrier words before decoding.
     // A zero Pc/Pd and empty payload marks a stream discontinuity.
     using BurstCallback = std::function<void(uint16_t, uint16_t, unsigned, std::span<const uint8_t>)>;
-    explicit AverMediaAudioCarrier(Callback callback, BurstCallback burst = {});
-    bool feed(std::span<const uint8_t>,avermedia::SampleInfo,double now);
-    void reset();
+    explicit AverMediaAudioCarrier(Callback callback, BurstCallback burst = {}) : burst_(std::move(burst)), callback_(std::move(callback)) {}
+    bool feed(std::span<const uint8_t>,avermedia::SampleInfo,double) { return false; }
+    void reset() {}
     const VendorCarrierState& state()const{return state_;}
     // An IEC 61937 sync was seen and the carrier has not returned to PCM.
     bool compressed()const{return compressed_;}
@@ -66,13 +66,14 @@ public:
     static constexpr double kConfirmSeconds=0.3; // E-AC-3 repeats every 128 ms
     enum class Route { Pcm, Withheld };
     struct Result { Route route=Route::Pcm; bool restorePcm=false; };
-    PcmCarrierRouter(uint32_t rate,AverMediaAudioCarrier::Callback decoded,AverMediaAudioCarrier::BurstCallback burst = {});
+    PcmCarrierRouter(uint32_t,AverMediaAudioCarrier::Callback decoded,AverMediaAudioCarrier::BurstCallback burst = {})
+        : carrier_(std::move(decoded), std::move(burst)) {}
     PcmCarrierRouter(const PcmCarrierRouter&)=delete;
     PcmCarrierRouter& operator=(const PcmCarrierRouter&)=delete;
     // Pcm: push these original bytes. Withheld: push nothing; decoded blocks
     // went to the callback. restorePcm: put the session back on the PCM format
     // before pushing. Thread-affine like the carrier.
-    Result feed(std::span<const uint8_t>,double now);
+    Result feed(std::span<const uint8_t>,double) { return {}; }
     bool decoding()const{return decoding_;}
     uint64_t falseStarts()const{return falseStarts_;}
     const VendorCarrierState& state()const{return carrier_.state();}

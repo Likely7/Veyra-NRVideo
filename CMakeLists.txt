@@ -954,7 +954,6 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   # currently lives in veyra_gfx and moves here when the migration completes.
   add_library(veyra_sinks STATIC
     src/sink/WasapiAudioSink.cpp
-    src/sink/CaptureAudioSession.cpp
     src/sink/CaptureAudioDsp.cpp
     src/sink/BitstreamAudio.cpp
     src/sink/BitstreamAudioSink.cpp
@@ -1002,11 +1001,7 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
     src/source/ElgatoHdrControl.cpp
     src/source/ScreenCaptureSource.cpp
     src/source/VirtualDesktop.cpp
-    src/source/AverMediaAudioSwitch.cpp
-    src/source/AverMediaVendorAudio.cpp
-    src/source/AverMediaAudioCarrier.cpp
     src/source/CaptureCompressedDecoder.cpp
-    src/source/WasapiAudioInput.cpp
     src/source/MagewellCapture.cpp
   )
   veyra_apply_warnings(veyra_sources)
@@ -1111,10 +1106,6 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   target_compile_features(veyra_screen_capture_tests PRIVATE cxx_std_20)
   target_compile_definitions(veyra_screen_capture_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_link_libraries(veyra_screen_capture_tests PRIVATE veyra_engine dwmapi dxgi)
-  add_executable(veyra_wasapi_input_tests tests/integration/WasapiInputTests.cpp)
-  target_compile_features(veyra_wasapi_input_tests PRIVATE cxx_std_20)
-  target_compile_definitions(veyra_wasapi_input_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-  target_link_libraries(veyra_wasapi_input_tests PRIVATE veyra_sources)
   target_compile_features(veyra_capture_tests PRIVATE cxx_std_20)
   target_compile_definitions(veyra_capture_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_link_libraries(veyra_capture_tests PRIVATE veyra_sources)
@@ -1321,57 +1312,6 @@ include_directories(${FFMPEG_INCLUDE_DIRS})
   target_compile_features(veyra_buffering_gate_tests PRIVATE cxx_std_20)
   target_compile_options(veyra_buffering_gate_tests PRIVATE /utf-8)
   target_include_directories(veyra_buffering_gate_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-  add_executable(veyra_audio_timeline_tests tests/integration/AudioTimelineTests.cpp)
-  target_include_directories(veyra_audio_timeline_tests PRIVATE ${FFMPEG_INCLUDE_DIRS})
-  target_compile_features(veyra_audio_timeline_tests PRIVATE cxx_std_20)
-  target_link_libraries(veyra_audio_timeline_tests PRIVATE veyra_sinks)
-  add_executable(veyra_capture_audio_tests tests/integration/CaptureAudioTests.cpp)
-  add_test(NAME veyra_capture_audio_hdmi_branch COMMAND veyra_capture_audio_tests --hdmi-branch)
-  add_test(NAME veyra_capture_audio_bitstream_reservation COMMAND veyra_capture_audio_tests --bitstream-reservation)
-  add_test(NAME veyra_capture_audio_ps5_startup COMMAND veyra_capture_audio_tests --ps5-audio-startup)
-  set_tests_properties(veyra_capture_audio_hdmi_branch veyra_capture_audio_bitstream_reservation
-    veyra_capture_audio_ps5_startup PROPERTIES SKIP_RETURN_CODE 77)
-  target_include_directories(veyra_capture_audio_tests PRIVATE ${FFMPEG_INCLUDE_DIRS})
-  add_executable(veyra_avermedia_switch_tests tests/unit/AverMediaAudioSwitchTests.cpp)
-  target_compile_features(veyra_avermedia_switch_tests PRIVATE cxx_std_20)
-  target_compile_definitions(veyra_avermedia_switch_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-  target_link_libraries(veyra_avermedia_switch_tests PRIVATE veyra_sources)
-  add_executable(veyra_avermedia_carrier_tests tests/unit/AverMediaCarrierTests.cpp)
-  target_compile_features(veyra_avermedia_carrier_tests PRIVATE cxx_std_20)
-  target_compile_options(veyra_avermedia_carrier_tests PRIVATE /utf-8)
-  target_compile_definitions(veyra_avermedia_carrier_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-  target_include_directories(veyra_avermedia_carrier_tests PRIVATE ${FFMPEG_INCLUDE_DIRS})
-  add_test(NAME veyra_avermedia_carrier COMMAND veyra_avermedia_carrier_tests)
-  target_link_libraries(veyra_avermedia_carrier_tests PRIVATE veyra_sources ${FFMPEG_LIBRARIES})
-  add_library(veyra_avermedia_fake_vendor SHARED tests/fixtures/FakeAverMediaVendor.cpp tests/fixtures/FakeAverMediaVendor.def)
-  target_compile_features(veyra_avermedia_fake_vendor PRIVATE cxx_std_20)
-  target_compile_options(veyra_avermedia_fake_vendor PRIVATE /utf-8)
-  target_compile_definitions(veyra_avermedia_fake_vendor PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-  target_include_directories(veyra_avermedia_fake_vendor PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-  target_link_libraries(veyra_avermedia_fake_vendor PRIVATE ole32)
-  add_library(veyra_avermedia_fake_missing SHARED tests/fixtures/FakeAverMediaVendor.cpp tests/fixtures/FakeAverMediaVendorMissing.def)
-  target_compile_features(veyra_avermedia_fake_missing PRIVATE cxx_std_20)
-  target_compile_options(veyra_avermedia_fake_missing PRIVATE /utf-8)
-  target_compile_definitions(veyra_avermedia_fake_missing PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-  target_include_directories(veyra_avermedia_fake_missing PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-  target_link_libraries(veyra_avermedia_fake_missing PRIVATE ole32)
-  add_executable(veyra_avermedia_vendor_tests tests/unit/AverMediaVendorAudioTests.cpp)
-  target_compile_features(veyra_avermedia_vendor_tests PRIVATE cxx_std_20)
-  target_compile_options(veyra_avermedia_vendor_tests PRIVATE /utf-8)
-  target_compile_definitions(veyra_avermedia_vendor_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-  target_link_libraries(veyra_avermedia_vendor_tests PRIVATE veyra_sources)
-  foreach(sdk_variant IN ITEMS Full NoGet NoSet)
-    string(TOLOWER ${sdk_variant} sdk_variant_lower)
-    set(sdk_target veyra_avermedia_fake_sdk_${sdk_variant_lower})
-    add_library(${sdk_target} SHARED tests/fixtures/FakeAverMediaSdk.cpp tests/fixtures/FakeAverMediaSdk${sdk_variant}.def)
-    target_compile_features(${sdk_target} PRIVATE cxx_std_20)
-    target_compile_definitions(${sdk_target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-  endforeach()
-  add_executable(veyra_avermedia_passthrough_tests tests/unit/AverMediaPassthroughTests.cpp)
-  target_compile_features(veyra_avermedia_passthrough_tests PRIVATE cxx_std_20)
-  target_compile_options(veyra_avermedia_passthrough_tests PRIVATE /utf-8)
-  target_compile_definitions(veyra_avermedia_passthrough_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-  target_link_libraries(veyra_avermedia_passthrough_tests PRIVATE veyra_sources)
   add_executable(veyra_iec61937_probe_tests tests/unit/Iec61937ProbeTests.cpp)
   target_compile_features(veyra_iec61937_probe_tests PRIVATE cxx_std_20)
   target_compile_definitions(veyra_iec61937_probe_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
@@ -1384,14 +1324,6 @@ include_directories(${FFMPEG_INCLUDE_DIRS})
     target_include_directories(veyra_bitstream_audio_test PRIVATE ${FFMPEG_INCLUDE_DIRS})
     target_link_libraries(veyra_bitstream_audio_test PRIVATE veyra_sinks veyra_base ${FFMPEG_LIBRARIES})
   endif()
-  add_executable(veyra_audio_waveform_tests tests/integration/AudioWaveformTests.cpp)
-  target_compile_features(veyra_audio_waveform_tests PRIVATE cxx_std_20)
-  target_compile_definitions(veyra_audio_waveform_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-  target_include_directories(veyra_audio_waveform_tests PRIVATE ${FFMPEG_INCLUDE_DIRS})
-  target_link_libraries(veyra_audio_waveform_tests PRIVATE veyra_sinks ${FFMPEG_LIBRARIES})
-  target_compile_features(veyra_capture_audio_tests PRIVATE cxx_std_20)
-  target_include_directories(veyra_capture_audio_tests PRIVATE ${FFMPEG_INCLUDE_DIRS})
-  target_link_libraries(veyra_capture_audio_tests PRIVATE veyra_sinks)
   target_compile_features(veyra_live_presentation_tests PRIVATE cxx_std_20)
   target_link_libraries(veyra_live_presentation_tests PRIVATE veyra_engine)
   add_executable(veyra_fg_admission_tests tests/integration/FgAdmissionTests.cpp)
@@ -1527,12 +1459,6 @@ include_directories(${FFMPEG_INCLUDE_DIRS})
   target_link_libraries(veyra_scheduling_chain_tests PRIVATE veyra_engine)
   target_compile_features(veyra_player_tracks_tests PRIVATE cxx_std_20)
   target_link_libraries(veyra_player_tracks_tests PRIVATE veyra_engine)
-  add_executable(veyra_audio_track_output_tests tests/integration/AudioTrackOutputTests.cpp)
-  add_executable(veyra_audio_playback_rate_tests tests/integration/AudioPlaybackRateTests.cpp)
-  target_compile_features(veyra_audio_playback_rate_tests PRIVATE cxx_std_20)
-  target_link_libraries(veyra_audio_playback_rate_tests PRIVATE veyra_sinks)
-  target_compile_features(veyra_audio_track_output_tests PRIVATE cxx_std_20)
-  target_link_libraries(veyra_audio_track_output_tests PRIVATE veyra_engine)
   target_compile_features(veyra_fg_settings_tests PRIVATE cxx_std_20)
   target_link_libraries(veyra_fg_settings_tests PRIVATE veyra_engine)
   target_compile_features(veyra_fg_lifecycle_tests PRIVATE cxx_std_20)
@@ -1583,15 +1509,6 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   if(VEYRA_ENABLE_REMOTEPLAY)
     include(cmake/VeyraPsnService.cmake)
   endif()
-  # The 日落 palette's startup music (StartupMusic.h): Media Foundation's media engine.
-  add_library(veyra_startup_music STATIC src/ui/StartupMusic.cpp include/veyra/ui/StartupMusic.h)
-  set_target_properties(veyra_startup_music PROPERTIES AUTOMOC ON)
-  target_compile_features(veyra_startup_music PUBLIC cxx_std_20)
-  target_compile_options(veyra_startup_music PRIVATE /utf-8)
-  target_include_directories(veyra_startup_music PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-  target_link_libraries(veyra_startup_music PUBLIC veyra_base Qt6::Core PRIVATE ole32 oleaut32 mfplat mfuuid)
-  add_executable(veyra_startup_music_tests tests/qml/StartupMusicTests.cpp)
-  target_link_libraries(veyra_startup_music_tests PRIVATE veyra_startup_music)
   set(VEYRA_UPDATE_PUBLIC_KEY "" CACHE STRING "Ed25519 release verification key as 64 lowercase hex digits")
   set(VEYRA_UPDATE_TEST_PORT "" CACHE STRING "Local HTTP update fixture port (test builds only)")
   string(LENGTH "${VEYRA_UPDATE_PUBLIC_KEY}" veyra_update_key_length)
@@ -1669,8 +1586,6 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     src/ui/bridge/AnrDownload.cpp
     src/ui/bridge/RifeDownload.cpp
     src/ui/bridge/Capture.cpp
-    src/ui/bridge/VirtualCaptureAudioSetup.cpp
-    src/ui/bridge/VirtualCaptureAudioSetup.h
     src/ui/bridge/RemotePlay.cpp
     src/ui/bridge/Export.cpp
     src/ui/bridge/Subtitles.cpp
@@ -1769,11 +1684,6 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     target_compile_features(veyra_live_translation_tests PRIVATE cxx_std_20)
     target_compile_options(veyra_live_translation_tests PRIVATE /utf-8)
     target_link_libraries(veyra_live_translation_tests PRIVATE veyra_qml_bridge Qt6::Test)
-    add_executable(veyra_audio_volume_bridge_tests tests/integration/AudioVolumeBridgeTests.cpp)
-    target_compile_features(veyra_audio_volume_bridge_tests PRIVATE cxx_std_20)
-    target_compile_options(veyra_audio_volume_bridge_tests PRIVATE /utf-8)
-    target_link_options(veyra_audio_volume_bridge_tests PRIVATE /STACK:8388608)
-    target_link_libraries(veyra_audio_volume_bridge_tests PRIVATE veyra_qml_bridge Qt6::Test)
     add_executable(veyra_capture_query_bridge_tests tests/integration/CaptureQueryBridgeTests.cpp)
     target_compile_features(veyra_capture_query_bridge_tests PRIVATE cxx_std_20)
     target_compile_options(veyra_capture_query_bridge_tests PRIVATE /utf-8)
@@ -2485,7 +2395,7 @@ endif()
 # Integration tests that run EngineController need the product's 8 MiB stack:
 # its run() frame alone is ~850 KiB (2.2.3), so with the 1 MiB default these
 # processes overflow the stack at start-up (0xC00000FD) before testing anything.
-foreach(engine_test veyra_audio_track_output_tests veyra_capture_latency_tests veyra_fg_admission_tests
+foreach(engine_test veyra_capture_latency_tests veyra_fg_admission_tests
         veyra_fg_settings_tests veyra_fg_sustained_tests veyra_file_safety_tests veyra_network_buffer_tests
         veyra_network_interlace_tests veyra_nr_runtime_switch_tests veyra_player_tracks_tests
         veyra_playlist_window_tests veyra_presentation_pacing_tests veyra_scheduling_chain_tests

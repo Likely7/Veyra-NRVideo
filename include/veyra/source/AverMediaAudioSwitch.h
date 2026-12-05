@@ -64,60 +64,23 @@ struct AverMediaSwitchStatus {
 
 class AverMediaAudioSwitch {
 public:
-    AverMediaAudioSwitch();
-    ~AverMediaAudioSwitch();
-    AverMediaAudioSwitch(const AverMediaAudioSwitch&) = delete;
-    AverMediaAudioSwitch& operator=(const AverMediaAudioSwitch&) = delete;
-
-    // Folder of the installed component (the one containing
-    // obs-plugins\64bit\avt_device_opener.dll). Empty when not installed.
-    static std::wstring locateComponentRoot();
-    // Cheap test used to skip unrelated audio devices: the DirectShow device
-    // path of an AVerMedia capture device carries vid_07ca.
-    static bool isAverMediaDevicePath(std::wstring_view devicePath);
-    // Every present USB function whose device instance id contains
-    // `vendorToken` (production uses L"vid_07ca"). Enumerated from the device
-    // tree, so it works when DirectShow gives us nothing usable. `vendorToken`
-    // is a parameter so tests can prove the enumeration itself works on a
-    // machine that has no AVerMedia hardware.
-    static std::vector<AverMediaUsbFunction> findUsbFunctions(std::wstring_view vendorToken);
-    // Picks the audio function out of a device-tree result: the UAC interface
-    // is the one Windows exposes as an audio endpoint. Falls back to the only
-    // entry when there is exactly one.
-    static const AverMediaUsbFunction* pickAudioFunction(const std::vector<AverMediaUsbFunction>& functions);
-
-    // Loads the component (once) and arms non-PCM passthrough for the card
-    // behind `devicePath`. Never throws; failures are reported in status().
-    // Vendor audio graph setup defers monitoring until after Start so its
-    // conditional enable cannot race the component's own monitor thread.
-    bool apply(const std::wstring& deviceName, const std::wstring& devicePath,bool monitor=true);
-    // Starts the vendor monitor thread that re-applies the switch when the
-    // console changes audio format. Called by apply(); idempotent.
-    void startMonitoring();
-    // Stops the vendor monitor thread and releases the SDK port. The DLLs stay
-    // loaded until the process exits: their own worker must not be unloaded
-    // underneath a still-running thread.
-    void stop() noexcept;
-    bool active() const;
-    // Re-reads the HDMI format and the passthrough flag. The format lives in
-    // the low byte (measured -236 = 0xFFFFFF14 for a bitstream).
-    bool refreshChipState();
-    // True when that low byte is 20, the non-PCM/Dolby source format.
-    bool sourceIsBitstream();
-    bool passthroughEnabled() const;
-    // VendorSdk::setNonPcmOnOff. Callers arm only when the flag is off:
-    // forcing the call while the chip already reports armed left the pin
-    // silent (2026-10-01). False is rejected; this API never disarms.
-    bool setPassthrough(bool enable);
-    // One alignment after apply(), before the vendor graph starts. Arms
-    // passthrough when the flag is off. The OBS plugin makes the same call
-    // on every start; without it a Dolby source stays digital silence.
-    void alignPassthroughOnce();
-    const AverMediaSwitchStatus& status() const;
-
+    AverMediaAudioSwitch() = default;
+    static std::wstring locateComponentRoot() { return {}; }
+    static bool isAverMediaDevicePath(std::wstring_view) { return false; }
+    static std::vector<AverMediaUsbFunction> findUsbFunctions(std::wstring_view) { return {}; }
+    static const AverMediaUsbFunction* pickAudioFunction(const std::vector<AverMediaUsbFunction>&) { return nullptr; }
+    bool apply(const std::wstring&, const std::wstring&, bool = true) { return false; }
+    void startMonitoring() {}
+    void stop() noexcept {}
+    bool active() const { return false; }
+    bool refreshChipState() { return false; }
+    bool sourceIsBitstream() { return false; }
+    bool passthroughEnabled() const { return false; }
+    bool setPassthrough(bool) { return false; }
+    void alignPassthroughOnce() {}
+    const AverMediaSwitchStatus& status() const { return status_; }
 private:
-    struct Impl;
-    std::unique_ptr<Impl> p_;
+    AverMediaSwitchStatus status_{};
 };
 
 } // namespace veyra::source

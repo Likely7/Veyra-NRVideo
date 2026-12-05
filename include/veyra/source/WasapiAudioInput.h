@@ -68,16 +68,15 @@ private:
 };
 class WasapiAudioInput {
 public:
-    WasapiAudioInput();~WasapiAudioInput();
-    static std::vector<WasapiInputDevice> devices(bool virtualSpeaker=false, bool includeDisabled=false); // enumerate only, never capture
-    bool configure(std::wstring endpointId, bool virtualSpeaker=false);
-    bool start();void stop();
-    void setGain(float);void setSync(unsigned,int);
-    void videoPresented(double hostAxisPtsMs,int64_t host100ns,std::optional<int64_t> arrival100ns={});
-    void videoReset(bool resetAudio);
-    sink::CaptureAudioState snapshot()const;
-    WasapiInputMetrics metrics()const;
-private:
-    struct Impl;std::unique_ptr<Impl> p_;
+    static std::vector<WasapiInputDevice> devices(bool =false, bool =false) { return {}; }
+    bool configure(std::wstring, bool =false) { return false; }
+    bool start() { return false; }
+    void stop() {}
+    void setGain(float) {}
+    void setSync(unsigned,int) {}
+    void videoPresented(double,int64_t,std::optional<int64_t> ={}) {}
+    void videoReset(bool) {}
+    sink::CaptureAudioState snapshot() const { return {}; }
+    WasapiInputMetrics metrics() const { return {}; }
 };
 }

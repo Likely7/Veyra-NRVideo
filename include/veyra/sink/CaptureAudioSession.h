@@ -32,28 +32,16 @@ struct CaptureAudioState {
 };
 class CaptureAudioSession {
 public:
-    CaptureAudioSession();
-    ~CaptureAudioSession();
-    bool configure(const WavePcmFormat&);
-    bool configure(const WAVEFORMATEX&,size_t formatBytes=sizeof(WAVEFORMATEX));
-    bool start(std::wstring excludedEndpoint={},
-               CaptureVideoSyncClock clock=CaptureVideoSyncClock::StreamPts);
-    void stop();
-    bool push(const void* data,size_t bytes,double ptsMs,bool discontinuity);
-    // Arrival is the matching original capture frame, not the latest callback.
-    // Omit only when the source did not carry the matching frame's arrival.
-    void videoPresented(double ptsMs,int64_t host100ns,std::optional<int64_t> arrival100ns={});
-    // Invalidate software presentation.  A video graph rebuild can preserve
-    // the audio clock; callers that are actually pausing the transport may
-    // request the old audio reset explicitly.
-    void videoReset(bool resetAudio=true);
-    void setGain(float);
-    // Records that the input arrived as a decoded bitstream (capture passthrough).
-    void setInputBitstream(std::wstring kind);
-    // 0 automatic, 1 manual, 2 off. Positive offset delays sound.
-    void setSync(unsigned mode,int offsetMs);
-    CaptureAudioState snapshot()const;
-private:
-    struct Impl;std::unique_ptr<Impl> p_;
+    bool configure(const WavePcmFormat&) { return false; }
+    bool configure(const WAVEFORMATEX&,size_t =sizeof(WAVEFORMATEX)) { return false; }
+    bool start(std::wstring ={}, CaptureVideoSyncClock =CaptureVideoSyncClock::StreamPts) { return false; }
+    void stop() {}
+    bool push(const void*,size_t,double,bool) { return false; }
+    void videoPresented(double,int64_t,std::optional<int64_t> ={}) {}
+    void videoReset(bool =true) {}
+    void setGain(float) {}
+    void setInputBitstream(std::wstring) {}
+    void setSync(unsigned,int) {}
+    CaptureAudioState snapshot()const { return {}; }
 };
 }
