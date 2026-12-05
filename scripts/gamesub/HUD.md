@@ -90,7 +90,7 @@ python3 scripts/gamesub/package_hud.py --with-backend --output /absolute/path/Ga
 
 描述第一部分的类别/颜色与第二部分的型号可以补充合并；明确换车、移动方式改变、型号/类别/颜色冲突时清除旧车属性。字段保留各自 `…UpdatedAt`；行计时采用当前可见信息的最早时间，补报型号不刷新旧颜色。保留原始参数和完整播报，不从外部车型知识推断类别。
 
-后端另发 `event: "police"`，沿用 epoch、offset_ms、npc_mode、npc_mode_revision；status 为警情快照或 null。新宿主通过 `gameSubPolice` 传入 `hudState.policeStatus` 与同一播放时钟的 `timeSeconds`，每 250 ms 刷新事实年龄。静默只改变新鲜度；暂停、切源、RESET/GAP 清空。需要包含此桥的新版宿主，单独更新显示/Python ZIP 不会给旧 EXE 增加 C++ 接口。本轮验证为真实数据库到 Qt Quick 的后半段，未构建或安装 Windows EXE。
+后端另发 `event: "police"`，沿用 epoch、offset_ms、npc_mode、npc_mode_revision；status 为警情快照或 null。新宿主通过 `gameSubPolice` 传入 `hudState.policeStatus` 与同一播放时钟的 `timeSeconds`，每 250 ms 刷新事实年龄。最后一条确认的警频通报满 60 秒没有更新时，详情卡沿现有动画收起；没有新增情报的确认通报也续时，暂定结果和同条字幕反复刷新不续时。静默收起不改写警方通缉状态。原生事件 75（`dispatch: all units stand down`）触发立即收起；撤回原话仍作为无线电字幕显示。暂停、切源、RESET/GAP 清空。需要包含此桥的新版宿主，单独更新显示/Python ZIP 不会给旧 EXE 增加 C++ 接口。
 
 
 ### 官方地点译名修正
@@ -113,7 +113,7 @@ schema-3 metadata 可以包含 `official_parameter_translations`，以槽位及�
 
 增援/救援请求、路障部署与设置、警力调派和到场，以及空中单位不可用、返航、加油等通报，写入 `deployments`。每项为 `{unit, stage, label?, assetId, updatedAt}`；同一单位的新阶段替换旧阶段，其他单位和原时间独立保留。覆盖普通警力、特警、战术单位、空中单位、急救、消防、警犬、国安局、海岸警卫队、军方、坦克、水上和绳降单位。调度阶段依据该条已核验的原始英文语句区分请求、已调派、在途、即将到场和已到场，不能仅凭规则名把请求提升为到场。
 
-HUD 默认至少显示20秒（`deploymentDurationSec`）；匹配同一 `assetId` 的已确认字幕仍在显示时，延长到该字幕结束后约5秒（`deploymentCaptionTailSec`）。字幕值快照保留 `audioId` 及 `provisional`；暂定字幕和其他音频的字幕不续期。各单位独立退场，过期只隐藏状态标识，不将原始部署事实改为撤回。不同单位可同时显示并自动换行；支援通报不再另生重复横条。
+详情卡有其他情报时，支援标识独立显示至少20秒（`deploymentDurationSec`）；匹配同一 `assetId` 的已确认字幕仍在显示时，延长到该字幕结束后约5秒（`deploymentCaptionTailSec`）。仅有支援信息时，保留显示直至详情卡按自身规则退场。暂定字幕和其他音频不延长单个支援标识的显示期。过期只改变显示，不将原始部署事实改为撤回。不同单位可同时显示并自动换行。
 
 ### 信息更新动效（2026-12-05）
 

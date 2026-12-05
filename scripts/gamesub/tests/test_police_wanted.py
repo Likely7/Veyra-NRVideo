@@ -11,6 +11,7 @@ PURSUIT = 'audio_100417000_000aa8c9'
 QUIET_HEAT = 'audio_1368a000_16b37916'
 CRIME = 'audio_100417000_00316574'
 ALARM = 'audio_100417000_03b75cc3'
+STAND_DOWN = 'audio_1ce0f000_03634655'
 
 
 class WantedMetadataTests(unittest.TestCase):
@@ -26,6 +27,15 @@ class WantedMetadataTests(unittest.TestCase):
         self.assertEqual(delta['wantedPhase']['state'], 'pursuit')
         self.assertEqual(delta['visual']['state'], 'visual')
         self.assertNotIn('stars', delta['wantedPhase'])
+
+    def test_real_stand_down_clears_previous_search_and_is_not_lost_visual(self):
+        state = PoliceState()
+        self.apply(state, project(RECORDS[PURSUIT]))
+        self.assertEqual(project(RECORDS[STAND_DOWN]), dict(clear=True, search=dict(state='standdown')))
+        snapshot = self.apply(state, project(RECORDS[STAND_DOWN]), 101)
+        self.assertEqual(set(snapshot), {'search','lastReport'})
+        self.assertEqual(snapshot['search'], dict(state='standdown',updatedAt=101))
+        self.assertNotIn('clear', project(RECORDS[ALARM]))
 
     def test_real_speech_context_confirmation_also_restores_white_pursuit(self):
         for aid in ['audio_306966000_123f3214','audio_306966000_1aee692b']:

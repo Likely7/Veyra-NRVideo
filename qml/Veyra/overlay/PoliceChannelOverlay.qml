@@ -43,6 +43,7 @@ Item {
     readonly property bool bottomRight: position === "bottomRight"
     property bool showSourceText: false     // Optional English original, OFF by default
     property real factExpireSec: 45         // Freshness threshold; silence never erases reported facts
+    readonly property real statusIdleSec: 60
     property real majorEventDurationSec: 6.5
     property real deploymentDurationSec: 20 // Minimum display lifetime; matching subtitles may extend it.
     property real deploymentCaptionTailSec: 5
@@ -66,12 +67,14 @@ Item {
         if (JSON.stringify(previous) !== JSON.stringify(next)) deploymentHoldUntil = next
     }
     onStatusChanged: {
+        if (!status) lastRadioCaptionAt = -1
         updateDeploymentHolds()
         syncCaptionClock()
         refreshStatusPresentation()
     }
     onCaptionChanged: { updateDeploymentHolds(); syncCaptionClock() }
     onCaptionsChanged: updateDeploymentHolds()
+    onCaptionInputsChanged: Qt.callLater(updateRadioActivity)
     onCurrentTimeSecChanged: { updateDeploymentHolds(); refreshStatusPresentation() }
 
     // --- 4. Simulation / playback clock (seconds) --------------------------
@@ -95,6 +98,22 @@ Item {
     // Identity belongs to an utterance, never to its dispatcher/officer role.
     property var captions: null
     readonly property var captionInputs: captions !== null ? captions : caption ? [caption] : []
+    property var activeConfirmedRadioKeys: []
+    property real lastRadioCaptionAt: -1
+    function updateRadioActivity() {
+        const keys = []
+        let at = lastRadioCaptionAt
+        for (const value of (captionInputs || [])) {
+            if (!value || value.visible === false || value.provisional === true || !captionPlain(value).trim()) continue
+            const key = captionKey(value)
+            keys.push(key)
+            if (activeConfirmedRadioKeys.indexOf(key) >= 0) continue
+            const stamp = captionTime(value)
+            at = Math.max(at, stamp >= 0 && stamp <= currentTimeSec ? stamp : currentTimeSec)
+        }
+        activeConfirmedRadioKeys = keys
+        lastRadioCaptionAt = at
+    }
     readonly property var visibleCaptionInputs: {
         const seen = {}, values = []
         for (const value of captionInputs) {
@@ -149,17 +168,29 @@ Item {
     }
     function inputStatusVisible(value) {
         if (!showStatus || !hasVideoArea || !value) return false
-        if (inputFact(value.visual) && value.visual.state || inputFact(value.search) && value.search.state
-            || inputFact(value.wantedStyle) || inputFact(value.threat) && value.threat.label
-            || inputFact(value.mobility) && (value.mobility.description || value.mobility.mode)
-            || inputFact(value.location) && String(value.location.place || "").trim()
-            || inputFact(value.suspects) && ["identified","multiple","split"].indexOf(value.suspects.state)>=0) return true
+        const report = value.lastReport
+        const reportAt = report && report.confirmed === true && inputFact(report) ? Number(report.updatedAt) : -1
+        const radioAt = Math.max(reportAt, lastRadioCaptionAt <= currentTimeSec ? lastRadioCaptionAt : -1)
+        const stopAt = value.search && value.search.state === "standdown" && inputFact(value.search)
+            ? Number(value.search.updatedAt) : -1
+        function eligible(fact) {
+            return inputFact(fact) && Number(fact.updatedAt) > stopAt
+                && currentTimeSec-Math.max(radioAt,Number(fact.updatedAt)) < statusIdleSec
+        }
+        return hasStatusDetail(value, eligible)
+            || (value.deployments || []).some(p => eligible(p) && p.stage)
+    }
+    function hasStatusDetail(value, eligible) {
+        if (eligible(value.visual) && value.visual.state
+            || eligible(value.search) && value.search.state && value.search.state !== "standdown"
+            || eligible(value.wantedStyle) || eligible(value.threat) && value.threat.label
+            || eligible(value.mobility) && (value.mobility.description || value.mobility.mode)
+            || eligible(value.location) && String(value.location.place || "").trim()
+            || eligible(value.suspects) && ["identified","multiple","split"].indexOf(value.suspects.state)>=0) return true
         const people = value.appearances != null ? value.appearances : value.appearance ? [value.appearance] : []
-        if (people.some(p => inputFact(p) && (p.description || p.marking))) return true
-        if ((value.clothing || []).some(p => p.subjectId !== "suspect_c"
-            && ["headgear","top","bottom","fullBody"].some(k => inputFact((p.parts || {})[k]) && p.parts[k].description))) return true
-        return (value.deployments || []).some(p => inputFact(p) && p.stage && currentTimeSec <= Math.max(
-            Number(p.updatedAt)+deploymentDurationSec, Number(deploymentHoldUntil[p.unit+":"+p.updatedAt] || 0)))
+        if (people.some(p => eligible(p) && (p.description || p.marking))) return true
+        return (value.clothing || []).some(p => p.subjectId !== "suspect_c"
+            && ["headgear","top","bottom","fullBody"].some(k => eligible((p.parts || {})[k]) && p.parts[k].description))
     }
     function refreshStatusPresentation() {
         if (!presentationReady) return
@@ -846,12 +877,12 @@ Item {
     readonly property var visualObj: displayedStatus && displayedStatus.visual && displayedStatus.visual.state
                                       ? reportedFact(displayedStatus.visual) : null
     readonly property var searchObj: displayedStatus && displayedStatus.search && displayedStatus.search.state
+                                      && displayedStatus.search.state !== "standdown"
                                       ? reportedFact(displayedStatus.search) : null
     readonly property string visualState: visualObj ? String(visualObj.state) : ""
     readonly property bool visualStale: visualObj !== null && !isFreshEnough(visualObj.updatedAt)
     readonly property bool isVisualConfirmed: !visualStale && (visualState === "visual" || visualState === "regained")
     readonly property bool isVisualLost: visualState === "lost"
-    readonly property bool isStandDown: searchObj !== null && searchObj.state === "standdown"
     readonly property color visualAccent: wantedRailTone
     readonly property string visualIconState: wantedHeat ? "reported" : visualState
     readonly property string visualStateLabel: {
@@ -862,7 +893,7 @@ Item {
         case "reported": return "接到报案"
         case "suspected": return "疑似发现"
         default: return visualObj && visualObj.detail ? String(visualObj.detail)
-                       : searchObj ? (isStandDown ? "各单位撤回" : "搜索通报") : ""
+                       : searchObj ? "搜索通报" : ""
         }
     }
     readonly property string visualHeadline: visualStale ? "末次：" + visualStateLabel : visualStateLabel
@@ -871,7 +902,6 @@ Item {
         switch (searchObj.state) {
         case "active": return "继续搜索"
         case "ordered": return "已下达搜索指令"
-        case "standdown": return "已下达撤回指令"
         default: return searchObj.label || ""
         }
     }
@@ -1052,13 +1082,16 @@ Item {
     }
     readonly property var deploymentItems: {
         if (!displayedStatus || !displayedStatus.deployments) return []
+        // A support-only detail card follows the card's own lifetime. In a
+        // fuller card, individual support rows still retire independently.
+        const supportOnly = !hasStatusDetail(displayedStatus, value => reportedFact(value) !== null)
         const ranks = {on_scene:0, incoming:1, deploying:1, pending:2,
                        reported:3, unavailable:4, leaving:5, withdrawn:6}
         return displayedStatus.deployments.filter(function(item) {
             if (!item || !item.stage || !reportedFact(item)) return false
             const until = Math.max(Number(item.updatedAt) + root.deploymentDurationSec,
                                   Number(root.deploymentHoldUntil[item.unit + ":" + item.updatedAt] || 0))
-            if (root.displayTimeSec > until) return false
+            if (!supportOnly && root.displayTimeSec > until) return false
             return true
         }).slice().sort(function(a, b) {
             return (ranks[root.supportPhase(a.stage)] ?? 99)
@@ -1532,7 +1565,7 @@ Item {
                                         Layout.fillWidth: true
                                         text: root.headerLabel
                                         horizontalAlignment: Text.AlignHCenter
-                                        color: root.isStandDown ? root.cInkSecondary : root.cInkPrimary
+                                        color: root.cInkPrimary
                                         font.pixelSize: root.mergeSearch ? root.pxBody : root.pxHeadline
                                         elide: Text.ElideRight
                                     }
@@ -1593,7 +1626,7 @@ Item {
                                     width: parent.width
                                     height: 1
                                     color: root.cDivider
-                                    visible: root.visualObj !== null && !root.isStandDown
+                                    visible: root.visualObj !== null
                                         && (root.mobilityObj !== null || root.locationObj !== null
                                             || root.appearanceColumns.length > 0 || root.threatObj !== null
                                             || root.showSuspectsChip || root.showDeploymentChip)
@@ -1608,12 +1641,11 @@ Item {
                                     transform: LayoutShift { item: factsCol }
                                     width: parent.width
                                     spacing: 5
-                                    visible: !root.isStandDown
 
                                 MotionBlock {
                                     id: mobilityBlock
                                     width: parent.width
-                                    source: root.mobilityObj && !root.isStandDown ? root.mobilityObj : null
+                                    source: root.mobilityObj
                                     // Structured Vehicle/Mode row
                                     RowLayout {
                                         id: mobilityRow
