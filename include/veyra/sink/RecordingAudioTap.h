@@ -21,12 +21,10 @@ public:
 
 // Any thread. Several recorders listen at once (a recording and the instant
 // replay buffer, #103): each adds itself and removes itself when it is done.
-void addRecordingAudioSink(std::shared_ptr<RecordingAudioSink> sink);
-void removeRecordingAudioSink(const RecordingAudioSink* sink);
-bool recordingAudioActive();
-// What the renderer calls: forwards to every sink added, nullptr while none is.
-std::shared_ptr<RecordingAudioSink> recordingAudioSink();
-// The clock the recorder stamps video and audio with (steady_clock, µs).
-int64_t recordingClockUs();
+inline void addRecordingAudioSink(std::shared_ptr<RecordingAudioSink>){}
+inline void removeRecordingAudioSink(const RecordingAudioSink*){}
+inline bool recordingAudioActive(){return false;}
+inline std::shared_ptr<RecordingAudioSink> recordingAudioSink(){return {};}
+inline int64_t recordingClockUs(){return 0;}
 
 } // namespace veyra::sink

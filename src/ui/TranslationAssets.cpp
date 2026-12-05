@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "TranslationAssets.h"
-#include "WinCaptionReader.h"
 #include "veyra/Log.h"
 #include "veyra/FileIdentity.h"
 
