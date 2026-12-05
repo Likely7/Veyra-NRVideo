@@ -210,6 +210,9 @@ struct CaptureCompressedDecoder::Impl {
             target->format=AV_PIX_FMT_NV12;target->width=outputWidth;target->height=outputHeight;
             if(av_frame_get_buffer(target,32)<0){error="native-size stream output allocation failed";++failures;return false;}
         }
+        // Pick the upload slot at the moment of the write. A slot the GPU is
+        // still reading stays untouched; the converted NV12 is not copied again.
+        pipeline::selectCaptureUploadTarget(*target);
         if (planarToNv12(frame, target)) { copyFrameProperties(frame, target, true); return true; }
         // swscale cannot supply the analysis pixels of an upload-backed target.
         pipeline::useCaptureUploadCpuPlanes(*target);

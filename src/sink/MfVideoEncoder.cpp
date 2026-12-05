@@ -1,4 +1,5 @@
 #include "veyra/sink/VideoEncoder.h"
+#include "veyra/source/Nv12Pack.h"
 #include "veyra/sink/AnnexBParameterSets.h"
 #include "veyra/sink/MfLiveEncoder.h"
 #include "veyra/pipeline/EnhanceGraph.h"
@@ -191,7 +192,7 @@ private:
     bool drainOutputs(bool waitForOutput);
     bool writeSample(IMFSample* sample);
     bool convertToNv12(unsigned frameSlot,bool generated);
-    bool sampleFromPacked(int64_t pts,IMFSample** sample);
+    bool sampleFromReadback(int64_t pts,IMFSample** sample);
     bool openTransform(const EncoderConfig& config);
     bool submitSample(IMFSample* sample);
 
@@ -222,7 +223,6 @@ private:
     StateTracker states_;
     ComPtr<ID3D12Resource> y_,uv_,yRead_,uvRead_;
     UINT yPitch_=0,uvPitch_=0;
-    std::vector<uint8_t> packed_;
     HANDLE fenceEvent_=nullptr;
     bool mfAcquired_=false;
     // Live recorder: sample times are microseconds (x10 in MF units) and key
@@ -274,7 +274,6 @@ bool MfVideoEncoder::open(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& rin
         return SUCCEEDED(ctx.device()->CreateCommittedResource(&hp,D3D12_HEAP_FLAG_NONE,&bd,D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(&out)));
     };
     if(!makeReadback(height_,width_,yRead_,yPitch_)||!makeReadback(height_/2,width_,uvRead_,uvPitch_))return false;
-    packed_.resize(size_t(width_)*height_+size_t(width_)*(height_/2));
     fenceEvent_=CreateEventW(nullptr,FALSE,FALSE,nullptr);
     if(!fenceEvent_){error_=std::format(L"CreateEvent win32={}",GetLastError());return false;}
     if(!check(transform_->ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH,0),L"Flush"))return false;
@@ -747,29 +746,26 @@ bool MfVideoEncoder::convertToNv12(unsigned frameSlot,bool generated){
             return false;
         }
     }
-    for(unsigned plane=0;plane<2;++plane){
-        void* mapped=nullptr;
-        ID3D12Resource* resource=plane?uvRead_.Get():yRead_.Get();
-        const UINT pitch=plane?uvPitch_:yPitch_;
-        const uint32_t rows=plane?height_/2:height_;
-        if(FAILED(resource->Map(0,nullptr,&mapped)))return false;
-        uint8_t* destination=plane?packed_.data()+size_t(width_)*height_:packed_.data();
-        for(uint32_t row=0;row<rows;++row){
-            std::memcpy(destination+size_t(row)*width_,static_cast<const uint8_t*>(mapped)+size_t(row)*pitch,width_);
-        }
-        resource->Unmap(0,nullptr);
-    }
     return true;
 }
 
-bool MfVideoEncoder::sampleFromPacked(int64_t pts,IMFSample** sample){
+bool MfVideoEncoder::sampleFromReadback(int64_t pts,IMFSample** sample){
+    const size_t bytes=veyra::source::tightNv12Bytes(width_,height_);
     ComPtr<IMFMediaBuffer> buffer;
-    if(FAILED(MFCreateMemoryBuffer(DWORD(packed_.size()),&buffer)))return false;
+    if(FAILED(MFCreateMemoryBuffer(DWORD(bytes),&buffer)))return false;
     BYTE* data=nullptr;
     if(FAILED(buffer->Lock(&data,nullptr,nullptr)))return false;
-    std::memcpy(data,packed_.data(),packed_.size());
+    void* yMapped=nullptr;void* uvMapped=nullptr;
+    const HRESULT yHr=yRead_->Map(0,nullptr,&yMapped);
+    const HRESULT uvHr=SUCCEEDED(yHr)?uvRead_->Map(0,nullptr,&uvMapped):E_FAIL;
+    const bool mapped=SUCCEEDED(yHr)&&SUCCEEDED(uvHr)&&yMapped&&uvMapped;
+    if(mapped)veyra::source::packTightNv12(data,static_cast<const uint8_t*>(yMapped),yPitch_,static_cast<const uint8_t*>(uvMapped),uvPitch_,width_,height_);
+    const D3D12_RANGE none{0,0};
+    if(SUCCEEDED(uvHr))uvRead_->Unmap(0,&none);
+    if(SUCCEEDED(yHr))yRead_->Unmap(0,&none);
     buffer->Unlock();
-    buffer->SetCurrentLength(DWORD(packed_.size()));
+    if(!mapped)return false;
+    buffer->SetCurrentLength(DWORD(bytes));
     ComPtr<IMFSample> created;
     if(FAILED(MFCreateSample(&created))||FAILED(created->AddBuffer(buffer.Get())))return false;
     const LONGLONG time=pts*kTicksPerSecond*fpsDen_/fpsNum_;
@@ -791,7 +787,7 @@ bool MfVideoEncoder::encode(unsigned frameSlot,bool generated,int64_t pts){
     }
     if(!convertToNv12(frameSlot,generated))return false;
     IMFSample* sample=nullptr;
-    if(!sampleFromPacked(pts,&sample))return false;
+    if(!sampleFromReadback(pts,&sample))return false;
     return submitSample(sample);
 }
 
@@ -856,9 +852,7 @@ bool MfVideoEncoder::encodeNv12(const uint8_t* y,uint32_t yPitch,const uint8_t* 
     if(FAILED(MFCreateMemoryBuffer(size,&buffer))){error_=L"MFCreateMemoryBuffer failed";return false;}
     BYTE* data=nullptr;
     if(FAILED(buffer->Lock(&data,nullptr,nullptr))){error_=L"IMFMediaBuffer::Lock failed";return false;}
-    for(uint32_t row=0;row<height_;++row)std::memcpy(data+size_t(row)*width_,y+size_t(row)*yPitch,width_);
-    uint8_t* chroma=data+size_t(width_)*height_;
-    for(uint32_t row=0;row<height_/2;++row)std::memcpy(chroma+size_t(row)*width_,uv+size_t(row)*uvPitch,width_);
+    veyra::source::packTightNv12(data,y,yPitch,uv,uvPitch,width_,height_);
     buffer->Unlock();
     buffer->SetCurrentLength(size);
     ComPtr<IMFSample> created;

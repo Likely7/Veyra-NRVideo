@@ -760,7 +760,8 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
         // the ingest copy is one memcpy per plane instead of one per row.
         if(av_frame_get_buffer(*f,256)<0)return false;
     }
-    log::info("capture",std::format("mailbox frames uploadBacked={} of 3 layoutFormat={} frameFormat={} (single CPU copy when 3)",uploadBacked,int(p.layout.format),int(uploadFrames&&uploadBacked==3?uploadFormat:p.layout.format)));
+    const unsigned uploadSlots=p.frame&&pipeline::captureUploadFrame(p.frame)?pipeline::captureUploadFrame(p.frame)->uploadSlotCount():0u;
+    log::info("capture",std::format("mailbox frames uploadBacked={} of 3 uploadSlots={} layoutFormat={} frameFormat={} (single CPU copy when 3; second slot is used while the GPU still reads the first)",uploadBacked,uploadSlots,int(p.layout.format),int(uploadFrames&&uploadBacked==3?uploadFormat:p.layout.format)));
     p.stagingBusy=false;
     if(!p.frameEvent)p.frameEvent=CreateEventW(nullptr,FALSE,FALSE,nullptr);
     return p.frameEvent!=nullptr;
@@ -1800,14 +1801,20 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
             for(auto& decoder:p.extraDecoders)p.extraDecodeThreads.emplace_back([&p,raw=decoder.get()]{p.mjpegLoop(*raw);});
             log::info("capture-decode",std::format("parallel MJPEG decode workers={} targets={} uploadBacked={} queue={}",1+p.extraDecoders.size(),p.compressedFree.size(),uploadTargets,p.compressedQueueLimit));
         }else{
+        unsigned uploadTargets=0;
         for(int i=0;i<2;++i){
-            AVFrame* frame=av_frame_alloc();if(!frame)return false;
-            frame->format=AV_PIX_FMT_NV12;frame->width=int(p.layout.width);frame->height=int(p.layout.height);
-            if(av_frame_get_buffer(frame,32)<0){av_frame_free(&frame);return false;}
+            AVFrame* frame=GetEnvironmentVariableW(L"VEYRA_TEST_CAPTURE_CPU_FRAMES",nullptr,0)==0?
+                pipeline::allocCaptureUploadFrame(static_cast<ID3D12Device*>(desc.d3d12Device),AV_PIX_FMT_NV12,p.layout.width,p.layout.height):nullptr;
+            if(frame)++uploadTargets;
+            else{
+                frame=av_frame_alloc();if(!frame)return false;
+                frame->format=AV_PIX_FMT_NV12;frame->width=int(p.layout.width);frame->height=int(p.layout.height);
+                if(av_frame_get_buffer(frame,32)<0){av_frame_free(&frame);return false;}
+            }
             if(i==0)p.workerFrame=frame;else p.compressedFree.push_back(frame);
         }
         p.decodeStop=false;p.decodeThread=std::thread([&p]{p.decodeLoop();});
-        log::info("capture-decode",std::format("decode worker started queue={} backend={} (single decode thread)",p.compressedQueueLimit,p.compressedDecoder.backendName()));
+        log::info("capture-decode",std::format("decode worker started queue={} backend={} uploadBacked={} (single decode thread)",p.compressedQueueLimit,p.compressedDecoder.backendName(),uploadTargets));
         }
     }
     p.elgatoHdr=std::move(elgatoHdr);
