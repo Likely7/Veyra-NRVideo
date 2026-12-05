@@ -30,7 +30,7 @@
 <!-- veyra-creator-and-tutorials:end -->
 
 <!-- veyra-main-pr-integration -->
-**Veyra 2.2.2** · [Download and release notes](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.2)
+**Veyra 2.2.4** · [Download and release notes](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4)
 
 
 ### Real-time GPU Video Enhancement for Windows
@@ -117,13 +117,13 @@ Turn local video, capture cards and game streaming into one real-time GPU enhanc
 
 **📖 [English User Guide / GitHub Wiki](https://github.com/Likely7/Veyra-NRVideo/wiki)** — installation, software setup, capture card compatibility, troubleshooting, and community-tested solutions. [中文知识库（飞书）](https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home).
 
-## Latest update · 2.2.2
+## Latest update · 2.2.4
 
-- Native Y210/P210 capture, steadier VFG at fixed 60-to-30, and better capture recovery and sound.
-- Lanczos-2 AA downscaling, Smart SR and hands-on PS5/Xbox keyboard and mouse mapping.
-- Performance diagnostics, signed in-app update progress, and fallback downloads for translation models.
+- Rebuilt fixed-refresh frame pacing (`DisplayLockedPacing`) across 60/120/144/180 Hz displays, true DXGI scanout FPS + monitor-agnostic 200 ms 1% low, and eliminated false FG scheduling downgrades.
+- Unified NVIDIA and AMD under default-on DirectML + HLSL Performance Optimized VFG with Flash-LDS fused `FGX_Medium` shaders.
+- Upgrades for PS5/Xbox streaming & controllers (PS5 auto vehicle adaptive triggers, Xbox WebView2 V2 & capture control fixes), GameSub audio-fingerprint subtitles, Dolby Vision/HDR, Intel Arc FSR4, AMD NR, OBS virtual camera, CLI/IPC, and 10-language UI.
 
-[Full 2.2.2 changes and test results](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.2)
+[Full 2.2.4 changes](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4) · [2.2.3 release](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.3)
 
 ## Highlights
 
@@ -137,7 +137,7 @@ Turn local video, capture cards and game streaming into one real-time GPU enhanc
 
 ## Install and upgrade
 
-Download the [Veyra 2.2.2 Setup EXE or portable ZIP](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.2) for Veyra's active GPU. Run Setup, or extract the portable ZIP with Windows or 7-Zip into a new writable folder and launch **Veyra.exe**. You need one GPU package to run the application; source assets are only for rebuilding. Windows 11 x64 and DirectX 12 are required; Qt and approved runtimes are included, while GPU/capture drivers are installed separately. Backend hardware requirements vary; most local tests used an RTX 5070.
+Download the [Veyra 2.2.4 Setup EXE or portable ZIP](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4) for Veyra's active GPU. Run Setup, or extract the portable ZIP with Windows or 7-Zip into a new writable folder and launch **Veyra.exe**. You need one GPU package to run the application; source assets are only for rebuilding. Windows 11 x64 and DirectX 12 are required; Qt and approved runtimes are included, while GPU/capture drivers are installed separately. Backend hardware requirements vary; most local tests used an RTX 5070.
 
 Start with effects off, check picture/sound, then enable effects individually. High resolution, layered NR and frame generation increase GPU/VRAM requirements.
 
@@ -246,7 +246,7 @@ ANR host source is traceable; beta runtime files are excluded under upstream res
 
 Developer entry: [current documentation](docs/README.md), [build and validation](docs/DEVELOPMENT.md), [UI code responsibilities](docs/ARCHITECTURE.md). Historical task notes are indexed separately.
 
-Original code: GPL-3.0. The combined Chiaki streaming application is also subject to AGPL-3.0 and its OpenSSL exception (licenses/remoteplay). [Third-party notices](THIRD_PARTY_NOTICES.md), [2.2.2 build and corresponding source](docs/BUILD_2.2.2.md). Source Git excludes proprietary runtimes/models. Release manifests audit publisher files, not hash-lock user DLL replacements.
+Original code: GPL-3.0. The combined Chiaki streaming application is also subject to AGPL-3.0 and its OpenSSL exception (licenses/remoteplay). [Third-party notices](THIRD_PARTY_NOTICES.md), [2.2.4 corresponding source](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4-sources). Source Git excludes proprietary runtimes/models. Release manifests audit publisher files, not hash-lock user DLL replacements.
 
 ## Support
 
@@ -266,7 +266,7 @@ Original code: GPL-3.0. The combined Chiaki streaming application is also subjec
 <p align="center">
   <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="WeChat donation" width="220">
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/community/group-15-20261119.png" alt="Veyra community group 15" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/community/qq-group-2-20261202.png" alt="Veyra DLSS5 QQ group 2 (1135616840)" width="220">
 </p>
 
-Left: optional donation, no feature restrictions. Right: community group 15; QR valid **before 2026-11-26** as shown. Check repository updates after expiry.
+The left QR code is for optional WeChat donations. The right QR code joins Veyra DLSS5 QQ group 2 (1135616840).

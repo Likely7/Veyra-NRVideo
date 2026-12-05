@@ -1,5 +1,21 @@
 # 当前工作日志
 
+## 2026-12-05 Veyra 2.2.4 正式发布
+
+以用户实测验收的 NVIDIA 与 AMD 正式包直接发布（`E:/项目/Veyra/releases/Veyra-2.2.4-release-20261204`），标签 `v2.2.4` 与 `v2.2.4-sources` 对应产品提交 `d4f731fe9e5cd136c024aa57fcd74299b9b9804e`。包含 2.2.3 之后全部修复与新增功能：统一 NVIDIA/AMD 性能优先 VFG（DirectML + HLSL 含 Flash-LDS 融合 `FGX_Medium`）、60/120/144/180 Hz 全刷 `DisplayLockedPacing` 送显节奏修复、跨刷新率自适应 200 ms 真实 DXGI 上屏 1% Low、假性/粘性补帧调度降档修复、采集卡 WASAPI 与 GC573 5.1/7.1、Dolby Vision/HDR/EDID/HLG/BT.2390 截图、PS5 远程串流/PC 麦克风/自适应扳机自动上下车、Xbox WebView2 V2 与采集卡纯控制修复、GameSub 广播字幕、AMD NR（#417–#420/#491）、Intel Arc FSR4、OBS 虚拟摄像头、专业模式折叠遥测条、CLI/IPC 与 10 语词表。
+
+NVIDIA（3,218 项）与 AMD（3,854 项）便携 ZIP 均通过 `package-portable-update.py::inspect_bundle()` 逐文件 SHA-256 与生产公钥校验，`Veyra-portable-update-v1.json` 已完成 Ed25519 签名与独立验签。`veyra_live_timing_tests`、`veyra_presentation_worker_tests`、`veyra_ui_contract_tests` 与 `frame-pacing-60hz-gate.py`（真实/虚拟 60 Hz 均为 0 丢帧 / 60.0 fps）全过。[正式发布](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4) · [对应源码](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4-sources) · [更新说明](RELEASE_NOTES_2.2.4.md)
+
+## 2026-12-02 Veyra 2.2.3 正式发布
+
+以用户验收的 NVIDIA 和 AMD 测试包为基准制作正式便携包和安装器。标签 `v2.2.3` 和 `v2.2.3-sources` 对应产品提交 `a5934c853bcd4235401e70f4af0a9e1bac09de5d`。正式化仅更新包说明、渠道和运行时清单，程序、着色器与模型沿用验收版本。AMD VFG 随 AMD 两种包交付。公开主分支同步说明与 QQ 群码，精确产品源码保存在发行标签。
+
+运行 `package.py packages`、`package.py sources` 与 `sign-and-checksums.py`。Inno 安装器离线验包核对 NVIDIA 1,875 个、AMD 2,514 个文件。Ed25519 更新索引独立验签。用 `test-production-update-223.py` 通过实际 2.2.2 NVIDIA 更新工作器先准备再激活，验过 1,870 个文件，旧版回滚入口、偏好、预设和 LUT 保留。首轮将准备与激活放在一次调用中，按工作器的两步协议复测通过。
+
+发布说明核对 2.2.2 后的 108 个提交，附中英文 NR 与 VFG 实际界面、增强链路图和用户提供的 1:1 去糊对照。Release 和主分支社区入口使用 QQ 群 1135616840，微信赞助图按原样保留。 [本地发行制品](<E:/项目/Veyra/releases/codex-publish-223-20261202>) · [打包验证](<E:/项目/Veyra/logs/codex-publish-223-20261202/package-verification.json>) · [更新测试](<E:/项目/Veyra/logs/codex-publish-223-20261202/update/prepare-and-activate/production-update-smoke.json>) · [图文报告](RELEASE_NOTES_2.2.3.md)
+
+公开前用 `verify-publication.py draft` 核对应用和对应源码共 18 项资产、GitHub 摘要、标签与正文。通过 `gh release edit` 公开两个发行，其中应用设为最新版。 [正式发布](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.3) · [对应源码](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.3-sources) · [发布前核验](<E:/项目/Veyra/logs/codex-publish-223-20261202/release-draft-verified.json>)
+
 ## 2026-12-02 原生 1:1 去糊与采集恢复 2.2.3 本地包
 
 从 `a5934c85` 重打 NVIDIA 和 AMD 本地测试包。主程序与已实测的 RTX 5070 修复版逐字节一致，三个去糊 QML 和词表与当前源码一致。使用 `tmp/codex-release-223-native-deblur-recovery-20261202/package.py` 的 `stage`、`archive`、`installers` 模式。NVIDIA 两种包各验 1875 文件，AMD 两种包各验 2514 文件，安装器均按 PE 2.2.3.0 离线解包逐文件通过。正式更新信任沿用上批，Loopback 测试模式关闭。四份包和四份对应源码重新计算 SHA-256 均与清单一致。
