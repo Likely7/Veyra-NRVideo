@@ -109,10 +109,15 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     hud.setProperty('caption', caption)
 
     # TC-01: accepted terminal layouts plus a single shared geometric clock.
-    expected = [(260,42),(268,258),(300,287)]
+    terminal = []
     for i, state in enumerate((minimal, full, wide)):
         apply(state, True)
-        check('accepted terminal geometry '+str(i), (card.width(), card.height()) == expected[i])
+        terminal.append((card.width(), card.height()))
+        check('terminal geometry contains the measured font and content '+str(i),
+              260 <= card.width() <= 300 and card.height() == content.height()+18)
+    check('terminal widths remain bounded and heights follow added facts',
+          terminal[0][0] == 260 and terminal[2][0] == 300
+          and terminal[0][1] < terminal[1][1] < terminal[2][1])
     apply(minimal, True)
     apply(full)
     expansion = sample('expansion')
@@ -208,7 +213,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     QTest.qWait(70)
     hud.setProperty('reducedMotion',True)
     QTest.qWait(30)
-    check('reduced motion immediately reaches terminal dimensions',(card.width(),card.height()) == (300,287))
+    check('reduced motion immediately reaches terminal dimensions',(card.width(),card.height()) == terminal[-1])
     check('reduced motion immediately clears velocities',all(value(x,'velocity') == 0 for x in hud.findChildren(QObject,'policeCardWidthMotion')))
     check('no QML warnings',not warnings)
     result=dict(success=True,count=len(checks),checks=checks,warnings=warnings,traces=traces)

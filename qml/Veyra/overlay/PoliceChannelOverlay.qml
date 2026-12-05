@@ -219,17 +219,32 @@ Item {
     // Reserve the full seconds/minutes range before the first clock tick.
     readonly property real ageColumnWidth: Math.ceil(ageMetrics.advanceWidth("999分钟前"))
     readonly property real chipAgeColumnWidth: Math.ceil(Math.max(ageMetrics.advanceWidth("59秒前"), ageMetrics.advanceWidth("1分钟前")))
-    FontMetrics { id: metaMetrics; font.family: root.uiFont; font.pixelSize: root.pxMeta }
-    FontMetrics { id: supportMetrics; font.family: root.uiFont; font.pixelSize: root.pxMeta; font.weight: Font.DemiBold }
-    FontMetrics { id: smallMetaMetrics; font.family: root.uiFont; font.pixelSize: Math.max(11,root.pxMeta-1) }
-    FontMetrics { id: ageMetrics; font.family: root.monoFont; font.pixelSize: root.pxMeta }
+    FontMetrics { id: metaMetrics; font.family: root.uiFont; font.pixelSize: root.pxMeta; font.weight: Font.Medium }
+    FontMetrics { id: supportMetrics; font.family: root.uiFont; font.pixelSize: root.pxMeta; font.weight: Font.Medium }
+    FontMetrics { id: smallMetaMetrics; font.family: root.uiFont; font.pixelSize: Math.max(11,root.pxMeta-1); font.weight: Font.Medium }
+    FontMetrics { id: ageMetrics; font.family: root.uiFont; font.pixelSize: root.pxMeta; font.weight: Font.Medium }
 
-    readonly property string uiFont: Qt.platform.os === "osx" ? "PingFang SC"
-                                   : Qt.platform.os === "windows" ? "Microsoft YaHei UI"
-                                   : "Noto Sans SC"
-    readonly property string monoFont: Qt.platform.os === "osx" ? "Menlo"
-                                     : Qt.platform.os === "windows" ? "Consolas"
-                                     : "monospace"
+    FontLoader { id: policeChineseFont; source: "fonts/SourceHanSansSC-Medium.otf" }
+    FontLoader { id: policeEnglishFont; source: "fonts/RobotoCondensed-Medium.ttf" }
+    readonly property string uiFont: policeChineseFont.status === FontLoader.Ready ? policeChineseFont.name
+        : Qt.platform.os === "osx" ? "PingFang SC" : Qt.platform.os === "windows" ? "Microsoft YaHei UI" : "Noto Sans SC"
+    // Qt on Windows can report the broader Roboto family for the same file.
+    // Select the condensed family explicitly after the Medium face is loaded.
+    readonly property string englishFont: policeEnglishFont.status === FontLoader.Ready ? "Roboto Condensed"
+        : "sans-serif"
+    function captionFont(text) {
+        return /[\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{323af}]/u.test(text) ? uiFont : englishFont
+    }
+    onUiFontChanged: Qt.callLater(arrangeStatusContent)
+
+    component HudText: Text {
+        font.family: root.uiFont
+        font.weight: Font.Medium
+        // This tree is scaled with the video. Preserve antialiasing and use a
+        // higher resolution distance field for the small HUD glyphs.
+        renderType: Text.QtRendering
+        renderTypeQuality: Text.HighRenderTypeQuality
+    }
 
     function dur(ms) { return reducedMotion ? 0 : ms }
     readonly property int radiusPanel: 2
@@ -258,7 +273,7 @@ Item {
     readonly property real captionWidthLimit: Math.max(0, Math.min(captionMaxWidth, designWidth-2*hudLeftMargin))
     readonly property real statusHeightLimit: Math.max(0, Math.min(statusMaxHeight,
         designHeight*0.74-hudTopMargin-(hudScale > 0 ? topInset/hudScale : 0)))
-    FontMetrics { id: headlineMetrics; font.family: root.uiFont; font.pixelSize: root.pxHeadline; font.weight: Font.DemiBold }
+    FontMetrics { id: headlineMetrics; font.family: root.uiFont; font.pixelSize: root.pxHeadline; font.weight: Font.Medium }
     function chipMeasure(label) { return metaMetrics.advanceWidth(label) + chipAgeColumnWidth + 38 }
     // These are upper bounds. Short reports use a compact card; long values
     // scroll inside the bounded column instead of extending into the picture.
@@ -588,7 +603,7 @@ Item {
         Component.onCompleted: { ready = true; value = targetColor }
     }
     property var textColors: ({})
-    component FactText: Text {
+    component FactText: HudText {
         id: inkText
         required property string inkKey
         property color targetInk: root.cInkPrimary
@@ -687,7 +702,7 @@ Item {
             interval: Math.max(2000,ticker.pages[Math.min(ticker.pageIndex,ticker.pages.length-1)].length*200+800)
             onTriggered: ticker.pageIndex = (ticker.pageIndex+1)%ticker.pages.length
         }
-        Text {
+        HudText {
             id: tickerText
             objectName: ticker.textObjectName
             readonly property rect inkBounds: metrics.tightBoundingRect(ticker.singleLine || "国")
@@ -938,7 +953,7 @@ Item {
     readonly property int clothingRowCount: Math.min(3,Math.max(0,...appearanceColumns.map(p => p.rows.length)))
     readonly property real personColumnWidth: (statusContent.width - (appearanceColumns.length > 1 ? 24 : 0))
         / Math.min(2, Math.max(1, appearanceColumns.length))
-    FontMetrics { id: clothingMetrics; font.family: root.uiFont; font.pixelSize: root.pxBody }
+    FontMetrics { id: clothingMetrics; font.family: root.uiFont; font.pixelSize: root.pxBody; font.weight: Font.Medium }
     function clothingBandHeight(key) {
         return Math.ceil(clothingMetrics.height + 2)
     }
@@ -1239,13 +1254,7 @@ Item {
         : captionSpeakerRole === "officer" ? "警员" : captionSpeakerRole === "air_dispatch" ? "空中支援" : "警频"
     readonly property bool captionShowEnglish: (showSourceText || caption && caption.showEnglish === true) && captionSourceText.length > 0
     readonly property string captionIdentity: caption ? String(caption.identity || "") + "|" + captionDisplayPlain : ""
-    FontMetrics {
-        id: captionMetrics
-        font.family: root.uiFont
-        font.pixelSize: root.pxCaption
-        font.weight: Font.DemiBold
-    }
-    FontMetrics { id: sourceCaptionMetrics; font.family: root.uiFont; font.pixelSize: root.pxSource }
+
     // Formatted rich text: pinned confirmed prefix in crisp ink, trailing draft in calmer ink
     readonly property string captionRichHtml: {
         if (captionProvisional && (captionStable.length > 0 || captionDraft.length > 0)) {
@@ -1517,21 +1526,19 @@ Item {
                                         }
                                     }
 
-                                    Text {
+                                    HudText {
                                         objectName: "policeVisualHeadline"
                                         Layout.alignment: Qt.AlignVCenter
                                         Layout.fillWidth: true
                                         text: root.headerLabel
                                         horizontalAlignment: Text.AlignHCenter
                                         color: root.isStandDown ? root.cInkSecondary : root.cInkPrimary
-                                        font.family: root.uiFont
                                         font.pixelSize: root.mergeSearch ? root.pxBody : root.pxHeadline
-                                        font.weight: Font.Bold
                                         elide: Text.ElideRight
                                     }
 
                                     // Independent visual-state age tag
-                                    Text {
+                                    HudText {
                                         id: visualAge
                                         objectName: "policeVisualAge"
                                         transform: LayoutShift { item: visualAge }
@@ -1539,9 +1546,7 @@ Item {
                                         visible: root.primaryStatusUpdatedAt >= 0
                                         text: root.formatAge(root.primaryStatusUpdatedAt, false)
                                         color: root.ageInk(root.primaryStatusUpdatedAt)
-                                        font.family: root.monoFont
                                         font.pixelSize: root.pxMeta
-                                        font.weight: Font.Medium
                                         Layout.preferredWidth: root.ageColumnWidth
                                         Layout.minimumWidth: root.ageColumnWidth
                                         Layout.maximumWidth: root.ageColumnWidth
@@ -1562,20 +1567,18 @@ Item {
                                         available: root.searchObj !== null
                                         revision: JSON.stringify([root.searchLabel, root.searchObj && root.searchObj.updatedAt])
                                     }
-                                    Text {
+                                    HudText {
                                         Layout.fillWidth: true
                                         text: root.mergeSearch ? "搜索通报" : root.searchLabel
                                             horizontalAlignment: Text.AlignHCenter
                                         color: root.searchObj ? root.factValueInk(root.searchObj.updatedAt, false) : root.cInkSecondary
-                                        font.family: root.uiFont
                                         font.pixelSize: root.pxMeta
                                     }
-                                    Text {
+                                    HudText {
                                         objectName: "policeSearchAge"
                                         visible: false
                                         text: root.searchObj ? root.formatAge(root.searchObj.updatedAt, false) : ""
                                         color: root.searchObj ? root.ageInk(root.searchObj.updatedAt) : root.cInkMuted
-                                        font.family: root.monoFont
                                         font.pixelSize: root.pxMeta
                                         Layout.preferredWidth: root.ageColumnWidth
                                         Layout.minimumWidth: root.ageColumnWidth
@@ -1626,13 +1629,12 @@ Item {
                                                 mobilityBlock.presented && mobilityBlock.presented.updatedAt])
                                         }
 
-                                        Text {
+                                        HudText {
                                             objectName: "policeMobilityLabel"
                                             Layout.alignment: Qt.AlignVCenter
                                             text: (mobilityBlock.presented && mobilityBlock.presented.mode === "foot") ? "移动" : "载具"
                                             horizontalAlignment: Text.AlignHCenter
                                             color: root.cInkMuted
-                                            font.family: root.uiFont
                                             font.pixelSize: root.pxMeta
                                             Layout.preferredWidth: root.labelColumnWidth
                                             Layout.minimumWidth: root.labelColumnWidth
@@ -1693,9 +1695,7 @@ Item {
                                             inkKey: "mobility"
                                             targetInk: root.mobilityColor(mobilityBlock.presented)
                                             Rectangle { objectName: "policeVehicleHighlight"; anchors.fill: parent; radius: 1; color: "white"; opacity: mobilityMotion.highlight; z: -1 }
-                                            font.family: root.uiFont
                                             font.pixelSize: root.pxBody
-                                            font.weight: Font.Normal
                                             elide: Text.ElideRight
                                             wrapMode: Text.NoWrap
                                             maximumLineCount: 1
@@ -1703,13 +1703,12 @@ Item {
                                         }
 
                                         // Independent mobility age
-                                        Text {
+                                        HudText {
                                             objectName: "policeMobilityAge"
                                             Layout.alignment: Qt.AlignVCenter
                                             visible: false
                                             text: mobilityBlock.presented ? root.formatAge(mobilityBlock.presented.updatedAt, false) : ""
                                             color: mobilityBlock.presented ? root.ageInk(mobilityBlock.presented.updatedAt) : root.cInkMuted
-                                            font.family: root.monoFont
                                             font.pixelSize: root.pxMeta
                                             Layout.preferredWidth: root.ageColumnWidth
                                             Layout.minimumWidth: root.ageColumnWidth
@@ -1738,13 +1737,12 @@ Item {
                                         }
 
                                         // One location title; the original role remains in metadata.
-                                        Text {
+                                        HudText {
                                             objectName: "policeLocationLabel"
                                             Layout.alignment: Qt.AlignVCenter
                                             text: locationBlock.presented ? root.locationLabel : ""
                                             horizontalAlignment: Text.AlignHCenter
                                             color: root.locationAccent
-                                            font.family: root.uiFont
                                             font.pixelSize: root.pxMeta
                                             Layout.preferredWidth: root.labelColumnWidth
                                             Layout.minimumWidth: root.labelColumnWidth
@@ -1791,6 +1789,7 @@ Item {
                                             color: locationBlock.presented ? root.factValueInk(locationBlock.presented.updatedAt, false) : root.cInkPrimary
                                             font.family: root.uiFont
                                             font.pixelSize: root.pxBody
+                                            font.weight: Font.Medium
                                             pixelsPerSecond: 28
                                             Rectangle { objectName: "policeLocationHighlight"; anchors.fill: parent; radius: 1; color: "white"; opacity: locationMotion.highlight; z: -1 }
                                         }
@@ -1811,7 +1810,7 @@ Item {
                                                 id: srcRow
                                                 anchors.centerIn: parent
                                                 spacing: 3
-                                                Text {
+                                                HudText {
                                                     text: {
                                                         const s = locationBlock.presented ? locationBlock.presented.source : ""
                                                         return s === "officer" ? "◎"
@@ -1824,14 +1823,13 @@ Item {
                                                     font.pixelSize: Math.max(11, root.pxMeta - 1)
                                                     anchors.verticalCenter: parent.verticalCenter
                                                 }
-                                                Text {
+                                                HudText {
                                                     id: locationSourceText
                                                     objectName: "policeLocationSourceLabel"
                                                     text: locationBlock.presented
                                                           ? root.sourceLabel(locationBlock.presented.source)
                                                           : ""
                                                     color: root.cInkSecondary
-                                                    font.family: root.uiFont
                                                     font.pixelSize: Math.max(11, root.pxMeta - 1)
                                                     anchors.verticalCenter: parent.verticalCenter
                                                 }
@@ -1839,13 +1837,12 @@ Item {
                                         }
 
                                         // Independent location age (NEVER reset by air-support or tracker-without-coord!)
-                                        Text {
+                                        HudText {
                                             objectName: "policeLocationAge"
                                             Layout.alignment: Qt.AlignVCenter
                                             visible: false
                                             text: locationBlock.presented ? root.formatAge(locationBlock.presented.updatedAt, false) : ""
                                             color: locationBlock.presented ? root.ageInk(locationBlock.presented.updatedAt) : root.cInkMuted
-                                            font.family: root.monoFont
                                             font.pixelSize: root.pxMeta
                                             Layout.preferredWidth: root.ageColumnWidth
                                             Layout.minimumWidth: root.ageColumnWidth
@@ -1883,7 +1880,7 @@ Item {
                                                 ctx.lineTo(10, 2); ctx.quadraticCurveTo(7, 5, 4, 2); ctx.stroke()
                                             }
                                         }
-                                        Text {
+                                        HudText {
                                             Layout.alignment: Qt.AlignVCenter
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
@@ -1891,7 +1888,7 @@ Item {
                                             text: "警方掌握的外观"
                                             horizontalAlignment: Text.AlignHCenter
                                             color: root.cInkMuted
-                                            font.family: root.uiFont; font.pixelSize: root.pxMeta
+                                            font.pixelSize: root.pxMeta
                                         }
                                         Rectangle {
                                             objectName: "policeThreatChip"
@@ -1911,14 +1908,13 @@ Item {
                                             radius: root.radiusBadge
                                             color: root.threatConfirmed ? root.tintAlpha(root.wantedRed,0.20) : Qt.rgba(1,1,1,0.06)
                                             border.width: 1; border.color: root.threatConfirmed ? root.wantedRed : root.cPlateStroke
-                                            Text {
+                                            HudText {
                                                 id: threatText
                                                 objectName: "policeThreatLabel"
                                                 anchors.centerIn: parent
                                                 text: threatPresence.content ? String(threatPresence.content.label) : ""
                                                 color: threatPresence.content ? root.factValueInk(threatPresence.content.updatedAt,false) : root.cInkSecondary
-                                                font.weight: root.threatConfirmed ? Font.DemiBold : Font.Normal
-                                                font.family: root.uiFont; font.pixelSize: root.pxMeta
+                                                font.pixelSize: root.pxMeta
                                             }
                                         }
                                         Rectangle {
@@ -1931,14 +1927,14 @@ Item {
                                             radius: root.radiusBadge
                                             color: Qt.rgba(1,1,1,0.06)
                                             border.width: 1; border.color: root.cPlateStroke
-                                            Text {
+                                            HudText {
                                                 id: identityText
                                                 objectName: "policeIdentityLabel"
                                                 anchors.centerIn: parent
                                                 text: root.suspectsObj ? String(root.suspectsObj.label || "身份已确认")
                                                     : ""
                                                 color: root.cInkSecondary
-                                                font.family: root.uiFont; font.pixelSize: Math.max(11, root.pxMeta - 1)
+                                                font.pixelSize: Math.max(11, root.pxMeta - 1)
                                             }
                                         }
                                     }
@@ -1995,26 +1991,26 @@ Item {
                                                     }
                                                     RowLayout {
                                                         width: parent.width
-                                                        Text {
+                                                        HudText {
                                                             objectName: "policeAppearanceSubject"
                                                             Layout.fillWidth: true; Layout.minimumWidth: 0
                                                             text: root.appearanceSubjectLabel(personAppearance.fact)
                                                             horizontalAlignment: Text.AlignHCenter
                                                             color: root.cInkSecondary
-                                                            font.family: root.uiFont; font.pixelSize: root.pxMeta; font.weight: Font.DemiBold
+                                                            font.pixelSize: root.pxMeta
                                                         }
-                                                        Text { objectName: "policeAppearanceAge"; visible: false; text: root.formatAge(personAppearance.updatedAt,false) }
+                                                        HudText { objectName: "policeAppearanceAge"; visible: false; text: root.formatAge(personAppearance.updatedAt,false) }
                                                     }
-                                                    Text {
+                                                    HudText {
                                                         objectName: "policeAppearanceDescription"
                                                         width: parent.width; visible: !personAppearance.fact.rows.length && text.length > 0
                                                         text: String(personAppearance.fact.description || "")
                                                         horizontalAlignment: Text.AlignHCenter
                                                         color: root.factValueInk(personAppearance.updatedAt,false)
-                                                        font.family: root.uiFont; font.pixelSize: root.pxBody
+                                                        font.pixelSize: root.pxBody
                                                         elide: Text.ElideRight; wrapMode: Text.NoWrap
                                                     }
-                                                    Text { objectName: "policeAppearanceMarking"; visible: false; text: "" }
+                                                    HudText { objectName: "policeAppearanceMarking"; visible: false; text: "" }
                                                     Item {
                                                         width: parent.width
                                                         id: garmentArea
@@ -2060,9 +2056,9 @@ Item {
                                                                     elide: Text.ElideRight; wrapMode: Text.NoWrap
                                                                     inkKey: "clothing:"+garment.subjectId+":"+garment.partKey
                                                                     targetInk: garmentPresence.content ? root.clothingInk(garmentPresence.content) : root.cInkPrimary
-                                                                    font.family: root.uiFont; font.pixelSize: root.pxBody
+                                                                    font.pixelSize: root.pxBody
                                                                 }
-                                                                Text { objectName: "policeClothingAge"; visible: false; text: garment.part ? root.formatAge(garment.part.updatedAt,false) : "" }
+                                                                HudText { objectName: "policeClothingAge"; visible: false; text: garment.part ? root.formatAge(garment.part.updatedAt,false) : "" }
                                                             }
                                                         }
                                                     }
@@ -2105,7 +2101,7 @@ Item {
                                         color: Qt.rgba(1,1,1,0.06)
                                         border.width: 1
                                         border.color: Qt.rgba(1,1,1,0.24)
-                                        Text {
+                                        HudText {
                                             id: susText
                                             anchors.centerIn: parent
                                             text: {
@@ -2119,9 +2115,7 @@ Item {
                                                 }
                                             }
                                             color: root.cInkSecondary
-                                            font.family: root.uiFont
                                             font.pixelSize: root.pxMeta
-                                            font.weight: Font.DemiBold
                                         }
                                     }
 
@@ -2207,10 +2201,11 @@ Item {
                                                     opacity: deploymentMotion.level
                                                     transform: Translate { y: deploymentMotion.lift }
                                                     anchors.centerIn: parent
+                                                    anchors.alignWhenCentered: false
                                                     width: Math.max(0,Math.min(depChip.retiring ? depChip.width-14 : supportUnits.unitWidth-14,
                                                         depLabel.implicitWidth+19))
                                                     spacing: 5
-                                                    Text {
+                                                    HudText {
                                                         Layout.alignment: Qt.AlignVCenter
                                                         Layout.preferredWidth: 14
                                                         Layout.minimumWidth: 14
@@ -2219,9 +2214,9 @@ Item {
                                                         text: root.stageGlyph(depChip.st)
                                                         color: depChip.urgent ? root.supportAlertInk
                                                             : depChip.mobilizing ? root.cInkSecondary : depChip.inactive ? root.cInkMuted : root.cInkSecondary
-                                                        font.family: root.uiFont; font.pixelSize: root.pxMeta; font.weight: Font.Bold
+                                                        font.pixelSize: root.pxMeta
                                                     }
-                                                    Text {
+                                                    HudText {
                                                         id: depLabel
                                                         objectName: "policeDeploymentLabel"
                                                         Layout.alignment: Qt.AlignVCenter
@@ -2230,16 +2225,15 @@ Item {
                                                         text: root.stageLabel(depChip.modelData)
                                                         color: root.factValueInk(depChip.modelData.updatedAt, false)
                                                         elide: Text.ElideRight
-                                                        font.family: root.uiFont; font.pixelSize: root.pxMeta
-                                                        font.weight: depChip.urgent ? Font.DemiBold : Font.Medium
+                                                        font.pixelSize: root.pxMeta
                                                     }
-                                                    Text {
+                                                    HudText {
                                                         objectName: "policeDeploymentTime"
                                                         Layout.alignment: Qt.AlignVCenter
                                                         visible: false
                                                         text: root.formatAge(depChip.modelData.updatedAt, true)
                                                         color: root.ageInk(depChip.modelData.updatedAt)
-                                                        font.family: root.monoFont; font.pixelSize: Math.max(11, root.pxMeta - 1)
+                                                        font.pixelSize: Math.max(11, root.pxMeta - 1)
                                                         Layout.preferredWidth: root.chipAgeColumnWidth
                                                         Layout.minimumWidth: root.chipAgeColumnWidth
                                                         Layout.maximumWidth: root.chipAgeColumnWidth
@@ -2353,29 +2347,25 @@ Item {
                             width: Math.max(0,majorEventWrapper.width-20)
                             spacing: 7
 
-                            Text {
+                            HudText {
                                 text: majorEventCard.isRadioReport ? "·" : "▲"
                                 color: majorEventCard.isCritical ? root.wantedRed : root.cInkSecondary
                                 font.pixelSize: root.pxBody
-                                font.weight: Font.Bold
                             }
 
-                            Text {
+                            HudText {
                                 Layout.fillWidth: true
                                 text: majorPresence.content ? String(majorPresence.content.label) : ""
                                 horizontalAlignment: Text.AlignHCenter
                                 color: root.cInkPrimary
-                                font.family: root.uiFont
                                 font.pixelSize: root.pxBody
-                                font.weight: Font.Bold
                                 elide: Text.ElideRight
                             }
 
-                            Text {
+                            HudText {
                                 visible: true
                                 text: majorEventCard.isRadioReport ? "无线电通报" : "警情变更"
                                 color: majorEventCard.isCritical ? root.cInkSecondary : root.cInkSecondary
-                                font.family: root.uiFont
                                 font.pixelSize: Math.max(11, root.pxMeta - 1)
                             }
                         }
@@ -2528,7 +2518,7 @@ Item {
         readonly property real badgeReserve: Math.ceil(Math.max(speakerMetrics.advanceWidth("调度中心"),speakerMetrics.advanceWidth("空中支援")))+24
         readonly property color channelInk: presented.role === "dispatcher" ? "#E9E0C6"
             : presented.role === "officer" ? "#91B6DF" : presented.role === "air_dispatch" ? "#7FC7D0" : "#BEC4CA"
-        FontMetrics { id: speakerMetrics; font.family: root.uiFont; font.pixelSize: Math.max(11,root.pxMeta-1); font.weight: Font.Bold }
+        FontMetrics { id: speakerMetrics; font.family: root.uiFont; font.pixelSize: Math.max(11,root.pxMeta-1); font.weight: Font.Medium }
         ToneTransition { id: channelTone; targetColor: plate.channelInk; durationMs: 140 }
 
         function snapshot() {
@@ -2548,9 +2538,13 @@ Item {
         function singleLine(text) {
             return String(text || "").replace(/[\r\n\u2028\u2029]+/g," ")
         }
+        FontMetrics { id: chineseCaptionMetrics; font.family: root.uiFont; font.pixelSize: root.pxCaption; font.weight: Font.Medium }
+        FontMetrics { id: englishCaptionMetrics; font.family: root.englishFont; font.pixelSize: root.pxCaption; font.weight: Font.Medium }
+        FontMetrics { id: sourceMetrics; font.family: root.englishFont; font.pixelSize: root.pxSource; font.weight: Font.Medium }
         function measureWidth(value) {
-            const textWidth = Math.max(captionMetrics.advanceWidth(singleLine(value.text)),
-                value.showEnglish ? sourceCaptionMetrics.advanceWidth(singleLine(value.sourceText)) : 0)
+            const metrics = root.captionFont(value.text) === root.uiFont ? chineseCaptionMetrics : englishCaptionMetrics
+            const textWidth = Math.max(metrics.advanceWidth(singleLine(value.text)),
+                value.showEnglish ? sourceMetrics.advanceWidth(singleLine(value.sourceText)) : 0)
             return Math.ceil(Math.min(maxWidth,Math.max(minWidth,
                 textWidth+badgeReserve+34)))
         }
@@ -2669,6 +2663,8 @@ Item {
         Connections {
             target: root
             function onShowSourceTextChanged() { Qt.callLater(plate.receiveCaption) }
+            function onUiFontChanged() { Qt.callLater(plate.fitWidth) }
+            function onEnglishFontChanged() { Qt.callLater(plate.fitWidth) }
             function onReducedMotionChanged() {
                 if (root.reducedMotion) {
                     plate.finishMotionNow()
@@ -2790,7 +2786,7 @@ Item {
                                 }
                             }
 
-                            Text {
+                            HudText {
                                 id: captionBadgeLabel
                                 objectName: "policeCaptionBadgeLabel"
                                 readonly property rect inkBounds: speakerMetrics.tightBoundingRect(text.split("\n")[0] || "国")
@@ -2802,14 +2798,12 @@ Item {
                                 lineHeightMode: Text.FixedHeight
                                 lineHeight: Math.ceil(speakerMetrics.height)
                                 color: plate.presented.provisional ? root.cInkMuted : plate.channelInk
-                                font.family: root.uiFont
                                 font.pixelSize: Math.max(11, root.pxMeta - 1)
-                                font.weight: Font.Bold
                             }
                         }
                     }
 
-                    Text {
+                    HudText {
                         id: badgeNote
                         visible: plate.presented.provisional
                         anchors.top: channelBadge.bottom
@@ -2817,9 +2811,7 @@ Item {
                         anchors.horizontalCenter: channelBadge.horizontalCenter
                         text: "暂定"
                         color: root.cInkMuted
-                        font.family: plate.presented.provisional ? root.uiFont : root.monoFont
                         font.pixelSize: 11
-                        font.weight: plate.presented.provisional ? Font.Medium : Font.Normal
                     }
                 }
 
@@ -2841,9 +2833,9 @@ Item {
                         richText: plate.presented.provisional ? plate.singleLine(plate.presented.richHtml) : root.escapeHtml(text)
                         textObjectName: "policeCaptionPrimaryLine"
                         color: root.cInkPrimary
-                        font.family: root.uiFont
+                        font.family: root.captionFont(text)
                         font.pixelSize: root.pxCaption
-                        font.weight: plate.presented.provisional ? Font.Medium : Font.DemiBold
+                        font.weight: Font.Medium
                         running: plate.active && plate.switchPhase !== "out"
                         // Fit one complete pass inside the presenter's bounded
                         // reading lifetime, including pauses at both ends.
@@ -2859,8 +2851,9 @@ Item {
                         text: plate.singleLine(plate.presented.sourceText)
                         textObjectName: "policeCaptionSourceLine"
                         color: root.cSourceText
-                        font.family: root.uiFont
+                        font.family: root.englishFont
                         font.pixelSize: root.pxSource
+                        font.weight: Font.Medium
                         running: plate.active && plate.switchPhase !== "out" && visible
                         pixelsPerSecond: Math.max(42,overflow/Math.max(1,
                             Math.min(60,Math.max(4,2.5+String(plate.presented.text).length/4))-3.2))

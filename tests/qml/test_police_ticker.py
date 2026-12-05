@@ -8,6 +8,7 @@ from pathlib import Path
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 os.environ.setdefault('QT_QUICK_BACKEND', 'software')
 from PySide6.QtCore import QObject, QPointF, QRectF, QUrl
+from PySide6.QtGui import QFontInfo
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine, QQmlExpression, QJSValue
 from PySide6.QtQuick import QQuickWindow
@@ -308,6 +309,14 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     check('English is smaller than Chinese with matching centred text columns',
           val(source,'font').pixelSize() == 14 < val(ticker(),'font').pixelSize() == 16
           and source.width() == ticker().width() and source.x() == ticker().x())
+    chinese_font, english_font = (QFontInfo(val(line, 'font')) for line in (text_line, source_line))
+    check('the rendered subtitle faces use the two bundled 500-weight fonts',
+          chinese_font.family().startswith('Source Han Sans SC') and chinese_font.weight() == 500
+          and english_font.family().startswith('Roboto Condensed') and english_font.weight() == 500)
+    apply(base, dict(short, identity='english-only', text='Watch the junction.'))
+    english_primary = QFontInfo(val(ticker(), 'font'))
+    check('English-only mode also uses Roboto Condensed Medium',
+          english_primary.family() == english_font.family() and english_primary.weight() == 500)
     for role in ('officer','dispatcher'):
         apply(base,dict(bilingual,speakerRole=role))
         badge = visible('policeCaptionBadge')[0]
@@ -388,19 +397,24 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
                (color.redF() > .98 if tone=='white' else .55 < color.redF() < .65 if tone=='grey' else color.redF() < .3)))
         image = win.grabWindow()
         panel_rect = card.mapRectToScene(QRectF(0,0,card.width(),card.height()))
+        scale_x, scale_y = image.width()/win.width(), image.height()/win.height()
+
+        def sample_pixel(x, y):
+            return image.pixelColor(int(x*scale_x), int(y*scale_y))
+
         # Qt 6.8/macOS offscreen may return an opaque black-composited image.
         # Measure visible contrast there and alpha for a transparent capture.
         background = image.pixelColor(0,0)
-        edge = [image.pixelColor(round(panel_rect.x())+x,round(panel_rect.y())) for x in range(20,60)]
+        edge = [sample_pixel(panel_rect.x()+x, panel_rect.y()+.5) for x in range(20,60)]
         pixels = [p.alpha() if background.alpha() < 255 else p.lightness() for p in edge]
         check(state+' renders dashed gaps or a continuous top border',
               max(pixels)-min(pixels) > 10 if dashed else max(pixels)-min(pixels) <= 1)
         check(state+' uses a 16px rounded 2px detail outline',
               val(frame,'cornerRadius') == 16 and val(frame,'strokeWidth') == 2
-              and image.pixelColor(round(panel_rect.x()),round(panel_rect.y())).rgba() == background.rgba())
+              and sample_pixel(panel_rect.x(), panel_rect.y()).rgba() == background.rgba())
         caption_frame = visible('policeCaptionOutline')[0]
         caption_rect = caption_frame.mapRectToScene(QRectF(0,0,caption_frame.width(),caption_frame.height()))
-        pixel = image.pixelColor(round(caption_rect.center().x()),round(caption_rect.y())).rgba()
+        pixel = sample_pixel(caption_rect.center().x(), caption_rect.y()+.5).rgba()
         if caption_stroke_pixel is None: caption_stroke_pixel = pixel
         check(state+' leaves the radio outline neutral and independent',
               pixel == caption_stroke_pixel and abs(val(caption_frame,'strokeColor').alphaF()-.22) < .01

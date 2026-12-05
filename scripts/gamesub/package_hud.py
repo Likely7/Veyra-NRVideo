@@ -9,10 +9,13 @@ from zipfile import ZipFile, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[2]
 QML = ROOT / 'qml' / 'Veyra' / 'overlay'
 QML_FILES = ('Hud.qml', 'VideoOverlayLayer.qml', 'GameSubCaption.qml', 'PoliceChannelOverlay.qml', 'RadioLyricsOverlay.qml')
+HUD_FONTS = ('SourceHanSansSC-Medium.otf', 'RobotoCondensed-Medium.ttf',
+             'OFL-SourceHanSans.txt', 'OFL-RobotoCondensed.txt', 'README.md')
 
 
 def hud_files():
     files = {name: QML / name for name in QML_FILES}
+    files.update({f'fonts/{name}': QML / 'fonts' / name for name in HUD_FONTS})
     files.update({'LICENSE': ROOT / 'LICENSE', 'README.md': Path(__file__).with_name('HUD.md')})
     for path in files.values():
         if not path.is_file():
@@ -25,7 +28,9 @@ def stage_hud(destination):
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=False)
     for name, path in files.items():
-        shutil.copy2(path, destination / name)
+        target = destination / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, target)
     return destination
 
 
