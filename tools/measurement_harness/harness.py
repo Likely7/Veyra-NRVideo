@@ -9,6 +9,9 @@ a user configuration directory.
     python3 tools/measurement_harness/test_harness.py
     python3 tools/measurement_harness/harness.py self-check --work-dir /tmp/veyra-measure-self-check
     python3 tools/measurement_harness/harness.py measure --work-dir /tmp/veyra-measure-run --trace D:/tests/frames.csv
+    python3 tools/measurement_harness/harness.py export-run --work-dir /tmp/veyra-latency-run --trace D:/tests/frames.csv --warmup 0
+    python3 tools/measurement_harness/harness.py compare-runs --work-dir /tmp/veyra-latency-compare --before /tmp/before/latency-run.json --after /tmp/after/latency-run.json
+    python3 tools/measurement_harness/harness.py compare-hosts --work-dir /tmp/veyra-host-compare --original D:/tests/original --fork D:/tests/fork
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ import json
 import platform
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -28,6 +32,8 @@ REPO_ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO_ROOT / "tools" / "frame_analyzer"))
 
+import host_compare  # noqa: E402
+import latency  # noqa: E402
 import metrics  # noqa: E402
 import veyra_frame_analyzer as frames  # noqa: E402
 
@@ -370,6 +376,42 @@ def command_self_check(args):
     return 0
 
 
+def command_export_run(args):
+    work = prepare_work_dir(args.work_dir)
+    try:
+        trace, log, telemetry, diagnostic = latency.resolve_inputs(
+            work, args.input, args.trace, args.log, args.telemetry)
+        label = args.label or diagnostic or "run"
+        report = latency.build_latency_run(
+            label, work, trace, log, telemetry, args.warmup, args.input_fps, args.output_fps, diagnostic)
+    except (ValueError, OSError, csv.Error, zipfile.BadZipFile):
+        latency.remove_extracted_input(work)
+        raise
+    json_path, markdown_path = latency.write_run(work, report)
+    print(json_path)
+    print(markdown_path)
+    return 0
+
+
+def command_compare_runs(args):
+    work = prepare_work_dir(args.work_dir)
+    report = latency.compare_runs(latency.load_run(args.before), latency.load_run(args.after))
+    json_path, markdown_path = latency.write_compare(work, report)
+    print(json_path)
+    print(markdown_path)
+    return 0
+
+
+def command_compare_hosts(args):
+    work = prepare_work_dir(args.work_dir)
+    report = host_compare.build_host_compare(
+        args.original, args.fork, args.fork_latency, args.display_width, args.display_height, args.display_hz)
+    json_path, markdown_path = host_compare.write_host_compare(work, report)
+    print(json_path)
+    print(markdown_path)
+    return 0
+
+
 def parser():
     tool = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = tool.add_subparsers(dest="command", required=True)
@@ -402,17 +444,61 @@ def parser():
     check.set_defaults(func=command_self_check, synthetic=True, cpu_burn=True, warmup=0.0,
                        trace=None, log=None, telemetry=None, reference=None, candidate=None,
                        input_fps=None, output_fps=None)
+
+    export = sub.add_parser(
+        "export-run",
+        help="Write latency-run.json with capture, decode, enhance, and present_return.",
+    )
+    export.add_argument("--work-dir", type=Path, required=True,
+                        help="Absolute private directory outside the source tree. The latency run is written here.")
+    export.add_argument("--input", type=Path,
+                        help="Diagnostic folder, zip, trace CSV, or engine log. Explicit --trace/--log/--telemetry win.")
+    export.add_argument("--trace", type=Path, help="Private veyra-frame-trace/1 CSV.")
+    export.add_argument("--log", type=Path, help="Veyra engine log. Capture-timing and player-timing lines are optional fallbacks.")
+    export.add_argument("--telemetry", type=Path, help="Optional Windows telemetry.csv. Counted, not turned into a stage.")
+    export.add_argument("--label", default="", help="Name stored in the run. Defaults to the input file or folder name.")
+    export.add_argument("--warmup", type=float, default=2.0,
+                        help="Seconds dropped from the start of each trace session. Short traces need 0. measure still defaults to 0.")
+    export.add_argument("--input-fps", type=float, default=None)
+    export.add_argument("--output-fps", type=float, default=None)
+    export.set_defaults(func=command_export_run)
+
+    compare = sub.add_parser("compare-runs", help="Write latency-compare.json for two latency-run.json files.")
+    compare.add_argument("--work-dir", type=Path, required=True,
+                         help="Absolute private directory outside the source tree. The comparison is written here.")
+    compare.add_argument("--before", type=Path, required=True, help="Earlier latency-run.json, or a directory containing it.")
+    compare.add_argument("--after", type=Path, required=True, help="Later latency-run.json, or a directory containing it.")
+    compare.set_defaults(func=command_compare_runs)
+
+    hosts = sub.add_parser(
+        "compare-hosts",
+        help="Write host-compare.json for an upstream collection and a fork collection.",
+    )
+    hosts.add_argument("--work-dir", type=Path, required=True,
+                       help="Absolute private directory outside the source tree. The host comparison is written here.")
+    hosts.add_argument("--original", type=Path, required=True,
+                       help="Folder written by collect-compare.ps1 -App original.")
+    hosts.add_argument("--fork", type=Path, required=True,
+                       help="Folder written by collect-compare.ps1 -App fork.")
+    hosts.add_argument("--fork-latency", type=Path, default=None,
+                       help="Fork latency-run.json. Defaults to latency-run.json inside the fork folder when that file exists.")
+    hosts.add_argument("--display-width", type=int, default=2560)
+    hosts.add_argument("--display-height", type=int, default=1440)
+    hosts.add_argument("--display-hz", type=float, default=200,
+                       help="Declared panel refresh. 1000/Hz is recorded as a refresh interval, not a measured frame time.")
+    hosts.set_defaults(func=command_compare_hosts)
     return tool
 
 
 def main(argv=None):
     args = parser().parse_args(argv)
-    if not 50 <= args.cpu_sample_ms <= 2000:
+    sample_ms = getattr(args, "cpu_sample_ms", None)
+    if sample_ms is not None and not 50 <= sample_ms <= 2000:
         print("cpu-sample-ms must be between 50 and 2000", file=sys.stderr)
         return 2
     try:
         return args.func(args)
-    except (metrics.IsolatedPathError, ValueError, OSError, csv.Error) as error:
+    except (metrics.IsolatedPathError, ValueError, OSError, csv.Error, json.JSONDecodeError, zipfile.BadZipFile) as error:
         print(f"measurement harness: {error}", file=sys.stderr)
         return 2
 
