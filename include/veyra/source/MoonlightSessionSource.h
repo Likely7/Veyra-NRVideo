@@ -86,7 +86,7 @@ struct MoonlightStats {
 class MoonlightSessionSource final : public IFrameSource {
 public:
     MoonlightSessionSource();
-    ~MoonlightSessionSource() override;
+    ~MoonlightSessionSource() override { close(); }
 
     MoonlightSessionSource(const MoonlightSessionSource&) = delete;
     MoonlightSessionSource& operator=(const MoonlightSessionSource&) = delete;
@@ -99,7 +99,7 @@ public:
     const SourceInfo& info() const override { return info_; }
     SourceReadStatus read(pipeline::FramePacket&, const AVFrame**) override;
     bool seek(const pipeline::Rational&) override { return false; }
-    void close() noexcept override;
+    void close() noexcept override {}
 
     // Ends the session. `quitApp` also closes the app on the host (otherwise it
     // keeps running and can be resumed).

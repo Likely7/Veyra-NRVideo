@@ -35,5 +35,5 @@ public:
     void watching(bool) {}
     ExportJobSnapshot poll() { return {}; }
 };
-int runExportWorker(HANDLE mapping);
+inline int runExportWorker(HANDLE) { return 1; }
 }

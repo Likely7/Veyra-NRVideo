@@ -28,7 +28,7 @@ namespace veyra::source {
 class XboxWebSource final : public IXboxSource {
 public:
     XboxWebSource();
-    ~XboxWebSource() override;
+    ~XboxWebSource() override { close(); }
     XboxWebSource(const XboxWebSource&) = delete;
     XboxWebSource& operator=(const XboxWebSource&) = delete;
 
@@ -41,7 +41,7 @@ public:
     const SourceInfo& info() const override { return info_; }
     SourceReadStatus read(pipeline::FramePacket&, const AVFrame**) override;
     bool seek(const pipeline::Rational&) override { return false; }
-    void close() noexcept override;
+    void close() noexcept override {}
 
     XboxStats stats() const override;
     void* frameEvent() const override { return frameEvent_; }

@@ -20,12 +20,12 @@ struct ExportResume {
 // and the source time of its first frame. The finishing process joins them with
 // its own part into the output, without re-encoding.
 using ExportSegments=std::vector<std::pair<std::wstring,double>>;
-bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOptions,bool hevc,
-                 std::atomic<bool>& cancel,const std::function<void(double,const std::wstring&)>& progress,
-                 unsigned maxFrames=0,const std::function<bool()>& frameBoundary={},const std::function<void(const ExportCounts&)>& counts={},
-                 ExportResume* resume=nullptr,const ExportSegments& priorSegments={},unsigned resumeAttempt=0);
+inline bool exportVideo(const std::wstring&,const std::wstring&,PlayerOptions,bool,
+                 std::atomic<bool>&,const std::function<void(double,const std::wstring&)>&,
+                 unsigned =0,const std::function<bool()>& ={},const std::function<void(const ExportCounts&)>& ={},
+                 ExportResume* =nullptr,const ExportSegments& ={},unsigned =0) { return false; }
 // Joins export parts into `output` by copying packets: part i's timestamps move by
 // (its origin - the first part's origin). Every part must carry the same streams
 // and the same video parameter sets, otherwise nothing is written.
-bool joinExportSegments(const ExportSegments& parts,const std::wstring& output,bool matroska,std::wstring& error);
+inline bool joinExportSegments(const ExportSegments&,const std::wstring&,bool,std::wstring&) { return false; }
 }

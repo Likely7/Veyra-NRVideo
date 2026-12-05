@@ -44,13 +44,6 @@
 #include "veyra/source/DeckLinkCapture.h"
 #include "veyra/source/ScreenCaptureSource.h"
 #include "veyra/xbox/DisconnectPolicy.h"
-#ifdef VEYRA_ENABLE_XBOX
-#include "veyra/source/XboxSessionSource.h"
-#include "veyra/source/XboxWebSource.h"
-#endif
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-#include "veyra/source/RemotePlaySessionSource.h"
-#endif
 #include "veyra/pipeline/CaptureUploadFrame.h"
 #include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/pipeline/VfgAmdDmlBackend.h"
@@ -218,13 +211,6 @@ EngineController::EngineController()
     worker_=std::thread(&EngineController::dispatch,this);
 }
 EngineController::~EngineController(){
-#ifdef VEYRA_ENABLE_XBOX
-    stopXboxControl();
-#endif
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    // The PS5 手柄控制 thread starts closing its session now; joined below.
-    controlThread_.request_stop();
-#endif
     {std::lock_guard lock(mutex_);shutdown_=true;pending_={};stop_=true;}wake_.notify_one();
     if(!worker_.joinable()){watchdog_.reset();return;}
     // Field logs(15): an owner thread blocked inside a driver call never returns,
@@ -241,20 +227,6 @@ EngineController::~EngineController(){
         }
     }
     worker_.join();
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    if(controlThread_.joinable()){
-        const auto closing=Clock::now();
-        {std::unique_lock lock(controlMutex_);
-            while(!controlIdle_.wait_for(lock,std::chrono::milliseconds(100),[&]{return controlExited_;})){
-                if(elapsedMs(closing)<8000.0)continue;
-                veyra::log::error("engine-hang","shutdown: PS5 controller-only session still closing after 8 s; ending the process instead of waiting");
-                Logger::instance().flush();
-                TerminateProcess(GetCurrentProcess(),0);
-            }
-        }
-        controlThread_.join();
-    }
-#endif
     // The watchdog callback reads snapshot_ and hangPreviousStatus_. Detach it
     // while all controller members are still alive, before reverse destruction
     // reaches hangPreviousStatus_ (declared after watchdog_).
@@ -386,13 +358,6 @@ void EngineController::open(HWND video,const std::wstring& path,PlayerOptions op
     // below would drop it: the DASH audio address is the difference between a Bilibili
     // video that has sound and one that is silent.
     const std::wstring audioPath=opts.audioPath;
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    // PS5 手柄控制 belongs to a capture card source; any other source ends it.
-    if(!path.starts_with(L"capture:")&&!path.starts_with(L"capture2:"))stopRemoteControl();
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-    if(!path.starts_with(L"capture:")&&!path.starts_with(L"capture2:"))stopXboxControl();
-#endif
     {std::lock_guard lock(mutex_);snapshot_={};requestedPlaybackRate_=1;activeFlow_.reset();previewView_={};fgMultiFrameMaxCap_=0;xessMaxInterpolatedFramesCap_=0;fsrMaxGeneratedFramesCap_=0;snapshot_.sessionId=++sessionId_;snapshot_.transport=TransportState::Opening;savePath_.clear();desired_=opts.snapshot();desiredNodeOrder_=opts.nodeOrder;desired_.revision=++nextRevision_;snapshot_.desired=desired_;opts=PlayerOptions::from(desired_,desiredNodeOrder_,&opts);}
     opts.captureReplayForTest=captureReplay;
     opts.captureCpuUnpack=captureCpuUnpack;
@@ -401,286 +366,7 @@ void EngineController::open(HWND video,const std::wstring& path,PlayerOptions op
     opts.audioPath=audioPath;
     post([this,video,path,opts]{paused_=false;seekSeconds_=-1;run(video,path,opts);});
 }
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-void EngineController::openRemotePlay(HWND window,source::RemotePlayConnectDesc desc,PlayerOptions opts){
-    stopRemoteControl();
-#ifdef VEYRA_ENABLE_XBOX
-    stopXboxControl();
-#endif
-    auto request=std::make_shared<source::RemotePlayConnectDesc>(std::move(desc));
-    {std::lock_guard lock(mutex_);snapshot_={};requestedPlaybackRate_=1;activeFlow_.reset();previewView_={};fgMultiFrameMaxCap_=0;xessMaxInterpolatedFramesCap_=0;fsrMaxGeneratedFramesCap_=0;snapshot_.sessionId=++sessionId_;snapshot_.transport=TransportState::Opening;snapshot_.remotePlay=true;snapshot_.capture=true;savePath_.clear();desired_=opts.snapshot();desiredNodeOrder_=opts.nodeOrder;desired_.revision=++nextRevision_;snapshot_.desired=desired_;opts=PlayerOptions::from(desired_,desiredNodeOrder_,&opts);}
-    post([this,window,request,opts]{paused_=false;seekSeconds_=-1;waitRemoteControlIdle();run(window,L"remoteplay:",opts,request);});
-}
-// A PS5 stream (activeRemote_) takes precedence; otherwise PS5 手柄控制.
-remoteplay::ControllerFeedback EngineController::remotePlayFeedback(){std::lock_guard lock(mutex_);if(activeRemote_)return activeRemote_->takeFeedback();return controlRemote_?controlRemote_->takeFeedback():remoteplay::ControllerFeedback{};}
-void EngineController::remotePlayController(const remoteplay::ControllerState& state){
-    std::lock_guard lock(mutex_);
-    const auto& target=activeRemote_?activeRemote_:controlRemote_;
-    if(!target)return;
-    target->controller(remotePlayTouchpadPressOnly_ ? remoteplay::touchpadPressOnly(state) : state);
-}
-bool EngineController::remotePlayMappedController(uint64_t destination, std::weak_ptr<remoteplay::MappedController> input) {
-    std::lock_guard lock(mutex_);
-    if ((destination >> 1) != snapshot_.sessionId) return false;
-    const auto& target = (destination & 1) ? controlRemote_ : activeRemote_;
-    if (!target) return false;
-    target->setMappedController(std::move(input), remotePlayTouchpadPressOnly_);
-    return true;
-}
-bool EngineController::remotePlayInputActive() const {
-    std::lock_guard lock(mutex_);
-    return snapshot_.remotePlay && (snapshot_.running || snapshot_.transport == TransportState::Opening);
-}
-void EngineController::setRemotePlayTouchpadPressOnly(bool enabled) {
-    std::lock_guard lock(mutex_);
-    remotePlayTouchpadPressOnly_ = enabled;
-    if (activeRemote_) activeRemote_->setTouchpadPressOnly(enabled);
-    if (controlRemote_) controlRemote_->setTouchpadPressOnly(enabled);
-}
-void EngineController::remotePlayMicrophoneMuted(bool muted){std::lock_guard lock(mutex_);if(activeRemote_)activeRemote_->microphoneMuted(muted);}
-bool EngineController::remotePlayLoginPin(uint64_t requestId,std::string_view pin){
-    std::lock_guard lock(mutex_);
-    if(snapshot_.transport==TransportState::Stopping)return false;
-    const auto& target=snapshot_.remotePlay?activeRemote_:controlRemote_;
-    return target&&target->loginPin(requestId,pin);
-}
-bool EngineController::cancelRemotePlayLoginPin(uint64_t requestId,bool& controllerOnly){
-    if(!requestId)return false;
-    {
-        std::lock_guard lock(mutex_);
-        if(snapshot_.remotePlay&&activeRemote_&&!snapshot_.failed&&!stop_&&snapshot_.sessionId==activeRemoteSessionId_){
-            const auto s=activeRemote_->sessionSnapshot();
-            if(s.state==remoteplay::SessionState::LoginPinRequired&&s.loginPin.requestId==requestId){
-                controllerOnly=false;
-                stop_=true;pending_={};snapshot_.transport=busy_?TransportState::Stopping:TransportState::Empty;
-                snapshot_.captureEnhancementLoading=false;
-                if(!busy_)pending_=[this]{prewarmed_.reset();};
-                wake_.notify_one();
-                return true;
-            }
-        }
-        if(controlRemote_&&!controlCancel_&&controlRemoteRequestId_==controlRequestId_.load()){
-            const auto s=controlRemote_->sessionSnapshot();
-            if(s.state==remoteplay::SessionState::LoginPinRequired&&s.loginPin.requestId==requestId){
-                std::lock_guard controlLock(controlMutex_);
-                if(controlRemoteRequestId_!=controlRequestId_.load())return false;
-                controllerOnly=true;
-                ++controlRequestId_;controlCancel_=true;controlPending_=std::shared_ptr<source::RemotePlayConnectDesc>{};
-                controlWake_.notify_all();
-                return true;
-            }
-        }
-    }
-    return false;
-}
-EngineController::RemoteStreamEndStatus EngineController::remotePlayEndStatusLocked()const{
-    if(!activeRemote_||!snapshot_.remotePlay||snapshot_.sessionId!=activeRemoteSessionId_){
-        auto out=lastRemoteEndStatus_.sessionId==snapshot_.sessionId?lastRemoteEndStatus_:RemoteStreamEndStatus{};
-        if(snapshot_.remotePlay&&!snapshot_.failed&&!stop_&&snapshot_.transport==TransportState::Opening){out.sessionId=snapshot_.sessionId;out.canEnd=true;}
-        return out;
-    }
-    RemoteStreamEndStatus out;out.sessionId=activeRemoteSessionId_;
-    const auto stop=activeRemote_->stopStatus();
-    out.requested=stop.requested;out.finished=stop.finished;out.standby=stop.standby;out.commandSent=stop.commandSent;
-    out.disconnected=stop.disconnected;out.error=stop.error;out.attempt=stop.attempt;
-    out.ending=stop.requested&&!stop.finished;
-    const auto session=activeRemote_->sessionSnapshot();
-    out.connected=session.state==remoteplay::SessionState::WaitingFirstFrame||session.state==remoteplay::SessionState::Streaming;
-    out.canEnd=!stop_&&!snapshot_.failed&&!activeRemote_->failed()&&!out.ending&&!out.disconnected&&
-        (activeRemote_->alive()||snapshot_.transport==TransportState::Opening);
-    return out;
-}
-EngineController::RemoteStreamEndStatus EngineController::remotePlayEndStatus()const{
-    std::lock_guard lock(mutex_);return remotePlayEndStatusLocked();
-}
-bool EngineController::endRemotePlay(bool standby){
-    std::lock_guard lock(mutex_);const auto state=remotePlayEndStatusLocked();
-    if(!state.canEnd||(standby&&!state.connected))return false;
-    if(activeRemote_&&activeRemoteSessionId_==snapshot_.sessionId&&activeRemote_->stopStreaming(standby))return true;
-    // Before the native owner is ready, an ordinary disconnect cancels the
-    // queued/opening run. Standby is never sent through this fallback.
-    if(!standby&&snapshot_.remotePlay&&snapshot_.transport==TransportState::Opening){
-        stop_=true;pending_={};snapshot_.transport=busy_?TransportState::Stopping:TransportState::Empty;
-        snapshot_.captureEnhancementLoading=false;
-        if(!busy_)pending_=[this]{prewarmed_.reset();};wake_.notify_one();return true;
-    }
-    return false;
-}
-void EngineController::startRemoteControl(source::RemotePlayConnectDesc desc){
-    desc.controlOnly=true;desc.request.viewOnly=false;
-    auto request=std::make_shared<source::RemotePlayConnectDesc>(std::move(desc));
-    {std::lock_guard lock(controlMutex_);++controlRequestId_;controlCancel_=true;controlPending_=std::move(request);
-        if(!controlThread_.joinable())controlThread_=std::jthread([this](std::stop_token stop){controlLoop(stop);});}
-    controlWake_.notify_all();
-}
-void EngineController::stopRemoteControl(){
-    {std::lock_guard lock(controlMutex_);if(!controlThread_.joinable())return;
-        ++controlRequestId_;controlCancel_=true;controlPending_=std::shared_ptr<source::RemotePlayConnectDesc>{};}
-    controlWake_.notify_all();
-}
-void EngineController::controlLoop(std::stop_token stop){
-    for(;;){
-        std::shared_ptr<source::RemotePlayConnectDesc> request;
-        uint64_t requestId=0;
-        {std::unique_lock lock(controlMutex_);
-            if(!controlWake_.wait(lock,stop,[&]{return controlPending_.has_value();}))break;
-            request=std::move(*controlPending_);requestId=controlRequestId_;controlPending_.reset();controlCancel_=false;controlBusy_=true;controlStarting_=bool(request);}
-        // One Remote Play slot per console: the old session ends before a new one starts.
-        std::shared_ptr<source::RemotePlaySessionSource> old;
-        {std::lock_guard lock(mutex_);old=std::move(controlRemote_);}
-        if(old){const auto closing=Clock::now();old->close();veyra::log::info("remoteplay-control",std::format("controller-only session closed in {:.0f} ms",elapsedMs(closing)));}
-        if(request&&!stop.stop_requested()){
-            auto session=std::make_shared<source::RemotePlaySessionSource>();
-            const bool ok=session->connect(std::move(*request),stop,&controlCancel_);
-            veyra::log::info("remoteplay-control",std::format("controller-only session start ok={} alive={}",ok,session->alive()));
-            // Kept even when the start failed: its status carries the reason.
-            std::lock_guard lock(mutex_);controlRemote_=std::move(session);controlRemoteRequestId_=requestId;
-        }
-        {std::lock_guard lock(controlMutex_);controlBusy_=controlStarting_=false;}
-        controlIdle_.notify_all();
-    }
-    std::shared_ptr<source::RemotePlaySessionSource> last;
-    {std::lock_guard lock(mutex_);last=std::move(controlRemote_);}
-    if(last)last->close();
-    {std::lock_guard lock(controlMutex_);controlBusy_=controlStarting_=false;controlPending_.reset();controlExited_=true;}
-    controlIdle_.notify_all();
-}
-// A PS5 stream needs the console's only Remote Play slot: wait until the
-// controller-only session has closed (bounded, and cut short by Stop).
-void EngineController::waitRemoteControlIdle(){
-    const auto deadline=Clock::now()+std::chrono::seconds(10);
-    std::unique_lock lock(controlMutex_);
-    while((controlBusy_||controlPending_.has_value())&&!stop_.load()){
-        if(Clock::now()>=deadline){veyra::log::warn("remoteplay-control","controller-only session still closing after 10 s; starting the PS5 stream anyway");return;}
-        controlIdle_.wait_for(lock,std::chrono::milliseconds(100));
-    }
-}
-EngineController::RemoteControlStatus EngineController::remoteControlStatus()const{
-    RemoteControlStatus out;
-    std::shared_ptr<source::RemotePlaySessionSource> session;
-    {std::lock_guard lock(mutex_);session=controlRemote_;}
-    {std::lock_guard lock(controlMutex_);out.starting=controlStarting_||(controlPending_.has_value()&&*controlPending_);}
-    out.requested=out.starting||bool(session);
-    if(!session)return out;
-    out.alive=session->alive();out.failed=session->failed();
-    const auto s=session->sessionSnapshot();
-    out.connected=s.state==remoteplay::SessionState::WaitingFirstFrame||s.state==remoteplay::SessionState::Streaming;
-    out.pinRequired=s.state==remoteplay::SessionState::LoginPinRequired;
-    if(out.alive&&!out.failed)out.loginPin=s.loginPin;
-    const auto recovery=session->recoveryStatus();out.recovering=recovery.active;out.message=recovery.message;
-    const auto rates=session->rates();out.keepaliveReady=rates.ready;out.keepaliveFps=rates.receivedFps;
-    return out;
-}
-bool EngineController::remoteControlRequested()const{
-    {std::lock_guard lock(mutex_);if(controlRemote_)return true;}
-    std::lock_guard lock(controlMutex_);return controlStarting_||(controlPending_.has_value()&&*controlPending_);
-}
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-// Input goes straight to the session: the shared pointer is copied under the lock, the send is not.
-#define VEYRA_MOONLIGHT_INPUT(call) std::shared_ptr<source::MoonlightSessionSource> m;{std::lock_guard lock(mutex_);m=activeMoonlight_;}if(m)m->call
-void EngineController::moonlightController(const remoteplay::ControllerState& state){VEYRA_MOONLIGHT_INPUT(controller(state));}
-remoteplay::ControllerFeedback EngineController::moonlightFeedback(){std::shared_ptr<source::MoonlightSessionSource> m;{std::lock_guard lock(mutex_);m=activeMoonlight_;}return m?m->takeFeedback():remoteplay::ControllerFeedback{};}
-void EngineController::moonlightKey(uint32_t vk,uint32_t scan,bool extended,bool down){VEYRA_MOONLIGHT_INPUT(keyboard(vk,scan,extended,down));}
-void EngineController::moonlightMouseMove(int dx,int dy){VEYRA_MOONLIGHT_INPUT(mouseMove(dx,dy));}
-void EngineController::moonlightMouseButton(int button,bool down){VEYRA_MOONLIGHT_INPUT(mouseButton(button,down));}
-void EngineController::moonlightScroll(int delta,bool horizontal){VEYRA_MOONLIGHT_INPUT(scroll(delta,horizontal));}
-void EngineController::moonlightReleaseInput(){VEYRA_MOONLIGHT_INPUT(releaseInput());}
-#undef VEYRA_MOONLIGHT_INPUT
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-std::shared_ptr<source::IXboxSource> EngineController::xboxInputSession(uint64_t target) const {
-    if (target & 1) return xboxControl_.source(target >> 1);
-    {
-        std::lock_guard lock(mutex_);
-        if (snapshot_.xboxActive && (!target || target >> 1 == snapshot_.sessionId)) return activeXbox_;
-    }
-    return target ? nullptr : xboxControl_.source();
-}
-uint64_t EngineController::xboxInputTarget() const {
-    {
-        std::lock_guard lock(mutex_);
-        if (snapshot_.xboxActive) return activeXbox_ && activeXbox_->inputReady() ? snapshot_.sessionId << 1 : 0;
-    }
-    const auto generation = xboxControl_.inputTarget();
-    return generation ? (generation << 1) | 1 : 0;
-}
-bool EngineController::startXboxControl(source::XboxConnectDesc desc) {
-    if (desc.serverId.empty()) return false;
-    {
-        std::lock_guard lock(mutex_);
-        if (snapshot_.xboxActive && (snapshot_.running || snapshot_.transport == TransportState::Opening)) return false;
-    }
-    xboxControl_.start(std::move(desc));
-    return true;
-}
-void EngineController::xboxController(const remoteplay::ControllerState& state) {
-    if (const auto session = xboxInputSession()) session->controller(state);
-}
-remoteplay::ControllerFeedback EngineController::xboxFeedback() {
-    const auto session = xboxInputSession();
-    return session ? session->takeFeedback() : remoteplay::ControllerFeedback{};
-}
-bool EngineController::xboxResyncGamepad() {
-    std::shared_ptr<source::IXboxSource> session;
-    {
-        std::lock_guard lock(mutex_);
-        if (snapshot_.xboxActive && activeXbox_ && activeXbox_->inputReady()) session = activeXbox_;
-    }
-    if (session) {
-        session->resyncGamepad();
-        return true;
-    }
-    return xboxControl_.resyncGamepad();
-}
-bool EngineController::xboxMappedController(uint64_t target, std::weak_ptr<remoteplay::MappedController> input, bool native) {
-    if (!target) return false;
-    const auto session = xboxInputSession(target);
-    if (!session) return false;
-    session->setMappedController(std::move(input), native);
-    return true;
-}
-void EngineController::xboxNativeKey(uint64_t target, xbox::KeyboardFrame report) {
-    if (const auto session = xboxInputSession(target)) session->nativeKey(report);
-}
-void EngineController::xboxNativeMouse(uint64_t target, xbox::MouseFrame report) {
-    if (const auto session = xboxInputSession(target)) session->nativeMouse(report);
-}
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-void EngineController::openMoonlight(HWND window,source::MoonlightConnectDesc desc,PlayerOptions opts){
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    stopRemoteControl();
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-    stopXboxControl();
-#endif
-    auto request=std::make_shared<source::MoonlightConnectDesc>(std::move(desc));
-    {std::lock_guard lock(mutex_);snapshot_={};requestedPlaybackRate_=1;activeFlow_.reset();previewView_={};fgMultiFrameMaxCap_=0;xessMaxInterpolatedFramesCap_=0;fsrMaxGeneratedFramesCap_=0;snapshot_.sessionId=++sessionId_;snapshot_.transport=TransportState::Opening;snapshot_.moonlightActive=true;snapshot_.capture=true;savePath_.clear();desired_=opts.snapshot();desiredNodeOrder_=opts.nodeOrder;desired_.revision=++nextRevision_;snapshot_.desired=desired_;opts=PlayerOptions::from(desired_,desiredNodeOrder_,&opts);}
-    post([this,window,request,opts]{paused_=false;seekSeconds_=-1;run(window,L"moonlight:",opts,{},request);});
-}
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-void EngineController::openXbox(HWND window,source::XboxConnectDesc desc,PlayerOptions opts){
-    stopXboxControl();
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    stopRemoteControl();
-#endif
-    auto request=std::make_shared<source::XboxConnectDesc>(std::move(desc));
-    {std::lock_guard lock(mutex_);snapshot_={};requestedPlaybackRate_=1;activeFlow_.reset();previewView_={};fgMultiFrameMaxCap_=0;xessMaxInterpolatedFramesCap_=0;fsrMaxGeneratedFramesCap_=0;snapshot_.sessionId=++sessionId_;snapshot_.transport=TransportState::Opening;snapshot_.xboxActive=true;snapshot_.capture=true;savePath_.clear();desired_=opts.snapshot();desiredNodeOrder_=opts.nodeOrder;desired_.revision=++nextRevision_;snapshot_.desired=desired_;opts=PlayerOptions::from(desired_,desiredNodeOrder_,&opts);}
-    post([this,window,request,opts]{
-        if (!xboxControl_.waitIdle(stop_)) {
-            if (!stop_) status(L"Xbox 手柄控制尚未断开，请稍后重试。", true);
-            return;
-        }
-        paused_=false;seekSeconds_=-1;run(window,L"xbox:",opts,{},{},request);
-    });
-}
-#endif
 void EngineController::stop(){
-#ifdef VEYRA_ENABLE_XBOX
-    stopXboxControl();
-#endif
     {std::lock_guard lock(mutex_);stop_=true;pending_={};snapshot_.transport=busy_?TransportState::Stopping:TransportState::Empty;
      snapshot_.captureEnhancementLoading=false;
      if(!busy_)pending_=[this]{prewarmed_.reset();};}
@@ -845,25 +531,7 @@ PlayerSnapshot EngineController::snapshot()const{
     PlayerSnapshot copy;std::shared_ptr<FrameFlowWindow> flowWindow;
     // The session pointers are copied under the lock: teardown resets them on the
     // engine thread while the UI polls.
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    std::shared_ptr<source::RemotePlaySessionSource> activeRemote;
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-    std::shared_ptr<source::MoonlightSessionSource> activeMoonlight;
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-    std::shared_ptr<source::IXboxSource> activeXbox;
-#endif
     {std::lock_guard lock(mutex_);copy=snapshot_;copy.presentation=presentation_;flowWindow=activeFlow_;
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-        activeRemote=activeRemote_;
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-        activeMoonlight=activeMoonlight_;
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-        activeXbox=activeXbox_;
-#endif
     }
     copy.volume=volume_;copy.muted=muted_;
     const bool playing=copy.running&&!copy.image&&copy.transport==TransportState::Playing;
@@ -877,27 +545,6 @@ PlayerSnapshot EngineController::snapshot()const{
         copy.metrics.flow=cached;
     }
     copy.fgBudgetLimited=playing&&copy.metrics.flow.lastFgRejected100ns>0&&monotonic100ns()-copy.metrics.flow.lastFgRejected100ns<10000000;
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    if(copy.remotePlay&&activeRemote){
-        const auto s=activeRemote->sessionSnapshot();copy.remoteStream=s;copy.remotePlayState=int(s.state);
-        const auto recovery=activeRemote->recoveryStatus();copy.remoteRecovering=recovery.active;copy.remoteReconnectAttempts=recovery.attempts;copy.remoteRecoveryMessage=recovery.message;
-        copy.remoteReceivedFps=s.receivedFps;copy.remoteDecodedFps=s.decodedFps;copy.remoteRatesReady=s.ratesReady;
-        copy.remoteReceived=s.video.accessUnits;copy.remoteDecoded=s.decodedFrames;copy.remoteIngressDropped=s.video.dropped;
-        copy.remotePlaySkipped=activeRemote->skipped();copy.captureAudio=activeRemote->audioState();copy.audioAvailable=copy.captureAudio.available;
-    }
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-    if(copy.moonlightActive&&activeMoonlight){
-        copy.moonlight=activeMoonlight->stats();
-        copy.captureAudio=activeMoonlight->audioState();copy.audioAvailable=copy.captureAudio.available;
-    }
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-    if(copy.xboxActive&&activeXbox){
-        copy.xbox=activeXbox->stats();
-        copy.captureAudio=activeXbox->audioState();copy.audioAvailable=copy.captureAudio.available;
-    }
-#endif
     auto& flow=copy.metrics.flow;
     if(!playing||flow.latest.frame.settingsRevision!=copy.applied.revision)flow.fgPresented.reset();
     if(!playing){
@@ -1056,40 +703,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     // image): the cached source frame must be re-rendered before the next
     // present, otherwise the new colour tables never reach the GPU.
     bool refreshPausedFrame_=false;
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    auto remote=remoteRequest?std::make_shared<source::RemotePlaySessionSource>(true):nullptr;
-    const bool isRemote=bool(remote);
-    {std::lock_guard lock(mutex_);activeRemote_=remote;activeRemoteSessionId_=snapshot_.sessionId;}
-    const auto reportRemoteStop=[&]{
-        if(!remote)return false;
-        const auto ending=remote->stopStatus();
-        if(!ending.finished||!ending.disconnected)return false;
-        status(ending.standby&&ending.commandSent?L"已发送主机待机请求，串流已断开。":
-               ending.standby?L"串流已结束，未能确认主机待机请求已发送。":L"串流已断开，主机保持运行。");
-        return true;
-    };
-#else
     (void)remoteRequest;const bool isRemote=false;
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-    auto moon=moonlightRequest?std::make_shared<source::MoonlightSessionSource>():nullptr;
-    const bool isMoonlight=bool(moon);
-    {std::lock_guard lock(mutex_);activeMoonlight_=moon;}
-#else
     (void)moonlightRequest;const bool isMoonlight=false;
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-    std::shared_ptr<source::IXboxSource> xb;
-    if(xboxRequest){
-        if(xboxRequest->transportEngine==1 || xboxRequest->controlOnly) xb=std::make_shared<source::XboxSessionSource>();
-        else xb=std::make_shared<source::XboxWebSource>();
-    }
-    xbox::ReconnectBudget xboxReconnectBudget;
-    const bool isXbox=bool(xb);
-    {std::lock_guard lock(mutex_);activeXbox_=xb;}
-#else
     (void)xboxRequest;const bool isXbox=false;
-#endif
     // PS5, Moonlight and Xbox are all decoded network streams with the same live scheduling.
     const bool isStream=isRemote||isMoonlight||isXbox;
     const bool isCapture=physicalCapture||options.captureReplayForTest||isStream||isScreen;
@@ -1100,15 +716,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     const bool pairAnchoredLive=physicalCapture||isStream||isScreen||testReplayAsCard;
     source::IFrameSource* activeSource=physicalCapture?static_cast<source::IFrameSource*>(&captureSource):&source;
     if(isScreen)activeSource=&screenSource;
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    if(remote)activeSource=remote.get();
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-    if(moon)activeSource=moon.get();
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-    if(xb)activeSource=xb.get();
-#endif
     if(options.captureReplayForTest)veyra::log::info("capture-test","file replay exercises live scheduler; no physical capture device or latency measurement");
     bool audioStarted=false;bool failed=false;
     try {
@@ -1183,69 +790,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(physicalCapture)captureSource.setVerticalFlip(options.settings.captureFlipVertical);
                 if(physicalCapture)captureSource.setBufferMode(unsigned(options.settings.captureBuffer));
                 if(physicalCapture)captureSource.setCpuUnpack(options.captureCpuUnpack);
-#ifdef VEYRA_ENABLE_MOONLIGHT
-                if(moon){
-                    status(L"正在连接串流主机…");
-                    ctx.device()->AddRef();moonlightRequest->decodeDevice=std::shared_ptr<ID3D12Device>(ctx.device(),[](ID3D12Device* device){device->Release();});
-                    ctx.directQueue()->AddRef();moonlightRequest->decodeQueue=std::shared_ptr<ID3D12CommandQueue>(ctx.directQueue(),[](ID3D12CommandQueue* queue){queue->Release();});
-                    if(!moon->connect(std::move(*moonlightRequest))){const auto message=moon->stats().message;status(message.empty()?L"串流连接失败，请查看诊断":message,true);break;}
-                    moonlightRequest.reset();
-                    const auto firstFrameDeadline=Clock::now()+std::chrono::seconds(20);
-                    while(!stop_){
-                        const AVFrame* first=nullptr;const auto result=moon->read(cachedPacket,&first);
-                        if(result==source::SourceReadStatus::Frame){cachedFrame=av_frame_clone(first);break;}
-                        if(result==source::SourceReadStatus::Error){const auto message=moon->stats().message;status(message.empty()?L"主机没有返回可解码的画面，请检查主机和网络后重新连接。":message,true);break;}
-                        if(Clock::now()>firstFrameDeadline){status(L"已连接，但 20 秒内没有收到画面。请检查主机画面输出和编码设置。",true);break;}
-                        std::this_thread::sleep_for(std::chrono::milliseconds(2));
-                    }
-                    if(stop_||!cachedFrame)break;
-                }
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-                if(xb){
-                    status(L"正在连接 Xbox…");
-                    ctx.device()->AddRef();xboxRequest->decodeDevice=std::shared_ptr<ID3D12Device>(ctx.device(),[](ID3D12Device* device){device->Release();});
-                    ctx.directQueue()->AddRef();xboxRequest->decodeQueue=std::shared_ptr<ID3D12CommandQueue>(ctx.directQueue(),[](ID3D12CommandQueue* queue){queue->Release();});
-                    xboxRequest->stopRequested=&stop_;
-                    if(!xb->connect(*xboxRequest)){const auto message=xb->stats().message;status(message.empty()?L"Xbox 串流连接失败，请查看诊断":message,true);break;}
-                    const auto firstFrameDeadline=Clock::now()+std::chrono::seconds(20);
-                    while(!stop_){
-                        const AVFrame* first=nullptr;const auto result=xb->read(cachedPacket,&first);
-                        if(result==source::SourceReadStatus::Frame){cachedFrame=av_frame_clone(first);break;}
-                        if(result==source::SourceReadStatus::Error){const auto message=xb->stats().message;status(message.empty()?L"Xbox 没有返回可解码的画面，请重新连接。":message,true);break;}
-                        if(Clock::now()>firstFrameDeadline){status(L"已连接 Xbox，但 20 秒内没有收到画面。请重新连接。",true);break;}
-                        std::this_thread::sleep_for(std::chrono::milliseconds(2));
-                    }
-                    if(stop_||!cachedFrame)break;
-                }
-#endif
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-                if(remote){
-                    status(remoteRequest->request.ps5?L"正在连接 PS5…":L"正在连接 PS4…");
-                    ctx.device()->AddRef();remoteRequest->decodeDevice=std::shared_ptr<ID3D12Device>(ctx.device(),[](ID3D12Device* device){device->Release();});
-                    if(!remote->connect(std::move(*remoteRequest),{},&stop_)){if(!stop_.load())status(L"PlayStation 连接失败，请查看诊断",true);break;}
-                    remoteRequest.reset();
-                    while(!stop_){
-                        const AVFrame* first=nullptr;const auto result=remote->read(cachedPacket,&first);
-                        const auto session=remote->sessionSnapshot();const auto state=session.state;
-                        {std::lock_guard lock(mutex_);snapshot_.remotePlayState=int(state);}
-                        if(result==source::SourceReadStatus::Frame){cachedFrame=av_frame_clone(first);break;}
-                        if(result==source::SourceReadStatus::Error){
-                            if(!reportRemoteStop()){const auto recovery=remote->recoveryStatus();status(recovery.message.empty()?L"PS5 未返回可解码画面，请检查主机及网络后重新连接。":recovery.message,true);}
-                            break;
-                        }
-                        if(state==remoteplay::SessionState::LoginPinRequired){
-                            status(session.loginPin.pending?L"登录 PIN 已提交，等待主机确认…":
-                                   session.loginPin.submitFailed?L"登录 PIN 提交失败，请重试或重新连接。":
-                                   session.loginPin.incorrect?L"主机提示登录 PIN 不正确，请重新输入。":
-                                   L"PlayStation 要求登录 PIN，请在弹出的登录窗口输入");
-                        }else if(session.dataConnecting)status(L"正在建立 PlayStation 串流数据连接…");
-                        else if(session.loginPinAccepted)status(L"登录 PIN 已通过，等待串流画面…");
-                        std::this_thread::sleep_for(std::chrono::milliseconds(2));
-                    }
-                    if(stop_||!cachedFrame)break;
-                }else{
-#endif
                 // Opening a source runs FFmpeg's demuxer, which can throw. Letting that
                 // escape ends the whole session with a message that says nothing about
                 // where it came from.
@@ -1260,9 +804,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 if(stop_)break;
                 if(!isMoonlight&&!isXbox&&!sourceOpened){status(isScreen?screenSource.status():physicalCapture&&!captureSource.errorMessage().empty()?captureSource.errorMessage():!isCapture&&!source.errorMessage().empty()?source.errorMessage():L"无法打开视频，请查看诊断",true);break;}
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-                }
-#endif
                 // A file's actual decoded pixel format and HDR VUI are only
                 // reliable on AVFrame. Prime one frame before constructing
                 // the graph so AV1/MOV 10-bit and HDR inputs do not get an
@@ -2712,15 +2253,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(waitingForSource){
                     if(physicalCapture)arrivalEvent=captureSource.frameEvent();
                     else if(isScreen)arrivalEvent=screenSource.frameEvent();
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-                    else if(remote)arrivalEvent=remote->frameEvent();
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-                    else if(moon)arrivalEvent=moon->frameEvent();
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-                    else if(xb)arrivalEvent=xb->frameEvent();
-#endif
                 }
                 // Subscribe to idle-source wake when read() is waiting and older work has drained.
                 if (waitingForSource && arrivalEvent && due<=0 && pendingCompletions.empty() &&
@@ -3156,11 +2688,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             OnExit stopPresentation{[&]{liveScheduler.reset();finishReset(stop_?diagnostics::ResetOutcome::Cancelled:diagnostics::ResetOutcome::Failed);std::lock_guard lock(mutex_);if(snapshot_.sessionId==runSessionId){if(frameFlow)snapshot_.metrics.flow=frameFlow->snapshot(host100ns());activeFlow_.reset();snapshot_.captureEnhancementLoading=false;}}};
             while(!stop_){
                 watchdog_->beat();
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-                // A paused presenter may not read another frame. Observe the
-                // owner's completed disconnect independently of media reads.
-                if(reportRemoteStop())break;
-#endif
                 if(testHangMs&&testHangsLeft&&frames>=testHangAt){
                     if(testCaptureHang)watchdog_->setCaptureDriverStage(source::CaptureDriverStage::Stop);
                     veyra::log::warn("engine-test",std::format("blocking owner thread for {} ms captureDriver={}",testHangMs,testCaptureHang));
@@ -3320,21 +2847,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     snapshot_.audioAvailable=available;snapshot_.captureAudio=audioState;
                     snapshot_.audioInputChannels=audioState.inputChannels;snapshot_.audioOutputChannels=audioState.outputChannels;
                 }
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-                if(remote){remote->setAudioGain(gain);remote->setAudioSync(unsigned(options.settings.audioSync),options.settings.audioOffsetMs);
-                    const auto state=remote->audioState();const auto session=remote->sessionSnapshot();const auto rates=remote->rates();
-                    std::lock_guard lock(mutex_);snapshot_.audioAvailable=state.available;snapshot_.captureAudio=state;snapshot_.remotePlayState=int(session.state);snapshot_.remotePlaySkipped=remote->skipped();snapshot_.remoteReceivedFps=rates.receivedFps;snapshot_.remoteDecodedFps=rates.decodedFps;snapshot_.remoteRatesReady=rates.ready;snapshot_.remoteReceived=rates.received;snapshot_.remoteDecoded=rates.decoded;snapshot_.remoteIngressDropped=rates.ingressDropped;}
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-                if(moon){moon->setAudioGain(gain);moon->setAudioSync(unsigned(options.settings.audioSync),options.settings.audioOffsetMs);
-                    const auto state=moon->audioState();
-                    std::lock_guard lock(mutex_);snapshot_.audioAvailable=state.available;snapshot_.captureAudio=state;}
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-                if(xb){xb->setAudioGain(gain);xb->setAudioSync(unsigned(options.settings.audioSync),options.settings.audioOffsetMs);
-                    const auto state=xb->audioState();
-                    std::lock_guard lock(mutex_);snapshot_.audioAvailable=state.available;snapshot_.captureAudio=state;}
-#endif
                 if (liveScreenshot.active()) {
                     if (auto result = liveScreenshot.poll()) publishScreenshot(*result);
                     presenter->setCapture(liveScreenshot.needsFrame() ? &capturesWithScreenshot : &captures_);
@@ -3497,15 +3009,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // invalidated here. Audio transport reset is reserved for
                     // an actual pause/stop or input discontinuity.
                     if(physicalCapture)captureSource.videoReset(false);
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-                    if(remote)remote->videoReset(false);
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-                    if(moon)moon->videoReset(false);
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-                    if(xb)xb->videoReset(false);
-#endif
 
                     // A drain may outlive several slider notifications. Build
                     // only the latest pending configuration at this boundary.
@@ -3805,15 +3308,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                     drainLivePresentation();
                     if(!wasPaused){holdFileAudio();if(frameFlow)frameFlow->resetPace();if(presenter)presenter->resetScanoutPace();if(physicalCapture)captureSource.videoReset();
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-                    if(remote)remote->videoReset();
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-                    if(moon)moon->videoReset();
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-                    if(xb)xb->videoReset();
-#endif
 }
                     presenter->cancelReflexInput();
                     if(audioStarted)audioPipe.setPaused(true);wasPaused=true;
@@ -4057,53 +3551,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             if(!scheduleCaptureRetry())break;
                             continue;
                         }
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-                        if(remote){
-                            if(!reportRemoteStop()){const auto recovery=remote->recoveryStatus();status(recovery.message.empty()?L"PS5 串流异常，请检查主机状态后重新连接。":recovery.message,true);}
-                            break;
-                        }
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-                        if(moon){const auto message=moon->stats().message;status(message.empty()?L"串流中断，请检查主机和网络后重新连接。":message,true);break;}
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-                        if(xb){
-                            const auto failure=xb->stats();
-                            if(failure.reconnectable && xboxRequest && !stop_){
-                                xboxReconnectBudget.disconnected();
-                                drainLivePresentation();
-                                if(!ring.drainQueue()){status(L"Xbox 重连时 GPU 排空失败",true);break;}
-                                xb->videoReset();av_frame_free(&cachedFrame);out={};hasOutput=false;
-                                bool recovered=false;
-                                while(!stop_ && xboxReconnectBudget.take()){
-                                    const auto attempt=xboxReconnectBudget.attempts();
-                                    status(std::format(L"Xbox 串流中断（{}），正在重连 {}/3…",std::wstring(failure.disconnectReason.begin(),failure.disconnectReason.end()),attempt));
-                                    veyra::log::warn("xbox-reconnect",std::format("attempt={} reason={}",attempt,failure.disconnectReason));
-                                    for(unsigned wait=0;wait<attempt*10&&!stop_;++wait)std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                                    if(stop_)break;
-                                    if(!xb->connect(*xboxRequest))continue;
-                                    const auto deadline=Clock::now()+std::chrono::seconds(20);
-                                    while(!stop_&&Clock::now()<deadline){
-                                        const AVFrame* first=nullptr;
-                                        const auto result=xb->read(cachedPacket,&first);
-                                        if(result==source::SourceReadStatus::Frame){cachedFrame=av_frame_clone(first);recovered=cachedFrame!=nullptr;break;}
-                                        if(result==source::SourceReadStatus::Error)break;
-                                        std::this_thread::sleep_for(std::chrono::milliseconds(2));
-                                    }
-                                    if(recovered)break;
-                                    xb->close();
-                                }
-                                if(recovered){
-                                    initialRemoteFramePending=true;reset=true;pendingResetCause=pipeline::ResetReason::SourceSwitch;
-                                    status(L"Xbox 已重新连接");veyra::log::info("xbox-reconnect","first decoded frame received; reset all graph history");
-                                    continue;
-                                }
-                                if(stop_)break;
-                                status(L"Xbox 重连失败："+xb->stats().message,true);break;
-                            }
-                            status(failure.message.empty()?L"Xbox 串流中断，请重新连接。":failure.message,true);break;
-                        }
-#endif
                         status(isScreen?screenSource.status():isCapture?L"采集信号中断，请检查设备连接或格式":source.errorMessage().empty()?L"视频解码或时间戳错误":source.errorMessage(),true);break;}
                     if(physicalCapture&&captureRetries.attempts()&&frame&&frame!=cachedFrame){
                         log::info("capture-reconnect",std::format("first valid frame after attempt={}",captureRetries.attempts()));
@@ -4462,9 +3909,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(isCapture&&!rereadCached&&veyra::log::verboseFrameLogs())
                     veyra::log::info("cadence-input",std::format("source={} driverPts100ns={} samplePts100ns={} pts100ns={} clockCorrected={} dedup={} halfRate={}",pkt.sequence,driverPts100ns,samplePts100ns,pkt.pts.isUnknown()?0:pkt.pts.to100ns(),captureClockCorrected,dedupActive,halfRate));
                 if(isImage)pkt.sequence=1;
-#ifdef VEYRA_ENABLE_XBOX
-                if(xb&&!rereadCached)xboxReconnectBudget.decoded(monotonic100ns());
-#endif
                 if(!rereadCached)++sourceFrames;
                 auto decodeDone=Clock::now();
                 const double decodeMs=std::chrono::duration<double,std::milli>(decodeDone-decodeStart).count();
@@ -5672,15 +5116,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // local declared after that guard is now a compile error instead of a
                     // silent dangling reference.
                     if(!liveScheduler->push([this,&anchor,&anchorMs,&captureSource,&xessSubmissions,&lastFilePresentLateness,&lastFilePresentedMs,&liveSubmissions,&presentationCompletedReal,
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-                        &remote,
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-                        &moon,
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-                        &xb,
-#endif
                         appFg=options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend),
                         vfgQuality=options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg?int(options.settings.vfgQuality):-1,
                         &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,isLiveStream,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationPaced,&liveDisplayCapacityStalled,&liveDisplayHistoryResetPending,cardCapacityRecovery,liveDisplayCapacityTimeout,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,recoveredDisplay,sourceIntervalMs,fileGpuHeadroom,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,smoothLatency,legacyLateGenerated,captureClockCorrected,hasDriverPts,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra,&displayLock,&displayLockAllowance,&displayLockStats,&displayLockActive,&nextDisplayLockLog,&setDisplayLockActive,&resetDisplayLock](int64_t now)->LiveGpuScheduler::Step{
@@ -6146,17 +5581,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             // Always pass driver PTS (when available) to DirectShow audio sync so
                             // dedup contentPts holds/shifts never cause audio drift or stutter (L1-B1).
                             if(didPresent&&physicalCapture&&!generated&&!rereadCached)captureSource.videoPresented(double(hasDriverPts?driverPts100ns:item.pts100ns)/10000,host100ns(),captureArrival);
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-                            if(didPresent&&remote&&!generated&&!rereadCached)
-                                remote->videoPresented(double(item.pts100ns)/10000,host100ns(),
-                                    sourceArrivalHost>0?std::optional<int64_t>(sourceArrivalHost):std::nullopt);
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-                            if(didPresent&&moon)moon->videoPresented(double(item.pts100ns)/10000,host100ns());
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-                            if(didPresent&&xb)xb->videoPresented(double(item.pts100ns)/10000,host100ns(),!generated&&!rereadCached);
-#endif
                             if(didPresent&&!generated&&!rereadCached){
                                 const auto returned=host100ns();
                                 flow->latency(captureArrival,returned);
@@ -6272,21 +5696,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // Sample only actual presentations above, not each engine iteration.
                 auto captureStats=physicalCapture?captureSource.metrics():source::CaptureMetrics{};
                 if(isScreen){const auto screen=screenSource.metrics();captureStats.received=screen.received;captureStats.delivered=screen.delivered;captureStats.dropped=screen.dropped;captureStats.readAgeMs=screen.ageMs;captureStats.frameAgeMs=double(std::max<int64_t>(0,host100ns()-pkt.pts.to100ns()))/10000;}
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-                if(remote){const auto rp=remote->sessionSnapshot();captureStats.received=rp.video.accessUnits;captureStats.dropped=remote->skipped();captureStats.delivered=sourceFrames;
-                    captureStats.readAgeMs=double(std::max<int64_t>(0,host100ns()-pkt.arrivalHost100ns))/10000;
-                }
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-                if(xb){captureStats.received=xb->unitsReceived();captureStats.dropped=xb->skipped();captureStats.delivered=sourceFrames;
-                    captureStats.readAgeMs=double(std::max<int64_t>(0,host100ns()-pkt.arrivalHost100ns))/10000;
-                }
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-                if(moon){captureStats.received=moon->unitsReceived();captureStats.dropped=moon->skipped();captureStats.delivered=sourceFrames;
-                    captureStats.readAgeMs=double(std::max<int64_t>(0,host100ns()-pkt.arrivalHost100ns))/10000;
-                }
-#endif
                 loopTrace.mark("captureStats");
                 diagnostics::FrameMetrics measured;pipeline::EnhanceGraph::Metrics graphStats;uint64_t slotWaitCount=0,commandSubmits=0;double slotWaitMilliseconds=0;uint32_t slotsInFlight=0;
                 {measured=graph->gpuMetrics();graphStats=graph->metrics();measured.gpu[size_t(diagnostics::GpuStage::Blit)]=presenter->blitTiming(ctx.fence(),options.settings.revision,out.batch.identity.epoch);
@@ -6636,24 +6045,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
         veyra::log::error("engine",std::format("{} (engine run loop)",e.what()));
         status(L"引擎异常，请查看诊断",true);failed=true;}
     (void)failed;
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    {std::lock_guard lock(mutex_);
-        if(activeRemote_==remote){
-            lastRemoteEndStatus_=remotePlayEndStatusLocked();lastRemoteEndStatus_.canEnd=false;lastRemoteEndStatus_.connected=false;
-            if(lastRemoteEndStatus_.disconnected&&snapshot_.sessionId==activeRemoteSessionId_)snapshot_.transport=TransportState::Empty;
-            activeRemote_.reset();
-        }
-    }
-    if(remote)remote->close();
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-    {std::lock_guard lock(mutex_);activeMoonlight_.reset();}
-    if(moon)moon->close();
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-    {std::lock_guard lock(mutex_);activeXbox_.reset();}
-    if(xb)xb->close();
-#endif
     // Each step is logged: a session that stopped responding after a remote
     // play failure left "graph shutdown complete" as its last line.
     capturePreparation.cancel();
@@ -6679,5 +6070,4 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     {std::lock_guard lock(mutex_);snapshot_.running=false;snapshot_.audioEndpointRecovering=false;snapshot_.audioRebuffering=false;
         snapshot_.captureRecovering=false;snapshot_.captureReconnectAttempts=0;snapshot_.captureDriverWaitMs=0;}
     CoUninitialize();
-}
 }

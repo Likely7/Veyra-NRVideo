@@ -1969,12 +1969,6 @@ private:
     void tickMoonlight();
     void tickXbox();
     void tickPlaylist();
-#ifdef VEYRA_ENABLE_XBOX
-    void setupXbox();
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-    void setupMoonlight();
-#endif
     void queryCapture(int kind, std::wstring device, bool startupFullscreen = false);
     // Opens a device/stream URI (capture, screen) the way openPath opens a file.
     void openSourceUri(const std::wstring& uri, const std::wstring& label, bool screenFill = false,

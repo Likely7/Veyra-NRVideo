@@ -29,7 +29,7 @@ public:
     SourceReadStatus read(pipeline::FramePacket&, const AVFrame**) override;
     HANDLE frameEvent() const { return frameEvent_.get(); }
     bool seek(const pipeline::Rational&) override { return false; }
-    void close() noexcept override;
+    void close() noexcept override {}
     void controller(remoteplay::ControllerState state);
     void setMappedController(std::weak_ptr<remoteplay::MappedController>, bool touchpadPressOnly);
     void setTouchpadPressOnly(bool enabled);

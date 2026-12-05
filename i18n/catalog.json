@@ -1,20 +1,6 @@
 {
   "entries": [
     {
-      "zh": "\n仅观看：电脑输入已关闭，手柄由 PS5 处理。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "\n僅觀看：電腦輸入已關閉，手把由 PS5 處理。",
-      "en": "\nView only: PC input is off; the controller is handled by the PS5.",
-      "ja": "\n視聴のみ：PC の入力はオフで、コントローラーは PS5 が処理します。",
-      "ko": "\n보기 전용: PC 입력을 보내지 않으며 컨트롤러는 PS5에서 직접 처리합니다.",
-      "es": "\nVer solamente: PC La entrada está apagada; el controlador es manejado por el PS5.",
-      "fr": "\nVue seulement: PC l'entrée est désactivée; le contrôleur est géré par le PS5.",
-      "de": "\nNur Ansicht: Der PC-Eingang ist ausgeschaltet; der Controller wird von der PS5 gehandhabt.",
-      "pt-BR": "\nVer apenas: PC a entrada está desligada; o controlador é tratado pelo PS5.",
-      "ru": "\nТолько вид: PC вход выключен; контроллер обрабатывается PS5.",
-      "tr": "\nSadece izleme: PC girişi kapalı; kumandayı PS5 yönetiyor."
-    },
-    {
       "zh": "\n时间=",
       "src": "src/base/Log.cpp",
       "zh-TW": "\n時間=",
@@ -29,34 +15,6 @@
       "tr": "\nZaman="
     },
     {
-      "zh": "\n未检测到电脑手柄。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "\n未檢測到電腦手把。",
-      "en": "\nNo controller detected on this PC.",
-      "ja": "\nこの PC でコントローラーが検出されません。",
-      "ko": "\n이 PC에서는 컨트롤러가 감지되지 않습니다.",
-      "es": "\nNingún controlador detectado en este PC.",
-      "fr": "\nAucun contrôleur détecté sur ce PC.",
-      "de": "\nKein Controller auf diesem PC erkannt.",
-      "pt-BR": "\nNão foi detectado nenhum controlador PC.",
-      "ru": "\nНа этом контроллере не обнаружено PC.",
-      "tr": "\nBu bilgisayarda kumanda algılanmadı."
-    },
-    {
-      "zh": "\n注意：导出的视频将没有声音",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "\n注意：匯出的影片將沒有聲音",
-      "en": "\nNote: the exported video will have no sound",
-      "ja": "\n注意：書き出した動画には音声がありません",
-      "ko": "\n주의: 내보낸 영상에는 소리가 포함되지 않습니다.",
-      "es": "\nNota: el vídeo exportado no tendrá sonido",
-      "fr": "\nRemarque: la vidéo exportée n'aura pas de son",
-      "de": "\nHinweis: Das exportierte Video hat keinen Ton",
-      "pt-BR": "\nNota: o vídeo exportado não terá som",
-      "ru": "\nПримечание: экспортируемое видео не будет иметь звука",
-      "tr": "\nNot: dışa aktarılan videoda ses olmayacak"
-    },
-    {
       "zh": "\n组件=",
       "src": "src/base/Log.cpp",
       "zh-TW": "\n組件=",
@@ -69,20 +27,6 @@
       "pt-BR": "\nComponente=",
       "ru": "\nКомпонент =",
       "tr": "\nBileşen="
-    },
-    {
-      "zh": "\n陀螺仪 {} · 触摸板 {} · 扳机 {} · 触觉 {}{}",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "\n陀螺儀 {} · 觸控板 {} · 扳機 {} · 觸覺 {}{}",
-      "en": "\nGyro {} · Touchpad {} · Triggers {} · Haptics {}{}",
-      "ja": "\nジャイロ {} · タッチパッド {} · トリガー {} · 触覚 {}{}",
-      "ko": "\n자이로 {} · 터치패드 {} · 트리거 {} · 햅틱 {}{}",
-      "es": "\nGyro {} · Touchpad {} · Los desencadenantes {} · Hépticos {} {}",
-      "fr": "\nGyro {} · Touchpad {} · Déclencheurs {} · Haptiques {} {}",
-      "de": "\nGyro {} · Touchpad {} · Auslöser {} · Haptik {} {}",
-      "pt-BR": "\nGyro {} · Touchpad {} · Gatilhos {} · Haptics {} {}",
-      "ru": "\nГиро {} Touchpad {} Триггеры {} Хаптика {}{}",
-      "tr": "\nJiroskop {} · Dokunmatik yüzey {} · Tetikler {} · Titreşim {}{}"
     },
     {
       "zh": "  ·  FEC 恢复 ",
@@ -545,20 +489,6 @@
       "pt-BR": " · pico %1 nit",
       "ru": " · пиковый %1 нит",
       "tr": " · tepe %1 nit"
-    },
-    {
-      "zh": " · 校准中",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": " · 校準中",
-      "en": " · calibrating",
-      "ja": " · 補正中",
-      "ko": " · 교정 중",
-      "es": " · calibrando",
-      "fr": " · étalonnage",
-      "de": " · kalibriert",
-      "pt-BR": " · calibrando",
-      "ru": " · калибровка",
-      "tr": " · kalibre ediliyor"
     },
     {
       "zh": " · 点击打开性能诊断",
@@ -4369,20 +4299,6 @@
       "tr": "MJPEG akışın renk meta verilerini kullanır. Renk aralığını aşağıdan ayarlayabilirsiniz."
     },
     {
-      "zh": "MKV 不支持直接保留此编码，请排除此轨",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "MKV 不支援直接保留此編碼，請排除此軌",
-      "en": "MKV cannot keep this codec as is; exclude this track",
-      "ja": "MKV ではこのコーデックをそのまま保持できません。このトラックを除外してください",
-      "ko": "MKV는 이 코덱을 그대로 유지할 수 없습니다. 이 트랙을 제외하세요.",
-      "es": "MKV no puede mantener este codec como es; excluir esta pista",
-      "fr": "MKV ne peut pas conserver ce codec tel quel; exclure cette piste",
-      "de": "MKV kann diesen Codec nicht so halten, wie er ist; diese Spur ausschließen",
-      "pt-BR": "MKV não pode manter este codec como está; exclua esta faixa",
-      "ru": "MKV не может сохранить этот кодек как есть; исключить этот трек",
-      "tr": "MKV bu kodeği olduğu gibi tutamaz; bu parçayı hariç tutun"
-    },
-    {
       "zh": "MLAA：形态学抗锯齿，阈值与强度可调",
       "src": "qml/AntiAliasEditor.qml",
       "zh-TW": "MLAA：形態學抗鋸齒，閾值與強度可調",
@@ -4409,20 +4325,6 @@
       "pt-BR": "MP4 · MKV · imagens",
       "ru": "MP4 · MKV · изображения",
       "tr": "MP4 · MKV · görüntüler"
-    },
-    {
-      "zh": "MP4 不支持直接保留此编码，请选择 MKV 或排除此轨",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "MP4 不支援直接保留此編碼，請選擇 MKV 或排除此軌",
-      "en": "MP4 cannot keep this codec as is; choose MKV or exclude this track",
-      "ja": "MP4 ではこのコーデックをそのまま保持できません。MKV を選ぶか、このトラックを除外してください",
-      "ko": "MP4는 이 코덱을 그대로 유지할 수 없습니다. MKV를 선택하거나 이 트랙을 제외하세요.",
-      "es": "MP4 no puede mantener este codec como es; elegir MKV o excluir esta pista",
-      "fr": "MP4 ne peut pas conserver ce codec tel quel; choisir MKV ou exclure cette piste",
-      "de": "MP4 kann diesen Codec nicht so behalten, wie er ist; wähle MKV oder schließe diesen Track aus",
-      "pt-BR": "MP4 não pode manter este codec como está; escolha MKV ou exclua esta faixa",
-      "ru": "MP4 не может сохранить этот кодек как есть; выберите MKV или исключите этот трек",
-      "tr": "MP4 bu kodeği olduğu gibi tutamaz; MKV seçin ya da bu parçayı hariç tutun"
     },
     {
       "zh": "NGX 核心",
@@ -5335,34 +5237,6 @@
       "tr": "PS5 yayını…"
     },
     {
-      "zh": "PS5 串流已停止，可以重新连接。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "PS5 串流已停止，可以重新連接。",
-      "en": "PS5 streaming stopped; you can reconnect.",
-      "ja": "PS5 ストリーミングを停止しました。再接続できます。",
-      "ko": "PS5 스트리밍이 중지되었습니다. 다시 연결할 수 있습니다.",
-      "es": "PS5 streaming se detuvo; se puede reconectar.",
-      "fr": "PS5 Le streaming s'est arrêté; vous pouvez vous reconnecter.",
-      "de": "PS5 Streaming gestoppt; Sie können sich wieder verbinden.",
-      "pt-BR": "PS5 a transmissão parou; você pode reconectar.",
-      "ru": "PS5 потоковая передача остановлена; вы можете восстановить соединение.",
-      "tr": "PS5 yayını durdu; yeniden bağlanabilirsiniz."
-    },
-    {
-      "zh": "PS5 串流异常，请检查主机状态后重新连接。",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "PS5 串流異常，請檢查主機狀態後重新連接。",
-      "en": "PS5 streaming error; check the console and reconnect.",
-      "ja": "PS5 ストリーミングの異常です。本体の状態を確認して再接続してください。",
-      "ko": "PS5 스트리밍 오류; 콘솔을 확인하고 다시 연결하십시오.",
-      "es": "PS5 error de transmisión; comprobar la consola y reconectar.",
-      "fr": "PS5 Erreur de streaming; vérifiez la console et reconnectez-vous.",
-      "de": "PS5 streaming-fehler; überprüfen sie die konsole und verbinden sie sich wieder.",
-      "pt-BR": "PS5 erro de transmissão; verifique o console e reconecte.",
-      "ru": "PS5 ошибка потоковой передачи; проверьте консоль и переподключитесь.",
-      "tr": "PS5 yayın hatası; konsolu kontrol edip yeniden bağlanın."
-    },
-    {
       "zh": "PS5 串流正在运行",
       "src": "qml/ControllerConnectionPage.qml",
       "zh-TW": "PS5 串流正在執行",
@@ -5419,34 +5293,6 @@
       "tr": "PS5 kumandası"
     },
     {
-      "zh": "PS5 手柄控制已停止",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "PS5 手把控制已停止",
-      "en": "PS5 controller control stopped",
-      "ja": "PS5 コントローラー操作を停止しました",
-      "ko": "PS5 컨트롤러 제어가 중지되었습니다.",
-      "es": "Control con mando de PS5 detenido",
-      "fr": "Contrôle par manette PS5 arrêté",
-      "de": "PS5-Controller-Steuerung beendet",
-      "pt-BR": "Controle pelo controle do PS5 parado",
-      "ru": "Управление с контроллера PS5 остановлено",
-      "tr": "PS5 kumanda kontrolü durdu"
-    },
-    {
-      "zh": "PS5 手柄控制已连接",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "PS5 手把控制已連接",
-      "en": "PS5 controller control connected",
-      "ja": "PS5 コントローラー操作に接続しました",
-      "ko": "PS5 컨트롤러 제어 연결됨",
-      "es": "Control con mando de PS5 conectado",
-      "fr": "Contrôle par manette PS5 connecté",
-      "de": "PS5-Controller-Steuerung verbunden",
-      "pt-BR": "Controle pelo controle do PS5 conectado",
-      "ru": "Управление с контроллера PS5 подключено",
-      "tr": "PS5 kumanda kontrolü bağlandı"
-    },
-    {
       "zh": "PS5 手柄控制设置保存失败",
       "src": "src/ui/bridge/RemotePlay.cpp",
       "zh-TW": "PS5 手把控制設定儲存失敗",
@@ -5487,34 +5333,6 @@
       "pt-BR": "Enter quando o PS5 pede; não o código de emparelhamento de 8 dígitos",
       "ru": "Enter это когда PS5 спрашивает; не 8-значный код сопряжения",
       "tr": "PS5 sorduğunda girin; 8 haneli eşleştirme kodu değil"
-    },
-    {
-      "zh": "PS5 未返回可解码画面，请检查主机及网络后重新连接。",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "PS5 未返回可解碼畫面，請檢查主機及網路後重新連接。",
-      "en": "The PS5 sent no decodable picture; check the console and network and reconnect.",
-      "ja": "PS5 からデコード可能な映像が届きません。本体とネットワークを確認して再接続してください。",
-      "ko": "PS5는 디코딩 가능한 화면을 보내지 않았습니다. 콘솔과 네트워크를 확인하고 다시 연결하세요.",
-      "es": "El PS5 no envió una imagen decodificable; comprobar la consola y la red y volver a conectar.",
-      "fr": "La PS5 n'a envoyé aucune image décodable; vérifiez la console et le réseau et reconnectez-vous.",
-      "de": "Die PS5 hat kein dekodierbares Bild gesendet; überprüfen Sie die Konsole und das Netzwerk und verbinden Sie sich wieder.",
-      "pt-BR": "O PS5 não enviou nenhuma imagem decodificada; verifique o console e a rede e reconecte-se.",
-      "ru": "PS5 не отправлял декодируемое изображение; проверьте консоль и сеть и переподключитесь.",
-      "tr": "PS5 çözülebilir bir görüntü göndermedi; konsolu ve ağı kontrol edip yeniden bağlanın."
-    },
-    {
-      "zh": "PS5 画面已进入播放；关闭此面板不停止串流。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "PS5 畫面已進入播放；關閉此面板不停止串流。",
-      "en": "The PS5 picture is playing; closing this panel does not stop streaming.",
-      "ja": "PS5 の映像を再生中です。このパネルを閉じてもストリーミングは止まりません。",
-      "ko": "PS5 화면이 재생 중입니다. 이 패널을 닫아도 스트리밍은 중단되지 않습니다.",
-      "es": "La imagen PS5 está jugando; cerrar este panel no deja de fluir.",
-      "fr": "L'image PS5 est en train de jouer; fermer ce panneau n'arrête pas le streaming.",
-      "de": "Das PS5 Bild wird abgespielt; das Schließen dieses Panels hört nicht auf zu streamen.",
-      "pt-BR": "A imagem PS5 está a ser reproduzida; fechar este painel não pára de transmitir.",
-      "ru": "PS5 изображение играет; закрытие этой панели не прекращает потоковую передачу.",
-      "tr": "PS5 görüntüsü oynatılıyor; bu paneli kapatmak yayını durdurmaz."
     },
     {
       "zh": "PS5 的 HDMI 接了采集卡时，可以只用远程游玩传手柄、画面用采集卡原画（可 4K/HDR），也方便再串流给掌机",
@@ -5559,20 +5377,6 @@
       "tr": "PS5 oturum açma PIN'ini istiyor"
     },
     {
-      "zh": "PS5 要求输入登录 PIN，请在手柄面板里填写。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "PS5 要求輸入登入 PIN，請在手把面板中輸入。",
-      "en": "PS5 is asking for a sign-in PIN. Enter it in the controller panel.",
-      "ja": "PS5 がログイン PIN を要求しています。コントローラーパネルで入力してください。",
-      "ko": "PS5에서 로그인 PIN을 요청합니다. 컨트롤러 패널에 입력하세요.",
-      "es": "La PS5 solicita un PIN de inicio de sesión. Introdúcelo en el panel del mando.",
-      "fr": "La PS5 demande un PIN de connexion. Saisissez-le dans le panneau de la manette.",
-      "de": "Die PS5 fordert eine Anmelde-PIN an. Gib sie im Controller-Bereich ein.",
-      "pt-BR": "O PS5 solicitou um PIN de entrada. Digite-o no painel de controle.",
-      "ru": "PS5 запрашивает PIN-код входа. Введите его на панели управления.",
-      "tr": "PS5 oturum açma PIN'i istiyor. Kumanda panelinden girin."
-    },
-    {
       "zh": "PS5 设置 → 系统 → 远程游玩 → 关联设备",
       "src": "qml/ControllerConnectionPage.qml",
       "zh-TW": "PS5 設定 → 系統 → 遠程遊玩 → 關聯裝置",
@@ -5599,34 +5403,6 @@
       "pt-BR": "PS5 Configurações → Rede → Estado da conexão; se não for encontrado, digite o IP à mão",
       "ru": "PS5 Настройки → Сеть → Статус подключения; если он не найден, введите IP вручную",
       "tr": "PS5 Ayarlar → Ağ → Bağlantı Durumu; bulunamazsa IP'yi elle girin"
-    },
-    {
-      "zh": "PS5 麦克风已开启",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "PS5 麥克風已開啟",
-      "en": "PS5 microphone enabled",
-      "ja": "PS5 マイクがオンになりました",
-      "ko": "PS5 마이크 켜짐",
-      "es": "Micrófono de PS5 activado",
-      "fr": "Microphone PS5 activé",
-      "de": "PS5-Mikrofon aktiviert",
-      "pt-BR": "Microfone do PS5 ativado",
-      "ru": "Микрофон PS5 включён",
-      "tr": "PS5 mikrofonu açıldı"
-    },
-    {
-      "zh": "PS5 麦克风已静音",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "PS5 麥克風已靜音",
-      "en": "PS5 microphone muted",
-      "ja": "PS5 マイクがミュートされました",
-      "ko": "PS5 마이크 음소거됨",
-      "es": "Micrófono de PS5 silenciado",
-      "fr": "Microphone PS5 coupé",
-      "de": "PS5-Mikrofon stummgeschaltet",
-      "pt-BR": "Microfone do PS5 silenciado",
-      "ru": "Микрофон PS5 отключён",
-      "tr": "PS5 mikrofonu sessize alındı"
     },
     {
       "zh": "PSN Account ID 无效，请重新登录。",
@@ -5881,20 +5657,6 @@
       "tr": "PlayStation Yayını"
     },
     {
-      "zh": "PlayStation 要求登录 PIN，请在弹出的登录窗口输入",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "PlayStation 要求輸入登入 PIN，請在彈出的登入視窗輸入",
-      "en": "PlayStation requires a login PIN. Please enter it in the pop-up login window.",
-      "ja": "PlayStation がログイン PIN を要求しています。表示されたログインウィンドウに入力してください",
-      "ko": "PlayStation에서 로그인 PIN을 요구합니다. 팝업 로그인 창에 입력하세요",
-      "es": "PlayStation solicita un PIN de inicio de sesión; introdúcelo en la ventana emergente",
-      "fr": "PlayStation demande un code PIN de connexion ; veuillez le saisir dans la fenêtre qui s'est ouverte",
-      "de": "PlayStation erfordert eine Anmelde-PIN. Bitte gib sie im geöffneten Anmeldefenster ein",
-      "pt-BR": "O PlayStation solicita um PIN de login; insira-o na janela pop-up de login",
-      "ru": "PlayStation запрашивает PIN-код для входа; введите его во всплывающем окне входа",
-      "tr": "PlayStation oturum açma PIN'i istiyor; lütfen açılan giriş penceresine girin"
-    },
-    {
       "zh": "PlayStation 要求输入登录 PIN",
       "src": "qml/Ps5LoginPinDialog.qml",
       "zh-TW": "PlayStation 要求輸入登入 PIN",
@@ -5907,20 +5669,6 @@
       "pt-BR": "O PlayStation solicita a inserção do PIN de login",
       "ru": "PlayStation требует ввести PIN-код входа",
       "tr": "PlayStation oturum açma PIN'i girilmesini istiyor"
-    },
-    {
-      "zh": "PlayStation 连接失败，请查看诊断",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "PlayStation 連線失敗，請檢視診斷資訊",
-      "en": "PlayStation connection failed; see diagnostics",
-      "ja": "PlayStation 接続に失敗しました。診断情報を確認してください",
-      "ko": "PlayStation 연결 실패. 진단 정보를 확인하세요",
-      "es": "Error de conexión con PlayStation; consulta el diagnóstico",
-      "fr": "Échec de la connexion PlayStation ; consultez le diagnostic",
-      "de": "PlayStation-Verbindung fehlgeschlagen; siehe Diagnose",
-      "pt-BR": "Falha na conexão com o PlayStation; consulte o diagnóstico",
-      "ru": "Не удалось подключиться к PlayStation; см. диагностику",
-      "tr": "PlayStation bağlantısı başarısız; tanılamaya bakın"
     },
     {
       "zh": "Profile 5 的亮度信息在 RPU 里（不是 HDR10 元数据），推荐无法自动选档；下面的「跟随动态元数据」仍然可用",
@@ -7589,34 +7337,6 @@
       "tr": "Xbox yayını…"
     },
     {
-      "zh": "Xbox 串流中断（{}），正在重连 {}/3…",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "Xbox 串流中斷（{}），正在重連 {}/3…",
-      "en": "Xbox stream interrupted ({}); reconnecting {}/3…",
-      "ja": "Xbox ストリームが中断されました（{}）。再接続中 {}/3…",
-      "ko": "Xbox 스트리밍 중단 ({}) · 재연결 {}/3…",
-      "es": "Xbox flujo interrumpido ({}); reconexión {} /3...",
-      "fr": "Xbox flux interrompu ({}); reconnexion {} /3...",
-      "de": "Xbox Strom unterbrochen ({}); Wiederzuschaltung {} /3...",
-      "pt-BR": "Xbox fluxo interrompido ({}); reconectar {} /3...",
-      "ru": "Xbox Прерванный поток {}; повторное соединение {}/3...",
-      "tr": "Xbox yayını kesildi ({}); yeniden bağlanılıyor {}/3…"
-    },
-    {
-      "zh": "Xbox 串流中断，请重新连接。",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "Xbox 串流中斷，請重新連接。",
-      "en": "Xbox streaming was interrupted; reconnect.",
-      "ja": "Xbox ストリーミングが中断されました。再接続してください。",
-      "ko": "Xbox 스트리밍이 중단되었습니다. 다시 연결하세요.",
-      "es": "Xbox streaming fue interrumpido; reconectarse.",
-      "fr": "Xbox La diffusion a été interrompue; reconnecter.",
-      "de": "Xbox Streaming wurde unterbrochen; Reconnect.",
-      "pt-BR": "Xbox streaming foi interrompido; reconectar.",
-      "ru": "Xbox трансляция была прервана; повторное соединение.",
-      "tr": "Xbox yayını kesildi; yeniden bağlanın."
-    },
-    {
       "zh": "Xbox 串流正在运行",
       "src": "qml/ControllerConnectionPage.qml",
       "zh-TW": "Xbox 串流正在執行",
@@ -7629,20 +7349,6 @@
       "pt-BR": "O Jogo remoto do Xbox está ativo",
       "ru": "Дистанционная игра Xbox активна",
       "tr": "Xbox Remote Play etkin"
-    },
-    {
-      "zh": "Xbox 串流连接失败，请查看诊断",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "Xbox 串流連接失敗，請查看診斷",
-      "en": "Xbox streaming connection failed; see diagnostics",
-      "ja": "Xbox ストリーミングの接続に失敗しました。診断を確認してください",
-      "ko": "Xbox 스트리밍 연결에 실패했습니다. 진단 보기",
-      "es": "Xbox conexión de transmisión falló; ver diagnóstico",
-      "fr": "Xbox La connexion en streaming a échoué; voir diagnostics",
-      "de": "Xbox Streaming-Verbindung fehlgeschlagen; siehe Diagnose",
-      "pt-BR": "Xbox a ligação de transmissão falhou; veja os diagnósticos",
-      "ru": "Xbox потоковое соединение не удалось; см. Диагностика",
-      "tr": "Xbox yayın bağlantısı başarısız; tanılamaya bakın"
     },
     {
       "zh": "Xbox 主机",
@@ -7673,20 +7379,6 @@
       "tr": "Xbox yerel klavye ve fare (deneysel)"
     },
     {
-      "zh": "Xbox 已重新连接",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "Xbox 已重新連接",
-      "en": "Xbox reconnected",
-      "ja": "Xbox に再接続しました",
-      "ko": "Xbox가 다시 연결되었습니다.",
-      "es": "Xbox reconectado",
-      "fr": "Xbox reconnecté",
-      "de": "Xbox Wiedereinschaltung",
-      "pt-BR": "Xbox reconectado",
-      "ru": "Xbox Восстановление",
-      "tr": "Xbox yeniden bağlandı"
-    },
-    {
       "zh": "Xbox 手柄控制",
       "src": "qml/XboxSourceDialog.qml",
       "zh-TW": "Xbox 手把控制",
@@ -7699,34 +7391,6 @@
       "pt-BR": "Modo de controle Xbox",
       "ru": "Режим геймпада Xbox",
       "tr": "Xbox kumanda modu"
-    },
-    {
-      "zh": "Xbox 手柄控制尚未断开，请稍后重试。",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "Xbox 手把控制尚未中斷，請稍後再試。",
-      "en": "The Xbox controller session is still disconnecting. Try again shortly.",
-      "ja": "Xbox コントローラーモードを切断しています。少し待ってから再試行してください。",
-      "ko": "Xbox 컨트롤러 연결을 종료하는 중입니다. 잠시 후 다시 시도하세요.",
-      "es": "La sesión del mando Xbox aún se está desconectando. Vuelve a intentarlo en breve.",
-      "fr": "La session de manette Xbox est en cours de déconnexion. Réessayez dans un instant.",
-      "de": "Die Xbox-Controller-Sitzung wird noch getrennt. Versuche es gleich noch einmal.",
-      "pt-BR": "A sessão do controle Xbox ainda está desconectando. Tente novamente em instantes.",
-      "ru": "Сеанс геймпада Xbox ещё отключается. Повторите попытку позже.",
-      "tr": "Xbox kumanda oturumu hâlâ bağlantıyı kesiyor. Kısa süre sonra tekrar deneyin."
-    },
-    {
-      "zh": "Xbox 手柄控制设置保存失败。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "Xbox 手把控制設定儲存失敗。",
-      "en": "Could not save Xbox controller settings.",
-      "ja": "Xbox コントローラーモードの設定を保存できませんでした。",
-      "ko": "Xbox 컨트롤러 설정을 저장하지 못했습니다.",
-      "es": "No se pudo guardar la configuración del mando Xbox.",
-      "fr": "Impossible d’enregistrer les réglages de la manette Xbox.",
-      "de": "Xbox-Controller-Einstellungen konnten nicht gespeichert werden.",
-      "pt-BR": "Não foi possível salvar as configurações do controle Xbox.",
-      "ru": "Не удалось сохранить настройки геймпада Xbox.",
-      "tr": "Xbox kumanda ayarları kaydedilemedi."
     },
     {
       "zh": "Xbox 手柄控制连接失败，请检查主机远程功能与网络代理/TUN 设置后重试。",
@@ -7743,20 +7407,6 @@
       "tr": "Xbox kumanda kontrol bağlantısı başarısız oldu. Konsolun uzaktan özelliklerini ve ağ proxy/TUN ayarlarını kontrol edip yeniden deneyin."
     },
     {
-      "zh": "Xbox 没有返回可解码的画面，请重新连接。",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "Xbox 沒有返回可解碼的畫面，請重新連接。",
-      "en": "The Xbox sent no decodable picture; reconnect.",
-      "ja": "Xbox からデコード可能な映像が届きません。再接続してください。",
-      "ko": "Xbox는 디코딩 가능한 화면을 보내지 않았습니다. 다시 연결하세요.",
-      "es": "El Xbox no envió una imagen decodificable; reconectarse.",
-      "fr": "Le Xbox n'a envoyé aucune image décodable; reconnecter.",
-      "de": "Die Xbox hat kein dekodierbares Bild gesendet; reconnect.",
-      "pt-BR": "O Xbox não enviou nenhuma imagem decodificada; reconectar.",
-      "ru": "Xbox не отправили декодируемую картинку; переподключитесь.",
-      "tr": "Xbox çözülebilir bir görüntü göndermedi; yeniden bağlanın."
-    },
-    {
       "zh": "Xbox 的 720p 保活画面收到即丢弃，采集卡负责实际画面和声音。",
       "src": "qml/ControllerConnectionPage.qml",
       "zh-TW": "Xbox 的 720p 保活畫面收到即丟棄，實際畫面及聲音來自擷取卡。",
@@ -7769,34 +7419,6 @@
       "pt-BR": "O Veyra descarta o sinal Xbox de 720p usado para manter a conexão. O vídeo e o áudio vêm da placa de captura.",
       "ru": "Veyra отбрасывает вспомогательный поток Xbox 720p. Изображение и звук поступают с карты захвата.",
       "tr": "Veyra, Xbox'ın 720p canlı tutma yayınını atar. Görüntü ve sesi yakalama kartı sağlar."
-    },
-    {
-      "zh": "Xbox 重连失败：",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "Xbox 重連失敗：",
-      "en": "Xbox reconnection failed: ",
-      "ja": "Xbox の再接続に失敗：",
-      "ko": "Xbox 재연결 실패: ",
-      "es": "Xbox la reconexión falló: ",
-      "fr": "Xbox La reconnexion a échoué: ",
-      "de": "Xbox Reconnection fehlgeschlagen: ",
-      "pt-BR": "Xbox a reconexão falhou: ",
-      "ru": "Xbox Восстановление не удалось: ",
-      "tr": "Xbox yeniden bağlantısı başarısız: "
-    },
-    {
-      "zh": "Xbox 重连时 GPU 排空失败",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "Xbox 重連時 GPU 排空失敗",
-      "en": "Could not drain the GPU queue during Xbox reconnection.",
-      "ja": "Xbox 再接続時に GPU キューの待機処理に失敗しました。",
-      "ko": "Xbox 재연결 전에 대기 중인 GPU 작업을 완료하지 못했습니다.",
-      "es": "No podía drenar la cola GPU durante la reconexión Xbox.",
-      "fr": "Impossible de drainer la file d'attente GPU pendant la reconnection Xbox.",
-      "de": "Es konnte die GPU Warteschlange während der Xbox Wiederverbindung nicht ablaufen lassen.",
-      "pt-BR": "Não foi possível drenar a fila GPU durante a reconexão Xbox.",
-      "ru": "При этом он не может отсосать GPU очередей во время перезаходаXbox.",
-      "tr": "Xbox yeniden bağlanırken GPU kuyruğu boşaltılamadı."
     },
     {
       "zh": "XeSS 初始化失败；当前为普通呈现",
@@ -8429,20 +8051,6 @@
       "tr": "Hızlı Düşür: FG %1X → %2X"
     },
     {
-      "zh": "上一批任务仍在执行或回收",
-      "src": "src/engine/ExportQueue.cpp",
-      "zh-TW": "上一批任務仍在執行或回收",
-      "en": "The previous batch is still running or being cleaned up",
-      "ja": "前のバッチがまだ実行中か回収中です",
-      "ko": "이전 배치가 아직 실행 중이거나 정리 중입니다.",
-      "es": "El lote anterior sigue funcionando o siendo limpiado",
-      "fr": "Le lot précédent est toujours en cours ou en cours de nettoyage",
-      "de": "Die vorherige Charge läuft noch oder wird gereinigt",
-      "pt-BR": "O lote anterior ainda está em execução ou a ser limpo",
-      "ru": "Предыдущая партия все еще работает или очищается.",
-      "tr": "Önceki toplu iş hâlâ çalışıyor ya da temizleniyor"
-    },
-    {
       "zh": "上一步",
       "src": "qml/OnboardingGuide.qml",
       "zh-TW": "上一步",
@@ -8637,20 +8245,6 @@
       "pt-BR": "Veyra  fechado inesperadamente da última vez (encravar %1)",
       "ru": "Veyra Закрыт неожиданно в последний раз %1)",
       "tr": "Veyra geçen sefer beklenmedik şekilde kapandı (%1 içinde çökme)"
-    },
-    {
-      "zh": "上次的 PlayStation 连接信息不完整或账号已更换，请重新选择主机后连接。",
-      "src": "src/ui/bridge/View.cpp",
-      "zh-TW": "上次的 PlayStation 連線資訊不完整或帳號已更換，請重新選擇主機後連線。",
-      "en": "Previous PlayStation connection info is incomplete or the account has changed. Please select your console again and connect.",
-      "ja": "前回の PlayStation 接続情報が不完全であるか、アカウントが変更されました。コンソールを再選択してから接続してください。",
-      "ko": "이전 PlayStation 연결 정보가 불완전하거나 계정이 변경되었습니다. 콘솔을 다시 선택한 후 연결하세요.",
-      "es": "La información de conexión anterior de PlayStation está incompleta o la cuenta cambió. Selecciona tu consola de nuevo y conéctate.",
-      "fr": "Les informations de connexion PlayStation précédentes sont incomplètes ou le compte a changé. Veuillez sélectionner à nouveau la console puis vous connecter.",
-      "de": "Die vorherigen PlayStation-Verbindungsdaten sind unvollständig oder das Konto wurde gewechselt. Bitte wähle die Konsole erneut aus und verbinde dich.",
-      "pt-BR": "As informações da conexão anterior do PlayStation estão incompletas ou a conta mudou. Selecione o console novamente e conecte.",
-      "ru": "Предыдущие данные подключения PlayStation неполные или учётная запись изменилась. Выберите консоль заново и подключитесь.",
-      "tr": "Önceki PlayStation bağlantı bilgileri eksik veya hesap değişti. Lütfen konsolunuzu yeniden seçip bağlanın."
     },
     {
       "zh": "上次的捕获目标「%1」已不在，请重新选择",
@@ -9071,20 +8665,6 @@
       "pt-BR": "Sem ajustes para transmissão; com a prioridade da GPU em Tempo real, a composição e a codificação do OBS podem perder quadros",
       "ru": "Без настроек для стриминга; при приоритете GPU «Реальное время» композиция и кодирование OBS могут терять кадры",
       "tr": "Yayın uyarlaması yapılmaz; GPU önceliği “Gerçek Zamanlı” iken OBS birleştirme ve kodlaması kare düşürebilir"
-    },
-    {
-      "zh": "不可用",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "不可用",
-      "en": "Unavailable",
-      "ja": "使用不可",
-      "ko": "없음",
-      "es": "No disponible",
-      "fr": "Indisponible",
-      "de": "Nicht verfügbar",
-      "pt-BR": "Indisponível",
-      "ru": "Недоступно",
-      "tr": "Kullanılamaz"
     },
     {
       "zh": "不向主机转发电脑手柄输入",
@@ -9773,20 +9353,6 @@
       "tr": "Orta Ton Derinliği"
     },
     {
-      "zh": "串流中断，请检查主机和网络后重新连接。",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "串流中斷，請檢查主機和網路後重新連接。",
-      "en": "Stream interrupted; check the host and network and reconnect.",
-      "ja": "ストリーミングが中断されました。ホストとネットワークを確認して再接続してください。",
-      "ko": "스트림이 중단되었습니다. 호스트와 네트워크를 확인하고 다시 연결하세요.",
-      "es": "Transmisión interrumpida; comprobar el host y la red y reconectar.",
-      "fr": "Stream interrompu; vérifiez l'hôte et le réseau et reconnectez-vous.",
-      "de": "Stream unterbrochen; überprüfen sie den host und das netzwerk und verbinden sie sich wieder.",
-      "pt-BR": "Fluxo interrompido; verifique a máquina e a rede e reconecte- se.",
-      "ru": "Поток прерывается; проверьте хост и сеть и переподключитесь.",
-      "tr": "Yayın kesildi; sunucuyu ve ağı kontrol edip yeniden bağlanın."
-    },
-    {
       "zh": "串流你自己的 Xbox 主机 · 非官方实验功能 · 增强与调色沿用软件自己的处理链",
       "src": "qml/XboxSourceDialog.qml",
       "zh-TW": "串流你自己的 Xbox 主機 · 非官方實驗功能 · 增強與調色沿用軟體自己的處理鏈",
@@ -9857,48 +9423,6 @@
       "tr": "Yayın boyutu değiştirilmeden önce boşaltılamadı"
     },
     {
-      "zh": "串流已断开，主机保持运行。",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "串流已中斷連線，主機保持運作。",
-      "en": "Stream disconnected; console remains running.",
-      "ja": "ストリーミングを切断しました。コンソールは起動したままです。",
-      "ko": "스트리밍 연결이 해제되었습니다. 콘솔은 켜진 상태로 유지됩니다.",
-      "es": "Transmisión desconectada; la consola sigue encendida.",
-      "fr": "Flux déconnecté ; la console reste allumée.",
-      "de": "Stream getrennt; Konsole bleibt eingeschaltet.",
-      "pt-BR": "Streaming desconectado; o console continua ligado.",
-      "ru": "Стриминг отключён, консоль продолжает работать.",
-      "tr": "Yayın bağlantısı kesildi, konsol çalışmaya devam ediyor."
-    },
-    {
-      "zh": "串流已结束，未能确认主机待机请求已发送。",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "串流已結束，無法確認主機待命模式請求已送出。",
-      "en": "Stream ended, but could not confirm that the console rest mode request was sent.",
-      "ja": "ストリーミングは終了しましたが、コンソールのレストモード要求が送信されたか確認できませんでした。",
-      "ko": "스트리밍이 종료되었지만 콘솔 대기 모드 요청이 전송되었는지 확인하지 못했습니다.",
-      "es": "La transmisión finalizó, pero no se pudo confirmar el envío de la solicitud de modo reposo a la consola.",
-      "fr": "Le flux s'est terminé, mais l'envoi de la demande de mise en mode repos de la console n'a pas pu être confirmé.",
-      "de": "Der Stream wurde beendet, es konnte jedoch nicht bestätigt werden, ob die Ruhemodus-Anfrage an die Konsole gesendet wurde.",
-      "pt-BR": "O streaming terminou, mas não foi possível confirmar o envio da solicitação de modo de repouso ao console.",
-      "ru": "Стриминг завершён, но не удалось подтвердить отправку запроса на переход консоли в режим покоя.",
-      "tr": "Yayın sona erdi ancak konsola dinlenme modu isteğinin gönderildiği doğrulanamadı."
-    },
-    {
-      "zh": "串流已结束，本次主机状态请求未完成（错误 %1）。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "串流已結束，本次主機狀態請求未完成（錯誤 %1）。",
-      "en": "Stream ended; the console state request did not complete (error %1).",
-      "ja": "ストリーミングは終了しましたが、今回のコンソール状態リクエストは完了しませんでした（エラー %1）。",
-      "ko": "스트리밍이 종료되었으며 이번 콘솔 상태 요청이 완료되지 않았습니다(오류 %1).",
-      "es": "La transmisión finalizó; la solicitud de estado de la consola no se completó (error %1).",
-      "fr": "Le flux s'est terminé ; la requête d'état de la console n'a pas abouti (erreur %1).",
-      "de": "Der Stream wurde beendet; die Konsolenstatus-Anfrage wurde nicht abgeschlossen (Fehler %1).",
-      "pt-BR": "O streaming terminou; a solicitação de estado do console não foi concluída (erro %1).",
-      "ru": "Стриминг завершён, запрос состояния консоли не выполнен (ошибка %1).",
-      "tr": "Yayın sona erdi; konsol durumu isteği tamamlanamadı (hata %1)."
-    },
-    {
       "zh": "串流状态浮层",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "串流狀態浮層",
@@ -9925,20 +9449,6 @@
       "pt-BR": "Configuração da transmissão (afecta apenas o fluxo em si; salvo por máquina)",
       "ru": "Настройки потоковой передачи (влияют только на сам поток; сохраняется на хост)",
       "tr": "Yayın ayarları (yalnızca yayının kendisini etkiler; sunucu başına kaydedilir)"
-    },
-    {
-      "zh": "串流连接失败，请查看诊断",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "串流連接失敗，請查看診斷",
-      "en": "Streaming connection failed; see diagnostics",
-      "ja": "ストリーミングの接続に失敗しました。診断を確認してください",
-      "ko": "스트리밍 연결에 실패했습니다. 진단 보기",
-      "es": "Racionalización de la conexión falló; ver diagnóstico",
-      "fr": "La connexion en continu a échoué; voir diagnostics",
-      "de": "Streaming-Verbindung fehlgeschlagen; siehe Diagnose",
-      "pt-BR": "A ligação ao fluxo falhou; veja os diagnósticos",
-      "ru": "Потоковое соединение отказало; см. Диагностика",
-      "tr": "Yayın bağlantısı başarısız; tanılamaya bakın"
     },
     {
       "zh": "串流连接建立后才能向主机发送待机请求。",
@@ -10179,34 +9689,6 @@
       "tr": "Sunucu bu boyutta kodlar; uygulamanın süper çözünürlüğü ve iyileştirmesi yayın geldikten sonra çalışır"
     },
     {
-      "zh": "主机提示登录 PIN 不正确，请重新输入。",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "主機提示登入 PIN 不正確，請重新輸入。",
-      "en": "The console reported an incorrect login PIN. Please enter it again.",
-      "ja": "コンソールからログイン PIN が正しくないと通知されました。もう一度入力してください。",
-      "ko": "콘솔에서 로그인 PIN이 올바르지 않다고 알렸습니다. 다시 입력하세요.",
-      "es": "La consola indicó que el PIN de inicio de sesión es incorrecto. Vuelve a introducirlo.",
-      "fr": "La console signale un code PIN de connexion incorrect. Veuillez le saisir à nouveau.",
-      "de": "Die Konsole meldet eine falsche Anmelde-PIN. Bitte gib sie erneut ein.",
-      "pt-BR": "O console informou que o PIN de login está incorreto. Insira-o novamente.",
-      "ru": "Консоль сообщила о неверном PIN-коде входа. Введите его снова.",
-      "tr": "Konsol oturum açma PIN'inin hatalı olduğunu bildirdi. Lütfen tekrar girin."
-    },
-    {
-      "zh": "主机搜索发生错误（{}），详情见日志；可手填 IP。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "主機搜索發生錯誤（{}），詳情見日誌；可手填 IP。",
-      "en": "Host search hit an error ({}); details in the log. You can enter the IP by hand.",
-      "ja": "ホストの検索でエラーが発生しました（{}）。詳細はログを参照してください。IP を手入力することもできます。",
-      "ko": "호스트 검색 중 오류가 발생했습니다({}). 자세한 내용은 로그를 확인하세요. IP를 직접 입력할 수 있습니다.",
-      "es": "Búsqueda anfitriona golpeó un error ({}); detalles en el registro. Puede introducir la IP a mano.",
-      "fr": "La recherche de l'hôte touche une erreur ({}); les détails dans le journal. Vous pouvez entrer l'IP à la main.",
-      "de": "Host-Suche traf einen Fehler ({}); Details im Protokoll. Sie können die IP von Hand eingeben.",
-      "pt-BR": "A pesquisa da máquina atingiu um erro ({}); detalhes no registro. Você pode inserir o IP à mão.",
-      "ru": "Поиск хоста нажал на ошибку {}; подробности в журнале. Вы можете ввести IP вручную.",
-      "tr": "Sunucu aramasında hata oluştu ({}); ayrıntılar günlükte. IP'yi elle girebilirsiniz."
-    },
-    {
       "zh": "主机未向 Xbox 服务注册。请在 Xbox 上打开「设置 → 设备和连接 → 远程功能」启用远程功能，并将电源模式设为「睡眠」后重试。",
       "src": "include/veyra/xbox/ErrorDiagnostics.h",
       "zh-TW": "主機未向 Xbox 服務註冊。請在 Xbox 上開啟「設定 → 裝置和連線 → 遠端功能」啟用遠端功能，並將電源模式設為「睡眠」後重試。",
@@ -10233,20 +9715,6 @@
       "pt-BR": "Se o console estiver enviando HDR10, selecione P010, Y210 ou P210 e ajuste a entrada para HDR · PQ. Use SDR · 709 com NV12, YUY2 ou RGB24. Reconecte a fonte para aplicar a alteração.",
       "ru": "Если консоль выдаёт HDR10, выберите P010, Y210 или P210 и установите HDR · PQ. Для NV12, YUY2 и RGB24 используйте SDR · 709. Чтобы применить изменения, подключите источник заново.",
       "tr": "Konsolunuz HDR10 gönderirken P010, Y210 veya P210 seçin ve girişi HDR · PQ yapın. NV12, YUY2 veya RGB24 için SDR · 709 kullanın. Değişikliği uygulamak için yeniden bağlanın."
-    },
-    {
-      "zh": "主机没有返回可解码的画面，请检查主机和网络后重新连接。",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "主機沒有返回可解碼的畫面，請檢查主機和網路後重新連接。",
-      "en": "The host sent no decodable picture; check the host and network and reconnect.",
-      "ja": "ホストからデコード可能な映像が届きません。ホストとネットワークを確認して再接続してください。",
-      "ko": "호스트가 디코딩 가능한 화면을 보내지 않았습니다. 호스트와 네트워크를 확인하고 다시 연결하세요.",
-      "es": "El anfitrión no envió una imagen decodificable; comprobar el host y la red y volver a conectar.",
-      "fr": "L'hôte n'a envoyé aucune image décodable; vérifiez l'hôte et le réseau et reconnectez-vous.",
-      "de": "Der Host hat kein dekodierbares Bild gesendet; Überprüfen Sie den Host und das Netzwerk und verbinden Sie sich wieder.",
-      "pt-BR": "A máquina não enviou nenhuma imagem decodificada; verifique a máquina e a rede e reconecte- se.",
-      "ru": "Хост не отправлял декодируемое изображение; проверьте хост и сеть и переподключитесь.",
-      "tr": "Sunucu çözülebilir bir görüntü göndermedi; sunucuyu ve ağı kontrol edip yeniden bağlanın."
     },
     {
       "zh": "主机现在连不上（离线、休眠，或地址变了）。开机后点「刷新」。",
@@ -10387,20 +9855,6 @@
       "pt-BR": "O tipo de arquivo no caminho do programa é incorreto. Repare o Veyra com o instalador oficial.",
       "ru": "По пути программы находится файл неподходящего типа. Восстановите Veyra официальным установщиком.",
       "tr": "Program yolunda beklenmeyen bir dosya türü var. Veyra'yı resmî yükleyiciyle onarın."
-    },
-    {
-      "zh": "主要 PS4",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "主要 PS4",
-      "en": "Primary PS4",
-      "ja": "メインの PS4",
-      "ko": "주 PS4",
-      "es": "PS4 principal",
-      "fr": "PS4 principale",
-      "de": "Primäre PS4",
-      "pt-BR": "PS4 principal",
-      "ru": "Основная PS4",
-      "tr": "Ana PS4"
     },
     {
       "zh": "主键",
@@ -11115,20 +10569,6 @@
       "pt-BR": "Comece com a placa de captura",
       "ru": "Начните с карты захвата",
       "tr": "Yakalama kartınızla başlayın"
-    },
-    {
-      "zh": "以下轨道当前封装无法保留，导出时跳过",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "以下軌道當前封裝無法保留，匯出時跳過",
-      "en": "These tracks cannot be kept in the current container and are skipped on export",
-      "ja": "次のトラックは現在のコンテナーに保持できないため、書き出し時にスキップします",
-      "ko": "이 트랙은 현재 컨테이너에 보관할 수 없으며 내보낼 때 건너뜁니다.",
-      "es": "Estas pistas no se pueden guardar en el contenedor actual y se saltan a la exportación",
-      "fr": "Ces voies ne peuvent pas être conservées dans le conteneur actuel et sont déclassées à l'exportation.",
-      "de": "Diese Spuren können nicht im aktuellen Container aufbewahrt werden und werden beim Export übersprungen",
-      "pt-BR": "Estas faixas não podem ser mantidas no contentor actual e são ignoradas na exportação",
-      "ru": "Эти пути не могут храниться в текущем контейнере и пропускаются на экспорт.",
-      "tr": "Bu parçalar mevcut kapsayıcıda tutulamaz ve dışa aktarmada atlanır"
     },
     {
       "zh": "以后连接需要重新输入 8 位配对码。",
@@ -11857,34 +11297,6 @@
       "pt-BR": "Tempo para salvar esgotado",
       "ru": "Время сохранения истекло",
       "tr": "Kaydetme zaman aşımına uğradı"
-    },
-    {
-      "zh": "保存连接目标失败，请检查配置目录权限后重试。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "儲存連線目標失敗，請檢查設定目錄權限後重試。",
-      "en": "Failed to save connection target. Please check config directory permissions and try again.",
-      "ja": "接続先の保存に失敗しました。設定ディレクトリの権限を確認して再試行してください。",
-      "ko": "연결 대상을 저장하지 못했습니다. 설정 디렉터리 권한을 확인한 후 다시 시도하세요.",
-      "es": "Error al guardar el destino de conexión. Comprueba los permisos del directorio de configuración e inténtalo de nuevo.",
-      "fr": "Échec de l'enregistrement de la cible de connexion. Vérifiez les permissions du dossier de configuration et réessayez.",
-      "de": "Verbindungsziel konnte nicht gespeichert werden. Bitte prüfe die Berechtigungen des Konfigurationsverzeichnisses und versuche es erneut.",
-      "pt-BR": "Falha ao salvar o destino de conexão. Verifique as permissões do diretório de configuração e tente novamente.",
-      "ru": "Не удалось сохранить цель подключения. Проверьте права доступа к каталогу конфигурации и повторите попытку.",
-      "tr": "Bağlantı hedefi kaydedilemedi. Lütfen yapılandırma dizini izinlerini kontrol edip tekrar deneyin."
-    },
-    {
-      "zh": "保存连接设置失败，请检查目录权限。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "儲存連接設定失敗，請檢查目錄權限。",
-      "en": "Could not save the connection settings; check folder permissions.",
-      "ja": "接続設定を保存できませんでした。フォルダーの権限を確認してください。",
-      "ko": "연결 설정을 저장할 수 없습니다. 폴더 권한을 확인하세요.",
-      "es": "No podía guardar la configuración de conexión; chequear permisos de carpeta.",
-      "fr": "Impossible d'enregistrer les paramètres de connexion; vérifiez les permissions du dossier.",
-      "de": "Konnte die Verbindungseinstellungen nicht speichern; Ordnerberechtigungen überprüfen.",
-      "pt-BR": "Não foi possível salvar as configurações de conexão; verifique as permissões da pasta.",
-      "ru": "Не удалось сохранить настройки подключения; проверьте разрешения папок.",
-      "tr": "Bağlantı ayarları kaydedilemedi; klasör izinlerini kontrol edin."
     },
     {
       "zh": "保存预设",
@@ -13806,20 +13218,6 @@
       "tr": "İlk sonucu şuna küçült"
     },
     {
-      "zh": "写入附属轨道",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "寫入附屬軌道",
-      "en": "Write extra track",
-      "ja": "付属トラックの書き込み",
-      "ko": "추가 트랙 쓰기",
-      "es": "Escribe una canción extra",
-      "fr": "Écrire une piste supplémentaire",
-      "de": "Schreibe extra Track",
-      "pt-BR": "Gravar uma faixa extra",
-      "ru": "Написать дополнительный трек",
-      "tr": "Ek parçayı yaz"
-    },
-    {
       "zh": "决定去除重复帧的方式：稳定 30 帧用固定 60→30，会掉帧用智能兼容，60 帧关闭，不确定用自动识别",
       "src": "qml/AutoTuneDialog.qml",
       "zh-TW": "決定去除重複幀的方式：穩定 30 幀用固定 60→30，會掉幀用智能相容，60 幀關閉，不確定用自動識別",
@@ -14126,62 +13524,6 @@
       "pt-BR": "Resolução e taxa de quadros",
       "ru": "Разрешение и частота кадров",
       "tr": "Çözünürlük ve kare hızı"
-    },
-    {
-      "zh": "分配字幕头",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "分配字幕頭",
-      "en": "Allocate subtitle header",
-      "ja": "字幕ヘッダーの確保",
-      "ko": "자막 헤더 할당",
-      "es": "Asocate subtitle header",
-      "fr": "Allocate l'en-tête du sous-titre",
-      "de": "Untertitelkopf zuweisen",
-      "pt-BR": "Alocar cabeçalho de legendas",
-      "ru": "Заголовок субтитров",
-      "tr": "Altyazı başlığı ayır"
-    },
-    {
-      "zh": "分配字幕编解码器",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "分配字幕編解碼器",
-      "en": "Allocate subtitle codec",
-      "ja": "字幕コーデックの確保",
-      "ko": "자막 코덱 할당",
-      "es": "Allocate subtitle codec",
-      "fr": "Affecter le sous-titre codec",
-      "de": "Untertitelcodec zuweisen",
-      "pt-BR": "Alocar código de legendas",
-      "ru": "Выделить кодек субтитров",
-      "tr": "Altyazı kodeği ayır"
-    },
-    {
-      "zh": "分配轨道数据包",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "分配軌道資料包",
-      "en": "Allocate track packet",
-      "ja": "トラックパケットの確保",
-      "ko": "트랙 패킷 할당",
-      "es": "Paquete de pista de localización",
-      "fr": "Attribuer le paquet de piste",
-      "de": "Gleispaket zuweisen",
-      "pt-BR": "Alocar pacote de faixas",
-      "ru": "Выделить пакет треков",
-      "tr": "Parça paketi ayır"
-    },
-    {
-      "zh": "分配转换字幕",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "分配轉換字幕",
-      "en": "Allocate converted subtitle",
-      "ja": "変換字幕の確保",
-      "ko": "변환된 자막 할당",
-      "es": "Allocate convertido subtítulo",
-      "fr": "Allocate le sous-titre converti",
-      "de": "Konvertierter Untertitel",
-      "pt-BR": "Alocar legenda convertida",
-      "ru": "Выделить преобразованный подзаголовок",
-      "tr": "Dönüştürülmüş altyazı ayır"
     },
     {
       "zh": "切到%1",
@@ -14576,20 +13918,6 @@
       "tr": "Ön ayarları listele"
     },
     {
-      "zh": "创建字体附件",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "建立字型附件",
-      "en": "Create font attachment",
-      "ja": "フォント添付の作成",
-      "ko": "글꼴 첨부 만들기",
-      "es": "Crear letra adjunto",
-      "fr": "Créer une police de saisie",
-      "de": "Erstellen Sie Font Attachment",
-      "pt-BR": "Criar anexo de fonte",
-      "ru": "Создайте приложение шрифта",
-      "tr": "Yazı tipi eki oluştur"
-    },
-    {
       "zh": "创建显卡会话后生效",
       "src": "src/ui/bridge/Preferences.cpp",
       "zh-TW": "建立顯示卡工作階段後生效",
@@ -14602,34 +13930,6 @@
       "pt-BR": "Aplica- se quando é criada uma sessão GPU",
       "ru": "Когда создается GPU сеанс",
       "tr": "Bir GPU oturumu oluşturulduğunda uygulanır"
-    },
-    {
-      "zh": "创建轨道读取器",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "建立軌道讀取器",
-      "en": "Create track reader",
-      "ja": "トラック読み取りの作成",
-      "ko": "트랙 리더 생성",
-      "es": "Crear lector de pistas",
-      "fr": "Créer un lecteur de piste",
-      "de": "Erstellen Sie Track Reader",
-      "pt-BR": "Criar leitor de faixas",
-      "ru": "Создание Track Reader",
-      "tr": "Parça okuyucu oluştur"
-    },
-    {
-      "zh": "创建输出轨道",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "建立輸出軌道",
-      "en": "Create output track",
-      "ja": "出力トラックの作成",
-      "ko": "출력 트랙 생성",
-      "es": "Crear pista de salida",
-      "fr": "Créer une piste de sortie",
-      "de": "Ausgangsspur erstellen",
-      "pt-BR": "Criar uma faixa de saída",
-      "ru": "Создать выходной трек",
-      "tr": "Çıkış parçası oluştur"
     },
     {
       "zh": "创建键",
@@ -14728,20 +14028,6 @@
       "pt-BR": "Excluir \"",
       "ru": "Удалить \"",
       "tr": "Sil \""
-    },
-    {
-      "zh": "删除失败，请检查目录权限。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "刪除失敗，請檢查目錄權限。",
-      "en": "Delete failed; check folder permissions.",
-      "ja": "削除に失敗しました。フォルダーの権限を確認してください。",
-      "ko": "삭제에 실패했습니다. 폴더 권한을 확인하세요.",
-      "es": "Eliminar fallidos; comprobar permisos de carpeta.",
-      "fr": "Supprimer échoué; vérifier les permissions du dossier.",
-      "de": "Löschen fehlgeschlagen; Ordnerberechtigungen überprüfen.",
-      "pt-BR": "A remoção falhou; verifique as permissões da pasta.",
-      "ru": "Удаление не удалось; проверьте разрешения папок.",
-      "tr": "Silme başarısız; klasör izinlerini kontrol edin."
     },
     {
       "zh": "删除档案",
@@ -15752,20 +15038,6 @@
       "tr": "Bu addaki mevcut ön ayar değiştirilecektir. Bu işlem geri alınamaz."
     },
     {
-      "zh": "原样保留",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "原樣保留",
-      "en": "Keep as is",
-      "ja": "そのまま保持",
-      "ko": "그대로 유지",
-      "es": "Mantener como es",
-      "fr": "Gardez comme il est",
-      "de": "Bleiben Sie, wie es ist",
-      "pt-BR": "Manter como está",
-      "ru": "Держите как есть",
-      "tr": "Olduğu gibi bırak"
-    },
-    {
       "zh": "原生",
       "src": "qml/NrLayerEditor.qml",
       "zh-TW": "原生",
@@ -16478,48 +15750,6 @@
       "pt-BR": "Relatar um problema",
       "ru": "Сообщить о проблеме",
       "tr": "Sorun bildir"
-    },
-    {
-      "zh": "发现 {} 台 PS5。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "發現 {} 台 PS5。",
-      "en": "Found {} PS5 consoles.",
-      "ja": "PS5 が {} 台見つかりました。",
-      "ko": "PS5 콘솔 {}대를 찾았습니다.",
-      "es": "Found {} PS5 consolas.",
-      "fr": "Trouvé {} PS5 consoles.",
-      "de": "Gefunden {} PS5 Konsolen.",
-      "pt-BR": "Encontrado {} PS5 consolas.",
-      "ru": "Найден {} PS5 Консоли.",
-      "tr": "{} PS5 konsolu bulundu."
-    },
-    {
-      "zh": "发现主机，但无法确认是已配对的这一台。保留原地址，可核对后手动修改。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "發現主機，但無法確認是已配對的這一台。保留原地址，可核對後手動修改。",
-      "en": "A host was found, but it cannot be confirmed as the paired one. The old address is kept; check it and change it by hand if needed.",
-      "ja": "ホストが見つかりましたが、ペアリング済みのものか確認できません。元のアドレスを保持しています。確認のうえ必要なら手動で変更してください。",
-      "ko": "호스트를 찾았지만 저장된 페어링 정보와 일치하는지 확인하지 못했습니다. 이전 주소를 유지하므로 필요하면 직접 확인해 바꾸세요.",
-      "es": "Un anfitrión fue encontrado, pero no puede ser confirmado como el pareado. La antigua dirección se guarda; compruebe y cambie a mano si es necesario.",
-      "fr": "Un hôte a été trouvé, mais il ne peut pas être confirmé comme le pair. L'ancienne adresse est conservée; vérifiez-la et changez-la à la main si nécessaire.",
-      "de": "Ein Host wurde gefunden, kann aber nicht als gepaarter bestätigt werden. Die alte Adresse wird beibehalten; überprüfen Sie sie und ändern Sie sie bei Bedarf von Hand.",
-      "pt-BR": "Um hospedeiro foi encontrado, mas não pode ser confirmado como o par. O endereço antigo é mantido; verifique-o e mude-o à mão, se necessário.",
-      "ru": "Был найден хозяин, но он не может быть подтвержден как парный. Старый адрес сохранен; проверьте его и измените вручную, если это необходимо.",
-      "tr": "Bir sunucu bulundu ama eşleştirilmiş sunucu olduğu doğrulanamıyor. Eski adres korundu; kontrol edip gerekirse elle değiştirin."
-    },
-    {
-      "zh": "发现多台 PS5，请填写要配对的主机 IP，避免选错主机。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "發現多台 PS5，請填寫要配對的主機 IP，避免選錯主機。",
-      "en": "Several PS5 consoles found; enter the IP of the one to pair so the wrong console is not picked.",
-      "ja": "PS5 が複数見つかりました。誤った本体を選ばないよう、ペアリングする本体の IP を入力してください。",
-      "ko": "여러 개의 PS5 콘솔이 발견되었습니다. 잘못된 콘솔이 선택되지 않도록 페어링할 콘솔의 IP를 입력하세요.",
-      "es": "Varias consolas PS5 encontradas; ingrese la IP del uno para emparejar por lo que la consola equivocada no es escogida.",
-      "fr": "Plusieurs PS5 consoles trouvées; entrez l'IP de l'une à pair afin que la mauvaise console ne soit pas sélectionnée.",
-      "de": "Mehrere PS5 Konsolen gefunden; geben Sie die IP des einen Paar, so dass die falsche Konsole nicht ausgewählt wird.",
-      "pt-BR": "Vários consoles PS5 encontrados; insira o IP do a par para que o console errado não seja selecionado.",
-      "ru": "Найдено несколько PS5 консолей; введите IP одной пары, чтобы неправильная консоль не была выбрана.",
-      "tr": "Birden fazla PS5 konsolu bulundu; yanlış konsol seçilmesin diye eşleştirilecek olanın IP'sini girin."
     },
     {
       "zh": "发现新版本 %1",
@@ -17922,20 +17152,6 @@
       "tr": "Uyandır"
     },
     {
-      "zh": "唤醒失败（{}）；确认 PS5 处于待机而不是关机。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "喚醒失敗（{}）；確認 PS5 處於待機而不是關機。",
-      "en": "Wake failed ({}); make sure the PS5 is in rest mode, not powered off.",
-      "ja": "起動に失敗しました（{}）。PS5 が電源オフではなくレストモードか確認してください。",
-      "ko": "PS5 절전 해제 실패 ({}) · 전원이 완전히 꺼지지 않고 대기 모드인지 확인하세요.",
-      "es": "Despierta falló ({}); asegúrese de que el PS5 está en modo de reposo, no se apaga.",
-      "fr": "Réveiller a échoué ({}); assurez-vous que le PS5 est en mode repos, pas éteint.",
-      "de": "Wake failed ({}); stellen Sie sicher, dass der PS5 im Ruhemodus ist, nicht ausgeschaltet.",
-      "pt-BR": "O wake falhou ({}); certifique-se de que o PS5 está em modo de repouso, não desligado.",
-      "ru": "Проснуться не удалось ({}); убедитесь, что PS5 находится в режиме покоя, а не выключен.",
-      "tr": "Uyandırma başarısız ({}); PS5'in kapalı değil dinlenme modunda olduğundan emin olun."
-    },
-    {
       "zh": "噪声特征输入权重",
       "src": "src/ui/bridge/Chain.cpp",
       "zh-TW": "雜訊特徵輸入權重",
@@ -18284,20 +17500,6 @@
       "pt-BR": "A apresentação da imagem falhou",
       "ru": "Презентация изображения провалилась",
       "tr": "Görüntü sunumu başarısız"
-    },
-    {
-      "zh": "图片字幕剪辑尚不支持，请保留整片或排除此轨",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "圖片字幕剪輯尚不支援，請保留整片或排除此軌",
-      "en": "Trimming bitmap subtitles is not supported yet; keep the whole film or exclude this track",
-      "ja": "画像字幕のトリミングにはまだ対応していません。全編を保持するか、このトラックを除外してください",
-      "ko": "비트맵 자막의 구간 자르기는 아직 지원하지 않습니다. 영상 전체를 유지하거나 이 트랙을 제외하세요.",
-      "es": "Trimming bitmap subtítulos no está soportado todavía; mantener toda la película o excluir esta pista",
-      "fr": "Trimming bitmap sous-titres n'est pas encore pris en charge; garder le film entier ou exclure cette piste",
-      "de": "Das Trimmen von Bitmap-Untertiteln wird noch nicht unterstützt; behalten Sie den gesamten Film bei oder schließen Sie diesen Track aus",
-      "pt-BR": "Aparar legendas de bitmap ainda não é suportado; mantenha o filme inteiro ou exclua esta faixa",
-      "ru": "Подзаголовки растрового изображения пока не поддерживаются; сохраните весь фильм или исключите этот трек.",
-      "tr": "Bit eşlem altyazıları kırpmak henüz desteklenmiyor; filmin tamamını tutun ya da bu parçayı hariç tutun"
     },
     {
       "zh": "图片导出只接受列表模式；请切回列表模式再导出",
@@ -19532,20 +18734,6 @@
       "tr": "Kopyalama başarısız: ön ayar sınırına ulaşılmış olabilir"
     },
     {
-      "zh": "复制字体附件",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "複製字型附件",
-      "en": "Copy font attachment",
-      "ja": "フォント添付のコピー",
-      "ko": "글꼴 첨부 파일 복사",
-      "es": "Copiar el accesorio de fuentes",
-      "fr": "Copier la police jointe",
-      "de": "Kopierschriftanhängung",
-      "pt-BR": "Copiar anexo de fonte",
-      "ru": "Копия вложения шрифта",
-      "tr": "Yazı tipi ekini kopyala"
-    },
-    {
       "zh": "复制方案",
       "src": "qml/NrLayerEditor.qml",
       "zh-TW": "複製方案",
@@ -19614,20 +18802,6 @@
       "pt-BR": "Copiar caminho",
       "ru": "Копировать путь",
       "tr": "Yolu kopyala"
-    },
-    {
-      "zh": "复制轨道参数",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "複製軌道參數",
-      "en": "Copy track parameters",
-      "ja": "トラックパラメーターのコピー",
-      "ko": "트랙 매개변수 복사",
-      "es": "Parámetros de pista",
-      "fr": "Copier les paramètres de la piste",
-      "de": "Parameter für die Kopierstrecke",
-      "pt-BR": "Copiar parâmetros da faixa",
-      "ru": "Копии параметров трека",
-      "tr": "Parça parametrelerini kopyala"
     },
     {
       "zh": "复制连接信息",
@@ -21212,20 +20386,6 @@
       "tr": "Dışa aktarma bitince yeniden başlat"
     },
     {
-      "zh": "导出已取消",
-      "src": "src/engine/ExportJobManager.cpp",
-      "zh-TW": "匯出已取消",
-      "en": "Export cancelled",
-      "ja": "書き出しをキャンセルしました",
-      "ko": "내보내기가 취소되었습니다.",
-      "es": "Exportación cancelada",
-      "fr": "Exportations annulées",
-      "de": "Nicht ausgeführt",
-      "pt-BR": "Exportação cancelada",
-      "ru": "Экспорт отменен",
-      "tr": "Dışa aktarma iptal edildi"
-    },
-    {
       "zh": "导出当前画面",
       "src": "qml/ExportPage.qml",
       "zh-TW": "匯出當前畫面",
@@ -21448,20 +20608,6 @@
       "pt-BR": "Desliga e apaga todas as camadas NR e de beleza, a super-resolução, a geração de quadros, HDR, cor, anti-aliasing, máscaras e estabilizador. Não pode ser desfeito. As configurações de áudio e exibição não mudam.",
       "ru": "Все слои NR и бьюти, суперразрешение, генерация кадров, HDR, цвет, сглаживание, маски и стабилизация будут выключены и сброшены. Отменить нельзя. Настройки звука и экрана не изменятся.",
       "tr": "Tüm NR katmanları, güzelleştirme katmanları, süper çözünürlük, kare oluşturma, HDR, renk, kenar yumuşatma, maske ve sabitleme ayarları kapatılıp temizlenecektir. Bu işlem geri alınamaz. Ses ve ekran ayarları etkilenmez."
-    },
-    {
-      "zh": "将手柄平放并保持静止：采集 120 个稳定样本完成校准；10 秒内不稳定则保留原校准。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "將手把平放並保持靜止：擷取 120 個穩定樣本完成校準；10 秒內不穩定則保留原校準。",
-      "en": "Lay the controller flat and keep it still: 120 steady samples complete the calibration; if it is not steady within 10 seconds the old calibration is kept.",
-      "ja": "コントローラーを平らに置いて静止させてください。安定したサンプルを 120 個集めると補正が完了します。10 秒以内に安定しなければ元の補正を保持します。",
-      "ko": "컨트롤러를 평평한 곳에 놓고 움직이지 마세요. 안정된 샘플 120개를 모으면 보정을 마칩니다. 10초 안에 안정되지 않으면 이전 보정값을 유지합니다.",
-      "es": "Colocar el controlador plano y mantenerlo quieto: 120 muestras estables completan la calibración; si no es estable dentro de 10 segundos se mantiene la calibración antigua.",
-      "fr": "Placez le contrôleur à plat et maintenez-le immobile: 120 échantillons stables complètent l'étalonnage; s'il n'est pas stable dans les 10 secondes, l'ancien calibrage est conservé.",
-      "de": "Legen Sie den Controller flach und halten Sie ihn still: 120 stationäre Proben vervollständigen die Kalibrierung; wenn er nicht innerhalb von 10 Sekunden stabil ist, wird die alte Kalibrierung beibehalten.",
-      "pt-BR": "Coloque o controlador plano e mantenha-o imóvel: 120 amostras estáveis completam a calibração; se não estiver estável dentro de 10 segundos a calibração antiga é mantida.",
-      "ru": "Положите контроллер в плоское положение и держите его неподвижным: 120 устойчивых образцов завершают калибровку; если он не устойчив в течение 10 секунд, старая калибровка сохраняется.",
-      "tr": "Kumandayı düz koyun ve sabit tutun: 120 sabit örnek kalibrasyonu tamamlar; 10 saniye içinde sabit kalmazsa eski kalibrasyon korunur."
     },
     {
       "zh": "将本机麦克风发送到 PS5 语音聊天（Ctrl+Alt+Shift+M 静音切换）",
@@ -22262,20 +21408,6 @@
       "tr": "Durduruldu"
     },
     {
-      "zh": "已停止本批导出；等待项保留",
-      "src": "src/engine/ExportQueue.cpp",
-      "zh-TW": "已停止本批匯出；等待項保留",
-      "en": "This batch was stopped; waiting items are kept",
-      "ja": "このバッチの書き出しを停止しました。待機中の項目は保持しています",
-      "ko": "일괄 작업을 중지했습니다. 대기 항목은 유지됩니다.",
-      "es": "Este lote fue detenido; se guardan los elementos de espera",
-      "fr": "Ce lot a été arrêté; les articles d'attente sont conservés",
-      "de": "Diese Charge wurde gestoppt; wartende Gegenstände werden aufbewahrt",
-      "pt-BR": "Este lote foi parado; itens de espera são mantidos",
-      "ru": "Эта партия была остановлена; ожидающие предметы сохранены.",
-      "tr": "Bu toplu iş durduruldu; bekleyen öğeler korundu"
-    },
-    {
       "zh": "已停用",
       "src": "qml/NodePage.qml",
       "zh-TW": "已停用",
@@ -22472,20 +21604,6 @@
       "tr": "PSN oturumu yüklendi. PS5'i almak için Konsolları Yenile'ye tıklayın veya ana PS4'ünüzü seçin."
     },
     {
-      "zh": "已加载保存的主机，直接点“连接”，无需重新填写 8 位配对码。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "已載入儲存的主機，直接點“連接”，無需重新填寫 8 位配對碼。",
-      "en": "Loaded the saved host; just click Connect, no need to enter the 8-digit pairing code again.",
-      "ja": "保存済みのホストを読み込みました。「接続」を押すだけで、8 桁のペアリングコードの再入力は不要です。",
-      "ko": "저장된 호스트를 불러왔습니다. 연결을 누르면 되며 페어링 코드는 다시 입력하지 않아도 됩니다.",
-      "es": "Cargado el host guardado; simplemente haga clic en Conectar, no hay necesidad de introducir el código de emparejamiento de 8 dígitos de nuevo.",
-      "fr": "Charger l'hôte enregistré; il suffit de cliquer sur Connecter, pas besoin d'entrer le code d'appariement à 8 chiffres à nouveau.",
-      "de": "Laden Sie den gespeicherten Host; klicken Sie einfach auf Verbinden, Sie müssen den 8-stelligen Pairing-Code nicht erneut eingeben.",
-      "pt-BR": "Carregado o host salvo; basta clicar em Conectar, não há necessidade de digitar o código de emparelhamento de 8 dígitos novamente.",
-      "ru": "Загрузил сохраненный хост; просто нажмите Connect, не нужно снова вводить 8-значный код сопряжения.",
-      "tr": "Kayıtlı sunucu yüklendi; yalnızca Bağlan'a tıklayın, 8 haneli eşleştirme kodunu yeniden girmenize gerek yok."
-    },
-    {
       "zh": "已卸载当前用户的 Veyra 虚拟摄像机",
       "src": "src/ui/bridge/VirtualCamera.cpp",
       "zh-TW": "已解除安裝目前使用者的 Veyra 虛擬攝影機",
@@ -22498,34 +21616,6 @@
       "pt-BR": "Câmera virtual Veyra removida para o usuário atual.",
       "ru": "Виртуальная камера Veyra удалена для текущего пользователя.",
       "tr": "Veyra sanal kamerası geçerli kullanıcı için kaldırıldı."
-    },
-    {
-      "zh": "已发送主机待机请求，串流已断开。",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "已傳送主機待命模式請求，串流已中斷連線。",
-      "en": "Console rest mode request sent; stream disconnected.",
-      "ja": "コンソールへレストモード要求を送信しました。ストリーミングを切断しました。",
-      "ko": "콘솔 대기 모드 요청을 보냈으며 스트리밍 연결이 해제되었습니다.",
-      "es": "Solicitud de modo reposo enviada a la consola; transmisión desconectada.",
-      "fr": "Demande de mise en mode repos envoyée à la console ; flux déconnecté.",
-      "de": "Ruhemodus-Anfrage an die Konsole gesendet; Stream getrennt.",
-      "pt-BR": "Solicitação de modo de repouso enviada ao console; streaming desconectado.",
-      "ru": "Запрос на переход консоли в режим покоя отправлен, стриминг отключён.",
-      "tr": "Konsola dinlenme modu isteği gönderildi; yayın bağlantısı kesildi."
-    },
-    {
-      "zh": "已发送唤醒请求，等待 PS5 开机后再连接。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "已發送喚醒請求，等待 PS5 開機後再連接。",
-      "en": "Wake request sent; connect once the PS5 has started.",
-      "ja": "起動要求を送信しました。PS5 が起動してから接続します。",
-      "ko": "절전 해제 요청을 보냈습니다. PS5가 켜지면 연결하세요.",
-      "es": "Llamada de despertador enviada; conectar una vez que el PS5 ha comenzado.",
-      "fr": "Réveillez la requête envoyée; connectez-vous une fois que le PS5 a commencé.",
-      "de": "Wake Request gesendet; verbinden, sobald die PS5 gestartet wurde.",
-      "pt-BR": "Pedido de despertar enviado; conecte-se uma vez iniciado o PS5.",
-      "ru": "Запрос на пробуждение отправлен; подключитесь, как только PS5 началось.",
-      "tr": "Uyandırma isteği gönderildi; PS5 açılınca bağlanın."
     },
     {
       "zh": "已取消",
@@ -22582,62 +21672,6 @@
       "pt-BR": "Predefinição padrão de inicialização removida",
       "ru": "Пресет при запуске убран",
       "tr": "Başlangıç varsayılan ön ayarı kaldırıldı"
-    },
-    {
-      "zh": "已取消唤醒",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "已取消喚醒",
-      "en": "Wake cancelled",
-      "ja": "起動をキャンセルしました",
-      "ko": "깨우기가 취소되었습니다.",
-      "es": "Activación cancelada",
-      "fr": "Réveil annulé",
-      "de": "Aufwecken abgebrochen",
-      "pt-BR": "Ligar cancelado",
-      "ru": "Пробуждение отменено",
-      "tr": "Uyandırma iptal edildi"
-    },
-    {
-      "zh": "已取消本次 PlayStation 登录连接。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "已取消本次 PlayStation 登入連線。",
-      "en": "PlayStation sign-in connection canceled.",
-      "ja": "今回の PlayStation サインイン接続をキャンセルしました。",
-      "ko": "이번 PlayStation 로그인 연결이 취소되었습니다.",
-      "es": "Se canceló esta conexión de inicio de sesión en PlayStation.",
-      "fr": "Cette connexion de session PlayStation a été annulée.",
-      "de": "Diese PlayStation-Anmeldeverbindung wurde abgebrochen.",
-      "pt-BR": "Esta conexão de início de sessão do PlayStation foi cancelada.",
-      "ru": "Текущее подключение для входа в PlayStation отменено.",
-      "tr": "Bu PlayStation oturum açma bağlantısı iptal edildi."
-    },
-    {
-      "zh": "已取消查找",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "已取消查找",
-      "en": "Search cancelled",
-      "ja": "検索をキャンセルしました",
-      "ko": "검색이 취소되었습니다.",
-      "es": "Búsqueda cancelada",
-      "fr": "Recherche annulée",
-      "de": "Suche abgebrochen",
-      "pt-BR": "Pesquisa cancelada",
-      "ru": "Поиск отменён",
-      "tr": "Arama iptal edildi"
-    },
-    {
-      "zh": "已取消配对",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "已取消配對",
-      "en": "Pairing cancelled",
-      "ja": "ペアリングをキャンセルしました",
-      "ko": "페어링이 취소되었습니다.",
-      "es": "Emparejamiento cancelado",
-      "fr": "Appairage annulé",
-      "de": "Koppeln abgebrochen",
-      "pt-BR": "Pareamento cancelado",
-      "ru": "Сопряжение отменено",
-      "tr": "Eşleştirme iptal edildi"
     },
     {
       "zh": "已取消：完成 %1 / %2",
@@ -23284,20 +22318,6 @@
       "tr": "Kaynak meta verilerinden seçildi: %1"
     },
     {
-      "zh": "已接入",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "已接入",
-      "en": "Connected",
-      "ja": "接続済み",
-      "ko": "연결됨",
-      "es": "Conectado",
-      "fr": "Connecté",
-      "de": "Verbunden",
-      "pt-BR": "Conectado",
-      "ru": "Подключено",
-      "tr": "Bağlandı"
-    },
-    {
       "zh": "已播完",
       "src": "qml/PlaylistWindow.qml",
       "zh-TW": "已播完",
@@ -23690,20 +22710,6 @@
       "tr": "Oturum açıldı ancak şifreli kayıt dosyası yazılamadı; bu oturumda kullanılabilir, yeniden başlattıktan sonra tekrar oturum açmanız gerekir."
     },
     {
-      "zh": "已结束 PS5 手柄控制：PS5 同一时间只允许一个远程游玩连接",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "已結束 PS5 手把控制：PS5 同一時間只允許一個遠程遊玩連線",
-      "en": "PS5 controller control ended: a PS5 allows one Remote Play connection at a time",
-      "ja": "PS5 コントローラー操作を終了しました：PS5 のリモートプレイ接続は同時に 1 つだけです",
-      "ko": "PS5 컨트롤러 제어를 종료했습니다. PS5에는 리모트 플레이를 한 번에 하나만 연결할 수 있습니다.",
-      "es": "PS5 control del controlador terminado: a PS5 permite una conexión Remote Play a la vez",
-      "fr": "PS5 contrôle du contrôleur terminé: un PS5 permet une Remote Play connexion à la fois",
-      "de": "PS5 Controller-Steuerung beendet: a PS5 erlaubt eine Remote Play Verbindung gleichzeitig",
-      "pt-BR": "PS5 controlo do controlador terminado: a PS5 permite uma ligação Remote Play de cada vez",
-      "ru": "PS5 завершено управление контроллером: PS5 позволяет одно соединение Remote Play одновременно",
-      "tr": "PS5 kumanda kontrolü sona erdi: PS5 aynı anda bir Remote Play bağlantısına izin verir"
-    },
-    {
       "zh": "已继续",
       "src": "src/ui/bridge/Playback.cpp",
       "zh-TW": "已繼續",
@@ -23984,48 +22990,6 @@
       "tr": "%1 cihazına bağlandı · Klavye ve fare"
     },
     {
-      "zh": "已连接 Xbox，但 20 秒内没有收到画面。请重新连接。",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "已連接 Xbox，但 20 秒內沒有收到畫面。請重新連接。",
-      "en": "Connected to the Xbox, but no picture arrived within 20 seconds. Reconnect.",
-      "ja": "Xbox に接続しましたが、20 秒以内に映像が届きませんでした。再接続してください。",
-      "ko": "Xbox에 연결했지만 20초 이내에 화면이 도착하지 않았습니다. 다시 연결하세요.",
-      "es": "Conectado al Xbox, pero ninguna imagen llegó dentro de 20 segundos. Reconectar.",
-      "fr": "Connecté au Xbox, mais aucune image n'est arrivée en 20 secondes. Reconnectez-vous.",
-      "de": "Mit Xbox verbunden, aber kein Bild kam innerhalb von 20 Sekunden an. Wiederverbindung.",
-      "pt-BR": "Ligado ao Xbox, mas nenhuma imagem chegou dentro de 20 segundos. Reconectar.",
-      "ru": "Подключен к Xbox, но картинка не появилась в течение 20 секунд. Воссоединитесь.",
-      "tr": "Xbox'a bağlanıldı ama 20 saniye içinde görüntü gelmedi. Yeniden bağlanın."
-    },
-    {
-      "zh": "已连接，但 20 秒内没有收到画面。请检查主机画面输出和编码设置。",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "已連接，但 20 秒內沒有收到畫面。請檢查主機畫面輸出和編碼設定。",
-      "en": "Connected, but no picture arrived within 20 seconds. Check the host's display output and encoding settings.",
-      "ja": "接続しましたが、20 秒以内に映像が届きませんでした。ホストの映像出力とエンコード設定を確認してください。",
-      "ko": "연결되었지만 20초 이내에 화면이 도착하지 않았습니다. 호스트의 디스플레이 출력 및 인코딩 설정을 확인하세요.",
-      "es": "Conectado, pero ninguna imagen llegó dentro de 20 segundos. Compruebe la salida de pantalla del host y la configuración de codificación.",
-      "fr": "Connecté, mais aucune photo n'est arrivée en 20 secondes. Vérifiez la sortie d'affichage et les paramètres d'encodage de l'hôte.",
-      "de": "Verbunden, aber kein Bild kam innerhalb von 20 Sekunden an. Überprüfen Sie die Anzeigeausgabe und die Kodierungseinstellungen des Hosts.",
-      "pt-BR": "Conectado, mas nenhuma imagem chegou dentro de 20 segundos. Verifique as configurações de saída e codificação da máquina.",
-      "ru": "Подключен, но фотография не появилась в течение 20 секунд. Проверьте вывод дисплея хоста и настройки кодирования.",
-      "tr": "Bağlanıldı ama 20 saniye içinde görüntü gelmedi. Sunucunun ekran çıkışını ve kodlama ayarlarını kontrol edin."
-    },
-    {
-      "zh": "已退出 Xbox 手柄控制，正在连接完整串流。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "已退出 Xbox 手把控制，正在連線完整串流。",
-      "en": "Xbox controller mode closed. Connecting full streaming.",
-      "ja": "Xbox コントローラーモードを終了し、フルストリーミングに接続しています。",
-      "ko": "Xbox 컨트롤러 모드를 종료했습니다. 전체 스트리밍에 연결 중입니다.",
-      "es": "Modo de mando Xbox cerrado. Conectando la transmisión completa.",
-      "fr": "Mode manette Xbox fermé. Connexion au streaming complet.",
-      "de": "Xbox-Controllermodus beendet. Vollständiger Stream wird verbunden.",
-      "pt-BR": "Modo de controle Xbox encerrado. Conectando a transmissão completa.",
-      "ru": "Режим геймпада Xbox закрыт. Подключается полная трансляция.",
-      "tr": "Xbox kumanda modu kapatıldı. Tam yayın bağlanıyor."
-    },
-    {
       "zh": "已退出本机 PSN 登录；局域网配对和正在进行的串流不受影响。",
       "src": "src/ui/PsnService.cpp",
       "zh-TW": "已登出本機 PSN 帳號；區域網路配對與進行中的串流不受影響。",
@@ -24080,20 +23044,6 @@
       "pt-BR": "Pareado",
       "ru": "Сопряжено",
       "tr": "Eşleştirildi"
-    },
-    {
-      "zh": "已释放键盘和鼠标（点击画面重新捕获）",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "已釋放鍵盤和滑鼠（點擊畫面重新擷取）",
-      "en": "Keyboard and mouse released (click the picture to capture again)",
-      "ja": "キーボードとマウスを解放しました（映像をクリックすると再度キャプチャー）",
-      "ko": "키보드·마우스 전달 해제됨 · 영상을 클릭하면 다시 전달합니다.",
-      "es": "Teclado y ratón lanzado (haga clic en la imagen para capturar de nuevo)",
-      "fr": "Clavier et souris libérés (cliquez sur l'image pour capturer à nouveau)",
-      "de": "Tastatur und Maus freigegeben (klicken Sie auf das Bild, um es erneut aufzunehmen)",
-      "pt-BR": "Teclado e mouse liberados (clique na imagem para capturar novamente)",
-      "ru": "Выпущена клавиатура и мышь (нажмите на картинку, чтобы снова захватить)",
-      "tr": "Klavye ve fare serbest bırakıldı (yeniden yakalamak için görüntüye tıklayın)"
     },
     {
       "zh": "已释放键鼠",
@@ -25538,20 +24488,6 @@
       "tr": "Şu an kullanılamıyor"
     },
     {
-      "zh": "当前串流无法执行此操作，请等待连接状态更新。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "目前串流無法執行此操作，請等待連線狀態更新。",
-      "en": "This action cannot be performed for the current stream; please wait for the connection state to update.",
-      "ja": "現在のストリーミングではこの操作を実行できません。接続状態の更新をお待ちください。",
-      "ko": "현재 스트리밍에서는 이 작업을 수행할 수 없습니다. 연결 상태가 업데이트될 때까지 기다려 주세요.",
-      "es": "No se puede realizar esta acción en la transmisión actual; espera a que se actualice el estado de conexión.",
-      "fr": "Impossible d'effectuer cette action sur le streaming actuel ; veuillez attendre la mise à jour de l'état de connexion.",
-      "de": "Diese Aktion kann für den aktuellen Stream nicht ausgeführt werden; bitte warten Sie auf die Aktualisierung des Verbindungsstatus.",
-      "pt-BR": "Não é possível executar esta ação na transmissão atual; aguarde a atualização do estado da conexão.",
-      "ru": "Это действие недоступно для текущей трансляции; дождитесь обновления состояния подключения.",
-      "tr": "Bu işlem mevcut akışta gerçekleştirilemiyor; lütfen bağlantı durumunun güncellenmesini bekleyin."
-    },
-    {
       "zh": "当前为 SDR 预览，HDR 转换未运行",
       "src": "src/engine/EngineController.cpp",
       "zh-TW": "當前為 SDR 預覽，HDR 轉換未執行",
@@ -26742,20 +25678,6 @@
       "tr": "Beklemede"
     },
     {
-      "zh": "待机请求未发送成功（错误 %1）。可重试或仅断开串流。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "待命請求未傳送成功（錯誤 %1）。可重試或僅中斷串流。",
-      "en": "Failed to send Rest Mode request (error %1). You can retry or just disconnect the stream.",
-      "ja": "レストモード移行リクエストの送信に失敗しました（エラー %1）。再試行するか、ストリーミングのみ切断できます。",
-      "ko": "대기 모드 요청 전송에 실패했습니다(오류 %1). 다시 시도하거나 스트리밍만 연결 해제할 수 있습니다.",
-      "es": "No se pudo enviar la solicitud de modo de reposo (error %1). Puedes reintentarlo o simplemente desconectar la transmisión.",
-      "fr": "Échec de l'envoi de la demande de mode repos (erreur %1). Vous pouvez réessayer ou simplement déconnecter le streaming.",
-      "de": "Anfrage für den Ruhemodus konnte nicht gesendet werden (Fehler %1). Sie können es erneut versuchen oder nur den Stream trennen.",
-      "pt-BR": "Falha ao enviar a solicitação de modo de repouso (erro %1). Você pode tentar novamente ou apenas desconectar a transmissão.",
-      "ru": "Не удалось отправить запрос перехода в режим покоя (ошибка %1). Можно повторить попытку или просто отключить трансляцию.",
-      "tr": "Dinlenme Modu isteği gönderilemedi (hata %1). Tekrar deneyebilir veya yalnızca akış bağlantısını kesebilirsiniz."
-    },
-    {
       "zh": "待连接",
       "src": "qml/CaptureSourceDialog.qml",
       "zh-TW": "待連線",
@@ -27666,20 +26588,6 @@
       "tr": "Seçilen cihaz kullanılamıyor; sistem varsayılanına dönüldü: "
     },
     {
-      "zh": "所选轨道 {} 已不存在或类型不匹配",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "所選軌道 {} 已不存在或類型不匹配",
-      "en": "The selected track {} no longer exists or has the wrong type",
-      "ja": "選択したトラック {} が存在しないか、種類が一致しません",
-      "ko": "선택한 트랙 {}이(가) 더 이상 존재하지 않거나 유형이 잘못되었습니다.",
-      "es": "La pista seleccionada {} ya no existe o tiene el tipo equivocado",
-      "fr": "La piste sélectionnée {} n'existe plus ou a le mauvais type",
-      "de": "Die ausgewählte Spur {} existiert nicht mehr oder hat den falschen Typ",
-      "pt-BR": "A faixa selecionada {} já não existe ou tem o tipo errado",
-      "ru": "Выбранный трек {} больше не существует или имеет неправильный тип",
-      "tr": "Seçilen parça {} artık yok ya da türü yanlış"
-    },
-    {
       "zh": "所选采集格式的解码器初始化失败，请选择其他格式。",
       "src": "src/source/CaptureCardSource.cpp",
       "zh-TW": "所選擷取格式的解碼器初始化失敗，請選擇其他格式。",
@@ -27692,20 +26600,6 @@
       "pt-BR": "O decodificador para o formato de captura selecionado não pôde inicializar. Escolha outro formato.",
       "ru": "Декодер для выбранного формата захвата не мог инициализироваться. Выберите другой формат.",
       "tr": "Seçilen yakalama formatının çözücüsü başlatılamadı. Başka bir format seçin."
-    },
-    {
-      "zh": "所选音轨 {} 已不存在或类型不匹配",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "所選音軌 {} 已不存在或類型不匹配",
-      "en": "The selected audio track {} no longer exists or has the wrong type",
-      "ja": "選択した音声トラック {} が存在しないか、種類が一致しません",
-      "ko": "선택한 오디오 트랙 {}이(가) 더 이상 존재하지 않거나 유형이 잘못되었습니다.",
-      "es": "La pista de audio seleccionada {} ya no existe o tiene el tipo equivocado",
-      "fr": "La piste audio sélectionnée {} n'existe plus ou a le mauvais type",
-      "de": "Die ausgewählte Audiospur {} existiert nicht mehr oder hat den falschen Typ",
-      "pt-BR": "A faixa de áudio selecionada {} já não existe ou tem o tipo errado",
-      "ru": "Выбранная звуковая дорожка {} больше не существует или имеет неправильный тип",
-      "tr": "Seçilen ses parçası {} artık yok ya da türü yanlış"
     },
     {
       "zh": "所选音频设备不可用，已切到系统默认设备",
@@ -28226,34 +27120,6 @@
       "tr": "Windows kayıt ayarlarını aç"
     },
     {
-      "zh": "打开字幕编码器",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "開啟字幕編碼器",
-      "en": "Open subtitle encoder",
-      "ja": "字幕エンコーダーを開く",
-      "ko": "자막 인코더 열기",
-      "es": "Open subtitle encoder",
-      "fr": "Ouvrir le sous-titre encodeur",
-      "de": "Offener Untertitel-Encoder",
-      "pt-BR": "Abrir o codificador de legendas",
-      "ru": "Открытый кодер субтитров",
-      "tr": "Altyazı kodlayıcısını aç"
-    },
-    {
-      "zh": "打开字幕解码器",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "開啟字幕解碼器",
-      "en": "Open subtitle decoder",
-      "ja": "字幕デコーダーを開く",
-      "ko": "자막 디코더 열기",
-      "es": "Open subtitle decoder",
-      "fr": "Ouvrir le décodeur de sous-titres",
-      "de": "Offener Untertiteldecoder",
-      "pt-BR": "Abrir o decodificador de legendas",
-      "ru": "Открытый декодер субтитров",
-      "tr": "Altyazı çözücüsünü aç"
-    },
-    {
       "zh": "打开所在文件夹",
       "src": "qml/PerfDiagnosticsDialog.qml",
       "zh-TW": "開啟所在資料夾",
@@ -28336,20 +27202,6 @@
       "pt-BR": "Abrir arquivo local",
       "ru": "Открыть локальный файл",
       "tr": "Yerel Dosya Aç"
-    },
-    {
-      "zh": "打开源轨道",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "開啟源軌道",
-      "en": "Open source tracks",
-      "ja": "ソーストラックを開く",
-      "ko": "원본 트랙 열기",
-      "es": "Pistas de código abierto",
-      "fr": "pistes Open source",
-      "de": "Open Source Tracks",
-      "pt-BR": "Abrir faixas de código fonte",
-      "ru": "Треки с открытым исходным кодом",
-      "tr": "Kaynak parçalarını aç"
     },
     {
       "zh": "打开片子时按片源自动选一次；有影片记忆时以记忆为准",
@@ -29906,20 +28758,6 @@
       "tr": "Oynatma listesindeki dosyalarda ara…"
     },
     {
-      "zh": "搜索完成，未发现 PS5；确认同一局域网，或手动填写 IP。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "搜索完成，未發現 PS5；確認同一區域網路，或手動填寫 IP。",
-      "en": "Search finished; no PS5 found. Make sure it is on the same LAN, or enter the IP by hand.",
-      "ja": "検索が完了しましたが、PS5 は見つかりませんでした。同じ LAN にあるか確認するか、IP を手入力してください。",
-      "ko": "검색이 완료되었습니다. PS5를 찾을 수 없습니다. 동일한 LAN에 있는지 확인하거나 IP를 직접 입력하세요.",
-      "es": "Búsqueda terminada; no PS5 encontrado. Asegúrese de que está en la misma LAN, o introduzca la IP a mano.",
-      "fr": "Recherche terminée; aucun PS5 trouvé. Assurez-vous qu'il est sur le même LAN, ou entrez l'IP à la main.",
-      "de": "Suche beendet; keine PS5 gefunden. Stellen Sie sicher, dass es sich im selben LAN befindet, oder geben Sie die IP von Hand ein.",
-      "pt-BR": "A pesquisa terminou; não foi encontrado PS5. Certifique-se de que está na mesma LAN ou digite o IP à mão.",
-      "ru": "Поиск завершен; PS5 не найден. Убедитесь, что он находится в той же локальной сети или введите IP вручную.",
-      "tr": "Arama tamamlandı; PS5 bulunamadı. Aynı yerel ağda olduğundan emin olun ya da IP'yi elle girin."
-    },
-    {
       "zh": "搜索，例如：1920 60 NV12",
       "src": "qml/CaptureLegacyPicker.qml",
       "zh-TW": "搜尋，例如：1920 60 NV12",
@@ -30942,20 +29780,6 @@
       "tr": "Dosya eksik ya da taşınmış: %1"
     },
     {
-      "zh": "文件中没有可导出的视频轨道",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "檔案中沒有可匯出的影片軌道",
-      "en": "The file has no video track that can be exported",
-      "ja": "ファイルに書き出せる動画トラックがありません",
-      "ko": "파일에 내보낼 수 있는 비디오 트랙이 없습니다.",
-      "es": "El archivo no tiene ninguna pista de vídeo que se pueda exportar",
-      "fr": "Le fichier n'a pas de piste vidéo qui peut être exporté",
-      "de": "Die Datei hat keine Videospur, die exportiert werden kann",
-      "pt-BR": "O ficheiro não tem nenhuma faixa de vídeo que possa ser exportada",
-      "ru": "Файл не имеет видеодорожки, которую можно экспортировать.",
-      "tr": "Dosyada dışa aktarılabilecek video parçası yok"
-    },
-    {
       "zh": "文件为空或超过8MiB",
       "src": "src/engine/ColorLut.cpp",
       "zh-TW": "檔案為空或超過8MiB",
@@ -31516,20 +30340,6 @@
       "tr": "Medya bağlamı ayrılamadı"
     },
     {
-      "zh": "无法分配配对存档，请重试。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "無法分配配對存檔，請重試。",
-      "en": "Could not allocate the pairing record; try again.",
-      "ja": "ペアリング記録を確保できませんでした。再試行してください。",
-      "ko": "페어링 기록을 할당할 수 없습니다. 다시 시도해 보세요.",
-      "es": "No podía asignar el registro de pares; intentarlo de nuevo.",
-      "fr": "Impossible d'attribuer l'enregistrement d'appariement; essayez à nouveau.",
-      "de": "Konnte den Pairing-Record nicht zuweisen; versuchen Sie es erneut.",
-      "pt-BR": "Não foi possível alocar o registro de pareamento; tente novamente.",
-      "ru": "Не смог выделить парную запись; попробуйте еще раз.",
-      "tr": "Eşleştirme kaydı ayrılamadı; tekrar deneyin."
-    },
-    {
       "zh": "无法创建 luts 目录",
       "src": "src/engine/ColorLut.cpp",
       "zh-TW": "無法建立 luts 目錄",
@@ -32018,20 +30828,6 @@
       "pt-BR": "Não foi possível ler o arquivo fonte",
       "ru": "Не удалось прочитать исходный файл",
       "tr": "Kaynak dosya okunamadı"
-    },
-    {
-      "zh": "无法读取远程游玩目录；原有配对文件不会被改动。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "無法讀取遠程遊玩目錄；原有配對檔案不會被改動。",
-      "en": "Could not read the Remote Play folder; existing pairing files are left untouched.",
-      "ja": "リモートプレイのフォルダーを読み取れません。既存のペアリングファイルは変更しません。",
-      "ko": "Remote Play 폴더를 읽을 수 없습니다. 기존 페어링 파일은 그대로 유지됩니다.",
-      "es": "No podía leer la carpeta Remote Play; los archivos de emparejamiento existentes se quedan sin tocar.",
-      "fr": "Impossible de lire le dossier Remote Play; les fichiers d'appariement existants sont laissés intacts.",
-      "de": "Konnte den Ordner Remote Play nicht lesen; vorhandene Pairing-Dateien bleiben unberührt.",
-      "pt-BR": "Não foi possível ler a pasta Remote Play; os ficheiros de emparelhamento existentes não são tocados.",
-      "ru": "Не удалось прочитать папку Remote Play; существующие парные файлы остались нетронутыми.",
-      "tr": "Remote Play klasörü okunamadı; mevcut eşleştirme dosyalarına dokunulmadı."
     },
     {
       "zh": "无法连接到服务器或地址不可用，请检查网络",
@@ -33924,20 +32720,6 @@
       "tr": "Etkin hedef %1 fps"
     },
     {
-      "zh": "有配对存档无法读取或解密，详情见日志。请使用原 Windows 账户；不要删除原件。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "有配對存檔無法讀取或解密，詳情見日誌。請使用原 Windows 賬戶；不要刪除原件。",
-      "en": "A pairing record cannot be read or decrypted; details in the log. Use the original Windows account and do not delete the original.",
-      "ja": "ペアリング記録を読み取れないか、復号できません。詳細はログを参照してください。元の Windows アカウントを使い、元のファイルは削除しないでください。",
-      "ko": "페어링 정보를 읽거나 복호화하지 못했습니다. 원래 Windows 계정으로 실행하고 기존 파일은 삭제하지 마세요. 자세한 내용은 로그를 확인하세요.",
-      "es": "No se puede leer ni descifrar un registro de pares; detalles en el registro. Utilice la cuenta original Windows y no borre el original.",
-      "fr": "Un enregistrement d'appariement ne peut pas être lu ou déchiffré; des détails dans le journal. Utilisez le compte original Windows et ne supprimez pas l'original.",
-      "de": "Ein Pairing-Record kann nicht gelesen oder entschlüsselt werden; Details im Protokoll. Verwenden Sie das ursprüngliche Windows Konto und löschen Sie das Original nicht.",
-      "pt-BR": "Um registro de pareamento não pode ser lido ou descriptografado; detalhes no registro. Use a conta original Windows e não apague o original.",
-      "ru": "Парная запись не может быть прочитана или расшифрована; детали в журнале. Используйте оригинальную учетную запись Windows и не удаляйте оригинал.",
-      "tr": "Bir eşleştirme kaydı okunamıyor ya da şifresi çözülemiyor; ayrıntılar günlükte. Özgün Windows hesabını kullanın ve özgün kaydı silmeyin."
-    },
-    {
       "zh": "有陀螺仪",
       "src": "qml/ControllerConnectionPage.qml",
       "zh-TW": "有陀螺儀",
@@ -34748,20 +33530,6 @@
       "pt-BR": "Modelo local pronto",
       "ru": "Локальная модель готова",
       "tr": "Yerel model hazır"
-    },
-    {
-      "zh": "本批完成：成功 {}，失败 {}",
-      "src": "src/engine/ExportQueue.cpp",
-      "zh-TW": "本批完成：成功 {}，失敗 {}",
-      "en": "Batch finished: {} succeeded, {} failed",
-      "ja": "このバッチの結果：成功 {}、失敗 {}",
-      "ko": "배치 완료: {} 성공, {} 실패",
-      "es": "Batch terminó: {} sucedió, {} falló",
-      "fr": "Lot terminé: {} a réussi, {} échoué",
-      "de": "Charge fertig: {} Erfolgreich, {} gescheitert",
-      "pt-BR": "Lote terminado: {} bem sucedido, {} falhou",
-      "ru": "Бэтч закончил: {} Удалось, {} Не удалось",
-      "tr": "Toplu iş tamamlandı: {} başarılı, {} başarısız"
     },
     {
       "zh": "本机屏幕分辨率",
@@ -36542,34 +35310,6 @@
       "tr": "PSN oturumu yenileniyor…"
     },
     {
-      "zh": "正在发送主机待机请求，请稍候…",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "正在傳送主機待命請求，請稍候…",
-      "en": "Sending Rest Mode request to console, please wait…",
-      "ja": "本体へレストモード移行リクエストを送信しています。しばらくお待ちください…",
-      "ko": "콘솔에 대기 모드 요청을 보내는 중입니다. 잠시 기다려 주세요…",
-      "es": "Enviando solicitud de modo de reposo a la consola, espera…",
-      "fr": "Envoi de la demande de mode repos à la console, veuillez patienter…",
-      "de": "Ruhemodus-Anfrage wird an die Konsole gesendet, bitte warten…",
-      "pt-BR": "Enviando solicitação de modo de repouso para o console, aguarde…",
-      "ru": "Отправка запроса на переход консоли в режим покоя, подождите…",
-      "tr": "Konsola Dinlenme Modu isteği gönderiliyor, lütfen bekleyin…"
-    },
-    {
-      "zh": "正在取消并回收；等待项保留",
-      "src": "src/engine/ExportQueue.cpp",
-      "zh-TW": "正在取消並回收；等待項保留",
-      "en": "Cancelling and cleaning up; waiting items are kept",
-      "ja": "キャンセルして回収中です。待機中の項目は保持します",
-      "ko": "취소 후 정리 중입니다. 대기 항목은 유지합니다.",
-      "es": "Cancelación y limpieza; los elementos de espera se mantienen",
-      "fr": "Annulation et nettoyage; les articles d'attente sont conservés",
-      "de": "Stornieren und Aufräumen; wartende Gegenstände werden aufbewahrt",
-      "pt-BR": "Cancelar e limpar; itens de espera são mantidos",
-      "ru": "Отмена и уборка; ожидающие предметы хранятся",
-      "tr": "İptal ediliyor ve temizleniyor; bekleyen öğeler korunuyor"
-    },
-    {
       "zh": "正在处理 %1 / %2：%3",
       "src": "src/ui/bridge/Export.cpp",
       "zh-TW": "正在處理 %1 / %2：%3",
@@ -36710,34 +35450,6 @@
       "tr": "Görüntü ayarları uygulanıyor…"
     },
     {
-      "zh": "正在建立 PlayStation 串流数据连接…",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "正在建立 PlayStation 串流資料連線…",
-      "en": "Establishing PlayStation stream data connection…",
-      "ja": "PlayStation ストリーミングのデータ接続を確立中…",
-      "ko": "PlayStation 스트리밍 데이터 연결 설정 중…",
-      "es": "Estableciendo conexión de datos de transmisión de PlayStation…",
-      "fr": "Établissement de la connexion de données du streaming PlayStation…",
-      "de": "Datenverbindung für den PlayStation-Stream wird hergestellt…",
-      "pt-BR": "Estabelecendo conexão de dados da transmissão do PlayStation…",
-      "ru": "Установка соединения передачи данных трансляции PlayStation…",
-      "tr": "PlayStation akış veri bağlantısı kuruluyor…"
-    },
-    {
-      "zh": "正在建立 PlayStation 连接…",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "正在建立 PlayStation 連線…",
-      "en": "Establishing PlayStation connection…",
-      "ja": "PlayStation への接続を確立中…",
-      "ko": "PlayStation 연결 설정 중…",
-      "es": "Estableciendo conexión con PlayStation…",
-      "fr": "Établissement de la connexion PlayStation…",
-      "de": "PlayStation-Verbindung wird hergestellt…",
-      "pt-BR": "Estabelecendo conexão com o PlayStation…",
-      "ru": "Установка подключения к PlayStation…",
-      "tr": "PlayStation bağlantısı kuruluyor…"
-    },
-    {
       "zh": "正在开始屏幕捕获…",
       "src": "src/ui/bridge/Capture.cpp",
       "zh-TW": "正在開始螢幕擷取…",
@@ -36822,20 +35534,6 @@
       "tr": "Klasörler taranıyor…"
     },
     {
-      "zh": "正在按队列顺序导出",
-      "src": "src/engine/ExportQueue.cpp",
-      "zh-TW": "正在按佇列順序匯出",
-      "en": "Exporting in queue order",
-      "ja": "キューの順に書き出し中",
-      "ko": "대기열 순서대로 내보내기",
-      "es": "Exportación en orden de cola",
-      "fr": "Exportation en ordre d'attente",
-      "de": "Export in Warteschlange",
-      "pt-BR": "Exportando em ordem de fila",
-      "ru": "Экспорт в порядке очереди",
-      "tr": "Kuyruk sırasıyla dışa aktarılıyor"
-    },
-    {
       "zh": "正在播放",
       "src": "qml/PlaylistWindow.qml",
       "zh-TW": "正在播放",
@@ -36862,20 +35560,6 @@
       "pt-BR": "Recebendo quadros",
       "ru": "Получение кадров",
       "tr": "Kareler alınıyor"
-    },
-    {
-      "zh": "正在断开串流…",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "正在中斷串流…",
-      "en": "Disconnecting stream…",
-      "ja": "ストリーミングを切断中…",
-      "ko": "스트리밍 연결 해제 중…",
-      "es": "Desconectando transmisión…",
-      "fr": "Déconnexion du streaming…",
-      "de": "Stream wird getrennt…",
-      "pt-BR": "Desconectando transmissão…",
-      "ru": "Отключение трансляции…",
-      "tr": "Akış bağlantısı kesiliyor…"
     },
     {
       "zh": "正在更新",
@@ -37144,20 +35828,6 @@
       "tr": "İletiliyor: %1"
     },
     {
-      "zh": "正在连接 %1",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "正在連接 %1",
-      "en": "Connecting to %1",
-      "ja": "%1 に接続中",
-      "ko": "%1에 연결 중",
-      "es": "Conexión a %1",
-      "fr": "Connexion à %1",
-      "de": "Anschließen an %1",
-      "pt-BR": "Conectando a %1",
-      "ru": "Подключение к %1",
-      "tr": "%1 cihazına bağlanılıyor"
-    },
-    {
       "zh": "正在连接 %1…",
       "src": "qml/ControllerConnectionPage.qml",
       "zh-TW": "正在連接 %1…",
@@ -37172,20 +35842,6 @@
       "tr": "%1 cihazına bağlanılıyor…"
     },
     {
-      "zh": "正在连接 PS4…",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "正在連線至 PS4…",
-      "en": "Connecting to PS4…",
-      "ja": "PS4 に接続中…",
-      "ko": "PS4에 연결 중…",
-      "es": "Conectando a PS4…",
-      "fr": "Connexion à la PS4…",
-      "de": "Verbindung zur PS4 wird hergestellt…",
-      "pt-BR": "Conectando ao PS4…",
-      "ru": "Подключение к PS4…",
-      "tr": "PS4'e bağlanılıyor…"
-    },
-    {
       "zh": "正在连接 PS5 · %1",
       "src": "src/ui/bridge/Preferences.cpp",
       "zh-TW": "正在連接 PS5 · %1",
@@ -37198,76 +35854,6 @@
       "pt-BR": "Ligação a PS5 · %1",
       "ru": "Подключение к PS5 · %1",
       "tr": "PS5'e bağlanılıyor · %1"
-    },
-    {
-      "zh": "正在连接 PS5…",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "正在連接 PS5…",
-      "en": "Connecting to PS5…",
-      "ja": "PS5 に接続中…",
-      "ko": "PS5에 연결하는 중…",
-      "es": "Conectando con la PS5…",
-      "fr": "Connexion à la PS5…",
-      "de": "Verbindung zur PS5…",
-      "pt-BR": "Conectando ao PS5…",
-      "ru": "Подключение к PS5…",
-      "tr": "PS5'e bağlanılıyor…"
-    },
-    {
-      "zh": "正在连接 PlayStation · %1",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "正在連線至 PlayStation · %1",
-      "en": "Connecting to PlayStation · %1",
-      "ja": "PlayStation に接続中 · %1",
-      "ko": "PlayStation에 연결 중 · %1",
-      "es": "Conectando a PlayStation · %1",
-      "fr": "Connexion à PlayStation · %1",
-      "de": "Verbindung zu PlayStation wird hergestellt · %1",
-      "pt-BR": "Conectando ao PlayStation · %1",
-      "ru": "Подключение к PlayStation · %1",
-      "tr": "PlayStation'a bağlanılıyor · %1"
-    },
-    {
-      "zh": "正在连接 Xbox · %1",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "正在連接 Xbox · %1",
-      "en": "Connecting to Xbox · %1",
-      "ja": "Xbox に接続中 · %1",
-      "ko": "Xbox에 연결 중 · %1",
-      "es": "Conexión a Xbox · %1",
-      "fr": "Connexion à Xbox · %1",
-      "de": "Anschluss an Xbox · %1",
-      "pt-BR": "Ligação a Xbox · %1",
-      "ru": "Подключение к Xbox · %1",
-      "tr": "Xbox'a bağlanılıyor · %1"
-    },
-    {
-      "zh": "正在连接 Xbox…",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "正在連接 Xbox…",
-      "en": "Connecting to Xbox…",
-      "ja": "Xbox に接続中…",
-      "ko": "Xbox에 연결하는 중…",
-      "es": "Conexión a Xbox...",
-      "fr": "Connexion à Xbox...",
-      "de": "Anschluss an Xbox...",
-      "pt-BR": "Ligar a Xbox...",
-      "ru": "Подключение к Xbox...",
-      "tr": "Xbox'a bağlanılıyor…"
-    },
-    {
-      "zh": "正在连接串流主机…",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "正在連接串流主機…",
-      "en": "Connecting to the streaming host…",
-      "ja": "ストリーミングホストに接続中…",
-      "ko": "스트리밍 호스트에 연결 중…",
-      "es": "Conectarse al host de streaming...",
-      "fr": "Connexion à l'hôte de streaming...",
-      "de": "Verbindung zum Streaming-Host...",
-      "pt-BR": "A ligar à máquina de transmissão...",
-      "ru": "Подключение к потоковому хосту...",
-      "tr": "Yayın sunucusuna bağlanılıyor…"
     },
     {
       "zh": "正在通过 PSN 连接…",
@@ -37296,20 +35882,6 @@
       "pt-BR": "Reiniciando o Veyra",
       "ru": "Перезапуск Veyra",
       "tr": "Veyra yeniden başlatılıyor"
-    },
-    {
-      "zh": "正在预检本批文件和轨道",
-      "src": "src/engine/ExportQueue.cpp",
-      "zh-TW": "正在預檢本批檔案和軌道",
-      "en": "Pre-checking this batch's files and tracks",
-      "ja": "このバッチのファイルとトラックを事前確認中",
-      "ko": "일괄 작업의 파일과 트랙을 미리 확인하고 있습니다.",
-      "es": "Revisar los archivos y las pistas de este lote",
-      "fr": "Pré-vérification des fichiers et des pistes de ce lot",
-      "de": "Vorprüfung der Dateien und Tracks dieser Charge",
-      "pt-BR": "Pré- verificação dos arquivos e faixas deste lote",
-      "ru": "Предварительная проверка файлов и треков этой партии",
-      "tr": "Bu toplu işin dosyaları ve parçaları ön kontrol ediliyor"
     },
     {
       "zh": "正常",
@@ -37802,20 +36374,6 @@
       "tr": "Kaydedilecek görüntü yok"
     },
     {
-      "zh": "没有待导出文件；失败项请先点击重试",
-      "src": "src/engine/ExportQueue.cpp",
-      "zh-TW": "沒有待匯出檔案；失敗項請先點擊重試",
-      "en": "No files waiting to export; click Retry on failed items first",
-      "ja": "書き出し待ちのファイルがありません。失敗した項目は先に「再試行」を押してください",
-      "ko": "내보내기 대기 중인 파일이 없습니다. 실패한 항목에 대해 먼저 재시도를 클릭하세요.",
-      "es": "No hay archivos esperando a la exportación; haga clic en Retry sobre elementos fallidos primero",
-      "fr": "Aucun fichier en attente d'exportation; cliquez d'abord sur Réessayer sur les éléments échoués",
-      "de": "Keine Dateien warten auf den Export; klicken Sie zuerst auf fehlgeschlagene Elemente erneut versuchen",
-      "pt-BR": "Nenhum arquivo esperando para exportar; clique em tentar novamente em itens falhou primeiro",
-      "ru": "Нет файлов, ожидающих экспорта; сначала нажмите Retry на неудавшиеся элементы",
-      "tr": "Dışa aktarılmayı bekleyen dosya yok; önce başarısız öğelerde Yeniden dene'ye tıklayın"
-    },
-    {
       "zh": "没有检测到足够的镜头转动。确认手柄已连接、角色能转动视角，也可以手动测死区。",
       "src": "src/ui/StreamInputCapture.cpp",
       "zh-TW": "沒有偵測到足夠的鏡頭轉動。確認手把已連線、角色能轉動視角，也可以手動測死區。",
@@ -37912,48 +36470,6 @@
       "pt-BR": "Não foi possível alterar a entrada de inicialização do Windows (erro %1)",
       "ru": "Не удалось изменить элемент автозагрузки Windows (ошибка %1)",
       "tr": "Windows başlangıç kaydı değiştirilemedi (hata %1)"
-    },
-    {
-      "zh": "没能继续上次的 PC 串流，请在 PC 串流窗口里重新选择",
-      "src": "src/ui/bridge/View.cpp",
-      "zh-TW": "沒能繼續上次的 PC 串流，請在 PC 串流視窗裡重新選擇",
-      "en": "Could not continue the last PC stream; choose again in the PC streaming window",
-      "ja": "前回の PC ストリーミングを再開できませんでした。PC ストリーミングのウィンドウで選び直してください",
-      "ko": "마지막 PC 스트림을 계속할 수 없습니다. PC 스트리밍 창에서 다시 선택하세요",
-      "es": "No podía continuar la última secuencia PC; elegir de nuevo en la ventana de streaming PC",
-      "fr": "Impossible de continuer le dernier flux PC; choisissez à nouveau dans la fenêtre de streaming PC",
-      "de": "Konnte den letzten PC Stream nicht fortsetzen; wählen Sie erneut im PC Streaming-Fenster",
-      "pt-BR": "Não foi possível continuar o último fluxo PC; escolha novamente na janela de transmissão PC",
-      "ru": "Не смог продолжить последний поток PC; выберите снова в PC",
-      "tr": "Son PC yayınına devam edilemedi; PC yayın penceresinden yeniden seçin"
-    },
-    {
-      "zh": "没能继续上次的 PlayStation 串流：%1",
-      "src": "src/ui/bridge/View.cpp",
-      "zh-TW": "無法繼續上次的 PlayStation 串流：%1",
-      "en": "Could not resume the previous PlayStation stream: %1",
-      "ja": "前回の PlayStation ストリーミングを再開できませんでした：%1",
-      "ko": "이전 PlayStation 스트리밍을 재개할 수 없습니다: %1",
-      "es": "No se pudo reanudar la última transmisión de PlayStation: %1",
-      "fr": "Impossible de reprendre le dernier streaming PlayStation : %1",
-      "de": "Der letzte PlayStation-Stream konnte nicht fortgesetzt werden: %1",
-      "pt-BR": "Não foi possível retomar a última transmissão do PlayStation: %1",
-      "ru": "Не удалось возобновить предыдущую трансляцию PlayStation: %1",
-      "tr": "Önceki PlayStation akışı sürdürülemedi: %1"
-    },
-    {
-      "zh": "没能继续上次的 Xbox 串流，请在 Xbox 串流窗口里重新选择",
-      "src": "src/ui/bridge/View.cpp",
-      "zh-TW": "沒能繼續上次的 Xbox 串流，請在 Xbox 串流視窗裡重新選擇",
-      "en": "Could not continue the last Xbox stream; choose again in the Xbox streaming window",
-      "ja": "前回の Xbox ストリーミングを再開できませんでした。Xbox ストリーミングのウィンドウで選び直してください",
-      "ko": "마지막 Xbox 스트림을 계속할 수 없습니다. Xbox 스트리밍 창에서 다시 선택",
-      "es": "No podía continuar la última secuencia Xbox; elegir de nuevo en la ventana de streaming Xbox",
-      "fr": "Impossible de continuer le dernier flux Xbox; choisissez à nouveau dans la fenêtre de streaming Xbox",
-      "de": "Konnte den letzten Xbox Stream nicht fortsetzen; wählen Sie erneut im Xbox Streaming-Fenster",
-      "pt-BR": "Não foi possível continuar o último fluxo Xbox; escolha novamente na janela de transmissão Xbox",
-      "ru": "Не смог продолжить последний поток Xbox; выберите снова в Xbox",
-      "tr": "Son Xbox yayınına devam edilemedi; Xbox yayın penceresinden yeniden seçin"
     },
     {
       "zh": "油门",
@@ -38964,20 +37480,6 @@
       "tr": "Kaynak dosya mevcut değil"
     },
     {
-      "zh": "源文件轨道交织跨度过大，超过 64 MiB/16384 包的安全缓冲上限",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "源檔案軌道交織跨度過大，超過 64 MiB/16384 包的安全緩衝上限",
-      "en": "The source file's tracks are interleaved too far apart, beyond the safe buffer of 64 MiB / 16384 packets",
-      "ja": "ソースファイルのトラックのインターリーブ間隔が大きすぎ、安全なバッファー上限（64 MiB / 16384 パケット）を超えています",
-      "ko": "소스 파일의 트랙이 64MiB/16384 패킷의 안전 버퍼를 넘어서 너무 멀리 인터리브되었습니다.",
-      "es": "Las pistas del archivo fuente están entrelazadas demasiado lejos, más allá del buffer seguro de 64 MiB / 16384 paquetes",
-      "fr": "Les pistes du fichier source sont intercalées trop loin, au-delà du tampon sécurisé de 64 paquets MiB / 16384",
-      "de": "Die Spuren der Quelldatei sind zu weit voneinander entfernt, über den sicheren Puffer von 64 MiB / 16384 Paketen hinaus.",
-      "pt-BR": "As faixas do arquivo fonte estão muito distantes, além do buffer seguro de 64 pacotes MiB / 16384",
-      "ru": "Следы исходного файла чередуются слишком далеко друг от друга, за пределами безопасного буфера из 64 пакетов MiB / 16384.",
-      "tr": "Kaynak dosyanın parçaları birbirinden çok uzak aralıklı; 64 MiB / 16384 paketlik güvenli arabelleği aşıyor"
-    },
-    {
       "zh": "源画锚定比例",
       "src": "qml/NrLayerEditor.qml",
       "zh-TW": "源畫錨定比例",
@@ -39704,20 +38206,6 @@
       "pt-BR": "Activo: o ecrã actualiza com cada quadro",
       "ru": "Активный: дисплей обновляется с каждым кадром",
       "tr": "Etkin: ekran her karede yenileniyor"
-    },
-    {
-      "zh": "生效：{}p / {} fps / {} / 请求 {} Mbps · 实收视频 {:.1f} Mbps",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "生效：{}p / {} fps / {} / 請求 {} Mbps · 實收影片 {:.1f} Mbps",
-      "en": "Active: {}p / {} fps / {} / requested {} Mbps · video received {:.1f} Mbps",
-      "ja": "適用中：{}p / {} fps / {} / 要求 {} Mbps · 実受信 {:.1f} Mbps",
-      "ko": "활성: {}p / {} fps / {} / 요청 {} Mbps · 비디오 수신 {:.1f} Mbps",
-      "es": "Activo: {} p / {} fps / {} / solicitado {} Mbps · video recibido {:.1f} Mbps",
-      "fr": "Activité: {} p / {} fps / {} / demandé {} Mbps · vidéo reçue {:.1f} Mbps",
-      "de": "Aktiv: {} p / {} fps / {} / angefordert {} Mbps · Video empfangen {:.1f} Mbps",
-      "pt-BR": "Activo: {} p / {} fps / {} / pedido {} Mbps · vídeo recebido {:.1f} Mbps",
-      "ru": "Активно: {} p / {} fps / {} / запрошенный {} Мбит/с · видео получено {:.1f} Мбит/с",
-      "tr": "Etkin: {}p / {} fps / {} / istenen {} Mbps · alınan video {:.1f} Mbps"
     },
     {
       "zh": "用你现在的 NR 层设置一起测",
@@ -40796,48 +39284,6 @@
       "pt-BR": "PIN de login",
       "ru": "PIN-код входа",
       "tr": "Oturum açma PIN'i"
-    },
-    {
-      "zh": "登录 PIN 已提交，等待主机确认…",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "登入 PIN 已提交，等待主機確認…",
-      "en": "Login PIN submitted, waiting for console confirmation…",
-      "ja": "ログイン PIN を送信しました。本体の確認を待っています…",
-      "ko": "로그인 PIN이 제출되었습니다. 콘솔 확인을 기다리는 중…",
-      "es": "PIN de inicio de sesión enviado, esperando confirmación de la consola…",
-      "fr": "PIN de connexion envoyé, en attente de confirmation de la console…",
-      "de": "Anmelde-PIN gesendet, warte auf Bestätigung der Konsole…",
-      "pt-BR": "PIN de login enviado, aguardando confirmação do console…",
-      "ru": "PIN-код входа отправлен, ожидание подтверждения консоли…",
-      "tr": "Giriş PIN'i gönderildi, konsol onayı bekleniyor…"
-    },
-    {
-      "zh": "登录 PIN 已通过，等待串流画面…",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "登入 PIN 已通過，等待串流畫面…",
-      "en": "Login PIN accepted, waiting for stream video…",
-      "ja": "ログイン PIN が承認されました。ストリーミング映像を待っています…",
-      "ko": "로그인 PIN이 승인되었습니다. 스트리밍 화면을 기다리는 중…",
-      "es": "PIN de inicio de sesión aceptado, esperando imagen de transmisión…",
-      "fr": "PIN de connexion accepté, en attente de l'image du streaming…",
-      "de": "Anmelde-PIN akzeptiert, warte auf das Stream-Bild…",
-      "pt-BR": "PIN de login aceito, aguardando imagem da transmissão…",
-      "ru": "PIN-код входа принят, ожидание видеопотока…",
-      "tr": "Giriş PIN'i onaylandı, akış görüntüsü bekleniyor…"
-    },
-    {
-      "zh": "登录 PIN 提交失败，请重试或重新连接。",
-      "src": "src/engine/EngineController.cpp",
-      "zh-TW": "登入 PIN 提交失敗，請重試或重新連線。",
-      "en": "Failed to submit login PIN. Please retry or reconnect.",
-      "ja": "ログイン PIN の送信に失敗しました。再試行するか再接続してください。",
-      "ko": "로그인 PIN 제출에 실패했습니다. 다시 시도하거나 다시 연결해 주세요.",
-      "es": "Error al enviar el PIN de inicio de sesión. Reinténtalo o vuelve a conectar.",
-      "fr": "Échec de l'envoi du PIN de connexion. Veuillez réessayer ou vous reconnecter.",
-      "de": "Anmelde-PIN konnte nicht gesendet werden. Bitte erneut versuchen oder neu verbinden.",
-      "pt-BR": "Falha ao enviar o PIN de login. Tente novamente ou reconecte.",
-      "ru": "Не удалось отправить PIN-код входа. Повторите попытку или переподключитесь.",
-      "tr": "Giriş PIN'i gönderilemedi. Lütfen tekrar deneyin veya yeniden bağlanın."
     },
     {
       "zh": "登录 PSN",
@@ -42406,20 +40852,6 @@
       "pt-BR": "Fique parado de frente para uma cena com detalhes visíveis. Clique no botão abaixo para voltar ao jogo e iniciar o teste.",
       "ru": "Остановитесь и направьте камеру на неподвижную сцену с заметными деталями. Нажмите кнопку ниже, чтобы вернуться в игру и начать тест.",
       "tr": "Hareketsiz durun ve görünür detayları olan bir sahneye bakın. Oyuna dönüp testi başlatmak için aşağıdaki düğmeyi kullanın."
-    },
-    {
-      "zh": "端点已打开",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "端點已開啟",
-      "en": "Endpoint open",
-      "ja": "エンドポイントを開きました",
-      "ko": "엔드포인트 오픈",
-      "es": "Endpoint abierto",
-      "fr": "Point de terminaison ouvert",
-      "de": "Endpunkt offen",
-      "pt-BR": "Endpoint aberto",
-      "ru": "Конечная точка открыта",
-      "tr": "Uç nokta açık"
     },
     {
       "zh": "笔记本请接电源；Windows 电源模式选“最佳性能”；检查散热。",
@@ -47266,20 +45698,6 @@
       "tr": "Kod Çözücü Geniş Işık Odağı"
     },
     {
-      "zh": "解码字幕",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "解碼字幕",
-      "en": "Decode subtitles",
-      "ja": "字幕のデコード",
-      "ko": "자막 디코딩",
-      "es": "Decode subtitles",
-      "fr": "Décoder les sous-titres",
-      "de": "Decode-Untertitel",
-      "pt-BR": "Descodificar legendas",
-      "ru": "Декодировать субтитры",
-      "tr": "Altyazıları çöz"
-    },
-    {
       "zh": "解码方式、网络流缓冲、按片源记忆预设与截图目录。",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "解碼方式、網路串流緩衝、按片源記憶預設與截圖目錄。",
@@ -47852,20 +46270,6 @@
       "pt-BR": "Configurações",
       "ru": "Настройки",
       "tr": "Ayarlar"
-    },
-    {
-      "zh": "设置保存失败，请查看日志",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "無法儲存設定，請查看記錄",
-      "en": "Could not save settings. Check the log.",
-      "ja": "設定を保存できませんでした。ログを確認してください。",
-      "ko": "설정을 저장하지 못했습니다. 로그를 확인하세요.",
-      "es": "No se pudo guardar la configuración. Revisa el registro.",
-      "fr": "Impossible d’enregistrer les paramètres. Consultez le journal.",
-      "de": "Einstellungen konnten nicht gespeichert werden. Prüfe das Protokoll.",
-      "pt-BR": "Não foi possível salvar as configurações. Consulte o log.",
-      "ru": "Не удалось сохранить настройки. Проверьте журнал.",
-      "tr": "Ayarlar kaydedilemedi. Günlüğe bakın."
     },
     {
       "zh": "设置切换呈现排空失败，已停止",
@@ -48456,20 +46860,6 @@
       "tr": "Önce yukarıdaki temel NR katmanını etkinleştirin"
     },
     {
-      "zh": "请先完成配对，并填写有效主机地址。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "請先完成配對，並填寫有效主機地址。",
-      "en": "Finish pairing and enter a valid host address first.",
-      "ja": "先にペアリングを完了し、有効なホストのアドレスを入力してください。",
-      "ko": "페어링을 완료하고 먼저 유효한 호스트 주소를 입력하세요.",
-      "es": "Terminar emparejando e introducir una dirección de host válida primero.",
-      "fr": "Terminez l'appariement et entrez d'abord une adresse d'hôte valide.",
-      "de": "Beenden Sie die Paarung und geben Sie zuerst eine gültige Hostadresse ein.",
-      "pt-BR": "Termina o emparelhamento e introduza primeiro um endereço de máquina válido.",
-      "ru": "Закончите спаривание и сначала введите действительный адрес хоста.",
-      "tr": "Önce eşleştirmeyi tamamlayın ve geçerli bir sunucu adresi girin."
-    },
-    {
       "zh": "请先打开视频，再在画面上绘制保护区域",
       "src": "src/ui/bridge/View.cpp",
       "zh-TW": "請先開啟影片，再在畫面上繪制保護區域",
@@ -48482,34 +46872,6 @@
       "pt-BR": "Abra um vídeo primeiro, em seguida, desenhar áreas protegidas na imagem",
       "ru": "Сначала откройте видео, затем нарисуйте на картинке охраняемые территории.",
       "tr": "Önce bir video açın, sonra görüntü üzerine korumalı alanlar çizin"
-    },
-    {
-      "zh": "请先断开完整 Xbox 串流，再开启采集卡的手柄控制。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "請先中斷完整的 Xbox 串流，再開啟擷取卡的手把控制。",
-      "en": "Disconnect full Xbox streaming before enabling capture-card controller mode.",
-      "ja": "キャプチャカードのコントローラーモードを使う前に、Xbox のフルストリーミングを切断してください。",
-      "ko": "캡처 카드 컨트롤러 모드를 켜기 전에 전체 Xbox 스트리밍을 종료하세요.",
-      "es": "Desconecta la transmisión completa de Xbox antes de activar el control con capturadora.",
-      "fr": "Déconnectez le streaming Xbox complet avant d’activer le contrôle avec une carte d’acquisition.",
-      "de": "Trenne zuerst den vollständigen Xbox-Stream und aktiviere dann den Controllermodus der Aufnahmekarte.",
-      "pt-BR": "Desconecte a transmissão completa do Xbox antes de ativar o controle pela placa de captura.",
-      "ru": "Отключите полную трансляцию Xbox перед включением режима геймпада для карты захвата.",
-      "tr": "Yakalama kartı kumanda modunu etkinleştirmeden önce tam Xbox yayınının bağlantısını kesin."
-    },
-    {
-      "zh": "请先断开正在使用的 PS5 手柄控制。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "請先中斷正在使用的 PS5 手把控制。",
-      "en": "Disconnect the active PS5 controller session first.",
-      "ja": "先に実行中の PS5 コントローラー接続を切断してください。",
-      "ko": "먼저 활성 PS5 컨트롤러 연결을 종료하세요.",
-      "es": "Desconecta primero la sesión activa del mando de PS5.",
-      "fr": "Déconnectez d’abord la session de manette PS5 en cours.",
-      "de": "Trenne zuerst die aktive PS5-Controller-Sitzung.",
-      "pt-BR": "Desconecte antes a sessão ativa do controle PS5.",
-      "ru": "Сначала отключите активное управление геймпадом PS5.",
-      "tr": "Önce etkin PS5 kumanda oturumunun bağlantısını kesin."
     },
     {
       "zh": "请先断开采集并等待连接结束",
@@ -48596,20 +46958,6 @@
       "tr": "Önce bir süper çözünürlük düğümü ekleyin"
     },
     {
-      "zh": "请先登录 PSN 并选择主机。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "請先登入 PSN 並選擇主機。",
-      "en": "Please sign in to PSN and select a console first.",
-      "ja": "先に PSN にサインインして本体を選択してください。",
-      "ko": "먼저 PSN에 로그인하고 콘솔을 선택해 주세요.",
-      "es": "Primero inicia sesión en PSN y selecciona una consola.",
-      "fr": "Veuillez d'abord vous connecter à PSN et sélectionner une console.",
-      "de": "Bitte melden Sie sich zuerst bei PSN an und wählen Sie eine Konsole aus.",
-      "pt-BR": "Primeiro faça login na PSN e selecione um console.",
-      "ru": "Сначала войдите в PSN и выберите консоль.",
-      "tr": "Lütfen önce PSN'de oturum açın ve bir konsol seçin."
-    },
-    {
       "zh": "请先登录 PSN。",
       "src": "src/ui/PsnService.cpp",
       "zh-TW": "請先登入 PSN。",
@@ -48636,20 +46984,6 @@
       "pt-BR": "Entre primeiro na sua conta Xbox.",
       "ru": "Войдите в свою учетную запись Xbox первым.",
       "tr": "Önce Xbox hesabınızda oturum açın."
-    },
-    {
-      "zh": "请先连接串流及带陀螺仪的电脑手柄。仅观看模式不使用电脑手柄。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "請先連接串流及帶陀螺儀的電腦手把。僅觀看模式不使用電腦手把。",
-      "en": "Connect the stream and a PC controller with a gyro first. View-only mode does not use the PC controller.",
-      "ja": "先にストリーミングとジャイロ付きの PC コントローラーを接続してください。視聴のみモードでは PC のコントローラーは使いません。",
-      "ko": "먼저 스트리밍을 연결하고 자이로가 있는 PC 컨트롤러를 연결하세요. 보기 전용 모드에서는 PC 컨트롤러를 사용하지 않습니다.",
-      "es": "Conecta el flujo y un PC controlador con un giro primero. El modo View-only no utiliza el controlador PC.",
-      "fr": "Connectez le flux et un contrôleur PC avec un gyro d'abord. Le mode Affichage seul n'utilise pas le contrôleur PC.",
-      "de": "Verbinden Sie den Stream und einen PC Controller zuerst mit einem Gyro. Der View-only-Modus verwendet nicht den PC Controller.",
-      "pt-BR": "Conecte o fluxo e um controlador PC com um giroscópio primeiro. O modo só de visualização não utiliza o controlador PC.",
-      "ru": "Сначала соедините поток и контроллер PC с гироскопом. Режим просмотра не использует контроллер PC.",
-      "tr": "Önce yayını ve jiroskoplu bir PC kumandasını bağlayın. Sadece izleme modu PC kumandasını kullanmaz."
     },
     {
       "zh": "请先连接采集卡或打开游戏画面/视频，再开始自动配置",
@@ -48776,20 +47110,6 @@
       "pt-BR": "Selecione o conector HDMI/SDI correspondente na lista de dispositivos. O Driver mantém a entrada atual do driver. Use Auto em cartões que suportam a detecção de sinal; um sinal desbloqueado é relatado explicitamente.",
       "ru": "Выберите соответствие HDMI /SDI разъем в списке устройств. Водитель сохраняет текущий ввод драйвера. Используйте Авто на картах, поддерживающих обнаружение сигнала; разблокированный сигнал сообщается явно.",
       "tr": "Cihaz listesinde eşleşen HDMI/SDI bağlayıcısını seçin. Sürücü seçeneği mevcut sürücü girişini korur. Sinyal algılamayı destekleyen kartlarda Otomatik'i kullanın; kilitlenmemiş sinyal açıkça bildirilir."
-    },
-    {
-      "zh": "请填写有效主机地址、Account ID 和 8 位配对码。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "請填寫有效主機地址、Account ID 和 8 位配對碼。",
-      "en": "Enter a valid host address, Account ID and 8-digit pairing code.",
-      "ja": "有効なホストのアドレス、Account ID、8 桁のペアリングコードを入力してください。",
-      "ko": "유효한 호스트 주소, 계정 ID 및 8자리 페어링 코드를 입력하세요.",
-      "es": "Enter una dirección de host válida, ID de cuenta y código de emparejamiento de 8 dígitos.",
-      "fr": "Enter une adresse d'hôte valide, un identifiant de compte et un code d'appariement à 8 chiffres.",
-      "de": "Enter eine gültige Hostadresse, Account ID und 8-stelliger Pairing-Code.",
-      "pt-BR": "Enter um endereço de host válido, ID da conta e código de emparelhamento de 8 dígitos.",
-      "ru": "Enter действительный адрес хоста, идентификатор учетной записи и 8-значный код сопряжения.",
-      "tr": "Geçerli bir sunucu adresi, Hesap Kimliği ve 8 haneli eşleştirme kodu girin."
     },
     {
       "zh": "请打开视频或图片",
@@ -49170,20 +47490,6 @@
       "tr": "Bağlantı kesildikten sonraki konsol durumunu seçin."
     },
     {
-      "zh": "请选择有效的输出目录",
-      "src": "src/engine/ExportQueue.cpp",
-      "zh-TW": "請選擇有效的輸出目錄",
-      "en": "Choose a valid output folder",
-      "ja": "有効な出力フォルダーを選んでください",
-      "ko": "유효한 출력 폴더를 선택하세요",
-      "es": "Elija una carpeta de salida válida",
-      "fr": "Choisissez un dossier de sortie valide",
-      "de": "Wählen Sie einen gültigen Ausgabeordner",
-      "pt-BR": "Escolha uma pasta de saída válida",
-      "ru": "Выберите действительную выходную папку",
-      "tr": "Geçerli bir çıkış klasörü seçin"
-    },
-    {
       "zh": "请选择输入端口完成连接 · Esc 取消",
       "src": "qml/NodePage.qml",
       "zh-TW": "請選擇輸入端口完成連接 · Esc 取消",
@@ -49212,20 +47518,6 @@
       "tr": "Anlaşılan yakalama formatı okunamadı (0x{:08X})."
     },
     {
-      "zh": "读取媒体信息失败",
-      "src": "src/engine/ExportQueue.cpp",
-      "zh-TW": "讀取媒體資訊失敗",
-      "en": "Could not read the media information",
-      "ja": "メディア情報の読み取りに失敗しました",
-      "ko": "미디어 정보를 읽을 수 없습니다.",
-      "es": "No podía leer la información de los medios",
-      "fr": "Impossible de lire les informations des médias",
-      "de": "Konnte die Medieninformationen nicht lesen",
-      "pt-BR": "Não foi possível ler a informação da mídia",
-      "ru": "Не смог прочитать информацию СМИ",
-      "tr": "Medya bilgileri okunamadı"
-    },
-    {
       "zh": "读取媒体信息超时（30 秒），服务器太慢或不是视频流",
       "src": "src/media/DemuxSession.cpp",
       "zh-TW": "讀取媒體資訊超時（30 秒），伺服器太慢或不是影片串流",
@@ -49240,34 +47532,6 @@
       "tr": "Medya bilgisi okunurken zaman aşımı (30 sn); sunucu çok yavaş ya da bu bir video akışı değil"
     },
     {
-      "zh": "读取字幕参数",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "讀取字幕參數",
-      "en": "Read subtitle parameters",
-      "ja": "字幕パラメーターの読み取り",
-      "ko": "자막 매개변수 읽기",
-      "es": "Lea los parámetros de subtítulos",
-      "fr": "Lire les paramètres du sous-titre",
-      "de": "Untertitelparameter lesen",
-      "pt-BR": "Ler os parâmetros das legendas",
-      "ru": "Прочитайте параметры субтитров",
-      "tr": "Altyazı parametrelerini oku"
-    },
-    {
-      "zh": "读取源轨道",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "讀取源軌道",
-      "en": "Read source tracks",
-      "ja": "ソーストラックの読み取り",
-      "ko": "소스 트랙 읽기",
-      "es": "Lea las pistas de origen",
-      "fr": "Lire les pistes source",
-      "de": "Source Tracks lesen",
-      "pt-BR": "Ler as faixas de origem",
-      "ru": "Read Source Треки",
-      "tr": "Kaynak parçalarını oku"
-    },
-    {
       "zh": "读取采集格式失败（%1，0x%2）。%3",
       "src": "src/ui/bridge/Capture.cpp",
       "zh-TW": "無法讀取擷取格式（%1，0x%2）。%3",
@@ -49280,20 +47544,6 @@
       "pt-BR": "Não foi possível ler os formatos de captura (%1, 0x%2). %3",
       "ru": "Не удалось прочитать форматы захвата (%1, 0x%2). %3",
       "tr": "Yakalama formatları okunamadı (%1, 0x%2). %3"
-    },
-    {
-      "zh": "读取附属轨道",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "讀取附屬軌道",
-      "en": "Read extra tracks",
-      "ja": "付属トラックの読み取り",
-      "ko": "추가 트랙 읽기",
-      "es": "Leer pistas adicionales",
-      "fr": "Lire des pistes supplémentaires",
-      "de": "Lesen Sie zusätzliche Tracks",
-      "pt-BR": "Ler faixas extras",
-      "ru": "Читать дополнительные треки",
-      "tr": "Ek parçaları oku"
     },
     {
       "zh": "调度等待",
@@ -50374,62 +48624,6 @@
       "tr": "Bunu atla"
     },
     {
-      "zh": "轨道 {} 所需字幕编解码器不可用",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "軌道 {} 所需字幕編解碼器不可用",
-      "en": "The subtitle codec needed by track {} is not available",
-      "ja": "トラック {} に必要な字幕コーデックを使用できません",
-      "ko": "{} 트랙에 필요한 자막 코덱을 사용할 수 없습니다.",
-      "es": "El subtítulo codec necesario por vía {} no está disponible",
-      "fr": "Le sous-titre codec nécessaire à la piste {} n'est pas disponible",
-      "de": "Der von track {} benötigte Untertitel-Codec ist nicht verfügbar",
-      "pt-BR": "O codec de legendas necessário pela faixa {} não está disponível",
-      "ru": "Подзаголовок кодека, необходимый для трека {}, недоступен.",
-      "tr": "{} parçasının ihtiyaç duyduğu altyazı kodeği kullanılamıyor"
-    },
-    {
-      "zh": "轨道 {} 数据包缺少时间戳，无法保证同步",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "軌道 {} 資料包缺少時間戳，無法保證同步",
-      "en": "Packets of track {} have no timestamps, so sync cannot be guaranteed",
-      "ja": "トラック {} のパケットにタイムスタンプがないため、同期を保証できません",
-      "ko": "{} 트랙의 패킷에는 타임스탬프가 없으므로 동기화가 보장되지 않습니다.",
-      "es": "Los paquetes de pista {} no tienen marcas de tiempo, por lo que no se puede garantizar la sincronización",
-      "fr": "Les paquets de piste {} n'ont pas d'horodatage, donc la synchronisation ne peut pas être garantie",
-      "de": "Pakete von Track {} haben keine Zeitstempel, daher kann die Synchronisierung nicht garantiert werden",
-      "pt-BR": "Pacotes de faixa {} não têm timestamps, por isso a sincronização não pode ser garantida",
-      "ru": "Пакеты трека {} не имеют меток времени, поэтому синхронизация не может быть гарантирована.",
-      "tr": "{} parçasının paketlerinde zaman damgası yok, bu yüzden senkron garanti edilemez"
-    },
-    {
-      "zh": "轨道 {} 的 PGS 数据无效，或源文件的轨道压缩方式不受当前媒体库支持；请先无损重新封装源文件，或排除此字幕轨道",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "軌道 {} 的 PGS 資料無效，或源檔案的軌道壓縮方式不受當前媒體庫支援；請先無損重新封裝源檔案，或排除此字幕軌道",
-      "en": "Track {} has invalid PGS data, or the source file's track compression is not supported by the current media library; remux the source losslessly first, or exclude this subtitle track",
-      "ja": "トラック {} の PGS データが無効か、ソースファイルのトラック圧縮方式が現在のメディアライブラリで対応していません。先にソースファイルを無劣化で再多重化するか、この字幕トラックを除外してください",
-      "ko": "트랙 {}에 잘못된 PGS 데이터가 있거나 소스 파일의 트랙 압축이 현재 미디어 라이브러리에서 지원되지 않습니다. 먼저 소스를 무손실로 다시 다중화하거나 이 자막 트랙을 제외하세요.",
-      "es": "Track {} tiene datos de PGS inválidos, o la compresión de la pista del archivo fuente no es compatible con la biblioteca de medios actual; remux la fuente sin pérdidas primero, o excluir esta pista de subtítulos",
-      "fr": "La piste {} a des données PGS non valides, ou la compression de la piste du fichier source n'est pas prise en charge par la bibliothèque multimédia actuelle; remux la source sans perte d'abord, ou exclut cette piste sous-titrée",
-      "de": "Track {} hat ungültige PGS-Daten, oder die Trackkomprimierung der Quelldatei wird von der aktuellen Medienbibliothek nicht unterstützt; remux die Quelle zuerst verlustfrei oder schließen Sie diese Untertitelspur aus",
-      "pt-BR": "A faixa {} tem dados PGS inválidos, ou a compressão da faixa do arquivo fonte não é suportada pela biblioteca de mídia atual; remux a fonte sem perdas primeiro, ou excluir esta faixa de legendas",
-      "ru": "Track {} имеет недействительные данные PGS, или сжатие трека исходного файла не поддерживается текущей медиабиблиотекой; сначала без потерь перемокируйте источник или исключите этот трек подзаголовка",
-      "tr": "{} parçasında geçersiz PGS verisi var ya da kaynak dosyanın parça sıkıştırması mevcut medya kitaplığı tarafından desteklenmiyor; önce kaynağı kayıpsız yeniden paketleyin ya da bu altyazı parçasını hariç tutun"
-    },
-    {
-      "zh": "轨道 {}（{}）：{}",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "軌道 {}（{}）：{}",
-      "en": "Track {} ({}): {}",
-      "ja": "トラック {}（{}）：{}",
-      "ko": "트랙 {}({}): {}",
-      "es": "Pista {} ({}): {}",
-      "fr": "Voie {} ({}): {}",
-      "de": "Spurweite {} ({}): {}",
-      "pt-BR": "Faixa {} ({}): {}",
-      "ru": "трек {} ({}): {}",
-      "tr": "{} parçası ({}): {}"
-    },
-    {
       "zh": "转为 SDR 显示",
       "src": "qml/CaptureSourceDialog.qml",
       "zh-TW": "轉為 SDR 顯示",
@@ -50484,48 +48678,6 @@
       "pt-BR": "Tempo de retorno ao centro",
       "ru": "Время возврата руля в центр",
       "tr": "Yönlendirme geri dönüş süresi"
-    },
-    {
-      "zh": "转换为 ASS 文本字幕",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "轉換為 ASS 文字字幕",
-      "en": "Convert to ASS text subtitles",
-      "ja": "ASS テキスト字幕に変換",
-      "ko": "ASS 텍스트 자막으로 변환",
-      "es": "Convertir en ASS text subtitles",
-      "fr": "Convertir en sous-titres texte ASS",
-      "de": "Konvertieren in ASS Text-Untertitel",
-      "pt-BR": "Converter para legendas de texto ASS",
-      "ru": "Преобразование в текстовые субтитры ASS",
-      "tr": "ASS metin altyazısına dönüştür"
-    },
-    {
-      "zh": "转换为 MP4 文本字幕（复杂样式不保留）",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "轉換為 MP4 文字字幕（複雜樣式不保留）",
-      "en": "Convert to MP4 text subtitles (complex styling is not kept)",
-      "ja": "MP4 テキスト字幕に変換（複雑なスタイルは保持しません）",
-      "ko": "MP4 텍스트 자막으로 변환(복잡한 스타일은 유지되지 않음)",
-      "es": "Convertir a MP4 texto subtítulos (no se mantiene el estilo complejo)",
-      "fr": "Convertir en MP4 sous-titres texte (le style complexe n'est pas conservé)",
-      "de": "Konvertieren in MP4 Textuntertitel (komplexes Styling wird nicht beibehalten)",
-      "pt-BR": "Converter para MP4 legendas de texto (o estilo complexo não é mantido)",
-      "ru": "Преобразовать в MP4 текстовые субтитры (сложный стиль не сохраняется)",
-      "tr": "MP4 metin altyazısına dönüştür (karmaşık stiller korunmaz)"
-    },
-    {
-      "zh": "转换字幕",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "轉換字幕",
-      "en": "Convert subtitles",
-      "ja": "字幕の変換",
-      "ko": "자막 변환",
-      "es": "Convertir subtítulos",
-      "fr": "Convertir les sous-titres",
-      "de": "Untertitel konvertieren",
-      "pt-BR": "Converter legendas",
-      "ru": "Преобразовать субтитры",
-      "tr": "Altyazıları dönüştür"
     },
     {
       "zh": "软件",
@@ -51074,20 +49226,6 @@
       "tr": "Çıkış yalnızca bir giriş alır"
     },
     {
-      "zh": "输出封装器不可用",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "輸出封裝器不可用",
-      "en": "The output muxer is not available",
-      "ja": "出力のマルチプレクサーを使用できません",
-      "ko": "출력 멀티플렉서를 사용할 수 없습니다.",
-      "es": "El muxer de salida no está disponible",
-      "fr": "La sortie muxer n'est pas disponible",
-      "de": "Der Output-Muxer ist nicht verfügbar",
-      "pt-BR": "O muxer de saída não está disponível",
-      "ru": "Выходной муксер недоступен",
-      "tr": "Çıkış birleştiricisi kullanılamıyor"
-    },
-    {
       "zh": "输出已存在，不覆盖",
       "src": "src/ui/bridge/Export.cpp",
       "zh-TW": "輸出已存在，不覆蓋",
@@ -51114,34 +49252,6 @@
       "pt-BR": "Saída abaixo do alvo",
       "ru": "Результат ниже целевого показателя",
       "tr": "Çıkış hedefin altında"
-    },
-    {
-      "zh": "输出目录不可用或磁盘空间不足，已停止本批调度",
-      "src": "src/engine/ExportQueue.cpp",
-      "zh-TW": "輸出目錄不可用或磁盤空間不足，已停止本批調度",
-      "en": "The output folder is unavailable or the disk is full; this batch was stopped",
-      "ja": "出力フォルダーを使用できないか空き容量が不足しているため、このバッチを停止しました",
-      "ko": "출력 폴더를 사용할 수 없거나 디스크가 꽉 찼습니다. 이 배치가 중지되었습니다",
-      "es": "La carpeta de salida no está disponible o el disco está lleno; este lote fue detenido",
-      "fr": "Le dossier de sortie n'est pas disponible ou le disque est plein; ce lot a été arrêté",
-      "de": "Der Ausgabeordner ist nicht verfügbar oder die Festplatte ist voll; dieser Batch wurde gestoppt",
-      "pt-BR": "A pasta de saída não está disponível ou o disco está cheio; este lote foi parado",
-      "ru": "Выходная папка недоступна или диск заполнен; эта партия была остановлена",
-      "tr": "Çıkış klasörü kullanılamıyor ya da disk dolu; bu toplu iş durduruldu"
-    },
-    {
-      "zh": "输出磁盘空间不足，已停止本批调度",
-      "src": "src/engine/ExportQueue.cpp",
-      "zh-TW": "輸出磁盤空間不足，已停止本批調度",
-      "en": "The output disk is full; this batch was stopped",
-      "ja": "出力先の空き容量が不足しているため、このバッチを停止しました",
-      "ko": "출력 디스크가 꽉 찼습니다. 이 배치가 중지되었습니다",
-      "es": "El disco de salida está lleno; este lote fue detenido",
-      "fr": "Le disque de sortie est plein; ce lot a été arrêté",
-      "de": "Die Ausgabescheibe ist voll; diese Charge wurde gestoppt",
-      "pt-BR": "O disco de saída está cheio; este lote foi parado",
-      "ru": "Выходной диск заполнен; эта партия была остановлена",
-      "tr": "Çıkış diski dolu; bu toplu iş durduruldu"
     },
     {
       "zh": "输出稳定器 · 抗闪烁",
@@ -51690,20 +49800,6 @@
       "tr": "Henüz eşleştirilmiş PS5 yok"
     },
     {
-      "zh": "还没有配对的 PS5，请在手柄面板里配对。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "尚未配對 PS5，請在手把面板中配對。",
-      "en": "No PS5 is paired. Pair one in the controller panel.",
-      "ja": "ペアリング済みの PS5 がありません。コントローラーパネルでペアリングしてください。",
-      "ko": "등록된 PS5가 없습니다. 컨트롤러 패널에서 등록하세요.",
-      "es": "No hay una PS5 emparejada. Emparéjala en el panel del mando.",
-      "fr": "Aucune PS5 n’est associée. Associez-la dans le panneau de la manette.",
-      "de": "Es ist keine PS5 gekoppelt. Kopple sie im Controller-Bereich.",
-      "pt-BR": "Nenhum PS5 está emparelhado. Emparelhe no painel de controle.",
-      "ru": "PS5 не сопряжена. Выполните сопряжение на панели управления.",
-      "tr": "Eşleştirilmiş PS5 yok. Kumanda panelinden eşleştirin."
-    },
-    {
       "zh": "还没有配对的主机",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "還沒有配對的主機",
@@ -52234,20 +50330,6 @@
       "pt-BR": "Falha na conexão",
       "ru": "Не удалось подключиться",
       "tr": "Bağlantı başarısız"
-    },
-    {
-      "zh": "连接已开始。主机要求登录 PIN 时会自动弹出输入窗口。关闭此设置面板不停止串流。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "已開始連線。主機要求登入 PIN 時會自動彈出輸入視窗。關閉此設定面板不會停止串流。",
-      "en": "Connection started. If the console asks for a login PIN, an input dialog will pop up automatically. Closing this settings panel will not stop the stream.",
-      "ja": "接続を開始しました。本体からログイン PIN を求められた場合は入力ウィンドウが自動で表示されます。この設定パネルを閉じてもストリーミングは停止しません。",
-      "ko": "연결이 시작되었습니다. 콘솔에서 로그인 PIN을 요구하면 입력 창이 자동으로 표시됩니다. 이 설정 패널을 닫아도 스트리밍은 중지되지 않습니다.",
-      "es": "Conexión iniciada. Si la consola solicita un PIN de inicio de sesión, aparecerá automáticamente una ventana para introducirlo. Cerrar este panel de ajustes no detiene la transmisión.",
-      "fr": "Connexion lancée. Si la console demande un PIN de connexion, une fenêtre de saisie s'ouvrira automatiquement. Fermer ce panneau de paramètres n'arrête pas le streaming.",
-      "de": "Verbindung gestartet. Falls die Konsole eine Anmelde-PIN verlangt, öffnet sich automatisch ein Eingabefenster. Das Schließen dieses Einstellungsbereichs beendet den Stream nicht.",
-      "pt-BR": "Conexão iniciada. Se o console solicitar um PIN de login, uma janela de entrada aparecerá automaticamente. Fechar este painel de configurações não interrompe a transmissão.",
-      "ru": "Подключение начато. Если консоль запросит PIN-код входа, окно ввода откроется автоматически. Закрытие этой панели настроек не остановит трансляцию.",
-      "tr": "Bağlantı başlatıldı. Konsol giriş PIN'i isterse giriş penceresi otomatik olarak açılır. Bu ayar panelini kapatmak akışı durdurmaz."
     },
     {
       "zh": "连接并开始",
@@ -52978,34 +51060,6 @@
       "tr": "Eşleştir"
     },
     {
-      "zh": "配对失败（{}），检查 PS5 配对码、Account ID 与网络。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "配對失敗（{}），檢查 PS5 配對碼、Account ID 與網路。",
-      "en": "Pairing failed ({}); check the PS5 pairing code, Account ID and network.",
-      "ja": "ペアリングに失敗しました（{}）。PS5 のペアリングコード、Account ID、ネットワークを確認してください。",
-      "ko": "페어링 실패({}); PS5 페어링 코드, 계정 ID, 네트워크를 확인하세요.",
-      "es": "El emparejamiento falló ({}); comprobar el código de emparejamiento PS5, ID de cuenta y red.",
-      "fr": "L'appariement a échoué ({}); vérifiez le PS5 code d'appariement, l'ID de compte et le réseau.",
-      "de": "Pairing fehlgeschlagen ({}); Überprüfen Sie den PS5 Pairing-Code, die Account-ID und das Netzwerk.",
-      "pt-BR": "Falha de pareamento ({}); verifique o código de pareamento PS5, ID de conta e rede.",
-      "ru": "Парирование не удалось ({}); проверьте код соединения PS5, идентификатор учетной записи и сеть.",
-      "tr": "Eşleştirme başarısız ({}); PS5 eşleştirme kodunu, Hesap Kimliğini ve ağı kontrol edin."
-    },
-    {
-      "zh": "配对已删除。现有串流会保留；下次连接需选择其他主机或重新配对。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "配對已刪除。現有串流會保留；下次連接需選擇其他主機或重新配對。",
-      "en": "Pairing removed. The current stream is kept; next time choose another host or pair again.",
-      "ja": "ペアリングを削除しました。現在のストリーミングは継続します。次回は別のホストを選ぶか再ペアリングが必要です。",
-      "ko": "페어링이 제거되었습니다. 현재 스트림이 유지됩니다. 다음에 다른 호스트를 선택하거나 다시 페어링하세요.",
-      "es": "Sepárense. El flujo actual se mantiene; la próxima vez elegir otro host o par de nuevo.",
-      "fr": "Jumelage enlevé. Le flux courant est conservé; la prochaine fois, choisissez un autre hôte ou une paire à nouveau.",
-      "de": "Paarung entfernt. Der aktuelle stream wird beibehalten; das nächste mal wählen sie einen anderen host oder paar wieder.",
-      "pt-BR": "Emparelhamento removido. O fluxo atual é mantido; da próxima vez escolha outra máquina ou par novamente.",
-      "ru": "Пары удалены. Текущий поток сохраняется; в следующий раз выберите другой хост или пару снова.",
-      "tr": "Eşleştirme kaldırıldı. Mevcut yayın sürüyor; bir dahaki sefere başka bir sunucu seçin ya da yeniden eşleştirin."
-    },
-    {
       "zh": "配对并保存",
       "src": "qml/Ps5SourceDialog.qml",
       "zh-TW": "配對並儲存",
@@ -53032,34 +51086,6 @@
       "pt-BR": "Emparelhar e conectar",
       "ru": "Сопрячь и подключить",
       "tr": "Eşleştir ve bağlan"
-    },
-    {
-      "zh": "配对成功并已加密保存；现在可以连接。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "配對成功並已加密儲存；現在可以連接。",
-      "en": "Paired and saved encrypted; you can connect now.",
-      "ja": "ペアリングして暗号化保存しました。接続できます。",
-      "ko": "페어링되어 암호화되어 저장됩니다. 지금 연결할 수 있습니다.",
-      "es": "Pareado y guardado encriptado; se puede conectar ahora.",
-      "fr": "Jumelé et enregistré crypté; vous pouvez vous connecter maintenant.",
-      "de": "Gepaart und verschlüsselt gespeichert; Sie können sich jetzt verbinden.",
-      "pt-BR": "Emparelhado e salvo criptografado; você pode se conectar agora.",
-      "ru": "Спаренный и зашифрованный; теперь вы можете подключиться.",
-      "tr": "Eşleştirildi ve şifreli kaydedildi; şimdi bağlanabilirsiniz."
-    },
-    {
-      "zh": "配对成功，但保存失败；请检查用户目录权限。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "配對成功，但儲存失敗；請檢查使用者目錄權限。",
-      "en": "Paired, but saving failed; check the user folder permissions.",
-      "ja": "ペアリングしましたが保存に失敗しました。ユーザーフォルダーの権限を確認してください。",
-      "ko": "페어링되었지만 저장에 실패했습니다. 사용자 폴더 권한을 확인하십시오.",
-      "es": "Parado, pero falló el ahorro; verifique los permisos de carpeta del usuario.",
-      "fr": "Jumelé, mais l'enregistrement a échoué; vérifiez les permissions du dossier utilisateur.",
-      "de": "Gepaart, aber Speichern fehlgeschlagen; Überprüfen Sie die Benutzerordnerberechtigungen.",
-      "pt-BR": "Emparelhado, mas o salvamento falhou; verifique as permissões da pasta do usuário.",
-      "ru": "Спаренное, но сохраненное не удалось; проверьте разрешения папки пользователя.",
-      "tr": "Eşleştirildi ama kaydetme başarısız; kullanıcı klasörü izinlerini kontrol edin."
     },
     {
       "zh": "配对新主机",
@@ -54448,20 +52474,6 @@
       "tr": "Hata"
     },
     {
-      "zh": "错误 112",
-      "src": "src/engine/ExportQueue.cpp",
-      "zh-TW": "錯誤 112",
-      "en": "Error 112",
-      "ja": "エラー 112",
-      "ko": "오류 112",
-      "es": "Error 112",
-      "fr": "Erreur 112",
-      "de": "Fehler 112",
-      "pt-BR": "Erro 112",
-      "ru": "Ошибка 112",
-      "tr": "Hata 112"
-    },
-    {
       "zh": "键位",
       "src": "qml/ControllerPanelWindow.qml",
       "zh-TW": "按鍵配置",
@@ -55468,20 +53480,6 @@
       "pt-BR": "Ligar a curva HDR primeiro; sem ela não há roll-off para mover",
       "ru": "Включите сначала кривую HDR; без нее нет выкатывания для перемещения.",
       "tr": "Önce HDR eğrisini açın; o olmadan kaydırılacak bir yumuşatma yok"
-    },
-    {
-      "zh": "需要先配对才能唤醒。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "需要先配對才能喚醒。",
-      "en": "Pairing is needed before waking.",
-      "ja": "起動するには先にペアリングが必要です。",
-      "ko": "절전 모드를 해제하려면 먼저 페어링하세요.",
-      "es": "Hay que emparejar antes de activar.",
-      "fr": "L'appairage est nécessaire avant le réveil.",
-      "de": "Vor dem Aufwecken ist eine Kopplung nötig.",
-      "pt-BR": "É preciso parear antes de ligar.",
-      "ru": "Перед пробуждением нужно сопряжение.",
-      "tr": "Uyandırmadan önce eşleştirme gerekir."
     },
     {
       "zh": "需要在 Windows 设置 → 隐私和安全性 → 麦克风 中允许桌面应用访问",
@@ -57318,20 +55316,6 @@
       "tr": "İlk başlatmada bu ekran kartı için GPU çekirdekleri derlenebilir ve bu birkaç dakika sürebilir. Tamamlandığında NR otomatik olarak etkinleşir; sonraki başlatmalar yaklaşık 1 saniye sürer. Bu sürede görüntü NR olmadan gösterilir."
     },
     {
-      "zh": "首次使用可选择 PSN，登录后直接连接已启用远程游玩的 PS5 或主要 PS4；局域网配对仍可使用。",
-      "src": "src/ui/bridge/RemotePlay.cpp",
-      "zh-TW": "首次使用可選擇 PSN，登入後直接連線已啟用遙控遊玩的 PS5 或常用 PS4；區域網路配對仍可使用。",
-      "en": "For first-time use, choose PSN and sign in to connect directly to a Remote Play-enabled PS5 or primary PS4; LAN pairing remains available.",
-      "ja": "初回利用時は PSN を選択し、サインイン後にリモートプレイ有効済みの PS5 またはいつも使う PS4 へ直接接続できます。LAN ペアリングも引き続き利用できます。",
-      "ko": "처음 사용할 때는 PSN을 선택해 로그인한 뒤 리모트 플레이가 활성화된 PS5 또는 주 사용 PS4에 바로 연결할 수 있습니다. LAN 페어링도 계속 사용할 수 있습니다.",
-      "es": "Para el primer uso, elige PSN e inicia sesión para conectarte directamente a una PS5 o PS4 principal con Uso a distancia activado; el emparejamiento por LAN sigue disponible.",
-      "fr": "Lors de la première utilisation, choisissez PSN et connectez-vous pour joindre directement une PS5 ou PS4 principale avec Lecture à distance activée ; l'appairage LAN reste disponible.",
-      "de": "Wählen Sie bei der ersten Nutzung PSN und melden Sie sich an, um sich direkt mit einer PS5 oder primären PS4 mit aktiviertem Remote Play zu verbinden; LAN-Kopplung bleibt weiterhin verfügbar.",
-      "pt-BR": "No primeiro uso, escolha PSN e faça login para conectar-se diretamente a um PS5 ou PS4 principal com Uso remoto ativado; o pareamento via LAN continua disponível.",
-      "ru": "При первом использовании выберите PSN и войдите, чтобы напрямую подключиться к PS5 или основной PS4 с включённой Дистанционной игрой; сопряжение по локальной сети также доступно.",
-      "tr": "İlk kullanımda PSN'i seçip oturum açarak Uzaktan Oynatma etkinleştirilmiş bir PS5 veya birincil PS4'e doğrudan bağlanabilirsiniz; LAN eşleştirmesi kullanılmaya devam edebilir."
-    },
-    {
       "zh": "首次运行或驱动更新后会重新编译着色器，等一次跑完即可；每次都很慢请检查驱动的着色器缓存设置。",
       "src": "src/ui/PerfDiagnostics.cpp",
       "zh-TW": "首次執行或驅動更新後會重新編譯著色器，等一次跑完即可；每次都很慢請檢查驅動的著色器快取設定。",
@@ -58688,34 +56672,6 @@
       "pt-BR": " (tamanho do processamento) %1 × %2)",
       "ru": " (размер обработки %1 × %2)",
       "tr": " (işleme boyutu %1 × %2)"
-    },
-    {
-      "zh": "（已跳过）",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "（已跳過）",
-      "en": " (skipped)",
-      "ja": "（スキップ）",
-      "ko": " (생략)",
-      "es": " (Se desprendió)",
-      "fr": " (détourné)",
-      "de": " (übersprungen)",
-      "pt-BR": " (Skipped)",
-      "ru": " (промахнулся)",
-      "tr": " (atlandı)"
-    },
-    {
-      "zh": "（改用 MKV 可保留更多）",
-      "src": "src/engine/ExportStreams.cpp",
-      "zh-TW": "（改用 MKV 可保留更多）",
-      "en": " (MKV can keep more)",
-      "ja": "（MKV にするとより多く保持できます）",
-      "ko": " (MKV는 더 많은 트랙을 유지할 수 있습니다)",
-      "es": " (MKV puede guardar más)",
-      "fr": " (MKV peut en garder plus)",
-      "de": " (MKV kann mehr halten)",
-      "pt-BR": " (MKV pode manter mais)",
-      "ru": " MKV может быть больше",
-      "tr": " (MKV daha fazlasını tutabilir)"
     },
     {
       "zh": "（新层默认关闭 · 最多 6 层）",

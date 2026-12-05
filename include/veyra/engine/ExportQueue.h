@@ -20,31 +20,30 @@ struct ExportQueueItem {
 // single-process executor; its legacy immediate-enqueue API is not used here.
 class ExportQueue {
 public:
-    explicit ExportQueue(ExportJobManager& worker);
-    ~ExportQueue();
-    uint64_t add(const std::wstring& input,const std::wstring& output={});
-    bool remove(uint64_t id);void clearWaiting();bool move(uint64_t id,int destination);
-    bool retry(uint64_t id);
-    bool setTrim(uint64_t id,double start,double end);
-    bool setTracks(uint64_t id,bool audio,ExportTrackSelection selection);
-    void setContainer(ExportContainer container);
-    bool start(const std::wstring& directory,EnhancementSettings settings,bool hevc,sink::ExportRateControl rate,std::wstring& error);
-    void cancel();bool tick();
-    bool busy()const{return running_||snapshot_.active();}
-    bool needsTick()const;
-    size_t readyCount()const;
-    const std::vector<ExportQueueItem>& items()const{return items_;}
-    const ExportQueueItem* find(uint64_t id)const;
+    explicit ExportQueue(ExportJobManager&) {}
+    ~ExportQueue() = default;
+    uint64_t add(const std::wstring&, const std::wstring& = {}) { return 0; }
+    bool remove(uint64_t) { return false; }
+    void clearWaiting() {}
+    bool move(uint64_t, int) { return false; }
+    bool retry(uint64_t) { return false; }
+    bool setTrim(uint64_t, double, double) { return false; }
+    bool setTracks(uint64_t, bool, ExportTrackSelection) { return false; }
+    void setContainer(ExportContainer) {}
+    bool start(const std::wstring&, EnhancementSettings, bool, sink::ExportRateControl, std::wstring&) { return false; }
+    void cancel() {}
+    bool tick() { return false; }
+    bool busy() const { return false; }
+    bool needsTick() const { return false; }
+    size_t readyCount() const { return 0; }
+    const std::vector<ExportQueueItem>& items() const { return items_; }
+    const ExportQueueItem* find(uint64_t) const { return nullptr; }
     const ExportJobSnapshot& snapshot()const{return snapshot_;}
     uint64_t successEvent()const{return successEvent_;}
     uint64_t batchId()const{return batch_;}
     unsigned successes()const{return successes_;}unsigned failures()const{return failures_;}
     const std::wstring& status()const{return status_;}
 private:
-    ExportQueueItem* mutableItem(uint64_t id);
-    bool editable(const ExportQueueItem&)const;
-    void finishBatch();
-    ExportJobManager& worker_;
     std::vector<ExportQueueItem> items_;
     ExportJobSnapshot snapshot_;
     ExportContainer container_=ExportContainer::Mp4;
