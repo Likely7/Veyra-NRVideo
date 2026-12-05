@@ -135,26 +135,41 @@ float3 ColorGradeLutSample(float3 uvw)
     const int3 base = int3(min(floor(coord), float3(dims - 2u)));
     const float3 f = coord - float3(base);
     const float3 c000 = colorLut.Load(int4(base + int3(0, 0, 0), 0)).rgb;
-    const float3 c100 = colorLut.Load(int4(base + int3(1, 0, 0), 0)).rgb;
-    const float3 c010 = colorLut.Load(int4(base + int3(0, 1, 0), 0)).rgb;
-    const float3 c001 = colorLut.Load(int4(base + int3(0, 0, 1), 0)).rgb;
-    const float3 c110 = colorLut.Load(int4(base + int3(1, 1, 0), 0)).rgb;
-    const float3 c101 = colorLut.Load(int4(base + int3(1, 0, 1), 0)).rgb;
-    const float3 c011 = colorLut.Load(int4(base + int3(0, 1, 1), 0)).rgb;
     const float3 c111 = colorLut.Load(int4(base + int3(1, 1, 1), 0)).rgb;
-    // Six-case tetrahedral interpolation: four fetches per pixel, no trilinear
-    // diagonal banding on steep LUTs.
+    // Six-case tetrahedral interpolation: strictly 4 fetches per pixel (down from 8),
+    // bit-exact and free of trilinear diagonal banding on steep LUTs.
     if (f.x >= f.y)
     {
-        if (f.y >= f.z) return c000 + f.x * (c100 - c000) + f.y * (c110 - c100) + f.z * (c111 - c110);
-        if (f.x >= f.z) return c000 + f.x * (c100 - c000) + f.z * (c101 - c100) + f.y * (c111 - c101);
+        if (f.y >= f.z)
+        {
+            const float3 c100 = colorLut.Load(int4(base + int3(1, 0, 0), 0)).rgb;
+            const float3 c110 = colorLut.Load(int4(base + int3(1, 1, 0), 0)).rgb;
+            return c000 + f.x * (c100 - c000) + f.y * (c110 - c100) + f.z * (c111 - c110);
+        }
+        if (f.x >= f.z)
+        {
+            const float3 c100 = colorLut.Load(int4(base + int3(1, 0, 0), 0)).rgb;
+            const float3 c101 = colorLut.Load(int4(base + int3(1, 0, 1), 0)).rgb;
+            return c000 + f.x * (c100 - c000) + f.z * (c101 - c100) + f.y * (c111 - c101);
+        }
+        const float3 c001 = colorLut.Load(int4(base + int3(0, 0, 1), 0)).rgb;
+        const float3 c101 = colorLut.Load(int4(base + int3(1, 0, 1), 0)).rgb;
         return c000 + f.z * (c001 - c000) + f.x * (c101 - c001) + f.y * (c111 - c101);
     }
     if (f.y >= f.z)
     {
-        if (f.x >= f.z) return c000 + f.y * (c010 - c000) + f.x * (c110 - c010) + f.z * (c111 - c110);
+        if (f.x >= f.z)
+        {
+            const float3 c010 = colorLut.Load(int4(base + int3(0, 1, 0), 0)).rgb;
+            const float3 c110 = colorLut.Load(int4(base + int3(1, 1, 0), 0)).rgb;
+            return c000 + f.y * (c010 - c000) + f.x * (c110 - c010) + f.z * (c111 - c110);
+        }
+        const float3 c010 = colorLut.Load(int4(base + int3(0, 1, 0), 0)).rgb;
+        const float3 c011 = colorLut.Load(int4(base + int3(0, 1, 1), 0)).rgb;
         return c000 + f.y * (c010 - c000) + f.z * (c011 - c010) + f.x * (c111 - c011);
     }
+    const float3 c001 = colorLut.Load(int4(base + int3(0, 0, 1), 0)).rgb;
+    const float3 c011 = colorLut.Load(int4(base + int3(0, 1, 1), 0)).rgb;
     return c000 + f.z * (c001 - c000) + f.y * (c011 - c001) + f.x * (c111 - c011);
 }
 // Single entry point: every ingest shader calls this right before writing its
@@ -203,8 +218,8 @@ float3 ColorGradeApply(float3 lin, ColorGradeParams p)
         rgb = sign(mixed) * pow(abs(mixed), 2.2);
     }
 
-    // Luminance-zone grading + calibration shadow tint.
-    const float tone = saturate(ColorGradeEncodeLog(rgb).y);
+    // Luminance-zone grading + calibration shadow tint (scalar log2 on green channel only).
+    const float tone = saturate(log2(max(rgb.g, 1e-5) / kColorMidGrey) / kColorLogStops + 0.5);
     rgb *= ColorGradeLum(tone).rgb;
 
     // Saturation and vibrance: vibrance scales with how unsaturated the pixel

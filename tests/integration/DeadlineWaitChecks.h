@@ -22,8 +22,25 @@ inline int deadlineWaitChecks(){
     SetEvent(gpu);
     check(!wait.until(DeadlineWait::now100ns()+10000,source,gpu,[]{return false;})&&WaitForSingleObject(gpu,0)==WAIT_TIMEOUT,"GPU completion interrupts spin tail");
     cancelled=0;
-    wait.until(DeadlineWait::now100ns()+10000,nullptr,nullptr,[&]{return ++cancelled>=2;});
+    wait.until(DeadlineWait::now100ns()+1500,nullptr,nullptr,[&]{return ++cancelled>=2;});
     check(cancelled==2,"stop is rechecked inside spin tail");
+    // Regression: DXGI's frame-latency waitable object is a semaphore (count 1 -> 0 on wait).
+    // DeadlineWait must report thirdEventWoke() on BOTH timer-wait and spin-tail paths so
+    // PresentSink marks capacityAcquired_=true instead of deadlocking presentationReady().
+    const auto capSem=CreateSemaphoreW(nullptr,1,1,nullptr);
+    check(capSem!=nullptr,"create semaphore mimicking DXGI frame-latency object");
+    if(capSem){
+        wait.slice(1.0,source,gpu,capSem);
+        check(wait.thirdEventWoke()&&WaitForSingleObject(capSem,0)==WAIT_TIMEOUT,
+            "slice reports thirdEventWoke when semaphore is consumed in WaitForMultipleObjects");
+        ReleaseSemaphore(capSem,1,nullptr);
+        wait.until(DeadlineWait::now100ns()+1500,source,gpu,[]{return false;},capSem);
+        check(wait.thirdEventWoke()&&WaitForSingleObject(capSem,0)==WAIT_TIMEOUT,
+            "until reports thirdEventWoke when semaphore is consumed in spin tail");
+        wait.slice(0.2,source,gpu,capSem);
+        check(!wait.thirdEventWoke(),"thirdEventWoke resets when semaphore is not signaled");
+        CloseHandle(capSem);
+    }
     for(bool precise:{false,true}){
         std::vector<double> late;bool ordered=true;
         for(unsigned n=0;n<96;++n){

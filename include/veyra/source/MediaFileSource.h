@@ -11,6 +11,8 @@
 // elDoviMeta_ member). FFmpeg owns the struct layout; only a pointer is stored here.
 struct AVDOVIMetadata;
 
+#include "veyra/pipeline/DoviCm4.h"   // creative anchors from libdovi
+
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -44,6 +46,9 @@ public:
     SourceReadStatus read(pipeline::FramePacket& out, const AVFrame** decodedFrame) override;
     bool seek(const pipeline::Rational& targetSeconds) override;
     void close() noexcept override;
+
+    // The preview owner disables speculative packets when its GPU schedule is full.
+    void setDecodeAheadAllowed(bool allowed) noexcept { decodeAheadAllowed_ = allowed; }
 
     uint64_t framesRead() const { return framesRead_; }
     uint64_t seekCount() const { return seekCount_; }
@@ -84,6 +89,17 @@ private:
     // material (FEL_test_for_AVS) keeps the RPU there and ships no dovi_config, so
     // FFmpeg never exposes AV_FRAME_DATA_DOVI_METADATA for it.
     AVDOVIMetadata* elDoviMeta_ = nullptr;
+    // Custom (完整 C): CM v2.9 / v4.0 creative anchors. Kept beside the FFmpeg
+    // metadata because libdovi is the only path that can see L8 at all -
+    // FFmpeg's AVDOVIMetadata stops at L2.
+    pipeline::DoviCm4Info elDoviCm4_{};
+    bool cm4Reported_ = false;
+    // The base layer's own RPU, parsed from the packet because FFmpeg turns it
+    // into frame side data and the anchors are not exposed there.
+    AVDOVIMetadata* cm4Meta_ = nullptr;
+    pipeline::DoviCm4Info baseCm4_{};
+    bool baseCm4Valid_ = false;
+    void parseCm4FromBasePacket(const AVPacket* packet);
     bool elDoviMetaValid_ = false;
     // Index of the enhancement layer when it travels as its own video stream
     // (Dolby test material); -1 when the layer rides inside the base packets.
@@ -158,6 +174,11 @@ private:
     std::chrono::steady_clock::time_point lastReadCall_{},noOutputSince_{},lastCorruptLog_{},lastForcedReconnect_{},errorWindowStart_{},waitKeyframeSince_{};
     unsigned errorsInWindow_=0;
     SourceInfo info_{};
+    // The "HLG auto-detect" switch for this source, kept here so the per-frame
+    // colour write-back can re-apply it. parseColor() only reads the stream, so the
+    // write-back would otherwise restore the SDR reading every frame and the switch
+    // would look applied at open then silently do nothing.
+    bool iptvHlg_ = false;
     uint64_t sequence_ = 0;
     uint64_t epoch_ = 1;
     uint64_t framesRead_ = 0;
@@ -165,6 +186,16 @@ private:
     uint64_t seekCount_ = 0;
     bool pendingSeekFlag_ = false;
     bool draining_ = false;
+    // E3 (deep-perf 2026-11-30): after a frame is handed out, the next packet is sent
+    // to the hardware decoder at once, so its decode runs while the graph processes
+    // this frame instead of in front of the next one. A failure found while reading
+    // ahead is acted on at the next read(), never while the handed-out frame is in use.
+    bool decodeAheadAllowed_ = true;
+    bool decodeAheadSoftwareFallback_ = false;
+    std::wstring decodeAheadError_;
+    bool decodeAheadLogged_ = false;
+    bool decodeAheadEligible(const AVFrame* frame) const;
+    void decodeAhead();
     bool eofSignalled_ = false;
     std::wstring errorMessage_;
     int64_t lastPtsUs_ = INT64_MIN;

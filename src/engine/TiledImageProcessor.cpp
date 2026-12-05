@@ -1,5 +1,7 @@
 #include "veyra/engine/TiledImageProcessor.h"
+#include "veyra/engine/GraphDescription.h"
 #include "veyra/gfx/CommandSlotRing.h"
+#include "veyra/gfx/D3D12DeviceContext.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -10,32 +12,60 @@ extern "C" {
 }
 namespace veyra::engine {
 bool TiledImageProcessor::process(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,
-    const sink::RgbaImage& input,sink::RgbaImage& output,pipeline::EnhanceGraphDesc desc,
+    const sink::RgbaImage& input,sink::RgbaImage& output,const Request& request,
     const std::atomic<bool>& cancel,Stats& stats,const std::function<void(uint32_t,uint32_t)>& progress) {
     stats={};output={};
     const uint64_t pixels=uint64_t(input.width)*input.height;
     if(!input.width||!input.height||pixels>std::numeric_limits<size_t>::max()/4||input.pixels.size()!=pixels*4||cancel)return false;
-    // This path preserves input resolution; SR is not an implicit tile resize.
-    if(desc.enableSr){veyra::log::error("image-tiles","SR requires a separate full-image output plan");return false;}
     constexpr uint32_t coreLimit=1280,halo=128,overlap=64;
-    // The NR exclusion feather ramps inside the padding; a halo smaller than
-    // the accepted feather range (0-64 px) would clip the ramp at tile edges.
-    static_assert(halo>=64,"tile halo must cover the maximum protection feather");
+    static_assert(halo-overlap>=64 && halo-overlap>=8*kMaxNrInstances,
+        "blended pixels need padding for the protection feather and NR sampling");
     const uint32_t coreW=std::min(coreLimit,input.width),coreH=std::min(coreLimit,input.height);
     const uint32_t tileW=coreW+2*halo,tileH=coreH+2*halo;
     const uint32_t countX=(input.width-1)/coreW+1,countY=(input.height-1)/coreH+1;
     if(uint64_t(countX)*countY>UINT32_MAX)return false;
     const uint32_t total=countX*countY;
-    desc.sourceWidth=desc.workWidth=desc.nrWidth=tileW;
-    desc.sourceHeight=desc.workHeight=desc.nrHeight=tileH;
-    desc.rgbInput=true;desc.stillImage=true;desc.enableFg=false;desc.enableNvofStandalone=false;
-    // A plan compiled for the whole image describes none of these tile extents
-    // (the graph refuses it). Tiles run the list-order base: fused / additional
-    // grades as before, enabled anti-aliasing instances behind NR when NR runs
-    // and at source size otherwise.
-    desc.fixedExecutionPlan.reset();desc.fixedExecutionPlanError.clear();desc.runtimeNodeOrder=false;
+    auto settings = request.settings;
+    settings.sr = false;
+    settings.multiplier = 1;
+    settings.videoHdr.enabled = false;
+    settings.nrMotion = MotionSource::Zero;
+    settings.nrHoldStrength = 0;
+    settings.beauty.enabled = false;
+    for (auto& beauty : settings.additionalBeauty) beauty.enabled = false;
+    const auto spatialOnly = [](ResidualSettings& residual) {
+        if (!residual.correction.usesHistory()) return;
+        // A tile always starts a new history. The spatial correction remains
+        // configured and its first-frame output is used in the full image.
+        residual.correction.stability = 0;
+    };
+    settings.nrTemporal = false;
+    spatialOnly(settings.residual);
+    for (auto& layer : settings.nrLayers) {
+        layer.temporal = false;
+        spatialOnly(layer.residual);
+    }
+    StageRequest stage;
+    stage.nr = settings.nr;
+    stage.width = tileW;
+    stage.height = tileH;
+    stage.stillImage = true;
+    stage.nvidiaAdapter = ctx.adapter().isNvidia;
+    stage.amdNr = stage.amdAdapter = ctx.adapter().vendorId == 0x1002;
+    stage.nodeOrder = request.order ? &*request.order : nullptr;
+    pipeline::EnhanceGraphDesc desc;
+    desc.rgbInput = true;
+    desc.stillImage = true;
+    desc.runtimeAbsPath = request.runtimeDirectory;
+    desc.outputDitherStep = request.outputDitherStep;
+    describeStages(stage, settings, desc);
+    desc.enableNvofStandalone = false;
     pipeline::EnhanceGraph graph(ctx,ring);
-    if(!graph.initialize(desc,&cancel)||cancel||!graph.createViews())return false;
+    if(!graph.initialize(desc,&cancel)||cancel||!graph.createViews()) {
+        stats.nrModelLabFailed = graph.nrModelLabFailed();
+        return false;
+    }
+    if (desc.enableNr && !desc.nrLayersExtent.empty()) stats.nrProcessing = desc.nrLayersExtent.front();
     AVFrame* raw=av_frame_alloc();
     const auto freeFrame=[](AVFrame* p){av_frame_free(&p);};
     std::unique_ptr<AVFrame,decltype(freeFrame)> frame(raw,freeFrame);
@@ -60,17 +90,7 @@ bool TiledImageProcessor::process(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotR
         }
         // Source-normalized regions are mapped to this padded tile. Halo exceeds
         // the maximum feather, so clipping at tile edges cannot alter core pixels.
-        engine::EnhancementSettings tileSettings;tileSettings.nr=desc.enableNr;tileSettings.model=desc.model;tileSettings.residual=desc.residual;tileSettings.protection=desc.protection;tileSettings.exclusion=desc.exclusion;
-        // Protection is tile-local; grading remains the same ordered chain as
-        // the full image. Default colour settings would reject an enabled grade
-        // (or a nonempty additional chain) before the first tile is processed.
-        tileSettings.color=desc.color;tileSettings.additionalColors=desc.additionalColors;
-        tileSettings.additionalColorCount=desc.additionalColorCount;
-        tileSettings.videoDenoiseEnabled=desc.videoDenoiseEnabled;
-        tileSettings.videoDenoise=desc.videoDenoise;
-        tileSettings.antiAlias=desc.antiAlias[0];
-        for(uint32_t i=1;i<kMaxAntiAliasInstances;++i)
-            if(desc.antiAlias[i].configured()){tileSettings.additionalAntiAlias[i-1]=desc.antiAlias[i];tileSettings.additionalAntiAliasCount=i;}
+        auto tileSettings = settings;
         for(auto* mask:{&tileSettings.protection,&tileSettings.exclusion})for(auto& q:mask->regions){
             // A rectangle clipped to the tile is the same rectangle; an ellipse
             // clipped would be a different ellipse, so it keeps its full box.
@@ -84,7 +104,10 @@ bool TiledImageProcessor::process(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotR
         pipeline::EnhanceGraph::FrameOutputs out;sink::RgbaImage tile;
         // Every tile is a new spatial image, never a temporal neighbour.
         if(!graph.process(frame.get(),0,true,out,uint64_t(stats.tiles)+1,nullptr,nullptr,false)||
-            !sink::readRgba8(ctx,ring,graph.videoFrameResource(out.videoSlot),tile))return false;
+            !sink::readRgba8(ctx,ring,graph.videoFrameResource(out.videoSlot),tile)) {
+            stats.nrModelLabFailed = graph.nrModelLabFailed();
+            return false;
+        }
         if(tile.width!=tileW||tile.height!=tileH)return false;
         out={};
         const int64_t x0=std::max(int64_t(0),originX-overlap),y0=std::max(int64_t(0),originY-overlap);
@@ -100,7 +123,7 @@ bool TiledImageProcessor::process(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotR
             for(unsigned c=0;c<4;++c)result.pixels[index*4+c]=uint8_t(std::clamp(std::lround((result.pixels[index*4+c]*weights[index]+tile.pixels[tileIndex+c]*weight)/sum),0l,255l));
             weights[index]=sum;
         }
-        ++stats.tiles;stats.nrEvaluations=graph.metrics().nrEvaluateCount;
+        ++stats.tiles;stats.nrEvaluations=graph.metrics().nrEvaluateCount;stats.nrModelLabModels=graph.nrModelLabModels();
         if(progress)progress(stats.tiles,total);
     }
     if(cancel||!ring.drainQueue())return false;

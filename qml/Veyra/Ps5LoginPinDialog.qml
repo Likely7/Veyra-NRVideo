@@ -10,11 +10,19 @@ DialogLayer {
     property bool inlinePrompt: false
     objectName: "ps5-login-pin-dialog"
     key: "ps5-pin"
-    title: qsTr("PS5 要求输入登录 PIN")
-    sub: qsTr("请输入 PS5 主机的 4 位登录 PIN。")
+    title: qsTr("PlayStation 要求输入登录 PIN")
+    sub: qsTr("请输入主机的 4 位登录 PIN。")
     glyph: "gamepad"
     dialogWidth: 400
     minimumBodyWidth: 0
+    actions: []
+
+    function cancelConnection() {
+        if (!requestId.length) { dialogHost.close(); return }
+        if (typeof backend.ps5CancelLoginPin === "function") backend.ps5CancelLoginPin(requestId)
+        entry.reset()
+        dialogHost.close()
+    }
 
     function refreshPrompt() {
         if (inlinePrompt) {
@@ -51,4 +59,16 @@ DialogLayer {
         active: panel.shown
     }
     DialogNote { visible: entry.feedback.length > 0; text: entry.feedback }
+    RowLayout {
+        Layout.fillWidth: true
+        Layout.topMargin: 8
+        visible: typeof panel.backend.ps5CancelLoginPin === "function"
+        Item { Layout.fillWidth: true }
+        VButton {
+            objectName: "ps5-login-pin-cancel"
+            text: qsTr("取消连接")
+            ghost: true
+            onClicked: panel.cancelConnection()
+        }
+    }
 }

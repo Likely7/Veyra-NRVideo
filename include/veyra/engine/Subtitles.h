@@ -109,11 +109,11 @@ public:
     // Set before request(). The owner flips it with the state of playback's
     // own buffer. See loadEmbeddedSubtitleTracks.
     void setReadGate(std::shared_ptr<const std::atomic<bool>> gate);
-    uint64_t request(std::wstring path);
+    uint64_t request(std::wstring path,std::wstring sidecarHint={});
     uint64_t requestFile(std::wstring path);
     std::optional<Result> poll();
 private:
-    uint64_t request(std::wstring path,bool external);
+    uint64_t request(std::wstring path,bool external,std::wstring sidecarHint={});
     struct Impl;
     std::unique_ptr<Impl> p_;
 };

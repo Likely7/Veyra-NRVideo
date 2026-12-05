@@ -8,7 +8,10 @@ namespace veyra::diagnostics {
 enum class TraceKind { Submitted, Ready, Present, Gpu, Reset, Cancelled, FrameReady, Discarded, XessSleep, XessBind, XessPresent, ProviderOutput, ProviderDeadline,
     Source, SourceSkipped, Cpu, GpuUnavailable,
     // 性能诊断 additions; appended so earlier numeric values stay unchanged.
-    Mark };
+    Mark,
+    // GPU/host clock pair from ID3D12CommandQueue::GetClockCalibration: gpuBegin is the
+    // queue timestamp, host100ns the same instant on the trace clock, stage the queue.
+    GpuClock };
 inline const char* traceKindName(TraceKind kind) {
     switch(kind){
     case TraceKind::Submitted:return "Submitted";
@@ -29,6 +32,7 @@ inline const char* traceKindName(TraceKind kind) {
     case TraceKind::Cpu:return "Cpu";
     case TraceKind::GpuUnavailable:return "GpuUnavailable";
     case TraceKind::Mark:return "Mark";
+    case TraceKind::GpuClock:return "GpuClock";
     }
     return "Unknown";
 }

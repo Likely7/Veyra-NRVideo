@@ -387,13 +387,15 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 #endif
     rgb = saturate(rgb);
     if(colorParams0.z>3.5){
-        // ST2084 EOTF to absolute cd/m2, then BT.2020 -> BT.709 linear.
-        float3 nits=PqToNits(rgb);
+        // ST2084 PQ or BT.2100 HLG EOTF to absolute cd/m2, then BT.2020 -> BT.709 linear.
+        float3 nits;
         if(colorParams0.z>4.5){
             // BT.2100 HLG reference display: 1000-nit peak, gamma 1.2,
             // ideal black. HLG scene light needs its OOTF before PQ/scRGB.
             float3 scene=select(rgb<=.5,rgb*rgb/3.0,(exp((rgb-.55991073)/.17883277)+.28466892)/12.0);
             nits=1000.0*scene*pow(max(dot(scene,float3(.2627,.6780,.0593)),0),.2);
+        }else{
+            nits=PqToNits(rgb);
         }
         float3 linear709=mul(float3x3(1.660491,-0.587641,-0.072850,-0.124550,1.132900,-0.008349,-0.018151,-0.100579,1.118730),nits);
         // Custom: per-scene HDR brightness management, HDR-output path only. The

@@ -11,7 +11,7 @@ cbuffer Constants : register(b0) {
     uint zoneX, zoneY, zoneSize, reach;
     uint zoneHeight, pad0, pad1, pad2;     // PushFPS Subtitle Hold: a zone may be a rectangle (zoneSize = its width)
 };
-static const int kMaxReach = 32;
+static const int kMaxReach = 40;
 bool inZone(int2 p) { return p.x >= 0 && p.y >= 0 && p.x < int(zoneSize) && p.y < int(zoneHeight); }
 
 [numthreads(8, 8, 1)]

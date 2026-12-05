@@ -4,7 +4,7 @@ cbuffer FrameStats : register(b0) {
     uint2 origin;
     uint scale;
     float ink;
-    uint4 glyphs[3];
+    uint4 glyphs[5];
 };
 
 float4 vsMain(uint vertex : SV_VertexID) : SV_Position {
@@ -14,14 +14,16 @@ float4 vsMain(uint vertex : SV_VertexID) : SV_Position {
 
 float4 psMain(float4 position : SV_Position) : SV_Target {
     const uint2 cell = (uint2(position.xy) - origin) / scale;
-    const uint textLine = cell.y >= 10 ? 1 : 0;
-    const uint row = cell.y - (textLine != 0 ? 10 : 3);
+    const uint textLine = cell.y >= 17 ? 2 : (cell.y >= 10 ? 1 : 0);
+    const uint lineTop = textLine == 0 ? 3 : (textLine == 1 ? 10 : 17);
+    const uint row = cell.y - lineTop;
     const uint textX = cell.x - 3;
     const uint index = textX / 4;
     const uint column = textX % 4;
+    const uint maxChars = textLine == 2 ? 13u : 12u;
     float value = 0;
-    if (row < 5 && column < 3 && index < (textLine != 0 ? 13u : 10u)) {
-        const uint slot = index + textLine * 10;
+    if (cell.y >= lineTop && row < 5 && cell.x >= 3 && column < 3 && index < maxChars) {
+        const uint slot = index + textLine * 12;
         const uint word = glyphs[slot / 8][(slot / 2) % 4];
         const uint bit = (word >> ((slot % 2) * 16 + row * 3 + 2 - column)) & 1;
         value = bit ? ink : 0;

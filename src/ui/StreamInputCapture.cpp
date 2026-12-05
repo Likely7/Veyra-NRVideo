@@ -22,6 +22,7 @@
 #pragma comment(lib,"imm32.lib")
 
 #include "veyra/Log.h"
+#include "veyra/diagnostics/DiagnosticTrace.h"
 #include "veyra/engine/EngineController.h"
 
 namespace veyra::ui {
@@ -132,7 +133,8 @@ QVariantMap tuningMap(const Mapper::Tuning& t) {
             {"steeringInitial", t.steeringInitial}, {"steeringFullMs", t.steeringFullMs},
             {"steeringReturnMs", t.steeringReturnMs}, {"pedalRiseMs", t.pedalRiseMs},
             {"mouseSteering", t.mouseSteering}, {"mouseSteerGain", t.mouseSteerGain},
-            {"autoDriving", t.autoDriving}, {"autoDriveMs", t.autoDriveMs}};
+            {"autoDriving", t.autoDriving}, {"autoDrivingTrigger", t.autoDrivingTrigger},
+            {"autoDriveMs", t.autoDriveMs}};
 }
 
 Mapper::Tuning readTuning(const QVariantMap& map) {
@@ -190,6 +192,8 @@ Mapper::Tuning readTuning(const QVariantMap& map) {
     t.mouseSteering = map.value("mouseSteering").toBool();
     t.mouseSteerGain = bounded("mouseSteerGain", 1., .1, 6.);
     t.autoDriving = map.value("autoDriving").toBool();
+    t.autoDrivingTrigger = map.value("autoDrivingTrigger").toBool();
+    if (t.autoDrivingTrigger) t.autoDriving = false;
     t.autoDriveMs = int(bounded("autoDriveMs", 1200, 200, 3000));
     return t;
 }
@@ -296,8 +300,9 @@ private:
             if (down) QMetaObject::invokeMethod(&owner, &StreamInputCapture::quickReferenceRequested, Qt::QueuedConnection);
             return;
         }
-        // 性能诊断 mark (Ctrl+Alt+M) stays with the program, like F7–F10.
-        if (!preview && key == 'M' && (mods & Mapper::Ctrl) && (mods & Mapper::Alt)) {
+        // 性能诊断 mark (Ctrl+Alt+M) stays with the program, like F7–F10, but
+        // only while a recording runs; otherwise the chord reaches the console.
+        if (!preview && key == 'M' && (mods & Mapper::Ctrl) && (mods & Mapper::Alt) && diagnostics::diagnosticTraceStatus().active) {
             if (down) QMetaObject::invokeMethod(&owner, [&capture = owner] {
                 emit capture.applicationHotkeyRequested(QStringLiteral("Ctrl+Alt+M"));
             }, Qt::QueuedConnection);
@@ -556,6 +561,7 @@ bool StreamInputCapture::begin(Route route) {
         if (route_ != route) return false;
     }
     if (captured()) emit capturedChanged(true);
+    emit routeChanged();
     emit stateChanged();
     return true;
 }
@@ -616,6 +622,7 @@ void StreamInputCapture::end() {
         previewSpeed_ = 0.;
         emit padStateChanged();
     }
+    emit routeChanged();
     emit stateChanged();
 }
 
@@ -1169,25 +1176,44 @@ void StreamInputCapture::selectAimAlgorithm(bool physical) {
     tune.physicalAim = physical;
     applyMouseTuning(tune);
 }
+void StreamInputCapture::setAutoDriving(bool enabled) {
+    auto tune = mapper_.tuning();
+    if (tune.autoDriving == enabled && (!enabled || !tune.autoDrivingTrigger)) return;
+    tune.autoDriving = enabled;
+    if (enabled) tune.autoDrivingTrigger = false;
+    applyMouseTuning(tune);
+}
+void StreamInputCapture::setAutoDrivingTrigger(bool enabled) {
+    auto tune = mapper_.tuning();
+    if (tune.autoDrivingTrigger == enabled && (!enabled || !tune.autoDriving)) return;
+    tune.autoDrivingTrigger = enabled;
+    if (enabled) tune.autoDriving = false;
+    applyMouseTuning(tune);
+}
 void StreamInputCapture::setTuning(const QString& key, const QVariant& value) {
     auto map = tuning();
     if (!map.contains(key)) return;
     map[key] = value;
     if (key == "dpi") map["dpiConfirmed"] = true;
     if (key == "gameDeadzoneX" || key == "gameCurve") map["measuredRates"] = QVariantList{};
+    if (key == "autoDrivingTrigger" && value.toBool()) map["autoDriving"] = false;
+    if (key == "autoDriving" && value.toBool()) map["autoDrivingTrigger"] = false;
     applyMouseTuning(readTuning(map));
 }
 void StreamInputCapture::applyMouseTuning(const Mapper::Tuning& next) {
-    if (next == mapper_.tuning()) return;
-    if (next.unlock != mapper_.tuning().unlock && !unlockAvailable(next.unlock)) {
+    auto normalized = next;
+    if (normalized.autoDrivingTrigger) normalized.autoDriving = false;
+    if (normalized == mapper_.tuning()) return;
+    if (normalized.unlock != mapper_.tuning().unlock && !unlockAvailable(normalized.unlock)) {
         feedback_ = tr("此快捷键已绑给手柄动作或其他功能，请先解绑。");
         emit mappingChanged();
         return;
     }
     feedback_.clear();
-    mapper_.setTuning(next);
-    if (mapped_) mapped_->setTuning(next);
+    mapper_.setTuning(normalized);
+    if (mapped_) mapped_->setTuning(normalized);
     save();
+    emit tuningChanged();
     emit mappingChanged();
 }
 void StreamInputCapture::preview(bool on) {
@@ -1376,7 +1402,9 @@ void StreamInputCapture::selectProfile(const QString& value,bool create){
         xboxOnlyProfile_ = false;
     }
     selectDriving(false);
-    save();emit mappingChanged();
+    save();
+    emit tuningChanged();
+    emit mappingChanged();
 }
 bool StreamInputCapture::canRemoveProfile() const {
     if (profile_ == QStringLiteral("默认")) return false;
@@ -1454,6 +1482,7 @@ void StreamInputCapture::removeProfile() {
         profile_ = removed;
         readProfile(previousActive);
     }
+    emit tuningChanged();
     emit mappingChanged();
 }
 QStringList StreamInputCapture::profiles() const {
@@ -1473,6 +1502,8 @@ void StreamInputCapture::selectPlatform(bool xbox) {
         profile_ = preferred;
         readProfile(profiles_.value(profile_).toObject());
     }
+    emit routeChanged();
+    emit tuningChanged();
     emit mappingChanged();
 }
 void StreamInputCapture::setXboxOnlyProfile(bool only) {

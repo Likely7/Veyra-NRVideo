@@ -224,7 +224,9 @@ var
   OwnsFolder: Boolean;
 begin
   Result := CustomMessage('UnsafeFolder');
-  if not (PlainPath(Root) and PlainPath(AddBackslash(Root) + 'versions') and
+  if not (PlainPath(Root) and PlainPath(AddBackslash(Root) + 'app') and
+     PlainPath(AddBackslash(Root) + 'rollback') and
+     PlainPath(AddBackslash(Root) + 'versions') and
      PlainPath(AddBackslash(Root) + 'versions\{#AppVersion}') and
      PlainPath(AddBackslash(Root) + '.veyra-update') and
      PlainPath(AddBackslash(Root) + 'current-version.txt') and
@@ -240,7 +242,8 @@ begin
   if (not OwnsFolder or not HasOwnedMarker(Root)) and
      (FileExists(Folder + 'Veyra.exe') or FileExists(Folder + 'veyra_qml_ui.exe') or
       FileExists(Folder + 'portable-package.txt') or FileExists(Folder + 'current-version.txt') or
-      FileExists(Folder + InstalledMarker) or DirExists(Folder + 'versions') or
+      FileExists(Folder + InstalledMarker) or DirExists(Folder + 'app') or
+      DirExists(Folder + 'rollback') or DirExists(Folder + 'versions') or
       DirExists(Folder + '.veyra-update')) then begin
     Result := CustomMessage('SeparateFolder');
     Exit;
@@ -291,7 +294,8 @@ begin
   else
     Result := Copy(FolderName, 1, Dash - 1);
   if not StrToVersion(Result + '.0', BuildNumber) or
-     not FileExists(AddBackslash(Root) + 'versions\' + FolderName + '\veyra_qml_ui.exe') then begin
+     not (FileExists(AddBackslash(Root) + 'app\veyra_qml_ui.exe') or
+          FileExists(AddBackslash(Root) + 'versions\' + FolderName + '\veyra_qml_ui.exe')) then begin
     Result := '';
     FolderName := '';
   end;
@@ -313,10 +317,23 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  StateFile, NewFile: String;
+  Root, ShadowDir, RollbackDir, StateFile, NewFile: String;
 begin
   if CurStep <> ssPostInstall then
     Exit;
+  Root := LocalPath(ExpandConstant('{app}'));
+  { PortableLayout::activeVersionDirectory checks versions\<current>\ before app\.
+    Remove any same-version legacy directory so it cannot shadow the new app\ install. }
+  ShadowDir := Root + '\versions\{#AppVersion}';
+  if DirExists(ShadowDir) and PlainPath(ShadowDir) then begin
+    Log('Removing legacy versioned directory that would shadow app\: ' + ShadowDir);
+    DelTree(ShadowDir, True, True, True);
+  end;
+  RollbackDir := Root + '\rollback';
+  if DirExists(RollbackDir) and PlainPath(RollbackDir) then begin
+    Log('Removing stale rollback directory after installer update: ' + RollbackDir);
+    DelTree(RollbackDir, True, True, True);
+  end;
   if PreviousVersion = '{#AppVersion}' then
     Exit;
   StateFile := ExpandConstant('{app}\current-version.txt');
@@ -331,7 +348,8 @@ var
   Root, Registered: String;
 begin
   Root := LocalPath(ExpandConstant('{app}'));
-  Result := PlainPath(Root) and PlainPath(Root + '\versions') and PlainPath(Root + '\versions\{#AppVersion}');
+  Result := PlainPath(Root) and PlainPath(Root + '\app') and PlainPath(Root + '\rollback') and
+            PlainPath(Root + '\versions') and PlainPath(Root + '\versions\{#AppVersion}');
   if not Result then begin
     SuppressibleMsgBox(CustomMessage('UnsafeFolder'), mbError, MB_OK, IDOK);
     Exit;
@@ -363,6 +381,8 @@ begin
   DeleteFile(Root + '\current-version.txt');
   DeleteFile(Root + '\current-version.txt.new');
   DeleteFile(Root + '\.veyra-running.lock');
+  DelTree(Root + '\app', True, True, True);
+  DelTree(Root + '\rollback', True, True, True);
   DelTree(Root + '\versions', True, True, True);
   DelTree(Root + '\.veyra-update', True, True, True);
   RemoveDir(Root);

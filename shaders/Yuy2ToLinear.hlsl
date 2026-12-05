@@ -15,10 +15,22 @@ float decode(float v) {
     if(transfer==2)return v<0.081?v/4.5:pow((v+0.099)/1.099,1.0/0.45);
     return v<=0.04045?v/12.92:pow((v+0.055)/1.055,2.4);
 }
+groupshared float4 sYuy2[16][9];
+
 [numthreads(16,16,1)]
-void main(uint3 p : SV_DispatchThreadID) {
+void main(uint3 p : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 gid : SV_GroupID, uint lane : SV_GroupIndex) {
+    const uint pairWidth = width / 2u;
+    if (lane < 144u) {
+        const uint ly = lane / 9u;
+        const uint lx = lane - ly * 9u;
+        const uint sy = min(gid.y * 16u + ly, height - 1u);
+        const uint sx = min(gid.x * 8u + lx, pairWidth - 1u);
+        sYuy2[ly][lx] = packedYuy2[uint2(sx, sy)];
+    }
+    GroupMemoryBarrierWithGroupSync();
     if(p.x>=width||p.y>=height)return;
-    const float4 pair=packedYuy2[uint2(p.x/2,p.y)];
+    const uint pairX = gtid.x >> 1u;
+    const float4 pair=sYuy2[gtid.y][pairX];
     float y=(p.x&1)?pair.z:pair.x;
     // 4:2:2 chroma is co-sited with the even luma sample (BT.601/709, MPEG-2
     // siting). The odd pixel lies halfway to the next pair's chroma, so it gets

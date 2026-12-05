@@ -53,6 +53,9 @@ public:
     // Nominal rate for the live software-thread budget. 0 means 60. Call
     // before open(); open() does not clear it.
     void setNominalFps(unsigned fps);
+    // Streaming sources may prefer D3D11VA for H.264 as well (resolved through
+    // HardwareMode::D3D11Retained so queued GPU frames hold leased surfaces).
+    void setPreferD3D11VA(bool enabled);
     // Xbox targets begin with an estimate. In this mode the decoder can resize
     // an owned CPU target to the actual coded dimensions after the first frame.
     void preserveSoftwareStreamExtent(bool enabled);

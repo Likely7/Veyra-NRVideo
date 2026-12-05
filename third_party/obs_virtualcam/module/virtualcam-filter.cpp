@@ -93,9 +93,12 @@ VCamFilter::VCamFilter() : OutputFilter()
 
     // Advertise stable choices even before Veyra has opened media.
     for (auto size : {std::pair<int,int>{640,480},{1280,720},{1920,1080},{2560,1440},{3840,2160},{2160,3840}})
-        for (long long interval : {333333LL,166667LL,83333LL})
+        for (long long interval : {333333LL,166667LL,83333LL}) {
+            if (uint32_t(size.first) == obs_cx && uint32_t(size.second) == obs_cy && uint64_t(interval) == obs_interval)
+                continue;
             for (auto f : {VideoFormat::NV12,VideoFormat::I420,VideoFormat::YUY2})
                 AddVideoFormat(f,size.first,size.second,interval);
+        }
 
 	th = std::thread([this] { Thread(); });
 }
@@ -462,12 +465,28 @@ void VCamFilter::Adapt(uint64_t sequence, uint64_t ts, uint64_t written, uint64_
 		return;
 	adapted_sequence = sequence;
 	const int64_t floor = 30000;
-	const int64_t cap = std::max<int64_t>(floor, int64_t(interval) * 5 / 2);
+	// Keep adaptive delay strictly inside the 6-slot ring buffer's retention
+	// budget (accounting for the fastest producer cadence and OBS Align slack)
+	// so waiting for `due` never outlives the slot in shared memory.
+	uint64_t producer_interval = obs_interval ? obs_interval : interval;
+	if (vq) {
+		const uint64_t fastest = video_queue_consumer_interval(vq);
+		if (fastest && fastest < producer_interval)
+			producer_interval = fastest;
+	}
+	if (interval < producer_interval)
+		producer_interval = interval;
+	uint64_t align_target = 0;
+	const uint64_t align_lo = AlignSlot(interval, &align_target);
+	const int64_t ring_cap = int64_t(producer_interval) * 4 - int64_t(align_lo);
+	const int64_t cap = std::max<int64_t>(floor, std::min(int64_t(producer_interval) * 5 / 2, ring_cap));
 	/* 3 ms past the latest write seen: this thread looks for new frames every
 	   millisecond, so a frame finished just before its time would leave late. */
 	const int64_t need = std::clamp<int64_t>(int64_t(written) - int64_t(ts) + 30000, floor, cap);
 	if (need > int64_t(latency))
 		latency = uint64_t(need);
+	if (int64_t(latency) > cap)
+		latency = uint64_t(cap);
 	window_peak = std::max(window_peak, need);
 	if (++window_frames >= 600) {
 		int64_t lower = window_peak;
@@ -541,6 +560,14 @@ bool VCamFilter::Deliver(uint64_t sequence, uint64_t due)
 		return false;
 	if (sequence) {
 		if (!vq || !video_queue_read_sequence(vq, &scaler, ptr, sequence)) {
+			// If the queue is still READY, this slot was evicted from the 6-slot
+			// ring (or contended) while waiting for `due`: drop back to the 3 ms
+			// floor immediately instead of livelocking for 600 frames.
+			if (vq && video_queue_state(vq) == SHARED_QUEUE_STATE_READY) {
+				latency = 30000;
+				window_peak = 0;
+				window_frames = 0;
+			}
 			DiscardSampleData();
 			return false;
 		}

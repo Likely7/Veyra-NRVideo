@@ -107,6 +107,7 @@ public:
     void waitIdle(uint32_t timeoutMs);
 
     // PresentCapture: engine thread, inside VideoPresenter::present().
+    bool blocksPrepareAhead() const override;
     bool record(ID3D12GraphicsCommandList* list,const Frame& frame) override;
     void submitted(ID3D12Fence* fence,uint64_t value) override;
     void discarded() override;

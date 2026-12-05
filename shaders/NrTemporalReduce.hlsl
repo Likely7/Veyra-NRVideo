@@ -23,6 +23,7 @@ cbuffer Settings : register(b0) {
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
     if (any(id.xy >= LowSize)) return;
+    if (Protected) { Residual[id.xy] = 0; Guide[id.xy] = 0; return; }
     float3 residual = 0, guide = 0;
     float count = 0;
     bool valid = true;
@@ -42,9 +43,7 @@ void main(uint3 id : SV_DispatchThreadID) {
             count += 1;
         }
     }
-    // A protected pixel must not publish an observation at all; a partial block
-    // would otherwise smuggle the protected value into the temporal filter.
-    if (!valid || count == 0 || Protected) { Residual[id.xy] = 0; Guide[id.xy] = 0; return; }
+    if (!valid || count == 0) { Residual[id.xy] = 0; Guide[id.xy] = 0; return; }
     Residual[id.xy] = float4(clamp(residual / count, -65504, 65504), 1);
     Guide[id.xy] = float4(guide / count, 1);
 }

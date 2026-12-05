@@ -37,6 +37,7 @@ struct AmfFrcBackend::Impl {
 #ifdef VEYRA_HAS_AMF
     static constexpr int kInputs = 4;
     amf::AMFContextPtr context;
+    amf::AMFContext2Ptr context2;
     amf::AMFComponentPtr frc;
     ComPtr<ID3D12CommandQueue> queue;
     std::array<ComPtr<ID3D12Resource>, kInputs> input;
@@ -85,10 +86,10 @@ bool AmfFrcBackend::initialize(ID3D12Device* device, ID3D12CommandQueue* queue, 
     if (amfFormat == amf::AMF_SURFACE_UNKNOWN) { log::error("amf-frc", std::format("unsupported texture format {}", int(format))); return false; }
     const auto start = std::chrono::steady_clock::now();
     AMF_RESULT result = rt.factory->CreateContext(&p.context);
-    amf::AMFContext2Ptr context2(p.context);
-    if (result != AMF_OK || !context2) { log::error("amf-frc", std::format("CreateContext failed result={}", int(result))); shutdown(); return false; }
+    p.context2 = amf::AMFContext2Ptr(p.context);
+    if (result != AMF_OK || !p.context2) { log::error("amf-frc", std::format("CreateContext failed result={}", int(result))); shutdown(); return false; }
     // Fails on a device of another vendor: the AMF runtime drives AMD GPUs only.
-    result = context2->InitDX12(device, amf::AMF_DX12);
+    result = p.context2->InitDX12(device, amf::AMF_DX12);
     if (result != AMF_OK) { log::error("amf-frc", std::format("InitDX12 failed result={} (AMD GPU required)", int(result))); shutdown(); return false; }
     result = rt.factory->CreateComponent(p.context, AMFFRC, &p.frc);
     if (result != AMF_OK || !p.frc) { log::error("amf-frc", std::format("CreateComponent(AMFFRC) failed result={} runtime={}", int(result), p.version)); shutdown(); return false; }
@@ -177,9 +178,8 @@ bool AmfFrcBackend::generate(int64_t pts100ns, bool reset) {
     p.out = nullptr; p.outTexture = nullptr; p.outFence.Reset();
     // Without a valid previous frame AMF must not blend across the cut.
     if (reset && p.inputs) p.frc->Flush();
-    amf::AMFContext2Ptr context2(p.context);
     amf::AMFSurfacePtr surface;
-    AMF_RESULT result = context2 ? context2->CreateSurfaceFromDX12Native(p.input[slot].Get(), &surface, nullptr) : AMF_FAIL;
+    AMF_RESULT result = p.context2 ? p.context2->CreateSurfaceFromDX12Native(p.input[slot].Get(), &surface, nullptr) : AMF_FAIL;
     if (result != AMF_OK || !surface) { log::error("amf-frc", std::format("CreateSurfaceFromDX12Native failed result={}", int(result))); return false; }
     surface->SetPts(pts100ns);
     result = p.frc->SubmitInput(surface);
@@ -257,6 +257,7 @@ void AmfFrcBackend::shutdown() {
         if (p.inputFence[i]) waitFence(p.inputFence[i].Get(), fenceValue(p.inputFence[i].Get()));
         p.input[i].Reset(); p.inputFence[i].Reset();
     }
+    p.context2 = nullptr;
     if (p.context) { p.context->Terminate(); p.context = nullptr; }
     p.queue.Reset();
     p.next = 0; p.captured = -1; p.inputs = p.outputs = 0;

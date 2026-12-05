@@ -16,6 +16,8 @@ inline constexpr auto workerName = L"veyra_update_worker.exe";
 inline constexpr auto packageMarker = L"portable-package.txt";
 inline constexpr auto versionState = L"current-version.txt";
 inline constexpr auto versionsFolder = L"versions";
+inline constexpr auto activeFolder = L"app";
+inline constexpr auto rollbackFolder = L"rollback";
 inline constexpr auto updateFolder = L".veyra-update";
 inline constexpr int applyExitCode = 43;
 inline constexpr int overlayRestartExitCode = 44;
@@ -84,6 +86,13 @@ inline InstalledVersions installedVersions(const std::filesystem::path& root) {
 }
 
 inline std::filesystem::path rootFromVersionDirectory(const std::filesystem::path& directory) {
+    // Layout v2 (stable active directory): <root>\app\veyra_qml_ui.exe
+    if (directory.filename() == activeFolder) {
+        const auto root = directory.parent_path();
+        if (!packageFlavor(root).empty() && !installedVersions(root).current.empty()) return root;
+        return {};
+    }
+    // Layout v1 (legacy versioned directory): <root>\versions\<ver>\veyra_qml_ui.exe
     const auto versions = directory.parent_path();
     if (versions.filename() != versionsFolder) return {};
     const auto native = directory.filename().wstring();
@@ -91,6 +100,26 @@ inline std::filesystem::path rootFromVersionDirectory(const std::filesystem::pat
         || versionFromDirectory(directory.filename().string()).empty()) return {};
     const auto root = versions.parent_path();
     return packageFlavor(root).empty() ? std::filesystem::path{} : root;
+}
+
+// The version record decides which directory runs (2.2.3 stabilisation P2, review C1):
+// a versioned directory named by the record wins, so an activation that recorded
+// versions/<id> really runs it even while an older app/ is still present (2.2.3 ran
+// app/ whenever it existed and could show the new version while running the old one).
+// Otherwise the stable app/ holds the recorded version (Option A swap or its rollback).
+inline std::filesystem::path activeVersionDirectory(const std::filesystem::path& root,
+                                                    const InstalledVersions& state) {
+    std::error_code ec;
+    if (!state.current.empty()) {
+        const auto versioned = root / versionsFolder / state.current;
+        if (std::filesystem::is_regular_file(versioned / playerName, ec) && !ec) return versioned;
+    }
+    const auto stable = root / activeFolder;
+    if (std::filesystem::is_directory(stable, ec) && !ec
+        && std::filesystem::is_regular_file(stable / playerName, ec) && !ec)
+        return stable;
+    if (state.current.empty()) return {};
+    return root / versionsFolder / state.current;
 }
 
 } // namespace veyra::portable

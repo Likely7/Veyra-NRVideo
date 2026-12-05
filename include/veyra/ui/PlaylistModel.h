@@ -25,10 +25,13 @@ class PlaylistModel final : public QAbstractListModel {
     Q_PROPERTY(int currentIndex READ currentIndex NOTIFY currentChanged)
     Q_PROPERTY(int sortMode READ sortMode NOTIFY sortModeChanged)
     Q_PROPERTY(bool autoAdvance READ autoAdvance WRITE setAutoAdvance NOTIFY autoAdvanceChanged)
+    Q_PROPERTY(int repeatMode READ repeatMode WRITE setRepeatMode NOTIFY repeatModeChanged)
 public:
     enum Role { NameRole = Qt::UserRole + 1, PathRole, SizeRole, ModifiedRole, CurrentRole, StateRole, NetworkRole };
     enum Sort { Manual, NameAscending, NameDescending, NewestFirst, OldestFirst, LargestFirst, SmallestFirst };
+    enum RepeatMode { OrderStop = 0, RepeatAll = 1, RepeatOne = 2, Shuffle = 3 };
     Q_ENUM(Sort)
+    Q_ENUM(RepeatMode)
     explicit PlaylistModel(QString storageFile = {}, QObject* parent = nullptr);
     ~PlaylistModel() override;
     int rowCount(const QModelIndex& parent = {}) const override;
@@ -41,6 +44,8 @@ public:
     int sortMode() const { return sort_; }
     bool autoAdvance() const { return autoAdvance_; }
     void setAutoAdvance(bool enabled);
+    int repeatMode() const { return repeatMode_; }
+    void setRepeatMode(int mode);
     static bool supported(const QString& path);
     static QString normalizedPath(const QString& path);
     static QString networkLabel(const QString& address);
@@ -68,6 +73,7 @@ signals:
     void currentChanged();
     void sortModeChanged();
     void autoAdvanceChanged();
+    void repeatModeChanged();
     void playRequested(const QString& path);
     void error(const QString& text);
 private:
@@ -92,7 +98,7 @@ private:
     std::vector<Entry> entries_;
     QSet<QString> keys_;
     QTimer saveTimer_;
-    int pending_ = 0, sort_ = Manual;
+    int pending_ = 0, sort_ = Manual, repeatMode_ = OrderStop;
     bool autoAdvance_ = true;
     bool unreadable_ = false;   // the stored list was not loaded; never overwrite it with this one
     std::atomic<uint64_t> generation_{1};

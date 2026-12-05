@@ -178,9 +178,13 @@ void paceFallback(void* ctx,uint8_t* burst,uint64_t index,uint64_t count,bool is
     if(index<=1)s.targetQpc=now.QuadPart+s.intervalQpc;
     else s.targetQpc+=s.intervalQpc;
     s.targetQpc=(std::min)(s.targetQpc,now.QuadPart+s.periodQpc);
-    const auto yieldBelow=s.frequency.QuadPart/5000;
+    const auto sleep1Above=s.frequency.QuadPart/500;
+    const auto yieldBelow=s.frequency.QuadPart/4000;
     while(now.QuadPart<s.targetQpc){
-        if(s.targetQpc-now.QuadPart>yieldBelow)Sleep(0);else YieldProcessor();
+        const auto remaining=s.targetQpc-now.QuadPart;
+        if(remaining>sleep1Above)Sleep(1);
+        else if(remaining>yieldBelow)Sleep(0);
+        else YieldProcessor();
         QueryPerformanceCounter(&now);
     }
     std::lock_guard statsLock(s.statsMutex);++s.fallbackFrames;

@@ -268,7 +268,7 @@ HRESULT createCompressedCaptureSink(const AM_MEDIA_TYPE& type,std::function<HRES
     try{filter.Attach(new NativeSink(type,std::move(callback),true,CaptureAllocatorMode::SinkDefault,buffers,bytes));return filter.As(&pin);}catch(...){return E_OUTOFMEMORY;}
 }
 HRESULT createNativeCaptureSink(const AM_MEDIA_TYPE& type,std::function<HRESULT(IMediaSample*)> callback,ComPtr<IBaseFilter>& filter,ComPtr<IPin>& pin){
-    return createNativeCaptureSink(type,std::move(callback),filter,pin,CaptureAllocatorMode::SinkDefault);
+    return createNativeCaptureSink(type,std::move(callback),filter,pin,CaptureAllocatorMode::SinkDefault,0);
 }
 HRESULT createNativeCaptureSink(const AM_MEDIA_TYPE& type,std::function<HRESULT(IMediaSample*)> callback,ComPtr<IBaseFilter>& filter,ComPtr<IPin>& pin,CaptureAllocatorMode allocatorMode,long buffers){
     filter.Reset();pin.Reset();CaptureMediaLayout layout;if(!captureMediaLayout(type,layout))return VFW_E_INVALIDMEDIATYPE;

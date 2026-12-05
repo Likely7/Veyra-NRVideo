@@ -269,7 +269,7 @@ void FFmpegVideoDecoder::releaseInteropSlots()
             slot.texture = nullptr;
         }
         slot.lastFenceValue = 0;
-        slot.width = slot.height = 0;
+        slot.width = slot.height = slot.sourceHeight = 0;
     }
     interopFrameIndex_ = 0;
     interopSlotIndex_ = 0;
@@ -359,16 +359,20 @@ bool FFmpegVideoDecoder::createInteropFence(ID3D12Device* d3d12Device)
     return true;
 }
 
-bool FFmpegVideoDecoder::createInteropSlots(const void* sourceDescVoid)
+bool FFmpegVideoDecoder::createInteropSlots(const void* sourceDescVoid, uint32_t targetHeight)
 {
     if (sourceDescVoid == nullptr || d3d11Device_ == nullptr || d3d12Device_ == nullptr) {
         return false;
     }
     const auto& sourceDesc = *static_cast<const D3D11_TEXTURE2D_DESC*>(sourceDescVoid);
+    uint32_t allocHeight = std::max(sourceDesc.Height, targetHeight);
+    if (sourceDesc.Format == DXGI_FORMAT_NV12 || sourceDesc.Format == DXGI_FORMAT_P010) {
+        allocHeight = (allocHeight + 1u) & ~1u;
+    }
     for (auto& slot : interopSlots_) {
         D3D11_TEXTURE2D_DESC desc{};
         desc.Width = sourceDesc.Width;
-        desc.Height = sourceDesc.Height;
+        desc.Height = allocHeight;
         desc.MipLevels = 1;
         desc.ArraySize = 1;
         desc.Format = sourceDesc.Format;
@@ -382,6 +386,7 @@ bool FFmpegVideoDecoder::createInteropSlots(const void* sourceDescVoid)
         if (FAILED(createHr) || slot.texture == nullptr) {
             log::error("media", std::format("decoder: shared copy texture {}x{} format={} failed hr={}",
                 desc.Width, desc.Height, static_cast<int>(desc.Format), hrText(createHr)));
+            releaseInteropSlots();
             return false;
         }
         ComPtr<IDXGIResource1> dxgiResource;
@@ -392,6 +397,7 @@ bool FFmpegVideoDecoder::createInteropSlots(const void* sourceDescVoid)
         }
         if (FAILED(hr) || shared == nullptr) {
             log::error("media", std::format("decoder: shared copy texture handle failed hr={}", hrText(hr)));
+            releaseInteropSlots();
             return false;
         }
         ComPtr<ID3D12Resource> resource;
@@ -399,12 +405,16 @@ bool FFmpegVideoDecoder::createInteropSlots(const void* sourceDescVoid)
         CloseHandle(shared);
         if (FAILED(openHr) || !resource) {
             log::error("media", std::format("decoder: D3D12 open of the shared copy texture failed hr={}", hrText(openHr)));
+            releaseInteropSlots();
             return false;
         }
         slot.resource = resource.Detach();
         if (surfaceOwnership_ == D3D11SurfaceOwnership::RetainedByFrame) {
             auto* lease = new (std::nothrow) D3D11FrameLease;
-            if (!lease) return false;
+            if (!lease) {
+                releaseInteropSlots();
+                return false;
+            }
             lease->copyTexture = slot.texture;
             lease->importedTexture = slot.resource;
             lease->producerFence = d3d12Fence_;
@@ -412,15 +422,17 @@ bool FFmpegVideoDecoder::createInteropSlots(const void* sourceDescVoid)
                 [](void*, uint8_t* data) { delete reinterpret_cast<D3D11FrameLease*>(data); }, nullptr, 0);
             if (!slot.frameLease) {
                 delete lease;
+                releaseInteropSlots();
                 return false;
             }
         }
         slot.width = desc.Width;
         slot.height = desc.Height;
+        slot.sourceHeight = sourceDesc.Height;
     }
     interopFormat_ = uint32_t(sourceDesc.Format);
-    log::info("media", std::format("decoder: d3d11va interop ring ready slots={} surface={}x{} format={}",
-        kInteropSlotCount, sourceDesc.Width, sourceDesc.Height, static_cast<int>(sourceDesc.Format)));
+    log::info("media", std::format("decoder: d3d11va interop ring ready slots={} surface={}x{} source={}x{} format={}",
+        kInteropSlotCount, sourceDesc.Width, allocHeight, sourceDesc.Width, sourceDesc.Height, static_cast<int>(sourceDesc.Format)));
     return true;
 }
 
@@ -566,6 +578,8 @@ bool FFmpegVideoDecoder::openD3D11VA(const AVCodecParameters* codecParameters,
     }
     surfaceOwnership_ = ownership;
     if (ownership == D3D11SurfaceOwnership::RetainedByFrame) setExtraHardwareFrames(8);
+    DXGI_ADAPTER_DESC1 adapterDesc{};
+    d3d11AdapterIsNvidia_ = SUCCEEDED(adapter->GetDesc1(&adapterDesc)) && adapterDesc.VendorId == 0x10DE;
     log::info("media", std::format("decoder: d3d11va decoder opened codec={} {}x{} lowLatency={} (private device, shared surfaces)",
         codec->name, context_->width, context_->height, lowLatency));
     return true;
@@ -635,6 +649,7 @@ void FFmpegVideoDecoder::close()
         avcodec_free_context(&context_);
     }
     releaseInterop();
+    d3d11AdapterIsNvidia_ = false;
     hwAccelActive_ = false;
     hwAccelKind_ = HardwareDecodeKind::None;
     lastFrameFormat_ = -1;
@@ -756,7 +771,7 @@ bool FFmpegVideoDecoder::sendPacket(const AVPacket* packet)
     return true;
 }
 
-const AVFrame* FFmpegVideoDecoder::receiveFrame()
+const AVFrame* FFmpegVideoDecoder::receiveFrame(DeinterlaceInput deinterlace)
 {
     if (context_ == nullptr) {
         receiveStatus_ = DecodeReceiveStatus::Error;
@@ -835,16 +850,27 @@ const AVFrame* FFmpegVideoDecoder::receiveFrame()
         }
         D3D11_TEXTURE2D_DESC desc{};
         decoded->GetDesc(&desc);
+        const bool validEvenVisible = frame_->height >= 4 && (frame_->height & 1) == 0;
+        const UINT visibleHeight = validEvenVisible ? static_cast<UINT>(frame_->height) : 0u;
+        const bool wantEdgeHeadroom = d3d11AdapterIsNvidia_
+            && desc.Format == DXGI_FORMAT_NV12
+            && deinterlace != DeinterlaceInput::Disabled;
+        const uint32_t requiredHeight = wantEdgeHeadroom
+            ? ((std::max(desc.Height, visibleHeight >= 4u ? visibleHeight + 4u : desc.Height + 4u) + 1u) & ~1u)
+            : desc.Height;
         const auto& layout = interopSlots_[0];
-        const bool layoutChanged = leased && (layout.width != desc.Width || layout.height != desc.Height || interopFormat_ != uint32_t(desc.Format));
-        if (stats_.framesDecoded == 1 || layoutChanged) {
+        const bool layoutChanged = leased && (layout.width != desc.Width
+            || layout.sourceHeight != desc.Height
+            || layout.height < requiredHeight
+            || interopFormat_ != uint32_t(desc.Format));
+        if (layout.texture == nullptr || layoutChanged) {
             log::info("media", std::format(
                 "decoder: d3d11va decoded surface {}x{} visible={}x{} array={} slice={} format={} bind=0x{:X} misc=0x{:X}",
                 desc.Width, desc.Height, frame_->width, frame_->height, desc.ArraySize,
                 static_cast<uint32_t>(reinterpret_cast<intptr_t>(frame_->data[1])),
                 static_cast<int>(desc.Format), desc.BindFlags, desc.MiscFlags));
             if (layoutChanged) releaseInteropSlots();
-            if (!createInteropSlots(&desc)) {
+            if (!createInteropSlots(&desc, requiredHeight)) {
                 log::error("media", "decoder: d3d11va interop ring creation failed");
                 if (leased) { receiveStatus_ = DecodeReceiveStatus::Error; return nullptr; }
                 return frame_;
@@ -890,7 +916,25 @@ const AVFrame* FFmpegVideoDecoder::receiveFrame()
             }
         }
         const UINT slice = static_cast<UINT>(reinterpret_cast<intptr_t>(frame_->data[1]));
-        d3d11Context_->CopySubresourceRegion(slot.texture, 0, 0, 0, 0, decoded, slice, nullptr);
+        const D3D11_BOX fullSrc{ 0, 0, 0, std::min(desc.Width, slot.width), std::min(desc.Height, slot.height), 1 };
+        d3d11Context_->CopySubresourceRegion(slot.texture, 0, 0, 0, 0, decoded, slice, &fullSrc);
+        const bool filterInput = deinterlace == DeinterlaceInput::AllFrames ||
+            (deinterlace == DeinterlaceInput::InterlacedOnly && (frame_->flags & AV_FRAME_FLAG_INTERLACED));
+        const UINT extendedHeight = visibleHeight >= 4u ? visibleHeight + 4u : 0u;
+        if (filterInput && d3d11AdapterIsNvidia_ && desc.Format == DXGI_FORMAT_NV12 &&
+            frame_->width >= 2 && visibleHeight >= 4u && UINT(frame_->width) <= slot.width &&
+            slot.width == desc.Width && slot.width >= 2u && (slot.width & 1u) == 0u &&
+            visibleHeight <= desc.Height && extendedHeight <= slot.height) {
+            // The NVIDIA D3D12 video processor can blend its zeroed (green in
+            // NV12) background color into the bottom visible rows. Repeat the
+            // bottom NV12 row pair into 4 padding rows below visibleHeight, on
+            // the same queue and fence as the frame copy.
+            const D3D11_BOX edge{ 0, visibleHeight - 2u, 0, slot.width, visibleHeight, 1 };
+            for (UINT y = visibleHeight; y < extendedHeight; y += 2u) {
+                d3d11Context_->CopySubresourceRegion(slot.texture, 0, 0, y, 0, decoded, slice, &edge);
+            }
+            hardwareSurface_.edgeExtendedHeight = extendedHeight;
+        }
         ++interopFenceValue_;
         const HRESULT hr = d3d11Context4_->Signal(d3d11Fence_, interopFenceValue_);
         if (SUCCEEDED(hr)) {

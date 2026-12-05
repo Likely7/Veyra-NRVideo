@@ -3,6 +3,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 Item {
     id: row
+    // Marker for Keyboard.js rowLabel(): controls take their accessible name
+    // from the row they sit in.
+    readonly property bool isRow: true
     property string label: ""
     property string hint: ""
     property color hintColor: Theme.t3

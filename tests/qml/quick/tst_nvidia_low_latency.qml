@@ -10,6 +10,7 @@ Item {
         id: bridge
         property bool nvidiaLowLatencyAvailable: true
         property int nvidiaLowLatency: 0
+        property int latencyProfile: 0
         property bool running: false
         property string presentationStatus: ""
     }
@@ -21,8 +22,9 @@ Item {
     TestCase {
         name: "NvidiaLowLatencyModes"
         when: windowShown
-        function init(){bridge.nvidiaLowLatencyAvailable=true;bridge.nvidiaLowLatency=0;bridge.running=false;wait(20)}
+        function init(){bridge.nvidiaLowLatencyAvailable=true;bridge.nvidiaLowLatency=0;bridge.latencyProfile=0;bridge.running=false;wait(20)}
         function choice(editor){return findChild(editor,editor.namePrefix+"-nvidia-low-latency")}
+        function profileChoice(editor){return findChild(editor,editor.namePrefix+"-latency-profile")}
         function test_only_off_and_on(){
             for(const editor of [list,node]){
                 const control=choice(editor)
@@ -31,8 +33,13 @@ Item {
                 compare(control.options[1].id,"1");compare(control.options[1].label,"开")
                 compare(control.current,"0")
                 compare(findChild(editor,editor.namePrefix+"-nvidia-low-latency-row").hint,"")
+                const prof=profileChoice(editor)
+                compare(prof.options.length,3)
+                compare(prof.options[0].id,"0");compare(prof.options[1].id,"1");compare(prof.options[2].id,"2")
+                compare(prof.current,"0")
             }
             compare(bridge.nvidiaLowLatency,0,"creation does not enable low latency")
+            compare(bridge.latencyProfile,0,"creation defaults to balanced low latency")
         }
         function test_clicks_and_shared_value(){
             const a=choice(list),b=choice(node)
@@ -42,6 +49,11 @@ Item {
             const off=b.currentItem.parent.children[0]
             mouseClick(off)
             compare(bridge.nvidiaLowLatency,0);compare(a.current,"0");compare(b.current,"0")
+            const pa=profileChoice(list),pb=profileChoice(node)
+            mouseClick(pa.currentItem.parent.children[1])
+            compare(bridge.latencyProfile,1);compare(pa.current,"1");compare(pb.current,"1")
+            mouseClick(pb.currentItem.parent.children[2])
+            compare(bridge.latencyProfile,2);compare(pa.current,"2");compare(pb.current,"2")
         }
         function test_legacy_value_has_no_third_selection(){
             bridge.nvidiaLowLatency=2

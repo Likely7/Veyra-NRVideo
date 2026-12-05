@@ -77,7 +77,7 @@ private:
 // never a sleeping callback; each queued entry retains one batch lease.
 class LiveGpuScheduler {
 public:
-    enum class State { Pending, Complete, Failed };
+    enum class State { Pending, Complete, Failed, DiscardQueued };
     // Only a ready frame's presentation deadline warrants a precise wake.
     // Fence/capacity retries must remain event/timer waits, never busy polling.
     struct Step {State state=State::Pending;int64_t wakeAt=0;bool precise=false;};
@@ -105,6 +105,7 @@ public:
             Step result;
             try{result=slot.job(now);}catch(...){result.state=State::Failed;}
             if(result.state==State::Pending){wakeAt_=result.wakeAt;precise_=result.precise;break;}
+            if(result.state==State::DiscardQueued){cancel();break;}
             // Move the slot out before finish(). finish() may push the next
             // batch, and that push reuses this slot once it has left the queue.
             Job job=std::move(slot.job);Finish finish=std::move(slot.finish);
@@ -115,6 +116,7 @@ public:
         }
     }
     void cancel(){requireOwner();while(count_){auto& slot=slots_[begin_];Job job=std::move(slot.job);Finish finish=std::move(slot.finish);begin_=(begin_+1)%uint32_t(slots_.size());--count_;finish();job.reset();}wakeAt_=0;precise_=false;}
+    void fail(){requireOwner();failed_=true;cancel();}
     uint32_t occupancy()const{return count_;}
     bool failed()const{return failed_;}
     int64_t wakeAt()const{return wakeAt_;}

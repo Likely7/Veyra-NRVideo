@@ -252,6 +252,78 @@ void gpu(const fs::path& directory) {
         }
         std::cout << "HDR_max_abs_error=" << maxError << std::endl;
         check(ok, pq ? "HDR_PQ_to_FP16_JXR" : "HDR_scRGB_FP16_JXR_negative_and_above_one");
+
+        // Exercise HDR screenshot modes: AutoSdr (PNG only), Both (PNG + JXR), HdrOnly (JXR only).
+        {
+            const auto autoSdrReq = directory / (pq ? "hdr-pq-autosdr.png" : "hdr-scrgb-autosdr.png");
+            const auto autoSdrJxr = fs::path(autoSdrReq).replace_extension(L".jxr");
+            const auto resAuto = sink::saveHdrFrame(autoSdrReq.wstring(), ctx, ring, hdr.Get(), sink::HdrScreenshotMode::AutoSdr, 1000.0f);
+            sink::RgbaImage sdrImg;
+            const bool autoOk = resAuto.saved && resAuto.convertedToSdr &&
+                resAuto.primaryPath == autoSdrReq.wstring() && resAuto.secondaryPath.empty() &&
+                fs::exists(autoSdrReq) && !fs::exists(autoSdrJxr) &&
+                sink::loadImage(autoSdrReq.wstring(), sdrImg) && sdrImg.width == w && sdrImg.height == h;
+            check(autoOk, pq ? "HDR_PQ_AutoSdr_PNG_only" : "HDR_scRGB_AutoSdr_PNG_only");
+
+            const auto bothReq = directory / (pq ? "hdr-pq-both.png" : "hdr-scrgb-both.png");
+            const auto bothJxr = fs::path(bothReq).replace_extension(L".jxr");
+            const auto resBoth = sink::saveHdrFrame(bothReq.wstring(), ctx, ring, hdr.Get(), sink::HdrScreenshotMode::Both, 1000.0f);
+            sink::RgbaImage bothSdr;
+            const bool bothOk = resBoth.saved && resBoth.convertedToSdr &&
+                resBoth.primaryPath == bothReq.wstring() && resBoth.secondaryPath == bothJxr.wstring() &&
+                fs::exists(bothReq) && fs::exists(bothJxr) &&
+                sink::loadImage(bothReq.wstring(), bothSdr) && bothSdr.width == w && bothSdr.height == h &&
+                bothSdr.pixels == sdrImg.pixels;
+            check(bothOk, pq ? "HDR_PQ_Both_SDR_PNG_and_HDR_JXR" : "HDR_scRGB_Both_SDR_PNG_and_HDR_JXR");
+
+            // Collision guard: existing destination must refuse overwrite without corrupting either file.
+            const auto resCollide = sink::saveHdrFrame(bothReq.wstring(), ctx, ring, hdr.Get(), sink::HdrScreenshotMode::Both, 1000.0f);
+            check(!resCollide.saved, pq ? "HDR_PQ_Both_refuses_overwrite" : "HDR_scRGB_Both_refuses_overwrite");
+
+            const auto hdrOnlyReq = directory / (pq ? "hdr-pq-only.png" : "hdr-scrgb-only.png");
+            const auto hdrOnlyJxr = fs::path(hdrOnlyReq).replace_extension(L".jxr");
+            const auto resOnly = sink::saveHdrFrame(hdrOnlyReq.wstring(), ctx, ring, hdr.Get(), sink::HdrScreenshotMode::HdrOnly, 1000.0f);
+            check(resOnly.saved && !resOnly.convertedToSdr &&
+                  resOnly.primaryPath == hdrOnlyJxr.wstring() && resOnly.secondaryPath.empty() &&
+                  !fs::exists(hdrOnlyReq) && fs::exists(hdrOnlyJxr),
+                  pq ? "HDR_PQ_HdrOnly_JXR_only" : "HDR_scRGB_HdrOnly_JXR_only");
+        }
+    }
+    // Verify BT.2390 HDR -> SDR tone-mapping monotonicity, black/white anchors, and wide-gamut safety.
+    {
+        constexpr unsigned w = 6, h = 1;
+        // scRGB units: 1.0 = 80 nits. Samples: black(0), dim(10 nit), mid(100 nit), SDR white(203 nit),
+        // bright HDR(1000 nit), wide-gamut red (out-of-BT.709 negative G/B).
+        const float samples[w][3] = {
+            {0.0f, 0.0f, 0.0f},
+            {10.0f / 80.0f, 10.0f / 80.0f, 10.0f / 80.0f},
+            {100.0f / 80.0f, 100.0f / 80.0f, 100.0f / 80.0f},
+            {203.0f / 80.0f, 203.0f / 80.0f, 203.0f / 80.0f},
+            {1000.0f / 80.0f, 1000.0f / 80.0f, 1000.0f / 80.0f},
+            {2.0f, -0.25f, -0.15f},
+        };
+        sink::RgbaImage raw; raw.width = w; raw.height = h; raw.pixels.resize(w * h * 8);
+        for (unsigned x = 0; x < w; ++x) {
+            uint16_t px[4] = {
+                DirectX::PackedVector::XMConvertFloatToHalf(samples[x][0]),
+                DirectX::PackedVector::XMConvertFloatToHalf(samples[x][1]),
+                DirectX::PackedVector::XMConvertFloatToHalf(samples[x][2]),
+                DirectX::PackedVector::XMConvertFloatToHalf(1.0f),
+            };
+            std::memcpy(raw.pixels.data() + x * 8, px, 8);
+        }
+        sink::RgbaImage sdr;
+        require(sink::toneMapHdrToSdr(raw, DXGI_FORMAT_R16G16B16A16_FLOAT, sdr, 1000.0f, 203.0f), "BT.2390 toneMapHdrToSdr");
+        const int r0 = sdr.pixels[0 * 4], r1 = sdr.pixels[1 * 4], r2 = sdr.pixels[2 * 4],
+                  r3 = sdr.pixels[3 * 4], r4 = sdr.pixels[4 * 4];
+        const int wgR = sdr.pixels[5 * 4], wgG = sdr.pixels[5 * 4 + 1], wgB = sdr.pixels[5 * 4 + 2];
+        // Under BT.2390 (1000->203 nits): 0->0, 10->~64, 100->~185, 203->~238, 1000->255; strictly increasing.
+        check(r0 == 0 && r1 > 40 && r1 < r2 && r2 > 160 && r2 < r3 && r3 < r4 && r4 >= 254,
+              "HDR_BT2390_monotonic_luminance_anchors");
+        // Wide-gamut red (160, -20, -12 nits -> Y=18.85 nits, mapped Y~=0.093):
+        // luminance-preserving gamut compression maps to linear ~(0.43, 0.00, 0.02) -> sRGB ~(176, 0, 38).
+        check(wgR >= 165 && wgR <= 185 && wgG <= 5 && wgB <= 45 && sdr.pixels[5 * 4 + 3] == 255,
+              "HDR_BT2390_wide_gamut_negative_scrgb_safe");
     }
     require(ring.drainQueue(), "GPU drain");
     ComPtr<ID3D12InfoQueue> info;

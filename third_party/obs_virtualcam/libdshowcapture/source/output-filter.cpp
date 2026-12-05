@@ -21,6 +21,7 @@
 #include "dshow-formats.hpp"
 #include "log.hpp"
 
+#include <climits>
 #include <strsafe.h>
 
 namespace DShow {
@@ -53,15 +54,15 @@ OutputPin::~OutputPin() {}
 
 STDMETHODIMP OutputPin::QueryInterface(REFIID riid, void **ppv)
 {
+	if (!ppv)
+		return E_POINTER;
+
 	if (riid == IID_IUnknown) {
 		AddRef();
 		*ppv = this;
 	} else if (riid == IID_IPin) {
 		AddRef();
 		*ppv = (IPin *)this;
-	} else if (riid == IID_IMemInputPin) {
-		AddRef();
-		*ppv = (IMemInputPin *)this;
 	} else if (riid == IID_IAMStreamConfig) {
 		AddRef();
 		*ppv = (IAMStreamConfig *)this;
@@ -101,11 +102,37 @@ STDMETHODIMP OutputPin::Connect(IPin *pReceivePin, const AM_MEDIA_TYPE *pmt)
 
 	PrintFunc(L"OutputPin::Connect");
 
+	if (!pReceivePin)
+		return E_POINTER;
+
 	if (filter->state == State_Running)
 		return VFW_E_NOT_STOPPED;
 
 	if (connectedPin)
 		return VFW_E_ALREADY_CONNECTED;
+
+	const bool hasPrev = pmt != nullptr;
+	MediaType prevMT;
+	VideoFormat prevVFormat = curVFormat;
+	int prevCX = curCX;
+	int prevCY = curCY;
+	long long prevInterval = curInterval;
+	auto restorePrev = [&]() {
+		if (!hasPrev)
+			return;
+		mt = prevMT;
+		curVFormat = prevVFormat;
+		curCX = prevCX;
+		curCY = prevCY;
+		curInterval = prevInterval;
+	};
+
+	if (pmt != nullptr) {
+		prevMT = mt;
+		hr = SetFormat(const_cast<AM_MEDIA_TYPE *>(pmt));
+		if (FAILED(hr))
+			return hr;
+	}
 
 	hr = pReceivePin->ReceiveConnection(this, mt);
 	if (FAILED(hr)) {
@@ -123,15 +150,18 @@ STDMETHODIMP OutputPin::Connect(IPin *pReceivePin, const AM_MEDIA_TYPE *pmt)
 			}
 		}
 #endif
+		restorePrev();
 		return E_FAIL;
 	}
 
 	if (!AllocateBuffers(pReceivePin, true)) {
+		allocator.Clear();
+		pReceivePin->Disconnect();
+		restorePrev();
 		return E_FAIL;
 	}
 
 	connectedPin = pReceivePin;
-	DSHOW_UNUSED(pmt);
 	return S_OK;
 }
 
@@ -349,17 +379,64 @@ STDMETHODIMP OutputPin::SetFormat(AM_MEDIA_TYPE *pmt)
 {
 	PrintFunc(L"OutputPin::SetFormat");
 
-	if (pmt == nullptr)
+	if (pmt == nullptr || pmt->majortype != MEDIATYPE_Video ||
+	    pmt->pbFormat == nullptr)
 		return VFW_E_INVALIDMEDIATYPE;
 
-	mt = pmt;
+	const BITMAPINFOHEADER *bmih = nullptr;
+	long long interval = 0;
+	if (pmt->formattype == FORMAT_VideoInfo) {
+		if (pmt->cbFormat < sizeof(VIDEOINFOHEADER))
+			return VFW_E_INVALIDMEDIATYPE;
+		const VIDEOINFOHEADER *vih =
+			reinterpret_cast<const VIDEOINFOHEADER *>(pmt->pbFormat);
+		bmih = &vih->bmiHeader;
+		interval = vih->AvgTimePerFrame;
+	} else if (pmt->formattype == FORMAT_VideoInfo2) {
+		if (pmt->cbFormat < sizeof(VIDEOINFOHEADER2))
+			return VFW_E_INVALIDMEDIATYPE;
+		const VIDEOINFOHEADER2 *vih2 =
+			reinterpret_cast<const VIDEOINFOHEADER2 *>(
+				pmt->pbFormat);
+		bmih = &vih2->bmiHeader;
+		interval = vih2->AvgTimePerFrame;
+	} else {
+		return VFW_E_INVALIDMEDIATYPE;
+	}
 
-	GetMediaTypeVFormat(mt, curVFormat);
+	VideoFormat vformat = VideoFormat::Unknown;
+	if (!GetMediaTypeVFormat(*pmt, vformat))
+		return VFW_E_INVALIDMEDIATYPE;
+	if (vformat != VideoFormat::NV12 && vformat != VideoFormat::I420 &&
+	    vformat != VideoFormat::YUY2)
+		return VFW_E_INVALIDMEDIATYPE;
 
-	VIDEOINFOHEADER *vih = reinterpret_cast<decltype(vih)>(mt->pbFormat);
-	curCX = vih->bmiHeader.biWidth;
-	curCY = vih->bmiHeader.biHeight;
-	curInterval = vih->AvgTimePerFrame;
+	const int cx = bmih->biWidth;
+	if (bmih->biHeight == INT_MIN)
+		return VFW_E_INVALIDMEDIATYPE;
+	const int cy = bmih->biHeight < 0 ? -bmih->biHeight : bmih->biHeight;
+	if (cx < 2 || cy < 2 || cx > 8192 || cy > 8192 || (cx & 1) || (cy & 1))
+		return VFW_E_INVALIDMEDIATYPE;
+
+	const long long bytes = (long long)cx * cy * VFormatBits(vformat) / 8;
+	if (bytes <= 0 || bytes > 0x7fffffffLL)
+		return VFW_E_INVALIDMEDIATYPE;
+
+	if (interval <= 0)
+		interval = 166667;
+
+	if (pmt != mt.Ptr()) {
+		MediaType nextMT;
+		HRESULT hr = CopyMediaType(nextMT.Ptr(), pmt);
+		if (FAILED(hr))
+			return hr;
+		mt = nextMT;
+	}
+
+	curVFormat = vformat;
+	curCX = cx;
+	curCY = cy;
+	curInterval = interval;
 
 	return S_OK;
 }
@@ -427,13 +504,22 @@ bool OutputPin::AllocateBuffers(IPin *target, bool connecting)
 				      __uuidof(IMemAllocator),
 				      (void **)&allocator);
 
-	if (FAILED(hr))
+	if (FAILED(hr) || !allocator)
 		return false;
 
-	VIDEOINFOHEADER *vih = reinterpret_cast<decltype(vih)>(mt->pbFormat);
+	if (!mt->pbFormat ||
+	    (mt->formattype == FORMAT_VideoInfo &&
+	     mt->cbFormat < sizeof(VIDEOINFOHEADER)) ||
+	    (mt->formattype == FORMAT_VideoInfo2 &&
+	     mt->cbFormat < sizeof(VIDEOINFOHEADER2)))
+		return false;
 
-	int cx = vih->bmiHeader.biWidth;
-	int cy = vih->bmiHeader.biHeight;
+	const BITMAPINFOHEADER *bmih = GetBitmapInfoHeader(mt);
+	if (!bmih || bmih->biHeight == INT_MIN)
+		return false;
+
+	int cx = bmih->biWidth;
+	int cy = bmih->biHeight < 0 ? -bmih->biHeight : bmih->biHeight;
 
 	WORD bits = VFormatBits(curVFormat);
 	/* Veyra 2026-11-24: the consumer chooses cx/cy; size them in 64 bits and
@@ -443,7 +529,7 @@ bool OutputPin::AllocateBuffers(IPin *target, bool connecting)
 		return false;
 	bufSize = (size_t)bytes;
 
-	ALLOCATOR_PROPERTIES props;
+	ALLOCATOR_PROPERTIES props = {};
 
 	hr = memInput->GetAllocatorRequirements(&props);
 	if (hr == E_NOTIMPL) {
@@ -455,9 +541,16 @@ bool OutputPin::AllocateBuffers(IPin *target, bool connecting)
 		return false;
 	}
 
-	props.cbBuffer = (long)bufSize;
+	if (props.cBuffers < 4)
+		props.cBuffers = 4;
+	if (props.cbAlign < 1)
+		props.cbAlign = 1;
+	if (props.cbPrefix < 0)
+		props.cbPrefix = 0;
+	if (props.cbBuffer < (long)bufSize)
+		props.cbBuffer = (long)bufSize;
 
-	ALLOCATOR_PROPERTIES actual;
+	ALLOCATOR_PROPERTIES actual = {};
 	hr = allocator->SetProperties(&props, &actual);
 	if (FAILED(hr) || actual.cbBuffer < (long)bufSize)
 		return false;
@@ -544,22 +637,36 @@ bool OutputPin::LockSampleData(unsigned char **ptr)
 		return false;
 
 	hr = allocator->GetBuffer(&sample, nullptr, nullptr, 0);
-	if (FAILED(hr))
+	if (FAILED(hr) || !sample) {
+		sample.Clear();
 		return false;
+	}
 	/* Veyra: the frame is written at the full format size. */
-	if (sample->GetSize() < (long)bufSize)
+	if (sample->GetSize() < (long)bufSize) {
+		sample.Clear();
 		return false;
+	}
 
-	if (FAILED(sample->SetActualDataLength((long)bufSize)))
+	if (FAILED(sample->SetActualDataLength((long)bufSize))) {
+		sample.Clear();
 		return false;
-	if (FAILED(sample->SetDiscontinuity(false)))
+	}
+	if (FAILED(sample->SetDiscontinuity(false))) {
+		sample.Clear();
 		return false;
-	if (FAILED(sample->SetPreroll(false)))
+	}
+	if (FAILED(sample->SetPreroll(false))) {
+		sample.Clear();
 		return false;
-	if (FAILED(sample->SetSyncPoint(true)))
+	}
+	if (FAILED(sample->SetSyncPoint(true))) {
+		sample.Clear();
 		return false;
-	if (FAILED(sample->GetPointer(ptr)))
+	}
+	if (FAILED(sample->GetPointer(ptr))) {
+		sample.Clear();
 		return false;
+	}
 
 	if (setSampleMediaType) {
 		sample->SetMediaType(mt);
@@ -592,8 +699,10 @@ void OutputPin::Send(unsigned char *data[DSHOW_MAX_PLANES],
 void OutputPin::UnlockSampleData(long long timestampStart,
 				 long long timestampEnd)
 {
-	if (!connectedPin)
+	if (!connectedPin || !sample) {
+		sample.Clear();
 		return;
+	}
 
 	ComQIPtr<IMemInputPin> memInput(connectedPin);
 	REFERENCE_TIME startTime = timestampStart;

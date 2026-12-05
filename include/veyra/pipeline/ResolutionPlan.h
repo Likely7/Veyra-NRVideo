@@ -76,10 +76,15 @@ struct SrStageExtents {
     bool prescaleIneffective=false,outputIneffective=false;
     bool enlarges()const{return evaluated!=input;}
 };
+// How far `box` can scale `from` while keeping the aspect ratio.
+// The single-step SR rule enlarges only when this is greater than 1.
+constexpr double srFitScale(Extent from, Extent box) {
+    return std::min(double(box.width) / double(from.width), double(box.height) / double(from.height));
+}
 inline SrStageExtents srStageExtents(Extent source,SrTarget target,SrPrescale prescale=SrPrescale::Off,SrOutput output=SrOutput::Target){
     // Fit into the box, enlarging only: the single-step SR size rule.
     const auto enlarge=[](Extent from,Extent box){
-        const double scale=std::min(double(box.width)/from.width,double(box.height)/from.height);
+        const double scale=srFitScale(from, box);
         return scale>1.0?Extent{std::max(2u,uint32_t(from.width*scale+1e-6)&~1u),std::max(2u,uint32_t(from.height*scale+1e-6)&~1u)}:from;
     };
     const auto shrink=[](Extent from,double scale){
@@ -104,6 +109,8 @@ inline SrStageExtents srStageExtents(Extent source,SrTarget target,SrPrescale pr
     }
     return s;
 }
+enum class SrSizing { ScaleToTarget, Source, SourceThenResize };
+
 struct ResolutionPlan {
     Extent source,base,nr,flow,fg,output;
     // What SR reads and writes. Single-step SR: srInput==source, srOutput==base.
@@ -115,14 +122,17 @@ struct ResolutionPlan {
     uint64_t settingsRevision=0;
     static ResolutionPlan make(Extent source,bool sr,NrSizePolicy policy,bool exporting,uint64_t revision=0,SrTarget target=SrTarget::Uhd4K,bool nrBeforeSr=false,unsigned manualHeightBudget=0,
                                SrPrescale prescale=SrPrescale::Off,SrOutput output=SrOutput::Target,
-                               bool dual=false,SrTarget secondTarget=SrTarget::Uhd4K) {
+                               bool dual=false,SrTarget secondTarget=SrTarget::Uhd4K,Extent baseCap={},
+                               SrSizing sizing=SrSizing::ScaleToTarget) {
         if(!source.valid())throw std::invalid_argument("invalid SDR source extent");
         if(!validSrTarget(target))throw std::invalid_argument("invalid SR target");
         if(!validNrSizePolicy(policy))throw std::invalid_argument("invalid NR size policy");
         if(!validSrPrescale(prescale)||!validSrOutput(output))throw std::invalid_argument("invalid SR prescale or output");
         if(!validSrTarget(secondTarget))throw std::invalid_argument("invalid second SR target");
         ResolutionPlan p; p.source=source;p.base=p.srInput=p.srOutput=source;
-        if(sr){
+        if(sr&&sizing==SrSizing::SourceThenResize){
+            p.base=srStageExtents(source,target,SrPrescale::Off,output).output;
+        }else if(sr&&sizing==SrSizing::ScaleToTarget){
             const auto stage=srStageExtents(source,target,prescale,output);
             p.srInput=stage.input;p.srOutput=stage.evaluated;p.base=stage.output;
             p.srPrescaleIneffective=stage.prescaleIneffective;p.srOutputIneffective=stage.outputIneffective;
@@ -138,8 +148,16 @@ struct ResolutionPlan {
             }
         }
         if(!p.firstSrOutput.valid())p.firstSrOutput=p.srOutput;
+        // G2b (deep-perf 2026-11-30): a source larger than the monitor is processed at the
+        // size it is shown (aspect kept, even sizes) when the user asks for it. Live
+        // preview without SR only (SR has its own target, G2a).
+        if(baseCap.valid()&&!sr&&!exporting&&(p.base.width>baseCap.width||p.base.height>baseCap.height)){
+            const double s=std::min(double(baseCap.width)/p.base.width,double(baseCap.height)/p.base.height);
+            p.base={std::max(2u,uint32_t(p.base.width*s+1e-6)&~1u),std::max(2u,uint32_t(p.base.height*s+1e-6)&~1u)};
+            p.srInput=p.srOutput=p.firstSrOutput=p.base;
+        }
         p.srApplied=sr&&p.srOutput!=p.srInput;p.nr=p.base;
-        if(nrBeforeSr&&!exporting)p.nr=source;
+        if(nrBeforeSr&&sr&&!exporting)p.nr=source;
         if(!exporting&&policy!=NrSizePolicy::Native) {
             // A bounded backend supplies its existing maximum budget. Manual
             // 100% then means that available input; other backends use the
@@ -149,7 +167,7 @@ struct ResolutionPlan {
             const double fit=manual&&manualHeightBudget==0?1.0:
                 std::min({1.0,(limit*16.0/9.0)/p.nr.width,limit/p.nr.height});
             const double scale=fit*(manual?double(nrSizePercent(policy))/100.0:1.0);
-            if(scale<1.0)p.nr={std::max(1u,uint32_t(p.nr.width*scale)&~1u),std::max(1u,uint32_t(p.nr.height*scale)&~1u)};
+            if(scale<1.0)p.nr={std::max(1u,uint32_t(p.nr.width*scale+1e-6)&~1u),std::max(1u,uint32_t(p.nr.height*scale+1e-6)&~1u)};
         }
         p.flow=source;
         // NVOF reads source-space color. In the explicitly labelled realtime

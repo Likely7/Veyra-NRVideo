@@ -77,6 +77,72 @@ int wmain(int argc,wchar_t** argv){
       && hlg.transfer==TransferFunction::HLG && !dv.isProfile84();
   std::cout<<(ok?"PASS":"FAIL")<<" P8.4 stale PQ VUI survives upload color resolution\n";failures+=!ok;
  }
+ // Colour provenance and the opt-in HLG auto-detect (issue #350).
+ {
+  using pipeline::TransferFunction;
+  using pipeline::ColorSource;
+  AVFrame frame{};frame.format=AV_PIX_FMT_YUV420P10LE;frame.height=1080;
+  frame.colorspace=AVCOL_SPC_BT2020_NCL;frame.color_primaries=AVCOL_PRI_BT2020;
+  frame.color_trc=AVCOL_TRC_ARIB_STD_B67;
+  const auto hlg=pipeline::resolveFrameColor(frame);
+  const bool vuiOk=hlg.transfer==TransferFunction::HLG&&hlg.colorSource==ColorSource::Vui&&!hlg.transferAssumed;
+  std::cout<<(vuiOk?"PASS":"FAIL")<<" HLG VUI reports source=vui and is not assumed\n";failures+=!vuiOk;
+
+  // Transfer 14 is real BT.2020-10 SDR for HEVC; it must keep saying so, and say the
+  // value came from the VUI, so a viewer can tell it apart from a guess.
+  frame.color_trc=AVCOL_TRC_BT2020_10;
+  const auto t14=pipeline::resolveFrameColor(frame);
+  const bool t14Ok=t14.transfer==TransferFunction::BT2020_10&&t14.colorSource==ColorSource::Vui&&!t14.transferAssumed;
+  std::cout<<(t14Ok?"PASS":"FAIL")<<" transfer 14 stays BT2020-10 SDR with source=vui\n";failures+=!t14Ok;
+
+  frame.color_trc=AVCOL_TRC_UNSPECIFIED;
+  const auto unspecified=pipeline::resolveFrameColor(frame);
+  const bool fbOk=unspecified.colorSource==ColorSource::Fallback&&unspecified.transferAssumed;
+  std::cout<<(fbOk?"PASS":"FAIL")<<" undeclared transfer reports source=fallback\n";failures+=!fbOk;
+ }
+ // The inference and the hint must agree, and only the switch may turn the reading.
+ {
+  using pipeline::TransferFunction;
+  using pipeline::ColorSource;
+  pipeline::ColorDescription plain{};
+  plain.pixelFormat=pipeline::SourcePixelFormat::P010;
+  plain.matrix=pipeline::YuvMatrix::BT2020NCL;
+  plain.primaries=pipeline::ColorPrimaries::BT2020;
+  plain.transfer=TransferFunction::BT709;
+  plain.transferAssumed=true;
+  plain.colorSource=ColorSource::Fallback;
+
+  auto detected=plain;
+  const bool inferred=source::applyIptvHlgInference(detected,true);
+  const bool inferOk=inferred&&detected.transfer==TransferFunction::HLG
+      &&detected.colorSource==ColorSource::IptvHlg&&detected.transferAssumed;
+  std::cout<<(inferOk?"PASS":"FAIL")<<" switch on infers HLG for an undeclared BT2020 10-bit stream\n";failures+=!inferOk;
+
+  auto off=plain;
+  const bool offApplied=source::applyIptvHlgInference(off,false);
+  const bool offOk=!offApplied&&off.transfer==TransferFunction::BT709&&off.colorSource==ColorSource::Fallback;
+  std::cout<<(offOk?"PASS":"FAIL")<<" switch off leaves the SDR reading untouched\n";failures+=!offOk;
+
+  auto declared=plain;
+  declared.transfer=TransferFunction::BT2020_10;
+  declared.transferAssumed=false;
+  declared.colorSource=ColorSource::Vui;
+  const bool declaredOk=!source::applyIptvHlgInference(declared,true)&&declared.transfer==TransferFunction::BT2020_10;
+  std::cout<<(declaredOk?"PASS":"FAIL")<<" a declared transfer is never overridden by the inference\n";failures+=!declaredOk;
+
+  auto eightBit=plain;
+  eightBit.pixelFormat=pipeline::SourcePixelFormat::NV12;
+  const bool eightOk=!source::applyIptvHlgInference(eightBit,true)&&!source::looksLikeUndeclaredIptvHlg(eightBit);
+  std::cout<<(eightOk?"PASS":"FAIL")<<" 8-bit broad-gamut is not treated as HLG\n";failures+=!eightOk;
+
+  auto b709=plain;
+  b709.primaries=pipeline::ColorPrimaries::BT709;
+  const bool b709Ok=!source::looksLikeUndeclaredIptvHlg(b709);
+  std::cout<<(b709Ok?"PASS":"FAIL")<<" BT.709 primaries are not treated as HLG\n";failures+=!b709Ok;
+
+  const bool hintOk=source::looksLikeUndeclaredIptvHlg(plain)&&!source::looksLikeUndeclaredIptvHlg(declared);
+  std::cout<<(hintOk?"PASS":"FAIL")<<" the hint predicate matches the inference conditions\n";failures+=!hintOk;
+ }
  if(argc>1){
   std::vector<uint8_t> software;const float expectedPeak=argc>2?float(_wtof(argv[2])):0;
   for(bool hardware:{false,true}){

@@ -1,8 +1,49 @@
 // QML bridge: Status responsibilities.
 #include "veyra/media/FormatBadgeWindow.h"
 #include "../QmlPlayerBridge_p.h"
+#include <unordered_map>
 
 namespace veyra::ui {
+namespace {
+struct FrameTimeTracker {
+    uint64_t sessionId = 0;
+    uint64_t revision = 0;
+    uint64_t lastPresented = 0;
+    int64_t lastPresent100ns = 0;
+    std::chrono::steady_clock::time_point lastProgressWall{};
+    bool valid = false;
+};
+std::unordered_map<const QmlPlayerBridge*, FrameTimeTracker>& frameTimeTrackers() {
+    static std::unordered_map<const QmlPlayerBridge*, FrameTimeTracker> map;
+    return map;
+}
+std::optional<std::vector<int>> timingPath(const engine::EffectChain& chain, const engine::NodeGraphLayout& layout,
+                                           const engine::EffectChain& acceptedChain) {
+    std::vector<int> path;
+    if (chain.mode == engine::ChainMode::List) {
+        for (uint32_t i = 0; i < chain.nodeCount; ++i) path.push_back(int(i));
+    } else {
+        uint32_t id = layout.inputNext;
+        while (id > engine::NodeGraphLayout::Output && path.size() <= chain.nodeCount) {
+            const int index = layout.indexOf(chain, id);
+            if (index < 0) break;
+            path.push_back(index);
+            id = layout.next[size_t(index)];
+        }
+        engine::EffectChain projected;
+        if (id != engine::NodeGraphLayout::Output || !layout.project(chain, projected).accepted ||
+            engine::runtimeOrder(projected) != engine::runtimeOrder(acceptedChain)) return std::nullopt;
+    }
+    return path;
+}
+
+std::optional<diagnostics::GpuStage> nrTimingStage(const engine::ChainNode& node, unsigned& nextLayer) {
+    // Performance stack layers ahead of the first real NR layer have no GPU slot.
+    if (!node.enabled || (node.nr.residualStack && nextLayer == 0) || nextLayer >= diagnostics::kTimedNrLayers)
+        return std::nullopt;
+    return diagnostics::nrLayerStage(nextLayer++);
+}
+}
 bool QmlPlayerBridge::captureHalfRateSuggested() const{return impl_->snapshot.captureHalfRateSuggested;}
 // --- professional-page readouts ---------------------------------------------
 // These read fields the engine genuinely publishes. Where it publishes nothing,
@@ -29,6 +70,15 @@ QString QmlPlayerBridge::srStageSummary() const {
     if (plan.base != plan.srOutput) parts << size(plan.base);
     return parts.join(QStringLiteral(" → "));
 }
+bool QmlPlayerBridge::srUnscaled4kNotice() const {
+    const auto& s = impl_->snapshot;
+    const auto& plan = s.metrics.resolution;
+    if (!s.running || s.image || s.applying || !plan.output.valid() || plan.settingsRevision != s.applied.revision)
+        return false;
+    return s.applied.sr && !plan.srApplied && !s.smartSrActive &&
+        !engine::deblurVideoSr(s.applied.videoSrQuality) &&
+        plan.source.width >= 3840 && plan.source.height >= 2160;
+}
 QString QmlPlayerBridge::srStageNote() const {
     const auto& s = impl_->snapshot;
     const auto& plan = s.metrics.resolution;
@@ -41,11 +91,15 @@ QString QmlPlayerBridge::srStageNote() const {
         notes << tr("Intel XeSS 超分当前仅用于视频播放");
     if (plan.srPrescaleIneffective) notes << tr("第二次超分未执行：再次降低后的尺寸须小于基础超分结果及第二次目标。");
     if (plan.srOutputIneffective) notes << tr("超分后缩回未生效：超分须先放大画面，且缩回尺寸要小于超分结果。");
-    // Only the standard family restores a source already at the target size.
-    if (s.applied.sr && engine::vfxVideoSr(s.applied.videoSrQuality) && !plan.srApplied)
-        notes << tr("高码率和流媒体只做放大：片源已达到目标尺寸，所以没有运行；同尺寸修复请用标准。");
-    if (s.applied.sr && engine::spatialVideoSr(s.applied.videoSrQuality) && !plan.srApplied)
-        notes << tr("片源已达到目标尺寸。调高目标尺寸可启用此算法。");
+    if (s.applied.sr && engine::deblurVideoSr(s.applied.videoSrQuality) && !plan.srApplied && s.srActive)
+        notes << tr("1:1 AI 去模糊运行中（同分辨率清晰度修复）");
+    // Only show generic size hints when the dedicated 4K unscaled banner is not active.
+    if (!srUnscaled4kNotice()) {
+        if (s.applied.sr && engine::vfxVideoSr(s.applied.videoSrQuality) && !plan.srApplied)
+            notes << tr("高码率和强锐化只做放大：片源已达到目标尺寸，所以没有运行；同分辨率修复请切换 1:1 AI 去模糊。");
+        if (s.applied.sr && engine::spatialVideoSr(s.applied.videoSrQuality) && !plan.srApplied)
+            notes << tr("片源已达到目标尺寸。调高目标尺寸可启用此算法。");
+    }
     return notes.join(QStringLiteral("；"));
 }
 
@@ -78,10 +132,20 @@ bool QmlPlayerBridge::queuedFramesKnown() const {
 int QmlPlayerBridge::skippedFrames() const { return int(impl_->snapshot.previewSkipped); }
 
 QString QmlPlayerBridge::flowBackend() const {
-    // The snapshot carries a performance figure and a content rate, not a backend
-    // name; report the fact we do have and let it read as unmeasured otherwise.
     const auto& s = impl_->snapshot;
-    if (s.flowPerf == 0) return {};
+    if (!s.running) return {};
+    const auto& a = s.applied;
+    const bool flowUsed = a.usesDlaa() || (a.nr && (engine::motionUsesFlow(a.nrMotion) || a.usesNrTemporal())) ||
+        (a.sr && a.temporalSr() && engine::motionUsesFlow(a.srMotion)) ||
+        (a.multiplier > 1 && (engine::motionUsesFlow(a.fgMotion, a.frameGenerationBackend) ||
+            (a.fgBorderGuard && !engine::presentSinkFrameGeneration(a.frameGenerationBackend))));
+    if (!flowUsed && s.flowPerf == 0) return {};
+    switch (a.opticalFlowBackend) {
+    case engine::OpticalFlowBackend::Nvidia: return tr("NVIDIA 光流");
+    case engine::OpticalFlowBackend::AmdFidelityFx:
+        return a.amdFlowHalfResolution ? tr("AMD 光流 · 性能档") : tr("AMD 光流");
+    case engine::OpticalFlowBackend::GpuDis: return tr("GPU DIS 光流");
+    }
     return tr("GPU 光流");
 }
 
@@ -100,6 +164,9 @@ bool QmlPlayerBridge::setOpticalFlowChoice(int backend) {
 }
 
 QVariantList QmlPlayerBridge::stageTimings() const {
+    const QString lang = i18n::current();
+    if (impl_->stageTimingsGen == impl_->telemetryGeneration && impl_->stageTimingsLang == lang)
+        return impl_->cachedStageTimings;
     // Consume the existing GPU timestamp aggregates. Repeated NR layers share
     // a timestamp slot: this is stage sampling, NOT per-node attribution.
     // XeSS-internal FG is not measured by the graph's DLSS FG batch query.
@@ -128,48 +195,67 @@ QVariantList QmlPlayerBridge::stageTimings() const {
         {"呈现", Stage::Blit, "#58CAD4"},
     };
     const double budget = stageBudgetMs();
-    // Several NR layers: every layer marks the shared NR slot, so it only ever held the last
-    // layer's time (field report 2026-10-01). Each layer also has its own slot; with two or
-    // more layers measured, show those instead of the shared row.
-    std::vector<Row> shown;
-    unsigned measuredLayers = 0;
-    for (unsigned i = 0; i < diagnostics::kTimedNrLayers; ++i)
-        if (s.metrics.flow.gpuTiming[size_t(diagnostics::nrLayerStage(i))].samples > 0) ++measuredLayers;
+    const auto& chain = impl_->chain;
+    const auto path = timingPath(chain, impl_->layout, impl_->acceptedChain);
+    std::array<unsigned, engine::kMaxChainNodes> ordinals{};
+    unsigned ordinal = 0;
+    for (uint32_t i = 0; i < chain.nodeCount; ++i)
+        if (chain.nodes[i].type == engine::EffectType::NrEnhance) ordinals[i] = ++ordinal;
+    struct NrRow { unsigned ordinal; bool residualStack; Stage stage; };
+    std::vector<NrRow> nrRows;
+    bool measuredStack = false;
+    unsigned enabledNr = 0;
+    if (path) for (const int i : *path) {
+        const auto& node = chain.nodes[i];
+        if (!ordinals[i]) continue;
+        const auto stage = nrTimingStage(node, enabledNr);
+        if (!stage || s.metrics.flow.gpuTiming[size_t(*stage)].samples == 0) continue;
+        nrRows.push_back({ordinals[i], node.nr.residualStack, *stage});
+        measuredStack |= node.nr.residualStack;
+    }
     static const char* const layerLabels[] = {"NR 第1层", "NR 第2层", "NR 第3层", "NR 第4层"};
     static const char* const layerColors[] = {"#FF8A3D", "#FFA866", "#FFC28F", "#FFD9B8"};
-    for (const auto& r : rows) {
-        // Anti-aliasing and beauty rows appear only while those nodes run.
-        const bool optional = r.stage == Stage::AaNode0 || r.stage == Stage::AaNode1 ||
-            (r.stage >= Stage::BeautyNode0 && r.stage <= Stage::BeautyDetect);
-        if (optional && s.metrics.flow.gpuTiming[size_t(r.stage)].samples == 0) continue;
-        if (r.stage == Stage::Nr && measuredLayers >= 2) {
-            for (unsigned i = 0; i < diagnostics::kTimedNrLayers; ++i)
-                if (s.metrics.flow.gpuTiming[size_t(diagnostics::nrLayerStage(i))].samples > 0)
-                    shown.push_back({layerLabels[i], diagnostics::nrLayerStage(i), layerColors[i]});
-        } else shown.push_back(r);
-    }
-    for (const auto& r : shown) {
-        const auto& sample = s.metrics.flow.gpuTiming[size_t(r.stage)];
-        // The mean of the last second, as 1.4.4's dashboard showed; P95 rides along for the
-        // tooltip. Showing P95 alone read as "slower than 1.4.4" for the same work.
+    const auto append = [&](const QString& label, Stage stage, const char* color) {
+        const auto& sample = s.metrics.flow.gpuTiming[size_t(stage)];
         const bool measured = queuedFramesKnown() && sample.samples > 0 &&
             sample.mean && std::isfinite(*sample.mean) && *sample.mean >= 0.0;
         const double ms = measured ? *sample.mean : 0.0;
         QVariantMap item;
-        item["label"] = uiText(std::string_view(r.label));
+        item["label"] = label;
         item["ms"] = ms;
         item["p95"] = measured && sample.p95 ? *sample.p95 : 0.0;
         item["measured"] = measured;
+        // XeSS generates its frames inside the SDK, where the graph's FG query
+        // cannot time them: say so instead of a bare "unmeasured".
+        item["sdk"] = stage == Stage::FgBatch && fgBackendName() == QLatin1String("xess");
         item["samples"] = measured ? QVariant::fromValue<qulonglong>(sample.samples) : QVariant::fromValue<qulonglong>(0);
         item["domain"] = QStringLiteral("GPU timestamp P95");
-        item["color"] = QString::fromUtf8(r.color);
+        item["color"] = QString::fromUtf8(color);
         item["fraction"] = (measured && budget > 0.01) ? ms / budget : 0.0;
         out << item;
+    };
+    for (const auto& r : rows) {
+        const bool optional = r.stage == Stage::AaNode0 || r.stage == Stage::AaNode1 ||
+            (r.stage >= Stage::BeautyNode0 && r.stage <= Stage::BeautyDetect);
+        if (optional && s.metrics.flow.gpuTiming[size_t(r.stage)].samples == 0) continue;
+        if (r.stage == Stage::Nr && (nrRows.size() >= 2 || measuredStack)) {
+            for (const auto& layer : nrRows) {
+                const auto label = layer.residualStack ? tr("NR 残差层 %1").arg(layer.ordinal)
+                    : uiText(std::string_view(layerLabels[layer.ordinal - 1]));
+                append(label, layer.stage, layerColors[layer.ordinal - 1]);
+            }
+        } else append(uiText(std::string_view(r.label)), r.stage, r.color);
     }
+    impl_->stageTimingsGen = impl_->telemetryGeneration;
+    impl_->stageTimingsLang = lang;
+    impl_->cachedStageTimings = out;
     return out;
 }
 
 QVariantList QmlPlayerBridge::cpuTimings() const {
+    const QString lang = i18n::current();
+    if (impl_->cpuTimingsGen == impl_->telemetryGeneration && impl_->cpuTimingsLang == lang)
+        return impl_->cachedCpuTimings;
     const auto& flow=impl_->snapshot.metrics.flow;
     using Stage=diagnostics::CpuStage;
     const auto row=[&](const QString& label,Stage stage) {
@@ -177,12 +263,19 @@ QVariantList QmlPlayerBridge::cpuTimings() const {
         const bool measured=queuedFramesKnown()&&sample.samples&&sample.p95.has_value();
         return QVariantMap{{"label",label},{"measured",measured},{"p95",measured?*sample.p95:0.0}};
     };
-    return {row(tr("解码"),Stage::Decode),row(tr("提交"),Stage::Submit),
+    QVariantList out{row(tr("解码"),Stage::Decode),row(tr("提交"),Stage::Submit),
         row(tr("命令槽等待"),Stage::SlotWait),row(tr("GPU 就绪等待"),Stage::ReadyWait),
         row(tr("调度等待"),Stage::DeadlineWait),row(tr("呈现"),Stage::Present)};
+    impl_->cpuTimingsGen = impl_->telemetryGeneration;
+    impl_->cpuTimingsLang = lang;
+    impl_->cachedCpuTimings = out;
+    return out;
 }
 
 QVariantMap QmlPlayerBridge::nodeTimings() const {
+    const QString lang = i18n::current();
+    if (impl_->nodeTimingsGen == impl_->telemetryGeneration && impl_->nodeTimingsLang == lang)
+        return impl_->cachedNodeTimings;
     // Per-node GPU timestamp P95, keyed by the card id chain() publishes. An
     // editor node borrows a number only when the wired path it sits on is the
     // chain actually running; drafts, detached and disabled nodes never do.
@@ -190,23 +283,7 @@ QVariantMap QmlPlayerBridge::nodeTimings() const {
     const auto& c = impl_->chain;
     const auto& flow = impl_->snapshot.metrics.flow;
     const bool node = c.mode == engine::ChainMode::Node;
-    std::vector<int> path;
-    bool draft = false;
-    if (!node) {
-        for (uint32_t i = 0; i < c.nodeCount; ++i) path.push_back(int(i));
-    } else {
-        uint32_t id = impl_->layout.inputNext;
-        while (id > engine::NodeGraphLayout::Output && path.size() <= c.nodeCount) {
-            const int index = impl_->layout.indexOf(c, id);
-            if (index < 0) break;
-            path.push_back(index);
-            id = impl_->layout.next[size_t(index)];
-        }
-        engine::EffectChain projected;
-        draft = id != engine::NodeGraphLayout::Output || !impl_->layout.project(c, projected).accepted ||
-            engine::runtimeOrder(projected) != engine::runtimeOrder(impl_->acceptedChain);
-        if (draft) path.clear();
-    }
+    const auto path = timingPath(c, impl_->layout, impl_->acceptedChain);
     const bool live = queuedFramesKnown();
     const auto& snapshot = impl_->snapshot;
     // A failed optical-flow/NR backend can leave the requested editor layer
@@ -232,11 +309,17 @@ QVariantMap QmlPlayerBridge::nodeTimings() const {
         out[key.toString()] = item;
     };
     std::vector<bool> onPath(c.nodeCount, false);
-    for (const int i : path) onPath[size_t(i)] = true;
+    if (path) for (const int i : *path) onPath[size_t(i)] = true;
     for (uint32_t i = 0; i < c.nodeCount; ++i)
-        if (!onPath[i]) publish(i, draft ? QStringLiteral("draft") : QStringLiteral("idle"), std::nullopt);
+        if (!onPath[i]) publish(i, path ? QStringLiteral("idle") : QStringLiteral("draft"), std::nullopt);
+    if (!path) {
+        impl_->nodeTimingsGen = impl_->telemetryGeneration;
+        impl_->nodeTimingsLang = lang;
+        impl_->cachedNodeTimings = out;
+        return out;
+    }
     unsigned enabledNr = 0, colour = 0, antiAlias = 0, beauty = 0;
-    for (const int index : path) {
+    for (const int index : *path) {
         const auto i = uint32_t(index);
         const auto& n = c.nodes[i];
         std::optional<Stage> stage;
@@ -244,8 +327,10 @@ QVariantMap QmlPlayerBridge::nodeTimings() const {
         switch (n.type) {
         case engine::EffectType::NrEnhance:
             if (nrRejected) waiting = QStringLiteral("failed");
-            else if (n.enabled && enabledNr < diagnostics::kTimedNrLayers) stage = diagnostics::nrLayerStage(enabledNr);
-            if (n.enabled) ++enabledNr;
+            else {
+                stage = nrTimingStage(n, enabledNr);
+                if (!stage) waiting = QStringLiteral("untimed");
+            }
             break;
         case engine::EffectType::Color:
             // Parameter 0 before any SR/NR is fused into the input conversion
@@ -283,6 +368,9 @@ QVariantMap QmlPlayerBridge::nodeTimings() const {
         if (!n.enabled) { publish(i, QStringLiteral("disabled"), std::nullopt); continue; }
         publish(i, waiting, stage);
     }
+    impl_->nodeTimingsGen = impl_->telemetryGeneration;
+    impl_->nodeTimingsLang = lang;
+    impl_->cachedNodeTimings = out;
     return out;
 }
 
@@ -354,6 +442,23 @@ void QmlPlayerBridge::resetLiveDiagnostics() {
 
 
 // --- performance orbs and status light (#13) --------------------------------
+QVariantMap QmlPlayerBridge::autoTuneSample() const {
+    const auto& s = impl_->snapshot;
+    const auto& f = s.metrics.flow;
+    const auto& c = f.counters;
+    auto n = [](uint64_t v) { return QVariant::fromValue<qulonglong>(v); };
+    return {{"running", s.running && !s.failed}, {"capture", s.capture}, {"image", s.image},
+            {"submitFps", f.presentSubmitFps}, {"low1", f.presentLow1Fps.value_or(-1.0)},
+            {"realPresented", n(c.realPresented)}, {"generatedPresented", n(c.generatedPresented)},
+            {"expired", n(c.generatedExpiredAfterEval)}, {"skipped", n(c.fgSkippedBeforeEval)},
+            {"reduced", n(c.fgReduced)}, {"evaluated", n(c.fgEvaluated)}, {"candidates", n(c.fgCandidate)},
+            {"sourceAccepted", n(c.sourceAccepted)}, {"mailboxOverwritten", n(c.mailboxOverwritten)},
+            {"xessPresented", n(c.xessSdkPresented)},
+            {"processingP95", f.enhancementProcessing.p95.value_or(-1.0)},
+            {"stepDown", s.fgStepDownActive}, {"budgetLimited", s.fgBudgetLimited},
+            {"effectiveMultiplier", int(s.previewFgMultiplier)}, {"contentFps", s.contentFps},
+            {"gpu", gpuUtilizationKnown() ? gpuUtilization() : -1.0}};
+}
 double QmlPlayerBridge::gpuUtilization() const { return std::max(0.0, impl_->gpuUtil.load()); }
 bool QmlPlayerBridge::gpuUtilizationKnown() const { return impl_->gpuUtil.load() >= 0.0; }
 QString QmlPlayerBridge::runStatus() const { return impl_->runStatus; }
@@ -370,7 +475,8 @@ void QmlPlayerBridge::startGpuSampler() {
     // engine type across processes, busiest type wins. Sampled once a second on
     // its own thread; -1 means the counters are unavailable.
     auto* impl = impl_.get();
-    impl->gpuSampler = std::jthread([impl](std::stop_token stop) {
+    impl->gpuSampler = std::jthread([this, impl](std::stop_token stop) {
+        bool luidsReported = false;
         PDH_HQUERY query = nullptr; PDH_HCOUNTER counter = nullptr;
         if (PdhOpenQueryW(nullptr, 0, &query) != ERROR_SUCCESS) return;
         if (PdhAddEnglishCounterW(query, L"\\GPU Engine(*)\\Utilization Percentage", 0, &counter) != ERROR_SUCCESS) {
@@ -387,8 +493,32 @@ void QmlPlayerBridge::startGpuSampler() {
             buffer.resize(bytes);
             auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buffer.data());
             if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &bytes, &count, items) != ERROR_SUCCESS) continue;
-            std::map<std::wstring, double> byType;
-            // Instance names carry the adapter: pid_<n>_luid_0x<high>_0x<low>_phys_..._engtype_<type>.
+            if (!luidsReported) {
+                // Which adapters have engines (the real GPUs, not a virtual display driver's
+                // shadow adapter): hand the set to the GUI thread once, which rebuilds the
+                // adapter list (P1, B6). The sampler is joined before the bridge goes away.
+                luidsReported = true;
+                std::set<uint64_t> luids;
+                for (DWORD i = 0; i < count; ++i) {
+                    unsigned high = 0, low = 0;
+                    if (const wchar_t* at = items[i].szName ? wcsstr(items[i].szName, L"luid_") : nullptr;
+                        at && swscanf_s(at, L"luid_0x%x_0x%x", &high, &low) == 2) luids.insert(uint64_t(high) << 32 | low);
+                }
+                if (!luids.empty())
+                    QMetaObject::invokeMethod(this, [this, luids] {
+                        impl_->gpuEngineLuidSet = luids;
+                        if (!impl_->enumerateGpuAdapters()) return;
+                        impl_->resolveGpuMonitor();
+                        impl_->applyComputeGpu();
+                        emit preferencesChanged();
+                    }, Qt::QueuedConnection);
+            }
+            std::map<std::wstring, double> byEngine;
+            // Instance names carry the adapter: pid_<n>_luid_0x<high>_0x<low>_phys_<p>_eng_<e>_engtype_<type>.
+            // D2 (2.2.3 plan, issue #435): sum each engine node over the processes and take the
+            // busiest node, as Task Manager does. Summing every node of one engine type (all
+            // Copy engines, all 3D nodes) read 95-100% on a 4090 with every effect off (~29%),
+            // and this value feeds the engine's overload guard.
             const uint64_t luid = impl->gpuMonitorLuid.load();
             const std::wstring luidKey = luid ? std::format(L"luid_0x{:08x}_0x{:08x}_", uint32_t(luid >> 32), uint32_t(luid)) : std::wstring{};
             for (DWORD i = 0; i < count; ++i) {
@@ -396,12 +526,14 @@ void QmlPlayerBridge::startGpuSampler() {
                 std::wstring name = items[i].szName ? items[i].szName : L"";
                 std::transform(name.begin(), name.end(), name.begin(), [](wchar_t ch) { return wchar_t(towlower(ch)); });
                 if (!luidKey.empty() && name.find(luidKey) == std::wstring::npos) continue;
-                const auto at = name.find(L"engtype_");
-                byType[at == std::wstring::npos ? std::wstring{} : name.substr(at + 8)] += items[i].FmtValue.doubleValue;
+                const auto at = name.find(L"luid_");
+                byEngine[at == std::wstring::npos ? name : name.substr(at)] += items[i].FmtValue.doubleValue;
             }
             double busiest = 0;
-            for (const auto& [type, value] : byType) busiest = std::max(busiest, value);
+            for (const auto& [engine, value] : byEngine) busiest = std::max(busiest, value);
             impl->gpuUtil = std::clamp(busiest, 0.0, 100.0);
+            // Same sample for the engine's GPU overload guard (P0-1); no UI thread involved.
+            impl->engine.reportGpuUtilization(impl->gpuUtil.load());
         }
         PdhCloseQuery(query);
     });
@@ -423,6 +555,61 @@ void QmlPlayerBridge::updateRunStatus() {
     QString status = tr("待机"), level = QStringLiteral("idle");
     QString action, hint;
     bool secondaryFgWarning = false;
+    // Explain a sustained scheduling downgrade and show what reached Present.
+    QString fgStepText, fgStepAdvice, fgEffBadge, fgEffDetail;
+    if (active && !s.applying && !s.failed && !s.remoteRecovering &&
+        s.fgStepDownActive && s.applied.multiplier > 1 && i.compareMode == 0) {
+        static const char* const vfgNames[] = {"低", "中", "高", "高+中", "高+低", "中+低"};
+        auto vfgTierName = [&](int q) {
+            const int clamped = (q >= 0 && q < int(engine::kVfgQualityCount)) ? q : 2;
+            return QStringLiteral("VFG ") + tr(vfgNames[clamped]);
+        };
+        QString tier;
+        switch (s.applied.frameGenerationBackend) {
+        case engine::FrameGenerationBackend::Vfg:
+            tier = vfgTierName(int(s.applied.vfgQuality));
+            break;
+        case engine::FrameGenerationBackend::Dlss: tier = tr("DLSS"); break;
+        case engine::FrameGenerationBackend::XeSS: tier = tr("XeSS"); break;
+        case engine::FrameGenerationBackend::Fsr: tier = tr("FSR 3.1"); break;
+        case engine::FrameGenerationBackend::Fsr4: tier = tr("FSR 4 ML"); break;
+        case engine::FrameGenerationBackend::Anr: tier = QStringLiteral("ANR FG"); break;
+        case engine::FrameGenerationBackend::AmdFrc: tier = QStringLiteral("AMD FRC"); break;
+        case engine::FrameGenerationBackend::Rife: tier = QStringLiteral("RIFE"); break;
+        case engine::FrameGenerationBackend::AmdVfg: tier = QStringLiteral("VFG"); break;
+        }
+        const unsigned requested = s.fgStepDownRequested ? s.fgStepDownRequested : s.applied.multiplier;
+        const bool isVfg = s.applied.frameGenerationBackend == engine::FrameGenerationBackend::Vfg;
+        const QString plannedTier = isVfg && s.fgStepDownEffectiveVfgQuality >= 0
+            ? vfgTierName(s.fgStepDownEffectiveVfgQuality) : tier;
+        const QString what = s.fgStepDownEffective <= 1 ? tr("补帧已暂时跳过")
+            : tr("调度采用 %1").arg(tr("%1 · %2X").arg(plannedTier).arg(s.fgStepDownEffective));
+        fgEffBadge = uiText(L"补帧调度降档");
+        if (const auto& group = f.fgPresented) {
+            if (const auto multiplier = group->completeMultiplier()) {
+                const QString submittedTier = group->vfgQuality >= 0 ? vfgTierName(group->vfgQuality) : tier;
+                fgEffBadge = tr("最近一组送显 %1").arg(tr("%1 · %2X").arg(submittedTier).arg(*multiplier));
+            } else if (group->submitted > 0) {
+                fgEffBadge = tr("最近一组送显 %1/%2 张生成帧").arg(group->submitted).arg(group->planned);
+            } else {
+                fgEffBadge = tr("最近一组未送显生成帧");
+            }
+        }
+        // Two decimals when one would print the same number for cost and budget.
+        const int digits = QString::number(s.fgStepDownFullMs, 'f', 1) == QString::number(s.fgStepDownBudgetMs, 'f', 1) ? 2 : 1;
+        if (s.fgStepDownAutoRegulate) {
+            fgStepText = tr("%1 %2X 已触发 VFG 自动调控，%3").arg(tier).arg(requested).arg(what);
+        } else {
+            fgStepText = s.fgStepDownFullMs > 0 && s.fgStepDownBudgetMs > 0 && s.fgStepDownFullMs > s.fgStepDownBudgetMs
+                ? tr("%1 %2X 每对约 %3 ms，超出 %4 ms 预算，%5").arg(tier).arg(requested)
+                      .arg(s.fgStepDownFullMs, 0, 'f', digits).arg(s.fgStepDownBudgetMs, 0, 'f', digits).arg(what)
+                : tr("%1 %2X 超出显卡预算，%3").arg(tier).arg(requested).arg(what);
+        }
+        fgStepAdvice = s.applied.fgBorderGuard
+            ? tr("想稳定跑满可改用中档或 2X，或降低 NR/超分；画面边缘修补在 4K 下每张生成帧约多 0.5 ms，也可以关掉。")
+            : tr("想稳定跑满可改用中档或 2X，或降低 NR/超分。");
+        fgEffDetail = fgStepText + tr("。") + fgStepAdvice;
+    }
     if (s.failed) { status = tr("错误"); level = QStringLiteral("err"); }
     else if (s.remoteRecovering) { status = tr("恢复中"); level = QStringLiteral("warn"); }
     // Paused to buffer a network source (#48): no pictures are due, so the output rate is not judged.
@@ -446,6 +633,23 @@ void QmlPlayerBridge::updateRunStatus() {
     else if (s.applying && s.running) { status = tr("调整中"); level = QStringLiteral("warn"); }
     else if (active) status = tr("采样中");
     else if (s.transport == engine::TransportState::Paused) status = tr("已暂停");
+    // P0-2: a step-down the user did not choose is named with its numbers. Applied after
+    // the regular judgement, never over an error, recovery or settings change, and not for
+    // refresh-alignment-only VFG auto-regulate when GPU is within budget.
+    if (!fgStepText.isEmpty() && !s.fgStepDownAutoRegulate && active && !s.applying && !s.failed && !s.remoteRecovering) {
+        status = uiText(L"补帧调度降档"); level = QStringLiteral("warn");
+        action = tr("性能不足"); hint = fgStepText + tr("。") + fgStepAdvice;
+        secondaryFgWarning = false;
+    }
+    // E3 (2.2.3 plan): high-quality present scaling costs 0.1-1.2 ms per present
+    // (field logs, 2026-11-22) and runs once per presented frame, so at 180 fps and
+    // more it adds up while the GPU is nearly full. Only a hint; nothing is changed.
+    if (action.isEmpty() && active && !s.applying && !s.failed && i.presentation.highQualityScaling &&
+        f.presentSubmitFps >= 180.0 && gpuUtilizationKnown() && gpuUtilization() >= 90.0) {
+        action = tr("显卡吃紧");
+        hint = tr("当前每秒送显 %1 帧、显卡占用 %2%。高质量送显缩放每送显一帧都要算一次，可在 显示 → 送显画面缩放 改为「省性能」。")
+            .arg(qRound(f.presentSubmitFps)).arg(qRound(gpuUtilization()));
+    }
     QStringList options;
     const auto chosen=settings();
     const auto content=engine::currentContentRate(chosen.content);
@@ -527,6 +731,12 @@ void QmlPlayerBridge::updateRunStatus() {
         else if (s.dynamicHudState == 2) options << tr("动态 HUD 保护 · 无法启用");
         else if (s.dynamicHudState == 3) options << tr("动态 HUD 保护 · 当前补帧方式不支持");
     }
+    if (s.running && !s.image && s.applied.multiplier > 1 && s.applied.fgAntiFlicker) {
+        if (engine::presentSinkFrameGeneration(s.applied.frameGenerationBackend))
+            options << tr("补帧防闪烁 · 当前补帧方式不支持");
+        else
+            options << tr("补帧防闪烁");
+    }
     QStringList detail;
     if (secondaryFgWarning) detail << tr("补帧降档");
     if(s.transport==engine::TransportState::Playing&&!s.image&&i.presentation.fullscreen){
@@ -552,6 +762,7 @@ void QmlPlayerBridge::updateRunStatus() {
             : tr("当前帧率 %1 fps 超出屏幕刷新率 %2 Hz，建议降至 %3X 来获得更好的延迟体验")
                   .arg(output, 0, 'f', 0).arg(s.displayFgRefreshHz, 0, 'f', 0).arg(s.displayFgSuggestion);
     }
+    if (!fgStepText.isEmpty()) fgHint = fgStepText;
     if (s.running && !s.image) {
         if (s.applied.multiplier > 1) {
             QString backend;
@@ -563,7 +774,8 @@ void QmlPlayerBridge::updateRunStatus() {
             case engine::FrameGenerationBackend::Anr: backend = QStringLiteral("ANR FG"); break;
             case engine::FrameGenerationBackend::AmdFrc: backend = QStringLiteral("AMD FRC"); break;
             case engine::FrameGenerationBackend::Rife: backend = QStringLiteral("RIFE"); break;
-            case engine::FrameGenerationBackend::Vfg: backend = QStringLiteral("NVIDIA VFG"); break;
+            case engine::FrameGenerationBackend::AmdVfg: backend = tr("VFG（性能优化版）"); break;
+            case engine::FrameGenerationBackend::Vfg: backend = s.vfgDmlActive ? tr("VFG（性能优化版）") : tr("VFG（原版）"); break;
             }
             detail << tr("补帧 %1X · %2").arg(s.applied.multiplier)
                           .arg(backend);
@@ -576,6 +788,7 @@ void QmlPlayerBridge::updateRunStatus() {
         // Live output hint (DisplayFgBudget.h): a suggestion only, the
         // multiplier stays the user's choice.
         else if (!fgHint.isEmpty()) detail << fgHint;
+        if (!fgStepText.isEmpty() && fgHint != fgStepText) detail << fgStepText;
         // Why VFG cannot hold the requested multiplier. One VFG interpolation
         // costs about the same at any resolution, so what fits follows from its
         // measured cost, the rest of the chain and the source interval; the
@@ -612,26 +825,167 @@ void QmlPlayerBridge::updateRunStatus() {
     if (active && f.rateWindowReady && rate.targetFps>0)ratio=rate.actualFps/rate.targetFps;
     const bool ratioChanged = std::abs(ratio - i.rateRatio) > 0.005;
     i.rateRatio = ratio;
-    // Frame-time line: the submit interval while playing (a real display rate is
-    // not available here), 48 samples = 12 s at the 250 ms cadence.
-    if (active && submitFpsKnown() && submitFps() > 0.5) {
-        i.frameTimes.push_back(1000.0 / submitFps());
-        while (i.frameTimes.size() > 48) i.frameTimes.pop_front();
-    } else if (!s.running && !i.frameTimes.empty()) i.frameTimes.clear();
+    // Frame-time line: real per-tick present pace (delta lastPresent100ns / delta presented,
+    // plus active stall detection) combined with real panel-displayed FPS when available,
+    // instead of a synthetic flat 1000 / 1s-average submitFps line (L4-3.1). 48 samples = 12 s.
+    {
+        auto& trackers = frameTimeTrackers();
+        if (trackers.size() > 16 && !trackers.contains(this)) trackers.clear();
+        if (!s.running) {
+            trackers.erase(this);
+            if (!i.frameTimes.empty()) i.frameTimes.clear();
+        } else if (!active || s.applying) {
+            if (auto it = trackers.find(this); it != trackers.end()) it->second.valid = false;
+        } else {
+            auto& tracker = trackers[this];
+            const bool xess = s.applied.multiplier > 1
+                && s.applied.frameGenerationBackend == engine::FrameGenerationBackend::XeSS
+                && f.xessSdkSubmitFps > 0.0;
+            const uint64_t presented = xess ? f.counters.xessSdkPresented
+                : (f.counters.realPresented + f.counters.generatedPresented);
+            const int64_t presentTime = f.lastPresent100ns;
+            const auto wallNow = std::chrono::steady_clock::now();
+            double tickIntervalMs = 0.0;
+            if (tracker.valid && tracker.sessionId == s.sessionId && tracker.revision == s.applied.revision
+                && presented >= tracker.lastPresented) {
+                if (presented > tracker.lastPresented && presentTime > tracker.lastPresent100ns) {
+                    tickIntervalMs = double(presentTime - tracker.lastPresent100ns)
+                        / (10000.0 * double(presented - tracker.lastPresented));
+                    tracker.lastProgressWall = wallNow;
+                } else if (presented > tracker.lastPresented) {
+                    const double wallMs = std::chrono::duration<double, std::milli>(wallNow - tracker.lastProgressWall).count();
+                    if (wallMs > 1.0) tickIntervalMs = wallMs / double(presented - tracker.lastPresented);
+                    tracker.lastProgressWall = wallNow;
+                } else if (tracker.lastPresented > 0) {
+                    const double stallMs = std::chrono::duration<double, std::milli>(wallNow - tracker.lastProgressWall).count();
+                    if (stallMs >= 100.0) tickIntervalMs = std::min(stallMs, 5000.0);
+                }
+            } else {
+                tracker.lastProgressWall = wallNow;
+            }
+            tracker.sessionId = s.sessionId;
+            tracker.revision = s.applied.revision;
+            tracker.lastPresented = presented;
+            tracker.lastPresent100ns = presentTime;
+            tracker.valid = true;
+
+            const double displayIntervalMs = (s.metrics.displayFps && std::isfinite(*s.metrics.displayFps) && *s.metrics.displayFps > 0.5)
+                ? (1000.0 / *s.metrics.displayFps) : 0.0;
+            double sampleMs = 0.0;
+            if (tickIntervalMs > 0.0 && displayIntervalMs > 0.0) sampleMs = std::max(tickIntervalMs, displayIntervalMs);
+            else if (displayIntervalMs > 0.0) sampleMs = displayIntervalMs;
+            else if (tickIntervalMs > 0.0) sampleMs = tickIntervalMs;
+            else if (submitFpsKnown() && submitFps() > 0.5) sampleMs = 1000.0 / submitFps();
+
+            if (sampleMs > 0.0 && std::isfinite(sampleMs)) {
+                i.frameTimes.push_back(std::clamp(sampleMs, 0.5, 5000.0));
+                while (i.frameTimes.size() > 48) i.frameTimes.pop_front();
+            }
+        }
+    }
     const QString text = detail.join(QStringLiteral(" · "));
     const double gpu = i.gpuUtil.load();
     const double target=active&&f.rateWindowReady&&rate.targetFps>0?rate.targetFps:-1;
     const bool changed = ratioChanged || active || status != i.runStatus || level != i.runLevel || text != i.runDetail ||
                          action != i.runAction || hint != i.runHint ||
                          options!=i.runOptions || std::abs(target-i.effectiveOutputFps)>.05 || std::abs(gpu - i.gpuPublished) > 0.05 ||
-                         fgHint != i.fgDisplayHint || vrrLevel != i.vrrState || displayChecking != i.displayChecking ||
+                         fgHint != i.fgDisplayHint || fgEffBadge != i.fgEffectiveBadge || fgEffDetail != i.fgEffectiveDetail ||
+                         vrrLevel != i.vrrState || displayChecking != i.displayChecking ||
                          hdr != i.displayHdr || std::abs(refreshHz - i.displayRefreshHz) > .01;
     i.runStatus = status; i.runLevel = level; i.runDetail = text; i.gpuPublished = gpu;
     i.runAction = action; i.runHint = hint;
-    i.runOptions=options;i.effectiveOutputFps=target;i.fgDisplayHint=fgHint;i.vrrState=vrrLevel;i.displayChecking=displayChecking;
+    i.runOptions=options;i.effectiveOutputFps=target;i.fgDisplayHint=fgHint;
+    i.fgEffectiveBadge=fgEffBadge;i.fgEffectiveDetail=fgEffDetail;
+    i.vrrState=vrrLevel;i.displayChecking=displayChecking;
     i.displayHdr=hdr;i.displayRefreshHz=refreshHz;
     if (changed) emit perfChanged();
     if (!recheckNotice.isEmpty()) emit notice(recheckNotice, recheckFailed);
+    syncAutoWindowsHdr();
+}
+
+void QmlPlayerBridge::syncAutoWindowsHdr(bool immediate) {
+    auto& i = *impl_;
+    const auto now = std::chrono::steady_clock::now();
+    constexpr auto kDebounce = std::chrono::milliseconds(1000);
+    constexpr auto kCooldown = std::chrono::milliseconds(2500);
+
+    const bool enabled = i.prefBool("autoWindowsHdr", false);
+    const auto& s = i.snapshot;
+    const auto curSettings = settings();
+
+    // Keep last known HDR-signal state during transient opening/rebuild windows
+    // so display mode reconfiguration never triggers an on/off oscillation loop.
+    const bool opening = i.openingSource || s.transport == engine::TransportState::Opening;
+    if (!s.running) {
+        i.autoHdrLastSignal = false;
+    } else if (!opening) {
+        i.autoHdrLastSignal = s.sourceHdr || curSettings.videoHdr.enabled;
+    }
+
+    const bool want = enabled && i.presentation.fullscreen && s.running &&
+                      !curSettings.forceSdrPreview && i.autoHdrLastSignal;
+
+    auto restoreManaged = [&](const char* reason) {
+        if (!i.autoHdrManaged) return;
+        const HMONITOR mon = i.autoHdrMonitor;
+        const bool shouldDisable = i.autoHdrSavedState.has_value() && !*i.autoHdrSavedState;
+        i.autoHdrManaged = false;
+        i.autoHdrMonitor = nullptr;
+        i.autoHdrSavedState.reset();
+        i.autoHdrPendingWant.reset();
+        if (shouldDisable && mon && gfx::PresentSink::setMonitorHdrEnabled(mon, false)) {
+            i.autoHdrCooldownUntil = now + kCooldown;
+            i.engine.displayStates().invalidate(reason);
+            veyra::log::info("display-color", std::format("auto-windows-hdr disabled ({})", reason));
+        }
+    };
+
+    if (!enabled) {
+        restoreManaged("auto-windows-hdr-off");
+        return;
+    }
+
+    if (want == i.autoHdrManaged) {
+        i.autoHdrPendingWant.reset();
+        return;
+    }
+
+    if (!immediate) {
+        if (!i.autoHdrPendingWant || *i.autoHdrPendingWant != want) {
+            i.autoHdrPendingWant = want;
+            i.autoHdrPendingSince = now;
+            return;
+        }
+        if (now - i.autoHdrPendingSince < kDebounce || now < i.autoHdrCooldownUntil) return;
+    }
+    i.autoHdrPendingWant.reset();
+
+    if (want) {
+        HWND wnd = i.videoWindow ? GetAncestor(i.videoWindow, GA_ROOT) : nullptr;
+        if (!wnd && i.videoWindow) wnd = i.videoWindow;
+        if (!wnd) if (auto* focus = QGuiApplication::focusWindow()) wnd = reinterpret_cast<HWND>(focus->winId());
+        if (!wnd) { for (auto* w : QGuiApplication::topLevelWindows()) { if (w && w->isVisible()) { wnd = reinterpret_cast<HWND>(w->winId()); break; } } }
+        const HMONITOR mon = wnd ? MonitorFromWindow(wnd, MONITOR_DEFAULTTONEAREST) : nullptr;
+        const auto current = gfx::PresentSink::queryMonitorHdrEnabled(mon);
+        if (!current) return;
+        if (*current) {
+            // User already had Windows HDR on: leave it untouched on exit.
+            i.autoHdrManaged = false;
+            i.autoHdrSavedState.reset();
+            i.autoHdrMonitor = nullptr;
+            return;
+        }
+        if (gfx::PresentSink::setMonitorHdrEnabled(mon, true)) {
+            i.autoHdrManaged = true;
+            i.autoHdrMonitor = mon;
+            i.autoHdrSavedState = false;
+            i.autoHdrCooldownUntil = now + kCooldown;
+            i.engine.displayStates().invalidate("auto-windows-hdr-on");
+            veyra::log::info("display-color", "auto-windows-hdr enabled on fullscreen HDR");
+        }
+    } else {
+        restoreManaged("auto-windows-hdr-restore");
+    }
 }
 
 

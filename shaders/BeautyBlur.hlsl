@@ -10,20 +10,29 @@ Texture2D<float4> Source : register(t0);
 ByteAddressBuffer Roi : register(t3);
 RWTexture2D<float4> Target : register(u0);
 
+groupshared float sGaussWeights[25];
+
 [numthreads(8, 8, 1)]
-void main(uint3 id : SV_DispatchThreadID) {
+void main(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex) {
+    const float sigma = max(bSigma, 0.35);
+    const int radius = int(min(ceil(3.0 * sigma), 12.0));
+    const uint taps = uint(radius * 2 + 1);
+    if (lane < taps) {
+        const int k = int(lane) - radius;
+        sGaussWeights[lane] = exp(-0.5 * float(k * k) / (sigma * sigma));
+    }
+    GroupMemoryBarrierWithGroupSync();
+
     const uint2 lowExtent = Roi.Load2(kRoiLowSize);
     if (any(id.xy >= lowExtent)) return;
     const int2 origin = int2(Roi.Load2(kRoiLowOrigin));
     const int2 cell = origin + int2(id.xy);
     const int2 axis = (bPass & 1u) ? int2(0, 1) : int2(1, 0);
     const int2 lo = origin, hi = origin + int2(lowExtent) - 1;
-    const float sigma = max(bSigma, 0.35);
-    const int radius = int(min(ceil(3.0 * sigma), 12.0));
     float4 sum = 0.0;
     float weights = 0.0;
     for (int k = -radius; k <= radius; ++k) {
-        const float w = exp(-0.5 * float(k * k) / (sigma * sigma));
+        const float w = sGaussWeights[uint(k + radius)];
         sum += w * Source.Load(int3(clamp(cell + axis * k, lo, hi), 0));
         weights += w;
     }

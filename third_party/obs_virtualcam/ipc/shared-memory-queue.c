@@ -170,7 +170,7 @@ void video_queue_heartbeat(video_queue_t* vq){
 }
 bool video_queue_write(video_queue_t* vq,uint8_t** data,uint32_t* pitch,uint64_t timestamp){
     if(!vq||!vq->is_writer||!data||!data[0]||!data[1]||!pitch||pitch[0]<vq->cx||pitch[1]<vq->cx)return false;
-    const DWORD acquired=WaitForSingleObject(vq->mutex,2);
+    const DWORD acquired=WaitForSingleObject(vq->mutex,15);
     if(acquired!=WAIT_OBJECT_0&&acquired!=WAIT_ABANDONED)return false;
     struct queue_header* h=vq->header;
     InterlockedExchange(&h->dirty,1);
@@ -195,7 +195,7 @@ enum queue_state video_queue_state(video_queue_t* vq){
     return (enum queue_state)vq->header->state;
 }
 static bool lock(video_queue_t* vq){
-    const DWORD acquired=WaitForSingleObject(vq->mutex,5);
+    const DWORD acquired=WaitForSingleObject(vq->mutex,15);
     if(acquired==WAIT_ABANDONED){ReleaseMutex(vq->mutex);return false;}
     return acquired==WAIT_OBJECT_0;
 }

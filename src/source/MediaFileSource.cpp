@@ -347,7 +347,7 @@ AVPacket* MediaFileSource::buildEnhancementPacket(const AVPacket* packet) {
                 elDoviMeta_ = source::allocDoviMetadata();
             }
             const bool ok = elDoviMeta_ != nullptr &&
-                source::decodeRpuWithLibDovi(nal.data(), nal.size(), elDoviMeta_);
+                source::decodeRpuWithLibDovi(nal.data(), nal.size(), elDoviMeta_, &elDoviCm4_);
             if (ok) elDoviMetaValid_ = true;
             if (rpuReported < 3) {
                 ++rpuReported;
@@ -426,8 +426,57 @@ void MediaFileSource::dropStaleEl(int64_t oldestBasePts) {
 // Custom (P5): decode the Dolby Vision enhancement layer that rides inside the
 // same access units as the base layer. Any failure disables the path instead of
 // disturbing playback.
+void MediaFileSource::parseCm4FromBasePacket(const AVPacket* packet) {
+#if !VEYRA_HAVE_LIBDOVI
+    // Every symbol this function needs comes from the libdovi bridge, which is
+    // compiled out in a reduced build (VEYRA_ENABLE_LIBDOVI=OFF).
+    (void)packet;
+    baseCm4Valid_ = false;
+#else
+    baseCm4Valid_ = false;
+    if (packet == nullptr || packet->data == nullptr || packet->size <= 0) return;
+    const uint8_t* p = packet->data;
+    const size_t n = size_t(packet->size);
+    size_t off = 0;
+    while (off + 5 <= n) {
+        const uint32_t len = (uint32_t(p[off]) << 24) | (uint32_t(p[off + 1]) << 16) |
+                             (uint32_t(p[off + 2]) << 8) | uint32_t(p[off + 3]);
+        if (len < 3 || off + 4 + len > n) return;
+        if (((p[off + 4] >> 1) & 0x3F) == 62) {
+            if (cm4Meta_ == nullptr) cm4Meta_ = source::allocDoviMetadata();
+            if (cm4Meta_ != nullptr) {
+                const size_t payloadOff = off + 6;          // skip the 2-byte NAL header
+                const size_t payloadBytes = size_t(len) - 2;
+                if (payloadOff + payloadBytes <= n) {
+                    uint8_t* copy = static_cast<uint8_t*>(av_mallocz(payloadBytes + AV_INPUT_BUFFER_PADDING_SIZE));
+                    if (copy != nullptr) {
+                        ::memcpy(copy, p + payloadOff, payloadBytes);
+                        pipeline::DoviCm4Info parsed;
+                        if (source::decodeRpuWithLibDovi(copy, payloadBytes, cm4Meta_, &parsed)) {
+                            // A well-formed RPU with no vdr_dm_data parses fine but
+                            // yields no anchors; marking that valid would shadow the
+                            // L2 trims FFmpeg already extracted.
+                            baseCm4_ = parsed;
+                            baseCm4Valid_ = parsed.valid();
+                        }
+                        av_free(copy);
+                    }
+                }
+            }
+            return;
+        }
+        off += 4 + len;
+    }
+#endif
+}
+
 bool MediaFileSource::feedEnhancementLayer(const AVPacket* packet) {
     const auto elStart = std::chrono::steady_clock::now();
+    // Custom (完整 C): the creative anchors ride on the BASE packet, whatever the
+    // enhancement layer does, so parse them before the early return below.
+    // Throttled: a full libdovi parse per frame is measurable next to the P7
+    // reconstruction, and the anchors only move when the scene does.
+    if (elLayerEnabled_ && (sequence_ % 15) == 0) parseCm4FromBasePacket(packet);
 
     if (!elLayerEnabled_ || packet == nullptr || packet->data == nullptr || packet->size <= 0) return true;
     // The enhancement layer is sparse by design here: only about half the base
@@ -582,6 +631,11 @@ void MediaFileSource::closeEnhancementLayer() {
     if (elFrame_ != nullptr) { av_frame_free(&elFrame_); elFrame_ = nullptr; }
 #if VEYRA_HAVE_LIBDOVI
     if (elDoviMeta_ != nullptr) { av_free(elDoviMeta_); elDoviMeta_ = nullptr; elDoviMetaValid_ = false; }
+    // Custom (完整 C): the base-layer RPU buffer and its anchors go with the layer.
+    elDoviCm4_ = {};
+    cm4Reported_ = false;
+    if (cm4Meta_ != nullptr) { av_free(cm4Meta_); cm4Meta_ = nullptr; }
+    baseCm4_ = pipeline::DoviCm4Info{}; baseCm4Valid_ = false;
 #endif
     elParamSets_.clear();
     elLayerOpen_ = false;
@@ -950,6 +1004,24 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
     startTimeUs_ = demuxer_.startTimeUs();
     veyra::log::info("source-file", std::format("container start_us={} (PTS are absolute; frame timestamps subtract this)", startTimeUs_));
     info_.color = parseColor(params);
+    // Some IPTV 4K feeds carry HLG while declaring no transfer anywhere (the SPS
+    // VUI omits the colour fields and SEI 147 writes 0). With the switch on such a
+    // stream is read as HLG; with it off the SDR reading stands and the finding is
+    // recorded so the player can hint the viewer.
+    iptvHlg_ = desc.iptvHlgCompatibility;
+    if (source::applyIptvHlgInference(info_.color, desc.iptvHlgCompatibility)) {
+        veyra::log::info("source-file", std::format(
+            "HLG auto-detect: BT2020 NCL + {} with no declared transfer -> HLG "
+            "(inferred, source=iptv-hlg; turn the switch off if the picture darkens)",
+            info_.videoPixelFormatName));
+    } else if (!desc.iptvHlgCompatibility && source::looksLikeUndeclaredIptvHlg(info_.color)) {
+        // Switch off: keep SDR, only record the finding for the hint.
+        info_.looksLikeUndeclaredHlg = true;
+        veyra::log::info("source-file", std::format(
+            "looks like an undeclared IPTV HLG feed: BT2020 NCL + {} and no declared "
+            "transfer; keeping SDR and suggesting the HLG auto-detect switch",
+            info_.videoPixelFormatName));
+    }
     // Dolby Vision identification has two entry points: FFmpeg's DOVI
     // configuration record (from the base-layer SPS) and - when that record is
     // absent - a separate HEVC enhancement-layer stream, which only profile 7
@@ -1102,6 +1174,20 @@ SourceReadStatus MediaFileSource::readBase(pipeline::FramePacket& out, const AVF
         if (now - lastReadCall_ > std::chrono::seconds(2)) noOutputSince_ = {};
         lastReadCall_ = now;
     }
+    if (!decodeAheadError_.empty()) {
+        errorMessage_ = decodeAheadError_;
+        decodeAheadError_.clear();
+        return SourceReadStatus::Error;
+    }
+    if (decodeAheadSoftwareFallback_) {
+        // The packet sent ahead was rejected; the frame handed out last time is no
+        // longer in use, so the decoder may be replaced now.
+        decodeAheadSoftwareFallback_ = false;
+        if (!fallbackToSoftware("send-packet-error")) {
+            errorMessage_ = L"视频解码失败，已停止处理，请检查源文件是否损坏";
+            return SourceReadStatus::Error;
+        }
+    }
 readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fetch the next one
     const AVFrame* frame = nullptr;
     // Whether the packet that produced this frame carried enhancement layer data;
@@ -1123,7 +1209,13 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
             if(result==AVERROR_EOF)return SourceReadStatus::Eos;
             if(result!=AVERROR(EAGAIN)||filterDraining_){errorMessage_=L"去隔行输出失败，请查看诊断";return SourceReadStatus::Error;}
         }
-        frame = decoder_.receiveFrame();
+        auto deinterlaceInput = media::DeinterlaceInput::Disabled;
+        if (deinterlacer_.usesExtendedEdge()) {
+            deinterlaceInput = media::DeinterlaceInput::AllFrames;
+        } else if (deinterlaceEnabled_ && !deinterlacer_.active()) {
+            deinterlaceInput = media::DeinterlaceInput::InterlacedOnly;
+        }
+        frame = decoder_.receiveFrame(deinterlaceInput);
         if(frame){
             if(resumeAfterUs_!=INT64_MIN){
                 const auto pts=framePts(frame,decoder_.frameTimeBaseNum(),decoder_.frameTimeBaseDen(),startTimeUs_);
@@ -1327,6 +1419,11 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
             l1Side != nullptr && l1Side->size >= sizeof(AVDOVIMetadata)) {
             doviFrameInfo = extractDoviFrameInfo(
                 *reinterpret_cast<const AVDOVIMetadata*>(l1Side->data), dv.profile);
+            // Custom (完整 C): the creative anchors. L8 only comes from libdovi, so
+            // this is the one place the expansion can see it at all.
+            const bool elCm4Usable = elDoviMetaValid_ && elDoviCm4_.valid();
+            if (elCm4Usable) doviFrameInfo.cm4 = elDoviCm4_;
+            else if (baseCm4Valid_) doviFrameInfo.cm4 = baseCm4_;
             dumpDoviMapping(*reinterpret_cast<const AVDOVIMetadata*>(l1Side->data), sequence_);
         }
     }
@@ -1558,6 +1655,11 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
         }
     }
     info_.color = out.colorInfo;
+    // Re-apply the auto-detect inference on every write-back. parseColor() only
+    // reads the stream, so without this the SDR reading would overwrite the
+    // decision on the very first frame and the switch would look applied at open
+    // and then silently do nothing.
+    (void)source::applyIptvHlgInference(info_.color, iptvHlg_);
     // Custom (HDR Vivid): the HEVC parser attaches the CUVA 005.1 dynamic metadata
     // to the frame it belongs to. Report the stream as carrying it; the colour
     // chain deliberately stays on the static curve (no Vivid tone mapping yet),
@@ -1700,7 +1802,52 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
     ++framesRead_;
     noOutputSince_ = {};
     if (decodedFrame != nullptr) { *decodedFrame = frame; }
+    if (decodeAheadEligible(frame)) decodeAhead();
     return SourceReadStatus::Frame;
+}
+
+bool MediaFileSource::decodeAheadEligible(const AVFrame* frame) const
+{
+    static const bool disabled = std::getenv("VEYRA_TEST_NO_DECODE_AHEAD") != nullptr;
+    // nonBlocking_ identifies the playback consumer. Local files use a direct
+    // demuxer even in playback; network inputs use the shared demuxer and keep
+    // their existing buffering and recovery. Leave offline readers unchanged.
+    return decodeAheadAllowed_ && !disabled && frame != nullptr && frame->format == AV_PIX_FMT_D3D12 && decoder_.usingD3D12Frames() &&
+        nonBlocking_ && !tolerant_ && !demuxer_.shared() && !elLayerEnabled_ && !elLayerOpen_ &&
+        !deinterlacer_.active() && !draining_ && errorMessage_.empty() && decodeAheadError_.empty() &&
+        !decodeAheadSoftwareFallback_ && !waitKeyframe_;
+}
+
+void MediaFileSource::decodeAhead()
+{
+    // One packet. The handed-out frame lives in the decoder's own AVFrame; sending
+    // decodes into libavcodec's internal buffer (or the wrapper's bounded queue), on
+    // another pool surface (extra hardware frames are reserved at open).
+    const auto got = demuxer_.readVideoPacketEx(50, false);
+    if (got == media::FFmpegDemuxer::ReadResult::Eof) {
+        draining_ = true;
+        if (!decoder_.sendPacket(nullptr)) decodeAheadError_ = L"视频尾帧解码失败，已停止处理";
+        return;
+    }
+    if (got == media::FFmpegDemuxer::ReadResult::Cancelled) return;   // the owner is stopping; the next read sees it
+    if (got == media::FFmpegDemuxer::ReadResult::Error) {
+        decodeAheadError_ = L"源视频读取失败，已停止处理";
+        return;
+    }
+    // Only a shared demuxer can supply a reconnect discontinuity. This call
+    // must never flush the decoder while its current frame is borrowed.
+    if (got != media::FFmpegDemuxer::ReadResult::Packet) return;
+    const AVPacket* packet = demuxer_.currentPacket();
+    if (packet->flags & AV_PKT_FLAG_CORRUPT) {
+        veyra::log::error("source-file", "corrupt video packet; refusing to skip source data");
+        decodeAheadError_ = L"源视频包含损坏数据，已停止处理";
+        return;
+    }
+    if (!decoder_.sendPacket(packet)) { decodeAheadSoftwareFallback_ = true; return; }
+    if (!decodeAheadLogged_) {
+        decodeAheadLogged_ = true;
+        veyra::log::info("source-file", "decode-ahead active: the next packet is sent to the D3D12 decoder when a frame is handed out (VEYRA_TEST_NO_DECODE_AHEAD=1 turns it off)");
+    }
 }
 
 media::NetworkStats MediaFileSource::networkStats() const
@@ -1825,6 +1972,8 @@ bool MediaFileSource::seek(const pipeline::Rational& targetSeconds)
     // convert from its own RPU, exactly like the same frame after a fresh open.
     info_.color.dolbyVisionP5 = {};
     errorMessage_.clear();
+    decodeAheadError_.clear();
+    decodeAheadSoftwareFallback_ = false;
     draining_ = false;
     eofSignalled_ = false;
     pendingSeekFlag_ = true;
@@ -1842,6 +1991,9 @@ bool MediaFileSource::seek(const pipeline::Rational& targetSeconds)
 void MediaFileSource::close() noexcept
 {
     errorMessage_.clear();
+    decodeAheadError_.clear();
+    decodeAheadSoftwareFallback_ = false;
+    decodeAheadLogged_ = false;
     deinterlacer_.close();filterDraining_=false;
     closeEnhancementLayer();       // Custom (P5): release the EL decoder and its frame
     closeEnhancementSplitter();    // Custom (P7): and the bitstream filter feeding it

@@ -82,6 +82,24 @@ int main(int argc, char** argv) {
         check(bridge->recordingBitrateMbps() == 0 && bridge->recordingFpsLimit() == 0 && !bridge->recordingHevc() && !bridge->replayEnabled(),
               "turning two-pass off leaves the other recording defaults");
     }
+    // HDR screenshot mode preference (AutoSdr "sdr" default, "both", "hdr", invalid rejection, restart persistence).
+    {
+        auto bridge = makeBridge(profile);
+        check(bridge->hdrScreenshotMode() == QStringLiteral("sdr"), "fresh profile defaults hdrScreenshotMode to sdr");
+        check(!bridge->setPreference(QStringLiteral("hdrScreenshotMode"), QStringLiteral("avif")), "invalid hdrScreenshotMode is refused");
+        check(bridge->hdrScreenshotMode() == QStringLiteral("sdr"), "refused hdrScreenshotMode preserves default");
+        check(bridge->setPreference(QStringLiteral("hdrScreenshotMode"), QStringLiteral("both")), "both mode is accepted");
+        check(bridge->hdrScreenshotMode() == QStringLiteral("both"), "memory reads both mode back");
+        check(readPrefs(profile).value(QStringLiteral("hdrScreenshotMode")).toString() == QStringLiteral("both"), "preference file stores both mode");
+    }
+    {
+        auto bridge = makeBridge(profile);
+        check(bridge->hdrScreenshotMode() == QStringLiteral("both"), "reloaded profile preserves both hdrScreenshotMode");
+        check(bridge->setPreference(QStringLiteral("hdrScreenshotMode"), QStringLiteral("hdr")), "hdr-only mode is accepted");
+        check(bridge->hdrScreenshotMode() == QStringLiteral("hdr"), "memory reads hdr-only mode back");
+        check(bridge->setPreference(QStringLiteral("hdrScreenshotMode"), QStringLiteral("sdr")), "auto-sdr mode restores cleanly");
+        check(bridge->hdrScreenshotMode() == QStringLiteral("sdr"), "memory reads sdr mode back");
+    }
     std::printf("SUMMARY: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

@@ -22,7 +22,7 @@ Item {
         property int previewRotation: 0
         property int thumbnailGeneration: 0
         property string sourceName: "Seek fixture"
-        property string sourceSummary: ""
+        property string sourceSummary: "4K 60fps"
         property string positionText: "0:30"
         property string durationText: "1:40"
         property string currentPresetName: ""
@@ -32,6 +32,9 @@ Item {
         property var subtitleTracks: []
         property var audioTracks: []
         property var seeks: []
+        property var relativeSeeks: []
+        property var stopRequests: []
+        property var ps5: ({canEndStream:false, ending:false})
         property var liveTimeshift: ({enabled: false, available: false, start: 0, end: 0})
         readonly property bool timelineSeekable: !isCapture && (duration > 0 || liveTimeshift.available)
         function timelineSeconds(fraction) {
@@ -40,17 +43,20 @@ Item {
         }
         function returnToLive() { seekTo(liveTimeshift.end) }
         function seekTo(seconds) { seeks = seeks.concat([seconds]) }
-        function seekBy(seconds) { seekTo(duration * progress + seconds) }
+        function seekBy(seconds) { relativeSeeks = relativeSeeks.concat([seconds]); seekTo(duration * progress + seconds) }
+        function ps5EndStream(standby) { stopRequests = stopRequests.concat([standby]); return true }
+        function stopPlayback() { stopRequests = stopRequests.concat([false]) }
         function formatTime(seconds) { return String(Math.floor(seconds)) }
         function logUi(category, text) {}
         function setWindowMask(window, rect) {}
     }
-    CineBar { id: bar; x: 50; y: 220; width: 860; height: 92 }
+    CineBar { id: bar; x: 50; y: 220; width: 840; height: bar.implicitHeight }
     Window { id: wideHost; width: 1920; height: 1080 }
-    FullscreenBar { id: fullscreenBar; owner: wideHost; shown: false }
+    FullscreenBar { id: fullscreenBar; owner: wideHost; shown: false; pictureBottom: wideHost.height }
     Shortcut { sequence: "Right"; onActivated: veyra.seekBy(5) }
     SignalSpy { id: moveSpy; target: bar; signalName: "requestMove" }
     SignalSpy { id: hideSpy; target: bar; signalName: "requestHide" }
+    SignalSpy { id: dialogSpy; target: bar; signalName: "requestDialog" }
     TestCase {
         name: "CinemaSeek"
         when: windowShown
@@ -60,54 +66,127 @@ Item {
             root.Window.window.height = 650
             root.Window.window.requestActivate()
             veyra.seeks = []; veyra.duration = 100; veyra.isCapture = false
+            veyra.relativeSeeks = []; veyra.stopRequests = []
+            veyra.ps5 = {canEndStream:false, ending:false}
             veyra.hasSource = false
             veyra.currentPresetName = ""
             veyra.positionText = "0:30"
             veyra.durationText = "1:40"
             veyra.liveTimeshift = {enabled: false, available: false, start: 0, end: 0}
-            bar.width = 860
+            bar.width = 840
             bar.fullscreen = true
-            bar.wideTimeline = false
+            bar.hasTimeline = Qt.binding(() => veyra.timelineSeekable)
             fullscreenBar.cinema = false
             wideHost.width = 1920
+            wideHost.height = 1080
             moveSpy.clear()
             hideSpy.clear()
+            dialogSpy.clear()
         }
-        function test_fullscreen_timeline_uses_wide_layout_data() {
+        function transportModes() {
+            return [{tag:"fullscreen",full:true},{tag:"windowed",full:false}]
+        }
+        function glyphButton(item, glyph) {
+            if (item.glyph === glyph) return item
+            const children = item.children || []
+            for (let i = 0; i < children.length; ++i) {
+                const found = glyphButton(children[i], glyph)
+                if (found) return found
+            }
+            return null
+        }
+        function test_ps5_stop_opens_choice_without_power_data() { return transportModes() }
+        function test_ps5_stop_opens_choice_without_power(data) {
+            bar.fullscreen = data.full
+            const stop = findChild(bar, "ps5-end-stream")
+            const forward = glyphButton(bar, "fwd10")
+            verify(stop && forward)
+            veyra.ps5 = {canEndStream:true, ending:false}
+            tryCompare(stop, "visible", true)
+            verify(stop.enabled)
+            verify(!forward.visible, "The stop control replaces the forward transport slot")
+            waitForPolish(bar); wait(30)
+            mouseClick(stop, stop.width / 2, stop.height / 2)
+            compare(dialogSpy.count, 1)
+            compare(dialogSpy.signalArguments[0][0], "ps5-stop")
+            compare(veyra.stopRequests.length, 0, "Opening the choice must not disconnect or send a power command")
+            compare(veyra.relativeSeeks.length, 0)
+            compare(moveSpy.count, 0, "Clicking the stop control must not move the window")
+        }
+        function test_ps5_ending_stays_visible_but_disabled_data() { return transportModes() }
+        function test_ps5_ending_stays_visible_but_disabled(data) {
+            bar.fullscreen = data.full
+            veyra.ps5 = {canEndStream:false, ending:true}
+            const stop = findChild(bar, "ps5-end-stream")
+            verify(stop)
+            tryCompare(stop, "visible", true)
+            verify(!stop.enabled)
+            verify(!glyphButton(bar, "fwd10").visible)
+            waitForPolish(bar); wait(30)
+            mouseClick(stop, stop.width / 2, stop.height / 2)
+            compare(dialogSpy.count, 0)
+            compare(veyra.stopRequests.length, 0)
+            compare(veyra.relativeSeeks.length, 0)
+        }
+        function test_no_ps5_restores_transport_and_seek_data() { return transportModes() }
+        function test_no_ps5_restores_transport_and_seek(data) {
+            bar.fullscreen = data.full
+            const stop = findChild(bar, "ps5-end-stream")
+            const forward = glyphButton(bar, "fwd10")
+            verify(stop && forward)
+            veyra.ps5 = {canEndStream:true, ending:false}
+            tryCompare(stop, "visible", true)
+            veyra.ps5 = {canEndStream:false, ending:false}
+            tryCompare(stop, "visible", false)
+            verify(forward.visible)
+            waitForPolish(bar); wait(30)
+            mouseClick(forward, forward.width / 2, forward.height / 2)
+            compare(veyra.relativeSeeks.length, 1)
+            compare(veyra.relativeSeeks[0], 10)
+            const rail = findChild(bar, "cine-seek")
+            mouseClick(rail, rail.width * .6, rail.height / 2)
+            fuzzyCompare(veyra.seeks[veyra.seeks.length-1], 60, 1)
+            compare(dialogSpy.count, 0)
+            compare(veyra.stopRequests.length, 0)
+        }
+        function test_unified_floating_island_geometry_data() {
             return [
-                {tag: "file-1920", width: 1920, capture:false, timeshift:false, cinema:false, wide:true, expected:1872},
-                {tag: "file-1280", width: 1280, capture:false, timeshift:false, cinema:false, wide:true, expected:1232},
-                {tag: "file-768", width: 768, capture:false, timeshift:false, cinema:false, wide:false, expected:760},
-                {tag: "capture", width: 1920, capture:true, timeshift:false, cinema:false, wide:false, expected:860},
-                {tag: "timeshift", width: 1920, capture:false, timeshift:true, cinema:false, wide:true, expected:1872},
-                {tag: "cinema", width: 1920, capture:false, timeshift:false, cinema:true, wide:false, expected:860}
+                {tag: "full-file-1920", width: 1920, capture:false, timeshift:false, cinema:false, expW:960, expH:64},
+                {tag: "full-file-1280", width: 1280, capture:false, timeshift:false, cinema:false, expW:691, expH:64},
+                {tag: "full-file-768",  width: 768,  capture:false, timeshift:false, cinema:false, expW:640, expH:64},
+                {tag: "full-capture",   width: 1920, capture:true,  timeshift:false, cinema:false, expW:720, expH:48},
+                {tag: "full-timeshift", width: 1920, capture:false, timeshift:true,  cinema:false, expW:960, expH:64},
+                {tag: "min-file-1280",  width: 1280, capture:false, timeshift:false, cinema:true,  expW:840, expH:64},
+                {tag: "min-file-700",   width: 700,  capture:false, timeshift:false, cinema:true,  expW:668, expH:64},
+                {tag: "min-portrait",   width: 400,  capture:false, timeshift:false, cinema:true,  expW:368, expH:64},
+                {tag: "min-capture",    width: 1280, capture:true,  timeshift:false, cinema:true,  expW:680, expH:48}
             ]
         }
-        function test_fullscreen_timeline_uses_wide_layout(data) {
+        function test_unified_floating_island_geometry(data) {
             wideHost.width = data.width
             veyra.isCapture = data.capture
             veyra.duration = data.timeshift ? 0 : 100
             veyra.liveTimeshift = {enabled:data.timeshift, available:data.timeshift, start:10, end:70}
             fullscreenBar.cinema = data.cinema
-            compare(fullscreenBar.wideTimeline, data.wide)
-            compare(fullscreenBar.width, data.expected)
+            compare(fullscreenBar.barWidth, data.expW)
+            compare(fullscreenBar.barHeight, data.expH)
+            compare(fullscreenBar.width, data.expW)
             compare(fullscreenBar.visible, false, "The hidden bar must not place an overlay over video")
+            // Minimal floats 14px inside pictureBottom; fullscreen floats 20px above screen bottom.
+            const expectedY = wideHost.y + wideHost.height - fullscreenBar.height - (data.cinema ? 14 : 20)
+            compare(fullscreenBar.y, expectedY)
         }
-        function test_wide_timeline_seeks_precisely_and_keeps_keyboard_shortcut() {
-            root.width = 1680
-            root.Window.window.width = 1680
-            root.Window.window.requestActivate()
-            bar.width = 1550
-            bar.wideTimeline = true
+        function test_unified_timeline_seeks_precisely_and_keeps_keyboard_shortcut() {
+            bar.width = 960
+            bar.fullscreen = true
             veyra.duration = 3 * 3600
             veyra.positionText = "0:54:00"
             veyra.durationText = "3:00:00"
             verify(waitForRendering(bar))
             const rail = findChild(bar, "cine-seek")
-            tryVerify(function() { return rail.width > bar.width * .85 }, 500,
+            tryVerify(function() { return rail.width > bar.width * .78 }, 500,
                       "Seek rail uses " + rail.width + " of " + bar.width + " pixels")
-            console.log("Wide timeline spans " + rail.width + " of " + bar.width + " pixels")
-            compare(bar.height, 92)
+            compare(bar.implicitHeight, 64)
             const y = rail.height / 2
             mousePress(rail, rail.width * .15, y)
             verify(bar.interacting)
@@ -120,50 +199,59 @@ Item {
             tryVerify(function() { return veyra.seeks.length === count + 1 })
             compare(veyra.seeks[veyra.seeks.length - 1], 3245)
         }
-        function test_hide_fits_data() {
+        function test_controls_and_more_button_fit_cleanly_data() {
             const longPreset = "Long custom preset name ".repeat(8)
             return [
-                {tag:"windowed-860", width:860, full:false, capture:true, preset:"自定义"},
-                {tag:"file-760", width:760, full:true, capture:false, preset:longPreset},
-                {tag:"file-819", width:819, full:true, capture:false, preset:longPreset},
-                {tag:"file-820", width:820, full:true, capture:false, preset:longPreset}
+                {tag:"minimal-840", width:840, full:false, capture:false, preset:"自定义"},
+                {tag:"minimal-400", width:400, full:false, capture:false, preset:longPreset},
+                {tag:"full-960",    width:960, full:true,  capture:false, preset:longPreset},
+                {tag:"full-capture",width:720, full:true,  capture:true,  preset:longPreset}
             ]
         }
-        function test_hide_fits(data) {
+        function test_controls_and_more_button_fit_cleanly(data) {
             bar.width = data.width
             bar.fullscreen = data.full
             veyra.hasSource = true
             veyra.isCapture = data.capture
             veyra.currentPresetName = data.preset
             verify(waitForRendering(bar))
-            const hide = findChild(bar, "cine-hide")
-            const rail = findChild(bar, "cine-seek")
-            const end = hide.mapToItem(bar, hide.width, hide.height / 2)
-            verify(hide.width >= 32 && end.x <= bar.width - 15,
-                   "Hide hit area ends at " + end.x + " in a " + bar.width + " px pill")
-            verify(rail.width > 100, "The other controls must fit without crowding out seek")
-            mouseClick(hide, hide.width - 2, hide.height / 2)
-            compare(hideSpy.count, 1)
+            const more = findChild(bar, "cine-more")
+            const fullBtn = findChild(bar, "cine-fullscreen")
+            verify(more !== null && more.visible)
+            verify(fullBtn !== null && fullBtn.visible)
+            const end = fullBtn.mapToItem(bar, fullBtn.width, fullBtn.height / 2)
+            verify(end.x <= bar.width - 10, "Rightmost button ends at " + end.x + " in " + bar.width + "px bar")
+            if (!data.capture) {
+                const rail = findChild(bar, "cine-seek")
+                verify(rail.width > bar.width * 0.65, "Full-island seek rail stays generous: " + rail.width + "/" + bar.width)
+                compare(bar.implicitHeight, 64)
+            } else {
+                compare(bar.implicitHeight, 48)
+            }
         }
         function test_scrub_data() {
-            return [{tag:"fullscreen",full:true},{tag:"windowed",full:false}]
+            return [{tag:"fullscreen",full:true},{tag:"minimal",full:false}]
         }
         function test_scrub(data) {
             bar.fullscreen = data.full
             const rail = findChild(bar, "cine-seek")
-            verify(rail !== null && rail.width > 100)
-            mousePress(rail, rail.width * .2, 7)
+            verify(rail !== null && rail.width > 500)
+            const y = rail.height / 2
+            mousePress(rail, rail.width * .2, y)
             verify(bar.interacting, "A pressed seek rail must keep the control window active")
-            for (let i = 1; i <= 6; ++i) mouseMove(rail, rail.width * (.2 + .1*i), 7, 30)
-            mouseRelease(rail, rail.width * .8, 7)
+            for (let i = 1; i <= 6; ++i) mouseMove(rail, rail.width * (.2 + .1*i), y, 30)
+            mouseRelease(rail, rail.width * .8, y)
             compare(bar.interacting, false)
             verify(veyra.seeks.length > 0)
             fuzzyCompare(veyra.seeks[veyra.seeks.length-1], 80, 1)
             compare(moveSpy.count, 0, "Scrubbing must never move the window")
         }
         function test_drag_outside_clamps_and_retains_preview() {
+            verify(waitForRendering(bar))
             const rail = findChild(bar, "cine-seek")
-            mousePress(rail, rail.width * .5, 7)
+            tryVerify(function() { return rail.visible && rail.width > 500 && rail.height > 10 }, 500)
+            const y = rail.height / 2
+            mousePress(rail, rail.width * .5, y)
             mouseMove(rail, rail.width + 25, -25, 20)
             verify(bar.interacting)
             verify(bar.seekPreviewOpen, "Keep the preview inside the native mask while dragging outside")
@@ -173,26 +261,26 @@ Item {
         }
         function test_capture_does_not_seek() {
             veyra.isCapture = true
-            const rail = findChild(bar, "cine-seek")
-            mouseClick(rail, rail.width * .5, 7)
+            compare(bar.hasTimeline, false)
+            compare(bar.implicitHeight, 48)
             compare(bar.interacting, false)
             compare(veyra.seeks.length, 0)
         }
         function test_click_seek() {
             const rail = findChild(bar, "cine-seek")
-            mouseClick(rail, rail.width * .6, 7)
+            mouseClick(rail, rail.width * .6, rail.height / 2)
             fuzzyCompare(veyra.seeks[veyra.seeks.length-1], 60, 1)
             compare(bar.interacting, false)
         }
         function test_live_seek_and_return_data() {
-            return [{tag:"cinema",wide:false},{tag:"fullscreen-wide",wide:true}]
+            return [{tag:"minimal",full:false},{tag:"fullscreen",full:true}]
         }
         function test_live_seek_and_return(data) {
             veyra.duration = 0
             veyra.liveTimeshift = {enabled: true, available: true, start: 10, end: 70}
-            bar.wideTimeline = data.wide
+            bar.fullscreen = data.full
             const rail = findChild(bar, "cine-seek")
-            mouseClick(rail, rail.width * .5, 7)
+            mouseClick(rail, rail.width * .5, rail.height / 2)
             fuzzyCompare(veyra.seeks[0], 40, 0.5)
             const live = findChild(bar, "cine-return-live")
             verify(live && live.visible)
@@ -201,14 +289,15 @@ Item {
         }
         function test_cancel_stops_pending_seek() {
             const rail = findChild(bar, "cine-seek")
-            mousePress(rail, rail.width * .2, 7)
-            mouseMove(rail, rail.width * .7, 7, 10)
-            veyra.isCapture = true // Disabling MouseArea cancels the in-flight grab.
+            const y = rail.height / 2
+            mousePress(rail, rail.width * .2, y)
+            mouseMove(rail, rail.width * .7, y, 10)
+            veyra.isCapture = true
             tryCompare(bar, "interacting", false)
             const count = veyra.seeks.length
             wait(180)
             compare(veyra.seeks.length, count)
-            mouseRelease(rail, rail.width * .7, 7)
+            mouseRelease(rail, rail.width * .7, y)
         }
     }
 }

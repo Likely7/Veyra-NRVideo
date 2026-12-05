@@ -45,7 +45,7 @@ public:
     static bool eligible(const pipeline::EnhanceGraphDesc& desc){
         return desc.enableNr&&!desc.enableSr&&!desc.enableFg&&!desc.hdrInput&&!desc.hdrOutput&&!desc.videoHdr.enabled&&!desc.color.enabled&&desc.additionalColorCount==0&&
             !desc.videoDenoiseEnabled&&!desc.antiAliasActive()&&!desc.beautyActive()&&desc.nrHoldStrength==0&&desc.nrReuse==NrReuseMode::Off&&!desc.noFeatures&&!desc.noNgx&&!desc.stillImage&&!desc.nrAutoPoolLayer&&
-            currentNrRuntime(desc.nrRuntime)==NrRuntime::Ampere&&!desc.nrTemporal&&desc.nrLayersModel.size()<=1&&
+            currentNrRuntime(desc.nrRuntime)==NrRuntime::Ampere&&!desc.nrTemporal&&desc.nrLayersModel.size()<=1&&desc.nrModelLab.enabledModels==0&&
             std::none_of(desc.nrLayersTemporal.begin(),desc.nrLayersTemporal.end(),[](bool value){return value;})&&
             !desc.runtimeNodeOrder&&(!desc.fixedExecutionPlan||(
                 desc.fixedExecutionPlan->stepCount==1&&desc.fixedExecutionPlan->steps[0].type==EffectType::NrEnhance));

@@ -57,20 +57,30 @@ bool sameSnapshot(const veyra::engine::PlayerSnapshot& a, const veyra::engine::P
         a.transport == b.transport && a.sessionId == b.sessionId && a.position == b.position &&
         a.duration == b.duration && a.frames == b.frames && a.generated == b.generated &&
         a.captureHalfRateSuggested == b.captureHalfRateSuggested &&
-        a.status == b.status && a.savedFramePath == b.savedFramePath && a.backendWarning == b.backendWarning && a.nrPreparing == b.nrPreparing && a.sourceNotice == b.sourceNotice &&
+        a.status == b.status && a.savedFramePath == b.savedFramePath && a.savedFrameSecondaryPath == b.savedFrameSecondaryPath && a.savedFrameConvertedToSdr == b.savedFrameConvertedToSdr && a.backendWarning == b.backendWarning && a.nrPreparing == b.nrPreparing && a.sourceNotice == b.sourceNotice &&
         a.applying == b.applying && a.captureEnhancementLoading == b.captureEnhancementLoading &&
         a.rejectedRevision == b.rejectedRevision &&
         a.desired == b.desired && a.applied == b.applied && a.nrActive == b.nrActive &&
+        a.nrModelLabModels == b.nrModelLabModels &&
         a.srActive == b.srActive && a.fgActive == b.fgActive && a.failed == b.failed &&
+        a.fsrSrProviderVersion == b.fsrSrProviderVersion &&
+        a.fgStepDownActive == b.fgStepDownActive && a.fgStepDownRequested == b.fgStepDownRequested &&
+        a.fgStepDownEffective == b.fgStepDownEffective && a.fgStepDownFasterModel == b.fgStepDownFasterModel &&
+        a.fgStepDownMixed == b.fgStepDownMixed && a.fgStepDownAutoRegulate == b.fgStepDownAutoRegulate &&
+        a.fgStepDownEffectiveVfgQuality == b.fgStepDownEffectiveVfgQuality &&
         a.smartSrActive == b.smartSrActive && a.smartSrSettled == b.smartSrSettled && a.smartSrBlocked == b.smartSrBlocked &&
         a.smartSrWidth == b.smartSrWidth && a.smartSrHeight == b.smartSrHeight &&
         a.volume == b.volume && a.muted == b.muted && a.selectedAudioTrack == b.selectedAudioTrack &&
         a.audioTracks.size() == b.audioTracks.size() && a.running == b.running &&
+        a.captureAudio.inputChannels == b.captureAudio.inputChannels &&
+        a.captureAudio.inputBitstream == b.captureAudio.inputBitstream && a.captureAudio.error == b.captureAudio.error &&
         a.sourceWidth == b.sourceWidth && a.sourceHeight == b.sourceHeight &&
         a.sourceDisplayAspect == b.sourceDisplayAspect && a.sourceRotationDegrees == b.sourceRotationDegrees &&
         a.capture == b.capture && a.image == b.image && a.captureRecovering == b.captureRecovering &&
         a.captureReconnectAttempts == b.captureReconnectAttempts && a.captureDriverWaitMs == b.captureDriverWaitMs &&
         a.playbackRate == b.playbackRate && a.vramRunawayMiB == b.vramRunawayMiB && a.vramFullscreenUnsafe == b.vramFullscreenUnsafe &&
+        a.hudLockState == b.hudLockState && a.dynamicHudState == b.dynamicHudState && a.dlssgLiteState == b.dlssgLiteState &&
+        a.vfgDmlActive == b.vfgDmlActive &&
         a.metrics.resolution.base.width == b.metrics.resolution.base.width &&
         a.metrics.resolution.base.height == b.metrics.resolution.base.height &&
         a.metrics.resolution.nr.width == b.metrics.resolution.nr.width &&
@@ -107,6 +117,17 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
     // The engine owns the snapshot lock; taking it here and comparing keeps the
     // UI free of the read-modify pattern it used to do at 4 Hz.
     const auto snapshot = engine_.snapshot();
+    const bool rejectedLabEdit = pendingNrRevision_ && snapshot.rejectedRevision == pendingNrRevision_;
+    const auto& recoveredLab = snapshot.desired.nrModelLab;
+    const bool stockFallback = snapshot.rejectedRevision > pendingNrRevision_ &&
+        snapshot.desired.revision == snapshot.rejectedRevision && recoveredLab.enabledModels == 0 &&
+        !snapshot.backendWarning.empty() &&
+        veyra::engine::NrModelLabSettings::sameValues(recoveredLab.values(), pending_.nrModelLab.values());
+    if ((rejectedLabEdit || stockFallback) && recoveredLab != pending_.nrModelLab) {
+        pending_.nrModelLab = recoveredLab;
+        veyra::log::info("ui-nr-lab", std::format("rejectedRevision={} restoredModels={}",
+            snapshot.rejectedRevision, unsigned(recoveredLab.enabledModels)));
+    }
     if(pendingNrRevision_&&snapshot.rejectedRevision==pendingNrRevision_&&pending_.nrRuntime==requestedNrRuntime_) {
         pending_.nrRuntime=snapshot.desired.nrRuntime;pendingNrRevision_=0;
         for(uint32_t i=0;i<pending_.nrLayerCount&&i<pending_.nrLayers.size();++i)
@@ -120,25 +141,71 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
     // Never reconcile a rejection older than the UI's latest accepted edit.
     const bool recoveredGraphFg=snapshot.rejectedRevision>=pendingFgRevision_&&
         snapshot.desired.revision==snapshot.rejectedRevision&&
-        (requestedFgBackend_==veyra::engine::FrameGenerationBackend::Vfg||requestedFgBackend_==veyra::engine::FrameGenerationBackend::Anr||
+        (requestedFgBackend_==veyra::engine::FrameGenerationBackend::Vfg||requestedFgBackend_==veyra::engine::FrameGenerationBackend::AmdVfg||requestedFgBackend_==veyra::engine::FrameGenerationBackend::Anr||
          requestedFgBackend_==veyra::engine::FrameGenerationBackend::AmdFrc||requestedFgBackend_==veyra::engine::FrameGenerationBackend::Rife)&&
         snapshot.desired.frameGenerationBackend==requestedFgBackend_&&
         snapshot.desired.vfgQuality==requestedVfgQuality_&&
+        snapshot.desired.amdVfgFlowResolution==requestedAmdVfgFlowResolution_&&
         requestedFgMultiplier_>1&&snapshot.desired.multiplier==1&&
         !snapshot.backendWarning.empty();
     if(pendingFgRevision_&&(snapshot.rejectedRevision==pendingFgRevision_||recoveredGraphFg)&&
        pending_.frameGenerationBackend==requestedFgBackend_&&pending_.multiplier==requestedFgMultiplier_&&
-       pending_.vfgQuality==requestedVfgQuality_){
+       pending_.vfgQuality==requestedVfgQuality_&&pending_.amdVfgFlowResolution==requestedAmdVfgFlowResolution_&&
+       pending_.vfgPerfOptimized==requestedVfgPerfOptimized_){
+        pending_.frameGenerationBackend=snapshot.desired.frameGenerationBackend;
+        pending_.multiplier=snapshot.desired.multiplier;
+        pending_.vfgQuality=snapshot.desired.vfgQuality;pending_.vfgAutoRegulate=snapshot.desired.vfgAutoRegulate;
+        pending_.vfgPerfOptimized=snapshot.desired.vfgPerfOptimized;
+        pending_.amdVfgFlowResolution=snapshot.desired.amdVfgFlowResolution;pendingFgRevision_=0;
+        lastHandledFgRejection_=snapshot.rejectedRevision;
+        veyra::log::info("ui-fg-rollback",std::format("rejectedRevision={} restoredBackend={} restoredMultiplier={}",
+            snapshot.rejectedRevision,int(pending_.frameGenerationBackend),pending_.multiplier));
+    }else if(snapshot.rejectedRevision!=0&&snapshot.rejectedRevision!=lastHandledFgRejection_&&
+             (pendingFgRevision_==0||snapshot.rejectedRevision>=pendingFgRevision_)&&
+             snapshot.desired.frameGenerationBackend==veyra::engine::FrameGenerationBackend::Vfg&&
+             pending_.frameGenerationBackend==veyra::engine::FrameGenerationBackend::Vfg&&
+             !snapshot.backendWarning.empty()&&
+             (snapshot.desired.vfgQuality!=pending_.vfgQuality||
+              snapshot.desired.vfgAutoRegulate!=pending_.vfgAutoRegulate||
+              (pending_.multiplier>1&&snapshot.desired.multiplier==1))){
+        // Source-open, capture-startup (`pendingFgRevision_ == 0`), or runtime Ada fault
+        // recovery may downgrade VFG quality/auto-regulate (or disable VFG on CUDA poison)
+        // under an engine-assigned revision without changing multiplier to 1 or matching
+        // requestedVfgQuality_. Reconcile once per rejection without clobbering newer edits.
         pending_.frameGenerationBackend=snapshot.desired.frameGenerationBackend;
         pending_.multiplier=snapshot.desired.multiplier;
         pending_.vfgQuality=snapshot.desired.vfgQuality;
-        // #454: the engine clears vfgAutoRegulate together with a VFG downgrade.
-        // Leaving the UI copy true resubmits High as High+auto and the latch
-        // fires again. The switch is also disabled at Low, so the user cannot
-        // turn the stale value off.
-        pending_.vfgAutoRegulate=snapshot.desired.vfgAutoRegulate;pendingFgRevision_=0;
-        veyra::log::info("ui-fg-rollback",std::format("rejectedRevision={} restoredBackend={} restoredMultiplier={} restoredVfgQuality={} restoredVfgAutoRegulate={}",
-            snapshot.rejectedRevision,int(pending_.frameGenerationBackend),pending_.multiplier,pending_.vfgQuality,int(pending_.vfgAutoRegulate)));
+        pending_.vfgAutoRegulate=snapshot.desired.vfgAutoRegulate;
+        pending_.amdVfgFlowResolution=snapshot.desired.amdVfgFlowResolution;
+        pendingFgRevision_=0;
+        lastHandledFgRejection_=snapshot.rejectedRevision;
+        veyra::log::info("ui-fg-rollback",std::format(
+            "vfg-downgrade rejectedRevision={} restoredQuality={} restoredAutoRegulate={} restoredMultiplier={}",
+            snapshot.rejectedRevision,pending_.vfgQuality,pending_.vfgAutoRegulate?1:0,pending_.multiplier));
+    }
+    // A source open can assign a fresh revision to a saved SR choice. Wait
+    // for the safe tier to be applied and leave any newer request alone.
+    if (pendingSrRevision_ && snapshot.rejectedRevision >= pendingSrRevision_ &&
+        snapshot.applied.revision >= snapshot.rejectedRevision &&
+        snapshot.applied.revision == snapshot.desired.revision && !snapshot.applying &&
+        pending_.sr && snapshot.applied.sr) {
+        using namespace veyra::engine;
+        constexpr auto ultra = videoSrQualityFor(VideoSrFamily::Deblur, 4);
+        constexpr auto medium = videoSrQualityFor(VideoSrFamily::Deblur, 2);
+        const auto restoreTier = [&](uint32_t& pending, uint32_t desired, uint32_t applied) {
+            if (pending != ultra || desired != medium || applied != medium) return false;
+            pending = medium;
+            return true;
+        };
+        const bool primary = restoreTier(pending_.videoSrQuality,
+            snapshot.desired.videoSrQuality, snapshot.applied.videoSrQuality);
+        const bool secondary = pending_.dualSrEnabled && snapshot.applied.dualSrEnabled &&
+            restoreTier(pending_.dualSrQuality, snapshot.desired.dualSrQuality, snapshot.applied.dualSrQuality);
+        if (primary || secondary) {
+            pendingSrRevision_ = snapshot.applied.revision;
+            veyra::log::info("ui-sr-rollback", std::format("rejectedRevision={} quality={} dualQuality={}",
+                snapshot.rejectedRevision, pending_.videoSrQuality, pending_.dualSrQuality));
+        }
     }
     Frame frame;
     frame.snapshot = snapshot;
@@ -165,8 +232,11 @@ bool PlayerUiFacade::applySettings(const veyra::engine::EnhancementSettings& sav
     pending_ = settings;
     pendingFgRevision_=acceptedRevision;
     pendingNrRevision_=acceptedRevision;requestedNrRuntime_=settings.nrRuntime;
+    pendingSrRevision_=acceptedRevision;
     requestedFgBackend_=settings.frameGenerationBackend;requestedFgMultiplier_=settings.multiplier;
     requestedVfgQuality_=settings.vfgQuality;
+    requestedVfgPerfOptimized_=settings.vfgPerfOptimized;
+    requestedAmdVfgFlowResolution_=settings.amdVfgFlowResolution;
     return true;
 }
 
@@ -351,7 +421,23 @@ bool PlayerUiFacade::loadPreferences() {
         }
         auto local = wide(path);
         if (local.empty() || media::networkMediaInput(local)) continue;
-        const bool exists = std::filesystem::exists(local);
+        // Skip synchronous existence checks for UNC shares and mapped network drives
+        // (offline NAS/SMB can stall startup for 15-30 seconds), while preserving fast
+        // local-drive presence checks.
+        bool exists = true;
+        const bool isUnc = (local.size() >= 2 && ((local[0] == L'\\' && local[1] == L'\\') || (local[0] == L'/' && local[1] == L'/')));
+        if (!isUnc) {
+            bool remoteDrive = false;
+            if (local.size() >= 2 && local[1] == L':') {
+                const wchar_t root[4]{local[0], L':', L'\\', L'\0'};
+                const UINT dtype = GetDriveTypeW(root);
+                remoteDrive = (dtype == DRIVE_REMOTE || dtype == DRIVE_NO_ROOT_DIR);
+            }
+            if (!remoteDrive) {
+                std::error_code ec;
+                exists = std::filesystem::exists(local, ec);
+            }
+        }
         recent.push_back({std::move(local), wide(label), exists, {}});
     }
     CaptureSession session;

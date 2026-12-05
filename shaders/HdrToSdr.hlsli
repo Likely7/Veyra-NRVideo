@@ -9,10 +9,11 @@ float ToneNits(float code) {
     float p=pow(saturate(code),32.0/2523.0);
     return 10000.0*pow(max(p-3424.0/4096.0,0)/max(2413.0/128.0-(2392.0/128.0)*p,1e-6),16384.0/2610.0);
 }
+static const float kTonePqZero = 7.309558896e-7; // TonePq(0) = (3424/4096)^(2523/32)
 float ToneLuminance(float nits,float sourcePeak,float targetPeak) {
     if(nits<=0)return 0;
     if(sourcePeak<=targetPeak)return min(nits/targetPeak,1.0);
-    float black=TonePq(0),span=TonePq(sourcePeak)-black;
+    float black=kTonePqZero,span=TonePq(sourcePeak)-black;
     float x=saturate((TonePq(nits)-black)/span);
     float top=(TonePq(targetPeak)-black)/span;
     float knee=1.5*top-.5;

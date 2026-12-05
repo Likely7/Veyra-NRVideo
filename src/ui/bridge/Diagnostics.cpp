@@ -21,6 +21,15 @@ void QmlPlayerBridge::createPerfDiagnostics() {
         s.fgBudgetLimited = p.fgBudgetLimited;
         s.submitFps = p.submissionFps.value_or(-1.0);
         s.low1Fps = p.submissionLow1Fps.value_or(-1.0);
+        s.scanoutSupported = p.scanoutStatsSupported;
+        s.scanoutComposed = p.scanoutComposed;
+        s.displayLockActive = p.displayLockActive;
+        s.scanoutFps = p.scanoutStatsSupported && p.scanoutFps ? *p.scanoutFps : -1.0;
+        s.scanoutLow1Fps = p.scanoutStatsSupported && p.scanoutLow1Fps ? *p.scanoutLow1Fps : -1.0;
+        s.scanoutDisplayed = p.scanoutDisplayed;
+        s.scanoutDrops = p.scanoutDrops;
+        s.scanoutRepeats = p.scanoutRepeats;
+        s.scanoutMultiRepeats = p.scanoutMultiRepeats;
         s.captureFps = p.captureFps; s.lateMs = p.lateMs; s.lateP95Ms = p.lateP95Ms;
         s.schedulingWaitP95Ms = p.schedulingWaitP95Ms; s.processCpuP95Ms = p.processCpuP95Ms; s.presentCpuP95Ms = p.presentCpuP95Ms;
         s.nominalSourceFps = p.nominalSourceFps; s.displayRefreshHz = p.displayFgRefreshHz;
@@ -41,7 +50,7 @@ void QmlPlayerBridge::createPerfDiagnostics() {
         // history, account data, download addresses, or user paths.
         QJsonObject prefs;
         for (const auto* key : {"gpuPriority", "decode", "overlayCompat", "uiRenderer",
-                               "networkBuffer", "networkCorrupt", "prewarmEnhancement",
+                               "networkBuffer", "networkCorrupt", "hdrScreenshotMode", "prewarmEnhancement",
                                "uiScale", "autoResume", "startFullscreen", "monitorGpu"}) {
             const auto name = QString::fromLatin1(key);
             if (!impl_->prefs.contains(name)) continue;

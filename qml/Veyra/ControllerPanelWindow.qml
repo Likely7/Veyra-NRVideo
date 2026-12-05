@@ -163,11 +163,19 @@ Window {
     onKeyboardChanged: if (!keyboard && (page === "bindings" || page === "feel")) selectPage("method")
     onOverlayChanged: if (!overlay) folded = false
     onDockGeometryChanged: if (opened) Qt.callLater(syncDockGeometry)
+    Timer {
+        id: idleUnloadTimer
+        interval: 15000
+        onTriggered: if (!panel.opened && !panel.locked && !panel.pinRequested) panel.initialized = false
+    }
     onVisibleChanged: {
-        if (visible) syncDockGeometry()
-        else if (initialized) {
+        if (visible) {
+            idleUnloadTimer.stop()
+            syncDockGeometry()
+        } else if (initialized) {
             input?.cancelLearning()
             if (input?.previewing) input.preview(false)
+            idleUnloadTimer.restart()
         }
     }
     onClosing: event => { event.accepted = false; dismiss() }

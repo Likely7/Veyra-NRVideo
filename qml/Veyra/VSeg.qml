@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Effects
+import "Keyboard.js" as K
 Rectangle {
     id: seg
     property var options: []      // [{ id, label }]
@@ -11,7 +12,7 @@ Rectangle {
     implicitWidth: segRow.implicitWidth + 6
     implicitHeight: 30
     radius: Theme.rCtl
-    color: Qt.rgba(1, 1, 1, 0.05)
+    color: Theme.tint(0.05)
     border.width: 1
     border.color: Theme.stroke
 
@@ -38,11 +39,17 @@ Rectangle {
         width: seg.currentItem ? seg.currentItem.width : 0
         height: 24
         radius: 7
-        color: Theme.card3
+        color: Theme.light ? Theme.card : Theme.card3
         Behavior on x { NumberAnimation { duration: Theme.d(500); easing.bezierCurve: Theme.spring } }
         Behavior on width { NumberAnimation { duration: Theme.d(500); easing.bezierCurve: Theme.spring } }
+        // The drop shadow below is not drawn with software rendering (the
+        // default), and card3 alone is 1.02:1 against the group: an outline
+        // keeps the chosen option visible either way.
+        border.width: 1
+        border.color: Theme.light ? Theme.stroke : Theme.stroke2
         // box-shadow 0 1px 0 rgba(255,255,255,.06) inset: the lit top edge.
         Rectangle {
+            visible: !Theme.light
             anchors.left: parent.left; anchors.right: parent.right
             anchors.leftMargin: 4; anchors.rightMargin: 4
             height: 1
@@ -50,18 +57,21 @@ Rectangle {
         }
     }
 
-    // box-shadow 0 4px 10px rgba(0,0,0,.35): card3 alone is the same grey as the seg
-    // background, so the shadow is what makes the indicator visible (G1.5).
-    MultiEffect {
-        source: indicator
+    // Skip MultiEffect in software UI mode; use a crisp subtle border instead.
+    Loader {
+        active: !(typeof vySoftwareUi !== "undefined" && vySoftwareUi)
         anchors.fill: indicator
-        visible: indicator.visible
-        shadowEnabled: true
-        shadowColor: Qt.rgba(0, 0, 0, 0.35)
-        shadowVerticalOffset: 4
-        shadowHorizontalOffset: 0
-        blurMax: 16
-        shadowBlur: 0.625
+        sourceComponent: MultiEffect {
+            source: indicator
+            anchors.fill: parent
+            visible: indicator.visible
+            shadowEnabled: true
+            shadowColor: Qt.rgba(0, 0, 0, 0.35)
+            shadowVerticalOffset: 4
+            shadowHorizontalOffset: 0
+            blurMax: 16
+            shadowBlur: 0.625
+        }
     }
 
     RowLayout {
@@ -101,8 +111,35 @@ Rectangle {
                     }
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
-                TapHandler { enabled: parent.enabled; gesturePolicy: TapHandler.WithinBounds; onTapped: seg.picked(modelData.id) }
+                TapHandler { enabled: parent.enabled; gesturePolicy: TapHandler.WithinBounds; longPressThreshold: 0; onTapped: seg.picked(modelData.id) }
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: modelData.label
+                Accessible.checkable: true
+                Accessible.checked: seg.current === modelData.id
+                Accessible.onPressAction: if (enabled) seg.picked(modelData.id)
             }
         }
     }
+
+    // Keyboard: Tab reaches the group, Left/Right pick the neighbouring enabled
+    // option (the window's seek shortcuts wait while it has focus).
+    function step(direction) {
+        const n = options.length
+        if (n === 0) return
+        let i = currentIndex < 0 ? (direction > 0 ? -1 : n) : currentIndex
+        for (let k = 0; k < n; ++k) {
+            i += direction
+            if (i < 0 || i >= n) return
+            if (options[i].disabled !== true) { picked(options[i].id); return }
+        }
+    }
+    activeFocusOnTab: enabled
+    Accessible.role: Accessible.Grouping
+    Accessible.name: K.rowLabel(seg)
+    Keys.onShortcutOverride: event => {
+        if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) event.accepted = true
+    }
+    Keys.onLeftPressed: seg.step(-1)
+    Keys.onRightPressed: seg.step(1)
+    VFocusRing {}
 }

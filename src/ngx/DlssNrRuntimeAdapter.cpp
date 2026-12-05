@@ -5,7 +5,9 @@
 #include <format>
 #include <atomic>
 #include <cstring>
+#include <mutex>
 
+#include "veyra/FileIdentity.h"
 #include "veyra/Log.h"
 #include "veyra/NgxResult.h"
 #include "veyra/ngx/NrArchitecturePolicy.h"
@@ -196,6 +198,85 @@ bool ExchangeImport(void** slot, void* replacement, void*& previous)
     return false;
 }
 
+// These runtimes look up same-size RT_RCDATA resources through their own
+// LockResource imports. Each substitution stays within its loaded module.
+struct WeightRuntimeIdentity {
+    uint64_t bytes;
+    const char* digest;
+    unsigned modelMask;
+};
+constexpr WeightRuntimeIdentity kWeightRuntimes[]{
+    {276162560, "CDFA6C1EC784867182164C7836F324F087B5C9F374D0C9FE46F54999FEABF3ED", 0b11},
+    {165840496, "E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E", 0b01},
+};
+struct WeightResourceIdentity {
+    const char* name;
+    size_t bytes;
+    const char* digest;
+};
+constexpr WeightResourceIdentity kWeightResources[]{
+    {"WEIGHTS_HT", 147695410,
+        "836F445D06ECD2E59BB9F17B84B91C143396FD76CCDA1C9DC7FE81D5EDD548F4"},
+    {"WEIGHTS_CC_SMALL_FP8", 113893343,
+        "F743E8EB320F42BC9BDC992EE2BF51F7BB7C8688CED4ECF5CE6807EC4EEF7962"},
+};
+struct FreeWeightPages {
+    void operator()(uint8_t* address) const noexcept
+    {
+        if (address != nullptr) VirtualFree(address, 0, MEM_RELEASE);
+    }
+};
+using WeightPages = std::unique_ptr<uint8_t, FreeWeightPages>;
+struct WeightOverrideSlot {
+    HGLOBAL stockHandle = nullptr;
+    WeightPages bytes;
+    size_t size = 0;
+    bool active = false;
+    bool initialized = false;
+    uint64_t reads = 0;
+};
+struct WeightOverrides {
+    std::mutex mutex;
+    HMODULE module = nullptr;
+    std::array<WeightOverrideSlot, std::size(kWeightResources)> slots;
+    bool quarantined = false;
+};
+WeightOverrides g_weightOverrides;
+
+struct AuditedDllCache {
+    std::mutex mutex;
+    std::wstring path;
+    uint64_t fileSize = 0;
+    uint64_t writeTime = 0;
+    unsigned modelMask = 0;
+    uint8_t verifiedResourcesMask = 0;
+};
+AuditedDllCache g_auditedDllCache;
+
+bool readFileStamp(const std::wstring& path, uint64_t& sizeOut, uint64_t& writeTimeOut)
+{
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) return false;
+    sizeOut = (static_cast<uint64_t>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
+    writeTimeOut = (static_cast<uint64_t>(data.ftLastWriteTime.dwHighDateTime) << 32) | data.ftLastWriteTime.dwLowDateTime;
+    return true;
+}
+
+LPVOID WINAPI SnippetLockWeightResource(HGLOBAL resource)
+{
+    if (resource != nullptr) {
+        std::lock_guard lock(g_weightOverrides.mutex);
+        for (auto& entry : g_weightOverrides.slots) {
+            if (!entry.active || entry.stockHandle != resource || !entry.bytes) continue;
+            ++entry.reads;
+            // The API's pointer type is writable, but these private pages
+            // have the same read-only protection as the original resource.
+            return entry.bytes.get();
+        }
+    }
+    return ::LockResource(resource);
+}
+
 void ClearAmpereContext()
 {
     // Borrowed from processNvapi(); only the compatibility state is per graph.
@@ -315,6 +396,7 @@ bool DlssNrRuntimeAdapter::snippetInitExt(ID3D12Device* device, const std::wstri
     if (module_ == nullptr || exports_.initExt == nullptr) {
         return false;
     }
+    initAttempted_ = true;
     result = static_cast<uint64_t>(CallSnippetInitExt(exports_.initExt, kSignedSnippetAppId,
         runtimeDir.c_str(), device, NVSDK_NGX_Version_API, nullptr, sehCode));
     veyra::log::info("ngx", std::format("snippet Init_Ext appId=0x{:X} result={} seh={}",
@@ -430,6 +512,16 @@ bool DlssNrRuntimeAdapter::load(const std::wstring& runtimeDir, Status& status)
         status = Status::LoadLibraryFailure;
         return false;
     }
+    const HMODULE previousMapping = GetModuleHandleW(dllPath_.c_str());
+    wasAlreadyMapped_ = previousMapping != nullptr;
+    if (wasAlreadyMapped_) {
+        std::lock_guard lock(g_weightOverrides.mutex);
+        if (g_weightOverrides.quarantined && g_weightOverrides.module == previousMapping) {
+            status = Status::DeviceFailure;
+            veyra::log::error("nr-lab-weights", "previous edited module is still mapped; restart required for this runtime");
+            return false;
+        }
+    }
     module_ = LoadLibraryExW(dllPath_.c_str(), nullptr,
         LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (module_ == nullptr) {
@@ -461,6 +553,265 @@ bool DlssNrRuntimeAdapter::load(const std::wstring& runtimeDir, Status& status)
     exports_.releaseFeature = reinterpret_cast<ReleaseFeatureFn>(addresses[3]);
     exports_.shutdown1 = reinterpret_cast<ShutdownFn>(addresses[4]);
     return true;
+}
+
+std::span<const uint8_t> DlssNrRuntimeAdapter::stockWeightBytes(WeightModel model, Status& status)
+{
+    const size_t index = static_cast<unsigned>(model) - 1u;
+    if (module_ == nullptr || index >= std::size(kWeightResources)) {
+        status = Status::InvalidArgument;
+        return {};
+    }
+    uint64_t fSize = 0, fTime = 0;
+    const bool haveStamp = readFileStamp(dllPath_, fSize, fTime);
+    if (!weightRuntimeChecked_) {
+        bool cacheHit = false;
+        if (haveStamp) {
+            std::lock_guard lock(g_auditedDllCache.mutex);
+            if (g_auditedDllCache.path == dllPath_ && g_auditedDllCache.fileSize == fSize && g_auditedDllCache.writeTime == fTime) {
+                weightRuntimeModels_ = g_auditedDllCache.modelMask;
+                cacheHit = true;
+            }
+        }
+        if (!cacheHit) {
+            std::string digest;
+            uint64_t bytes = 0;
+            if (computeFileSha256(dllPath_, digest, bytes)) {
+                for (const auto& profile : kWeightRuntimes) {
+                    if (bytes == profile.bytes && digest == profile.digest) {
+                        weightRuntimeModels_ = profile.modelMask;
+                        break;
+                    }
+                }
+                if (haveStamp && weightRuntimeModels_ != 0) {
+                    std::lock_guard lock(g_auditedDllCache.mutex);
+                    g_auditedDllCache.path = dllPath_;
+                    g_auditedDllCache.fileSize = fSize;
+                    g_auditedDllCache.writeTime = fTime;
+                    g_auditedDllCache.modelMask = weightRuntimeModels_;
+                    g_auditedDllCache.verifiedResourcesMask = 0;
+                }
+            }
+        }
+        weightRuntimeChecked_ = true;
+    }
+    if ((weightRuntimeModels_ & (1u << index)) == 0) {
+        status = Status::VersionInfoFailure;
+        veyra::log::warn("nr-lab-weights", std::format("resource {} is outside the loaded runtime's audited Model Lab profile",
+            kWeightResources[index].name));
+        return {};
+    }
+
+    auto& weight = stockWeights_[index];
+    if (weight.handle == nullptr) {
+        const auto& expected = kWeightResources[index];
+        const HRSRC resource = FindResourceA(module_, expected.name, MAKEINTRESOURCEA(10));
+        const HGLOBAL memory = resource ? LoadResource(module_, resource) : nullptr;
+        const auto* data = memory ? static_cast<const uint8_t*>(::LockResource(memory)) : nullptr;
+        const size_t bytes = resource ? SizeofResource(module_, resource) : 0;
+        bool resVerified = false;
+        if (haveStamp) {
+            std::lock_guard lock(g_auditedDllCache.mutex);
+            if (g_auditedDllCache.path == dllPath_ && g_auditedDllCache.fileSize == fSize &&
+                g_auditedDllCache.writeTime == fTime &&
+                (g_auditedDllCache.verifiedResourcesMask & (1u << index)) != 0) {
+                resVerified = true;
+            }
+        }
+        if (data == nullptr || bytes != expected.bytes ||
+            (!resVerified && sha256Hex(data, bytes) != expected.digest)) {
+            status = Status::VersionInfoFailure;
+            veyra::log::warn("nr-lab-weights", std::format("resource {} did not match its audited size and identity", expected.name));
+            return {};
+        }
+        if (!resVerified && haveStamp) {
+            std::lock_guard lock(g_auditedDllCache.mutex);
+            if (g_auditedDllCache.path == dllPath_ && g_auditedDllCache.fileSize == fSize && g_auditedDllCache.writeTime == fTime)
+                g_auditedDllCache.verifiedResourcesMask |= static_cast<uint8_t>(1u << index);
+        }
+        weight = {memory, {data, bytes}};
+    }
+    status = Status::Ok;
+    return weight.bytes;
+}
+
+bool DlssNrRuntimeAdapter::prepareWeightOverrideHook(Status& status)
+{
+    if (weightLockSlot_ != nullptr) {
+        status = Status::Ok;
+        return true;
+    }
+    if (!shimInstalled_ || initAttempted_ || wasAlreadyMapped_ || module_ == nullptr) {
+        status = Status::InvalidArgument;
+        return false;
+    }
+    std::lock_guard lock(g_weightOverrides.mutex);
+    if (g_weightOverrides.quarantined ||
+        (g_weightOverrides.module != nullptr && g_weightOverrides.module != module_)) {
+        status = Status::InvalidArgument;
+        return false;
+    }
+    auto** const slot = FindImportedFunctionSlot(module_, "LockResource");
+    if (slot == nullptr || *slot != reinterpret_cast<void*>(&::LockResource)) {
+        status = Status::MissingExport;
+        return false;
+    }
+    void* previous = nullptr;
+    if (!ExchangeImport(slot, reinterpret_cast<void*>(&SnippetLockWeightResource), previous)) {
+        status = Status::DeviceFailure;
+        return false;
+    }
+    g_weightOverrides.module = module_;
+    weightLockSlot_ = slot;
+    status = Status::Ok;
+    return true;
+}
+
+bool DlssNrRuntimeAdapter::updateWeightOverrideInPlace(WeightModel model, bool active,
+    const InPlaceWeightPatcher& patcher, Status& status)
+{
+    if (!shimInstalled_ || wasAlreadyMapped_ || module_ == nullptr) {
+        status = Status::InvalidArgument;
+        return false;
+    }
+    if (weightLockSlot_ == nullptr) {
+        if (initAttempted_ || !prepareWeightOverrideHook(status)) {
+            status = Status::InvalidArgument;
+            return false;
+        }
+    }
+    const size_t index = static_cast<unsigned>(model) - 1u;
+    if (index >= std::size(kWeightResources)) {
+        status = Status::InvalidArgument;
+        return false;
+    }
+    if (!active) {
+        std::lock_guard lock(g_weightOverrides.mutex);
+        if (g_weightOverrides.module == module_) {
+            g_weightOverrides.slots[index].active = false;
+        }
+        status = Status::Ok;
+        return true;
+    }
+    if (!patcher) {
+        status = Status::InvalidArgument;
+        return false;
+    }
+    const auto stock = stockWeightBytes(model, status);
+    if (stock.empty()) return false;
+
+    std::lock_guard lock(g_weightOverrides.mutex);
+    if (g_weightOverrides.quarantined || g_weightOverrides.module != module_) {
+        status = Status::InvalidArgument;
+        return false;
+    }
+    auto& slot = g_weightOverrides.slots[index];
+    if (!slot.bytes || slot.size != stock.size()) {
+        WeightPages privateBytes(static_cast<uint8_t*>(
+            VirtualAlloc(nullptr, stock.size(), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)));
+        if (!privateBytes) {
+            status = Status::DeviceFailure;
+            veyra::log::error("nr-lab-weights", "could not allocate private weight pages");
+            return false;
+        }
+        slot.bytes = std::move(privateBytes);
+        slot.size = stock.size();
+        slot.initialized = false;
+    } else {
+        DWORD oldProtection = 0;
+        if (!VirtualProtect(slot.bytes.get(), slot.size, PAGE_READWRITE, &oldProtection)) {
+            status = Status::DeviceFailure;
+            veyra::log::error("nr-lab-weights", "could not unlock private weight pages for delta patch");
+            return false;
+        }
+    }
+    const bool patched = patcher(slot.bytes.get(), stock, slot.initialized);
+    DWORD oldProtection = 0;
+    const bool protectedRo = VirtualProtect(slot.bytes.get(), slot.size, PAGE_READONLY, &oldProtection) != FALSE;
+    if (!patched || !protectedRo) {
+        slot.initialized = false;
+        slot.active = false;
+        status = Status::DeviceFailure;
+        veyra::log::error("nr-lab-weights", "in-place weight patch or read-only protection failed");
+        return false;
+    }
+    slot.stockHandle = stockWeights_[index].handle;
+    slot.initialized = true;
+    slot.active = true;
+    status = Status::Ok;
+    return true;
+}
+
+bool DlssNrRuntimeAdapter::installWeightOverride(WeightModel model,
+    std::shared_ptr<const std::vector<uint8_t>> bytes, Status& status)
+{
+    if (!shimInstalled_ || initAttempted_ || wasAlreadyMapped_ || !bytes) {
+        status = Status::InvalidArgument;
+        veyra::log::warn("nr-lab-weights", "override requires an exclusively loaded adapter before snippet initialization");
+        return false;
+    }
+    const auto stock = stockWeightBytes(model, status);
+    if (stock.empty()) return false;
+    // Both resource containers begin with their u64 length. The editor is
+    // responsible for validating record metadata and numeric tensor contents.
+    if (stock.size() != bytes->size() || std::memcmp(bytes->data(), stock.data(), sizeof(uint64_t)) != 0) {
+        status = Status::InvalidArgument;
+        veyra::log::warn("nr-lab-weights", "replacement resource length does not match the selected model");
+        return false;
+    }
+
+    const size_t index = static_cast<unsigned>(model) - 1u;
+    std::lock_guard lock(g_weightOverrides.mutex);
+    if (g_weightOverrides.quarantined
+        || (g_weightOverrides.module != nullptr && g_weightOverrides.module != module_)
+        || g_weightOverrides.slots[index].stockHandle != nullptr) {
+        status = Status::InvalidArgument;
+        veyra::log::warn("nr-lab-weights", "weight resource is already owned or the previous session has not detached");
+        return false;
+    }
+    WeightPages privateBytes(static_cast<uint8_t*>(
+        VirtualAlloc(nullptr, stock.size(), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)));
+    if (!privateBytes) {
+        status = Status::DeviceFailure;
+        veyra::log::error("nr-lab-weights", "could not allocate private weight pages");
+        return false;
+    }
+    std::memcpy(privateBytes.get(), bytes->data(), stock.size());
+    DWORD oldProtection = 0;
+    if (!VirtualProtect(privateBytes.get(), stock.size(), PAGE_READONLY, &oldProtection)) {
+        status = Status::DeviceFailure;
+        veyra::log::error("nr-lab-weights", "could not make private weight pages read-only");
+        return false;
+    }
+    if (weightLockSlot_ == nullptr) {
+        auto** const slot = FindImportedFunctionSlot(module_, "LockResource");
+        if (slot == nullptr || *slot != reinterpret_cast<void*>(&::LockResource)) {
+            status = Status::MissingExport;
+            veyra::log::warn("nr-lab-weights", "runtime LockResource import does not point to the Windows entry");
+            return false;
+        }
+        void* previous = nullptr;
+        if (!ExchangeImport(slot, reinterpret_cast<void*>(&SnippetLockWeightResource), previous)) {
+            status = Status::DeviceFailure;
+            veyra::log::error("nr-lab-weights", "could not install private resource replacement");
+            return false;
+        }
+        g_weightOverrides.module = module_;
+        weightLockSlot_ = slot;
+    }
+    g_weightOverrides.slots[index] = {stockWeights_[index].handle, std::move(privateBytes), stock.size(), true, true, 0};
+    status = Status::Ok;
+    veyra::log::info("nr-lab-weights", std::format("resource={} installed=1 readOnly=1 bytes={}",
+        kWeightResources[index].name, stock.size()));
+    return true;
+}
+
+uint64_t DlssNrRuntimeAdapter::weightOverrideReads(WeightModel model) const
+{
+    const size_t index = static_cast<unsigned>(model) - 1u;
+    if (!weightLockSlot_ || index >= std::size(kWeightResources)) return 0;
+    std::lock_guard lock(g_weightOverrides.mutex);
+    return g_weightOverrides.module == module_ ? g_weightOverrides.slots[index].reads : 0;
 }
 
 bool DlssNrRuntimeAdapter::installCallerCompatibility(Status& status)
@@ -639,6 +990,14 @@ void DlssNrRuntimeAdapter::unload()
 {
     const bool wasLoaded = module_ != nullptr;
     if (wasLoaded) veyra::log::info("ngx", "nr-adapter: unload begin");
+    const bool hadWeightOverrides = weightLockSlot_ != nullptr;
+    if (hadWeightOverrides) {
+        void* previous = nullptr;
+        const bool restored = ExchangeImport(weightLockSlot_, reinterpret_cast<void*>(&::LockResource), previous);
+        veyra::log::info("nr-lab-weights", std::format("restore={} readsA={} readsB={}",
+            restored, weightOverrideReads(WeightModel::A), weightOverrideReads(WeightModel::B)));
+        weightLockSlot_ = nullptr;
+    }
     const bool hadAmpere=archLookupSlot_!=nullptr;
     if(hadAmpere){
         void* previous=nullptr;
@@ -651,12 +1010,33 @@ void DlssNrRuntimeAdapter::unload()
     }
     if (module_ != nullptr) {
         // Reverse order: IAT restored above, then free the snippet module.
-        FreeLibrary(module_);
+        const HMODULE mapping = module_;
+        const bool released = FreeLibrary(module_) != FALSE;
         module_ = nullptr;
+        if (hadWeightOverrides) {
+            HMODULE stillMapped = nullptr;
+            const bool retained = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(mapping), &stillMapped)
+                && stillMapped == mapping;
+            std::lock_guard lock(g_weightOverrides.mutex);
+            if (!released || retained) {
+                // A remaining reference can keep vendor state or a borrowed
+                // resource pointer alive. Retain the buffers until process exit.
+                g_weightOverrides.quarantined = true;
+                veyra::log::error("nr-lab-weights", "edited module did not detach; private resources retained until restart");
+            } else {
+                g_weightOverrides.slots = {};
+                g_weightOverrides.module = nullptr;
+            }
+        }
         veyra::log::info("ngx", "nr-adapter: snippet module freed");
     }
     if(hadAmpere)ClearAmpereContext();
     exports_ = Exports{};
+    stockWeights_ = {};
+    weightRuntimeChecked_ = false;
+    weightRuntimeModels_ = 0;
+    wasAlreadyMapped_ = initAttempted_ = false;
     if (wasLoaded) veyra::log::info("ngx", "nr-adapter: unload complete (system NVAPI retained)");
 }
 

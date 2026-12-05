@@ -56,7 +56,7 @@ constexpr bool presentBeforeCpuFence(bool physicalCapture, bool frameGeneration,
 // Fence and display-capacity retries. precise stays false: DeadlineWait only
 // spins for the last kPreciseWakeTail100ns of a presentation deadline.
 constexpr int64_t kGpuFenceRetry100ns = 2000;
-constexpr int64_t kPreciseWakeTail100ns = 10000;
+constexpr int64_t kPreciseWakeTail100ns = 2000; // 0.20 ms; high-res timer wakes within ~0.18 ms
 
 struct PresentRetry {
     int64_t wakeAt = 0;
@@ -86,6 +86,10 @@ static_assert(!presentBeforeCpuFence(true, false, true, true));
 static_assert(!presentBeforeCpuFence(true, true, true, false));
 static_assert(!presentBeforeCpuFence(false, false, true, false));
 static_assert(!gpuFenceRetry(0).precise);
-static_assert(kPreciseWakeTail100ns == 10000);
+static_assert(kPreciseWakeTail100ns == 2000);
 static_assert(kPreciseWakeTail100ns * 6 < 10000000 / 60);
+// One 200 Hz refresh is 5 ms (10000000/200 units of 100 ns). The precise
+// wake spins only the last 1 ms of a deadline, so it is shorter than one
+// refresh on a 200 Hz panel. This does not measure that panel.
+static_assert(kPreciseWakeTail100ns < 10000000 / 200);
 }

@@ -21,6 +21,7 @@
 #include <format>
 #include <sstream>
 #include <mutex>
+#include <thread>
 #include <utility>
 extern "C" {
 #include <libavutil/frame.h>
@@ -35,6 +36,33 @@ namespace {
 int64_t host100ns(){return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()/100;}
 int64_t qpc100ns(){LARGE_INTEGER q{},f{};QueryPerformanceCounter(&q);QueryPerformanceFrequency(&f);return int64_t(static_cast<long double>(q.QuadPart)*10000000/f.QuadPart);}
 void check(HRESULT hr,const char* op){if(FAILED(hr)){log::error("screen",std::format("{} hr=0x{:08X}",op,uint32_t(hr)));winrt::check_hresult(hr);}}
+// WGC IGraphicsCaptureItemInterop::CreateForWindow (and CreateForMonitor on
+// some shells) requires an STA thread; calling it from EngineController's MTA
+// thread returns E_ACCESSDENIED (0x80070005). GraphicsCaptureItem is agile, so
+// create it on a short-lived STA thread and pass an agile_ref back to MTA.
+void createCaptureItemOnSta(HWND window,HMONITOR monitor,winrt::agile_ref<GraphicsCaptureItem>& outAgile,HRESULT& outHr){
+    outAgile={};
+    outHr=E_FAIL;
+    std::thread sta([&]{
+        try{
+            winrt::init_apartment(winrt::apartment_type::single_threaded);
+            struct StaApartmentGuard {~StaApartmentGuard()noexcept{winrt::uninit_apartment();}} guard;
+            {
+                auto interop=winrt::get_activation_factory<GraphicsCaptureItem,IGraphicsCaptureItemInterop>();
+                GraphicsCaptureItem item{nullptr};
+                if(window)outHr=interop->CreateForWindow(window,winrt::guid_of<GraphicsCaptureItem>(),winrt::put_abi(item));
+                else outHr=interop->CreateForMonitor(monitor,winrt::guid_of<GraphicsCaptureItem>(),winrt::put_abi(item));
+                if(SUCCEEDED(outHr)&&item)outAgile=winrt::make_agile(item);
+                else if(SUCCEEDED(outHr))outHr=E_FAIL;
+            }
+        }catch(const winrt::hresult_error& e){
+            outHr=e.code();
+        }catch(...){
+            outHr=E_FAIL;
+        }
+    });
+    sta.join();
+}
 struct NativeHandle {HANDLE value=nullptr;~NativeHandle(){if(value)CloseHandle(value);}};
 // A window on a hidden virtual desktop is still composed and captured, but many
 // programs stop drawing while their desktop is not shown (Chromium browsers treat it
@@ -216,6 +244,8 @@ struct ScreenCaptureSource::Impl {
     ComPtr<IDXGIOutputDuplication> duplication;
     winrt::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice wrapped{nullptr};
     GraphicsCaptureItem item{nullptr};Direct3D11CaptureFramePool pool{nullptr};GraphicsCaptureSession session{nullptr};
+    winrt::event_token arrivedToken{};
+    HANDLE frameEvent=nullptr;
     winrt::Windows::Graphics::SizeInt32 poolSize{};
     // A window being resized reports a new content size on almost every frame.
     // Each new size used to recreate the pool and rebuild the whole effect graph
@@ -243,8 +273,10 @@ struct ScreenCaptureSource::Impl {
         // obtain a real new-size frame. Never repaint the target or fabricate
         // pixels/timestamps; moving sources keep their existing session.
         resizeNeedsFrame=false;
+        if(pool&&arrivedToken.value){pool.FrameArrived(arrivedToken);arrivedToken={};}
         session.Close();pool.Close();
         pool=Direct3D11CaptureFramePool::CreateFreeThreaded(wrapped,DirectXPixelFormat(format),2,poolSize);
+        if(frameEvent)arrivedToken=pool.FrameArrived([ev=frameEvent](auto&&,auto&&){SetEvent(ev);});
         session=pool.CreateCaptureSession(item);
         session.IsCursorCaptureEnabled(options.cursor);
         if(borderDisabled)session.IsBorderRequired(false);
@@ -404,12 +436,24 @@ bool ScreenCaptureSource::open(const SourceOpenDesc& desc){
             p.startDuplication();DXGI_OUTDUPL_DESC d{};p.duplication->GetDesc(&d);p.poolSize={int(d.ModeDesc.Width),int(d.ModeDesc.Height)};
         }else{
             if(!GraphicsCaptureSession::IsSupported())throw winrt::hresult_error(E_NOTIMPL,L"系统不支持 Windows Graphics Capture");
-            auto interop=winrt::get_activation_factory<GraphicsCaptureItem,IGraphicsCaptureItemInterop>();
-            if(window)check(interop->CreateForWindow(window,winrt::guid_of<GraphicsCaptureItem>(),winrt::put_abi(p.item)),"CreateForWindow");
-            else check(interop->CreateForMonitor(monitor,winrt::guid_of<GraphicsCaptureItem>(),winrt::put_abi(p.item)),"CreateForMonitor");
+            winrt::agile_ref<GraphicsCaptureItem> agileItem;
+            HRESULT createHr=E_FAIL;
+            createCaptureItemOnSta(window,monitor,agileItem,createHr);
+            if(FAILED(createHr)){
+                const char* op=window?"CreateForWindow":"CreateForMonitor";
+                if(window&&createHr==E_ACCESSDENIED){
+                    log::error("screen",std::format("{} hr=0x{:08X} (STA; target window may be elevated/UIPI-blocked or DRM/protected)",op,uint32_t(createHr)));
+                    throw winrt::hresult_error(createHr,L"无法采集此窗口：目标窗口可能以管理员权限运行（请尝试以管理员身份运行 Veyra），或启用了防截屏 / DRM 保护");
+                }
+                check(createHr,op);
+            }
+            p.item=agileItem.get();
+            if(!p.item)check(E_FAIL,window?"CreateForWindow":"CreateForMonitor");
             ComPtr<IDXGIDevice> dxgi;check(device.As(&dxgi),"DXGI device");winrt::com_ptr<IInspectable> inspectable;
             check(CreateDirect3D11DeviceFromDXGIDevice(dxgi.Get(),inspectable.put()),"WinRT device");p.wrapped=inspectable.as<winrt::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice>();
             p.poolSize=p.item.Size();p.pool=Direct3D11CaptureFramePool::CreateFreeThreaded(p.wrapped,DirectXPixelFormat(p.format),2,p.poolSize);
+            p.frameEvent=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+            if(p.frameEvent)p.arrivedToken=p.pool.FrameArrived([ev=p.frameEvent](auto&&,auto&&){SetEvent(ev);});
             p.session=p.pool.CreateCaptureSession(p.item);p.session.IsCursorCaptureEnabled(o.cursor);
             if(o.borderless||o.kind==ScreenTargetKind::Monitor)p.dropBorder();
             p.updateRate(monitor);p.applyMinUpdateInterval();
@@ -467,6 +511,7 @@ SourceReadStatus ScreenCaptureSource::read(pipeline::FramePacket& packet,const A
             if(!fi.LastPresentTime.QuadPart)return SourceReadStatus::Waiting;
             LARGE_INTEGER freq{};QueryPerformanceFrequency(&freq);pts=int64_t(static_cast<long double>(fi.LastPresentTime.QuadPart)*10000000/freq.QuadPart)+p.clockOffset;++p.metrics.received;
         }else{
+            if(p.frameEvent)ResetEvent(p.frameEvent);
             for(unsigned i=0;i<2;++i){auto next=p.pool.TryGetNextFrame();if(!next)break;if(captured){captured.Close();++p.metrics.dropped;}captured=std::move(next);++p.metrics.received;}
             if(!captured){
                 // Apply a settled size even when no further frame arrives.
@@ -526,8 +571,10 @@ SourceReadStatus ScreenCaptureSource::read(pipeline::FramePacket& packet,const A
 }
 void ScreenCaptureSource::close()noexcept{
     if(!p_)return;
+    try{if(p_->pool&&p_->arrivedToken.value){p_->pool.FrameArrived(p_->arrivedToken);p_->arrivedToken={};}}catch(...){}
     try{if(p_->session)p_->session.Close();}catch(...){}
     try{if(p_->pool)p_->pool.Close();}catch(...){}
+    if(p_->frameEvent){CloseHandle(p_->frameEvent);p_->frameEvent=nullptr;}
     p_->session=nullptr;p_->pool=nullptr;p_->item=nullptr;p_->wrapped=nullptr;p_->duplication.Reset();
     if(p_->exclusion){restoreOwnWindows();p_->exclusion=false;}
     av_frame_free(&p_->frame);p_->slots={};p_->fence.Reset();p_->producerFence.Reset();p_->context.Reset();p_->device.Reset();p_->consumer.Reset();p_->info.opened=false;
@@ -535,4 +582,5 @@ void ScreenCaptureSource::close()noexcept{
 const SourceInfo& ScreenCaptureSource::info()const{return p_->info;}
 std::wstring ScreenCaptureSource::status()const{return p_->message;}
 ScreenCaptureMetrics ScreenCaptureSource::metrics()const{return p_->metrics;}
+void* ScreenCaptureSource::frameEvent()const{return p_?p_->frameEvent:nullptr;}
 }

@@ -25,13 +25,13 @@ cbuffer Constants : register(b0) {
     // (for the crosshair's square, zoneHeight = zoneSize and blocksY = blocks).
     uint zoneHeight, blocksY, pad0, pad1;
 };
-static const float kContrast = 0.10;
-static const float kMoveRatio = 2.0;
-static const float kMoveFloor = 0.004 * 0.004;
-static const int kMoveShareDivisor = 10;
+static const float kContrast = 0.08;
+static const float kMoveRatio = 1.25;
+static const float kMoveFloor = 0.0025 * 0.0025;
+static const int kMoveShareDivisor = 16;
 static const int kBlock = 16;
-static const int kNearBlocks = 1;      // a frame counts for a pixel when a block this near to its own moves
-static const int kMaxFlank = 8, kMaxGrow = 4, kMaxLongest = 160, kMaxHole = 12;
+static const int kNearBlocks = 2;      // a frame counts for a pixel when a block this near to its own moves
+static const int kMaxFlank = 10, kMaxGrow = 6, kMaxLongest = 160, kMaxHole = 16;
 
 float perceptual1(float v) { return outputMode == 1 ? sqrt(max(v, 0) / 2.5) : v; }
 float lumaOf(float3 c) { return 0.2126 * perceptual1(c.r) + 0.7152 * perceptual1(c.g) + 0.0722 * perceptual1(c.b); }
@@ -39,16 +39,18 @@ bool inZone(int2 p) { return p.x >= 0 && p.y >= 0 && p.x < int(zoneSize) && p.y 
 float lumaA(int2 p) { return lumaOf(texA[p + int2(zoneX, zoneY)].rgb); }   // the frame in t0, at a pixel of the zone
 float lumaB(int2 p) { return lumaOf(texB[p + int2(zoneX, zoneY)].rgb); }   // the frame in t1
 
-bool barAt(int2 p, int kind) {
+bool barAt(int2 p, int kind, out float outerFlank, out float centerLuma) {
     const float sign = kind < 2 ? 1.0 : -1.0;
     const int2 d = (kind & 1) != 0 ? int2(0, 1) : int2(1, 0);
-    const float here = sign * lumaA(p);
+    centerLuma = lumaA(p);
+    const float here = sign * centerLuma;
     float a = 1e30, b = 1e30;
     [loop] for (int i = 1; i <= int(flank) && i <= kMaxFlank; ++i) {
         const int2 q = p - i * d, r = p + i * d;
         if (inZone(q)) a = min(a, sign * lumaA(q));
         if (inZone(r)) b = min(b, sign * lumaA(r));
     }
+    outerFlank = max(a, b);
     return here - a >= kContrast && here - b >= kContrast;
 }
 float nextCount(float count, bool bar, bool moving) {
@@ -109,7 +111,9 @@ void main(uint3 id : SV_DispatchThreadID) {
                     float g = 0;
                     if (q.x > 0) { const float u = before - lumaB(q - int2(1, 0)), v = now - lumaA(q - int2(1, 0)); g += u * u + v * v; }
                     if (q.y > 0) { const float u = before - lumaB(q - int2(0, 1)), v = now - lumaA(q - int2(0, 1)); g += u * u + v * v; }
-                    detail += g * 0.5;
+                    // Exclude static high-contrast subtitle stroke edges from inflating spatial detail
+                    // and suppressing motion detection inside semi-transparent subtitle backing bars.
+                    if (abs(dd) > 0.008 || g < 0.04) detail += g * 0.5;
                 }
             const float n = float(kBlock * kBlock);
             change /= n; detail /= n;
@@ -117,7 +121,7 @@ void main(uint3 id : SV_DispatchThreadID) {
         outA[p] = float4((reset == 0 && change > kMoveFloor && change >= kMoveRatio * (detail + 1e-7)) ? 1 : 0, 0, 0, 0);
         return;
     }
-    if (stage == 1) {                       // does the zone move: a tenth of its blocks
+    if (stage == 1) {                       // does the zone move: 1/16 of its blocks
         if (id.x != 0 || id.y != 0) return;
         int moving = 0;
         [loop] for (uint y = 0; y < blocksY; ++y)
@@ -127,16 +131,26 @@ void main(uint3 id : SV_DispatchThreadID) {
     }
     if (id.x >= zoneSize || id.y >= zoneHeight) return;
     if (stage == 2) {                       // the counts: a frame counts when the zone moves, and the picture near this pixel with it
-        bool moving = false;
-        if (reset == 0 && texB[int2(0, 0)].x > 0.5) {
+        const bool zoneMoving = (reset == 0 && texB[int2(0, 0)].x > 0.5);
+        bool nearMoving = false;
+        if (zoneMoving) {
             const int2 b = min(p / kBlock, int2(int(blocks) - 1, int(blocksY) - 1));
             [loop] for (int j = max(b.y - kNearBlocks, 0); j <= min(b.y + kNearBlocks, int(blocksY) - 1); ++j)
                 [loop] for (int i = max(b.x - kNearBlocks, 0); i <= min(b.x + kNearBlocks, int(blocks) - 1); ++i)
-                    if (texC[int2(i, j)].x > 0.5) moving = true;
+                    if (texC[int2(i, j)].x > 0.5) nearMoving = true;
         }
         const float4 c = reset != 0 ? float4(0, 0, 0, 0) : outA[p];
-        outA[p] = float4(nextCount(c.x, barAt(p, 0), moving), nextCount(c.y, barAt(p, 1), moving),
-                         nextCount(c.z, barAt(p, 2), moving), nextCount(c.w, barAt(p, 3), moving));
+        float f0, l0, f1, l1, f2, l2, f3, l3;
+        const bool b0 = barAt(p, 0, f0, l0);
+        const bool b1 = barAt(p, 1, f1, l1);
+        const bool b2 = barAt(p, 2, f2, l2);
+        const bool b3 = barAt(p, 3, f3, l3);
+        // Bright text strokes inside a semi-transparent or opaque dark subtitle backing bar still
+        // count whenever the subtitle zone moves, and dark backing pixels at bar ends count down.
+        const bool darkBand0 = zoneMoving && ((b0 && l0 >= 0.40 && f0 <= 0.28 && (l0 - f0) >= 0.20) || (!b0 && l0 <= 0.28));
+        const bool darkBand1 = zoneMoving && ((b1 && l1 >= 0.40 && f1 <= 0.28 && (l1 - f1) >= 0.20) || (!b1 && l1 <= 0.28));
+        outA[p] = float4(nextCount(c.x, b0, nearMoving || darkBand0), nextCount(c.y, b1, nearMoving || darkBand1),
+                         nextCount(c.z, b2, nearMoving), nextCount(c.w, b3, nearMoving));
         return;
     }
     if (stage == 3) {                       // which bars are found or followed, and what is remembered

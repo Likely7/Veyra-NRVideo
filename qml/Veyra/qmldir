@@ -18,8 +18,12 @@ DialogHost 1.0 DialogHost.qml
 StreamHud 1.0 StreamHud.qml
 VBackdrop 1.0 VBackdrop.qml
 VAccentFill 1.0 VAccentFill.qml
+ClassicIntro 1.0 ClassicIntro.qml
+LightIntro 1.0 LightIntro.qml
 DuskIntro 1.0 DuskIntro.qml
 VButton 1.0 VButton.qml
+VFocusRing 1.0 VFocusRing.qml
+TabTrap 1.0 TabTrap.qml
 VCard 1.0 VCard.qml
 VDot 1.0 VDot.qml
 VEyebrow 1.0 VEyebrow.qml
@@ -63,6 +67,9 @@ VSpinner 1.0 VSpinner.qml
 VEqBars 1.0 VEqBars.qml
 VTelemetryValue 1.0 VTelemetryValue.qml
 AnrDownloadRow 1.0 AnrDownloadRow.qml
+NrBlockEqMatrix 1.0 NrBlockEqMatrix.qml
+NrDepthEq 1.0 NrDepthEq.qml
+NrTuningWindow 1.0 NrTuningWindow.qml
 SponsorPanel 1.0 SponsorPanel.qml
 RotateButton 1.0 RotateButton.qml
 
@@ -86,12 +93,16 @@ DialogNote 1.0 DialogNote.qml
 DialogTextField 1.0 DialogTextField.qml
 NetworkSourceDialog 1.0 NetworkSourceDialog.qml
 CaptureSourceDialog 1.0 CaptureSourceDialog.qml
+CaptureAutoAdaptPanel 1.0 CaptureAutoAdaptPanel.qml
+AutoTuneDialog 1.0 AutoTuneDialog.qml
 CaptureGuideDialog 1.0 CaptureGuideDialog.qml
 OnboardingGuide 1.0 OnboardingGuide.qml
 DynamicHudRow 1.0 DynamicHudRow.qml
 Ps5SourceDialog 1.0 Ps5SourceDialog.qml
 Ps5LoginPinDialog 1.0 Ps5LoginPinDialog.qml
 Ps5LoginPinField 1.0 Ps5LoginPinField.qml
+Ps5StopDialog 1.0 Ps5StopDialog.qml
+Ps5StreamStopButton 1.0 Ps5StreamStopButton.qml
 ControllerPanelWindow 1.0 ControllerPanelWindow.qml
 ControllerPanelButton 1.0 ControllerPanelButton.qml
 ControllerConnectionPage 1.0 ControllerConnectionPage.qml

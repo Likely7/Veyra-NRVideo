@@ -61,7 +61,7 @@ private:
     bool staticLock_ = true;
     DXGI_FORMAT format_ = DXGI_FORMAT_UNKNOWN;
     ComputePass update_, dynamic_, fill_, compose_;
-    ComPtr<ID3D12Resource> state_, dynamicMask_, protectionMask_, scratch_;
+    ComPtr<ID3D12Resource> state_, dynamicMask_, protectionMask_;
     ID3D12Resource* real_[2]{};
     ID3D12Resource* generated_[kMaxGenerated]{};
 };

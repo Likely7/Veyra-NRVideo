@@ -11,16 +11,19 @@ QString QmlPlayerBridge::imageBatchStatus() const { return impl_->imageStatus; }
 void QmlPlayerBridge::saveFrameDialog() {
     if(!impl_->pendingFrameExport.isEmpty()||!impl_->pendingScreenshot.isEmpty()||imageBatchActive()){emit notice(tr("请等待当前图片导出完成"),true);return;}
     if (!hasSource()) { emit notice(tr("没有可保存的画面"), true); return; }
-    if (impl_->chain.mode == engine::ChainMode::Node) {
-        emit notice(tr("图片导出只接受列表模式；请切回列表模式再导出"), true); return;
-    }
     const QString suggested = QDir(screenshotDirectory()).filePath(
         QFileInfo(QString::fromStdWString(impl_->sourceLabel)).completeBaseName() + QStringLiteral("-veyra.png"));
     const QString path = QFileDialog::getSaveFileName(nullptr, tr("导出当前画面"), suggested,
                                                       tr("PNG 图片 (*.png);;JPEG 图片 (*.jpg)"));
     if (path.isEmpty()) return;
     if (QFileInfo::exists(path)) { emit notice(tr("目标文件已存在，请换一个文件名"), true); return; }
-    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)));
+    uint64_t revision=0;
+    if(!restoreNrLabPreview(&revision))return;
+    const QString modeStr = hdrScreenshotMode();
+    const auto hdrMode = modeStr == QLatin1String("both") ? sink::HdrScreenshotMode::Both
+        : modeStr == QLatin1String("hdr") ? sink::HdrScreenshotMode::HdrOnly
+        : sink::HdrScreenshotMode::AutoSdr;
+    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)),revision,hdrMode);
     impl_->pendingFrameExport=path;impl_->pendingFrameDeadline=QDateTime::currentMSecsSinceEpoch()+30000;
     emit notice(tr("正在保存：%1").arg(QDir::toNativeSeparators(path)), false);
 }
@@ -56,24 +59,42 @@ void QmlPlayerBridge::tickImageBatch() {
     auto& i = *impl_;
     if(!i.pendingScreenshot.isEmpty()){
         const QString written=QDir::fromNativeSeparators(QString::fromStdWString(i.snapshot.savedFramePath));
+        const QString secondary=QDir::fromNativeSeparators(QString::fromStdWString(i.snapshot.savedFrameSecondaryPath));
         const QString hdr=QFileInfo(i.pendingScreenshot).path()+QLatin1Char('/')+QFileInfo(i.pendingScreenshot).completeBaseName()+QStringLiteral(".jxr");
         if(written==i.pendingScreenshot||written==hdr){
             i.lastScreenshot=written;i.pendingScreenshot.clear();
-            veyra::log::info("ui-screenshot","saved path="+written.toStdString());
+            veyra::log::info("ui-screenshot","saved path="+written.toStdString()+(secondary.isEmpty()?"":" secondary="+secondary.toStdString()));
             emit preferencesChanged();
-            emit notice(tr("截图保存到：%1").arg(QDir::toNativeSeparators(written)),false);
+            if(!secondary.isEmpty()){
+                emit notice(tr("已同时保存 SDR 与 HDR 截图：%1 + %2").arg(QDir::toNativeSeparators(written), QFileInfo(secondary).fileName()),false);
+            }else if(i.snapshot.savedFrameConvertedToSdr){
+                emit notice(tr("HDR 截图已自动转为 SDR：%1").arg(QDir::toNativeSeparators(written)),false);
+            }else{
+                emit notice(tr("截图保存到：%1").arg(QDir::toNativeSeparators(written)),false);
+            }
         }
         if(!i.pendingScreenshot.isEmpty()&&QDateTime::currentMSecsSinceEpoch()>i.pendingScreenshotDeadline){
             i.pendingScreenshot.clear();emit notice(tr("图片保存未确认完成，请查看诊断"),true);
         }
     }
     if(!i.pendingFrameExport.isEmpty()){
+        const QString written=QDir::fromNativeSeparators(QString::fromStdWString(i.snapshot.savedFramePath));
+        const QString secondary=QDir::fromNativeSeparators(QString::fromStdWString(i.snapshot.savedFrameSecondaryPath));
         QString path=i.pendingFrameExport;
         if(!QFileInfo(path).isFile())path=QFileInfo(path).path()+QLatin1Char('/')+QFileInfo(path).completeBaseName()+QStringLiteral(".jxr");
         const bool reported=i.snapshot.status.find(L"已保存")!=std::wstring::npos;
-        if(reported&&QFileInfo(path).size()>0&&exportFileClosed(path)){
+        const bool secondaryOk=secondary.isEmpty()||(QFileInfo(secondary).size()>0&&exportFileClosed(secondary));
+        if(reported&&QFileInfo(path).size()>0&&exportFileClosed(path)&&secondaryOk){
             const bool valid=path.endsWith(QStringLiteral(".jxr"),Qt::CaseInsensitive)||!QImageReader(path).read().isNull();
-            if(valid){i.pendingFrameExport.clear();exportCompletionNotice(exportCompletionSound(),++i.imageCompletionEvent,"image");emit notice(tr("图片导出完成：%1").arg(path),false);}
+            if(valid){
+                i.pendingFrameExport.clear();
+                exportCompletionNotice(exportCompletionSound(),++i.imageCompletionEvent,"image");
+                if(!secondary.isEmpty()&&written==path){
+                    emit notice(tr("图片导出完成（SDR + HDR）：%1 + %2").arg(QDir::toNativeSeparators(path), QFileInfo(secondary).fileName()),false);
+                }else{
+                    emit notice(tr("图片导出完成：%1").arg(QDir::toNativeSeparators(path)),false);
+                }
+            }
         }
         if(!i.pendingFrameExport.isEmpty()&&QDateTime::currentMSecsSinceEpoch()>i.pendingFrameDeadline){i.pendingFrameExport.clear();emit notice(tr("图片保存未确认完成，请查看诊断"),true);}
     }
@@ -233,7 +254,7 @@ void QmlPlayerBridge::setExportTrimEnd(double seconds) {
 }
 
 QString QmlPlayerBridge::srTargetLabel() const {
-    // The label follows the SR target, because that is what sets the output size.
+    if(engine::deblurVideoSr(settings().videoSrQuality))return tr("源尺寸");
     switch (srTargetIndex()) {
     case 1: return QStringLiteral("2K");
     case 2: return QStringLiteral("4K");
@@ -243,6 +264,44 @@ QString QmlPlayerBridge::srTargetLabel() const {
     case 6: return QStringLiteral("7K");
     default: return tr("源尺寸");
     }
+}
+
+// G2a (deep-perf 2026-11-30). Measured 2026-11-30 (RTX 5070, 1440p monitor, 1080p source,
+// RTX Video SR + NR + VFG High 2X): SR to QHD instead of 4K took 4.7 % less GPU time and the
+// present became 1:1. Following picks the smallest listed target that covers the monitor the
+// main window is on (QHD on 1440p, 4K on 4K or 3440x1440); picking a size turns it off.
+bool QmlPlayerBridge::srTargetFollowDisplay() const {
+    return impl_->prefs.value(QStringLiteral("srTargetFollowDisplay")).toBool();
+}
+void QmlPlayerBridge::setSrTargetFollowDisplay(bool follow) {
+    if (follow == srTargetFollowDisplay()) { if (follow) applyDisplaySrTarget(); return; }
+    const auto previous=impl_->prefs;
+    impl_->prefs[QStringLiteral("srTargetFollowDisplay")] = follow;
+    if(!impl_->savePrefs()){
+        impl_->prefs=previous;
+        return;
+    }
+    if (follow) applyDisplaySrTarget();
+    emit settingsChanged();
+}
+int QmlPlayerBridge::applyDisplaySrTarget() {
+    if (!srTargetFollowDisplay()) return 0;
+    QSize size;
+    MONITORINFO info{sizeof(info)};
+    const auto monitor=MonitorFromWindow(impl_->videoWindow,MONITOR_DEFAULTTOPRIMARY);
+    if(monitor&&GetMonitorInfoW(monitor,&info))
+        size=QSize(info.rcMonitor.right-info.rcMonitor.left,info.rcMonitor.bottom-info.rcMonitor.top);
+    if(size.isEmpty())return 0;
+    struct Choice { int index; int width, height; };
+    static constexpr Choice choices[] = {{1, 2560, 1440}, {2, 3840, 2160}, {4, 5120, 2880}, {5, 6144, 3456}, {6, 7168, 4032}, {3, 7680, 4320}};
+    int index = 3;
+    for (const auto& c : choices)
+        if (c.width >= size.width() && c.height >= size.height()) { index = c.index; break; }
+    if (index != srTargetIndex()) {
+        veyra::log::info("sr-target", std::format("follow display: monitor {}x{} -> SR target index {}", size.width(), size.height(), index));
+        setSrTargetIndex(index);
+    }
+    return index;
 }
 
 int QmlPlayerBridge::srTargetIndex() const {
@@ -310,6 +369,19 @@ QString QmlPlayerBridge::diagnosticsReport() const {
     lines << tr("源: %1x%2 旋转 %3° 标称 %4 fps")
                  .arg(s.sourceWidth).arg(s.sourceHeight).arg(s.sourceRotationDegrees)
                  .arg(s.nominalSourceFps, 0, 'f', 2);
+    if (s.scanoutStatsSupported && s.scanoutFps) {
+        QString line = tr("上屏 FPS: %1 (1% low %2 · 丢帧 %3 · 重复 %4)")
+                           .arg(*s.scanoutFps, 0, 'f', 2)
+                           .arg(s.scanoutLow1Fps ? QString::number(*s.scanoutLow1Fps, 'f', 2) : QStringLiteral("—"))
+                           .arg(qulonglong(s.scanoutDrops))
+                           .arg(qulonglong(s.scanoutRepeats));
+        if (s.displayLockActive) line += QStringLiteral(" [DisplayLock]");
+        lines << line;
+    } else {
+        QString line = tr("上屏 FPS: 未测量");
+        if (s.displayLockActive) line += QStringLiteral(" [DisplayLock]");
+        lines << line;
+    }
     lines << tr("提交 FPS: %1").arg(s.submissionFps ? QString::number(*s.submissionFps, 'f', 2) : tr("未测量"));
     lines << tr("晚点: 当前 %1 ms / P95 %2 ms").arg(s.lateMs, 0, 'f', 2).arg(s.lateP95Ms, 0, 'f', 2);
     lines << tr("调度等待 P95: %1 ms").arg(s.schedulingWaitP95Ms, 0, 'f', 2);

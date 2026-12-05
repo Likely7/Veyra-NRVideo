@@ -55,8 +55,13 @@ bool XessSrBackend::initialize(ID3D12Device* device,uint32_t inputWidth,uint32_t
     pending->dll=LoadLibraryExW(path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_APPLICATION_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
     if(!pending->dll){
         const auto error=GetLastError();
-        log::warn("xess-sr",std::format("LoadLibrary {} failed win32={}",path.string(),error));
+        log::warn("xess-sr",std::format("LoadLibrary {} failed win32={}",veyra::runtime::pathUtf8(path),error));
         return false;
+    }
+    {
+        HMODULE pinned=nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
+            reinterpret_cast<LPCWSTR>(pending->dll),&pinned);
     }
 
     const auto module=pending->dll;

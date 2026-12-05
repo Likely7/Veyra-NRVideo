@@ -37,6 +37,7 @@ struct DecoderStats {
 
 enum class DecodeReceiveStatus { NeedInput, Frame, EndOfStream, Error, SurfaceBusy };
 enum class D3D11SurfaceOwnership { Borrowed, RetainedByFrame };
+enum class DeinterlaceInput { Disabled, InterlacedOnly, AllFrames };
 
 // Decoded surface handed to the graph ingress for paths whose texture does not
 // travel inside the AVFrame (D3D11VA). For asynchronous decoding, keep an
@@ -48,6 +49,7 @@ struct HardwareSurfaceView {
     uint64_t waitValue = 0;             // signalled after this frame's decode
     uint32_t textureWidth = 0;          // includes decoder allocation padding
     uint32_t textureHeight = 0;
+    uint32_t edgeExtendedHeight = 0;   // includes the copied bottom edge for the video processor
 };
 
 class FFmpegVideoDecoder {
@@ -113,7 +115,7 @@ public:
 
     // Receive one decoded frame; false when more input is needed or at EOF.
     // The frame stays owned by the decoder and is valid until the next call.
-    const AVFrame* receiveFrame();
+    const AVFrame* receiveFrame(DeinterlaceInput deinterlace = DeinterlaceInput::Disabled);
     // nullptr can mean pending input, normal EOF, or a hard decode error.
     DecodeReceiveStatus receiveStatus() const { return receiveStatus_; }
 
@@ -165,11 +167,12 @@ private:
         AVBufferRef* frameLease = nullptr;
         uint32_t width = 0;
         uint32_t height = 0;
+        uint32_t sourceHeight = 0;
         uint64_t lastFenceValue = 0;
     };
 
     ID3D12Resource* importD3D11Texture(ID3D11Texture2D* texture);
-    bool createInteropSlots(const void* sourceDesc);
+    bool createInteropSlots(const void* sourceDesc, uint32_t targetHeight = 0);
     bool createInteropFence(ID3D12Device* d3d12Device);
     void releaseInteropSlots();
     void releaseInterop();
@@ -207,6 +210,7 @@ private:
     InteropSlot interopSlots_[kInteropSlotCount];
     D3D11SurfaceOwnership surfaceOwnership_ = D3D11SurfaceOwnership::Borrowed;
     HardwareSurfaceView hardwareSurface_{};
+    bool d3d11AdapterIsNvidia_ = false;
     struct D3D11TextureImport { ID3D12Resource* resource = nullptr; bool logged = false; };
     // One decoder pool is a single texture array, so this map stays tiny; the
     // cap only guards against a driver that rebuilds pools repeatedly.
