@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Session flow after Greenlight's streammanager.ts / stream page (unknownskl/greenlight, MIT).
 #include "veyra/source/XboxSessionSource.h"
+#include "veyra/base/CpuThreadApply.h"
 #include "veyra/xbox/DisconnectPolicy.h"
 #include "veyra/xbox/VideoDecodeRecovery.h"
 
@@ -573,6 +574,7 @@ void XboxSessionSource::decodeLoop() {
         p.ended = true;
         return false;
     };
+    SetThreadPriority(GetCurrentThread(), base::win32ThreadPriority(base::scheduleFor(base::ThreadRole::LiveDecode).priority));
     log::info("xbox", "decode thread started");
     for (;;) {
         Impl::Unit unit;

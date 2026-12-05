@@ -16,6 +16,7 @@ extern "C" {
 #include <format>
 
 #include "veyra/Log.h"
+#include "veyra/base/CpuThreadApply.h"
 #include "veyra/media/FFmpegVideoDecoder.h"
 #include "veyra/pipeline/CaptureUploadFrame.h"
 #include "veyra/pipeline/FramePacket.h"
@@ -74,6 +75,7 @@ struct CaptureCompressedDecoder::Impl {
     SwsContext* sws = nullptr;
     bool nativeSoftwareExtent = false;
     bool stream = false;               // setStreamProfile(): PC / Xbox streaming
+    unsigned nominalFps = 60;
     bool hardwareRequested = false;
     bool preferredD3D11 = false;
     bool hardware = false;
@@ -174,12 +176,19 @@ struct CaptureCompressedDecoder::Impl {
     bool openSoftwareDecoder()
     {
         if (parameters == nullptr) return false;
-        // Streams get slice/tile threads; low delay keeps them inside one frame,
-        // so latency does not grow. Software stays a last resort: at 150 Mbps
-        // one frame still takes 25-45 ms here (bench 2026-10-01), so the stream
-        // sources prefer every hardware path above.
+        // Streams get slice/tile threads inside one frame (LOW_DELAY, no frame
+        // threading). MJPEG stays one thread per worker; extra workers are a
+        // separate pool in CaptureCardSource. Software stays a last resort:
+        // at 150 Mbps one frame still took 25-45 ms on the 2026-10-01 bench
+        // (not this CPU), so stream sources prefer every hardware path above.
+        const auto kind = codec == CaptureCodec::Mjpeg ? base::LiveCodec::Mjpeg
+            : codec == CaptureCodec::H264 ? base::LiveCodec::H264
+            : codec == CaptureCodec::Hevc ? base::LiveCodec::Hevc
+            : codec == CaptureCodec::Av1 ? base::LiveCodec::Av1
+            : base::LiveCodec::Other;
         const unsigned threads = stream && codec != CaptureCodec::Mjpeg
-            ? std::clamp(std::thread::hardware_concurrency() / 2u, 2u, 8u) : 1u;
+            ? base::liveDecodeThreads(base::currentCpuTopology(), kind, width, height, nominalFps)
+            : 1u;
         return decoder.openSoftware(parameters, 1, 10000000, threads, true);
     }
 
@@ -437,6 +446,7 @@ double CaptureCompressedDecoder::decodeMsAverage() const { return p_->decodeMs; 
 double CaptureCompressedDecoder::convertMsAverage() const { return p_->convertMs; }
 void CaptureCompressedDecoder::close() { p_->close(); }
 void CaptureCompressedDecoder::setStreamProfile(bool enabled) { p_->stream = enabled; }
+void CaptureCompressedDecoder::setNominalFps(unsigned fps) { p_->nominalFps = fps == 0 ? 60u : fps; }
 bool CaptureCompressedDecoder::hardwareSurface(pipeline::HardwareSurfaceInput& out) const
 {
     const auto& view = p_->decoder.hardwareSurface();

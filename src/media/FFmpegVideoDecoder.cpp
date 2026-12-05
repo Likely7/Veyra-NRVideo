@@ -18,8 +18,11 @@ extern "C" {
 #include <format>
 #include <algorithm>
 #include <new>
+#include <system_error>
+#include <thread>
 
 #include "veyra/Log.h"
+#include "veyra/base/CpuThreadPolicy.h"
 
 namespace veyra::media {
 
@@ -58,6 +61,31 @@ enum AVPixelFormat SelectD3D11Format(struct AVCodecContext* /*ctx*/, const enum 
         }
     }
     return AV_PIX_FMT_NONE;
+}
+
+// FFmpeg starts its slice/frame workers during avcodec_open2, and those
+// threads inherit the caller's Win32 priority. They do not inherit MMCSS.
+// Opening from a normal-priority thread keeps that pool out of the graph
+// owner's Playback class. Fact about inheritance; the latency effect is not
+// measured here. Hardware opens stay on the caller: thread_count is 1 and
+// the D3D device is already current.
+int openSoftwareCodec(AVCodecContext* context, const AVCodec* codec)
+{
+#if defined(_WIN32)
+    int result = -1;
+    try {
+        std::thread worker([&] {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
+            result = avcodec_open2(context, codec, nullptr);
+        });
+        worker.join();
+        return result;
+    } catch (const std::system_error&) {
+        return avcodec_open2(context, codec, nullptr);
+    }
+#else
+    return avcodec_open2(context, codec, nullptr);
+#endif
 }
 
 } // namespace
@@ -107,18 +135,21 @@ bool FFmpegVideoDecoder::openSoftware(const AVCodecParameters* codecParameters,
         avcodec_free_context(&context_);
         return false;
     }
-    // Legacy bounded packet pumps keep the default single thread. The file
-    // source can supply compressed lookahead until receiveFrame succeeds and
-    // explicitly opts into at most four codec workers; no application frame
-    // queue and no capture lookahead are introduced. Streaming fallbacks ask
-    // for up to eight low-delay workers (dav1d then threads inside one frame).
-    context_->thread_count = int(std::clamp(softwareThreads,1u,8u));
+    // The caller passes CpuThreadPolicy's file or live count. The clamp is
+    // the hard ceiling (1..kMaxSoftwareDecoderThreads). AV1 selects libdav1d
+    // above; that wrapper reads thread_count as dav1d's worker count. This
+    // tree does not ship libdav1d.c, so max_frame_delay is left to the
+    // wrapper. Live opens set LOW_DELAY and slice-only threading, which is
+    // the flag that wrapper is written to honor.
+    context_->thread_count = int(std::clamp(softwareThreads, 1u, base::kMaxSoftwareDecoderThreads));
     context_->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
     if (lowLatency) {
         // Live capture: never trade latency for throughput. Frame threading
         // buffers whole frames before returning any output, so slice-only
         // execution plus the codec's low-delay flag keeps every decoded frame
-        // available as soon as it is complete.
+        // available as soon as it is complete. PS5 H.264 still uses the
+        // patched decoder's 256-slice parser; the thread count is only how
+        // many workers share those slices.
         context_->thread_type = FF_THREAD_SLICE;
         context_->flags |= AV_CODEC_FLAG_LOW_DELAY;
     }
@@ -130,7 +161,7 @@ bool FFmpegVideoDecoder::openSoftware(const AVCodecParameters* codecParameters,
         context_->err_recognition = 0;
         context_->flags |= AV_CODEC_FLAG_OUTPUT_CORRUPT;
     }
-    if (avcodec_open2(context_, codec, nullptr) < 0) {
+    if (openSoftwareCodec(context_, codec) < 0) {
         log::error("media", "decoder: avcodec_open2 failed");
         avcodec_free_context(&context_);
         return false;
@@ -197,7 +228,7 @@ bool FFmpegVideoDecoder::openD3D12VA(const AVCodecParameters* codecParameters,
         av_buffer_unref(&hwDeviceRef);
         return false;
     }
-    context_->thread_count = 1;
+    context_->thread_count = int(base::kHardwareDecoderThreads);
     context_->get_format = SelectD3D12Format;
     context_->hw_device_ctx = av_buffer_ref(hwDeviceRef);
     if (lowLatency) {
@@ -492,7 +523,7 @@ bool FFmpegVideoDecoder::openD3D11VA(const AVCodecParameters* codecParameters,
         releaseInterop();
         return false;
     }
-    context_->thread_count = 1;
+    context_->thread_count = int(base::kHardwareDecoderThreads);
     if (lowLatency) {
         context_->flags |= AV_CODEC_FLAG_LOW_DELAY;
     }

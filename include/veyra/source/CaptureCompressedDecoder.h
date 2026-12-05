@@ -50,6 +50,9 @@ public:
     // the software decoder runs several low-delay threads. Capture cards keep
     // the original behaviour.
     void setStreamProfile(bool enabled);
+    // Nominal rate for the live software-thread budget. 0 means 60. Call
+    // before open(); open() does not clear it.
+    void setNominalFps(unsigned fps);
     // Xbox targets begin with an estimate. In this mode the decoder can resize
     // an owned CPU target to the actual coded dimensions after the first frame.
     void preserveSoftwareStreamExtent(bool enabled);

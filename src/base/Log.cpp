@@ -1,4 +1,5 @@
 #include "veyra/Log.h"
+#include "veyra/base/CpuThreadPolicy.h"
 #include "veyra/diagnostics/Redaction.h"
 #include <algorithm>
 #include <cstdlib>
@@ -259,6 +260,9 @@ void Logger::flushSink()
 
 void Logger::writerLoop()
 {
+    // Disk logging must not share the UI's priority. Below normal is the
+    // schedule for this role. No MMCSS and no affinity.
+    SetThreadPriority(GetCurrentThread(), base::win32ThreadPriority(base::scheduleFor(base::ThreadRole::Logging).priority));
     for(;;){
         PendingLine next{};uint64_t dropped=0,ticket=0;
         {

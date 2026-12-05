@@ -2,6 +2,7 @@
 // 性能诊断: environment snapshot and the once-per-second system sampler.
 // Read-only by design; see PerfDiagnosticsSystem.h.
 #include "PerfDiagnosticsSystem.h"
+#include "veyra/base/CpuThreadPolicy.h"
 #include "veyra/diagnostics/DiagnosticTrace.h"
 #include <windows.h>
 #include <winternl.h>   // NTSTATUS for d3dkmthk.h
@@ -591,7 +592,7 @@ void TelemetrySampler::stop() {
 }
 
 void TelemetrySampler::run() {
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    SetThreadPriority(GetCurrentThread(), veyra::base::win32ThreadPriority(veyra::base::scheduleFor(veyra::base::ThreadRole::Diagnostics).priority));
     auto& st = *state_;
     const DWORD self = GetCurrentProcessId();
     const int cores = std::max<int>(1, int(GetActiveProcessorCount(ALL_PROCESSOR_GROUPS)));

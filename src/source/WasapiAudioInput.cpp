@@ -1,3 +1,4 @@
+#include "veyra/base/CpuThreadApply.h"
 #include "veyra/source/WasapiAudioInput.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/Log.h"
@@ -142,6 +143,8 @@ struct WasapiAudioInput::Impl {
         return S_OK;
     }
     void run(){
+        const base::ThreadScheduleScope schedule(base::ThreadRole::AudioRender);
+        if (!schedule.multimediaClass()) log::warn("wasapi-input", "MMCSS Pro Audio unavailable; input thread stays at normal priority");
         ComScope apartment;
         if(!checked(apartment.hr,"capture thread COM")){std::lock_guard lock(mutex);error=L"WASAPI 输入线程初始化失败";return;}
         for(uint64_t attempt=0;!stopping;++attempt){

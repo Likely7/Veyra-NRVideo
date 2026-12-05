@@ -1,10 +1,13 @@
 #include "veyra/source/RemotePlaySource.h"
+#include "veyra/base/CpuThreadApply.h"
 
 #include "veyra/Log.h"
 #include "veyra/media/FfmpegLog.h"
 #include "veyra/pipeline/ColorMetadata.h"
 
 #include <algorithm>
+#include <system_error>
+#include <thread>
 #include <chrono>
 #include <cstring>
 #include <cmath>
@@ -28,6 +31,27 @@ extern "C" {
 
 namespace veyra::source {
 namespace {
+// Same reason as FFmpegVideoDecoder::openSoftware: slice workers inherit the
+// Win32 priority of the thread that calls avcodec_open2, not its MMCSS class.
+int openCodecAtNormalPriority(AVCodecContext* context, const AVCodec* decoder)
+{
+#if defined(_WIN32)
+    int result = -1;
+    try {
+        std::thread worker([&] {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
+            result = avcodec_open2(context, decoder, nullptr);
+        });
+        worker.join();
+        return result;
+    } catch (const std::system_error&) {
+        return avcodec_open2(context, decoder, nullptr);
+    }
+#else
+    return avcodec_open2(context, decoder, nullptr);
+#endif
+}
+
 
 std::shared_ptr<AVFrame> cloneFrame(const AVFrame* frame)
 {
@@ -212,7 +236,7 @@ bool RemotePlaySource::openDecoder(remoteplay::Codec codec, std::uint32_t width,
     codecContext_->pkt_timebase = codecContext_->time_base;
     // Allow the 1088-line coded padding of 1080p H.264; bound allocation before decode.
     codecContext_->max_pixels = 1920LL * 1088;
-    codecContext_->thread_count = 1;
+    codecContext_->thread_count = int(base::kHardwareDecoderThreads);
     codecContext_->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
 #ifdef _WIN32
     if(decodeMode_!=RemotePlayConnectDesc::DecodeMode::Software&&!hardwareFallback_&&decodeDevice_){
@@ -240,7 +264,19 @@ bool RemotePlaySource::openDecoder(remoteplay::Codec codec, std::uint32_t width,
         }
     }
 #endif
-    const int opened = avcodec_open2(codecContext_, decoder, nullptr);
+    const bool hardware = codecContext_->hw_device_ctx != nullptr;
+    if (!hardware) {
+        // PS5 remote play is H.264 or HEVC. Slice-only plus LOW_DELAY matches
+        // the capture live path: workers share slices inside one frame and do
+        // not hold a frame for frame-threading. Hardware stays at one thread.
+        const unsigned fps = request_.video.fps ? unsigned(request_.video.fps) : 60u;
+        const auto kind = codec == remoteplay::Codec::H264 ? base::LiveCodec::H264 : base::LiveCodec::Hevc;
+        codecContext_->thread_count = int(base::liveDecodeThreads(base::currentCpuTopology(), kind, width, height, fps));
+        codecContext_->thread_type = FF_THREAD_SLICE;
+        codecContext_->flags |= AV_CODEC_FLAG_LOW_DELAY;
+        veyra::log::info("remoteplay", std::format("software decoder threads={} sliceOnly=1 lowDelay=1 pin=0", codecContext_->thread_count));
+    }
+    const int opened = hardware ? avcodec_open2(codecContext_, decoder, nullptr) : openCodecAtNormalPriority(codecContext_, decoder);
     if (opened < 0) {
         veyra::log::error("remoteplay", std::format("FFmpeg remote decoder open failed code={}", opened));
         const bool retrySoftware=codecContext_->hw_device_ctx&&!hardwareFallback_&&decodeMode_==RemotePlayConnectDesc::DecodeMode::Automatic;

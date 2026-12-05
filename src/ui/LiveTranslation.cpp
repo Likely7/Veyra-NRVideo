@@ -21,6 +21,7 @@
 #include <QOperatingSystemVersion>
 #include <QTcpServer>
 #include <QThread>
+#include "veyra/base/CpuThreadPolicy.h"
 #include <QUrlQuery>
 #include <QUuid>
 #include <algorithm>
@@ -80,7 +81,10 @@ QUrl completionEndpoint(const QString& value) {
 }
 
 
-int translationThreads() { return std::clamp(QThread::idealThreadCount() / 4, 1, 4); }
+int translationThreads() {
+    const int ideal = QThread::idealThreadCount();
+    return int(veyra::base::backgroundThreads({ideal > 0 ? unsigned(ideal) : 1u, 0}));
+}
 
 QString sameLanguageCaption(const QString& text, const QString& source, const QString& target) {
     if (!languageCode(source)) return {};
@@ -370,7 +374,8 @@ void LiveTranslation::configureAsr() {
     const int cores = QThread::idealThreadCount();
     const bool cpuTranslation = provider_ == Local && !usingGpu();
     const int available = std::max(1, cores / 2 - (cpuTranslation ? translationThreads() : 0) - 1);
-    const int threads = recognitionThreads_ ? recognitionThreads_ : std::clamp(cores / 4, 1, 4);
+    const int threads = recognitionThreads_ ? recognitionThreads_ : int(veyra::base::backgroundThreads(
+        {cores > 0 ? unsigned(cores) : 1u, 0}));
     asr_.configure(recognitionModel_, sourceLanguage(), std::min(threads, available), recognitionThreads_);
 }
 

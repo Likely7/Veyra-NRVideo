@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the private Veyra frame trace patch supplied by the Magpie author.
 #include "veyra/diagnostics/FrameTrace.h"
+#include "veyra/base/CpuThreadPolicy.h"
 #include "veyra/diagnostics/DiagnosticTrace.h"
 #include <windows.h>
 #include <atomic>
@@ -361,7 +362,7 @@ private:
     }
 
     void run() noexcept {
-        SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);
+        SetThreadPriority(GetCurrentThread(),base::win32ThreadPriority(base::scheduleFor(base::ThreadRole::Diagnostics).priority));
         std::vector<FrameTraceEvent> batch;batch.reserve(16384);
         std::string text;
         bool stoppingNow=false;

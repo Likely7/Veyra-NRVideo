@@ -1,4 +1,5 @@
 #include "veyra/pipeline/VfgBackend.h"
+#include "veyra/base/CpuThreadPolicy.h"
 #include "veyra/pipeline/VfgAmpereCompat.h"
 #include "veyra/pipeline/FrameBatch.h"
 #include "veyra/pipeline/GpuPassUtils.h"
@@ -406,6 +407,9 @@ struct VfgBackend::Impl {
             hr(completion->Signal(queuedFence),"release VFG waits after CUDA fault");
     }
     void work(){
+        // CUDA submission waits here. Stay at normal so this thread does not
+        // inherit the graph owner's Playback priority. No affinity.
+        SetThreadPriority(GetCurrentThread(), veyra::base::win32ThreadPriority(veyra::base::ThreadPriorityClass::Normal));
         for(;;){
             Job job{};
             {

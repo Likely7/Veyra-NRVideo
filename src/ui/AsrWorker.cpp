@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "AsrWorker.h"
+#include "veyra/base/CpuThreadPolicy.h"
 #include "AsrModels.h"
 #include "AsrProtocol.h"
 #include "../../third_party/sherpa-onnx/c-api.h"
@@ -218,6 +219,8 @@ public:
 
     void startRealtime(unsigned testDecodeDelayMs) {
         decoder_ = std::jthread([this, testDecodeDelayMs](std::stop_token stop) {
+            SetThreadPriority(GetCurrentThread(), veyra::base::win32ThreadPriority(
+                veyra::base::scheduleFor(veyra::base::ThreadRole::Background).priority));
             while (!stop.stop_requested()) {
                 std::unique_lock lock(pendingLock_);
                 if (!pendingReady_.wait(lock, stop, [this] { return !pending_.empty() || preview_; }) ||
@@ -697,7 +700,9 @@ int runFile(int argc, wchar_t** argv) {
     const QString input = QString::fromWCharArray(argv[2]);
     QString directory, language;
     int model = -1;
-    int threads = std::clamp(QThread::idealThreadCount() / 4, 1, 4);
+    const int ideal = QThread::idealThreadCount();
+    int threads = int(veyra::base::backgroundThreads(
+        {ideal > 0 ? unsigned(ideal) : 1u, 0}));
     for (int i = 3; i < argc; i += 2) {
         const QString key = QString::fromWCharArray(argv[i]);
         const QString value = QString::fromWCharArray(argv[i + 1]);
