@@ -54,49 +54,47 @@
 - **GameSub 音频指纹广播/播客字幕（#502）**：随包内置运行时与 GTA 电台字幕数据库。
 - **界面、CLI 与 10 语本地化**：专业模式新增可折叠遥测条与 PerfOrbs，修复 UI 重叠/跳动、GPU 优先级迟滞、边框/HUD/字幕画质；合入 #460/#461/#462（真实状态提示、键盘无障碍、危险操作确认）；新增 CLI 媒体参数、单实例转发与本地 NDJSON IPC；新增土耳其语界面与实时翻译（#446），10 语词表完整零缺译。
 
-<details>
-<summary><strong>English Release Notes</strong></summary>
+---
 
-### 1. Fixed-refresh pacing, true scanout 1% low & false FG downgrade fix
+## What's New in 2.2.4 (English)
 
-- **Fixed-refresh locked pacing (`DisplayLockedPacing`)**: Eliminates "repeat 1 frame + drop 1 frame" oscillation on 60/120/144/180 Hz fixed-refresh monitors in Auto Sync real-time frame generation and adds GPU yield for VFG 4× mixed mid-frames. Real 60 Hz panel A/B testing measured 0 true drops, 60.0 fps true scanout 1% low, and 23.5 ms P50 end-to-end latency (vs 104 drops / 30.0 fps / 33.1 ms with lock off).
-- **Universal multi-refresh compatibility**: Fixes real 60 Hz `59.94@60` beat-crossing drop cascades and eliminates `3-1-3-1` ping-pong across all `N >= 2` integer-multiple panels (`60@120`, `60@180`, `48@144`, `72@144`, `30@60`).
-- **True DXGI scanout telemetry & monitor-agnostic 200 ms 1% low**: Live UI and fullscreen OSD display Submitted FPS, True Scanout FPS, and True Scanout 1% Low driven strictly by sub-refresh DXGI `ScanoutMonitor`, using a contiguous 200 ms scanout window so pulldown/beat phase crossings on 120/144/180/320 Hz panels do not show false 40/60/68 fps lows while real stutters and 200 ms freezes drop immediately. Performance Diagnostics retains raw single-frame scanout drop detection and single-frame 1% low.
-- **False/sticky FG scheduling downgrade fixed**: Prevents spurious "FG downgraded" lockouts when GPU headroom is sufficient.
+### 1. Fixed-Refresh Pacing, True Scanout 1% Low & False FG Downgrade Fix
+
+- **Fixed-refresh locked pacing (`DisplayLockedPacing`)**: Eliminates "repeat 1 frame + drop 1 frame" oscillation on 60 / 120 / 144 / 180 Hz fixed-refresh monitors in Auto Sync real-time frame generation and adds GPU yield for VFG 4× mixed mid-frames. Real 60 Hz panel A/B testing measured **0 true drops, 60.0 fps true scanout 1% low, and 23.5 ms P50 end-to-end latency** (vs 104 drops / 30.0 fps / 33.1 ms with lock disabled).
+- **Universal multi-refresh compatibility**: Fixes real 60 Hz `59.94@60` beat-crossing drop cascades and eliminates `3-1-3-1` ping-pong across all `N >= 2` integer-multiple displays (`60@120`, `60@180`, `48@144`, `72@144`, `30@60`).
+- **True DXGI scanout telemetry & monitor-agnostic 200 ms 1% low**: Live UI and fullscreen OSD display **Submitted FPS, True Scanout FPS, and True Scanout 1% Low** driven strictly by sub-refresh DXGI `ScanoutMonitor`, using a contiguous 200 ms scanout window so pulldown/beat phase crossings on 120/144/180/320 Hz panels no longer show false 40/60/68 fps lows while real stutters and 200 ms freezes drop immediately. Performance Diagnostics retains raw single-frame scanout drop detection and single-frame 1% low.
+- **False/sticky FG scheduling downgrade fixed**: Eliminates spurious "FG downgraded" lockouts when GPU headroom is sufficient (no longer requires toggling effects off and on to recover).
 
 ### 2. Unified NVIDIA & AMD Performance Optimized VFG (DirectML + HLSL)
 
-- Unifies NVIDIA and AMD VFG with default-on DirectML + HLSL Performance Optimized mode, fusing exact `FGX_Medium` cubic-clamped Softmax and SASS GELU into Flash-LDS HLSL shaders (53.99 dB real-gameplay parity at 0.61–0.89× CUDA cost).
-- Fixes VFG border dark shadows/tearing, #391 AMD object-flow parity, #481 FSR FG 1× deadlock, #145/#454 Ada VFG Medium, and full-tier probe backoff.
+- Unifies NVIDIA and AMD VFG under the default-on **DirectML + HLSL Performance Optimized mode**, fusing exact `FGX_Medium` cubic-clamped Softmax and SASS GELU into Flash-LDS HLSL shaders (53.99 dB real-gameplay parity at 0.61–0.89× native CUDA cost).
+- Fixes VFG border dark shadows/tearing, #391 AMD object-flow parity, #481 FSR FG 1× deadlock, #145/#454 Ada VFG Medium compatibility, and restores full-tier probe backoff.
 
-### 3. Capture, audio, HDR / Dolby Vision & encoding
+### 3. Capture, Audio, HDR / Dolby Vision & Encoding
 
-- Fixes 2.2.3 capture spin / VFG overlap regressions and DirectShow audio recovery loops; prefers WASAPI auto-match.
-- Adds GC573 HDMI LPCM 5.1/7.1 capture and channel controls (#322).
+- Fixes 2.2.3 capture spin / VFG overlap regressions and DirectShow audio recovery loops; prefers WASAPI auto-match by default.
+- Adds GC573 HDMI LPCM 5.1 / 7.1 capture and audio channel controls (#322).
 - Restores the RTX VSR ModelStrength slider for 1:1 AI Deblur.
 - Adds Dolby Vision CB1 per-pixel adaptive highlight expansion, panel EDID peak luminance readback, opt-in auto Windows HDR toggle in fullscreen, opt-in IPTV HLG auto-detection (#350), and BT.2390 auto-SDR + dual SDR+HDR screenshots.
-- Fixes #482 QSV MFT, #500 `<1080i` green bar and deinterlace flag, #66 WGC STA, #403 playlist shortcuts, and #430 `app/` portable layout.
+- Fixes #482 QSV MFT encoding, #500 `<1080i` green bar and deinterlace flag, #66 WGC STA, #403 playlist shortcuts, and #430 `app/` portable layout.
 
-### 4. Console streaming & controllers (PS5 / Xbox)
+### 4. Console Streaming & Controllers (PS5 / Xbox)
 
-- **PS5**: Adds PSN remote streaming with standby/PIN (#262), PC mic forwarding with `Ctrl+Alt+Shift+M` (#277), touchpad live toggle (#279), and automatic vehicle-mode switching for adaptive triggers (keeping F6 manual override priority).
-- **Xbox**: Adds selectable WebView2 V2 transport, HQ profile, loss recovery, and HUD (#289), plus comprehensive fixes for capture-card `controlOnly` mode, full-stream handshakes, error diagnostics, and gamepad routing.
+- **PS5**: Adds PSN remote streaming with wake from rest mode / PIN (#262), PC microphone forwarding with `Ctrl+Alt+Shift+M` mute toggle (#277), touchpad live toggle (#279), and **automatic vehicle-mode switching for adaptive triggers** (keeping F6 manual override priority).
+- **Xbox**: Adds selectable WebView2 V2 transport, HQ profile, video loss recovery, and status HUD (#289), plus comprehensive fixes for capture-card `controlOnly` mode, full-stream handshakes, error diagnostics, and gamepad routing.
 
-### 5. SR, AMD NR, virtual camera, subtitles, UI & CLI
+### 5. SR, AMD NR, Virtual Camera, Radio Subtitles, UI & CLI
 
-- **AMD NR & SR**: Integrates #417–#420 (Fast History motion ABI, NR→SR order, session parking, fault recovery), #491 (RDNA3 ComputeCache seeding & RX 9000/OF guards), #343 (FSR SR version readback), #360 (Intel Arc FSR4 SR), and #210 (opt-in Win10 FSR4 Agility SDK).
+- **AMD NR & SR**: Integrates #417–#420 (Fast History motion ABI, NR→SR order, session parking, fault recovery), #491 (RDNA3 ComputeCache seeding & RX 9000/OF guards), #343 (FSR SR version readback), #360 (Intel Arc FSR4 SR), and #210 (opt-in Win10 FSR4 runtime Agility SDK).
 - **OBS Virtual Camera**: Complete output pipeline and compatibility fix.
-- **GameSub audio-fingerprint radio/podcast subtitles (#502)**: Bundled runtime and GTA radio subtitle databases included.
-- **UI, CLI & 10-language i18n**: Collapsible Pro Mode telemetry bar with PerfOrbs, UI overlap/bounce & GPU priority hysteresis fixes, #460/#461/#462 (truthful status, keyboard a11y, destructive confirmations), CLI media args + single-instance forwarding + local NDJSON IPC, and Turkish UI/live translation (#446) across a complete 10-language catalog.
+- **GameSub audio-fingerprint radio/podcast subtitles (#502)**: Bundled runtime and GTA radio subtitle databases included out of the box.
+- **UI, CLI & 10-language i18n**: Collapsible Pro Mode telemetry bar with PerfOrbs, UI overlap/bounce & GPU priority hysteresis fixes, #460/#461/#462 (truthful status, keyboard a11y, destructive confirmations), CLI media arguments + single-instance forwarding + local NDJSON IPC, and Turkish UI/live translation (#446) across a complete 10-language catalog.
 
-</details>
+## 验证与已知边界 / Verification & Known Limits
 
-## 验证与已知边界 / Verification & known limits
-
-- 通过 `veyra_live_timing_tests`（含 40 s 真实面板仿真、同频相位扫频、`N >= 2` 整数倍全刷与 200 ms 多刷测试）、`veyra_presentation_worker_tests`、`veyra_ui_contract_tests` 与 `frame-pacing-60hz-gate.py`（真实 60 Hz 屏与虚拟 60 Hz 门禁均为 0 丢帧 / 0 多重重复 / 1% Low 60.0 fps），并在 RTX 5070 真实 120 Hz 屏完成 2×/3× 实播验证。
-- NVIDIA 与 AMD 便携 ZIP 均通过 `package-portable-update.py` 逐文件清单与生产公钥校验（NVIDIA 3,218 项、AMD 3,854 项），`Veyra-portable-update-v1.json` 已完成 Ed25519 独立验签。
-- **已知边界**：窗口模式下 DWM 系统合成在高负载推理时仍可能偶发顶帧（全屏独占/独立翻转无此问题）；1080i 独立分支、Lecram、AverMedia 及原生音频原型继续留驻各自隔离分支。
-- 产品提交 `d4f731fe9e5cd136c024aa57fcd74299b9b9804e` · [对应源码与校验 / Corresponding sources and checksums](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4-sources)
+- **中文**：通过 `veyra_live_timing_tests`（含 40 s 真实面板仿真、同频相位扫频、`N >= 2` 整数倍全刷与 200 ms 多刷测试）、`veyra_presentation_worker_tests`、`veyra_ui_contract_tests` 与 `frame-pacing-60hz-gate.py`（真实/虚拟 60 Hz 门禁均 0 丢帧 / 0 多重重复 / 1% Low 60.0 fps），并在 RTX 5070 真实 120 Hz 屏完成 2×/3× 实播验证。NVIDIA（3,218 项）与 AMD（3,854 项）便携 ZIP 均通过清单与生产公钥校验，`Veyra-portable-update-v1.json` 已完成 Ed25519 独立验签。**已知边界**：窗口模式下 DWM 系统合成在高负载推理时仍可能偶发顶帧（全屏无此问题）；1080i、Lecram、AverMedia 及原生音频原型继续留驻各自隔离分支。
+- **English**: Passed `veyra_live_timing_tests` (40 s real-panel simulation, same-frequency phase sweep, `N >= 2` integer-multiple panels, and 200 ms multi-refresh tests), `veyra_presentation_worker_tests`, `veyra_ui_contract_tests`, and `frame-pacing-60hz-gate.py` (0 drops / 0 multi-repeats / 60.0 fps 1% low on both real and virtual 60 Hz gates), plus RTX 5070 real 120 Hz 2×/3× live checks. Both NVIDIA (3,218 files) and AMD (3,854 files) portable ZIPs passed per-file manifest and production public-key verification, and `Veyra-portable-update-v1.json` passed independent Ed25519 signature verification. **Known limits**: Windowed mode under heavy inference can still experience occasional DWM composition frame drops (fullscreen exclusive/independent flip is unaffected); legacy 1080i, Lecram, AverMedia, and native-audio prototypes remain on isolated branches.
+- 产品提交 / Product commit `d4f731fe9e5cd136c024aa57fcd74299b9b9804e` · [对应源码与校验 / Corresponding sources and checksums](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4-sources)
 
 ## 支持与反馈 / Support & feedback
 
