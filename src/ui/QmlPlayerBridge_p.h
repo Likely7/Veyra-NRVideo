@@ -265,8 +265,11 @@ struct QmlPlayerBridge::Impl {
     engine::EffectChain acceptedChain;
     engine::NodeGraphLayout layout;
     engine::ChainGlobalSettings draftGlobals;
+    uint32_t listNrPasses = 0; // session-only; the editable list is never overwritten
+    bool listNrRepeatEnabled = false;
+    bool listNrFastRepeat = false;
     const engine::EffectChain& activeRuntime() const {
-        return chain.mode == engine::ChainMode::Node ? acceptedChain : chain;
+        return chain.mode == engine::ChainMode::Node || listNrPasses ? acceptedChain : chain;
     }
     void initializeDefaultNodePositions() {
         if (chain.mode != engine::ChainMode::Node) return;
@@ -279,6 +282,7 @@ struct QmlPlayerBridge::Impl {
     void restoreConfiguration(const engine::ChainConfiguration& c) {
         draftGlobals = c.editor && c.editor->globals ? *c.editor->globals :
             static_cast<const engine::ChainGlobalSettings&>(c);
+        listNrPasses = 0;
         acceptedChain = c.chain;
         chain = c.editor ? c.editor->nodes : c.chain;
         if (c.editor) layout = c.editor->layout;
@@ -902,7 +906,7 @@ struct QmlPlayerBridge::Impl {
             return std::nullopt;
         }
         auto settings = facade.pendingSettings();
-        engine::fromChain(chain, settings);
+        engine::fromChain(activeRuntime(), settings);
         if (!exportPresetName.empty()) {
             const auto& entries = facade.presets().entries();
             const auto preset = std::find_if(entries.begin(), entries.end(), [this](const auto& entry) {
@@ -964,7 +968,8 @@ struct QmlPlayerBridge::Impl {
         current.active = chain.mode;
         current.initialized[size_t(chain.mode)] = true;
         current.configurations[size_t(chain.mode)] = engine::ChainConfiguration::capture(
-            activeRuntime(), facade.pendingSettings(), nrIndex(), colourIndex());
+            chain.mode == engine::ChainMode::Node ? acceptedChain : chain,
+            facade.pendingSettings(), nrIndex(), colourIndex());
         // Custom: the static HDR output tuning does not travel through the runtime
         // configuration yet, so take it straight from the draft globals at the point
         // the session is built. Without this the values took effect and then came
@@ -1126,7 +1131,12 @@ struct QmlPlayerBridge::Impl {
                 if (end != engine::NodeGraphLayout::Input) return false;
                 *projected = acceptedChain; incomplete = true;
             }
-        } else validation = engine::validateChain(chain);
+        } else {
+            validation = engine::validateChain(chain);
+            if (validation.accepted && listNrPasses)
+                validation = engine::projectListNrRepeat(*projected, listNrPasses, listNrRepeatEnabled,
+                    listNrFastRepeat ? engine::NrRepeatMode::ScaleResidual : engine::NrRepeatMode::Sequential);
+        }
         if(!validation.accepted && !incomplete)return false;
         const auto previous = prior ? *prior : facade.pendingSettings();
         auto s = facade.pendingSettings();

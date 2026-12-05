@@ -548,6 +548,29 @@ Window {
     // keys (Qt's shortcut override), so typing in a field never seeks. V (hold for
     // the original picture) needs its release as well; main.cpp handles it.
     readonly property bool fullscreen: visibility === Window.FullScreen
+    readonly property var mousePassthrough: typeof vyMousePassthrough !== "undefined" ? vyMousePassthrough : null
+    readonly property bool mousePassthroughActive: mousePassthrough?.active === true
+    onMousePassthroughActiveChanged: {
+        if (mousePassthroughActive) {
+            closeQuickPanel()
+            dock.opened = false
+            controllerPanel.opened = false
+            playlistWindow.hide()
+            nrTuningWindow.hide()
+            fullControls = false
+            fullHide.stop()
+        } else if (fullscreen) {
+            fullControls = true
+            fullHide.restart()
+        }
+    }
+    function startMousePassthrough() {
+        if (!fullscreen || mousePassthroughActive || !mousePassthrough || dialogs.dialog !== "") return
+        const unlock = mousePassthrough.start(root)
+        toast.show(unlock ? qsTr("已开启鼠标穿透 · 按 %1 恢复操作").arg(unlock)
+                          : qsTr("无法开启鼠标穿透，请检查 Ctrl+Shift+F10 是否被占用。"),
+                   unlock.length === 0)
+    }
     // Set before the visibility changes: Windows resizes the window first, and the
     // cinema rule would otherwise snap that fullscreen size back to the film.
     property bool fullTarget: false
@@ -646,6 +669,7 @@ Window {
         veyra.logUi("ui-fullscreen", "enabled=" + fullscreen)
     }
     function toggleFullscreen() {
+        if (mousePassthroughActive) return
         if (fullRestorePending) return
         if (!fullscreen && veyra.fullscreenMemorySafe === false) {
             toast.show(qsTr("本次播放检测到全屏显存持续增长，请使用窗口播放；重新打开片源后可再次测试全屏。"), true)
@@ -682,11 +706,11 @@ Window {
     property bool cineControls: true
     // Also consumed by the native video HWND: a QML cursor alone cannot hide
     // the class cursor of the foreign child window under a stationary pointer.
-    readonly property bool fullscreenCursorHidden: fullscreen && (!fullControls || fullLocked)
+    readonly property bool fullscreenCursorHidden: fullscreen && !mousePassthroughActive && (!fullControls || fullLocked)
         && !quickPanelShown && dialogs.dialog === ""
     function pointerActivity() {
         if (fullscreen) {
-            if (fullLocked || root.test.fullBar === "hidden") return
+            if (mousePassthroughActive || fullLocked || root.test.fullBar === "hidden") return
             if (root.test.fullDebug === true) veyra.logUi("ui-fullscreen-debug", "pointer activity")
             if (!fullControls) { fullControls = true; veyra.logUi("ui-fullscreen", "controls shown by pointer") }
             fullHide.restart()
@@ -1119,6 +1143,9 @@ Window {
     FullscreenBar {
         id: fullBar
         owner: root
+        mousePassthrough: root.mousePassthroughActive
+        mousePassthroughAvailable: root.fullscreen && root.mousePassthrough !== null
+        onRequestMousePassthrough: Qt.callLater(root.startMousePassthrough)
         rightInset: root.controllerInset
         controllerPanelAvailable: root.controllerEntryAvailable
         controllerPanelOpen: controllerPanel.opened
@@ -1126,7 +1153,7 @@ Window {
         // Windowed cinema: floats 14px inside the picture's bottom edge, matching fullscreen.
         cinema: root.cinema && !root.fullscreen
         pictureBottom: root.maximized ? root.height : root.pictureHeight
-        shown: dialogs.dialog === "" && !root.ps5InputLocked && !veyra.moonlightCaptured && !root.onboardingActive && veyra.hasSource && !screenCrop.editing && !root.pillHidden && (root.fullscreen ? root.fullControls && !root.fullLocked
+        shown: !root.mousePassthroughActive && dialogs.dialog === "" && !root.ps5InputLocked && !veyra.moonlightCaptured && !root.onboardingActive && veyra.hasSource && !screenCrop.editing && !root.pillHidden && (root.fullscreen ? root.fullControls && !root.fullLocked
                                                    : root.cinema && root.shownPage === "min"
                                                      && root.leavingPage === "" && dialogs.dialog === ""
                                                      && root.visibility !== Window.Minimized
@@ -1199,7 +1226,7 @@ Window {
     Shortcut {
         sequence: "Esc"
         // An open dialog takes Esc itself (DialogLayer) and closes first.
-        enabled: root.fullscreen && !screenCrop.editing && !maskInput.moving && !dialogs.captureGuideOpen && dialogs.dialog === ""
+        enabled: root.fullscreen && !root.mousePassthroughActive && !screenCrop.editing && !maskInput.moving && !dialogs.captureGuideOpen && dialogs.dialog === ""
         onActivated: {
             // Visible editing operations own the first Escape. Hidden pages and
             // the hidden playlist must never compete with fullscreen's shortcut.
@@ -1214,7 +1241,7 @@ Window {
     // Home: the fullscreen quick-adjust panel, from 极简 or 专业 (list or node view).
     Shortcut {
         sequence: "Home"
-        enabled: root.fullscreen && !root.fullLocked && dialogs.dialog === "" &&
+        enabled: root.fullscreen && !root.mousePassthroughActive && !root.fullLocked && dialogs.dialog === "" &&
                  (root.page === "min" || root.page === "pro" || root.page === "node")
         onActivated: root.toggleQuickPanel()
     }
