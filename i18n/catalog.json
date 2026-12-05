@@ -5041,20 +5041,6 @@
       "tr": "PC yayını · %1"
     },
     {
-      "zh": "PC 串流…",
-      "src": "qml/MinimalPage.qml",
-      "zh-TW": "PC 串流…",
-      "en": "PC streaming…",
-      "ja": "PC ストリーミング…",
-      "ko": "PC 스트리밍…",
-      "es": "Streaming desde PC…",
-      "fr": "Streaming PC…",
-      "de": "PC-Streaming…",
-      "pt-BR": "Streaming do PC…",
-      "ru": "Трансляция с ПК…",
-      "tr": "PC yayını…"
-    },
-    {
       "zh": "PC 麦克风",
       "src": "qml/Ps5SourceDialog.qml",
       "zh-TW": "PC 麥克風",
@@ -5153,20 +5139,6 @@
       "tr": "PS4, H.264 kullanır"
     },
     {
-      "zh": "PS5 / PS4 串流",
-      "src": "qml/HomePage.qml",
-      "zh-TW": "PS5 / PS4 串流",
-      "en": "PS5 / PS4 Streaming",
-      "ja": "PS5 / PS4 ストリーミング",
-      "ko": "PS5 / PS4 스트리밍",
-      "es": "Transmisión PS5 / PS4",
-      "fr": "Streaming PS5 / PS4",
-      "de": "PS5- / PS4-Streaming",
-      "pt-BR": "Streaming PS5 / PS4",
-      "ru": "Стриминг PS5 / PS4",
-      "tr": "PS5 / PS4 Yayını"
-    },
-    {
       "zh": "PS5 / Switch / Xbox 推荐：固定 60→30 去重 + 2X 补帧 + 准心保护",
       "src": "src/ui/bridge/Chain.cpp",
       "zh-TW": "PS5 / Switch / Xbox 推薦：固定 60→30 去重 + 2X 補幀 + 準心保護",
@@ -5221,20 +5193,6 @@
       "pt-BR": "PS5 Transmissão · %1",
       "ru": "PS5 стриминг · %1",
       "tr": "PS5 yayını · %1"
-    },
-    {
-      "zh": "PS5 串流…",
-      "src": "qml/MinimalPage.qml",
-      "zh-TW": "PS5 串流…",
-      "en": "PS5 streaming…",
-      "ja": "PS5 ストリーミング…",
-      "ko": "PS5 스트리밍…",
-      "es": "Streaming de PS5…",
-      "fr": "Streaming PS5…",
-      "de": "PS5-Streaming…",
-      "pt-BR": "Streaming do PS5…",
-      "ru": "Трансляция PS5…",
-      "tr": "PS5 yayını…"
     },
     {
       "zh": "PS5 串流正在运行",
@@ -7321,20 +7279,6 @@
       "pt-BR": "Xbox Transmissão · %1",
       "ru": "Xbox стриминг · %1",
       "tr": "Xbox yayını · %1"
-    },
-    {
-      "zh": "Xbox 串流…",
-      "src": "qml/MinimalPage.qml",
-      "zh-TW": "Xbox 串流…",
-      "en": "Xbox streaming…",
-      "ja": "Xbox ストリーミング…",
-      "ko": "Xbox 스트리밍…",
-      "es": "Streaming de Xbox…",
-      "fr": "Streaming Xbox…",
-      "de": "Xbox-Streaming…",
-      "pt-BR": "Streaming do Xbox…",
-      "ru": "Трансляция Xbox…",
-      "tr": "Xbox yayını…"
     },
     {
       "zh": "Xbox 串流正在运行",
@@ -19322,20 +19266,6 @@
       "tr": "Altyazılar ve Canlı Çeviri"
     },
     {
-      "zh": "字幕与翻译",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "字幕與翻譯",
-      "en": "Subtitles & Translation",
-      "ja": "字幕と翻訳",
-      "ko": "자막 및 번역",
-      "es": "Subtítulos y traducción",
-      "fr": "Sous-titres et traduction",
-      "de": "Untertitel & Übersetzung",
-      "pt-BR": "Legendas e tradução",
-      "ru": "Субтитры и перевод",
-      "tr": "Altyazı ve Çeviri"
-    },
-    {
       "zh": "字幕保护设置未生效",
       "src": "src/ui/bridge/FrameGeneration.cpp",
       "zh-TW": "字幕保護設定未生效",
@@ -19768,20 +19698,6 @@
       "pt-BR": "Configurações de tradução ao vivo…",
       "ru": "Настройки перевода…",
       "tr": "Canlı çeviri ayarları…"
-    },
-    {
-      "zh": "实时翻译（画面文字 / 语音）",
-      "src": "qml/CineBar.qml",
-      "zh-TW": "即時翻譯（畫面文字 / 語音）",
-      "en": "Live Translation (Screen OCR / Speech)",
-      "ja": "リアルタイム翻訳（画面文字 / 音声）",
-      "ko": "실시간 번역 (화면 텍스트 / 음성)",
-      "es": "Traducción en vivo (Texto en pantalla / Voz)",
-      "fr": "Traduction en direct (OCR / Voix)",
-      "de": "Live-Übersetzung (Bildschirmtext / Sprache)",
-      "pt-BR": "Tradução ao vivo (Texto na tela / Voz)",
-      "ru": "Живой перевод (Текст на экране / Речь)",
-      "tr": "Canlı Çeviri (Ekran OCR / Konuşma)"
     },
     {
       "zh": "实时翻译（语音 / 画面文字 OCR）",
@@ -20734,20 +20650,6 @@
       "pt-BR": "LAN",
       "ru": "LAN",
       "tr": "LAN"
-    },
-    {
-      "zh": "局域网串流",
-      "src": "qml/CineBar.qml",
-      "zh-TW": "區域網路串流",
-      "en": "LAN streaming",
-      "ja": "LAN ストリーミング",
-      "ko": "LAN 스트리밍",
-      "es": "Streaming por LAN",
-      "fr": "Streaming en réseau local",
-      "de": "LAN-Streaming",
-      "pt-BR": "Streaming na rede local",
-      "ru": "Трансляция по локальной сети",
-      "tr": "Yerel ağ yayını"
     },
     {
       "zh": "局部对比变化",
@@ -25328,20 +25230,6 @@
       "tr": "Kayıt, Tekrar ve Sanal Kamera Ayarları"
     },
     {
-      "zh": "录制与摄像机",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "錄製與攝影機",
-      "en": "Recording & Camera",
-      "ja": "録画とカメラ",
-      "ko": "녹화 및 카메라",
-      "es": "Grabación y cámara",
-      "fr": "Enregistrement et caméra",
-      "de": "Aufnahme & Kamera",
-      "pt-BR": "Gravação e câmera",
-      "ru": "Запись и камера",
-      "tr": "Kayıt ve Kamera"
-    },
-    {
       "zh": "录制保存位置",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "錄製儲存位置",
@@ -27148,20 +27036,6 @@
       "tr": "Raporu aç"
     },
     {
-      "zh": "打开文件…",
-      "src": "qml/MinimalPage.qml",
-      "zh-TW": "開啟檔案…",
-      "en": "Open file…",
-      "ja": "ファイルを開く…",
-      "ko": "파일 열기…",
-      "es": "Abrir archivo…",
-      "fr": "Ouvrir un fichier…",
-      "de": "Datei öffnen…",
-      "pt-BR": "Abrir arquivo…",
-      "ru": "Открыть файл…",
-      "tr": "Dosya aç…"
-    },
-    {
       "zh": "打开旧版格式列表",
       "src": "qml/CaptureSourceDialog.qml",
       "zh-TW": "開啟舊版格式清單",
@@ -27272,20 +27146,6 @@
       "pt-BR": "Ative a remoção automática de quadros repetidos",
       "ru": "Включите автоматическое удаление дублей",
       "tr": "Otomatik tekrar ayıklamayı aç"
-    },
-    {
-      "zh": "打开视频",
-      "src": "qml/CineBar.qml",
-      "zh-TW": "開啟影片",
-      "en": "Open video",
-      "ja": "動画を開く",
-      "ko": "영상 열기",
-      "es": "Abrir vídeo",
-      "fr": "Ouvrir une vidéo",
-      "de": "Video öffnen",
-      "pt-BR": "Abrir vídeo",
-      "ru": "Открыть видео",
-      "tr": "Video aç"
     },
     {
       "zh": "打开视频后生效",

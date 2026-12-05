@@ -640,6 +640,7 @@ Rectangle {
                 }
 
                 BarIconBtn {
+                    visible: false
                     glyph: "cc"
                     tip: qsTr("字幕")
                     active: veyra.subtitlePrimary >= 0 || veyra.gameSubEnabled === true
@@ -647,6 +648,7 @@ Rectangle {
                 }
 
                 BarIconBtn {
+                    visible: false
                     objectName: "cine-audio-tracks"
                     glyph: audioMenu.captureSource ? "vol" : "music"
                     tip: audioMenu.buttonLabel
@@ -747,9 +749,6 @@ Rectangle {
                 { sep: true },
                 { label: qsTr("专业调节（画质 / 补帧 / 色彩）"), icon: "sliders", act: "pro" }
             ]
-            if ((veyra.liveTranslation || null) !== null)
-                list.push({ label: qsTr("实时翻译（画面文字 / 语音）"), icon: "type", checked: veyra.liveTranslation.enabled === true, act: "translation" })
-            list.push({ label: qsTr("电台/播客字幕"), note: veyra.gameSubDatabaseName, icon: "type", checked: veyra.gameSubEnabled === true, act: "gamesub" })
             list.push({ label: qsTr("设置"), icon: "settings", act: "set" })
             list.push({ sep: true })
             if (bar.fullscreen)
@@ -778,12 +777,7 @@ Rectangle {
         aboveLimit: bar.menuBottomLimit
         title: qsTr("载入片源")
         items: [
-            { label: qsTr("打开视频"), note: qsTr("MP4 · MKV · 图片"), icon: "folder", act: "file" },
-            { label: qsTr("播放地址…"), note: "HTTP · HTTPS · RTSP", icon: "cast", act: "network" },
             { label: qsTr("采集卡"), note: qsTr("HDMI 采集设备"), icon: "video", act: "capture" },
-            { label: qsTr("PS5 串流"), note: qsTr("局域网串流"), icon: "gamepad", act: "ps5" },
-            { label: qsTr("PC 串流"), note: qsTr("Sunshine 主机"), icon: "cast", act: "moonlight" },
-            { label: qsTr("Xbox 串流"), note: qsTr("账号登录 · 实验"), icon: "gamepad", act: "xbox" },
             { label: qsTr("屏幕捕获"), note: qsTr("窗口或显示器"), icon: "monitor", act: "screen" }
         ]
         onPicked: (i, o) => {
