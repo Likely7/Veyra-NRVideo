@@ -26,6 +26,18 @@ python3 tools/measurement_harness/harness.py measure \
   --telemetry /caminho/privado/telemetry.csv \
   --reference /caminho/privado/reference.ppm \
   --candidate /caminho/privado/candidate.ppm
+python3 tools/measurement_harness/harness.py export-run \
+  --work-dir /tmp/veyra-latency-run \
+  --input /caminho/privado/diagnostico \
+  --warmup 0
+python3 tools/measurement_harness/harness.py compare-runs \
+  --work-dir /tmp/veyra-latency-compare \
+  --before /tmp/veyra-latency-before/latency-run.json \
+  --after /tmp/veyra-latency-after/latency-run.json
+python3 tools/measurement_harness/harness.py compare-hosts \
+  --work-dir /tmp/veyra-host-compare \
+  --original /tmp/veyra-host/original \
+  --fork /tmp/veyra-host/fork
 ```
 
 `--work-dir` é absoluto, fica fora da árvore do código, fora de `/tmp` puro, de `/etc`, `/usr`, `/proc`, `/sys` e do diretório home, e não pode ter `AppData`, `Program Files` ou `VeyraVirtualCamera` no caminho. O harness cria o diretório em modo `0700` e troca `report.json` por rename. Entradas podem ser lidas de outro lugar; a saída não vai para junto delas.
@@ -149,3 +161,92 @@ Verificado neste host (sem `/dev/dri`, sem `/sys/class/drm`, sem `nvidia-smi`, s
 | PNG | Pillow não está instalado. Use PPM P6. |
 
 O self-check ainda passa neste host: a aritmética do trace sintético, o par PPM e a amostra `/proc` com burn não dependem de GPU.
+
+## Latência por estágio
+
+`export-run` lê um trace `veyra-frame-trace/1`, um log do motor, uma pasta de diagnóstico (`raw/trace.csv`, `raw/veyra-log.txt`) ou um zip dessa pasta. Escreve só em `--work-dir`: `latency-run.json` (schema `veyra-latency-run/1`) e `latency-run.md`. O `report.json` do `measure` continua no schema `veyra-measurement-harness/1`.
+
+`compare-runs` lê dois `latency-run.json` e escreve `latency-compare.json` (schema `veyra-latency-compare/1`) e `latency-compare.md`. O delta é o depois menos o antes, em milissegundos. Delta nulo significa que os dois lados não são o mesmo tipo de número.
+
+Os quatro estágios, nesta ordem, são `capture`, `decode`, `enhance` e `present_return`. Cada um traz `distribution` com `samples`, `min`, `mean`, `p50`, `p95`, `p99`, `max` e `timing_window_p95`. `p50`/`p95`/`p99` são os quantis lineares do analisador de frames. `timing_window_p95` é o índice `(n - 1) * 95 / 100` do `TimingWindow` aplicado a essa mesma lista. Lista vazia deixa esses campos `null`.
+
+| Estágio | O que entra quando o trace tem amostra | O que não entra |
+| --- | --- | --- |
+| `capture` | Relógio do host, do carimbo de chegada `CaptureCard` até o carimbo de processo, em frames aceitos e steady que não são hold. | Fila interna da placa, HDMI, `entryToCopiedMs` do callback, fonte `File`. |
+| `decode` | Campo `ms` do evento `Cpu` chamado `Decode`. | O `ms` do evento `Source`, e uma soma de estágios de GPU. |
+| `enhance` | Ticks de GPU fundidos da lista de enhancement, uma vez por frame. Camada NR aninhada conta uma vez. Color tem de estar `Measured`. 0 significa Color medido e enhancement desligado. | Blit, VideoHdr, e a soma dos `gpu*P95Ms` do log. |
+| `present_return` | Relógio do host, da chegada no Present real submetido até o retorno do Present. Frames gerados ficam de fora. | Scanout, vblank DXGI, fóton, latência de tela. |
+
+`present_return stops when the application Present call returns. It is not scanout, not a DXGI vblank, and not screen or photon latency.`
+
+Os quatro números não são fatias de um intervalo só. Não se somam. `enhance` é tempo de GPU; os outros usam o relógio do host.
+
+`--warmup` aqui vale 2 segundos, como o analisador de frames e o diagnóstico do aplicativo. Um trace curto precisa de `--warmup 0`. O comando `measure` continua com padrão 0.
+
+Quando o trace não tem amostra daquele estágio, o log entra no lugar, com `frame_quantiles: false`:
+
+| Campo do log | Estágio | O que os quantis descrevem |
+| --- | --- | --- |
+| `capture-timing` `readAgeMs` | `capture` (`log_line`) | Uma idade publicada por linha, cerca de uma por segundo. Não é cada callback. |
+| `player-timing` `decodeP95Ms` | `decode` (`log_window_p95`) | O P95 impresso já é um `TimingWindow`. A média por frame fica `null`. `printed_window` espalha esses P95. |
+| `capture-decode` `decodeMs` | `decode`, só se o P95 acima não existir | Média corrida do decoder, não amostra por frame. |
+| `player-timing` `enhancementProcessingMs` | `enhance` (`log_window_mean`) | Média de janela já pronta. P50/P95/P99 de frame ficam `null`. |
+| `capture-timing` `callbackToPresentReturnP95Ms` | `present_return` (`log_window_p95`) | P95 impresso do callback até o retorno do Present, incluindo presents gerados no scheduler ao vivo. Não é scanout. |
+
+`present_call` fica em `accompanying_ms`: é só o tempo dentro da chamada Present (`presentBeginHost` até `presentEndHost`, ou `presentCpuP95Ms` / `presentP95Ms` no log). `capture_callback_copy` é `entryToCopiedMs`. Nenhum dos dois substitui `capture` nem `present_return`.
+
+No Windows, com a pasta ou o zip do diagnóstico:
+
+```powershell
+py -3 tools\measurement_harness\harness.py export-run --work-dir D:\tests\veyra-latency-before --input D:\diagnostico\VeyraDiagnostico.zip --label before
+py -3 tools\measurement_harness\harness.py export-run --work-dir D:\tests\veyra-latency-after --input D:\diagnostico\depois --label after
+py -3 tools\measurement_harness\harness.py compare-runs --work-dir D:\tests\veyra-latency-compare --before D:\tests\veyra-latency-before\latency-run.json --after D:\tests\veyra-latency-after\latency-run.json
+```
+
+Um zip é desempacotado em `--work-dir/diagnostic-input`, só com os nomes conhecidos (`raw/trace.csv`, `raw/veyra-log.txt`, `raw/telemetry.csv` e os mesmos arquivos na raiz). Membro com `..` ou caminho absoluto é recusado.
+
+## Upstream e este fork na mesma máquina
+
+O aplicativo upstream não tem o exportador de diagnóstico deste fork. A comparação dos dois usa ferramentas que não conhecem o Veyra: PresentMon, `nvidia-smi` e o tempo de CPU do processo. O script é `tools/measurement_harness/collect-compare.ps1`. Ele não muda clock, persistência nem limite de potência, e não pede UAC sozinho. Se o ETW do PresentMon recusar acesso, abra você mesmo um PowerShell elevado e rode de novo.
+
+O painel desta comparação é 2560×1440 a 200 Hz. Um refresh é 5 ms (`1000/200`). Esse 5 ms é aritmética do valor declarado. O relatório marca `detected: false`. Não é frame time medido e não é latência de tela.
+
+Os dois installs podem se chamar `veyra_qml_ui.exe`. O script casa o caminho completo do exe e exige um único processo. Feche o outro antes de coletar: a utilização, o clock e a VRAM do `nvidia-smi` são do adaptador inteiro.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\measurement_harness\collect-compare.ps1 `
+  -App original -ExePath 'C:\Program Files\VeyraUpstream\veyra_qml_ui.exe' -WorkDir 'D:\tests\veyra-host'
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\measurement_harness\collect-compare.ps1 `
+  -App fork -ExePath 'D:\VeyraFork\veyra_qml_ui.exe' -WorkDir 'D:\tests\veyra-host' -Compare
+```
+
+O mesmo cenário nos dois: mesma entrada da Ripsaw, o mesmo formato, a mesma janela ou o mesmo modo de tela, a imagem já em movimento, a mesma duração (`-Seconds`, padrão 60, entre 5 e 1800). `-Launch` abre o exe e não o fecha. Sem `-Launch`, o processo já tem de estar rodando. O PresentMon, se estiver no PATH ou em `-PresentMon`, grava `presentmon.csv` com `--process_id` e a sessão `VeyraHostCompare`. Este repositório não distribui o binário do PresentMon.
+
+Cada pasta (`original/` e `fork/`) recebe:
+
+| Arquivo | Conteúdo |
+| --- | --- |
+| `presentmon.csv` | CSV do PresentMon, quando o executável existe. |
+| `gpu.csv` | Uma linha por segundo: `unix_s,utilization_gpu_percent,utilization_memory_percent,clock_sm_mhz,clock_mem_mhz,memory_used_mib,memory_total_mib,power_w,temperature_c`. |
+| `cpu.csv` | `unix_s,pid,process_name,cpu_percent_of_one_core,working_set_mib`. 100 significa um núcleo lógico ocupado o passo inteiro. Pode passar de 100. Não é o `cpu_veyra` do `telemetry.csv`. |
+| `photon-camera.csv` | Cabeçalho `trial,camera_fps,frames_from_marker_to_panel`. O script não preenche contagem e não assiste ao vídeo. |
+| `collect-manifest.json` | Schema `veyra-host-collect/1`. `changed_driver_settings` fica falso. |
+
+`compare-hosts` escreve `host-compare.json` (schema `veyra-host-compare/1`) e `host-compare.md` no `--work-dir`. O delta é o fork menos o original. Cada métrica tem `mean`, `p50`, `p95` e `p99` quando os dois lados têm amostra.
+
+| Métrica | O que é | O que não é |
+| --- | --- | --- |
+| `presentmon_frame_time_ms` | `MsBetweenPresents` (ou `msBetweenPresents` no CSV 1.x): intervalo entre chamadas Present. | O refresh de 5 ms, scanout, latência de tela. |
+| `presentmon_present_api_ms` | Tempo dentro da chamada Present (`MsInPresentAPI`). | Scanout, latência de tela. |
+| `presentmon_until_displayed_ms` | `MsUntilDisplayed`, quando a célula é número. `NA` sai da conta. Estimativa do sistema de quando o quadro foi mostrado. | Fotodetector, contagem de celular, `present_return` do Veyra. |
+| `presentmon_click_to_photon_ms` | `MsClickToPhotonLatency`: do clique de mouse que o PresentMon associou ao quadro até o tempo de display dele. | Contagem de câmera lenta, fotodetector de laboratório. |
+| `phone_camera_click_to_photon_ms` | `frames_from_marker_to_panel / camera_fps * 1000`, contado à mão. | `MsUntilDisplayed`, `present_return`. O erro de um quadro da câmera fica dentro do número. |
+| `gpu_utilization_percent`, clocks, `gpu_memory_used_mib`, potência e temperatura | Amostra do adaptador, consulta somente. | Tempo de estágio D3D12, VRAM só do processo. |
+| `process_cpu_percent_of_one_core` | Delta de tempo de CPU do processo sobre o passo de parede. | `cpu_veyra` do amostrador do produto. |
+| `present_mode` | Contagem do `PresentMode`. Diz como o quadro foi entregue ao desktop. | Milissegundos, e não diz se um fóton saiu do painel. |
+
+Os estágios `capture`, `decode`, `enhance` e `present_return` continuam só no fork. `compare-hosts` lê `latency-run.json` dentro da pasta do fork, ou `--fork-latency`. O lado original fica `available: false`: o upstream não tem exportador, e o PresentMon não reconstrói esses estágios. Um `latency-run.json` deixado na pasta original é ignorado.
+
+Celular, opcional: filme no mesmo quadro o marcador do clique (LED do teclado, dedo, ou um flash) e a prévia. Conte os quadros da câmera até a primeira mudança no painel. Escreva o fps real da câmera, não assuma 240. Em 2560×1440 a 200 Hz o painel anda de 5 em 5 ms; a câmera não está travada nesse relógio.
+
+Os testes deste diretório rodam em Linux com CSV sintético. Eles não medem a RTX 4060 Ti, a Ripsaw, o PS5 nem o painel de 200 Hz, e não produzem uma latência medida.

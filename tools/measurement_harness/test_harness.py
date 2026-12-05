@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -16,9 +17,14 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "frame_analyzer"))
 
 import harness  # noqa: E402
+import host_compare  # noqa: E402
+import latency  # noqa: E402
 import metrics  # noqa: E402
 import numpy as np  # noqa: E402
 import veyra_frame_analyzer as frames  # noqa: E402
+
+TRACE_BASE = 10_000_000_000
+TICKS_PER_MS = 10_000
 
 
 def measured(stage, begin, end, frequency=1_000_000, ms=None):
@@ -202,5 +208,470 @@ class ReportTests(unittest.TestCase):
                 self.assertTrue(any(item["metric"] == "host_gpu_utilization" for item in report["limits"]))
 
 
+def write_latency_trace(path, sources):
+    columns = list(frames.NATIVE_COLUMNS) + ["presentCallHost"]
+    rows = []
+
+    def add(**fields):
+        fields.setdefault("session", 1)
+        fields.setdefault("epoch", 1)
+        fields.setdefault("revision", 1)
+        rows.append(harness._trace_row(columns, **fields))
+
+    for spec in sources:
+        source = spec["source"]
+        arrival = TRACE_BASE + int(spec["arrival_ms"] * TICKS_PER_MS)
+        process = arrival + int(spec.get("process_ms", 1) * TICKS_PER_MS)
+        add(event="Source", host=arrival, source=source, frameKind="real", stage=spec["kind"],
+            arrivalHost=arrival, processHost=process, ms=spec.get("source_ms", 0),
+            count=spec.get("count", 0))
+        if "decode_ms" in spec:
+            add(event="Cpu", host=process, source=source, stage="Decode", ms=spec["decode_ms"])
+        for stage, begin, end, ms in spec.get("gpu", ()):
+            add(event="Gpu", host=process, source=source, stage=stage, ms=ms,
+                gpuBegin=begin, gpuEnd=end, gpuFrequency=1_000_000_000)
+        if "present_ms" in spec:
+            end = arrival + int(spec["present_ms"] * TICKS_PER_MS)
+            begin = end - int(spec.get("present_call_ms", 0.5) * TICKS_PER_MS)
+            add(event="Present", host=end, source=source, frameKind=spec.get("present_kind", "real"),
+                detail=spec.get("detail", 0), arrivalHost=arrival, processHost=process,
+                presentBeginHost=begin, presentEndHost=end)
+        if spec.get("generated_present_ms") is not None:
+            end = arrival + int(spec["generated_present_ms"] * TICKS_PER_MS)
+            begin = end - int(0.5 * TICKS_PER_MS)
+            add(event="Present", host=end, source=source, frameKind="generated", detail=1,
+                arrivalHost=arrival, presentBeginHost=begin, presentEndHost=end)
+    ended = max(int(row["host"]) for row in rows) + 1_000_000
+    lines = [
+        "# schema=veyra-frame-trace/1",
+        "# pid=1",
+        "# host_ticks_per_second=10000000",
+        f"# started_host={TRACE_BASE}",
+        f"# ended_host={ended}",
+        "# requested_ms=30000",
+        "# termination=duration",
+        f"# recorded={len(rows)}",
+        "# dropped=0",
+        "# capacity=262144",
+    ]
+    from io import StringIO
+    buffer = StringIO()
+    writer = __import__("csv").DictWriter(buffer, fieldnames=columns, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    path.write_text("\n".join(lines) + "\n" + buffer.getvalue() + "# complete=1\n", encoding="utf-8")
+    return path
+
+
+def capture_gpu(kind):
+    color = ("Color", 0, 1_000_000, 1.0)
+    if kind == "short":
+        return (color, ("Nr", 2_000_000, 4_000_000, 2.0), ("Flow", 4_000_000, 5_000_000, 1.0),
+                ("Blit", 9_000_000, 19_000_000, 10.0))
+    if kind == "nested":
+        return (color, ("Nr", 2_000_000, 5_000_000, 3.0), ("NrLayer0", 2_000_000, 4_000_000, 2.0),
+                ("Flow", 5_000_000, 6_000_000, 1.0))
+    return (color, ("Nr", 2_000_000, 6_000_000, 4.0), ("Flow", 6_000_000, 8_000_000, 2.0))
+
+
+def three_capture_sources():
+    specs = []
+    for index, process_ms, decode_ms, present_ms, gpu in (
+        (1, 1, 0.4, 8, "short"),
+        (2, 2, 0.8, 10, "nested"),
+        (3, 3, 1.2, 16, "long"),
+    ):
+        specs.append({
+            "source": index, "arrival_ms": index * 100, "kind": "CaptureCard",
+            "process_ms": process_ms, "decode_ms": decode_ms, "present_ms": present_ms,
+            "source_ms": 99, "gpu": capture_gpu(gpu),
+            "generated_present_ms": 100 if index == 1 else None,
+        })
+    specs.append({
+        "source": 4, "arrival_ms": 500, "kind": "File", "process_ms": 50, "source_ms": 99,
+    })
+    specs.append({
+        "source": 5, "arrival_ms": 600, "kind": "CaptureCard", "process_ms": 80,
+        "count": 1, "decode_ms": 20,
+    })
+    return specs
+
+
+def write_host_collection(directory, frame_times, until_displayed, gpu_utils, cpu_percents, phone_rows, modes):
+    directory.mkdir(parents=True, exist_ok=True)
+    lines = ["Application,ProcessID,PresentMode,Dropped,MsBetweenPresents,MsInPresentAPI,MsUntilDisplayed,MsClickToPhotonLatency"]
+    for index, frame in enumerate(frame_times):
+        displayed = until_displayed[index] if index < len(until_displayed) else "NA"
+        click = "NA" if index == 0 else str(10 + index)
+        mode = modes[index % len(modes)]
+        lines.append(f"veyra_qml_ui.exe,10,{mode},0,{frame},0.5,{displayed},{click}")
+    (directory / "presentmon.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    gpu = ["unix_s,utilization_gpu_percent,utilization_memory_percent,clock_sm_mhz,clock_mem_mhz,memory_used_mib,memory_total_mib,power_w,temperature_c"]
+    for index, util in enumerate(gpu_utils):
+        gpu.append(f"{index}, {util}, 10, {1000 + util}, 8000, {3000 + util}, 8192, 50, 60")
+    (directory / "gpu.csv").write_text("\n".join(gpu) + "\n", encoding="utf-8")
+    cpu = ["unix_s,pid,process_name,cpu_percent_of_one_core,working_set_mib"]
+    for index, percent in enumerate(cpu_percents):
+        cpu.append(f"{index},10,veyra_qml_ui,{percent},400")
+    (directory / "cpu.csv").write_text("\n".join(cpu) + "\n", encoding="utf-8")
+    phone = ["trial,camera_fps,frames_from_marker_to_panel"]
+    for trial, fps, frames in phone_rows:
+        phone.append(f"{trial},{fps},{frames}")
+    (directory / "photon-camera.csv").write_text("\n".join(phone) + "\n", encoding="utf-8")
+
+
+class LatencyRunTests(unittest.TestCase):
+    def test_schema_of_the_measure_report_stays_put(self):
+        self.assertEqual(harness.SCHEMA, "veyra-measurement-harness/1")
+
+    def test_per_frame_stages_and_the_present_return_boundary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            trace = write_latency_trace(root / "frames.csv", three_capture_sources())
+            report = latency.build_latency_run("synthetic", root, trace, None, None, 0.0, None, None, None)
+        self.assertEqual(report["schema"], latency.SCHEMA_RUN)
+        self.assertEqual(report["stage_order"], ["capture", "decode", "enhance", "present_return"])
+        capture = report["stages_ms"]["capture"]
+        decode = report["stages_ms"]["decode"]
+        enhance = report["stages_ms"]["enhance"]
+        present = report["stages_ms"]["present_return"]
+        self.assertEqual(capture["basis"], "per_frame")
+        self.assertEqual(capture["distribution"]["samples"], 3)
+        self.assertEqual(capture["distribution"]["mean"], 2.0)
+        self.assertEqual(capture["distribution"]["p50"], 2.0)
+        self.assertEqual(capture["distribution"]["p95"], 2.9)
+        self.assertEqual(capture["distribution"]["p99"], 2.98)
+        self.assertEqual(capture["distribution"]["timing_window_p95"], 2.0)
+        self.assertEqual(decode["distribution"]["mean"], 0.8)
+        self.assertEqual(decode["distribution"]["p95"], 1.16)
+        self.assertEqual(decode["distribution"]["p99"], 1.192)
+        self.assertNotEqual(decode["distribution"]["mean"], 99)
+        self.assertEqual(enhance["distribution"]["mean"], 4.333333)
+        self.assertEqual(enhance["distribution"]["p50"], 4.0)
+        self.assertEqual(enhance["distribution"]["p95"], 5.8)
+        self.assertEqual(enhance["distribution"]["p99"], 5.96)
+        self.assertEqual(present["distribution"]["samples"], 3)
+        self.assertEqual(present["distribution"]["mean"], 11.333333)
+        self.assertEqual(present["distribution"]["p50"], 10.0)
+        self.assertEqual(present["distribution"]["p95"], 15.4)
+        self.assertEqual(present["distribution"]["p99"], 15.88)
+        self.assertTrue(present["not_scanout"])
+        self.assertTrue(present["not_screen_latency"])
+        self.assertIn(latency.PRESENT_RETURN_CAVEAT, present["definition"])
+        self.assertEqual(report["accompanying_ms"]["present_call"]["distribution"]["mean"], 0.5)
+        self.assertEqual(report["accompanying_ms"]["present_call"]["distribution"]["samples"], 3)
+        self.assertEqual(report["trace"]["steady_source_frames"], 4)
+
+    def test_warmup_drops_the_opening_capture_frame(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            trace = write_latency_trace(root / "frames.csv", (
+                {"source": 1, "arrival_ms": 0, "kind": "CaptureCard", "process_ms": 5, "present_ms": 8, "decode_ms": 1},
+                {"source": 2, "arrival_ms": 2000, "kind": "CaptureCard", "process_ms": 9, "present_ms": 12, "decode_ms": 2},
+            ))
+            report = latency.build_latency_run("warmup", root, trace, None, None, 1.0, None, None, None)
+        self.assertEqual(report["stages_ms"]["capture"]["distribution"]["samples"], 1)
+        self.assertEqual(report["stages_ms"]["capture"]["distribution"]["mean"], 9.0)
+        self.assertEqual(report["stages_ms"]["present_return"]["distribution"]["samples"], 1)
+
+    def test_log_fallback_does_not_invent_frame_quantiles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            log = root / "engine.log"
+            log.write_text(
+                "2026-12-05T00:00:00.000Z t=1 [INFO ] [capture-timing] readAgeMs=1.000 callbackToPresentReturnP95Ms=8.000 presentCpuP95Ms=0.400\n"
+                "2026-12-05T00:00:01.000Z t=1 [INFO ] [capture-timing] readAgeMs=2.000 callbackToPresentReturnP95Ms=10.000 presentCpuP95Ms=0.600\n"
+                "2026-12-05T00:00:02.000Z t=1 [INFO ] [capture-timing] readAgeMs=3.000 callbackToPresentReturnP95Ms=12.000 presentCpuP95Ms=0.800\n"
+                "2026-12-05T00:00:00.000Z t=1 [INFO ] [player-timing] decodeP95Ms=-1.000 enhancementProcessingMs=4.000\n"
+                "2026-12-05T00:00:01.000Z t=1 [INFO ] [player-timing] decodeP95Ms=4.000 enhancementProcessingMs=6.000\n"
+                "2026-12-05T00:00:02.000Z t=1 [INFO ] [capture-callback] entryToCopiedMs=0.200 (callback cost, not display latency)\n",
+                encoding="utf-8",
+            )
+            report = latency.build_latency_run("log", root, None, log, None, 0.0, None, None, None)
+        capture = report["stages_ms"]["capture"]
+        decode = report["stages_ms"]["decode"]
+        enhance = report["stages_ms"]["enhance"]
+        present = report["stages_ms"]["present_return"]
+        self.assertEqual(capture["basis"], "log_line")
+        self.assertFalse(capture["frame_quantiles"])
+        self.assertEqual(capture["distribution"]["mean"], 2.0)
+        self.assertEqual(decode["basis"], "log_window_p95")
+        self.assertIsNone(decode["distribution"]["mean"])
+        self.assertIsNone(decode["distribution"]["p50"])
+        self.assertIsNone(decode["distribution"]["p95"])
+        self.assertEqual(decode["printed_window"]["kind"], "p95")
+        self.assertEqual(decode["printed_window"]["distribution"]["samples"], 1)
+        self.assertEqual(decode["printed_window"]["distribution"]["mean"], 4.0)
+        self.assertEqual(enhance["basis"], "log_window_mean")
+        self.assertIsNone(enhance["distribution"]["p95"])
+        self.assertEqual(enhance["printed_window"]["distribution"]["mean"], 5.0)
+        self.assertEqual(present["basis"], "log_window_p95")
+        self.assertTrue(present["not_screen_latency"])
+        self.assertIsNone(present["distribution"]["p99"])
+        self.assertEqual(present["printed_window"]["distribution"]["mean"], 10.0)
+        self.assertEqual(report["accompanying_ms"]["capture_callback_copy"]["distribution"]["mean"], 0.2)
+        self.assertNotEqual(capture["source_field"], "capture-callback entryToCopiedMs")
+
+    def test_trace_samples_win_over_a_log_aggregate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            trace = write_latency_trace(root / "frames.csv", three_capture_sources())
+            log = root / "engine.log"
+            log.write_text(
+                "2026-12-05T00:00:00.000Z t=1 [INFO ] [capture-timing] readAgeMs=100.000 callbackToPresentReturnP95Ms=80.000\n",
+                encoding="utf-8",
+            )
+            report = latency.build_latency_run("both", root, trace, log, None, 0.0, None, None, None)
+        self.assertEqual(report["stages_ms"]["capture"]["basis"], "per_frame")
+        self.assertEqual(report["stages_ms"]["capture"]["distribution"]["mean"], 2.0)
+        self.assertEqual(report["stages_ms"]["present_return"]["distribution"]["mean"], 11.333333)
+
+    def test_file_trace_keeps_capture_on_the_log(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            trace = write_latency_trace(root / "frames.csv", (
+                {"source": 1, "arrival_ms": 0, "kind": "File", "process_ms": 50, "decode_ms": 4,
+                 "present_ms": 9, "gpu": capture_gpu("short")},
+            ))
+            log = root / "engine.log"
+            log.write_text(
+                "2026-12-05T00:00:00.000Z t=1 [INFO ] [capture-timing] readAgeMs=1.500\n",
+                encoding="utf-8",
+            )
+            report = latency.build_latency_run("mixed", root, trace, log, None, 0.0, None, None, None)
+        self.assertEqual(report["stages_ms"]["capture"]["basis"], "log_line")
+        self.assertEqual(report["stages_ms"]["capture"]["distribution"]["mean"], 1.5)
+        self.assertEqual(report["stages_ms"]["decode"]["basis"], "per_frame")
+        self.assertEqual(report["stages_ms"]["decode"]["distribution"]["mean"], 4.0)
+        self.assertEqual(report["stages_ms"]["enhance"]["basis"], "per_frame")
+        self.assertEqual(report["stages_ms"]["enhance"]["distribution"]["mean"], 3.0)
+
+    def test_compare_deltas_and_a_basis_mismatch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            before_trace = write_latency_trace(root / "before.csv", three_capture_sources())
+            after_specs = three_capture_sources()
+            for spec in after_specs:
+                if spec["kind"] == "CaptureCard" and spec.get("count", 0) == 0 and "present_ms" in spec:
+                    spec["process_ms"] += 1
+            after_trace = write_latency_trace(root / "after.csv", after_specs)
+            before = latency.build_latency_run("before", root, before_trace, None, None, 0.0, None, None, None)
+            after = latency.build_latency_run("after", root, after_trace, None, None, 0.0, None, None, None)
+            compared = latency.compare_runs(before, after)
+            log = root / "windows.log"
+            log.write_text(
+                "2026-12-05T00:00:00.000Z t=1 [INFO ] [capture-timing] callbackToPresentReturnP95Ms=8\n"
+                "2026-12-05T00:00:01.000Z t=1 [INFO ] [capture-timing] callbackToPresentReturnP95Ms=10\n"
+                "2026-12-05T00:00:02.000Z t=1 [INFO ] [capture-timing] callbackToPresentReturnP95Ms=12\n"
+                "2026-12-05T00:00:03.000Z t=1 [INFO ] [capture-timing] callbackToPresentReturnP95Ms=9\n"
+                "2026-12-05T00:00:04.000Z t=1 [INFO ] [capture-timing] callbackToPresentReturnP95Ms=11\n"
+                "2026-12-05T00:00:05.000Z t=1 [INFO ] [capture-timing] callbackToPresentReturnP95Ms=13\n",
+                encoding="utf-8",
+            )
+            # Split the six lines into two logs by rewriting after the first assertion path.
+            first = "\n".join(log.read_text(encoding="utf-8").splitlines()[:3]) + "\n"
+            second = "\n".join(log.read_text(encoding="utf-8").splitlines()[3:]) + "\n"
+            (root / "p95-before.log").write_text(first, encoding="utf-8")
+            (root / "p95-after.log").write_text(second, encoding="utf-8")
+            window_before = latency.build_latency_run("window-before", root, None, root / "p95-before.log", None, 0.0, None, None, None)
+            window_after = latency.build_latency_run("window-after", root, None, root / "p95-after.log", None, 0.0, None, None, None)
+            windows = latency.compare_runs(window_before, window_after)
+            mismatch = latency.compare_runs(before, window_after)
+        self.assertEqual(compared["schema"], latency.SCHEMA_COMPARE)
+        self.assertTrue(compared["stages_ms"]["capture"]["comparable"])
+        self.assertEqual(compared["stages_ms"]["capture"]["delta"]["mean"], 1.0)
+        self.assertIn(latency.PRESENT_RETURN_CAVEAT, compared["notes"])
+        present = windows["stages_ms"]["present_return"]
+        self.assertEqual(present["delta_source"], "printed_window")
+        self.assertEqual(present["delta"]["mean"], 1.0)
+        self.assertEqual(present["delta"]["p95"], 1.0)
+        self.assertIsNone(present["before"]["mean"])
+        self.assertFalse(mismatch["stages_ms"]["present_return"]["comparable"])
+        self.assertIsNone(mismatch["stages_ms"]["present_return"]["delta"]["mean"])
+        self.assertIn("basis differs", mismatch["stages_ms"]["present_return"]["reason"])
+
+    def test_export_and_compare_commands_on_synthetic_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            trace = write_latency_trace(root / "frames.csv", three_capture_sources())
+            exported = root / "run"
+            compared = root / "cmp"
+            zip_path = root / "diagnostic.zip"
+            with zipfile.ZipFile(zip_path, "w") as archive:
+                archive.write(trace, "raw/trace.csv")
+            hostile = root / "hostile.zip"
+            with zipfile.ZipFile(hostile, "w") as archive:
+                archive.writestr("../outside.txt", "nope")
+            completed = subprocess.run(
+                [sys.executable, str(HERE / "harness.py"), "export-run", "--work-dir", str(exported),
+                 "--input", str(zip_path), "--label", "zip", "--warmup", "0"],
+                check=False, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            report = json.loads((exported / "latency-run.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["stages_ms"]["present_return"]["distribution"]["p50"], 10.0)
+            self.assertIn("not scanout", (exported / "latency-run.md").read_text(encoding="utf-8"))
+            other = root / "other"
+            second = subprocess.run(
+                [sys.executable, str(HERE / "harness.py"), "export-run", "--work-dir", str(other),
+                 "--trace", str(trace), "--warmup", "0", "--label", "again"],
+                check=False, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(second.returncode, 0, second.stderr)
+            side = subprocess.run(
+                [sys.executable, str(HERE / "harness.py"), "compare-runs", "--work-dir", str(compared),
+                 "--before", str(exported / "latency-run.json"), "--after", str(other / "latency-run.json")],
+                check=False, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(side.returncode, 0, side.stderr)
+            body = json.loads((compared / "latency-compare.json").read_text(encoding="utf-8"))
+            self.assertEqual(body["stages_ms"]["capture"]["delta"]["mean"], 0.0)
+            rejected = subprocess.run(
+                [sys.executable, str(HERE / "harness.py"), "export-run", "--work-dir", str(exported),
+                 "--input", str(hostile), "--warmup", "0"],
+                check=False, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(rejected.returncode, 2, rejected.stderr)
+            self.assertFalse((root / "outside.txt").exists())
+
+
+class HostCompareTests(unittest.TestCase):
+    def test_presentmon_aliases_drop_na_and_keep_modes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "presentmon.csv"
+            path.write_text(
+                "Application,msBetweenPresents,msInPresentAPI,msUntilDisplayed,PresentMode\n"
+                "app,5,0.4,8,Hardware: Independent Flip\n"
+                "app,9,0.8,NA,Composed: Flip\n",
+                encoding="utf-8",
+            )
+            parsed = host_compare.parse_presentmon(path)
+        self.assertEqual(parsed["series"]["frame_time_ms"], [5.0, 9.0])
+        self.assertEqual(parsed["series"]["until_displayed_ms"], [8.0])
+        self.assertEqual(parsed["present_mode"]["Composed: Flip"], 1)
+
+    def test_side_by_side_quantiles_display_and_fork_stages(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            original = root / "original"
+            fork = root / "fork"
+            write_host_collection(
+                original, [5, 7, 9], ["8", "10", "NA"], [10, 20, 30], [10, 20, 30],
+                [(1, 240, 12), (2, 240, 24)], ["Hardware: Independent Flip", "Composed: Flip"],
+            )
+            write_host_collection(
+                fork, [4, 6, 8], ["6", "8", "10"], [11, 21, 31], [12, 22, 32],
+                [(1, 240, 12)], ["Hardware: Independent Flip"],
+            )
+            trace = write_latency_trace(root / "frames.csv", three_capture_sources())
+            latency_report = latency.build_latency_run("fork-trace", root, trace, None, None, 0.0, None, None, None)
+            latency.write_json(fork / "latency-run.json", latency_report)
+            latency.write_json(original / "latency-run.json", latency_report)
+            report = host_compare.build_host_compare(original, fork, None, 2560, 1440, 200)
+        self.assertEqual(report["schema"], host_compare.SCHEMA)
+        self.assertEqual(report["display"]["width"], 2560)
+        self.assertEqual(report["display"]["height"], 1440)
+        self.assertEqual(report["display"]["refresh_hz"], 200)
+        self.assertEqual(report["display"]["refresh_interval_ms"], 5.0)
+        self.assertFalse(report["display"]["detected"])
+        self.assertFalse(report["changed_driver_settings"])
+        frame = report["metrics"]["presentmon_frame_time_ms"]
+        self.assertEqual(frame["original"]["mean"], 7.0)
+        self.assertEqual(frame["original"]["p95"], 8.8)
+        self.assertEqual(frame["original"]["p99"], 8.96)
+        self.assertEqual(frame["fork"]["mean"], 6.0)
+        self.assertEqual(frame["delta"]["mean"], -1.0)
+        displayed = report["metrics"]["presentmon_until_displayed_ms"]
+        self.assertEqual(displayed["original"]["samples"], 2)
+        self.assertEqual(displayed["original"]["mean"], 9.0)
+        self.assertEqual(displayed["original"]["p95"], 9.9)
+        self.assertIn("not Veyra present_return", displayed["definition"])
+        phone = report["metrics"]["phone_camera_click_to_photon_ms"]
+        self.assertEqual(phone["original"]["mean"], 75.0)
+        self.assertEqual(phone["original"]["p50"], 75.0)
+        self.assertEqual(phone["fork"]["mean"], 50.0)
+        self.assertEqual(report["metrics"]["gpu_utilization_percent"]["original"]["p95"], 29.0)
+        self.assertEqual(report["metrics"]["process_cpu_percent_of_one_core"]["fork"]["mean"], 22.0)
+        self.assertEqual(report["present_mode"]["original"]["Hardware: Independent Flip"], 2)
+        self.assertFalse(report["original_stages_ms"]["available"])
+        self.assertTrue(report["fork_stages_ms"]["available"])
+        self.assertEqual(report["fork_stages_ms"]["stages_ms"]["present_return"]["distribution"]["p50"], 10.0)
+        self.assertTrue(report["fork_stages_ms"]["stages_ms"]["present_return"]["not_screen_latency"])
+        self.assertTrue(any("original folder was ignored" in note for note in report["notes"]))
+        self.assertIn(latency.PRESENT_RETURN_CAVEAT, report["notes"])
+        text = host_compare.render_host_markdown(report)
+        self.assertIn("2560x1440 @ 200", text)
+        self.assertIn("not scanout", text)
+        self.assertIn("| delta |", text)
+
+    def test_missing_presentmon_column_is_not_a_zero(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("original", "fork"):
+                folder = root / name
+                folder.mkdir()
+                (folder / "presentmon.csv").write_text(
+                    "Application,MsBetweenPresents,PresentMode\napp,5,Composed: Flip\n",
+                    encoding="utf-8",
+                )
+            report = host_compare.build_host_compare(root / "original", root / "fork", None, 2560, 1440, 200)
+        self.assertEqual(report["metrics"]["presentmon_frame_time_ms"]["original"]["mean"], 5.0)
+        self.assertFalse(report["metrics"]["presentmon_until_displayed_ms"]["comparable"])
+        self.assertEqual(report["metrics"]["presentmon_until_displayed_ms"]["original"]["samples"], 0)
+        self.assertIsNone(report["metrics"]["presentmon_until_displayed_ms"]["original"]["mean"])
+
+    def test_compare_hosts_command(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_host_collection(
+                root / "original", [5, 7, 9], ["8", "NA", "NA"], [10], [10], [], ["Composed: Flip"],
+            )
+            write_host_collection(
+                root / "fork", [4, 6, 8], ["6", "NA", "NA"], [12], [14], [], ["Composed: Flip"],
+            )
+            work = root / "out"
+            completed = subprocess.run(
+                [sys.executable, str(HERE / "harness.py"), "compare-hosts", "--work-dir", str(work),
+                 "--original", str(root / "original"), "--fork", str(root / "fork")],
+                check=False, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            report = json.loads((work / "host-compare.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["display"]["refresh_interval_ms"], 5.0)
+            self.assertEqual(report["metrics"]["presentmon_frame_time_ms"]["delta"]["p50"], -1.0)
+            self.assertFalse(report["fork_stages_ms"]["available"])
+
+
+class CollectorScriptTests(unittest.TestCase):
+    def test_windows_script_is_query_only_and_matches_the_csv_contract(self):
+        text = (HERE / "collect-compare.ps1").read_text(encoding="utf-8")
+        self.assertIn(",".join(host_compare.GPU_COLUMNS), text)
+        self.assertIn(",".join(host_compare.CPU_COLUMNS), text)
+        self.assertIn(",".join(host_compare.PHONE_COLUMNS), text)
+        self.assertIn("--query-gpu=utilization.gpu,utilization.memory,clocks.sm,clocks.mem,memory.used,memory.total,power.draw,temperature.gpu", text)
+        self.assertIn("VeyraHostCompare", text)
+        self.assertIn("2560", text)
+        self.assertIn("200", text)
+        self.assertIn("slow-motion", text)
+        self.assertIn("not screen latency", text)
+        code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+        self.assertNotIn("--restart_as_admin", code)
+        self.assertNotIn("-lgc", code)
+        self.assertNotIn("-lmc", code)
+        self.assertNotIn("persistence-mode", code)
+        readme = (HERE / "README.md").read_text(encoding="utf-8")
+        self.assertIn(latency.PRESENT_RETURN_CAVEAT, readme)
+        self.assertIn("veyra-latency-run/1", readme)
+        self.assertIn("veyra-latency-compare/1", readme)
+        self.assertIn("veyra-host-compare/1", readme)
+        self.assertIn("export-run", readme)
+        self.assertIn("compare-runs", readme)
+        self.assertIn("compare-hosts", readme)
+        self.assertIn("2560", readme)
+        self.assertIn("200 Hz", readme)
+        self.assertIn("collect-compare.ps1", readme)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+

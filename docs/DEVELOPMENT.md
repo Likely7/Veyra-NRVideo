@@ -53,9 +53,12 @@ Linux 独立 OBS 模块与验证见 [OBS_FILTER.md](OBS_FILTER.md)。
 
 ## 测量 harness
 
-其他代理在隔离目录里复算帧延迟、阶段耗时、图像误差和 CPU/GPU 占用。入口是 `tools/measurement_harness`。它只读调用方给出的 trace、日志、telemetry.csv 和 PPM，只写 `--work-dir`，不改用户配置和驱动。指标定义、运行命令，以及云端 Linux 上量不到的项目（D3D12 时间戳、DXGI 扫描、实卡占用、模型画质）写在 [measurement harness](../tools/measurement_harness/README.md)。
+其他代理在隔离目录里复算帧延迟、阶段耗时、图像误差和 CPU/GPU 占用。入口是 `tools/measurement_harness`。它只读调用方给出的 trace、日志、telemetry.csv 和 PPM，只写 `--work-dir`，不改用户配置和驱动。`export-run` 给出 capture、decode、enhance、present_return 的 mean/P50/P95/P99；`compare-runs` 并列两次导出。上游正式版没有这套诊断导出。同一台 Windows 上用 `collect-compare.ps1` 对上游和本叉各采一次 PresentMon、nvidia-smi 和进程 CPU，再用 `compare-hosts` 出对照；手机慢动作计数是可选的手填 CSV。present_return 止于 Present 返回，不是屏幕延迟。声明的面板是 2560×1440、200 Hz（刷新间隔 5 ms，只是 1000/200，不是测到的帧时间）。指标定义、运行命令，以及云端 Linux 上量不到的项目写在 [measurement harness](../tools/measurement_harness/README.md)。
 
 ```bash
 python3 tools/measurement_harness/test_harness.py
 python3 tools/measurement_harness/harness.py self-check --work-dir /tmp/veyra-measure-self-check
+python3 tools/measurement_harness/harness.py export-run --work-dir /tmp/veyra-latency-run --input /path/to/diagnostic --warmup 0
+python3 tools/measurement_harness/harness.py compare-runs --work-dir /tmp/veyra-latency-compare --before /tmp/before/latency-run.json --after /tmp/after/latency-run.json
+python3 tools/measurement_harness/harness.py compare-hosts --work-dir /tmp/veyra-host-compare --original /tmp/original --fork /tmp/fork
 ```
