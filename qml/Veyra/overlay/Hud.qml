@@ -33,5 +33,6 @@ Item {
         reducedMotion: root.state.reducedMotion === true
         policeStatus: root.state.active === false ? null : root.state.policeStatus || null
         showPoliceStatus: Number(root.state.policeDisplayMode ?? 1) !== 0
+        policePosition: root.state.policePosition || "topLeft"
     }
 }

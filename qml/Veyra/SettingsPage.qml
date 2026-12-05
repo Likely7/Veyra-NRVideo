@@ -1132,7 +1132,7 @@ VPage {
                         VRow {
                             objectName: "gamesub-police-display-row"
                             label: qsTr("警用电台显示")
-                            hint: qsTr("简洁播报：仅显示警用电台逐句字幕，画面更清爽；详细信息：额外在左上角显示警方情报面板（目视状态、最后位置、载具与增援动态）。")
+                            hint: qsTr("简洁播报：仅显示警用电台逐句字幕，画面更清爽；详细信息：额外在所选位置显示警方情报面板（目视状态、最后位置、载具与增援动态）。")
                             enabled: Number(veyra.preferences.gameSubPoliceEnabled ?? 1) !== 0
                             opacity: enabled ? 1 : 0.5
                             VSeg {
@@ -1141,6 +1141,18 @@ VPage {
                                           {id:"1",label:qsTr("详细信息")}]
                                 current: String(veyra.preferences.gameSubPoliceDisplayMode ?? 1)
                                 onPicked: id => veyra.setPreference("gameSubPoliceDisplayMode", Number(id))
+                            }
+                        }
+                        VRow {
+                            objectName: "gamesub-police-position-row"
+                            label: qsTr("警用电台位置")
+                            hint: qsTr("右下角布局将无线电字幕放在情报面板上方。")
+                            VSeg {
+                                objectName: "set-gamesub-police-position"
+                                options: [{id:"0",label:qsTr("左上角")},
+                                          {id:"1",label:qsTr("右下角")}]
+                                current: String(veyra.preferences.gameSubPolicePosition ?? 0)
+                                onPicked: id => veyra.setPreference("gameSubPolicePosition", Number(id))
                             }
                         }
                     }

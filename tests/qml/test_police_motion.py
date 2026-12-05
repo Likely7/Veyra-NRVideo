@@ -109,7 +109,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     hud.setProperty('caption', caption)
 
     # TC-01: accepted terminal layouts plus a single shared geometric clock.
-    expected = [(260,50),(268,258),(300,287)]
+    expected = [(260,42),(268,258),(300,287)]
     for i, state in enumerate((minimal, full, wide)):
         apply(state, True)
         check('accepted terminal geometry '+str(i), (card.width(), card.height()) == expected[i])

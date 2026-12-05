@@ -1,4 +1,4 @@
-"""Smoke the actual settings row and installed HUD's two police display modes."""
+"""Exercise the production police display and corner settings through pointer input."""
 import argparse
 import json
 import os
@@ -22,6 +22,7 @@ class Bridge(QObject):
         super().__init__()
         self.prefs = {}
         self.selected = []
+        self.positions = []
 
     @Property('QVariantMap', notify=preferencesChanged)
     def preferences(self):
@@ -30,7 +31,7 @@ class Bridge(QObject):
     @Slot(str, 'QVariant', result=bool)
     def setPreference(self, key, value):
         self.prefs = {**self.prefs, key: int(value)}
-        self.selected.append(int(value))
+        (self.positions if key == 'gameSubPolicePosition' else self.selected).append(int(value))
         self.preferencesChanged.emit()
         return True
 
@@ -47,19 +48,21 @@ def main():
     warnings = []
     engine.warnings.connect(lambda ws: warnings.extend(str(w) for w in ws))
     # Load the production row verbatim, without needing the Windows player bridge.
-    settings = (ROOT/'qml/Veyra/SettingsPage.qml').read_text()
-    start = settings.index('                        VRow {\n                            objectName: "gamesub-police-display-row"')
-    depth, end = 0, start
-    for idx in range(settings.index('{', start), len(settings)):
-        ch = settings[idx]
-        if ch == '{':
-            depth += 1
-        elif ch == '}':
-            depth -= 1
-            if depth == 0:
-                end = idx + 1
-                break
-    row = settings[start:end]
+    settings = (ROOT/'qml/Veyra/SettingsPage.qml').read_text(encoding='utf-8')
+    rows = []
+    for name in ('gamesub-police-display-row', 'gamesub-police-position-row'):
+        start = settings.index('                        VRow {\n                            objectName: "'+name+'"')
+        depth, end = 0, start
+        for idx in range(settings.index('{', start), len(settings)):
+            if settings[idx] == '{':
+                depth += 1
+            elif settings[idx] == '}':
+                depth -= 1
+                if depth == 0:
+                    end = idx + 1
+                    break
+        rows.append(settings[start:end])
+    row = '\n'.join(rows)
     status = dict(visual=dict(state='lost', updatedAt=99),
                   location=dict(place='繁缕街上的鲍威尔建材', source='officer', updatedAt=95),
                   mobility=dict(mode='vehicle', description='冒险家女妖', model='冒险家女妖', colorKey='red', updatedAt=97),
@@ -82,6 +85,7 @@ Window {
         objectName:"hud"; x:0; y:160; width:1920; height:1080
         hudState: ({active:true, caption:testWindow.currentCaption, policeStatus:fixtureStatus,
             policeDisplayMode:Number(veyra.preferences.gameSubPoliceDisplayMode ?? 1),
+            policePosition:Number(veyra.preferences.gameSubPolicePosition ?? 0) === 1 ? "bottomRight" : "topLeft",
             timeSeconds:101, reducedMotion:true})
     }
 }''' % row
@@ -91,6 +95,7 @@ Window {
     win = engine.rootObjects()[0]
     hud = win.findChild(QObject, 'hud')
     seg = win.findChild(QQuickItem, 'set-gamesub-police-display-mode')
+    position_seg = win.findChild(QQuickItem, 'set-gamesub-police-position')
     police = win.findChild(QObject, 'policeOverlay')
     checks = []
 
@@ -115,8 +120,8 @@ Window {
             yield child
             yield from items(child)
 
-    def click(label):
-        text = next(x for x in items(seg) if x.property('text') == label)
+    def click(label, control=seg):
+        text = next(x for x in items(control) if x.property('text') == label)
         pos = text.mapToScene(QPointF(text.width()/2, text.height()/2))
         QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, QPoint(round(pos.x()), round(pos.y())))
         QTest.qWait(220)
@@ -141,6 +146,25 @@ Window {
     win.setProperty('currentCaption', None)
     click('简洁播报')
     check('simple without a caption leaves no overlay or stale alert', not hud.property('hasContent'))
+    check('missing corner preference keeps the existing upper-left layout',
+          position_seg.property('current') == '0' and val(police, 'position') == 'topLeft')
+    click('右下角', position_seg)
+    win.setProperty('currentCaption', caption)
+    QTest.qWait(100)
+    check('corner setting also moves the simple caption without restoring status',
+          bridge.positions == [1] and val(police, 'bottomRight')
+          and val(police, 'captionVisible') and not val(police, 'hasAnyStatus'))
+    click('详细信息')
+    bounds = val(police, 'statusBounds')
+    check('detailed mode restores facts at the lower-right safe edge',
+          abs(bounds.right()-1888) < .01 and abs(bounds.bottom()-948) < .01
+          and val(police, 'status') == status and val(police, 'majorEventObj')['updatedAt'] == 100)
+    win.grabWindow().save(str(args.out_dir/'bottom-right.png'))
+    click('左上角', position_seg)
+    bounds = val(police, 'statusBounds')
+    check('switching back restores upper-left geometry and keeps the display mode',
+          bridge.positions == [1, 0] and val(police, 'hasAnyStatus')
+          and bounds.topLeft() == QPointF(32,140) and seg.property('current') == '1')
     check('no QML warnings', not warnings)
     result = dict(success=True, checks=checks, selected=bridge.selected, warnings=warnings,
                   windows_player_built=False, persistence='production generic preference save path; not executed by this Qt-only bridge')

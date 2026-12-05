@@ -88,6 +88,22 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     check('short caption has an independent 300px minimap-width floor',short_caption == 300)
     panel = win.findChild(QObject,'policeStatusPanel')
     content = win.findChild(QObject,'policeStatusContent')
+    divider = win.findChild(QObject,'policeStatusDivider')
+    check('detailed card keeps its status-to-facts divider', divider.isVisible())
+    for corner in ('topLeft', 'bottomRight'):
+        hud.setProperty('position', corner)
+        for visual in ('suspected', 'reported', 'visual', 'regained', 'lost'):
+            apply(dict(visual=dict(state=visual, updatedAt=99)), short)
+            headline = win.findChild(QObject,'policeVisualHeadline')
+            header = headline.parentItem()
+            icon = next(x for x in header.childItems() if x.width() == 18 and x.height() == 18)
+            age = win.findChild(QObject,'policeVisualAge')
+            centre = panel.mapToScene(QPointF(0,panel.height()/2)).y()
+            check(corner+' '+visual+' single-line card omits an empty divider', not divider.isVisible())
+            check(corner+' '+visual+' centres the icon, headline and age within the card',
+                  all(abs(x.mapToScene(QPointF(0,x.height()/2)).y()-centre) <= .5 for x in (icon,headline,age)))
+    hud.setProperty('position', 'topLeft')
+    apply(base,short)
     check('status card has equal 14px left and right content insets',
           content.x() == 14 and panel.width()-content.x()-content.width() == 14)
     check('top-left remains aligned with minimap and clear of native bars',
