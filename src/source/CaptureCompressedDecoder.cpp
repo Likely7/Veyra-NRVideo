@@ -3,12 +3,14 @@
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavutil/avutil.h>
+#include <libavutil/buffer.h>
 #include <libavutil/pixdesc.h>
 #include <libswscale/swscale.h>
 }
 
 #include <algorithm>
 #include <chrono>
+#include <climits>
 #include <cstring>
 #include <d3d12.h>
 #include <thread>
@@ -22,6 +24,9 @@ extern "C" {
 #include "veyra/pipeline/FramePacket.h"
 #include "veyra/pipeline/ColorMetadata.h"
 #include "veyra/source/CaptureColorOverride.h"
+#include "veyra/source/DecodePacketBuffer.h"
+
+static_assert(veyra::source::kDecodePacketPadding == AV_INPUT_BUFFER_PADDING_SIZE);
 
 namespace veyra::source {
 
@@ -72,6 +77,9 @@ struct CaptureCompressedDecoder::Impl {
     unsigned width = 0, height = 0;
     media::FFmpegVideoDecoder decoder;
     AVCodecParameters* parameters = nullptr;
+    // Kept across access units. Grown to the largest payload and reused once
+    // the decoder has released it. Freed in close().
+    AVPacket* packet = nullptr;
     SwsContext* sws = nullptr;
     bool nativeSoftwareExtent = false;
     bool stream = false;               // setStreamProfile(): PC / Xbox streaming
@@ -144,6 +152,7 @@ struct CaptureCompressedDecoder::Impl {
     void close()
     {
         if (sws) { sws_freeContext(sws); sws = nullptr; }
+        if (packet) av_packet_free(&packet);
         if (parameters) { avcodec_parameters_free(&parameters); parameters = nullptr; }
         decoder.close();
         codec = CaptureCodec::None;
@@ -343,23 +352,51 @@ bool CaptureCompressedDecoder::decode(const uint8_t* data, size_t bytes, int64_t
     };
     for (int attempt = 0; attempt < 2; ++attempt) {
         if (!receiveOnly) {
-            AVPacket* packet = av_packet_alloc();
+            // The DirectShow buffer is already copied into the caller's vector,
+            // and that vector is recycled as soon as this call returns. The
+            // decoder may hold the bitstream through the following drain, so
+            // this copy stays. The buffer that holds it does not: one packet
+            // is kept and grown to the largest access unit.
+            if (bytes > static_cast<size_t>(INT_MAX)) {
+                p.error = "compressed payload does not fit in an AVPacket";
+                ++p.failures;
+                return false;
+            }
+            if (p.packet == nullptr) p.packet = av_packet_alloc();
+            AVPacket* packet = p.packet;
             if (packet == nullptr) {
                 p.error = "av_packet_alloc failed";
                 ++p.failures;
                 return false;
             }
-            if (av_new_packet(packet, int(bytes)) < 0) {
-                av_packet_free(&packet);
-                p.error = "av_new_packet failed";
-                ++p.failures;
-                return false;
+            const int payload = int(bytes);
+            const bool writable = packet->buf && av_buffer_is_writable(packet->buf);
+            const int capacity = packet->buf ? int(packet->buf->size) : 0;
+            if (!planDecodePacket(capacity, writable, payload).reuse) {
+                if (av_new_packet(packet, payload) < 0) {
+                    p.error = "av_new_packet failed";
+                    ++p.failures;
+                    return false;
+                }
+            } else {
+                av_packet_free_side_data(packet);
+                av_buffer_unref(&packet->opaque_ref);
+                packet->opaque = nullptr;
+                packet->data = packet->buf->data;
+                packet->size = payload;
+                std::memset(packet->data + payload, 0, AV_INPUT_BUFFER_PADDING_SIZE);
+                packet->pts = AV_NOPTS_VALUE;
+                packet->dts = AV_NOPTS_VALUE;
+                packet->duration = 0;
+                packet->pos = -1;
+                packet->flags = 0;
+                packet->stream_index = 0;
+                packet->time_base = AVRational{0, 1};
             }
             std::memcpy(packet->data, data, bytes);
             packet->pts = pts100ns;
             packet->dts = AV_NOPTS_VALUE; // capture PTS is not decode order for B frames
             const bool sent = p.decoder.sendPacket(packet);
-            av_packet_free(&packet);
             if (!sent) {
                 p.error = "decoder rejected the compressed payload";
                 ++p.failures;
