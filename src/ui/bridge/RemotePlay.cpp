@@ -668,12 +668,9 @@ std::string asciiOnly(const QString& s) {
 #endif
 // One worker at a time, as the 1.4.4 panel; results are picked up in tickPs5().
 #define VEYRA_PS5_LAUNCH(body) \
-    do { if (impl_->ps5Busy) return; if (impl_->ps5Worker.joinable()) impl_->ps5Worker.join(); \
-         impl_->ps5Busy = true; impl_->ps5Done = false; impl_->ps5Status = tr("正在处理…可随时取消"); emit ps5Changed(); \
-         impl_->ps5Worker = std::jthread([this, fn = std::move(body)](std::stop_token stop) mutable { \
-             Impl::Ps5Outcome result; \
-             try { result = fn(stop); } catch (...) { result.message = L"操作失败；请检查网络、输入和可用磁盘空间。"; } \
-             { std::lock_guard lock(impl_->ps5Mutex); impl_->ps5Outcome = std::move(result); } impl_->ps5Done = true; }); } while (0)
+    do { if (impl_->ps5Busy) return; \
+         impl_->ps5Status = tr("正在处理…可随时取消"); \
+         impl_->startPs5Worker(std::move(body)); emit ps5Changed(); } while (0)
 void QmlPlayerBridge::ps5Scan() {
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     if (impl_->ps5Busy) return;
@@ -734,10 +731,10 @@ void QmlPlayerBridge::ps5Pair(const QString& pinText) {
 bool QmlPlayerBridge::ps5Connect() { return ps5Connect(false); }
 
 bool QmlPlayerBridge::ps5Connect(bool startupFullscreen) {
+    if (impl_->ps5Busy) return false;
     if (!acceptSourceRequest(startupFullscreen)) return false;
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     auto& i = *impl_;
-    if (i.ps5Busy) return false;
     const bool psnMode = i.ps5Form.value("connection").toString() == QLatin1String("psn");
     std::optional<remoteplay::NativeConnectRequest> saved;
     QString consoleLabel;
@@ -804,8 +801,7 @@ bool QmlPlayerBridge::ps5Connect(bool startupFullscreen) {
     emit mediaOpenRequested();
     i.openingSource = true; i.openingSessionId = 0; i.sourceLabel = L"PlayStation · " + consoleLabel.toStdWString(); i.resumeSession = 0; i.screenFillActive = false;
     auto request = std::make_shared<source::RemotePlayConnectDesc>(std::move(desc));
-    i.ps5OpenGen = i.liveOpenGen + 1;
-    openAfterLivePage(tr("正在连接 PlayStation · %1").arg(consoleLabel), [this, request, viewOnly, startupFullscreen] {
+    auto open = [this, request, viewOnly, startupFullscreen] {
         auto& i = *impl_;
         if (i.preOpen) i.preOpen();
         i.engine.previewView({});
@@ -839,12 +835,53 @@ bool QmlPlayerBridge::ps5Connect(bool startupFullscreen) {
             if (i.controllerTimer) i.controllerTimer->stop();
             i.releasePad(Impl::PadPs5);
         }
-    }, QStringLiteral("min"), startupFullscreen);
-    i.ps5MicMuted = false; // a new session starts unmuted
-    i.ps5Watching = true;
-    i.ps5Status = tr("连接已开始。主机要求登录 PIN 时会自动弹出输入窗口。关闭此设置面板不停止串流。");
+    };
+    auto startStream = [this, open = std::move(open), consoleLabel, startupFullscreen] {
+        auto& i = *impl_;
+        i.ps5OpenGen = i.liveOpenGen + 1;
+        openAfterLivePage(tr("正在连接 PlayStation · %1").arg(consoleLabel), open, QStringLiteral("min"), startupFullscreen);
+        i.ps5MicMuted = false; // a new session starts unmuted
+        i.ps5Watching = true;
+        i.ps5Status = tr("连接已开始。主机要求登录 PIN 时会自动弹出输入窗口。关闭此设置面板不停止串流。");
+    };
     veyra::log::info("remoteplay-ui", std::format("connect mode={} quality={} codec={} bitrate={} decode={} viewOnly={} mic={}",
-        psnMode ? "psn" : "local", i.ps5Form.value("quality").toInt(), i.ps5Form.value("codec").toInt(), i.ps5Form.value("bitrate").toInt(), decode, viewOnly, desc.microphone));
+        psnMode ? "psn" : "local", i.ps5Form.value("quality").toInt(), i.ps5Form.value("codec").toInt(), i.ps5Form.value("bitrate").toInt(), decode, viewOnly, request->microphone));
+    if (psnMode) {
+        startStream();
+    } else {
+        i.ps5OpenGen = ++i.liveOpenGen;
+        i.ps5OpenAfterDiscovery = std::move(startStream);
+        i.ps5WakePending = false;
+        i.ps5Watching = false;
+        i.pendingLiveText = i.ps5Status = tr("正在建立 PlayStation 连接…");
+        i.startPs5Worker([&i, request](std::stop_token stop) {
+            Impl::Ps5Outcome out;
+            using Result = remoteplay::LocalPs5Preparation;
+            switch (remoteplay::prepareLocalPs5(request->request, stop, [&i] {
+                veyra::log::info("remoteplay-wake", "standby confirmed, waking PS5");
+                i.ps5WakePending = true;
+            })) {
+            case Result::Ready:
+                veyra::log::info("remoteplay-wake", "PS5 reported ready");
+                out.readyToConnect = true;
+                break;
+            case Result::Undiscovered:
+                veyra::log::info("remoteplay-wake", "PS5 discovery unavailable, connecting directly");
+                out.readyToConnect = true;
+                break;
+            case Result::WakeFailed:
+                out.message = L"无法向 PS5 发送唤醒请求，请检查网络后重试。";
+                break;
+            case Result::WakeTimedOut:
+                out.message = L"等待 PS5 唤醒超时，请检查主机或手动开机后重试。";
+                break;
+            case Result::Canceled:
+                break;
+            }
+            return out;
+        });
+        emit snapshotChanged();
+    }
     emit ps5Changed();
     return true;
 #else
@@ -977,6 +1014,19 @@ void QmlPlayerBridge::ps5Cancel() {
     const auto& s = impl_->snapshot;
     const bool pending = impl_->openingSource && impl_->ps5OpenGen == impl_->liveOpenGen;
     const bool active = s.remotePlay && (s.running || s.transport == engine::TransportState::Opening || s.transport == engine::TransportState::Stopping);
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+    if (impl_->ps5OpenAfterDiscovery) {
+        impl_->ps5Worker.request_stop();
+        if (pending) {
+            ++impl_->liveOpenGen;
+            impl_->pendingLiveText.clear();
+            impl_->openingSource = false;
+            impl_->startupFullscreen.cancel();
+            emit snapshotChanged();
+        }
+        return;
+    }
+#endif
     // Also invalidate a deferred open waiting for the Home-page animation.
     if (pending || active) { stopPlayback(); return; }
 #ifdef VEYRA_ENABLE_REMOTEPLAY
@@ -997,12 +1047,41 @@ void QmlPlayerBridge::tickPs5() {
     auto& i = *impl_;
     bool changed = false;
     bool pairSaved = false;
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+    if (i.ps5OpenAfterDiscovery) {
+        if (i.ps5OpenGen != i.liveOpenGen) i.ps5Worker.request_stop();
+        else if (i.ps5WakePending.exchange(false)) {
+            i.pendingLiveText = i.ps5Status = tr("PS5 处于待机模式，正在唤醒…");
+            if (i.currentPage == QLatin1String("home") || i.currentPage.isEmpty())
+                emit notice(i.ps5Status, false);
+            emit snapshotChanged();
+            changed = true;
+        }
+    }
+#endif
     if (i.ps5Busy && i.ps5Done.load()) {
         if (i.ps5Worker.joinable()) i.ps5Worker.join();
         i.ps5Busy = false;
         Impl::Ps5Outcome r; { std::lock_guard lock(i.ps5Mutex); r = std::move(i.ps5Outcome); }
         i.ps5Status = veyra::ui::i18n::text(r.message);
 #ifdef VEYRA_ENABLE_REMOTEPLAY
+        if (i.ps5OpenAfterDiscovery) {
+            auto open = std::move(i.ps5OpenAfterDiscovery);
+            i.ps5OpenAfterDiscovery = {};
+            if (i.ps5OpenGen == i.liveOpenGen) {
+                i.pendingLiveText.clear();
+                if (r.readyToConnect) {
+                    open();
+                } else {
+                    i.openingSource = false;
+                    i.startupFullscreen.cancel();
+                    if (!i.ps5Status.isEmpty()) emit notice(i.ps5Status, true);
+                }
+                emit snapshotChanged();
+            } else {
+                i.ps5Status = tr("已取消连接。");
+            }
+        }
         if (!r.savedPath.empty()) {
             i.ps5Profile = r.savedPath;
             WritePrivateProfileStringW(L"RemotePlay", L"LastProfile", i.ps5Profile.c_str(), ps5Settings().c_str());
