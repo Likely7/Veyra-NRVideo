@@ -23,6 +23,13 @@ on:
     paths:
       - '.github/workflows/windows-build.yml'
       - 'scripts/ci/**'
+      # Decode-path sources. A pull request that only edits these still has to
+      # compile them: the player target is the check that MSVC accepts the
+      # packet reuse and the capture callback.
+      - 'src/source/CaptureCardSource.cpp'
+      - 'src/source/CaptureCompressedDecoder.cpp'
+      - 'include/veyra/source/DecodePacketBuffer.h'
+      - 'tests/unit/DecodePacketBufferTests.cpp'
 
 permissions:
   contents: read
@@ -157,7 +164,11 @@ jobs:
 
       - name: Build veyra_qml_ui, virtual camera and shaders
         run: |
-          cmake --build C:\b --parallel --target veyra_qml_ui veyra_virtualcam_components
+          cmake --build C:\b --parallel --target veyra_qml_ui veyra_virtualcam_components veyra_decode_packet_buffer_tests
+          $packetTest = Get-ChildItem -Path C:\b -Recurse -Filter veyra_decode_packet_buffer_tests.exe | Select-Object -First 1
+          if (-not $packetTest) { throw 'veyra_decode_packet_buffer_tests.exe was not built' }
+          & $packetTest.FullName
+          if ($LASTEXITCODE -ne 0) { throw "decode packet buffer tests failed with exit code $LASTEXITCODE" }
           $shaders = ninja -C C:\b -t targets all | ForEach-Object { ($_ -split ':')[0] } | Where-Object { $_ -match '^veyra_shader_' } | Sort-Object -Unique
           if ($shaders) { cmake --build C:\b --parallel --target @shaders }
 

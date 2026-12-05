@@ -71,9 +71,23 @@ FFmpeg 6.1.1 libswscale, `SWS_BILINEAR`, same size. Every listed case printed `I
 
 `pkg-config` reported libavcodec/libswscale 6.1.1 (`7:6.1.1-3ubuntu5`). The repo's overlay script names FFmpeg 9.0.2. The unscaled converter cited above was read from `https://raw.githubusercontent.com/FFmpeg/FFmpeg/n9.0.2/libswscale/swscale_unscaled.c`.
 
+## Rebase onto cursor/upstream-sync
+
+Fact. The commit was rebased onto `origin/cursor/upstream-sync` at `b92058a6` (PR #22, upstream Veyra 2.2.4). `git rebase --onto` applied it with no conflicts. The pull request base is that branch, stacked on PR #22.
+
+Checked against the 2.2.3/2.2.4 capture code that is now underneath:
+
+- The manual-reset `frameEvent`, `SetEvent` while the source mutex is held, and `ResetEvent` when `readWithWait` finds nothing pending are unchanged. The decoded-frame `SetEvent` is still inside that mutex. The hardware clone and the free of a replaced unread clone run outside it, after the signal.
+- Native repeat-copy skipping (`canSkipRepeatCopy` / `skippedRepeatCopy`) is the 2.2.3 path that avoids a second upload of the same unread picture. This change does not touch it. The compressed payload copy uses the same idea: do the memcpy outside the source mutex, then publish the pointer under the lock.
+- MJPEG no longer takes the drain receive (`draining` is set only when `codec != Mjpeg`). Parallel MJPEG still raises the queue to `max(3, 1+workers)` after the per-codec limit. Neither assignment was edited. Each MJPEG worker has its own `CaptureCompressedDecoder`, so each keeps its own packet buffer.
+- `captureMjpegDriverBreak`, `pendingOrder`, and the single-thread `selectCaptureUploadTarget` before `decode` are still the upstream calls. Inter-frame overflow still clears the queue and waits for a keyframe.
+- Engine `LatencyProfile::UltraLow` is not in these files. The decode change does not turn that profile on or off.
+
+The Windows workflow only ran for pull requests that touched `scripts/ci/**` or the workflow file, which is why the first push of this branch compiled `linux-obs` and not the player. The workflow now also runs when these decode files change, and the job builds and runs `veyra_decode_packet_buffer_tests` next to `veyra_qml_ui`.
+
 ## Unverified
 
-- MSVC, the Windows SDK, D3D12, Qt, and QML were not compiled. `CaptureCardSource.cpp`, `CaptureCompressedDecoder.cpp`, and `EngineController.cpp` were not built here.
 - No capture card, no PS5, no RTX 4060 Ti, no i9-9900K. No frame time, no HDMI delay, no dropped-frame count from a device.
-- The project's patched FFmpeg (`avcodec-63`, the PS5 slice parser and dav1d) was not the library linked in the packet and swscale checks. Those checks used Ubuntu's FFmpeg 6.1.1.
+- The project's patched FFmpeg (`avcodec-63`, the PS5 slice parser and dav1d) was not the library linked in the packet and swscale checks on this VM. Those checks used Ubuntu's FFmpeg 6.1.1. The Windows workflow builds FFmpeg 9.0.2 from the repo patches and compiles the decoder against it.
 - Whether a given Ripsaw mode delivers H.264, MJPEG, or uncompressed pixels was not observed. Uncompressed capture does not take this decoder. Hardware H.264 on a 4060 Ti does not take the software `sws_scale` path.
+- Qt and QML behavior were not exercised. The Windows job compiles `veyra_qml_ui`; it does not launch it.
