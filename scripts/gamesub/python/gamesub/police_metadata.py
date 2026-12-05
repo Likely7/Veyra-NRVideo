@@ -96,9 +96,11 @@ def _project_rule(document):
         result['majorEvent'] = alert
     lost = any(r in ('commentary: lost eyes on suspect', 'dispatch: copy unit lost visual')
                or r.startswith('commentary: lost visual ') for r in rules)
-    lost |= context.startswith(('dispatch_lost_visual', 'dispatch_lost_suspect', 'dispatch_lost_subject'))
+    lost |= context.startswith(('dispatch_lost_visual', 'dispatch_lost_suspect', 'dispatch_lost_subject',
+                                'dispatch_update_lost_suspect', 'dispatch_update_lost_vehicle'))
     regained = any(r.startswith('commentary: regained visual ') for r in rules)
     visual = ('dispatch: suspect spotted in location' in rules or context == 'dispatch_arrival_visual'
+              or context.startswith(('dispatch_confirm_wanted_suspect', 'dispatch_confirm_wanted_vehicle'))
               or c.get('utterance_en', '').startswith('Visual ID on our '))
     if lost or regained or visual:
         result['visual'] = dict(state='lost' if lost else 'regained' if regained else 'visual', source='officer')
@@ -111,6 +113,28 @@ def _project_rule(document):
         result['search'] = dict(state='standdown')
     elif 'dispatch: search around suspect vehicle' in rules:
         result['search'] = dict(state='ordered')
+
+    # Match the native wanted-star phases, independently of threat/support.
+    # Different star-count aliases still agree on the phase; do not guess a
+    # numerical wanted level from an audio shared by several native rules.
+    if any(r.startswith('dispatch: transition from wanted to heat ') for r in rules) or (
+            rules & {'commentary: lack of activity heat', 'dispatch: heat reminder suspect last seen driving'}):
+        result['wantedPhase'] = dict(state='heat')
+    elif any(r.startswith('dispatch: transition from heat to wanted ') for r in rules):
+        result['wantedPhase'] = dict(state='pursuit')
+        result['visual'] = dict(state='visual', source='officer')
+        visual = True
+    elif lost:
+        result['wantedPhase'] = dict(state='visual_lost')
+    elif regained or visual:
+        result['wantedPhase'] = dict(state='pursuit')
+    elif 'dispatch: crime reported by alarm' in rules:
+        result['wantedPhase'] = dict(state='visual_lost')
+    elif rules & {'dispatch: crime near location', 'dispatch: crime outside location',
+                  'dispatch: crime report in area', 'dispatch: crime suspect in area'}:
+        result['wantedPhase'] = dict(state='reported')
+    elif rules & {'dispatch: search around suspect vehicle', 'dispatch: response to arrival robbery in progress'}:
+        result['wantedPhase'] = dict(state='responding')
 
     # A deployment address describes the deployment, not the suspect's position.
     place = value('in area', 'at location', 'specific building with address - enterable only',
@@ -331,6 +355,21 @@ class PoliceState:
             item = dict(delta['deployment'], updatedAt=stamp, assetId=report.get('asset_id',''))
             old = self.status.get('deployments', [])
             self.status['deployments'] = [i for i in old if i['unit'] != item['unit']] + [item]
+        phase = self.status.get('wantedPhase', {}).get('state')
+        if phase:
+            vehicle = self.status.get('mobility', {})
+            known = (self.status.get('suspects', {}).get('state') == 'identified'
+                     or bool(self.status.get('appearance', {}).get('description'))
+                     or any(p.get('description') for p in self.status.get('appearances', []))
+                     or any(part.get('description') for person in self.status.get('clothing', [])
+                            for part in person.get('parts', {}).values())
+                     or (vehicle.get('mode') != 'foot' and any(vehicle.get(k) for k in
+                             ('model', 'vehicleClass', 'colorKey'))))
+            style = ('heat_known' if known else 'heat_unknown') if phase == 'heat' else (
+                'responding' if phase == 'reported' and known else phase)
+            previous = self.status.get('wantedStyle', {})
+            self.status['wantedStyle'] = dict(state=style, traitsKnown=bool(known),
+                updatedAt=stamp if previous.get('state') != style else previous['updatedAt'])
         # Keep the complete recognized information, even where no HUD fact is defined.
         self.status['lastReport'] = {k: deepcopy(v) for k, v in report.items() if k != 'updates'}
 
