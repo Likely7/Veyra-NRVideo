@@ -129,6 +129,29 @@ int main() {
     check(presentationVsync(settings) && swapchainPresent(presentationVsync(settings), presentationTearing(settings), true).waitForLatencyObject,
           "explicit VSync is the mode that waits");
 
+    constexpr int64_t slot60x2 = 83333;          // half of 10000000/60
+    constexpr int64_t refresh200 = 10000000 / 200;
+    constexpr int64_t refresh60 = 10000000 / 60;
+    constexpr int64_t generatedDue = 500000;
+    constexpr int64_t realDue = generatedDue + slot60x2;
+    check(refresh200 == 50000 && refresh60 == 166666, "200 Hz is 5 ms and 60 Hz truncates to 166666 units");
+    check(realFrameGapPolicy(true, true, true) == RealFrameGapPolicy::Immediate, "UltraLow tearing presents the real frame with the generated one");
+    check(realFrameGapPolicy(true, false, true) == RealFrameGapPolicy::CapToRefresh, "tearing without UltraLow keeps one refresh of the generated frame");
+    check(realFrameGapPolicy(false, true, true) == RealFrameGapPolicy::CapToRefresh, "UltraLow on fixed VSync still keeps a refresh between the two frames");
+    check(realFrameGapPolicy(false, false, false) == RealFrameGapPolicy::KeepPts, "an unknown refresh leaves the PTS slot");
+    check(realFramePresentDeadline100ns(realDue, generatedDue, refresh200, RealFrameGapPolicy::CapToRefresh) == generatedDue + refresh200,
+          "200 Hz caps the 8.333 ms slot at one 5 ms refresh");
+    check(realFramePresentDeadline100ns(realDue, generatedDue, refresh60, RealFrameGapPolicy::CapToRefresh) == realDue,
+          "60 Hz is longer than the slot, so the deadline stays");
+    check(realFramePresentDeadline100ns(realDue, generatedDue, refresh200, RealFrameGapPolicy::Immediate) == generatedDue,
+          "Immediate removes the slot after the generated frame");
+    check(realFramePresentDeadline100ns(realDue, generatedDue, 0, RealFrameGapPolicy::CapToRefresh) == realDue,
+          "CapToRefresh without a period does not invent one");
+    check(realFramePresentDeadline100ns(realDue, 0, refresh200, RealFrameGapPolicy::Immediate) == realDue,
+          "a batch with no generated frame keeps the real deadline");
+    const int64_t capped = realFramePresentDeadline100ns(realDue, generatedDue, refresh200, RealFrameGapPolicy::CapToRefresh);
+    check(realDue - capped == slot60x2 - refresh200, "the 200 Hz cap removes 3.333 ms of the 2x slot");
+
     if (failures) std::cout << failures << " failed\n";
     else std::cout << "OK\n";
     return failures == 0 ? 0 : 1;
