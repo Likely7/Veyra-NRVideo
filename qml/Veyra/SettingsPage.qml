@@ -699,6 +699,15 @@ VPage {
                             }
                         }
                         VRow {
+                            label: qsTr("录制时包含 GameSub HUD")
+                            hint: qsTr("将增强字幕、歌词和 HUD 写入手动录制的 MP4，下次录制时生效")
+                            VSwitch {
+                                objectName: "set-rec-gamesub-hud"
+                                checked: veyra.preferences.recordGameSubHud === true
+                                onToggled: v => veyra.setPreference("recordGameSubHud", v)
+                            }
+                        }
+                        VRow {
                             label: qsTr("录制声音")
                             hint: qsTr("录入所选音频输入，不受音量、静音和本机音频监听开关影响；采集卡需选择音频输入")
                             VSwitch {

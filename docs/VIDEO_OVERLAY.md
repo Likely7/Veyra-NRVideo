@@ -4,6 +4,8 @@
 
 当前源码已将具体字幕/HUD 从 Main.qml 的直接引用改为可选显示包。`VideoHudHost.qml` 只保留加载和接口核验，实际入口为便携根目录 `GameSub/ui/Hud.qml`。电台、播客、NPC 与警频继续使用这里的 Qt Quick 组件。独立更新方式、HUD 接口 1 和音频接口 1 见 [显示包说明](../scripts/gamesub/HUD.md)。下文的组件示例用于源码开发和预览，生产宿主通过 `hudState` 值快照接入。
 
+在「设置 → 录制」打开「录制时包含 GameSub HUD」，下次手动录制会在 MP4 的视频画面中叠加已启用的 GameSub 字幕、歌词和警频显示。默认关闭，不影响预览；即时回放仍保持原样。录制复用同一份 `Hud.qml`，按实际录制帧尺寸布局，不受预览窗口尺寸、菜单和控制条影响。此功能随宿主更新，HUD 接口仍为 1。
+
 ## 数据与绘制
 
 `GameSubController` 继续管理识别进程、epoch、音频时间及字幕有效期。`channelCaptions()` 保留已校验包中的频道，不改变识别算法。`QmlPlayerBridge.gameSubCaption` 输出原始英文、定稿译文、来源、audioId 及可选 channels；暂停、禁用、切源及重置继续由现有播放合同清空。

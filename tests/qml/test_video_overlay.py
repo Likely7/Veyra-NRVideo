@@ -44,14 +44,23 @@ class Bridge(QObject):
     subtitlesChanged = Signal()
     compareChanged = Signal()
     captionChanged = Signal()
+    recordingChanged = Signal()
     def __init__(self):
         super().__init__()
         self.caption = dict(visible=True, source='radio', original='Hello, Vice City.', translation='你好，罪恶都市。')
         self.enabled = True
         self.hud_source = QUrl.fromLocalFile(str(ROOT/'qml/Veyra/overlay/Hud.qml'))
         self.calls = 0
+        self.include_hud = False
+        self.recorded_states = []
     @Property('QVariantMap', notify=captionChanged)
     def gameSubCaption(self): return self.caption
+    @Property('QVariantMap', notify=recordingChanged)
+    def recordingState(self): return dict(includeGameSubHud=self.include_hud)
+    @Slot('QVariantMap')
+    def updateRecordingHud(self, state): self.recorded_states.append(state)
+    @Property('QVariantMap', notify=captionChanged)
+    def gameSubMusic(self): return {}
     @Property('QVariantMap', notify=captionChanged)
     def gameSubPolice(self): return dict(status={}, timeSeconds=0.)
     @Property(bool, notify=snapshotChanged)
@@ -394,7 +403,7 @@ Window { width:960; height:640; visible:true
     check('future HUD slot maps to video origin',hud.parentItem().y()==50 and hud.parentItem().height()==540)
     # Load the exact production Window block with a minimal bridge, not a copy.
     source=(ROOT/'qml/Veyra/Main.qml').read_text()
-    start=source.index('    // One owned, transparent Qt Quick surface')
+    start=source.index('    readonly property var gameSubHudState:')
     end=source.index('    // Where the picture sits',start)
     bridge=Bridge();engine.rootContext().setContextProperty('veyra',bridge)
     harness='''import QtQuick
@@ -412,6 +421,20 @@ Window {
     check('production window QML loads',len(engine.rootObjects())==3)
     owner=engine.rootObjects()[-1]
     surface=owner.findChild(QQuickWindow,'videoOverlayWindow');wait()
+    check('preview does not send HUD pixels to an ordinary recording',not bridge.recorded_states)
+    bridge.include_hud=True;bridge.recordingChanged.emit();wait()
+    captured=bridge.recorded_states[-1] if bridge.recorded_states else {}
+    check('HUD recording receives the displayed caption without preview geometry',
+          captured.get('caption',{}).get('original')==bridge.caption['original']
+          and 'layout' not in captured and 'bottomInset' not in captured)
+    bridge.gameSubEnabled=False;wait()
+    check('turning off GameSub clears the recording HUD state',bridge.recorded_states[-1]['active'] is False)
+    bridge.gameSubEnabled=True;wait()
+    bridge.include_hud=False;bridge.recordingChanged.emit();wait()
+    sent=len(bridge.recorded_states)
+    bridge.captionChanged.emit();wait()
+    check('stopping the recording disconnects HUD updates',len(bridge.recorded_states)==sent)
+
     check('owned surface',surface.transientParent()==owner)
     check('transparent surface',surface.color().alpha()==0)
     check('pointer and focus pass through',bool(surface.flags() & Qt.WindowTransparentForInput) and bool(surface.flags() & Qt.WindowDoesNotAcceptFocus))

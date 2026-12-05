@@ -21,6 +21,9 @@ bool QmlPlayerBridge::recordingHevc() const { return impl_->prefBool("recordHevc
 bool QmlPlayerBridge::recordingAudio() const { return impl_->prefBool("recordAudio", true); }
 bool QmlPlayerBridge::recording() const { return impl_->recordingState.value("active").toBool(); }
 QVariantMap QmlPlayerBridge::recordingState() const { return impl_->recordingState; }
+void QmlPlayerBridge::updateRecordingHud(const QVariantMap& state) {
+    if (impl_->recordingHud) impl_->recordingHud->setState(state);
+}
 
 bool QmlPlayerBridge::recordingMicrophone() const { return impl_->prefBool("recordMic", false); }
 QString QmlPlayerBridge::recordingMicrophoneId() const { return impl_->prefString("recordMicDevice"); }
@@ -78,7 +81,12 @@ bool QmlPlayerBridge::startRecording(const QString& source) {
     if (!hasSource()) { logRecordingRequest("start", source, binding, impl_->lastShortcutKey, "refused=no-source"); emit notice(tr("没有正在播放的画面，无法录制"), true); return false; }
     logRecordingRequest("start", source, binding, impl_->lastShortcutKey, "requested");
     std::wstring error;
-    if (!impl_->engine.requestRecording(recordingOptions(), error)) { emit notice(uiText(error), true); return false; }
+    auto options=recordingOptions();
+    if (impl_->prefBool("recordGameSubHud",false)) options.gameSubHud=std::make_shared<engine::RecordingHud>();
+    if (!impl_->engine.requestRecording(options, error)) { emit notice(uiText(error), true); return false; }
+    if (options.gameSubHud)
+        impl_->recordingHud=std::make_unique<RecordingHudRenderer>(options.gameSubHud,gameSubHudSource());
+    impl_->recordingState["includeGameSubHud"]=bool(impl_->recordingHud);
     // Shown at once; the poll fills in the file and the counters.
     impl_->recordingState["active"] = true;
     impl_->recordingState["failed"] = false;
@@ -90,6 +98,8 @@ bool QmlPlayerBridge::stopRecording(const QString& source) {
     if (!recording()) { logRecordingRequest("stop", source, binding, impl_->lastShortcutKey, "refused=not-recording"); return false; }
     logRecordingRequest("stop", source, binding, impl_->lastShortcutKey, "requested");
     impl_->engine.stopRecording();
+    impl_->recordingHud.reset();
+    impl_->recordingState["includeGameSubHud"] = false;
     impl_->recordingState["active"] = false;
     emit recordingChanged();
     return true;
