@@ -166,7 +166,7 @@ int main(int argc,char** argv){
         net.json(token("different-account-refresh"));net.json({{"user_id","42"}});
         psn.completeLogin(redirect(switchLogin));finish(psn);CloseHandle(locked);
         check(psn.accountId()=="//////////8="&&psn.signedIn(),"failed account switch retains old identity");
-        check(psn.status().contains(QString::fromUtf8("未切换账号")),"failed account switch explicit");
+        check(psn.status().contains(QStringLiteral("account was not switched")),"failed account switch explicit");
         ui::PsnService switchReload(directory,nullptr,&reloadNet);
         check(switchReload.accountId()==psn.accountId(),"memory and saved identity agree after failed switch");
         ui::PsnServiceTestAccess::expire(reloaded);

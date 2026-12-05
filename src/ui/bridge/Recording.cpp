@@ -74,8 +74,8 @@ static void logRecordingRequest(const char* what, const QString& source, const Q
 }
 bool QmlPlayerBridge::startRecording(const QString& source) {
     const QString binding=source==QLatin1String("shortcut")?shortcuts().value("record").toString():QString();
-    if (recording()) { logRecordingRequest("start", source, binding, impl_->lastShortcutKey, "refused=already-recording"); emit notice(tr("录制已在进行中"), true); return false; }
-    if (!hasSource()) { logRecordingRequest("start", source, binding, impl_->lastShortcutKey, "refused=no-source"); emit notice(tr("没有正在播放的画面，无法录制"), true); return false; }
+    if (recording()) { logRecordingRequest("start", source, binding, impl_->lastShortcutKey, "refused=already-recording"); emit notice(tr("A recording is already running"), true); return false; }
+    if (!hasSource()) { logRecordingRequest("start", source, binding, impl_->lastShortcutKey, "refused=no-source"); emit notice(tr("Nothing is playing, so there is nothing to record"), true); return false; }
     logRecordingRequest("start", source, binding, impl_->lastShortcutKey, "requested");
     std::wstring error;
     if (!impl_->engine.requestRecording(recordingOptions(), error)) { emit notice(uiText(error), true); return false; }
@@ -110,7 +110,7 @@ bool QmlPlayerBridge::saveReplay(const QString& source) {
     const QString binding = source.startsWith(QStringLiteral("shortcut")) ? shortcuts().value("replay").toString() : QString();
     if (!replayEnabled()) {
         logRecordingRequest("replay-save", source, binding, impl_->lastShortcutKey, "refused=off");
-        emit notice(tr("即时回放未开启：设置 → 播放 → 即时回放"), true);
+        emit notice(tr("Instant replay is off: Settings → Playback → Instant replay"), true);
         return false;
     }
     std::wstring error;
@@ -152,7 +152,7 @@ void QmlPlayerBridge::copyLocalCaptureConnection() {
         const auto* server = impl_->localCaptureServer.data();
         clipboard->setText(QStringLiteral("http://127.0.0.1:%1/control/\nAuthorization: Bearer %2")
             .arg(server->serverPort()).arg(QString::fromLatin1(server->controlToken())));
-        emit notice(tr("已复制本次本机控制连接"), false);
+        emit notice(tr("Local control connection details copied for this session"), false);
     }
 }
 
@@ -223,7 +223,7 @@ void QmlPlayerBridge::pollReplay() {
     emit replayChanged();
     if (live.saved != impl_->replaySaved) {
         impl_->replaySaved = live.saved;
-        emit notice(tr("即时回放已保存：%1").arg(state.value("path").toString()), false);
+        emit notice(tr("Instant replay saved: %1").arg(state.value("path").toString()), false);
     }
     const QString error = state.value("error").toString();
     if (live.failed && !error.isEmpty() && error != previous.value("error").toString()) emit notice(error, true);
@@ -238,21 +238,21 @@ void QmlPlayerBridge::refreshMicrophones() {
 }
 
 void QmlPlayerBridge::chooseRecordingDirectory() {
-    const QString dir = QFileDialog::getExistingDirectory(nullptr, tr("选择录制保存位置"), recordingDirectory());
+    const QString dir = QFileDialog::getExistingDirectory(nullptr, tr("Choose the recording folder"), recordingDirectory());
     if (!dir.isEmpty()) setPreference(QStringLiteral("recordDir"), dir);
 }
 void QmlPlayerBridge::openRecordingDirectory() {
     const QString dir = recordingDirectory();
     QDir().mkpath(dir);
-    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(dir))) emit notice(tr("无法打开目录：%1").arg(dir), true);
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(dir))) emit notice(tr("Could not open the folder: %1").arg(dir), true);
 }
 
 void QmlPlayerBridge::chooseExportPath() {
     if (impl_->chain.mode == engine::ChainMode::Node) {
-        emit notice(tr("节点链尚未接入导出执行器，请切换列表模式后导出"), true);
+        emit notice(tr("The node chain is not wired to the export executor yet; switch to list mode to export"), true);
         return;
     }
-    const QString path = QFileDialog::getExistingDirectory(nullptr,tr("选择导出目录"),exportTarget());
+    const QString path = QFileDialog::getExistingDirectory(nullptr,tr("Choose export folder"),exportTarget());
     setExportPath(path);
 }
 
@@ -267,7 +267,7 @@ void QmlPlayerBridge::startExport() {
     QString error;auto settings=impl_->exportSettings(error);
     if(!settings){emit notice(error,true);return;}
     if(impl_->exportQueue.count()==0){
-        if(!QFileInfo(utf8Of(impl_->sourceLabel)).isFile()){emit notice(tr("请先添加要导出的文件"),true);return;}
+        if(!QFileInfo(utf8Of(impl_->sourceLabel)).isFile()){emit notice(tr("Add the files to export first"),true);return;}
         const QString target=exportTarget();
         const bool fileTarget=!target.isEmpty()&&!QFileInfo(target).isDir();
         const auto id=impl_->exportQueue.addFile(utf8Of(impl_->sourceLabel),fileTarget?target:QString());
@@ -289,7 +289,7 @@ void QmlPlayerBridge::startExport() {
     // unless 导出页 → 导出时关闭正在播放的内容 is off.
     if(impl_->prefBool("exportStopsPlayback",true)&&(hasSource()||impl_->openingSource)){
         veyra::log::info("qml-export","export started: closing the playing source");
-        stopPlayback();emit notice(tr("已关闭正在播放的内容，显卡全部留给导出"),false);
+        stopPlayback();emit notice(tr("Closed what was playing; the whole GPU goes to the export"),false);
     }
 }
 void QmlPlayerBridge::cancelExport() {
@@ -304,7 +304,7 @@ void QmlPlayerBridge::restartForOverlayCompatibility() {
 }
 void QmlPlayerBridge::requestApplicationRestart(bool overlayCompatibility) {
     if (exportRunning()) {
-        emit notice(tr("设置已保存，请等待导出结束后重启软件"), true);
+        emit notice(tr("Settings saved. Restart after the export finishes."), true);
         return;
     }
     rememberPosition(true);

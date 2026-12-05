@@ -15,9 +15,9 @@ ColumnLayout {
         ? (input?.xboxKeyboardEnabled ?? input?.keyboardEnabled) === true
         : (input?.ps5KeyboardEnabled ?? input?.keyboardEnabled) === true
     readonly property var control: (xbox ? bridge?.xboxControl : captureOnly ? bridge?.ps5Control : bridge?.ps5) || ({})
-    readonly property string padName: control.pad || (control.controller ? qsTr("已检测到手柄") : "")
+    readonly property string padName: control.pad || (control.controller ? qsTr("Controller detected") : "")
     readonly property string padDetail: padName.length > 0 && !xbox
-        ? qsTr("%1 · %2").arg(padName).arg(control.gyro === true ? qsTr("有陀螺仪") : qsTr("无陀螺仪"))
+        ? qsTr("%1 · %2").arg(padName).arg(control.gyro === true ? qsTr("gyro") : qsTr("no gyro"))
         : padName
     readonly property bool defaultProfile: !input?.profile || input.profile === "默认"
     property bool showDefaultHint: false
@@ -103,8 +103,8 @@ ColumnLayout {
     MethodCard {
         objectName: "controller-panel-method-physical"
         enabled: !!page.input
-        text: qsTr("实体手柄")
-        description: qsTr("直接使用这台电脑上的手柄，串流软件创建的虚拟手柄也可用。")
+        text: qsTr("Physical controller")
+        description: qsTr("Use a controller on this PC, including virtual controllers created by streaming apps.")
         iconName: "gamepad"
         chosen: !page.keyboard
         onClicked: page.pick(false)
@@ -113,8 +113,8 @@ ColumnLayout {
     MethodCard {
         objectName: "controller-panel-method-keyboard"
         enabled: !!page.input
-        text: qsTr("键盘鼠标")
-        description: qsTr("用键鼠模拟手柄，可改键位和瞄准手感。")
+        text: qsTr("Keyboard & mouse")
+        description: qsTr("Use a keyboard and mouse as a controller, with editable bindings and aim settings.")
         iconName: "sliders"
         chosen: page.keyboard
         onClicked: page.pick(true)
@@ -139,7 +139,7 @@ ColumnLayout {
             VIcon { name: "gamepad"; color: Theme.t2 }
             Text {
                 Layout.fillWidth: true
-                text: page.padDetail || qsTr("未检测到手柄")
+                text: page.padDetail || qsTr("No controller detected")
                 color: Theme.t1
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fsBody
@@ -153,7 +153,7 @@ ColumnLayout {
         Layout.fillWidth: true
         objectName: "controller-panel-default-binding-hint"
         visible: page.keyboard && page.showDefaultHint && page.defaultProfile
-        text: qsTr("已套用默认键位，可在「键位」里修改。")
+        text: qsTr("Default bindings are active. Edit them under Bindings.")
         color: Theme.t2
         font.family: Theme.fontUi
         font.pixelSize: Theme.fsSmall
@@ -168,7 +168,7 @@ ColumnLayout {
 
         Text {
             Layout.fillWidth: true
-            text: qsTr("档案")
+            text: qsTr("Profile")
             color: Theme.t1
             font.family: Theme.fontUi
             font.pixelSize: Theme.fsBody
@@ -181,7 +181,7 @@ ColumnLayout {
             implicitHeight: Theme.ctlHeight
             model: page.input?.profiles || []
             currentIndex: model.indexOf(page.input?.profile || "")
-            Accessible.name: qsTr("档案")
+            Accessible.name: qsTr("Profile")
             onActivated: page.input?.selectProfile(currentText)
             background: Rectangle {
                 radius: Theme.rCtl
@@ -192,7 +192,7 @@ ColumnLayout {
             contentItem: Text {
                 leftPadding: 10
                 rightPadding: Theme.ctlHeight
-                text: profiles.displayText === "默认" ? qsTr("默认") : profiles.displayText
+                text: profiles.displayText === "默认" ? qsTr("Default") : profiles.displayText
                 textFormat: Text.PlainText
                 color: Theme.t1
                 font.family: Theme.fontUi
@@ -226,7 +226,7 @@ ColumnLayout {
                 width: ListView.view ? ListView.view.width : profiles.width
                 highlighted: index === profiles.highlightedIndex
                 contentItem: Text {
-                    text: modelData === "默认" ? qsTr("默认") : modelData
+                    text: modelData === "默认" ? qsTr("Default") : modelData
                     textFormat: Text.PlainText
                     color: Theme.t1
                     font.family: Theme.fontUi
@@ -247,7 +247,7 @@ ColumnLayout {
 
         Text {
             Layout.fillWidth: true
-            text: qsTr("同时转发实体手柄")
+            text: qsTr("Also forward a controller")
             color: Theme.t1
             font.family: Theme.fontUi
             font.pixelSize: Theme.fsBody
@@ -261,7 +261,7 @@ ColumnLayout {
             border.width: activeFocus ? 1 : 0
             border.color: Theme.accent
             Accessible.role: Accessible.CheckBox
-            Accessible.name: qsTr("同时转发实体手柄")
+            Accessible.name: qsTr("Also forward a controller")
             Accessible.checked: checked
             onToggled: on => page.input?.setTuning("mixPhysical", on)
         }

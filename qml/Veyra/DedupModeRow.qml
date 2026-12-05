@@ -8,9 +8,9 @@ VRow {
     property bool showHelp: true
     property int lastMode: 1
     readonly property var modes: [
-        {id:"6",label:qsTr("固定 60→30（主机 30 帧推荐）")},
-        {id:"5",label:qsTr("60→30（智能兼容）")},
-        {id:"1",label:qsTr("自动识别帧率")}
+        {id:"6",label:qsTr("Fixed 60→30 (Best for 30 fps Consoles)")},
+        {id:"5",label:qsTr("60→30 (Smart compat)")},
+        {id:"1",label:qsTr("Auto-Detect Frame Rate")}
     ]
     readonly property int currentMode: {
         const saved = Number(backend?.contentRate || 0)
@@ -19,12 +19,12 @@ VRow {
     }
     onCurrentModeChanged: if(currentMode!==0)lastMode=currentMode
     Component.onCompleted: if(currentMode!==0)lastMode=currentMode
-    label: qsTr("识别 30 帧主机游戏（去除重复帧）")
+    label: qsTr("Detect 30 fps Console Games (Deduplicate)")
     hint: {
         if (!showHelp) return ""
         if (currentMode === 1 && backend?.captureHalfRateSuggested)
-            return qsTr("检测到主机在用 60 帧信号传输 30 帧游戏。推荐切到「固定 60→30」，补帧节奏最稳。")
-        return qsTr("采集卡常以 60 帧传 30 帧主机游戏，先去重再补帧才不鬼影且省一半算力：锁定 30 帧游戏选「固定 60→30」；菜单 60 帧/游玩 30 帧选「智能兼容」；原生 60 帧游戏请关闭。")
+            return qsTr("Detected a 30 fps console game sent over a 60 fps signal. Switching to 'Fixed 60→30' gives the steadiest FG pacing.")
+        return qsTr("Capture cards often send 30 fps console games in a 60 fps signal. Deduplicating first avoids ghosting and halves GPU work: pick 'Fixed 60→30' for locked 30 fps games, 'Smart compat' for 60 fps menus / 30 fps gameplay, or Off for native 60 fps games.")
     }
     hintBelow: true
     RowLayout {
@@ -37,7 +37,7 @@ VRow {
         VSelect {
             objectName: row.namePrefix+"-content-rate"
             implicitWidth: Math.min(220, Math.max(100, row.width - 48))
-            title: qsTr("去除重复帧")
+            title: qsTr("Remove duplicate frames")
             enabled: row.currentMode!==0
             options: row.modes
             value: (row.modes.find(option=>Number(option.id)===(row.currentMode||row.lastMode))||row.modes[2]).label

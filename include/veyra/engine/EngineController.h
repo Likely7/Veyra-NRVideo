@@ -82,7 +82,7 @@ struct PlayerSnapshot {
     bool vramFullscreenUnsafe=false;
     // Known injected components loaded when the growth was seen (gfx::riskyInjections).
     std::wstring vramInjected;
-    std::wstring status=L"请打开视频或图片";
+    std::wstring status=L"Open a video or image";
     // Set only after the encoder has finished. The actual extension can differ
     // from the request (e.g. HDR-only JXR); when dual SDR+HDR mode saves both,
     // savedFrameSecondaryPath carries the companion .jxr path.

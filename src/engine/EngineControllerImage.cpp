@@ -29,12 +29,12 @@ void EngineController::runLargeImage(HWND window,const sink::RgbaImage& original
         ~Cleanup(){ring.drainQueue();presenter.close();graph.shutdown();}
     } cleanup{ring,presenter,preview};
     bool captureCompatible=options.settings.captureCompatible;
-    if(!preview.initialize(previewDesc)||!presenter.open(ctx,window,preview,captureCompatible)||!preview.createViews()){status(L"大图预览初始化失败",true);return;}
+    if(!preview.initialize(previewDesc)||!presenter.open(ctx,window,preview,captureCompatible)||!preview.createViews()){status(L"Large image preview failed to initialize",true);return;}
     const auto freeFrame=[](AVFrame* p){av_frame_free(&p);};std::unique_ptr<AVFrame,decltype(freeFrame)> frame(av_frame_alloc(),freeFrame);
-    if(!frame){status(L"大图预览内存不足",true);return;}
+    if(!frame){status(L"Not enough memory for the large image preview",true);return;}
     frame->format=AV_PIX_FMT_RGBA;frame->width=width;frame->height=height;
     frame->color_range=AVCOL_RANGE_JPEG;frame->color_trc=AVCOL_TRC_IEC61966_2_1;frame->colorspace=AVCOL_SPC_RGB;
-    if(av_frame_get_buffer(frame.get(),32)<0){status(L"大图预览内存不足",true);return;}
+    if(av_frame_get_buffer(frame.get(),32)<0){status(L"Not enough memory for the large image preview",true);return;}
     sink::RgbaImage enhanced;EnhancementSettings applied;applied.revision=0;
     std::optional<ChainRuntimeOrder> appliedOrder;
     const auto renderedMatches=[&](const EnhancementSettings& settings,const std::optional<ChainRuntimeOrder>& order){
@@ -57,18 +57,18 @@ void EngineController::runLargeImage(HWND window,const sink::RgbaImage& original
             snapshot_.rejectedRevision=requested.revision;
         };
         if(requested.captureCompatible!=captureCompatible){
-            if(!ring.drainQueue()){status(L"显示切换排空失败",true);break;}
+            if(!ring.drainQueue()){status(L"Could not drain while switching the display",true);break;}
             presenter.close();
             if(!presenter.open(ctx,window,preview,requested.captureCompatible)){
                 presenter.close();
-                if(!presenter.open(ctx,window,preview,captureCompatible)){status(L"显示切换恢复失败",true);break;}
+                if(!presenter.open(ctx,window,preview,captureCompatible)){status(L"Could not recover after switching the display",true);break;}
                 std::lock_guard lock(mutex_);
                 if(desired_==requested&&desiredNodeOrder_==order){
                     desired_.captureCompatible=captureCompatible;
                     snapshot_.desired=desired_;
                     snapshot_.rejectedRevision=requested.revision;
                     snapshot_.applying=desired_!=applied||desiredNodeOrder_!=appliedOrder;
-                    snapshot_.backendWarning=L"直播兼容模式未能启用，已恢复";
+                    snapshot_.backendWarning=L"Could not enable live-streaming compatibility mode; restored";
                 }
                 continue;
             }
@@ -78,17 +78,17 @@ void EngineController::runLargeImage(HWND window,const sink::RgbaImage& original
         if(!renderedMatches(requested,order)){
             TiledImageProcessor::Request tileRequest{requested, order, runtime::localRuntimeDirectory().wstring()};
             sink::RgbaImage candidate;TiledImageProcessor::Stats stats;
-            status(L"正在分块增强大图，保留完整输出尺寸…");
+            status(L"Enhancing the large image in tiles, keeping the full output size…");
             // Faces cannot be found tile by tile; the beauty nodes are not applied here.
             if(requested.beautyEnabled()){
                 veyra::log::warn("image-tiles","beauty nodes are not applied to tiled large images");
-                std::lock_guard lock(mutex_);snapshot_.backendWarning=L"大图分块处理不支持美颜，本图未应用美颜";
+                std::lock_guard lock(mutex_);snapshot_.backendWarning=L"Beauty is not supported when a large image is processed in tiles; it was not applied to this image";
             }
             bool processed=false, stockFallback=false;
             try {
                 const auto processTiles = [&] {
                     return TiledImageProcessor::process(ctx,ring,original,candidate,tileRequest,stop_,stats,
-                        [this](uint32_t n,uint32_t total){status(std::format(L"大图分块增强 {}/{} · 每块独立上下文",n,total));});
+                        [this](uint32_t n,uint32_t total){status(std::format(L"Large image tiled enhancement {}/{} · each tile has its own context",n,total));});
                 };
                 processed = processTiles();
                 if (!processed && stats.nrModelLabFailed && enhanced.pixels.empty() && !stop_ &&
@@ -100,25 +100,25 @@ void EngineController::runLargeImage(HWND window,const sink::RgbaImage& original
             catch(const std::exception& e){veyra::log::warn("image-tiles",std::format("settings exception; retaining previous result: {}",e.what()));}
             if(!processed){
                 if(stop_)break;
-                if(enhanced.pixels.empty()){status(L"大图分块增强失败，请查看诊断",true);break;}
+                if(enhanced.pixels.empty()){status(L"Large image tiled enhancement failed; see diagnostics",true);break;}
                 std::lock_guard lock(mutex_);rejectCurrentRequest();
                 snapshot_.applying=desired_!=applied||desiredNodeOrder_!=appliedOrder;
-                snapshot_.status=L"大图参数应用失败，已保留上一结果";
-                if (stats.nrModelLabFailed) snapshot_.backendWarning=L"NR 模型权重未能应用，已保留上一结果；详见诊断日志";
+                snapshot_.status=L"Could not apply settings to the large image; the previous result is kept";
+                if (stats.nrModelLabFailed) snapshot_.backendWarning=L"Could not apply the NR model weights. The previous result was kept. See the diagnostic log.";
                 continue;
             }
             enhanced=std::move(candidate);applied=tileRequest.settings;appliedOrder=order;lastComparison=-1;
             std::lock_guard lock(mutex_);
             if(stockFallback){
                 rejectCurrentRequest();
-                snapshot_.backendWarning=L"NR 模型权重未能应用，大图已使用原权重；详见诊断日志";
+                snapshot_.backendWarning=L"Could not apply the NR model weights. The large image uses the original weights. See the diagnostic log.";
             }
             snapshot_.applied=applied;
             snapshot_.applying=desired_!=applied||desiredNodeOrder_!=appliedOrder;
             snapshot_.nrEvaluated=stats.nrEvaluations;snapshot_.frames=1;snapshot_.transport=TransportState::Playing;
             snapshot_.nrActive=stats.nrEvaluations!=0;snapshot_.nrModelLabModels=stats.nrModelLabModels;
             auto& plan=snapshot_.metrics.resolution;plan.source=plan.base=plan.output={original.width,original.height};plan.nr=stats.nrProcessing;plan.flow=plan.fg={};plan.srApplied=false;plan.settingsRevision=applied.revision;
-            snapshot_.status=std::format(L"{}×{} · 分块NR（非整图上下文）· 保存保留完整尺寸",original.width,original.height);
+            snapshot_.status=std::format(L"{}×{} · tiled NR (no whole-image context) · saved at full size",original.width,original.height);
         }else if(requested!=applied){
             applied=requested;
             std::lock_guard lock(mutex_);
@@ -137,13 +137,13 @@ void EngineController::runLargeImage(HWND window,const sink::RgbaImage& original
         if(!save.empty()){
             try {
                 auto ext=std::filesystem::path(save).extension().wstring();for(auto& c:ext)c=towlower(c);
-                if(!sink::saveImage(save,enhanced,ext==L".jpg"||ext==L".jpeg"))status(L"图片保存失败（目标可能已存在）",false);
+                if(!sink::saveImage(save,enhanced,ext==L".jpg"||ext==L".jpeg"))status(L"Could not save the image (the file may already exist)",false);
                 else {
                     {std::lock_guard lock(mutex_);snapshot_.savedFramePath=save;snapshot_.savedFrameSecondaryPath.clear();snapshot_.savedFrameConvertedToSdr=false;}
-                    status(L"图片已保存，完整结果仍可继续预览");
+                    status(L"Image saved; the full result can still be previewed");
                     veyra::log::info("image-save",std::format("tiled full-resolution saved extent={}x{} revision={}",enhanced.width,enhanced.height,applied.revision));
                 }
-            }catch(const std::exception& e){veyra::log::warn("image-save",std::format("save exception; retaining full result/session: {}",e.what()));status(L"保存异常，增强结果已保留；可再次保存",false);}
+            }catch(const std::exception& e){veyra::log::warn("image-save",std::format("save exception; retaining full result/session: {}",e.what()));status(L"Save error; the enhanced result is kept and can be saved again",false);}
         }
         const int comparison=comparisonMode_.load();const float split=comparisonSplit_.load();
         const auto view=previewView();RECT client{};GetClientRect(window,&client);
@@ -162,10 +162,10 @@ void EngineController::runLargeImage(HWND window,const sink::RgbaImage& original
                 const auto& image=reference?original:enhanced;
                 memcpy(dst,image.pixels.data()+(size_t(sy)*image.width+sx)*4,4);
             }
-            out={};if(!preview.process(frame.get(),0,true,out,++previewRevision)){status(L"大图预览上传失败",true);break;}
+            out={};if(!preview.process(frame.get(),0,true,out,++previewRevision)){status(L"Large image preview upload failed",true);break;}
             havePreview=true;lastComparison=comparison;lastSplit=split;lastView=view;lastClient=client;
         }
-        if(havePreview&&!presenter.present(ctx,ring,preview,out.videoSlot,false,false,0,false,.5f,{},PreviewView{0,.5f,.5f})){status(L"大图呈现失败",true);break;}
+        if(havePreview&&!presenter.present(ctx,ring,preview,out.videoSlot,false,false,0,false,.5f,{},PreviewView{0,.5f,.5f})){status(L"Large image presentation failed",true);break;}
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
     out={}; // Cleanup drains before either presenter or graph releases GPU objects.

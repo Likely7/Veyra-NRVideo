@@ -7,9 +7,9 @@ RowLayout {
     property var prompt: ({})
     property bool active: false
     readonly property string requestId: prompt.requestId || ""
-    readonly property string feedback: prompt.pending ? qsTr("正在等待 PS5 验证…")
-        : rejected || prompt.submitFailed ? qsTr("PIN 提交失败，请重试。")
-        : prompt.incorrect ? qsTr("PIN 不正确，请重新输入。") : ""
+    readonly property string feedback: prompt.pending ? qsTr("Waiting for the PS5 to verify the PIN…")
+        : rejected || prompt.submitFailed ? qsTr("Could not submit the PIN. Try again.")
+        : prompt.incorrect ? qsTr("Incorrect PIN. Try again.") : ""
     property bool rejected: false
     spacing: 6
 
@@ -55,7 +55,7 @@ RowLayout {
     VButton {
         id: submitButton
         objectName: "ps5-login-pin-submit"
-        text: qsTr("提交")
+        text: qsTr("Submit")
         primary: true
         enabled: pin.enabled && pin.acceptableInput
         onClicked: field.submit()

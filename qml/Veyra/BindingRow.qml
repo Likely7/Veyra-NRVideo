@@ -18,7 +18,7 @@ Rectangle {
     property real uiScale: 1
     signal picked(int slot)
 
-    readonly property string accessibleLabel: qsTr("%1，主键 %2，备用键 %3").arg(label).arg(primary).arg(alternate)
+    readonly property string accessibleLabel: qsTr("%1, primary %2, alternate %3").arg(label).arg(primary).arg(alternate)
     readonly property string caption: note.length ? qsTr("%1 · %2").arg(label).arg(note) : label
     readonly property bool hasAlternate: alternate !== "" && alternate !== "—"
 
@@ -77,7 +77,7 @@ Rectangle {
         }
         Text {
             visible: row.toggleBinding
-            text: qsTr("切换")
+            text: qsTr("Toggle")
             color: Theme.t2
             font.family: Theme.fontUi
             font.pixelSize: Theme.fsEyebrow

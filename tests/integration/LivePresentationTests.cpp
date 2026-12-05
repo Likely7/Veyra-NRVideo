@@ -480,8 +480,8 @@ int wmain(int argc,wchar_t**argv){
         const auto end=engine.snapshot();
         check(startConfirmed,"video was presented before the injected disconnect");
         check(recovering&&lastAttempt==(captureRelease?3u:5u),"no-frame reopen count matches the recovery policy");
-        const bool correctStatus=captureRelease?end.status.starts_with(L"重新打开采集设备后仍没有画面"):
-                                               end.status.starts_with(L"自动重连已停止");
+        const bool correctStatus=captureRelease?end.status.starts_with(L"No video after reopening the capture device"):
+                                               end.status.starts_with(L"Automatic reconnect stopped");
         check(end.failed&&!end.captureRecovering&&correctStatus
               &&end.status.find(L"USB 3")!=std::wstring::npos,"recovery stops and leaves a manual retry with USB details");
         engine.stop();

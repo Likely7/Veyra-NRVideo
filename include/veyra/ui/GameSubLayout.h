@@ -10,8 +10,8 @@ enum class GameSubSource { Unknown, Radio, Podcast };
 
 constexpr std::wstring_view gameSubSourceLabel(GameSubSource source) {
     switch(source) {
-    case GameSubSource::Radio: return L"\u7535\u53f0:\u00a0";
-    case GameSubSource::Podcast: return L"\u64ad\u5ba2:\u00a0";
+    case GameSubSource::Radio: return L"Radio: ";
+    case GameSubSource::Podcast: return L"Podcast: ";
     default: return {};
     }
 }

@@ -167,9 +167,9 @@ PortableUpdate::PortableUpdate(const QString& version, QObject* parent)
         DeleteFileW(status.c_str());
         if (!result.empty()) QTimer::singleShot(0, this, [this, result] {
             qInfo().noquote() << "[portable-update-result]" << QString::fromStdString(result).trimmed();
-            if (result == "installed\n") emit notice(tr("Veyra 已更新"), false);
-            else if (result == "windows-blocked\n") emit notice(tr("Windows 已阻止本次更新，请查看保护历史"), true);
-            else emit notice(tr("更新未完成，已打开可用版本"), true);
+            if (result == "installed\n") emit notice(tr("Veyra has been updated"), false);
+            else if (result == "windows-blocked\n") emit notice(tr("Windows blocked the update. Check Protection History."), true);
+            else emit notice(tr("Update did not complete. A working version was opened."), true);
         });
     }
 
@@ -252,7 +252,7 @@ void PortableUpdate::start() {
     if (!available() || reply_) return;
     errorText_.clear();
     if (!QDir().mkpath(pathString(updates_)) || !plainPath(updates_, true)) {
-        reportError(tr("无法写入更新目录"));
+        reportError(tr("Cannot write to the update folder"));
         return;
     }
     if (hasDownloadedArchive()) {
@@ -262,13 +262,13 @@ void PortableUpdate::start() {
     for (const auto name : {L"download.zip", L"pending.json"}) {
         const auto path = updates_ / name;
         if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES && !plainPath(path, false)) {
-            reportError(tr("无法写入更新目录"));
+            reportError(tr("Cannot write to the update folder"));
             return;
         }
     }
     const QStorageInfo storage(pathString(updates_));
     if (!storage.isReady() || storage.bytesAvailable() < package_->archiveBytes + package_->expandedBytes + (32ll << 20)) {
-        reportError(tr("磁盘空间不足，无法下载并解压更新"));
+        reportError(tr("Insufficient disk space to download and extract the update"));
         return;
     }
     requestArchive(route_);
@@ -323,8 +323,8 @@ void PortableUpdate::requestArchive(DownloadRoute route) {
         }
         discardDownload();
         if (cancelled_ || *result == ArchiveResult::Cancelled) emit changed();
-        else if (*result == ArchiveResult::WriteFailed) reportError(tr("无法写入更新目录"));
-        else reportError(tr("更新下载或校验失败，请重试"));
+        else if (*result == ArchiveResult::WriteFailed) reportError(tr("Cannot write to the update folder"));
+        else reportError(tr("Update download or verification failed. Try again."));
     });
     thread->start();
 }
@@ -401,9 +401,9 @@ void PortableUpdate::finishInstallation(bool success, const QByteArray& result) 
         emit installationReady();
     } else {
         discardDownload();
-        if (result == "windows-blocked") reportError(tr("Windows 已阻止本次更新，请查看保护历史"));
-        else if (result == "disk-space") reportError(tr("磁盘空间不足，无法下载并解压更新"));
-        else reportError(tr("更新安装失败，请重试"));
+        if (result == "windows-blocked") reportError(tr("Windows blocked the update. Check Protection History."));
+        else if (result == "disk-space") reportError(tr("Insufficient disk space to download and extract the update"));
+        else reportError(tr("Could not install the update. Please try again."));
     }
 }
 
@@ -415,7 +415,7 @@ bool PortableUpdate::beginRestart(const QStringList& launcherArguments) {
     if (!ready_ || restarting_) return false;
     if (!hasPreparedVersion()) {
         ready_ = false;
-        reportError(tr("更新安装失败，请重试"));
+        reportError(tr("Could not install the update. Please try again."));
         return false;
     }
     const auto root = pathString(updates_.parent_path());
@@ -427,7 +427,7 @@ bool PortableUpdate::beginRestart(const QStringList& launcherArguments) {
         arguments->flags = (arguments->flags & ~CREATE_NEW_CONSOLE) | CREATE_NO_WINDOW;
     });
     if (!reopen.startDetached()) {
-        reportError(tr("无法重启 Veyra，请重试"));
+        reportError(tr("Could not restart Veyra. Please try again."));
         return false;
     }
     restarting_ = true;

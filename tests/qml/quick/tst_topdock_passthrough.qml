@@ -20,8 +20,8 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         y: 14
         options: [
-            { id: "list", label: "列表" },
-            { id: "node", label: "节点" }
+            { id: "list", label: "List" },
+            { id: "node", label: "Nodes" }
         ]
         current: "list"
         property int pickedCount: 0

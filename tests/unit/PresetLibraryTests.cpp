@@ -581,13 +581,13 @@ __declspec(noinline) int testExistingPresets() {
         PresetEntry nrOnly; nrOnly.name = L"夜间游戏"; nrOnly.contents = presetContentMask(PresetContent::Chain);
         nrOnly.chain = toChain(sample());
         incoming.push_back(nrOnly);
-        PresetEntry clashing; clashing.name = L"极致"; clashing.builtin = true;
+        PresetEntry clashing; clashing.name = L"Ultimate"; clashing.builtin = true;
         clashing.contents = presetContentMask(PresetContent::Chain);
         clashing.chain = toChain(EnhancementSettings{});
         incoming.push_back(clashing);
         check(library.importLegacy(incoming), "importing legacy presets succeeds");
         const auto found = std::find_if(library.entries().begin(), library.entries().end(),
-            [](const PresetEntry& e) { return e.name == L"极致"; });
+            [](const PresetEntry& e) { return e.name == L"Ultimate"; });
         check(found != library.entries().end() && found->builtin, "a name clash keeps the existing preset");
         check(std::any_of(library.entries().begin(), library.entries().end(),
               [](const PresetEntry& e) { return e.name == L"夜间游戏"; }), "the imported preset is present");

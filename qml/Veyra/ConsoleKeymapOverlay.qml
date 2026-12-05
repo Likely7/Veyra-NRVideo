@@ -34,44 +34,44 @@ Item {
     }
     function showHint(reason) {
         if (!active || !input) return
-        const walking = qsTr("步行")
-        const driving = qsTr("驾驶")
+        const walking = qsTr("On foot")
+        const driving = qsTr("Driving")
         const other = input.driving ? walking : driving
         const parts = []
         const add = (label, keys = []) => {
             parts.push({ label: label, keys: keys.filter(key => key && key !== "—") })
         }
         if (reason === "locked") {
-            add(qsTr("键鼠控制中 · %1").arg(input.driving ? driving : walking))
+            add(qsTr("Keyboard & mouse active · %1").arg(input.driving ? driving : walking))
             if (input.driveKeyLabel && input.driveKeyLabel !== "—")
-                add(qsTr("切到%1").arg(other), [input.driveKeyLabel])
+                add(qsTr("Switch to %1").arg(other), [input.driveKeyLabel])
             if (input.quickKeyLabel && input.quickKeyLabel !== "—")
-                add(qsTr("键位速查"), [input.quickKeyLabel])
-            add(qsTr("释放键鼠"), [input.unlockLabel])
-            if (input.lowLatencyActive === true) add(qsTr("低延迟模式 · 补帧暂停"))
+                add(qsTr("Key reference"), [input.quickKeyLabel])
+            add(qsTr("Release keyboard & mouse"), [input.unlockLabel])
+            if (input.lowLatencyActive === true) add(qsTr("Low latency · Frame generation paused"))
         } else if (reason === "layout") {
-            add(qsTr("已切到%1").arg(input.driving ? driving : walking))
+            add(qsTr("Switched to %1").arg(input.driving ? driving : walking))
             if (input.driving) {
                 const gas = chords(true, 17)
                 const brake = chords(true, 16)
                 const steer = groupChords(true, [20, 21])
-                if (gas.length) add(qsTr("油门"), gas)
-                if (brake.length) add(qsTr("刹车"), brake)
-                if (steer.length) add(qsTr("转向"), steer)
+                if (gas.length) add(qsTr("Throttle"), gas)
+                if (brake.length) add(qsTr("Brake"), brake)
+                if (steer.length) add(qsTr("Steering"), steer)
             } else {
                 const move = groupChords(false, [18, 19, 20, 21])
-                if (move.length) add(qsTr("移动"), move)
+                if (move.length) add(qsTr("Movement"), move)
             }
             if (input.driveKeyLabel && input.driveKeyLabel !== "—")
-                add(qsTr("切回%1").arg(other), [input.driveKeyLabel])
+                add(qsTr("Return to %1").arg(other), [input.driveKeyLabel])
         } else if (reason === "released") {
-            add(qsTr("已释放键鼠"))
-            add(qsTr("点击画面开始键鼠控制"))
-            add(qsTr("手柄面板"), ["Ctrl+Alt+F1"])
+            add(qsTr("Keyboard and mouse released"))
+            add(qsTr("Click the picture to start keyboard & mouse control"))
+            add(qsTr("Controller panel"), ["Ctrl+Alt+F1"])
         } else {
-            add(qsTr("点击画面开始键鼠控制"))
+            add(qsTr("Click the picture to start keyboard & mouse control"))
             if (input.quickKeyLabel && input.quickKeyLabel !== "—")
-                add(qsTr("键位速查"), [input.quickKeyLabel])
+                add(qsTr("Key reference"), [input.quickKeyLabel])
         }
         hintFade.stop()
         hint.opacity = 1
@@ -237,7 +237,7 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    text: qsTr("键位速查")
+                    text: qsTr("Key reference")
                     color: Theme.t1
                     wrapMode: Text.Wrap
                     font.family: Theme.fontUi
@@ -246,7 +246,7 @@ Item {
                 }
                 ControllerPanelButton {
                     objectName: "controller-panel-reference-edit"
-                    text: qsTr("编辑")
+                    text: qsTr("Edit")
                     ghost: true
                     maxTextWidth: 88
                     enabled: !overlay.locked
@@ -258,7 +258,7 @@ Item {
             }
             Text {
                 Layout.fillWidth: true
-                text: qsTr("当前：%1").arg(overlay.input?.driving ? qsTr("驾驶") : qsTr("步行"))
+                text: qsTr("Current: %1").arg(overlay.input?.driving ? qsTr("Driving") : qsTr("On foot"))
                 color: Theme.t2
                 wrapMode: Text.Wrap
                 font.family: Theme.fontUi
@@ -267,7 +267,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 Repeater {
-                    model: [qsTr("步行"), qsTr("驾驶")]
+                    model: [qsTr("On foot"), qsTr("Driving")]
                     delegate: ControllerPanelButton {
                         required property int index
                         required property string modelData
@@ -320,7 +320,7 @@ Item {
                             Text {
                                 Layout.fillWidth: true
                                 visible: group.mouseLook
-                                text: qsTr("鼠标 → 右摇杆")
+                                text: qsTr("Mouse → Right stick")
                                 wrapMode: Text.Wrap
                                 color: Theme.t2
                                 font.family: Theme.fontUi
@@ -347,7 +347,7 @@ Item {
                                 readonly property var ads: overlay.chords(overlay.showDriving,
                                     Number(overlay.input?.tuning?.adsAction ?? 16))
                                 visible: group.mouseLook && ads.length > 0
-                                text: qsTr("%1 开镜 · %2×").arg(ads.join(" / ")).arg(Number(overlay.input?.tuning?.adsScale ?? 1).toFixed(2))
+                                text: qsTr("%1 Aim down sights · %2×").arg(ads.join(" / ")).arg(Number(overlay.input?.tuning?.adsScale ?? 1).toFixed(2))
                                 color: Theme.t2
                                 wrapMode: Text.Wrap
                                 font.family: Theme.fontUi
@@ -359,9 +359,9 @@ Item {
             }
             Repeater {
                 model: [
-                    { key: overlay.input?.driveKeyLabel, label: qsTr("切换步行／驾驶") },
-                    { key: overlay.input?.unlockLabel, label: qsTr("释放键鼠") },
-                    { key: overlay.input?.quickKeyLabel, label: qsTr("关闭本面板") }
+                    { key: overlay.input?.driveKeyLabel, label: qsTr("Switch on-foot / driving") },
+                    { key: overlay.input?.unlockLabel, label: qsTr("Release keyboard & mouse") },
+                    { key: overlay.input?.quickKeyLabel, label: qsTr("Close this panel") }
                 ].filter(item => item.key && item.key !== "—")
                 delegate: RowLayout {
                     id: help

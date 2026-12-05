@@ -1,0 +1,1140 @@
+{
+ "overrides": [
+  {
+   "zh": "Veyra诊断对比",
+   "en": "Veyra diagnostics compare"
+  },
+  {
+   "zh": "选择选项",
+   "en": "Choose an option"
+  },
+  {
+   "zh": "主字幕延时 (ms)",
+   "en": "Primary subtitle delay (ms)"
+  },
+  {
+   "zh": "缩放目标行数 (0 = 自动)",
+   "en": "Target lines when scaling (0 = auto)"
+  },
+  {
+   "zh": "自动缩小字号以适应目标行数",
+   "en": "Shrink the font to fit the target line count"
+  },
+  {
+   "zh": "专业工作台",
+   "en": "Pro workspace"
+  },
+  {
+   "zh": "主程序在启动阶段意外退出。",
+   "en": "The main program quit unexpectedly during startup."
+  },
+  {
+   "zh": " 仍未退出，Windows 可能还在等待设备操作结束。如果使用 USB 采集卡，请重新插拔后再打开；必要时请在任务管理器中检查并结束该进程，问题仍在时请重启电脑。\n\n",
+   "en": " is still running. Windows may be waiting for a device operation to finish. If you use a USB capture card, unplug it and plug it back in, then open Veyra again. If it is still stuck, end the process in Task Manager. Restart the PC if the problem remains.\n\n"
+  },
+  {
+   "zh": " 未响应。请在任务管理器中检查并结束该进程，然后重新打开 Veyra。\n\n",
+   "en": " is not responding. End the process in Task Manager, then open Veyra again.\n\n"
+  },
+  {
+   "zh": "Veyra 正在打开或退出。请稍候再试。\nVeyra is starting or closing. Wait a moment and try again.",
+   "en": "Veyra is starting or closing. Wait a moment and try again."
+  },
+  {
+   "zh": "Veyra 已经打开。请切换到原窗口继续使用。\nVeyra is already open. Switch to its window to continue.",
+   "en": "Veyra is already open. Switch to its window to continue."
+  },
+  {
+   "zh": "\n\n反馈时请附上以下转储文件。\nAttach this dump when reporting the issue.\n",
+   "en": "\n\nAttach this dump when reporting the issue.\n"
+  },
+  {
+   "zh": "便携包文件不完整，请重新解压。\nExtract the complete Veyra portable ZIP.",
+   "en": "Extract the complete Veyra portable ZIP."
+  },
+  {
+   "zh": "这份 Veyra 正在运行或更新。\nThis copy of Veyra is running or updating.",
+   "en": "This copy of Veyra is running or updating."
+  },
+  {
+   "zh": "便携包版本记录损坏。\nInvalid Veyra version record.",
+   "en": "Invalid Veyra version record."
+  },
+  {
+   "zh": "没有可恢复的版本。\nNo previous version is available.",
+   "en": "No previous version is available."
+  },
+  {
+   "zh": "Veyra 未能自动重启，请再次打开 Veyra。\nVeyra could not restart. Please open Veyra again.",
+   "en": "Veyra could not restart. Please open Veyra again."
+  },
+  {
+   "zh": "\n\n日志文件 / Log file:\n",
+   "en": "\n\nLog file:\n"
+  },
+  {
+   "zh": "配置数据目录初始化失败，请检查安装/数据目录权限。",
+   "en": "Could not initialize the configuration folder. Check permissions on the install and data folders."
+  },
+  {
+   "zh": "界面模块加载失败，安装文件可能不完整。请重新解压或使用官方安装包修复。",
+   "en": "The interface module failed to load. The install may be incomplete. Extract it again or repair it with the official installer."
+  },
+  {
+   "zh": "主窗口创建失败，请检查日志并修复安装。",
+   "en": "Could not create the main window. Check the log and repair the install."
+  },
+  {
+   "zh": "无法启动根目录的 Veyra.exe，可能已被删除或被安全软件拦截。\n请检查 Windows 安全中心的保护历史记录，或使用官方安装包修复。\n\nCould not start Veyra.exe. It may be missing or blocked by security software. Check Protection history or repair with the official installer.\n\n",
+   "en": "Could not start Veyra.exe. It may be missing or blocked by security software. Check Protection history or repair with the official installer.\n\n"
+  },
+  {
+   "zh": "[本地路径已隐藏]",
+   "en": "[local path hidden]"
+  },
+  {
+   "zh": "[设备或网络路径已隐藏]",
+   "en": "[device or network path hidden]"
+  },
+  {
+   "zh": "$1=[已隐藏]",
+   "en": "$1=[hidden]"
+  },
+  {
+   "zh": "$1 [已隐藏]",
+   "en": "$1 [hidden]"
+  },
+  {
+   "zh": "$1[已隐藏]",
+   "en": "$1[hidden]"
+  },
+  {
+   "zh": "电台: ",
+   "en": "Radio: "
+  },
+  {
+   "zh": "播客: ",
+   "en": "Podcast: "
+  },
+  {
+   "zh": "驱动帧生成模块 NvPresent64.dll 已加载到 Veyra 进程",
+   "en": "The driver frame-generation module NvPresent64.dll is loaded into the Veyra process"
+  },
+  {
+   "zh": "；每秒 Present ",
+   "en": "; Present calls per second "
+  },
+  {
+   "zh": " 次、DXGI 计数 ",
+   "en": ", DXGI count "
+  },
+  {
+   "zh": "GamePP（游加加）",
+   "en": "GamePP"
+  },
+  {
+   "zh": " 注入了 Veyra",
+   "en": " injected into Veyra"
+  },
+  {
+   "zh": " 已加载",
+   "en": " is loaded"
+  },
+  {
+   "zh": "；卡顿中 ",
+   "en": "; during hitches "
+  },
+  {
+   "zh": "% 的额外时间花在送显调用上",
+   "en": "% of the extra time was spent in the present call"
+  },
+  {
+   "zh": "NVIDIA 控制面板 → 管理 3D 设置 → 程序设置：veyra_qml_ui.exe 的“垂直同步”改为“使用 3D 应用程序设置”。",
+   "en": "NVIDIA Control Panel → Manage 3D settings → Program Settings: set Vertical sync for veyra_qml_ui.exe to Use the 3D application setting."
+  },
+  {
+   "zh": "送显到上屏的中位时间 ",
+   "en": "Median time from present to scanout "
+  },
+  {
+   "zh": " ms（固定刷新下正常应接近一个刷新周期）",
+   "en": " ms (on a fixed refresh rate this should be close to one refresh)"
+  },
+  {
+   "zh": "若画面闪烁或果冻感：在 NVIDIA 控制面板对 Veyra 设“显示器技术：固定刷新”，或在 Veyra 里开启可变刷新开关让送显匹配。",
+   "en": "If the picture flickers or looks like jelly: in the NVIDIA Control Panel set Monitor Technology for Veyra to Fixed refresh, or turn on variable refresh in Veyra so presentation matches the display."
+  },
+  {
+   "zh": "可变刷新生效 ",
+   "en": "Variable refresh active for "
+  },
+  {
+   "zh": " 秒",
+   "en": " s"
+  },
+  {
+   "zh": "卡顿按固定周期出现（约每 ",
+   "en": "Hitches repeat on a fixed period (about every "
+  },
+  {
+   "zh": " 秒）",
+   "en": " s)"
+  },
+  {
+   "zh": " 次卡顿，间隔中位 ",
+   "en": " hitches, median gap "
+  },
+  {
+   "zh": " 秒（离散 ",
+   "en": " s (spread "
+  },
+  {
+   "zh": "；刷新 ",
+   "en": "; refresh "
+  },
+  {
+   "zh": " Hz，输出 ",
+   "en": " Hz, output "
+  },
+  {
+   "zh": "长间隔来自片源本身的时间戳（变帧率片源）",
+   "en": "The long gaps come from the source timestamps (variable frame rate)"
+  },
+  {
+   "zh": "这些间隔片源里本来就有（录制或转码时丢过帧），播放器按片源时间显示；比较流畅度请换恒帧率片源。",
+   "en": "These gaps are in the source (frames were dropped while recording or transcoding). The player follows the source timestamps. Use a constant-frame-rate source to judge smoothness."
+  },
+  {
+   "zh": "卡顿额外时间的 ",
+   "en": "Of the extra hitch time, "
+  },
+  {
+   "zh": "% 落在片源时间戳跳变处",
+   "en": "% falls on source timestamp jumps"
+  },
+  {
+   "zh": "换 USB 口（直连机身 USB 3）或换线、关闭 USB 选择性暂停；换别的采集卡对比。",
+   "en": "Try another USB port (a motherboard USB 3 port), another cable, and turn off USB selective suspend. Compare with another capture card."
+  },
+  {
+   "zh": "到达间隔中位 ",
+   "en": "Median arrival interval "
+  },
+  {
+   "zh": " ms、标准差 ",
+   "en": " ms, standard deviation "
+  },
+  {
+   "zh": "设备时间戳相对系统时钟漂移约 ",
+   "en": "Device timestamps drift from the system clock by about "
+  },
+  {
+   "zh": "去重丢掉 ",
+   "en": "Dedup dropped "
+  },
+  {
+   "zh": "% 的输入帧（30 帧内容稳定时应接近 50%）",
+   "en": "% of input frames (about 50% is expected for steady 30 fps content)"
+  },
+  {
+   "zh": "降低补帧档位（VFG 高→中）或倍数，或少开一层 NR、把内部处理分辨率降到 1080p/自动。",
+   "en": "Lower the frame-generation quality (VFG High to Medium) or the multiplier, drop one NR layer, or set internal processing to 1080p or Auto."
+  },
+  {
+   "zh": "生成帧被丢弃 ",
+   "en": "Generated frames discarded "
+  },
+  {
+   "zh": "%，评估前跳过的补帧 ",
+   "en": "%, frame generation skipped before evaluation "
+  },
+  {
+   "zh": "，补帧对被拒 ",
+   "en": ", frame-generation pairs rejected "
+  },
+  {
+   "zh": "，补帧 GPU P95 ",
+   "en": ", frame-generation GPU P95 "
+  },
+  {
+   "zh": " ms（源间隔 ",
+   "en": " ms (source interval "
+  },
+  {
+   "zh": "；卡顿约每 ",
+   "en": "; hitches about every "
+  },
+  {
+   "zh": " 秒一串（补帧被拒后定期重试）",
+   "en": " s in a burst (periodic retry after frame generation was rejected)"
+  },
+  {
+   "zh": "降低增强档位或分辨率；看报告里“GPU 阶段”哪个耗时最高。",
+   "en": "Lower the enhancement quality or the resolution. In the report, see which GPU stage takes the longest."
+  },
+  {
+   "zh": "% 在 GPU 处理阶段",
+   "en": "% in the GPU processing stage"
+  },
+  {
+   "zh": "关闭或暂停这些程序（游戏、录屏、壁纸等）后再看；同机玩游戏时可限制游戏帧率。",
+   "en": "Quit or pause those programs (games, recorders, wallpapers) and try again. If a game is running on the same PC, cap its frame rate."
+  },
+  {
+   "zh": "其他进程 GPU 占用 P90 ",
+   "en": "Other processes' GPU use, P90 "
+  },
+  {
+   "zh": "，主要是 ",
+   "en": ", mostly "
+  },
+  {
+   "zh": "GPU 被限制频率（电源/功耗/温度）",
+   "en": "The GPU clock is limited (power, power limit, or temperature)"
+  },
+  {
+   "zh": "正在使用电池；",
+   "en": "On battery; "
+  },
+  {
+   "zh": "节能模式开启；",
+   "en": "Power saver is on; "
+  },
+  {
+   "zh": "功耗限制 ",
+   "en": "Power limit for "
+  },
+  {
+   "zh": " 秒、温度限制 ",
+   "en": " s, thermal limit for "
+  },
+  {
+   "zh": " 秒（共 ",
+   "en": " s (of "
+  },
+  {
+   "zh": "关闭后台占用 CPU 的程序；同机玩游戏时 CPU 可能被游戏占满。",
+   "en": "Close background programs that use the CPU. A game on the same PC can use the whole CPU."
+  },
+  {
+   "zh": "系统 CPU 占用 P90 ",
+   "en": "System CPU use, P90 "
+  },
+  {
+   "zh": "%，引擎卡顿记录 ",
+   "en": "%, engine hitch records "
+  },
+  {
+   "zh": " 次，卡顿额外时间的 ",
+   "en": " times. Of the extra hitch time, "
+  },
+  {
+   "zh": "% 在引擎排队",
+   "en": "% was spent queued in the engine"
+  },
+  {
+   "zh": "记录期间多次改设置或跳转，每次都会重建一次",
+   "en": "Settings were changed or the playback position jumped several times during the recording. Each change rebuilds the pipeline."
+  },
+  {
+   "zh": "这类停顿是正常的重建过程；比较流畅度时请在不改设置的一段里看。",
+   "en": "These pauses are normal rebuilds. Judge smoothness over a stretch where the settings stay put."
+  },
+  {
+   "zh": "重建 ",
+   "en": "Rebuilds "
+  },
+  {
+   "zh": " 次（每分钟 ",
+   "en": " times (per minute "
+  },
+  {
+   "zh": " 次）",
+   "en": " times)"
+  },
+  {
+   "zh": "全屏播放可减少一帧左右的显示延迟，并避免窗口下补帧被合成器丢帧。",
+   "en": "Fullscreen playback can cut about a frame of display latency and keeps the compositor from dropping generated frames."
+  },
+  {
+   "zh": "合成方式为“composed”的时间占 ",
+   "en": "Time spent with composition mode \"composed\": "
+  },
+  {
+   "zh": "画面上一直盖着界面元素，画面走系统合成",
+   "en": "Interface elements stay on top of the picture, so the picture goes through the system compositor"
+  },
+  {
+   "zh": "关闭盖在画面上的菜单、提示或面板；全屏时让控制栏自动隐藏。",
+   "en": "Close menus, tips, or panels that cover the picture. In fullscreen, let the control bar hide itself."
+  },
+  {
+   "zh": "画面窗口被界面挖洞的时间占 ",
+   "en": "Time the picture window was cut out by the interface: "
+  },
+  {
+   "zh": "单次创建/编译最长 ",
+   "en": "Longest single create/compile "
+  },
+  {
+   "zh": "降低处理分辨率或补帧档位，关闭同时运行的游戏或其他占显存的程序。",
+   "en": "Lower the processing resolution or the frame-generation quality, and close games or other programs that use video memory."
+  },
+  {
+   "zh": "Veyra 显存最高 ",
+   "en": "Veyra video memory peaked at "
+  },
+  {
+   "zh": " MiB，预算 ",
+   "en": " MiB, budget "
+  },
+  {
+   "zh": "“1% low”读数在台阶式跳动，帧时间分布本身稳定",
+   "en": "The \"1% low\" reading jumps in steps, while the frame-time spread itself is stable"
+  },
+  {
+   "zh": "界面的 1% low 是最近 10 秒帧间隔的第 99 百分位；长间隔次数刚好跨过门槛时读数会成台阶跳，不代表变卡。",
+   "en": "The on-screen 1% low is the 99th percentile of frame intervals over the last 10 seconds. When the count of long intervals crosses that cutoff, the reading steps. That is not a new stutter."
+  },
+  {
+   "zh": "10 秒窗口的 P99 读数波动 ",
+   "en": "P99 over the 10-second window varies by "
+  },
+  {
+   "zh": "%，最慢 1% 平均只波动 ",
+   "en": "%, while the average of the slowest 1% varies by only "
+  },
+  {
+   "zh": "当前处于窗口系统合成，容易出现上屏顶帧与丢帧；请切换全屏播放并保持显示同步为“自动”以启用独立翻转。",
+   "en": "The window is going through the system compositor, which tends to bump and drop frames on the display. Switch to fullscreen and leave display sync on Auto so Veyra can use independent flip."
+  },
+  {
+   "zh": "固定刷新低刷屏建议保持显示同步为“自动”（关闭允许撕裂）让 DisplayLock 对齐刷新周期，或检查 GPU 余量。",
+   "en": "On a fixed low refresh rate, leave display sync on Auto (turn off allow-tearing) so DisplayLock lines up with the refresh, or check how much GPU time is left."
+  },
+  {
+   "zh": "检查 GPU 负载与后台占卡程序，适当降低补帧档位或处理分辨率；全屏模式可减少合成器丢帧。",
+   "en": "Check GPU load and background programs using the GPU. Lower the frame-generation quality or the processing resolution. Fullscreen reduces compositor drops."
+  },
+  {
+   "zh": "稳定段真实上屏丢帧 ",
+   "en": "Steady-state true scanout drops "
+  },
+  {
+   "zh": " 帧（",
+   "en": " frames ("
+  },
+  {
+   "zh": " 次/分钟），重复 ",
+   "en": "/min), repeats "
+  },
+  {
+   "zh": " 次",
+   "en": " times"
+  },
+  {
+   "zh": "（其中连续 3+ 刷新重复 ",
+   "en": "(of which repeats across 3 or more refreshes "
+  },
+  {
+   "zh": "；屏幕 ",
+   "en": "; display "
+  },
+  {
+   "zh": "，窗口系统合成",
+   "en": ", window system composition"
+  },
+  {
+   "zh": "，DisplayLock 已启用",
+   "en": ", DisplayLock is on"
+  },
+  {
+   "zh": "屏幕实际显示存在明显上屏丢帧",
+   "en": "The display is dropping a noticeable number of frames"
+  },
+  {
+   "zh": "屏幕实际显示存在上屏丢帧",
+   "en": "The display is dropping frames"
+  },
+  {
+   "zh": "软件送显帧率看似正常，但真实上屏 1% low 明显掉低，常见于固定刷新下的“重复 1 帧 + 顶掉 1 帧”振荡或窗口合成；请切换全屏并保持“自动”同步以启用 DisplayLock，或开启可变刷新。",
+   "en": "The presented frame rate looks fine, but the true scanout 1% low is much lower. That is common with a fixed refresh rate (repeat one frame, then skip one) or with windowed composition. Switch to fullscreen and leave sync on Auto so DisplayLock can run, or turn on variable refresh."
+  },
+  {
+   "zh": "真实上屏 1% low 低于目标门槛；请结合上方上屏丢帧、GPU 预算与输入抖动项排查瓶颈。",
+   "en": "True scanout 1% low is under the target. Check the scanout drops above, the GPU budget, and input jitter."
+  },
+  {
+   "zh": "真实上屏 1% low 中位 ",
+   "en": "True scanout 1% low, median "
+  },
+  {
+   "zh": " fps（最低 ",
+   "en": " fps (lowest "
+  },
+  {
+   "zh": " fps，门槛 ",
+   "en": " fps, threshold "
+  },
+  {
+   "zh": " fps）；真实上屏均帧 ",
+   "en": " fps). True scanout average "
+  },
+  {
+   "zh": "，提交 1% low(P99) ",
+   "en": ", submitted 1% low (P99) "
+  },
+  {
+   "zh": "真实上屏 1% low 低于门槛（",
+   "en": "True scanout 1% low is under the threshold ("
+  },
+  {
+   "zh": "整段记录没有一次送显",
+   "en": "Nothing was presented during this recording"
+  },
+  {
+   "zh": "只有日志，没有逐帧数据",
+   "en": "Only a log, no per-frame data"
+  },
+  {
+   "zh": "这个版本没有内置记录器；结论只来自每秒统计，卡顿归因需要新版的性能诊断。",
+   "en": "This build has no frame recorder. The conclusion uses one-second stats only. Hitch causes need the newer performance diagnostics."
+  },
+  {
+   "zh": "日志 ",
+   "en": "Log "
+  },
+  {
+   "zh": " 秒，送显统计 ",
+   "en": " s, present stats "
+  },
+  {
+   "zh": "数据仍可分析；如反复出现，请缩短诊断时长。",
+   "en": "The data can still be analyzed. If this keeps happening, record a shorter diagnostic."
+  },
+  {
+   "zh": "记录未正常结束（程序退出或崩溃）",
+   "en": "The recording did not finish (the program quit or crashed)"
+  },
+  {
+   "zh": "丢失 ",
+   "en": "Lost "
+  },
+  {
+   "zh": " 条事件",
+   "en": " events"
+  },
+  {
+   "zh": " fps，最慢 1% 平均 ",
+   "en": " fps, slowest 1% average "
+  },
+  {
+   "zh": " fps，卡顿每分钟 ",
+   "en": " fps, hitches per minute "
+  },
+  {
+   "zh": "；真实上屏 ",
+   "en": "; true scanout "
+  },
+  {
+   "zh": " fps，丢帧 0）",
+   "en": " fps, 0 drops)"
+  },
+  {
+   "zh": "卡顿主要发生在：",
+   "en": "Hitches were mostly in: "
+  },
+  {
+   "zh": "请把这个诊断包发给开发者以便定位。",
+   "en": "Send this diagnostic package to the developer."
+  },
+  {
+   "zh": "卡顿每分钟 ",
+   "en": "Hitches per minute "
+  },
+  {
+   "zh": " 次，",
+   "en": " times, "
+  },
+  {
+   "zh": "% 的额外时间在这一阶段",
+   "en": "% of the extra time was in this stage"
+  },
+  {
+   "zh": " (主)",
+   "en": " (main)"
+  },
+  {
+   "zh": "记录期间没有送显的画面（没有在播放）",
+   "en": "Nothing was presented during the recording (nothing was playing)"
+  },
+  {
+   "zh": "仅日志：每秒送显平均 ",
+   "en": "Log only: average presents per second "
+  },
+  {
+   "zh": " 次 · 最低一秒 ",
+   "en": ", lowest second "
+  },
+  {
+   "zh": " 次（没有逐帧数据）",
+   "en": " (no per-frame data)"
+  },
+  {
+   "zh": " fps · 最慢1%平均 ",
+   "en": " fps · slowest 1% average "
+  },
+  {
+   "zh": " · 卡顿 ",
+   "en": " · hitches "
+  },
+  {
+   "zh": " · 真实上屏 ",
+   "en": " · true scanout "
+  },
+  {
+   "zh": " · 上屏丢帧 ",
+   "en": " · scanout drops "
+  },
+  {
+   "zh": "平均帧率",
+   "en": "Average frame rate"
+  },
+  {
+   "zh": "最慢 1% 平均",
+   "en": "Slowest 1% average"
+  },
+  {
+   "zh": "真实上屏 1% low",
+   "en": "True scanout 1% low"
+  },
+  {
+   "zh": "上屏丢帧（稳定段）",
+   "en": "Scanout drops (steady)"
+  },
+  {
+   "zh": "卡顿/分钟",
+   "en": "Hitches/min"
+  },
+  {
+   "zh": "最长帧间隔 ms",
+   "en": "Longest frame interval ms"
+  },
+  {
+   "zh": "帧间隔 P99 ms",
+   "en": "Frame interval P99 ms"
+  },
+  {
+   "zh": "节拍不均比例",
+   "en": "Uneven pacing share"
+  },
+  {
+   "zh": "到达→送显 P50 ms",
+   "en": "Arrival to present P50 ms"
+  },
+  {
+   "zh": "到达→送显 P95 ms",
+   "en": "Arrival to present P95 ms"
+  },
+  {
+   "zh": "生成帧丢弃比例",
+   "en": "Generated frames discarded"
+  },
+  {
+   "zh": "送显→上屏 P50 ms",
+   "en": "Present to scanout P50 ms"
+  },
+  {
+   "zh": "系统 CPU 平均 %",
+   "en": "System CPU average %"
+  },
+  {
+   "zh": "Veyra GPU 占用平均 %",
+   "en": "Veyra GPU use average %"
+  },
+  {
+   "zh": "输入断档（采集/解码没按时送来新画面）",
+   "en": "Input gap (capture or decode did not deliver a new picture on time)"
+  },
+  {
+   "zh": "送显调用阻塞（驱动/系统/叠加层）",
+   "en": "Present call blocked (driver, system, or an overlay)"
+  },
+  {
+   "zh": "重建（改设置/切换/跳转）",
+   "en": "Rebuild (settings change, switch, or seek)"
+  },
+  {
+   "zh": "片源时间戳不连续（变帧率片源）",
+   "en": "Source timestamps are not continuous (variable frame rate)"
+  },
+  {
+   "zh": "严重",
+   "en": "Severe"
+  },
+  {
+   "zh": "注意",
+   "en": "Caution"
+  },
+  {
+   "zh": "通过",
+   "en": "Pass"
+  },
+  {
+   "zh": "提示",
+   "en": "Note"
+  },
+  {
+   "zh": "# Veyra 性能诊断摘要\n\n",
+   "en": "# Veyra performance diagnostic summary\n\n"
+  },
+  {
+   "zh": "- 版本：",
+   "en": "- Version: "
+  },
+  {
+   "zh": "；记录 ",
+   "en": "; recorded "
+  },
+  {
+   "zh": " 秒；来源 ",
+   "en": " s; source "
+  },
+  {
+   "zh": "（到达 ",
+   "en": "(arrival "
+  },
+  {
+   "zh": "- 期望输出 ",
+   "en": "- Expected output "
+  },
+  {
+   "zh": " fps，最长帧间隔 ",
+   "en": " fps, longest frame interval "
+  },
+  {
+   "zh": " ms，卡顿每分钟 ",
+   "en": " ms, hitches per minute "
+  },
+  {
+   "zh": " 次，用户标记 ",
+   "en": ", user marks "
+  },
+  {
+   "zh": " 次\n",
+   "en": " times\n"
+  },
+  {
+   "zh": "不达标",
+   "en": "Below target"
+  },
+  {
+   "zh": "- 真实上屏（DXGI 监控）：均帧 ",
+   "en": "- True scanout (DXGI): average "
+  },
+  {
+   "zh": "，1% low 中位 ",
+   "en": ", 1% low median "
+  },
+  {
+   "zh": "（最低 ",
+   "en": " (lowest "
+  },
+  {
+   "zh": "），稳定段丢帧 ",
+   "en": "), steady drops "
+  },
+  {
+   "zh": "/分钟，全程 ",
+   "en": "/min, whole recording "
+  },
+  {
+   "zh": "），重复 ",
+   "en": "), repeats "
+  },
+  {
+   "zh": "，3+刷新重复 ",
+   "en": ", repeats across 3+ refreshes "
+  },
+  {
+   "zh": "，判定：",
+   "en": ", verdict: "
+  },
+  {
+   "zh": "允许撕裂模式不支持上屏监控",
+   "en": "Allow-tearing mode cannot monitor scanout"
+  },
+  {
+   "zh": "XeSS 接管送显，不支持上屏监控",
+   "en": "XeSS owns presentation, so scanout cannot be monitored"
+  },
+  {
+   "zh": "未采集到 DXGI 上屏统计",
+   "en": "No DXGI scanout stats were collected"
+  },
+  {
+   "zh": "- 真实上屏（DXGI 监控）：未启用（",
+   "en": "- True scanout (DXGI): not enabled ("
+  },
+  {
+   "zh": "- 记录不完整：partial=",
+   "en": "- Recording incomplete: partial="
+  },
+  {
+   "zh": "\n## 主要发现\n\n",
+   "en": "\n## Main findings\n\n"
+  },
+  {
+   "zh": "   证据：",
+   "en": "   Evidence: "
+  },
+  {
+   "zh": "   建议：",
+   "en": "   Suggestion: "
+  },
+  {
+   "zh": "   开发：",
+   "en": "   Developer: "
+  },
+  {
+   "zh": "（无）\n",
+   "en": "(none)\n"
+  },
+  {
+   "zh": "\n## 日志里的每秒统计（没有逐帧数据）\n\n| 指标 | 中位 | P90 | 最大 | 秒数 |\n|---|---|---|---|---|\n",
+   "en": "\n## One-second stats from the log (no per-frame data)\n\n| Metric | Median | P90 | Max | Seconds |\n|---|---|---|---|---|\n"
+  },
+  {
+   "zh": "| 每秒送显次数 | ",
+   "en": "| Presents per second | "
+  },
+  {
+   "zh": "\n## 关键指标（稳定段）\n\n| 指标 | 值 |\n|---|---|\n",
+   "en": "\n## Key figures (steady stretch)\n\n| Metric | Value |\n|---|---|\n"
+  },
+  {
+   "zh": "| 送显帧数（真实/生成） | ",
+   "en": "| Presented frames (real/generated) | "
+  },
+  {
+   "zh": "| 帧间隔 P50/P95/P99/最大 ms | ",
+   "en": "| Frame interval P50/P95/P99/max ms | "
+  },
+  {
+   "zh": "| 平均 fps | ",
+   "en": "| Average fps | "
+  },
+  {
+   "zh": "| 1% low（P99 换算 / 最慢 1% 平均） | ",
+   "en": "| 1% low (from P99 / average of the slowest 1%) | "
+  },
+  {
+   "zh": "| 0.1% low（P99.9 / 最慢 0.1% 平均） | ",
+   "en": "| 0.1% low (P99.9 / average of the slowest 0.1%) | "
+  },
+  {
+   "zh": "| 卡顿（>1.5×/2×/3× 期望间隔、>50/100 ms） | ",
+   "en": "| Hitches (>1.5×/2×/3× the expected interval, >50/100 ms) | "
+  },
+  {
+   "zh": "| 节拍不均（偏离期望 >25%） | ",
+   "en": "| Uneven pacing (more than 25% off the expected interval) | "
+  },
+  {
+   "zh": "| 到达→送显 P50/P95 ms | ",
+   "en": "| Arrival to present P50/P95 ms | "
+  },
+  {
+   "zh": "| 到达→开始处理 P95 ms | ",
+   "en": "| Arrival to processing start P95 ms | "
+  },
+  {
+   "zh": "| 开始处理→GPU 就绪 P95 ms | ",
+   "en": "| Processing start to GPU ready P95 ms | "
+  },
+  {
+   "zh": "| 送显调用 P95/最大 ms | ",
+   "en": "| Present call P95/max ms | "
+  },
+  {
+   "zh": "| 晚于期限比例（>0.5 ms） | ",
+   "en": "| Share later than the deadline (>0.5 ms) | "
+  },
+  {
+   "zh": "| 送显→上屏 P50（DXGI 统计） ms | ",
+   "en": "| Present to scanout P50 (DXGI) ms | "
+  },
+  {
+   "zh": "| 刷新率 / 可变刷新生效秒数 | ",
+   "en": "| Refresh rate / seconds variable refresh was active | "
+  },
+  {
+   "zh": "| 真实上屏帧率（均帧 / P50） | ",
+   "en": "| True scanout frame rate (average / P50) | "
+  },
+  {
+   "zh": "| 真实上屏 1% low（P50 / 最低） | ",
+   "en": "| True scanout 1% low (P50 / lowest) | "
+  },
+  {
+   "zh": "| 真实上屏丢帧（稳定段 / 每分钟 / 全程） | ",
+   "en": "| True scanout drops (steady / per minute / whole recording) | "
+  },
+  {
+   "zh": "| 真实上屏重复（稳定段 / 3+刷新重复 / 全程） | ",
+   "en": "| True scanout repeats (steady / 3+ refreshes / whole recording) | "
+  },
+  {
+   "zh": "| 上屏路径 / DisplayLock / 判定 | ",
+   "en": "| Scanout path / DisplayLock / verdict | "
+  },
+  {
+   "zh": "系统合成",
+   "en": "System composition"
+  },
+  {
+   "zh": "独立翻转",
+   "en": "Independent flip"
+  },
+  {
+   "zh": " s（丢弃 ",
+   "en": " s (discarded "
+  },
+  {
+   "zh": "，迟到 ",
+   "en": ", late "
+  },
+  {
+   "zh": "| 真实上屏（DXGI 监控） | 未启用（",
+   "en": "| True scanout (DXGI) | not enabled ("
+  },
+  {
+   "zh": "| 相邻两帧处理之间 GPU 空闲 P50/P95 ms（占比） | ",
+   "en": "| GPU idle between frames P50/P95 ms (share) | "
+  },
+  {
+   "zh": "| 开始处理→GPU 开工 P50/P95 ms | ",
+   "en": "| Processing start to GPU start P50/P95 ms | "
+  },
+  {
+   "zh": "| 送显调用→可上屏（真实帧）P50/P95 ms | ",
+   "en": "| Present call to displayable (real frame) P50/P95 ms | "
+  },
+  {
+   "zh": "| 送显调用→可上屏（生成帧）P50/P95 ms | ",
+   "en": "| Present call to displayable (generated frame) P50/P95 ms | "
+  },
+  {
+   "zh": "| 画面窗口：无区域/矩形/被挖洞 秒 | ",
+   "en": "| Picture window: no region / rectangle / cut out, seconds | "
+  },
+  {
+   "zh": "| GPU 优先级切换次数 / 超载守卫触发 | ",
+   "en": "| GPU priority switches / overload-guard trips | "
+  },
+  {
+   "zh": "\n## 按设置版本（记录期间改过设置）\n\n| 版本 | 时间段 | 帧数 | 平均 fps | 期望 fps | 最慢 1% 平均 | 倍数 | 卡顿 |\n|---|---|---|---|---|---|---|---|\n",
+   "en": "\n## By settings version (settings changed during the recording)\n\n| Version | Time | Frames | Average fps | Expected fps | Slowest 1% average | Multiplier | Hitches |\n|---|---|---|---|---|---|---|---|\n"
+  },
+  {
+   "zh": "\n## 卡顿归因（额外时间占比）\n\n",
+   "en": "\n## Hitch causes (share of extra time)\n\n"
+  },
+  {
+   "zh": "\n## 前 10 个卡顿事件\n\n| 时间 | 最长间隔 ms | 次数 | 归因 | 阶段 | 标记 |\n|---|---|---|---|---|---|\n",
+   "en": "\n## First 10 hitch events\n\n| Time | Longest gap ms | Count | Cause | Stage | Mark |\n|---|---|---|---|---|---|\n"
+  },
+  {
+   "zh": "\n## GPU 阶段（P50 / P95 / 最大 ms）\n\n",
+   "en": "\n## GPU stages (P50 / P95 / max ms)\n\n"
+  },
+  {
+   "zh": " 次）\n",
+   "en": " times)\n"
+  },
+  {
+   "zh": "\n## CPU 阶段（P50 / P95 / 最大 ms）\n\n",
+   "en": "\n## CPU stages (P50 / P95 / max ms)\n\n"
+  },
+  {
+   "zh": "\n引擎循环各段（每圈一次；controlAndSchedule 含等待）：\n\n",
+   "en": "\nEngine loop sections (once per lap; controlAndSchedule includes waiting):\n\n"
+  },
+  {
+   "zh": "\n## 补帧\n\n- 观察到的倍数 ",
+   "en": "\n## Frame generation\n\n- Observed multiplier "
+  },
+  {
+   "zh": "；生成帧丢弃 ",
+   "en": "; generated frames discarded "
+  },
+  {
+   "zh": "%）；评估 ",
+   "en": "%); evaluations "
+  },
+  {
+   "zh": "，评估前跳过 ",
+   "en": ", skipped before evaluation "
+  },
+  {
+   "zh": "- 丢弃原因 ",
+   "en": "- Discard reasons "
+  },
+  {
+   "zh": "- 日志：准入 ",
+   "en": "- Log: admitted "
+  },
+  {
+   "zh": " 对，拒绝 ",
+   "en": " pairs, rejected "
+  },
+  {
+   "zh": " 对，补帧 GPU P95 中位 ",
+   "en": " pairs, frame-generation GPU P95 median "
+  },
+  {
+   "zh": "\n## 输入\n\n- 类型 ",
+   "en": "\n## Input\n\n- Kind "
+  },
+  {
+   "zh": "，接受 ",
+   "en": ", accepted "
+  },
+  {
+   "zh": " 帧，到达间隔 P50/SD/P99 ",
+   "en": " frames, arrival interval P50/SD/P99 "
+  },
+  {
+   "zh": " ms，时钟漂移 ",
+   "en": " ms, clock drift "
+  },
+  {
+   "zh": "- 跳过 ",
+   "en": "- Skipped "
+  },
+  {
+   "zh": "\n## 系统采样（每秒）\n\n",
+   "en": "\n## System samples (once a second)\n\n"
+  },
+  {
+   "zh": "- 系统 CPU 平均/P90 ",
+   "en": "- System CPU average/P90 "
+  },
+  {
+   "zh": "%，Veyra CPU 平均 ",
+   "en": "%, Veyra CPU average "
+  },
+  {
+   "zh": "- GPU 最忙引擎平均 ",
+   "en": "- Busiest GPU engine average "
+  },
+  {
+   "zh": "%，其他进程 P90 ",
+   "en": "%, other processes P90 "
+  },
+  {
+   "zh": " 秒，峰值 ",
+   "en": " s, peak "
+  },
+  {
+   "zh": "- NVIDIA 频率平均 ",
+   "en": "- NVIDIA clock average "
+  },
+  {
+   "zh": " MHz，功耗平均 ",
+   "en": " MHz, power average "
+  },
+  {
+   "zh": " W，温度最高 ",
+   "en": " W, peak temperature "
+  },
+  {
+   "zh": "  - 降频原因 ",
+   "en": "  - Clock limit reasons "
+  },
+  {
+   "zh": " 秒\n",
+   "en": " s\n"
+  },
+  {
+   "zh": "- 界面线程最长间隔 ",
+   "en": "- Longest interface-thread gap "
+  },
+  {
+   "zh": "\n## 环境\n\n",
+   "en": "\n## Environment\n\n"
+  },
+  {
+   "zh": "\n## 记录期间的设置变化\n\n",
+   "en": "\n## Settings changes during the recording\n\n"
+  },
+  {
+   "zh": "\n## 用户标记\n\n",
+   "en": "\n## User marks\n\n"
+  },
+  {
+   "zh": "：前 5 秒最长间隔 ",
+   "en": ": longest gap in the next 5 seconds "
+  },
+  {
+   "zh": " ms，卡顿 ",
+   "en": " ms, hitches "
+  },
+  {
+   "zh": "\n## 重建\n\n",
+   "en": "\n## Rebuilds\n\n"
+  },
+  {
+   "zh": "\n## 日志错误（前几条）\n\n",
+   "en": "\n## Log errors (first few)\n\n"
+  },
+  {
+   "zh": "\n---\n文件：report.json（全部指标）、frames.csv（逐帧）、report.html（图表）、raw/（原始记录、系统采样、日志片段、环境快照）。\n",
+   "en": "\n---\nFiles: report.json (every figure), frames.csv (per frame), report.html (charts), raw/ (the raw recording, system samples, log excerpt, environment snapshot).\n"
+  },
+  {
+   "zh": "# Veyra 性能诊断对比\n\n",
+   "en": "# Veyra performance diagnostic comparison\n\n"
+  },
+  {
+   "zh": "## 指标（B 相对 A）\n\n| 指标 | A | B | 变化 | 结论 |\n|---|---|---|---|---|\n",
+   "en": "## Figures (B relative to A)\n\n| Figure | A | B | Change | Verdict |\n|---|---|---|---|---|\n"
+  },
+  {
+   "zh": "B 更好",
+   "en": "B is better"
+  },
+  {
+   "zh": "B 更差",
+   "en": "B is worse"
+  },
+  {
+   "zh": "相同",
+   "en": "Same"
+  },
+  {
+   "zh": "（无差异）\n",
+   "en": "(no difference)\n"
+  },
+  {
+   "zh": "| 名称 | A | B |\n|---|---|---|\n",
+   "en": "| Name | A | B |\n|---|---|---|\n"
+  },
+  {
+   "zh": "界面设置差异",
+   "en": "Interface setting differences"
+  },
+  {
+   "zh": "偏好设置差异",
+   "en": "Preference differences"
+  },
+  {
+   "zh": "环境差异",
+   "en": "Environment differences"
+  },
+  {
+   "zh": "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>Veyra 诊断对比</title><style>body{font:14px/1.5 system-ui,'Microsoft YaHei',sans-serif;max-width:1100px;margin:20px auto;padding:0 16px;background:#101218;color:#eef0f5}@media (prefers-color-scheme:light){body{background:#f5f6f8;color:#14161b}}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #2a2f3b;padding:5px 8px;text-align:left}</style></head><body><pre style=\"white-space:pre-wrap;font:inherit\">",
+   "en": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Veyra diagnostic comparison</title><style>body{font:14px/1.5 system-ui,'Microsoft YaHei',sans-serif;max-width:1100px;margin:20px auto;padding:0 16px;background:#101218;color:#eef0f5}@media (prefers-color-scheme:light){body{background:#f5f6f8;color:#14161b}}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #2a2f3b;padding:5px 8px;text-align:left}</style></head><body><pre style=\"white-space:pre-wrap;font:inherit\">"
+  }
+ ]
+}

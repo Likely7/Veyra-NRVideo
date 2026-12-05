@@ -56,7 +56,7 @@ Popup {
         spacing: 14
 
         Text {
-            text: qsTr("性能诊断")
+            text: qsTr("Performance diagnostics")
             color: Theme.t1; font.family: Theme.fontUi; font.pixelSize: Theme.fsH2; font.weight: Font.DemiBold
         }
 
@@ -70,15 +70,15 @@ Popup {
                 Layout.preferredWidth: 0
                 wrapMode: Text.WordWrap
                 color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody
-                text: qsTr("记录一段时间的帧时间、系统负载和日志，结束后自动分析并生成报告。记录期间照常使用，觉得卡的时候按 Ctrl+Alt+M 打个标记。数据只保存在本机，由你决定发给谁。")
+                text: qsTr("Records frame times, system load and the log for a while, then analyses them and writes a report. Use Veyra as usual meanwhile and press Ctrl+Alt+M when it stutters. The data stays on this PC; you decide whom to send it to.")
             }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 10
-                Text { text: qsTr("时长"); color: Theme.t1; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody }
+                Text { text: qsTr("Length"); color: Theme.t1; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody }
                 VSeg {
                     objectName: "perf-diagnostics-minutes"
-                    options: [{ id: "3", label: qsTr("3 分钟") }, { id: "5", label: qsTr("5 分钟") }, { id: "10", label: qsTr("10 分钟") }]
+                    options: [{ id: "3", label: qsTr("3 min") }, { id: "5", label: qsTr("5 min") }, { id: "10", label: qsTr("10 min") }]
                     current: String(dialog.minutes)
                     onPicked: id => dialog.minutes = Number(id)
                 }
@@ -88,7 +88,7 @@ Popup {
                 Layout.preferredWidth: 0
                 wrapMode: Text.WrapAnywhere
                 color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall
-                text: qsTr("保存到：%1").arg(dialog.diag ? dialog.diag.outputRoot : "")
+                text: qsTr("Saved to: %1").arg(dialog.diag ? dialog.diag.outputRoot : "")
             }
             Text {
                 Layout.fillWidth: true
@@ -96,7 +96,7 @@ Popup {
                 visible: dialog.diag && !dialog.diag.analyzerAvailable
                 wrapMode: Text.WordWrap
                 color: Theme.warn; font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall
-                text: qsTr("未找到分析器（veyra_frame_analyzer.exe），结束后只保存原始数据。")
+                text: qsTr("Analyzer (veyra_frame_analyzer.exe) not found; only the raw data will be saved.")
             }
         }
 
@@ -106,7 +106,7 @@ Popup {
             Layout.fillWidth: true
             spacing: 10
             Text {
-                text: qsTr("记录中 %1 / %2").arg(dialog.clock(dialog.diag ? dialog.diag.elapsedSeconds : 0))
+                text: qsTr("Recording %1 / %2").arg(dialog.clock(dialog.diag ? dialog.diag.elapsedSeconds : 0))
                                           .arg(dialog.clock(dialog.diag ? dialog.diag.durationSeconds : 0))
                 color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 18
             }
@@ -124,7 +124,7 @@ Popup {
                 Layout.preferredWidth: 0
                 wrapMode: Text.WordWrap
                 color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody
-                text: qsTr("可以关闭这个窗口继续使用。觉得卡时按 Ctrl+Alt+M 标记（已标记 %1 次）。").arg(dialog.diag ? dialog.diag.marks : 0)
+                text: qsTr("You can close this window and keep using Veyra. Press Ctrl+Alt+M when it stutters (%1 marks so far).").arg(dialog.diag ? dialog.diag.marks : 0)
             }
         }
 
@@ -133,7 +133,7 @@ Popup {
             visible: dialog.state === "analyzing"
             spacing: 10
             VSpinner { size: 22 }
-            Text { text: qsTr("正在分析并打包，通常需要几秒到半分钟…"); color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody }
+            Text { text: qsTr("Analysing and packing; this usually takes a few seconds to half a minute…"); color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody }
         }
 
         // --- result ----------------------------------------------------------
@@ -182,7 +182,7 @@ Popup {
                             Layout.fillWidth: true
                             Layout.preferredWidth: 0
                             elide: Text.ElideRight
-                            text: qsTr("真实上屏检测")
+                            text: qsTr("True Display Scanout")
                             color: Theme.t1
                             font.family: Theme.fontUi
                             font.pixelSize: Theme.fsBody
@@ -263,7 +263,7 @@ Popup {
                 visible: dialog.diag && dialog.diag.zipPath.length > 0
                 wrapMode: Text.WrapAnywhere
                 color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall
-                text: qsTr("诊断包：%1（反馈时把它发给开发者）").arg(dialog.diag ? dialog.diag.zipPath : "")
+                text: qsTr("Package: %1 (send it to the developer with your report)").arg(dialog.diag ? dialog.diag.zipPath : "")
             }
         }
 
@@ -274,46 +274,46 @@ Popup {
             Item { Layout.fillWidth: true }
             VButton {
                 visible: dialog.state === "idle"
-                text: qsTr("取消"); onClicked: dialog.close()
+                text: qsTr("Cancel"); onClicked: dialog.close()
             }
             VButton {
                 objectName: "perf-diagnostics-start"
                 visible: dialog.state === "idle"
                 primary: true
-                text: qsTr("开始诊断")
+                text: qsTr("Start diagnostics")
                 onClicked: if (dialog.diag && dialog.diag.start(dialog.minutes)) dialog.close()
             }
             VButton {
                 visible: dialog.state === "recording"
-                text: qsTr("标记")
+                text: qsTr("Mark")
                 onClicked: dialog.diag.mark()
             }
             VButton {
                 objectName: "perf-diagnostics-stop"
                 visible: dialog.state === "recording"
-                text: qsTr("提前结束")
+                text: qsTr("End now")
                 onClicked: dialog.diag.stop()
             }
             VButton {
                 visible: dialog.state === "recording" || dialog.state === "analyzing"
-                text: qsTr("隐藏"); onClicked: dialog.close()
+                text: qsTr("Hide"); onClicked: dialog.close()
             }
             VButton {
                 visible: dialog.state === "done"
                 primary: true
-                text: qsTr("打开报告"); onClicked: dialog.diag.openReport()
+                text: qsTr("Open report"); onClicked: dialog.diag.openReport()
             }
             VButton {
                 visible: dialog.state === "done" || dialog.state === "failed"
-                text: qsTr("打开所在文件夹"); onClicked: dialog.diag.openFolder()
+                text: qsTr("Show in folder"); onClicked: dialog.diag.openFolder()
             }
             VButton {
                 visible: dialog.state === "done" && dialog.diag && dialog.diag.zipPath.length > 0
-                text: qsTr("复制路径"); onClicked: dialog.diag.copyPath()
+                text: qsTr("Copy path"); onClicked: dialog.diag.copyPath()
             }
             VButton {
                 visible: dialog.state === "done" || dialog.state === "failed"
-                text: qsTr("完成")
+                text: qsTr("Done")
                 onClicked: { dialog.diag.dismiss(); dialog.close() }
             }
         }

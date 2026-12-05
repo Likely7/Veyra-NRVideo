@@ -385,7 +385,7 @@ bool DemuxSession::openContext(std::wstring* error, bool initial) {
     closeContext();
     AVFormatContext* context = avformat_alloc_context();
     if (!context) {
-        if (error) *error = L"无法分配媒体上下文";
+        if (error) *error = L"Could not allocate the media context";
         return false;
     }
     context->interrupt_callback = {&Interrupt::callback, irq_.get()};
@@ -418,7 +418,7 @@ bool DemuxSession::openContext(std::wstring* error, bool initial) {
             file_.reset();
             avformat_free_context(context);
             av_dict_free(&options);
-            if (error) *error = L"无法打开视频文件，请检查路径和网络共享是否可访问";
+            if (error) *error = L"Could not open the video file. Check that the path and the network share are reachable.";
             return false;
         }
         context->pb = file_->avio;
@@ -440,7 +440,7 @@ bool DemuxSession::openContext(std::wstring* error, bool initial) {
     if (result < 0) {   // avformat_open_input freed the context
         log::error("net-session", std::format("open failed code={} text={} timedOut={} initial={}", result, errorText(result), timedOut, initial));
         file_.reset();
-        if (error) *error = irq_->cancelled() ? L"已取消" : timedOut ? L"连接服务器超时（40 秒内没有完成），请检查地址和网络" : L"无法连接到服务器或地址不可用，请检查网络";
+        if (error) *error = irq_->cancelled() ? L"Cancelled" : timedOut ? L"Timed out connecting to the server (not finished within 40 s). Check the address and the network." : L"Could not connect to the server, or the address is unavailable. Check the network.";
         return false;
     }
     irq_->arm(kProbeTimeoutMs);
@@ -451,7 +451,7 @@ bool DemuxSession::openContext(std::wstring* error, bool initial) {
         log::error("net-session", std::format("find_stream_info failed code={} text={} timedOut={}", result, errorText(result), probeTimedOut));
         avformat_close_input(&context);
         file_.reset();
-        if (error) *error = irq_->cancelled() ? L"已取消" : probeTimedOut ? L"读取媒体信息超时（30 秒），服务器太慢或不是视频流" : L"无法读取媒体信息，地址可能不是视频";
+        if (error) *error = irq_->cancelled() ? L"Cancelled" : probeTimedOut ? L"Timed out reading the media information (30 s); the server is too slow or this is not a video stream" : L"Could not read the media information; the address may not be a video";
         return false;
     }
     startTimeUs_ = context->start_time != AV_NOPTS_VALUE
@@ -480,7 +480,7 @@ std::shared_ptr<DemuxSession> DemuxSession::open(const OpenParams& params, std::
     int video = av_find_best_stream(context, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
     if (video < 0) {
         log::error("net-session", "no video stream");
-        if (error) *error = L"该地址没有视频流";
+        if (error) *error = L"This address has no video stream";
         return nullptr;
     }
     // An HLS master playlist lists every quality as streams of one context. Like other players
@@ -921,21 +921,21 @@ NetworkStats DemuxSession::stats() const {
         out.message = failure_;
     } else if (reconnecting_) {
         out.state = NetworkStats::State::Reconnecting;
-        out.message = std::format(L"网络中断，正在重连（第 {} 次）", reconnectAttempt_ ? reconnectAttempt_ : 1u);
+        out.message = std::format(L"Network dropped, reconnecting (attempt {})", reconnectAttempt_ ? reconnectAttempt_ : 1u);
     } else if (eof_ && video_.empty()) {
         out.state = NetworkStats::State::Ended;
     } else if (phase_ == Phase::Prebuffering) {
         out.state = NetworkStats::State::Prebuffering;
-        out.message = std::format(L"正在缓冲 {:.1f}/{:.1f} 秒", out.bufferedSeconds, targetSeconds_);
+        out.message = std::format(L"Buffering {:.1f}/{:.1f} s", out.bufferedSeconds, targetSeconds_);
     } else if (phase_ == Phase::Buffering) {
         out.state = NetworkStats::State::Buffering;
-        out.message = std::format(L"网络缓冲中 {:.1f}/{:.1f} 秒", out.bufferedSeconds, targetSeconds_);
+        out.message = std::format(L"Buffering the network {:.1f}/{:.1f} s", out.bufferedSeconds, targetSeconds_);
     } else {
         out.state = NetworkStats::State::Playing;
     }
     if (bandwidthLow_ && (out.state == NetworkStats::State::Buffering || out.state == NetworkStats::State::Prebuffering)) {
         // Separate piece (the UI translates "；"-separated parts on their own).
-        out.message += L"；" + std::format(L"服务器速度 {:.1f} MB/s 低于视频码率 {:.1f} MB/s，建议加大缓冲或下载后播放",
+        out.message += L"; " + std::format(L"Server speed {:.1f} MB/s is below the video bitrate {:.1f} MB/s; raise the buffer or download it before playing",
                                            out.serverBytesPerSecond / 1048576.0, out.bitrateBytesPerSecond / 1048576.0);
     }
     return out;
@@ -1483,7 +1483,7 @@ bool DemuxSession::recover(int code, const char* why) {
     log::warn("net-session", std::format("connection lost reason={} code={} text={}", why, code, code ? errorText(code) : std::string()));
     closeContext();
     if (!settings_.autoReconnect) {
-        fail(L"网络连接中断（断线自动重连已关闭）");
+        fail(L"Network connection lost (auto-reconnect is off)");
         return false;
     }
     {
@@ -1567,7 +1567,7 @@ bool DemuxSession::recover(int code, const char* why) {
         delayMs = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - begin).count() < 15000 ? 1000 : 2000;
     }
     if (stop_.load() || (cancelled_ && cancelled_->load())) return false;
-    fail(std::format(L"网络连接中断，已重试 {} 秒仍无法恢复", reconnectBudgetMs_ / 1000));
+    fail(std::format(L"Network connection lost; still not back after retrying for {} s", reconnectBudgetMs_ / 1000));
     return false;
 }
 

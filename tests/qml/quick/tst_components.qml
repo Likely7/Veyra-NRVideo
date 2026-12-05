@@ -90,7 +90,7 @@ Item {
     VAccordion {
         id: acc
         x: 300; y: 10; width: 320
-        title: "超分辨率"
+        title: "Super resolution"
         summary: "测试"
         glyph: "sparkles"
         enabledSwitch: false
@@ -185,7 +185,7 @@ Item {
                         property bool sliderValueFromModel: true
                         required property int index
                         objectName:"test-wheel-"+index;width:150
-                        title:["阴影","中间调","高光","全局"][index]
+                        title:["Shadows","Midtones","Highlights","Global"][index]
                         onEdited:(h,s,l)=>{hue=h;saturation=s;luminance=l;++fixture.edits}
                     }
                 }
@@ -293,9 +293,9 @@ Item {
 
         function test_accordion_header_action_keeps_open_state() {
             const f=createTemporaryQmlObject(`import QtQuick; import Veyra; VAccordion {
-                id:fixture;x:700;y:10;width:330;open:true;enabledSwitch:false;title:"颜色";
+                id:fixture;x:700;y:10;width:330;open:true;enabledSwitch:false;title:"Color";
                 property int resets:0;
-                headerActions: [VButton {objectName:"test-header-reset";text:"还原";implicitWidth:40;implicitHeight:24;onClicked:fixture.resets++}]
+                headerActions: [VButton {objectName:"test-header-reset";text:"Reset";implicitWidth:40;implicitHeight:24;onClicked:fixture.resets++}]
                 Rectangle {implicitHeight:80;implicitWidth:100}
             }`,root)
             verify(f!==null);verify(waitForPolish(root.Window.window))
@@ -307,7 +307,7 @@ Item {
 
         function test_colour_header_leading_action() {
             const f=createTemporaryQmlObject(`import QtQuick; import Veyra; VAccordion {
-                id:fixture;x:700;y:10;width:330;open:true;enabledSwitch:false;title:"颜色";
+                id:fixture;x:700;y:10;width:330;open:true;enabledSwitch:false;title:"Color";
                 compactHeader:true;property int resets:0;
                 headerLeadingActions: [VButton {objectName:"test-header-eye";icon:true;iconName:fixture.bypassed?"eyeoff":"eye";ghost:true;implicitWidth:24;implicitHeight:24;onClicked:fixture.bypassed=!fixture.bypassed}]
                 headerActions: [VButton {objectName:"test-header-reset";icon:true;iconName:"reset";ghost:true;implicitWidth:26;implicitHeight:26;onClicked:fixture.resets++}]
@@ -538,7 +538,7 @@ Item {
             for(let i=0;i<4;++i) {
                 const card=findChild(fixture,"nr-card-"+(i+1))
                 // 2026-09-29 P5: the layer cards sit inside the NR stage card, titled "NR 层 N".
-                verify(card.title.includes("NR 层 "+(i+1)))
+                verify(card.title.includes("NR layer "+(i+1)))
                 compare(card.layerData.sizePolicy,0)
                 mouseClick(card,40,24)
                 tryCompare(card,"open",true)
@@ -772,7 +772,7 @@ Item {
             const f=createTemporaryObject(colourFixture,root)
             verify(f!==null);verify(waitForPolish(root.Window.window))
             const mixer=findChild(f,"test-mixer")
-            compare(findChild(mixer,"colour-mixer-mode-row").label,"模式")
+            compare(findChild(mixer,"colour-mixer-mode-row").label,"Mode")
             const hueRow=findChild(mixer,"colour-mixer-row-mixerHue")
             const satRow=findChild(mixer,"colour-mixer-row-mixerSaturation")
             compare(satRow.y-hueRow.y,38)

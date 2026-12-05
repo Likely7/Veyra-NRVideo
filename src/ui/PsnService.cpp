@@ -43,7 +43,7 @@ QString randomHex(int bytes) {
 QByteArray basicAuth() { return "Basic "+(QByteArray(clientId)+':'+clientSecret).toBase64(); }
 QString primaryPs4() { return QString(64, QLatin1Char('0')); }
 QVariantMap primaryPs4Entry() {
-    return {{"id",primaryPs4()},{"label",PsnService::tr("主 PS4（需在主机上启用远程游玩）")},{"ps5",false}};
+    return {{"id",primaryPs4()},{"label",PsnService::tr("Primary PS4 (Remote Play must be enabled on the console)")},{"ps5",false}};
 }
 struct ProtectedBlob {
     DATA_BLOB value{};
@@ -57,7 +57,7 @@ PsnService::PsnService(std::filesystem::path storageDir,QObject* parent,QNetwork
     loadAccount();
     if(signedIn()) {
         consoles_.append(primaryPs4Entry());
-        status_=tr("已加载 PSN 登录。点击刷新主机获取 PS5，或选择主 PS4。");
+        status_=tr("PSN sign-in loaded. Click Refresh Consoles to fetch PS5, or select your primary PS4.");
     }
 }
 PsnService::~PsnService() { abortRequest(); }
@@ -86,13 +86,13 @@ QUrl PsnService::authorizationUrl() {
 void PsnService::beginLogin() {
     if(busy_)return;
     const auto url=authorizationUrl();
-    if(!QDesktopServices::openUrl(url)) {loginState_.clear();fail(tr("无法打开系统浏览器，请检查默认浏览器设置。"));return;}
-    status_=tr("在 Sony 页面登录后，复制地址栏完整回调网址到下方。密码只在浏览器输入。");emit changed();
+    if(!QDesktopServices::openUrl(url)) {loginState_.clear();fail(tr("Unable to open the system browser. Please check your default browser settings."));return;}
+    status_=tr("After signing in on Sony's page, copy the full callback URL from the address bar below. Your password is only entered in the browser.");emit changed();
 }
 void PsnService::completeLogin(const QString& callbackUrl) {
     if(busy_)return;
     if(loginState_.isEmpty()||QDateTime::currentSecsSinceEpoch()-loginStarted_>600) {
-        loginState_.clear();fail(tr("登录会话已过期，请重新点击登录 PSN。"));return;
+        loginState_.clear();fail(tr("Sign-in session expired. Please click Sign in to PSN again."));return;
     }
     const auto text=callbackUrl.trimmed();
     const QUrl url(text,QUrl::StrictMode);const QUrlQuery q(url);
@@ -103,7 +103,7 @@ void PsnService::completeLogin(const QString& callbackUrl) {
        ||url.path()!="/remoteplay/redirect"||url.port(-1)!=-1||!url.userInfo().isEmpty()||url.hasFragment()
        ||count("state")!=1||q.queryItemValue("state",QUrl::FullyDecoded)!=loginState_
        ||count("code")!=1||q.hasQueryItem("error")||!validToken(code)) {
-        fail(tr("回调网址无效或不属于本次登录。请复制当前登录页面的完整网址。"));return;
+        fail(tr("The callback URL is invalid or does not belong to this sign-in session. Please copy the full URL from the current sign-in page."));return;
     }
     loginState_.clear();pending_.clear();tokenRequest(code,false);
 }
@@ -115,7 +115,7 @@ void PsnService::abortRequest() {
 }
 void PsnService::cancel() {
     abortRequest();pending_.clear();loginState_.clear();refreshing_=false;
-    status_=tr("已取消 PSN 操作。");emit changed();
+    status_=tr("PSN operation canceled.");emit changed();
 }
 void PsnService::fail(const QString& message) {
     busy_=false;refreshing_=false;pending_.clear();status_=message;emit changed();
@@ -147,19 +147,19 @@ void PsnService::requestJson(const QUrl& url,const QByteArray& authorization,con
         const int http=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const bool ok=reply->error()==QNetworkReply::NoError&&http>=200&&http<300;
         reply->deleteLater();
-        if(*oversized||payload->size()>responseLimit) {wipe(*payload);fail(tr("PSN 响应超出大小限制。"));return;}
+        if(*oversized||payload->size()>responseLimit) {wipe(*payload);fail(tr("PSN response exceeded the size limit."));return;}
         if(!ok) {
             wipe(*payload);
             if(bearer&&http==401) {
                 account_.expiry=1; (void)saveAccount();
-                fail(tr("PSN 访问令牌已失效。点击刷新主机或连接以刷新登录。"));return;
+                fail(tr("PSN access token has expired. Click Refresh Consoles or Connect to refresh sign-in."));return;
             }
             if(refreshing_&&(http==400||http==401||http==403)){account_.clear();accountId_.clear();consoles_.clear();}
-            fail(http==400||http==401||http==403?tr("PSN 授权失效或被拒绝，请重新登录。")
-                :tr("PSN 请求失败（HTTP %1）。请检查网络后重试。").arg(http));return;
+            fail(http==400||http==401||http==403?tr("PSN authorization expired or was denied. Please sign in again.")
+                :tr("PSN request failed (HTTP %1). Please check your network and try again.").arg(http));return;
         }
         QJsonParseError error;const auto doc=QJsonDocument::fromJson(*payload,&error);wipe(*payload);
-        if(error.error!=QJsonParseError::NoError||!doc.isObject()){fail(tr("PSN 返回了无效数据。"));return;}
+        if(error.error!=QJsonParseError::NoError||!doc.isObject()){fail(tr("PSN returned invalid data."));return;}
         handler(doc.object());
     });
     emit changed();
@@ -170,7 +170,7 @@ void PsnService::tokenRequest(const QByteArray& code,bool refresh) {
     QUrlQuery q;q.addQueryItem("grant_type",refresh?"refresh_token":"authorization_code");
     q.addQueryItem(refresh?"refresh_token":"code",QString::fromUtf8(code));
     q.addQueryItem("scope",scope);q.addQueryItem("redirect_uri",redirectUrl);
-    status_=refresh?tr("正在刷新 PSN 登录…"):tr("正在完成 PSN 登录…");
+    status_=refresh?tr("Refreshing PSN sign-in…"):tr("Completing PSN sign-in…");
     QByteArray form;
     for(const auto& item:q.queryItems()) {
         if(!form.isEmpty())form+='&';
@@ -181,7 +181,7 @@ void PsnService::tokenRequest(const QByteArray& code,bool refresh) {
         auto refreshToken=o.value("refresh_token").toString().toUtf8();
         if(refresh&&refreshToken.isEmpty())refreshToken=account_.refresh;
         const double seconds=o.value("expires_in").toDouble(0);
-        if(!validToken(access)||!validToken(refreshToken)||seconds<1||seconds>366.0*86400.0){fail(tr("PSN 登录响应缺少有效令牌或到期时间。"));return;}
+        if(!validToken(access)||!validToken(refreshToken)||seconds<1||seconds>366.0*86400.0){fail(tr("PSN sign-in response is missing a valid token or expiration time."));return;}
         pending_.access=access;pending_.refresh=refreshToken;
         pending_.expiry=QDateTime::currentSecsSinceEpoch()+qint64(seconds);
         if(refresh)acceptAccount();else accountRequest();
@@ -193,7 +193,7 @@ void PsnService::accountRequest() {
     const auto encoded=QUrl::toPercentEncoding(QString::fromUtf8(pending_.access));
     requestJson(QUrl::fromEncoded(QByteArray(tokenUrl)+'/'+encoded),basicAuth(),{},false,[this](const QJsonObject& o){
         const auto id=remoteplay::accountIdFromDecimal(o.value("user_id").toString().toStdString());
-        if(!id){fail(tr("无法取得 PSN Account ID，请重新登录。"));return;}
+        if(!id){fail(tr("Unable to retrieve PSN Account ID. Please sign in again."));return;}
         pending_.id=QString::fromStdString(remoteplay::accountIdToBase64(*id));acceptAccount();
     });
 }
@@ -211,7 +211,7 @@ void PsnService::acceptAccount() {
         // launch (in particular both accounts' primary PS4 use the same ID).
         account_.clear();account_.access.swap(previous.access);account_.refresh.swap(previous.refresh);
         account_.id=previous.id;account_.expiry=previous.expiry;accountId_=account_.id;
-        fail(tr("新账号加密存档保存失败，未切换账号。请检查目录权限后重新登录。"));return;
+        fail(tr("Failed to save encrypted credentials for the new account; account was not switched. Check folder permissions and sign in again."));return;
     }
     consoles_.clear();consoles_.append(primaryPs4Entry());discovered_.clear();fetchConsoles();
 }
@@ -230,38 +230,38 @@ QVariantList PsnService::parseConsoles(const QJsonObject& o) {
     return result;
 }
 void PsnService::fetchConsoles(int offset) {
-    status_=tr("正在获取 PSN 主机…");
+    status_=tr("Fetching PSN consoles…");
     QUrl url(QStringLiteral("https://web.np.playstation.com/api/cloudAssistedNavigation/v2/users/me/clients"));
     QUrlQuery q;q.addQueryItem("platform","PS5");q.addQueryItem("includeFields","device");q.addQueryItem("limit","10");q.addQueryItem("offset",QString::number(offset));url.setQuery(q);
     requestJson(url,"Bearer "+account_.access,{},false,[this,offset](const QJsonObject& o){
-        if(!o.value("clients").isArray()){fail(tr("PSN 主机列表格式无效。可重试刷新或选择主 PS4。"));return;}
+        if(!o.value("clients").isArray()){fail(tr("Invalid PSN console list format. Try refreshing again or select your primary PS4."));return;}
         auto page=parseConsoles(o);
         for(const auto& c:page){bool duplicate=false;for(const auto& old:discovered_)if(old.toMap().value("id")==c.toMap().value("id"))duplicate=true;if(!duplicate)discovered_.append(c);}
         if(o.value("clients").toArray().size()==10&&offset<90){fetchConsoles(offset+10);return;}
         consoles_=discovered_;consoles_.append(primaryPs4Entry());discovered_.clear();busy_=false;
-        status_=saveFailed_?tr("已登录，但加密存档写入失败；本次可用，重启后需重新登录。")
-            :tr("请选择 PS5 或账户的主 PS4。首次可通过 PSN 连接，无需先在局域网配对。主机须已启用远程游玩。");
+        status_=saveFailed_?tr("Signed in, but failed to write the encrypted credential file; usable for this session, and you will need to sign in again after restarting.")
+            :tr("Select a PS5 or your account's primary PS4. First-time connection works via PSN without prior LAN pairing. Remote Play must be enabled on the console.");
         emit changed();
     });
 }
 void PsnService::refreshConsoles() {
     if(busy_)return;
-    if(!signedIn()){fail(tr("请先登录 PSN。"));return;}
+    if(!signedIn()){fail(tr("Please sign in to PSN first."));return;}
     if(!validToken(account_.access)||account_.expiry<=QDateTime::currentSecsSinceEpoch()+120){tokenRequest(account_.refresh,true);return;}
     discovered_.clear();fetchConsoles();
 }
 bool PsnService::prepareConnection(const QString& duid,remoteplay::NativeConnectRequest& request) {
-    if(busy_){status_=tr("请等待 PSN 操作完成后再连接。");emit changed();return false;}
-    if(!signedIn()){fail(tr("请先登录 PSN。"));return false;}
+    if(busy_){status_=tr("Please wait for the PSN operation to finish before connecting.");emit changed();return false;}
+    if(!signedIn()){fail(tr("Please sign in to PSN first."));return false;}
     if(!validToken(account_.access)||account_.expiry<=QDateTime::currentSecsSinceEpoch()+120){tokenRequest(account_.refresh,true);return false;}
     const auto chosen=std::find_if(consoles_.begin(),consoles_.end(),[&](const QVariant& v){return v.toMap().value("id").toString()==duid;});
-    if(chosen==consoles_.end()||!validDuid(duid)){fail(tr("请选择列表中的主机，或刷新主机列表。"));return false;}
-    const auto id=remoteplay::accountIdFromBase64(account_.id.toStdString());if(!id){fail(tr("PSN Account ID 无效，请重新登录。"));return false;}
+    if(chosen==consoles_.end()||!validDuid(duid)){fail(tr("Please select a console from the list or refresh the console list."));return false;}
+    const auto id=remoteplay::accountIdFromBase64(account_.id.toStdString());if(!id){fail(tr("Invalid PSN Account ID. Please sign in again."));return false;}
     request.psn=true;request.ps5=chosen->toMap().value("ps5").toBool();request.psnDuid=duid.toStdString();
     request.psnToken.assign(std::string_view(account_.access.constData(),size_t(account_.access.size())));
     request.credentials.accountId=*id;request.host.clear();
     if(!request.ps5)request.video.codec=remoteplay::Codec::H264;
-    status_=tr("正在通过 PSN 连接…");emit changed();return true;
+    status_=tr("Connecting via PSN…");emit changed();return true;
 }
 bool PsnService::saveAccount() {
     QJsonObject o{{"version",1},{"access",QString::fromUtf8(account_.access)},{"refresh",QString::fromUtf8(account_.refresh)},
@@ -278,20 +278,20 @@ bool PsnService::saveAccount() {
 }
 void PsnService::loadAccount() {
     QFile file(pathString(directory_/L"psn-account.dat"));if(!file.exists())return;
-    if(!file.open(QIODevice::ReadOnly)||file.size()<=0||file.size()>65536){status_=tr("无法读取 PSN 加密存档，请重新登录。");return;}
+    if(!file.open(QIODevice::ReadOnly)||file.size()<=0||file.size()>65536){status_=tr("Unable to read the encrypted PSN credential file. Please sign in again.");return;}
     auto encrypted=file.readAll();DATA_BLOB input{DWORD(encrypted.size()),reinterpret_cast<BYTE*>(encrypted.data())};ProtectedBlob plain;
-    if(!CryptUnprotectData(&input,nullptr,nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&plain.value)){status_=tr("无法解密 PSN 存档；请使用原 Windows 账户或重新登录。");return;}
+    if(!CryptUnprotectData(&input,nullptr,nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&plain.value)){status_=tr("Unable to decrypt the PSN credential file; use the original Windows account or sign in again.");return;}
     auto bytes=QByteArray(reinterpret_cast<const char*>(plain.value.pbData),plain.value.cbData);
     const auto o=QJsonDocument::fromJson(bytes).object();wipe(bytes);
     auto access=o.value("access").toString().toUtf8(),refresh=o.value("refresh").toString().toUtf8();
     const auto id=o.value("account").toString();bool expiryOk=false;const auto expiry=o.value("expiry").toString().toLongLong(&expiryOk);
-    if(o.value("version").toInt()!=1||!validToken(access)||!validToken(refresh)||!remoteplay::accountIdFromBase64(id.toStdString())||!expiryOk||expiry<=0){wipe(access);wipe(refresh);status_=tr("PSN 存档格式无效，请重新登录。");return;}
+    if(o.value("version").toInt()!=1||!validToken(access)||!validToken(refresh)||!remoteplay::accountIdFromBase64(id.toStdString())||!expiryOk||expiry<=0){wipe(access);wipe(refresh);status_=tr("Saved PSN session format is invalid. Please sign in again.");return;}
     account_.access.swap(access);account_.refresh.swap(refresh);account_.id=id;account_.expiry=expiry;accountId_=id;
 }
 void PsnService::signOut() {
     cancel();const auto path=pathString(directory_/L"psn-account.dat");
-    if(QFile::exists(path)&&!QFile::remove(path)){fail(tr("无法删除 PSN 加密存档，请检查目录权限。"));return;}
+    if(QFile::exists(path)&&!QFile::remove(path)){fail(tr("Unable to delete the encrypted PSN credential file. Please check folder permissions."));return;}
     account_.clear();accountId_.clear();consoles_.clear();discovered_.clear();
-    status_=tr("已退出本机 PSN 登录；局域网配对和正在进行的串流不受影响。");emit changed();
+    status_=tr("Signed out of PSN on this PC; LAN pairings and active streams are unaffected.");emit changed();
 }
 }

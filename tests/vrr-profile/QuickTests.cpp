@@ -9,8 +9,9 @@ class Setup final : public QObject {
 public slots:
     void qmlEngineAvailable(QQmlEngine* engine) {
         engine->addImportPath(QStringLiteral(VEYRA_VRR_SOURCE_ROOT "/qml"));
-        const auto language = qEnvironmentVariable("VEYRA_TEST_UI_LANGUAGE", "zh-CN");
-        if (!veyra::ui::i18n::apply(language)) qFatal("Could not load the test UI language");
+        // English-only edition. The four language rows all render this source text.
+        const auto language = QStringLiteral("en");
+        if (!veyra::ui::i18n::apply(language)) qFatal("Could not set the English UI");
         engine->setUiLanguage(language);
     }
 };

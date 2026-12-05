@@ -122,8 +122,8 @@ void exportFaultTest(const std::wstring& path,const std::wstring& output,const s
     if(outputLock!=INVALID_HANDLE_VALUE)CloseHandle(outputLock);
     check(injected&&!ok,"injected failure/cancellation cannot report success");
     check(!std::filesystem::exists(output)&&std::filesystem::exists(output+L".partial"),"failed output stays partial, never promoted");
-    check(finalMessage.find(L"完成")==std::wstring::npos,"completion message does not claim success");
-    if(mode==L"export-lock-final")check(finalMessage.find(L"验证已通过")!=std::wstring::npos&&finalMessage.find(L"Windows错误 32")!=std::wstring::npos,"valid video with rename lock reports saving failure, not corrupt media");
+    check(finalMessage.find(L"Done")==std::wstring::npos,"completion message does not claim success");
+    if(mode==L"export-lock-final")check(finalMessage.find(L"complete video")!=std::wstring::npos&&finalMessage.find(L"Windows error 32")!=std::wstring::npos,"valid video with rename lock reports saving failure, not corrupt media");
 }
 
 void exportWorkerTest(const std::wstring& path,const std::wstring& output){

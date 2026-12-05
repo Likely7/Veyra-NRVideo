@@ -5,25 +5,25 @@ QtObject {
     property bool xbox: false
     readonly property var names: [
         xbox ? "A" : "×", xbox ? "B" : "○", xbox ? "X" : "□", xbox ? "Y" : "△",
-        qsTr("方向键 左"), qsTr("方向键 右"), qsTr("方向键 上"), qsTr("方向键 下"),
+        qsTr("D-pad left"), qsTr("D-pad right"), qsTr("D-pad up"), qsTr("D-pad down"),
         xbox ? "LB" : "L1", xbox ? "RB" : "R1", xbox ? "LS" : "L3", xbox ? "RS" : "R3",
-        xbox ? "Menu" : qsTr("选项键"), xbox ? "View" : qsTr("创建键"),
-        qsTr("触摸板按下"), xbox ? "Xbox" : "PS", xbox ? "LT" : "L2", xbox ? "RT" : "R2",
-        qsTr("左摇杆 上"), qsTr("左摇杆 下"), qsTr("左摇杆 左"), qsTr("左摇杆 右"),
-        qsTr("右摇杆 上"), qsTr("右摇杆 下"), qsTr("右摇杆 左"), qsTr("右摇杆 右"),
-        qsTr("慢走"), qsTr("菜单摇杆"), qsTr("触摸板上滑"), qsTr("触摸板下滑"),
-        qsTr("触摸板左滑"), qsTr("触摸板右滑"), xbox ? "LS + RS" : "L3 + R3",
-        qsTr("半油门／刹车"), qsTr("双摇杆向内推")
+        xbox ? "Menu" : qsTr("Options button"), xbox ? "View" : qsTr("Create button"),
+        qsTr("Touchpad click"), xbox ? "Xbox" : "PS", xbox ? "LT" : "L2", xbox ? "RT" : "R2",
+        qsTr("Left stick up"), qsTr("Left stick down"), qsTr("Left stick left"), qsTr("Left stick right"),
+        qsTr("Right stick up"), qsTr("Right stick down"), qsTr("Right stick left"), qsTr("Right stick right"),
+        qsTr("Walk slowly"), qsTr("Menu stick"), qsTr("Swipe up"), qsTr("Swipe down"),
+        qsTr("Swipe left"), qsTr("Swipe right"), xbox ? "LS + RS" : "L3 + R3",
+        qsTr("Half throttle / brake"), qsTr("Push both sticks inward")
     ]
 
     function groups(driving) {
         return [
-            { title: qsTr("移动"), actions: driving ? [18, 19, 26, 10] : [18, 19, 20, 21, 26, 10] },
-            { title: qsTr("视角"), actions: [22, 23, 24, 25] },
-            { title: qsTr("战斗"), actions: driving ? [8, 9, 11, 32, 34] : [17, 16, 8, 9, 11, 32, 34] },
-            { title: qsTr("交互"), actions: [0, 1, 2, 3] },
-            { title: qsTr("菜单"), actions: xbox ? [4, 5, 6, 7, 12, 13, 15, 27] : [4, 5, 6, 7, 12, 13, 14, 15, 27, 28, 29, 30, 31] },
-            { title: qsTr("驾驶"), actions: driving ? [17, 16, 20, 21, 33] : [] }
+            { title: qsTr("Movement"), actions: driving ? [18, 19, 26, 10] : [18, 19, 20, 21, 26, 10] },
+            { title: qsTr("Camera"), actions: [22, 23, 24, 25] },
+            { title: qsTr("Combat"), actions: driving ? [8, 9, 11, 32, 34] : [17, 16, 8, 9, 11, 32, 34] },
+            { title: qsTr("Interaction"), actions: [0, 1, 2, 3] },
+            { title: qsTr("Menus"), actions: xbox ? [4, 5, 6, 7, 12, 13, 15, 27] : [4, 5, 6, 7, 12, 13, 14, 15, 27, 28, 29, 30, 31] },
+            { title: qsTr("Driving"), actions: driving ? [17, 16, 20, 21, 33] : [] }
         ]
     }
 

@@ -123,7 +123,7 @@ inline constexpr size_t kFgMultiplierChoiceCount=sizeof(kFgMultiplierChoices)/si
 // default. Labels are the UI strings for the same order.
 inline constexpr uint32_t kExportBitrateChoices[]={0,6,10,16,24,40,60,100,150,200};
 inline constexpr size_t kExportBitrateChoiceCount=sizeof(kExportBitrateChoices)/sizeof(kExportBitrateChoices[0]);
-inline constexpr const wchar_t* kExportBitrateLabels[]={L"自动 · 恒定质量",L"6 Mbps",L"10 Mbps",L"16 Mbps",L"24 Mbps",L"40 Mbps",L"60 Mbps",L"100 Mbps",L"150 Mbps",L"200 Mbps"};
+inline constexpr const wchar_t* kExportBitrateLabels[]={L"Auto · constant quality",L"6 Mbps",L"10 Mbps",L"16 Mbps",L"24 Mbps",L"40 Mbps",L"60 Mbps",L"100 Mbps",L"150 Mbps",L"200 Mbps"};
 inline size_t exportBitrateIndex(uint32_t mbps){for(size_t i=0;i<kExportBitrateChoiceCount;++i)if(kExportBitrateChoices[i]==mbps)return i;return 0;}
 // videoSrQuality values: 0 = DLSS SR, 1..4 = RTX video SR quality steps,
 // 5 = AMD FSR upscaling (vendor neutral; verified on an NVIDIA adapter).
@@ -202,11 +202,11 @@ inline constexpr uint32_t kFsrSrVersionCount=3;
 enum class CaptureAudioIngress { Auto, PcmOnly, BitstreamPreferred };
 constexpr std::wstring_view captureAudioIngressName(CaptureAudioIngress mode) {
     switch(mode) {
-    case CaptureAudioIngress::PcmOnly: return L"强制线性 PCM";
-    case CaptureAudioIngress::BitstreamPreferred: return L"位流优先（Dolby/DTS 直通解码）";
+    case CaptureAudioIngress::PcmOnly: return L"Force linear PCM";
+    case CaptureAudioIngress::BitstreamPreferred: return L"Bitstream first (Dolby/DTS passthrough decoding)";
     case CaptureAudioIngress::Auto: break;
     }
-    return L"自动（优先 PCM，必要时位流解码）";
+    return L"Auto (PCM first, bitstream decoding when needed)";
 }
 // Keep retired 0/1 IDs decodable; new builds migrate them to the SF slot.
 // 3 remains the explicitly selected NVIDIA original, 4 the AMD backend.

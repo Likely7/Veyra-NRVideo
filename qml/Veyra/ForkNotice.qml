@@ -7,7 +7,7 @@ Rectangle {
     objectName: "fork-notice"
     property bool fill: true
     property bool alignCenter: false
-    readonly property string noticeText: qsTr("这是 CodyKoInABox 实验分支，不是官方 Veyra 发行版。")
+    readonly property string noticeText: qsTr("Veyra - CodyKoInABox Edition (experimental). Not an official Veyra release.")
 
     Layout.fillWidth: fill
     Layout.alignment: alignCenter ? Qt.AlignHCenter : Qt.AlignLeft

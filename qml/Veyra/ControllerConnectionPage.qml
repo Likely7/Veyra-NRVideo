@@ -68,8 +68,8 @@ ColumnLayout {
         && addressField.text.trim().length > 0 && /^[0-9]{8}$/.test(pairPin.text)
     readonly property string padName: (captureOnly ? control.pad : xbox ? xboxControl.pad : ps5.pad) || ""
     readonly property bool hasGyro: (captureOnly ? control.gyro : ps5.gyro) === true
-    readonly property string liveLayout: input?.driving ? qsTr("驾驶") : qsTr("步行")
-    readonly property string profileLabel: !input?.profile || input.profile === "默认" ? qsTr("默认") : input.profile
+    readonly property string liveLayout: input?.driving ? qsTr("Driving") : qsTr("On foot")
+    readonly property string profileLabel: !input?.profile || input.profile === "默认" ? qsTr("Default") : input.profile
     readonly property string phase: {
         if (captured) return "captured"
         if (occupation) return "occupied"
@@ -86,38 +86,38 @@ ColumnLayout {
         : phase === "failed" ? "err" : ["capture", "signin", "nopair", "host", "pin", "occupied"].includes(phase) ? "warn" : "idle"
     readonly property string title: {
         switch (phase) {
-        case "captured": return qsTr("键鼠控制中 · %1").arg(liveLayout)
-        case "occupied": return qsTr("另一个串流正在使用主机")
-        case "pin": return qsTr("PS5 要求输入登录 PIN")
+        case "captured": return qsTr("Keyboard & mouse active · %1").arg(liveLayout)
+        case "occupied": return qsTr("Another stream is using the console")
+        case "pin": return qsTr("The PS5 asks for the sign-in PIN")
         case "connected":
-            return keyboard ? qsTr("已连接 %1 · 键鼠映射").arg(hostName)
-                            : qsTr("已连接 %1 · 实体手柄").arg(hostName)
-        case "connecting": return qsTr("正在连接 %1…").arg(hostName)
-        case "failed": return qsTr("连接失败")
-        case "capture": return qsTr("采集卡未连接")
-        case "signin": return qsTr("未登录")
-        case "host": return qsTr("选择主机")
-        case "nopair": return qsTr("还没有配对的 PS5")
-        case "disabled": return qsTr("手柄控制未开启")
-        default: return qsTr("等待连接")
+            return keyboard ? qsTr("Connected to %1 · Keyboard & mouse").arg(hostName)
+                            : qsTr("Connected to %1 · Controller").arg(hostName)
+        case "connecting": return qsTr("Connecting to %1…").arg(hostName)
+        case "failed": return qsTr("Connection failed")
+        case "capture": return qsTr("Capture card not connected")
+        case "signin": return qsTr("Not signed in")
+        case "host": return qsTr("Select console")
+        case "nopair": return qsTr("No paired PS5 yet")
+        case "disabled": return qsTr("Controller control is off")
+        default: return qsTr("Waiting to connect")
         }
     }
     readonly property string detail: {
         switch (phase) {
-        case "occupied": return occupation.startsWith("xbox") ? qsTr("Xbox 串流正在运行") : qsTr("PS5 串流正在运行")
-        case "pin": return qsTr("在下方填写 PS5 的登录 PIN，不是 8 位配对码。")
+        case "occupied": return occupation.startsWith("xbox") ? qsTr("Xbox Remote Play is active") : qsTr("PS5 Remote Play is active")
+        case "pin": return qsTr("Enter the PS5 sign-in PIN below. It has four digits.")
         case "connected":
-            if (keyboard) return qsTr("档案：%1 · 布局：%2").arg(profileLabel).arg(liveLayout)
-            if (!padName) return qsTr("未检测到手柄")
-            return qsTr("正在转发：%1").arg(xbox ? padName
-                : qsTr("%1 · %2").arg(padName).arg(hasGyro ? qsTr("有陀螺仪") : qsTr("无陀螺仪")))
-        case "connecting": return operationStatus || qsTr("主机在待机时会先唤醒，约需 10–30 秒。")
-        case "failed": return operationStatus || qsTr("请检查主机和网络后重连。")
-        case "capture": return qsTr("画面来自采集卡，先连接采集卡再开始游戏。")
-        case "signin": return qsTr("登录 Xbox（微软）账号后选择主机。")
-        case "host": return qsTr("从下面的列表中选择要控制的 Xbox。")
-        case "nopair": return qsTr("在「连接」里配对一次，以后可以直接连接。")
-        case "disabled": return qsTr("开启后，操作经远程游玩发给主机，画面仍来自采集卡。")
+            if (keyboard) return qsTr("Profile: %1 · Layout: %2").arg(profileLabel).arg(liveLayout)
+            if (!padName) return qsTr("No controller detected")
+            return qsTr("Forwarding: %1").arg(xbox ? padName
+                : qsTr("%1 · %2").arg(padName).arg(hasGyro ? qsTr("gyro") : qsTr("no gyro")))
+        case "connecting": return operationStatus || qsTr("Waking a console from rest mode takes about 10–30 seconds.")
+        case "failed": return operationStatus || qsTr("Check the console and network, then reconnect.")
+        case "capture": return qsTr("Connect the capture card before you play. It supplies the picture.")
+        case "signin": return qsTr("Sign in to your Xbox (Microsoft) account, then choose a console.")
+        case "host": return qsTr("Choose the Xbox to control from the list below.")
+        case "nopair": return qsTr("Pair once under Connect to connect directly next time.")
+        case "disabled": return qsTr("Send controls through Remote Play while keeping the capture card as the video source.")
         default: return ""
         }
     }
@@ -125,27 +125,27 @@ ColumnLayout {
         ? (captureOnly ? xboxControl.message : xboxState.stream?.message) || xboxState.status || ""
         : (captureOnly ? ps5Control.message : "") || ps5.status || ""
     readonly property var shortcuts: !captured ? [] : [
-        { key: input?.unlockLabel || "F1", label: qsTr("释放键鼠") },
-        { key: input?.quickKeyLabel || "F2", label: qsTr("键位速查") },
-        { key: input?.driveKeyLabel || "F6", label: qsTr("切换步行/驾驶") }
+        { key: input?.unlockLabel || "F1", label: qsTr("Release keyboard & mouse") },
+        { key: input?.quickKeyLabel || "F2", label: qsTr("Key reference") },
+        { key: input?.driveKeyLabel || "F6", label: qsTr("Switch between on foot and driving") }
     ]
     readonly property string actionLabel: {
         switch (phase) {
-        case "occupied": return qsTr("断开它")
-        case "connecting": return qsTr("取消")
-        case "capture": return qsTr("打开采集卡")
-        case "failed": return qsTr("重连")
+        case "occupied": return qsTr("Disconnect it")
+        case "connecting": return qsTr("Cancel")
+        case "capture": return qsTr("Open capture card")
+        case "failed": return qsTr("Reconnect")
         default: return ""
         }
     }
     readonly property string primaryLabel: {
-        if (connecting) return qsTr("连接中…")
-        if (phase === "pin") return qsTr("等待登录 PIN")
-        if (xbox && !xboxState.signedIn) return qsTr("登录")
-        if (xbox && !paired) return qsTr("选择主机")
-        if (showPairForm) return qsTr("配对并连接")
-        if (captureOnly && enabledForCapture && !captureReady) return qsTr("打开采集卡")
-        return qsTr("连接 %1").arg(platformName)
+        if (connecting) return qsTr("Connecting…")
+        if (phase === "pin") return qsTr("Waiting for sign-in PIN")
+        if (xbox && !xboxState.signedIn) return qsTr("Sign in")
+        if (xbox && !paired) return qsTr("Select console")
+        if (showPairForm) return qsTr("Pair and connect")
+        if (captureOnly && enabledForCapture && !captureReady) return qsTr("Open capture card")
+        return qsTr("Connect to %1").arg(platformName)
     }
     readonly property bool primaryEnabled: !!bridge && !connecting && !occupation && phase !== "pin"
         && (!xbox || !!xboxModel) && (!xbox || !xboxState.signedIn || paired) && (!showPairForm || pairReady)
@@ -355,13 +355,13 @@ ColumnLayout {
         visible: page.captureOnly
         spacing: 10
         PanelText {
-            text: page.xbox ? qsTr("用远程游玩控制 Xbox") : qsTr("用远程游玩控制 PS5")
+            text: page.xbox ? qsTr("Control Xbox with Remote Play") : qsTr("Control the PS5 through Remote Play")
             color: Theme.t1
             font.pixelSize: Theme.fsBody
         }
         PanelToggle {
             objectName: "controller-panel-connection-enabled"
-            label: page.xbox ? qsTr("用远程游玩控制 Xbox") : qsTr("用远程游玩控制 PS5")
+            label: page.xbox ? qsTr("Control Xbox with Remote Play") : qsTr("Control the PS5 through Remote Play")
             checked: page.enabledForCapture
             enabled: !page.occupation
             onToggled: on => page.setCaptureOption("enabled", on)
@@ -370,7 +370,7 @@ ColumnLayout {
 
     PanelText {
         visible: page.captureOnly
-        text: qsTr("画面和声音来自采集卡，操作经远程游玩发给主机。")
+        text: qsTr("The capture card supplies video and audio while Remote Play sends controls to the console.")
     }
 
     ColumnLayout {
@@ -409,14 +409,14 @@ ColumnLayout {
                     Item { Layout.fillWidth: true }
                     ControllerPanelButton {
                         objectName: "controller-panel-ps5-wake"
-                        text: qsTr("唤醒")
+                        text: qsTr("Wake")
                         enabled: !page.ps5.busy
                         ghost: true
                         onClicked: page.bridge.ps5Wake()
                     }
                     ControllerPanelButton {
                         objectName: "controller-panel-ps5-forget"
-                        text: page.forgetHost === ps5Host.modelData.id ? qsTr("确认删除") : qsTr("删除配对")
+                        text: page.forgetHost === ps5Host.modelData.id ? qsTr("Confirm removal") : qsTr("Remove pairing")
                         enabled: !page.ps5.busy
                         onClicked: {
                             if (page.forgetHost === ps5Host.modelData.id) {
@@ -429,7 +429,7 @@ ColumnLayout {
                     }
                     ControllerPanelButton {
                         visible: page.forgetHost === ps5Host.modelData.id
-                        text: qsTr("取消")
+                        text: qsTr("Cancel")
                         ghost: true
                         onClicked: page.forgetHost = ""
                     }
@@ -440,7 +440,7 @@ ColumnLayout {
         ControllerPanelButton {
             objectName: "controller-panel-ps5-add"
             visible: page.paired
-            text: page.pairFormExpanded ? qsTr("收起配对") : qsTr("配对新主机")
+            text: page.pairFormExpanded ? qsTr("Hide pairing") : qsTr("Pair a new console")
             onClicked: page.scrollToPair()
         }
 
@@ -462,7 +462,7 @@ ColumnLayout {
                 anchors.margins: 12
                 spacing: 8
 
-                PanelText { text: qsTr("配对新主机"); color: Theme.t1; font.pixelSize: Theme.fsH3 }
+                PanelText { text: qsTr("Pair a new console"); color: Theme.t1; font.pixelSize: Theme.fsH3 }
                 PanelText { text: qsTr("%1 · %2").arg("1").arg("Account ID") }
                 RowLayout {
                     Layout.fillWidth: true
@@ -476,16 +476,16 @@ ColumnLayout {
                     }
                     ControllerPanelButton {
                         objectName: "controller-panel-ps5-account-help"
-                        text: qsTr("获取 Account ID")
+                        text: qsTr("Get Account ID")
                         maxTextWidth: 106
                         onClicked: page.bridge?.ps5OpenAccountChecker()
                     }
                 }
                 PanelText {
-                    text: qsTr("使用要配对的 PS5 用户对应的 PSN 账号查询，在这里填入数字 ID 或 8 字节 Base64。")
+                    text: qsTr("Look up the PSN account of the PS5 user you want to pair. Enter the numeric ID or the 8-byte Base64 value here.")
                 }
 
-                PanelText { text: qsTr("%1 · %2").arg("2").arg(qsTr("主机地址")) }
+                PanelText { text: qsTr("%1 · %2").arg("2").arg(qsTr("Host address")) }
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
@@ -493,17 +493,17 @@ ColumnLayout {
                         id: addressField
                         objectName: "controller-panel-ps5-address"
                         placeholderText: "192.168.1.x"
-                        Accessible.name: qsTr("主机地址")
+                        Accessible.name: qsTr("Host address")
                         enabled: !page.ps5.busy
                     }
                     ControllerPanelButton {
                         objectName: "controller-panel-ps5-scan"
-                        text: qsTr("查找")
+                        text: qsTr("Search")
                         enabled: !page.ps5.busy
                         onClicked: page.bridge?.ps5Scan()
                     }
                 }
-                PanelText { text: qsTr("PS5 设置 → 网络 → 连接状态；找不到时可手填 IP") }
+                PanelText { text: qsTr("PS5 Settings → Network → Connection Status; if it is not found, enter the IP by hand") }
                 Flow {
                     Layout.fillWidth: true
                     spacing: 5
@@ -517,12 +517,12 @@ ColumnLayout {
                     }
                 }
 
-                PanelText { text: qsTr("%1 · %2").arg("3").arg(qsTr("8 位配对码")) }
+                PanelText { text: qsTr("%1 · %2").arg("3").arg(qsTr("8-digit pairing code")) }
                 PanelField {
                     id: pairPin
                     objectName: "controller-panel-ps5-pair-pin"
                     placeholderText: "••••••••"
-                    Accessible.name: qsTr("8 位配对码")
+                    Accessible.name: qsTr("8-digit pairing code")
                     enabled: !page.ps5.busy
                     echoMode: TextInput.Password
                     passwordMaskDelay: 0
@@ -531,7 +531,7 @@ ColumnLayout {
                     validator: RegularExpressionValidator { regularExpression: /^[0-9]{0,8}$/ }
                     onAccepted: page.connectOrPair()
                 }
-                PanelText { text: qsTr("PS5 设置 → 系统 → 远程游玩 → 关联设备") }
+                PanelText { text: qsTr("PS5 Settings → System → Remote Play → Link Device") }
                 PanelText {
                     visible: text.length > 0
                     text: page.ps5.status || ""
@@ -542,7 +542,7 @@ ColumnLayout {
 
         PanelText {
             visible: page.pinRequested
-            text: qsTr("登录 PIN")
+            text: qsTr("Sign-in PIN")
             color: Theme.t1
             font.pixelSize: Theme.fsBody
         }
@@ -556,7 +556,7 @@ ColumnLayout {
         }
         PanelText {
             visible: page.pinRequested
-            text: loginPin.feedback || qsTr("PS5 提示时填写，不是 8 位配对码")
+            text: loginPin.feedback || qsTr("Enter it when the PS5 asks; not the 8-digit pairing code")
             color: loginPin.feedback ? Theme.warn : Theme.t2
         }
     }
@@ -570,14 +570,14 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.minimumHeight: Theme.rowMinHeight
             PanelText {
-                text: page.xboxState.signedIn ? qsTr("已登录") : qsTr("未登录")
+                text: page.xboxState.signedIn ? qsTr("Signed in") : qsTr("Not signed in")
                 color: Theme.t1
                 font.pixelSize: Theme.fsBody
             }
             ControllerPanelButton {
                 objectName: "controller-panel-xbox-account-action"
                 visible: page.xboxState.signedIn === true
-                text: qsTr("退出登录")
+                text: qsTr("Sign out")
                 enabled: !!page.xboxModel && !page.xboxState.busy
                 ghost: true
                 onClicked: page.xboxModel.signOut()
@@ -602,7 +602,7 @@ ColumnLayout {
                 spacing: 6
 
                 PanelText {
-                    text: qsTr("打开 %1，输入下面的登录码。").arg(page.xboxState.verificationUri || "https://www.microsoft.com/link")
+                    text: qsTr("Open %1 and enter the sign-in code below.").arg(page.xboxState.verificationUri || "https://www.microsoft.com/link")
                 }
                 PanelText {
                     objectName: "controller-panel-xbox-code"
@@ -612,7 +612,7 @@ ColumnLayout {
                     font.pixelSize: Theme.fsH3
                 }
                 ControllerPanelButton {
-                    text: qsTr("在浏览器打开登录页")
+                    text: qsTr("Open the sign-in page in the browser")
                     onClicked: page.xboxModel?.openSignInPage()
                 }
             }
@@ -634,10 +634,10 @@ ColumnLayout {
         RowLayout {
             Layout.fillWidth: true
             visible: page.xboxState.signedIn === true
-            PanelText { text: qsTr("主机要用同一个账号登录，并在 设置 → 设备和连接 → 远程功能 里启用远程功能") }
+            PanelText { text: qsTr("The console must be signed in with the same account, with remote features enabled under Settings → Devices & connections → Remote features") }
             ControllerPanelButton {
                 objectName: "controller-panel-xbox-refresh"
-                text: qsTr("刷新")
+                text: qsTr("Refresh")
                 enabled: !page.xboxState.busy
                 onClicked: page.xboxModel?.refresh()
             }
@@ -649,7 +649,7 @@ ColumnLayout {
         }
         PanelText {
             objectName: "controller-panel-xbox-kbm-hint"
-            text: qsTr("使用键鼠前请先关闭直连 Xbox 主机的实体手柄，电脑端无需插手柄；若游戏内无响应，连接后点击「重新挂载手柄」。")
+            text: qsTr("Turn off any physical controller linked directly to the Xbox before using keyboard & mouse (no controller is needed on PC). If a game doesn't respond, click \"Re-mount controller\" after connecting.")
         }
     }
 
@@ -664,15 +664,15 @@ ColumnLayout {
             Layout.minimumWidth: 0
             spacing: 4
             PanelText {
-                text: qsTr("后台也转发手柄")
+                text: qsTr("Forward the controller in the background")
                 color: Theme.t1
                 font.pixelSize: Theme.fsBody
             }
-            PanelText { text: qsTr("离开 Veyra 后，实体手柄仍会控制主机。") }
+            PanelText { text: qsTr("The controller still controls the console when you switch away from Veyra.") }
         }
         PanelToggle {
             objectName: "controller-panel-connection-background"
-            label: qsTr("后台也转发手柄")
+            label: qsTr("Forward the controller in the background")
             checked: page.control.background === true
             onToggled: on => page.setCaptureOption("background", on)
         }
@@ -684,12 +684,12 @@ ColumnLayout {
         visible: page.captureOnly && page.enabledForCapture
         enabledSwitch: false
         compactHeader: true
-        title: qsTr("为什么还在收 720p 画面？")
+        title: qsTr("Why is a 720p stream still coming in?")
         glyph: "gamepad"
 
         PanelText {
-            text: page.xbox ? qsTr("Xbox 的 720p 保活画面收到即丢弃，采集卡负责实际画面和声音。")
-                 : qsTr("PS5 仍会发一路 720p 30fps、约 5 Mbps 的保活画面，本机收到即丢弃；PS5 同一时间只允许一个远程游玩连接。再串流时记得选择上面的「音频输入」。")
+            text: page.xbox ? qsTr("Veyra discards the Xbox 720p keepalive stream. The capture card supplies the video and audio.")
+                 : qsTr("PS5 still sends a 720p 30fps keep-alive video at about 5 Mbps, discarded on arrival. PS5 allows only one Remote Play connection at a time. Select an Audio input above when streaming again.")
         }
     }
 
@@ -709,17 +709,17 @@ ColumnLayout {
             objectName: "controller-panel-xbox-resync"
             visible: page.xbox && page.connected
             ghost: true
-            text: qsTr("重新挂载手柄")
+            text: qsTr("Re-mount controller")
             onClicked: {
                 if (page.bridge?.resyncXboxGamepad && page.bridge.resyncXboxGamepad()) {
-                    page.xboxResyncFeedback = qsTr("已向 Xbox 重新挂载虚拟手柄，约 0.5 秒后生效")
+                    page.xboxResyncFeedback = qsTr("Virtual controller re-mounted to Xbox; active in ~0.5 s")
                 }
             }
         }
         ControllerPanelButton {
             objectName: "controller-panel-connection-disconnect"
             visible: page.connected
-            text: qsTr("断开")
+            text: qsTr("Disconnect")
             onClicked: {
                 page.xboxResyncFeedback = ""
                 page.disconnectOrCancel()

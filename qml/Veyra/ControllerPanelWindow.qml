@@ -38,7 +38,7 @@ Window {
     transientParent: owner
     flags: Qt.Tool | Qt.FramelessWindowHint
     color: Theme.card
-    title: qsTr("手柄控制")
+    title: qsTr("Controller control")
     visible: ownerVisible && opened
 
     readonly property bool keyboard: xbox ? input?.xboxKeyboardEnabled === true : input?.ps5KeyboardEnabled === true
@@ -226,7 +226,7 @@ Window {
                     objectName: "controller-panel-expand"
                     icon: true
                     iconName: "gamepad"
-                    tip: qsTr("展开手柄面板")
+                    tip: qsTr("Expand controller panel")
                     onClicked: panel.open({platform: panel.platformKey})
                 }
                 Rectangle {
@@ -258,7 +258,7 @@ Window {
                         VIcon { name: "gamepad"; size: 19; color: Theme.accent }
                         Text {
                             Layout.fillWidth: true
-                            text: qsTr("手柄控制")
+                            text: qsTr("Controller control")
                             font.family: Theme.fontUi
                             font.pixelSize: Theme.fsH3
                             font.weight: Font.DemiBold
@@ -287,7 +287,7 @@ Window {
                             icon: true
                             iconName: "settings"
                             ghost: true
-                            tip: qsTr("更多手柄设置")
+                            tip: qsTr("More controller settings")
                             onClicked: options.openAt(menuButton, "down")
                         }
                         ControllerPanelButton {
@@ -295,7 +295,7 @@ Window {
                             icon: true
                             iconName: "x"
                             ghost: true
-                            tip: qsTr("关闭窗口")
+                            tip: qsTr("Close window")
                             onClicked: panel.dismiss()
                         }
                     }
@@ -303,11 +303,11 @@ Window {
                     RowLayout {
                         Layout.fillWidth: true
                         visible: panel.overlay
-                        VTag { text: qsTr("覆盖画面中") }
+                        VTag { text: qsTr("Overlays the picture") }
                         Item { Layout.fillWidth: true }
                         ControllerPanelButton {
                             objectName: "controller-panel-collapse"
-                            text: qsTr("收起")
+                            text: qsTr("Collapse")
                             ghost: true
                             onClicked: panel.collapse()
                         }
@@ -329,12 +329,12 @@ Window {
                         Layout.fillWidth: true
                         current: panel.page
                         steps: [
-                            {id: "connect", label: qsTr("连接"), done: panel.connected || connection.paired, enabled: true},
-                            {id: "method", label: qsTr("方式"), done: panel.wasVisited("method"), enabled: true},
-                            {id: "bindings", label: qsTr("键位"), done: panel.bindingsDone,
-                                enabled: panel.keyboard, hint: qsTr("键盘鼠标模式下可用")},
-                            {id: "feel", label: qsTr("手感"), done: panel.input?.tuning?.dpiConfirmed === true,
-                                enabled: panel.keyboard, hint: qsTr("键盘鼠标模式下可用")}
+                            {id: "connect", label: qsTr("Connect"), done: panel.connected || connection.paired, enabled: true},
+                            {id: "method", label: qsTr("Method"), done: panel.wasVisited("method"), enabled: true},
+                            {id: "bindings", label: qsTr("Bindings"), done: panel.bindingsDone,
+                                enabled: panel.keyboard, hint: qsTr("Available in keyboard & mouse mode")},
+                            {id: "feel", label: qsTr("Aim"), done: panel.input?.tuning?.dpiConfirmed === true,
+                                enabled: panel.keyboard, hint: qsTr("Available in keyboard & mouse mode")}
                         ]
                         onPicked: step => panel.selectPage(step)
                     }
@@ -412,7 +412,7 @@ Window {
                             primary: true
                             enabled: panel.connected || connection.primaryEnabled
                             text: !panel.connected ? connection.primaryLabel : panel.input?.aimArmed === true
-                                ? qsTr("返回游戏开始测试") : qsTr("开始键鼠控制")
+                                ? qsTr("Return to game and start test") : qsTr("Start keyboard & mouse")
                             iconName: panel.connected ? "play" : ""
                             onClicked: panel.primaryAction()
                         }
@@ -420,7 +420,7 @@ Window {
                             Layout.fillWidth: true
                             visible: panel.connected
                             horizontalAlignment: Text.AlignHCenter
-                            text: panel.keyboard ? qsTr("也可以直接点击画面") : qsTr("手柄已在转发")
+                            text: panel.keyboard ? qsTr("You can also click the picture") : qsTr("Controller is sending input")
                             color: Theme.t2
                             font.family: Theme.fontUi
                             font.pixelSize: Theme.fsSmall
@@ -433,8 +433,8 @@ Window {
                     id: options
                     objectName: "controller-panel-options"
                     items: [
-                        {id: "advanced", label: qsTr("高级设置"), icon: "settings"},
-                        {id: "reset", label: qsTr("重置本页"), icon: "rotateCcw",
+                        {id: "advanced", label: qsTr("Advanced settings"), icon: "settings"},
+                        {id: "reset", label: qsTr("Reset this page"), icon: "rotateCcw",
                             disabled: panel.page !== "bindings" && panel.page !== "feel"}
                     ]
                     onPicked: (index, item) => {
@@ -488,7 +488,7 @@ Window {
                         spacing: 8
                         Text {
                             Layout.alignment: Qt.AlignHCenter
-                            text: qsTr("键鼠控制中")
+                            text: qsTr("Keyboard & mouse active")
                             color: Theme.t1
                             font.family: Theme.fontUi
                             font.pixelSize: Theme.fsH3
@@ -498,7 +498,7 @@ Window {
                             spacing: 6
                             KeyCap { text: panel.input?.unlockLabel ?? "F1" }
                             Text {
-                                text: qsTr("释放键鼠")
+                                text: qsTr("Release keyboard & mouse")
                                 color: Theme.t1
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fsBody

@@ -135,7 +135,7 @@ Item {
             backend.fgAntiFlicker=false
             const control=createTemporaryObject(protectionControl,fixture)
             verify(control)
-            compare(control.label,"补帧保护")
+            compare(control.label,"Frame Generation Protection")
             const sw=findChild(control,"fixture-hud-fg-anti-flicker")
             verify(sw)
             compare(sw.checked,false)

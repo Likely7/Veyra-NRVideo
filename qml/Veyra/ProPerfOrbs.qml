@@ -19,8 +19,8 @@ RowLayout {
         known: veyra.chainTotalMsKnown && veyra.stageBudgetMs > 0
         fraction: known ? veyra.chainTotalMs / veyra.stageBudgetMs : 0
         value: veyra.chainTotalMsKnown ? veyra.chainTotalMs.toFixed(1) + "ms" : "—"
-        label: qsTr("处理耗时")
-        tip: qsTr("增强链最近一秒平均耗时，环 = 占单帧时间预算") + (veyra.stageBudgetMs > 0 ? " " + veyra.stageBudgetMs.toFixed(1) + " ms" : "") + qsTr(" 的比例 · 点击打开性能诊断")
+        label: qsTr("Processing time")
+        tip: qsTr("1 s avg GPU time; ring = share of frame budget") + (veyra.stageBudgetMs > 0 ? " " + veyra.stageBudgetMs.toFixed(1) + " ms" : "") + qsTr(" · Click to open performance diagnostics")
     }
     ProPerfOrb {
         size: parent.size
@@ -28,8 +28,8 @@ RowLayout {
         known: veyra.gpuUtilizationKnown
         fraction: veyra.gpuUtilization / 100
         value: known ? Math.round(veyra.gpuUtilization) + "%" : "—"
-        label: qsTr("GPU 占用")
-        tip: qsTr("Windows GPU 引擎占用率（") + (veyra.gpuMonitorName || qsTr("全部显卡")) + qsTr("），每秒采样；可在「设置 → 性能」更换监控显卡 · 点击打开性能诊断")
+        label: qsTr("GPU usage")
+        tip: qsTr("Windows GPU engine usage (") + (veyra.gpuMonitorName || qsTr("All GPUs")) + qsTr("), sampled every second; change monitored GPU in Settings → Performance · Click to open diagnostics")
     }
     // How much of one source frame's time the enhancement chain uses (the plan's
     // "负载预算 = 耗时 / 预算"). It used to show output fps / target fps, which
@@ -40,8 +40,8 @@ RowLayout {
         known: veyra.chainTotalMsKnown && veyra.stageBudgetMs > 0
         fraction: known ? veyra.chainTotalMs / veyra.stageBudgetMs : 0
         value: known ? Math.round(veyra.chainTotalMs / veyra.stageBudgetMs * 100) + "%" : "—"
-        label: qsTr("负载预算")
-        tip: qsTr("增强链 GPU 耗时占单帧时间预算（") + veyra.stageBudgetMs.toFixed(1)
-             + qsTr(" ms）的比例；超过 100% 就跟不上源帧率。当前状态：") + veyra.runStatus + qsTr(" · 点击打开性能诊断")
+        label: qsTr("Load budget")
+        tip: qsTr("Enhancement GPU time vs. frame budget (") + veyra.stageBudgetMs.toFixed(1)
+             + qsTr(" ms); above 100% it cannot keep up with the source frame rate. Current state: ") + veyra.runStatus + qsTr(" · Click to open performance diagnostics")
     }
 }
