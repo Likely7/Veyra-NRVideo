@@ -252,6 +252,24 @@ Window {
         }
     }
 
+    readonly property var gameSubHudState: ({
+        active: veyra.gameSubEnabled,
+        caption: veyra.gameSubCaption,
+        music: veyra.gameSubMusic,
+        policeStatus: veyra.gameSubPolice.status || null,
+        policeDisplayMode: Number(veyra.preferences.gameSubPoliceDisplayMode ?? 1),
+        timeSeconds: veyra.gameSubPolice.timeSeconds || 0,
+        musicSize: Number(veyra.preferences.gameSubLyricsSize ?? 1),
+        musicEnabled: Number(veyra.preferences.gameSubLyricsEnabled ?? 1) !== 0,
+        musicPosition: ["right","left","top","bottom"][Number(veyra.preferences.gameSubLyricsPosition ?? 0)] || "right",
+        displayMode: veyra.gameSubDisplayMode,
+        size: Number(veyra.preferences.gameSubSize ?? 1),
+        position: ["belowOfficial","top","aboveOfficial"][Number(veyra.preferences.gameSubPosition ?? 0)],
+        reducedMotion: veyra.reducedMotion
+    })
+    readonly property var gameSubRecordingState: veyra.recordingState?.includeGameSubHud === true ? gameSubHudState : null
+    onGameSubRecordingStateChanged: if (gameSubRecordingState) veyra.updateRecordingHud(gameSubRecordingState)
+
     // One owned, transparent Qt Quick surface above the native D3D12 HWND.
     // It adds no video texture, GPU readback, browser, taskbar entry or input grab.
     Window {
@@ -292,22 +310,9 @@ Window {
             anchors.fill: parent
             active: veyra.gameSubEnabled
             source: veyra.gameSubHudSource
-            hudState: ({
-                active: veyra.gameSubEnabled,
-                caption: veyra.gameSubCaption,
-                music: veyra.gameSubMusic,
-                policeStatus: veyra.gameSubPolice.status || null,
-                policeDisplayMode: Number(veyra.preferences.gameSubPoliceDisplayMode ?? 1),
-                timeSeconds: veyra.gameSubPolice.timeSeconds || 0,
-                musicSize: Number(veyra.preferences.gameSubLyricsSize ?? 1),
-                musicEnabled: Number(veyra.preferences.gameSubLyricsEnabled ?? 1) !== 0,
-                musicPosition: ["right","left","top","bottom"][Number(veyra.preferences.gameSubLyricsPosition ?? 0)] || "right",
+            hudState: Object.assign({},root.gameSubHudState,{
                 layout: videoOverlayWindow.layoutData,
-                displayMode: veyra.gameSubDisplayMode,
-                size: Number(veyra.preferences.gameSubSize ?? 1),
-                position: ["belowOfficial","top","aboveOfficial"][Number(veyra.preferences.gameSubPosition ?? 0)],
-                bottomInset: veyra.subtitleBottomInset,
-                reducedMotion: veyra.reducedMotion
+                bottomInset: veyra.subtitleBottomInset
             })
             onLoadFailed: message => {
                 veyra.gameSubEnabled = false

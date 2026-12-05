@@ -537,6 +537,8 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 QVariantMap state;
                 state["active"]=live.active;
                 state["failed"]=live.failed;
+                if(!live.active)impl_->recordingHud.reset();
+                state["includeGameSubHud"]=bool(impl_->recordingHud);
                 state["finishing"]=live.finishing;
                 state["path"]=QString::fromStdWString(live.path);
                 state["error"]=live.error.empty()?QString():uiText(live.error);
