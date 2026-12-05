@@ -14,14 +14,12 @@ namespace veyra::pipeline {
 class AntiAliasPass {
 public:
     static constexpr UINT kConstantCount=16;
-    bool initialize(ID3D12Device* device,const engine::AntiAliasSettings& settings,uint32_t width,uint32_t height);
-    void refresh(const engine::AntiAliasSettings& settings);
-    void createViews(ID3D12Device* device,DescriptorStager& stager,ID3D12Resource* input,ID3D12Resource* output);
-    // Records every pass of the method; `reset` (seek, scene cut, timeline
-    // discontinuity) drops the temporal history before this frame.
-    bool dispatch(ID3D12GraphicsCommandList* list,StateTracker& tracker,bool hdrWorking,bool reset);
+    bool initialize(ID3D12Device*,const engine::AntiAliasSettings&,uint32_t,uint32_t) { return false; }
+    void refresh(const engine::AntiAliasSettings&) {}
+    void createViews(ID3D12Device*,DescriptorStager&,ID3D12Resource*,ID3D12Resource*) {}
+    bool dispatch(ID3D12GraphicsCommandList*,StateTracker&,bool,bool) { return false; }
     const engine::AntiAliasSettings& settings() const { return settings_; }
-    std::string describe() const;
+    std::string describe() const { return {}; }
     bool historyValid() const { return historyValid_; }
 private:
     struct Stage { ComputePass pass; UINT srvCount=0; };

@@ -19,7 +19,7 @@ class NgxCoreHost;
 class DlssSrBackend {
 public:
     DlssSrBackend() = default;
-    ~DlssSrBackend();
+    ~DlssSrBackend() = default;
 
     DlssSrBackend(const DlssSrBackend&) = delete;
     DlssSrBackend& operator=(const DlssSrBackend&) = delete;
@@ -53,25 +53,17 @@ public:
 
     // Creates the SR feature through the core NGX API. The core host must be
     // initialized before calling this.
-    bool create(NgxCoreHost& coreHost,
-                ID3D12GraphicsCommandList* cmdList,
-                NVSDK_NGX_Parameter* params,
-                const CreateDesc& desc,
-                Status& status);
-
-    bool release();
+    bool create(NgxCoreHost&, ID3D12GraphicsCommandList*, NVSDK_NGX_Parameter*, const CreateDesc&, Status&) { return false; }
+    bool release() { return true; }
 
     // Evaluates SR for one frame on the given command list.
-    bool evaluate(ID3D12GraphicsCommandList* cmdList,
-                  NVSDK_NGX_Parameter* params,
-                  const EvalDesc& desc,
-                  Status& status);
+    bool evaluate(ID3D12GraphicsCommandList*, NVSDK_NGX_Parameter*, const EvalDesc&, Status&) { return false; }
 
     bool created() const { return handle_ != nullptr; }
     uint64_t createResult() const { return createResult_; }
     uint64_t evaluateCount() const { return evaluateCount_; }
     uint64_t bypassCount() const { return bypassCount_; }
-    bool isBypass() const; // true when input == output extent (never for DLAA)
+    bool isBypass() const { return false; }
 
     // 1:1 bypass: the entire SR backend is skipped (Playbook section 11).
     // Checks BOTH dimensions to handle non-uniform extents correctly.

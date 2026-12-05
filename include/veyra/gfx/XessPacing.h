@@ -67,12 +67,11 @@ public:
 
     // Installs the hook when the session really asks for more than one generated
     // frame. Anything that does not match the audited provider refuses.
-    static State install(HMODULE provider, uint32_t generatedFrames);
-    static void release();
-    static State snapshot();
-    static bool installed();
-    // Read-only identity check, mirroring XessMfgUnlock::providerIsAudited.
-    static bool providerIsAudited(const std::wstring& path);
+    static State install(HMODULE, uint32_t) { return {}; }
+    static void release() {}
+    static State snapshot() { return {}; }
+    static bool installed() { return false; }
+    static bool providerIsAudited(const std::wstring&) { return false; }
 };
 
 } // namespace veyra::gfx

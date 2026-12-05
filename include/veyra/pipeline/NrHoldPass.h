@@ -25,19 +25,14 @@ public:
     // fed NR (possibly a different extent under the realtime NR policy, which
     // the shader rescales). Both are borrowed; the pass allocates its own
     // history at the NR extent.
-    bool initialize(ID3D12Device* device, uint32_t width, uint32_t height,
-                    ID3D12Resource* current, ID3D12Resource* base);
-    // `reset` (seek, scene cut, resize, source switch, pause/resume) publishes
-    // the current value and holds nothing. `strength` 0 is refused: callers must
-    // skip the call instead, so the disabled path records no dispatch at all.
-    void run(ID3D12GraphicsCommandList* list, StateTracker& tracker, bool reset,
-             float strength, float tolerance);
+    bool initialize(ID3D12Device*, uint32_t, uint32_t, ID3D12Resource*, ID3D12Resource*) { return false; }
+    void run(ID3D12GraphicsCommandList*, StateTracker&, bool, float, float) {}
     // The stabilised result, valid until the next run(). The caller copies this
     // into whatever texture the rest of the graph already reads.
     ID3D12Resource* result() const { return output_[index_ ^ 1u].Get(); }
     bool active() const { return valid_; }
     void reset() { valid_ = false; }
-    void close();
+    void close() {}
 
 private:
     ComputePass pass_;

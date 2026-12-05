@@ -35,14 +35,11 @@ public:
     // input extent: the original graph aliased the working texture instead of
     // downsampling, and that byte-exact behaviour must survive. Null means the
     // layer allocates its own NR-extent input and the downsample runs.
-    bool create(ID3D12Device* device, uint32_t width, uint32_t height,
-                uint32_t fullWidth, uint32_t fullHeight,
-                ID3D12Resource* zeroMotion, ID3D12Resource* zeroDepth,
-                ID3D12Resource* borrowedInput = nullptr, ID3D12Resource* borrowedMotion = nullptr,
-                bool allocateOutputFull = true);
-    bool createResidualStack(ID3D12Device* device,uint32_t width,uint32_t height);
-    void close();
-    bool createAmdHdrProxy(ID3D12Device* device);
+    bool create(ID3D12Device*, uint32_t, uint32_t, uint32_t, uint32_t, ID3D12Resource*, ID3D12Resource*,
+                ID3D12Resource* = nullptr, ID3D12Resource* = nullptr, bool = true) { return false; }
+    bool createResidualStack(ID3D12Device*,uint32_t,uint32_t) { return false; }
+    void close() {}
+    bool createAmdHdrProxy(ID3D12Device*) { return false; }
 
     bool created() const { return proxy_ != nullptr; } // A real inference instance.
     NVSDK_NGX_Handle* handle() const { return handle_; }

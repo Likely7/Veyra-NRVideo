@@ -20,24 +20,16 @@ namespace veyra::pipeline {
 class NrReusePass {
 public:
     struct MotionTarget { ID3D12Resource* texture = nullptr; uint32_t width = 0, height = 0; };
-    bool initialize(ID3D12Device* device, uint32_t width, uint32_t height,
-                    uint32_t flowWidth, uint32_t flowHeight,
-                    ID3D12Resource* source, ID3D12Resource* output, ID3D12Resource* flow,
-                    const std::vector<MotionTarget>& targets);
-    // Every frame with flow: motion back to the last inferred frame. `chain`
-    // is true when the previous frame reused.
-    void compose(ID3D12GraphicsCommandList* list, StateTracker& tracker, bool chain);
-    // Inferred frame after a reused one: overwrite NR's motion inputs.
-    void writeMotionTargets(ID3D12GraphicsCommandList* list, StateTracker& tracker);
-    // Inferred frame: keep its chain output and input for a following reuse.
-    void store(ID3D12GraphicsCommandList* list, StateTracker& tracker);
-    // Reused frame: output = source + carried change, outside `protection`.
-    void reuse(ID3D12GraphicsCommandList* list, StateTracker& tracker, const engine::ProtectionSettings& protection);
+    bool initialize(ID3D12Device*, uint32_t, uint32_t, uint32_t, uint32_t, ID3D12Resource*, ID3D12Resource*, ID3D12Resource*, const std::vector<MotionTarget>&) { return false; }
+    void compose(ID3D12GraphicsCommandList*, StateTracker&, bool) {}
+    void writeMotionTargets(ID3D12GraphicsCommandList*, StateTracker&) {}
+    void store(ID3D12GraphicsCommandList*, StateTracker&) {}
+    void reuse(ID3D12GraphicsCommandList*, StateTracker&, const engine::ProtectionSettings&) {}
     // Motion for the temporal stabiliser: identical to the flow after an
     // inferred frame, chained after a reused one.
     ID3D12Resource* motion() const { return motion_.Get(); }
     uint64_t bytes() const { return bytes_; }
-    void close();
+    void close() {}
 
     // Perceptual box-luma mismatch: full weight below kLow, none above kHigh.
     static constexpr float kLow = 0.03f, kHigh = 0.08f;

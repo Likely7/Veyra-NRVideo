@@ -43,20 +43,12 @@ public:
 
     // Installs the unlock into the mapped provider image. Idempotent. Passing
     // generatedFrames <= 1 leaves the provider untouched (stock 2X).
-    static State apply(HMODULE provider, uint32_t generatedFrames);
-    // Records the runtime-reported interpolation ceiling after the XeFG context
-    // exists, so the settings UI can offer exactly what is supported.
-    static void reportRuntimeCeiling(uint32_t maxInterpolations);
-    // Restores every patched byte. Safe to call repeatedly and when nothing was
-    // applied.
-    static void release();
-
-    static State snapshot();
-    static bool applied();
-    // Read-only identity check: true when the provider file at `path` is the
-    // audited build these byte tables apply to. Never patches anything, so the
-    // settings UI can offer 3X/4X before a session has run.
-    static bool providerIsAudited(const std::wstring& path);
+    static State apply(HMODULE, uint32_t) { return {}; }
+    static void reportRuntimeCeiling(uint32_t) {}
+    static void release() {}
+    static State snapshot() { return {}; }
+    static bool applied() { return false; }
+    static bool providerIsAudited(const std::wstring&) { return false; }
 };
 
 } // namespace veyra::gfx

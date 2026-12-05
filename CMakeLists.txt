@@ -242,16 +242,6 @@ add_library(veyra_gfx STATIC
   src/gfx/PresentSink.cpp
   src/gfx/EdidSource.cpp
   src/gfx/GpuKeepWarm.cpp
-  src/gfx/XessPresenter.cpp
-  src/gfx/XessMfgUnlock.cpp
-  src/gfx/XessPacing.cpp
-  src/gfx/FsrFgPresenter.cpp
-  src/gfx/AmfFrcBackend.cpp
-  src/gfx/RifeDmlBackend.cpp
-  src/gfx/AmfVideoSrBackend.cpp
-  src/gfx/FsrSrBackend.cpp
-  src/gfx/XessSrBackend.cpp
-  src/gfx/Fsr4SrBackend.cpp
 )
 veyra_apply_warnings(veyra_gfx)
 target_compile_features(veyra_gfx PUBLIC cxx_std_20)
@@ -316,14 +306,10 @@ if(VEYRA_ENABLE_EXPERIMENTAL_DLSSNR)
 add_library(veyra_ngx STATIC
   src/ngx/NgxCoreHost.cpp
   src/ngx/NgxCoreCache.cpp
-  src/ngx/DlssNrRuntimeAdapter.cpp
   src/ngx/NrModelWeights.cpp
   src/ngx/NvapiLifetime.cpp
-  src/ngx/DlssSrBackend.cpp
     src/ngx/VideoSrBackend.cpp
     src/ngx/TrueHdrBackend.cpp
-  src/ngx/AnrProvider.cpp
-  src/ngx/DlssFgBackend.cpp
   src/ngx/FgCompatibilitySession.cpp
   src/ngx/compat/hde/hde64.c
   src/ngx/AdaMfgUnlock.cpp
@@ -625,19 +611,13 @@ add_library(veyra_pipeline STATIC
   src/pipeline/ColorGradeTables.cpp
   src/pipeline/ColorGradeInstance.cpp
   src/pipeline/ColorDetailPass.cpp
-  src/pipeline/AntiAliasPass.cpp
-  src/pipeline/SmaaLookupTables.cpp
-  src/pipeline/NrInstance.cpp
   src/pipeline/AmdHipPreflight.cpp
-  src/pipeline/LmxxfNrBackend.cpp
-  src/pipeline/Rdna3NrBackend.cpp
   src/pipeline/VfgBackend.cpp
   src/pipeline/VfgAmdDmlBackend.cpp
   src/pipeline/VfgEma32OnnxBuilder.cpp
   src/pipeline/VfgMediumOnnxBuilder.cpp
   src/pipeline/VfgAmpereCompat.cpp
   src/pipeline/VfgFlowScalePatch.cpp
-  src/pipeline/VfxSrBackend.cpp
 )
 veyra_apply_warnings(veyra_pipeline)
 # FFmpeg/NVOF headers are third-party: /WX stays off for this target.
@@ -718,8 +698,6 @@ add_dependencies(veyra_pipeline veyra_shader_color_grade veyra_shader_color_deta
 # Spatial anti-aliasing (#53): FXAA / SMAA / MLAA ported from SAOG0721/Magpie
 # d687997 (sources and notices: THIRD_PARTY_NOTICES.md). Quality tiers of one
 # source are separate .dxil variants.
-veyra_add_compute_shader(veyra_shader_video_denoise VideoDenoise)
-add_dependencies(veyra_pipeline veyra_shader_video_denoise)
 veyra_add_compute_shader(veyra_shader_aa_luma AaLuma)
 veyra_add_compute_shader_variant(veyra_shader_aa_fxaa3 AaFxaa AaFxaa3 FXAA_PRESET=3)
 veyra_add_compute_shader_variant(veyra_shader_aa_fxaa4 AaFxaa AaFxaa4 FXAA_PRESET=4)
@@ -863,7 +841,7 @@ endif()
 # EnhanceGraph (the real GPU chain) needs the NGX + NVOF backends; wire it
 # into veyra_pipeline only when both exist so bare contract builds still work.
 if(TARGET veyra_ngx AND TARGET veyra_nvof AND VEYRA_FFMPEG_ROOT)
-  target_sources(veyra_pipeline PRIVATE src/pipeline/EnhanceGraph.cpp src/pipeline/AmdFlowPyramid.cpp src/pipeline/NisScaler.cpp src/pipeline/HudLock.cpp src/pipeline/SubtitleHold.cpp src/pipeline/HudProtect.cpp src/pipeline/BorderGuard.cpp src/pipeline/FgAntiFlicker.cpp src/pipeline/NrTemporalPass.cpp src/pipeline/NrHoldPass.cpp src/pipeline/NrReusePass.cpp src/core/SceneCadenceAnalyzer.cpp)
+  target_sources(veyra_pipeline PRIVATE src/pipeline/EnhanceGraph.cpp src/pipeline/AmdFlowPyramid.cpp src/pipeline/NisScaler.cpp src/pipeline/HudLock.cpp src/pipeline/HudProtect.cpp src/pipeline/BorderGuard.cpp src/pipeline/FgAntiFlicker.cpp src/core/SceneCadenceAnalyzer.cpp)
   target_include_directories(veyra_pipeline PRIVATE ${FFMPEG_INCLUDE_DIRS})
   target_link_libraries(veyra_pipeline PRIVATE veyra_ngx veyra_nvof ${FFMPEG_LIBRARIES})
   add_dependencies(veyra_pipeline
@@ -2065,8 +2043,6 @@ target_link_options(veyra_hdr_tuning_tests PRIVATE /STACK:33554432)
   target_compile_options(veyra_anti_alias_gpu_tests PRIVATE /utf-8)
   target_compile_definitions(veyra_anti_alias_gpu_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(veyra_anti_alias_gpu_tests PRIVATE veyra_engine)
-  # Beauty node: face detector, passes and their tests.
-  include(cmake/VeyraBeauty.cmake)
   target_compile_features(veyra_effect_slot_regression_tests PRIVATE cxx_std_20)
   target_compile_options(veyra_effect_slot_regression_tests PRIVATE /utf-8)
   target_compile_definitions(veyra_effect_slot_regression_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

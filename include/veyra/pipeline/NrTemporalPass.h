@@ -14,15 +14,13 @@ namespace veyra::pipeline {
 // the pair of half-resolution textures.
 class NrTemporalPass {
 public:
-    bool initialize(ID3D12Device*,ID3D12Resource* base,ID3D12Resource* motion,ID3D12Resource* output,
-                    engine::NrAntiFlicker tier=engine::NrAntiFlicker::Flow);
+    bool initialize(ID3D12Device*,ID3D12Resource*,ID3D12Resource*,ID3D12Resource*,
+                    engine::NrAntiFlicker =engine::NrAntiFlicker::Flow) { return false; }
     ID3D12Resource* raw()const{return raw_.Get();}
-    void run(ID3D12GraphicsCommandList*,StateTracker&,bool reset,bool haveMotion,double frameMs,
-             float total,const engine::ProtectionSettings& protection,
-             const engine::NrCorrectionSettings& correction={},bool hdr=false,
-             const engine::NrFineTuneSettings& fineTune={});
+    void run(ID3D12GraphicsCommandList*,StateTracker&,bool,bool,double,float,const engine::ProtectionSettings&,
+             const engine::NrCorrectionSettings& ={},bool =false,const engine::NrFineTuneSettings& ={}) {}
     void reset(){valid_=false;}
-    void close();
+    void close() {}
 private:
     ComputePass pass_;
     // Only allocated for the low-frequency tier. The reduce pass writes both

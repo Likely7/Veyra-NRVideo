@@ -17,18 +17,14 @@ namespace veyra::pipeline {
 class BeautyPass {
 public:
     static constexpr UINT kConstantCount = 32;
-    bool initialize(ID3D12Device* device, const engine::BeautySettings& settings, uint32_t width, uint32_t height,
-                    uint32_t sourceWidth, uint32_t sourceHeight);
+    bool initialize(ID3D12Device*, const engine::BeautySettings&, uint32_t, uint32_t, uint32_t, uint32_t) { return false; }
     void refresh(const engine::BeautySettings& settings) { settings_ = settings; }
-    void createViews(ID3D12Device* device, DescriptorStager& stager, ID3D12Resource* input, ID3D12Resource* output,
-                     ID3D12Resource* original, ID3D12Resource* faces, ID3D12Resource* shapes);
-    // `originalValid`: the original texture holds this frame (face restore needs it).
-    bool dispatch(ID3D12GraphicsCommandList* list, StateTracker& tracker, bool hdrWorking, bool originalValid);
+    void createViews(ID3D12Device*, DescriptorStager&, ID3D12Resource*, ID3D12Resource*, ID3D12Resource*, ID3D12Resource*, ID3D12Resource*) {}
+    bool dispatch(ID3D12GraphicsCommandList*, StateTracker&, bool, bool) { return false; }
     const engine::BeautySettings& settings() const { return settings_; }
-    std::string describe() const;
+    std::string describe() const { return {}; }
     uint32_t statisticsScale() const { return scale_; }
-    // Node pixels of the smoothing sigma for a radius setting (1080p equivalent).
-    float sigmaPixels() const;
+    float sigmaPixels() const { return 0; }
 private:
     struct Stage { ComputePass pass; };
     bool createStage(ID3D12Device* device, Stage& stage, const char* shader, UINT sets);
