@@ -113,7 +113,7 @@ public:
 
     // Presents the current back buffer. Returns false on device-lost class
     // failures (caller must trigger recovery).
-    bool present(Status& status);
+    bool present(Status& status, bool retainDisplaySlot = false);
     struct PresentTiming {
         double beforeMs=0,callMs=0,bufferMs=0,afterMs=0;
         HRESULT result=S_OK;
@@ -262,7 +262,6 @@ private:
     std::unique_ptr<XessPresenter> xess_;
     ComPtr<ID3D12Resource> backBuffers_[4];
     UINT bufferCount_ = 3;
-    UINT backBufferIndex_ = 0;
     bool closed_ = false;
     bool shutdownCalled_ = false;
     HANDLE latencyHandle_=nullptr;

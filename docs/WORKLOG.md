@@ -1,5 +1,24 @@
 # 当前工作日志
 
+## 2026-12-05 VFG 固定刷新送显与动态 HUD 实机修复
+
+独立工作树分支 `codex/vfg-pacing-recovery-20261205` 基于 `165e2298`。用 `v2.1.9` 的 `d442b4e5` 源码和发布过的媒体输出作对照。固定刷新锁吸收入卡时间戳抖动，为原帧与生成帧保持同一释放相位，并为已分配刷新槽使用 DXGI 同步间隔 1。HDR 高倍率 DirectML 的送显预合成优先于后续图提交，整数同频路径使用槽内裕量。新配置的 GPU 调度默认为实时，应用已验证请求值与实际值均为 5。动态 HUD 要求相邻原帧在同位置都有真实局部锚点。
+
+物理 120 Hz 屏显示约 60 FPS 时，55 秒同设置对照中 2.1.9 有 272 次三刷保持，修复候选有 7 次，最差 10 秒 p99 从 39.998 升至 59.997 FPS。物理 60 Hz 相同原版 CUDA 高 2× 链路从 56.924 升至 59.939 FPS，入卡回调至 DXGI 中位延迟变化 +0.133 ms。原版 CUDA 高 2× 的地图片在全部 HUD 保护关闭时，2.1.9、2.2.0、2.2.3 和 2.2.4 的 444 张生成帧逐张一致。修复后的地图动态保护样区像素异常下降约 97%。
+
+80% 档的早期高 4× 配置复现下一组 GPU 工作推迟前一组 Blit，重配为原生 1:1 去糊、NR 1440p 与性能版高 2×。该多效果组早期曾出现 333 ms 上屏保持，Present 后尾段占 328 ms。原始扫描日志写入改为后台有界队列，移除尾段冗余后备缓冲索引查询。人为暂停后台写入 350.521 ms 时，仍持续显示 21 帧，最长间隔 16.668 ms。
+
+PS5 城市实卡、4K P010 HDR 60→30，最终构建的三档连续测量如下。确认的提交后漏显、重复身份和同频三刷保持均为 0。
+
+- 30% 档中位占用 32%，物理 60 Hz，连续 901.150 秒。实际显示 54,011 帧（原帧 27,006，生成帧 27,005），最差 10 秒 p99 为 59.998 FPS。 [逐帧验收](<E:/项目/Veyra/logs/codex-vfg-pacing-recovery-20261205/physical-g-60hz-30pct-dml2/acceptance.json>)
+- 50% 档中位占用 51%，物理 120 Hz，连续 901.023 秒。实际显示 108,007 帧（原帧 27,002，生成帧 81,005），最差 10 秒 p99 为 119.996 FPS。 [逐帧验收](<E:/项目/Veyra/logs/codex-vfg-pacing-recovery-20261205/physical-g-120hz-50pct-dml4/acceptance.json>)
+- 80% 档中位占用 81%，物理 60 Hz，连续 901.094 秒。实际显示 54,008 帧（原帧 27,016，生成帧 26,992），最差 10 秒 p99 为 59.998 FPS。 [逐帧验收](<E:/项目/Veyra/logs/codex-vfg-pacing-recovery-20261205/physical-g-60hz-80pct-dml2-deblur12-540/acceptance.json>)
+
+本地构建使用 MSVC、Ninja 和 Qt 6.8.3。真实 60 Hz 重放门禁、实时计时、送显工作器、VFG 设置、GPU 偏好和 HUD 着色器回归通过。实卡数据由 `run-ps5-stress.py` 和 `scripts/acceptance/ps5-scanout-stress.py` 记录，原始运行日志与候选构建留在 E 盘。 [构建命令](<E:/项目/Veyra/tmp/codex-vfg-pacing-recovery-20261205/build-candidate.cmd>) · [物理 60 Hz 重放门禁](<E:/项目/Veyra/logs/codex-vfg-pacing-recovery-20261205/physical-g-native-60hz-gate/gate-result.json>) · [候选构建](<E:/项目/Veyra/tests/codex-vfg-pacing-recovery-20261205/candidate-portable>) · [图文对照及详细报告](<E:/项目/Veyra/reports/codex-vfg-pacing-recovery-20261205/Veyra-60Hz-120Hz-补帧实测报告.html>)
+
+性能版高 3× 补测在物理 120 Hz 上以 90 FPS 为目标。65.096 秒内实际显示 89.908 FPS，确认漏显和重复身份均为 0。 [高 3× 补测](<E:/项目/Veyra/logs/codex-vfg-pacing-recovery-20261205/physical-g-120hz-90out-dml3-deblur12/acceptance.json>)
+
+
 ## 2026-12-05 Veyra 2.2.4 正式发布
 
 以用户实测验收的 NVIDIA 与 AMD 正式包直接发布（`E:/项目/Veyra/releases/Veyra-2.2.4-release-20261204`），标签 `v2.2.4` 与 `v2.2.4-sources` 对应产品提交 `d4f731fe9e5cd136c024aa57fcd74299b9b9804e`。包含 2.2.3 之后全部修复与新增功能：统一 NVIDIA/AMD 性能优先 VFG（DirectML + HLSL 含 Flash-LDS 融合 `FGX_Medium`）、60/120/144/180 Hz 全刷 `DisplayLockedPacing` 送显节奏修复、跨刷新率自适应 200 ms 真实 DXGI 上屏 1% Low、假性/粘性补帧调度降档修复、采集卡 WASAPI 与 GC573 5.1/7.1、Dolby Vision/HDR/EDID/HLG/BT.2390 截图、PS5 远程串流/PC 麦克风/自适应扳机自动上下车、Xbox WebView2 V2 与采集卡纯控制修复、GameSub 广播字幕、AMD NR（#417–#420/#491）、Intel Arc FSR4、OBS 虚拟摄像头、专业模式折叠遥测条、CLI/IPC 与 10 语词表。

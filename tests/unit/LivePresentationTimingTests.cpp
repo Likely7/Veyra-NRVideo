@@ -1217,6 +1217,77 @@ int main(){
     {// 2026-12-03/04 full-pipeline review regressions (Bucket A + B):
         // 1. DisplayLockedPacing: Behind vs Held, integer vs non-integer 144 Hz pulldown, startup anchor grace.
         using veyra::engine::DisplayLockedPacing;
+        // Real 60 Hz capture repro: the game delivers a 37.2/28.0 ms pair.
+        // The original is ready early enough for its vblank. A 1.12-step
+        // media deadline jitter must not defer B and discard the next G.
+        {
+            DisplayLockedPacing lock;
+            const double period=1e7/60.0;
+            const DisplayLockedPacing::Grid grid{0,period,15000.0};
+            const auto vblank=[&](unsigned i){return int64_t(std::llround(i*period));};
+            for(unsigned i=1;i<=4;++i){
+                const auto media=vblank(i)-33400;
+                const auto d=lock.decide(grid,media,media-30000,i%2!=0,
+                    DisplayLockedPacing::kPreparedFlip100ns,0,0,1.0);
+                lock.presented(d,media,d.release+5000,grid);
+            }
+            const auto mediaReal=vblank(5)-14100;
+            const auto real=lock.decide(grid,mediaReal,mediaReal-140000,false,
+                DisplayLockedPacing::kPreparedFlip100ns,0,0,1.0);
+            check(real.target==vblank(5)&&!real.drop&&real.release<=vblank(5)-50000,
+                  "DisplayLockedPacing: steady 60 Hz uses the reachable original slot across timestamp jitter");
+            lock.presented(real,mediaReal,real.release+6000,grid);
+            const auto mediaGenerated=mediaReal+140000;
+            const auto generated=lock.decide(grid,mediaGenerated,real.release+6000,true,
+                DisplayLockedPacing::kPreparedFlip100ns,0,mediaGenerated+140000,1.0);
+            check(generated.target==vblank(6)&&!generated.drop,
+                  "DisplayLockedPacing: the generated frame keeps its slot after the jittered original");
+        }
+        // A heavy 120 Hz graph can use more time inside the assigned slot
+        // while still leaving the previous slot's vblank guard intact.
+        {
+            DisplayLockedPacing lock;
+            const double period=1e7/120.0;
+            const DisplayLockedPacing::Grid grid{0,period,10000.0};
+            const int64_t previous=int64_t(std::llround(9*period));
+            const int64_t target=int64_t(std::llround(10*period));
+            const int64_t deadline=target-15000;
+            const auto regular=lock.decide(grid,deadline,previous,false,
+                DisplayLockedPacing::kUnpreparedFlip100ns,0,0,1.0);
+            const auto heavy=lock.decide(grid,deadline,previous,false,
+                DisplayLockedPacing::kUnpreparedFlip100ns,0,0,1.0,
+                DisplayLockedPacing::kGraphOverlapReserve100ns);
+            check(heavy.target==regular.target&&heavy.latest==regular.latest&&
+                  heavy.release==regular.release-DisplayLockedPacing::kGraphOverlapReserve100ns&&
+                  heavy.release>=previous+DisplayLockedPacing::kGuard100ns&&!heavy.drop,
+                  "DisplayLockedPacing: heavy graph reserve advances the flip within the same guarded slot");
+        }
+        // The release keeps a common phase when the same cadence alternates
+        // between an early original and a generated frame prepared near its deadline.
+        for(const double refreshHz : {60.0,120.0}){
+            const double period=1e7/refreshHz;
+            const unsigned stride=refreshHz==120.0?2u:1u;
+            const DisplayLockedPacing::Grid grid{0,period,10000.0};
+            DisplayLockedPacing lock;
+            int64_t lastLead=0;
+            for(unsigned i=0;i<12;++i){
+                const auto target=int64_t(std::llround((4+i*stride)*period));
+                const auto deadline=target-(i%2?47000:57000);
+                const bool generated=i%2==1;
+                const auto planned=lock.decide(grid,deadline,deadline-30000,generated,
+                    DisplayLockedPacing::kUnpreparedFlip100ns);
+                const auto prepared=lock.decide(grid,deadline,deadline-20000,generated,
+                    DisplayLockedPacing::kPreparedFlip100ns);
+                check(!planned.drop&&planned.target==target&&prepared.target==target&&prepared.release==planned.release,
+                      "DisplayLockedPacing: preblit keeps the planned release and physical refresh");
+                const auto lead=target-planned.release;
+                if(i>=4)
+                    check(std::abs(lead-lastLead)<=DisplayLockedPacing::kReleasePhaseStep100ns,
+                          "DisplayLockedPacing: source/generated phase changes at most 0.2 ms per steady slot");
+                lastLead=lead;
+                lock.presented(prepared,deadline,prepared.release+DisplayLockedPacing::kPreparedFlip100ns,grid);
+            }
+        }
         {
             DisplayLockedPacing lock;
             const DisplayLockedPacing::Grid g60{0, 166666.667, 15000.0};

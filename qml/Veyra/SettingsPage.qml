@@ -1097,11 +1097,11 @@ VPage {
                     VGroup {
                         VRow {
                             label: qsTr("GPU 优先级")
-                            hint: veyra.gpuPriorityStatus + qsTr("。推荐「自动」：窗口用「高」，不抢 OBS、浏览器等程序；全屏用「实时」，最跟手（持续高负载或系统合成时平稳退回「高」）。手动选择「实时」将始终保持实时，不再自动降档。")
+                            hint: veyra.gpuPriorityStatus + qsTr("。默认使用「实时」。自动模式在窗口使用「高」，全屏确认直出后可切到「实时」。")
                             VSeg {
                                 objectName: "set-gpu-priority"
                                 options: [{ id: "auto", label: qsTr("自动") }, { id: "normal", label: qsTr("普通") }, { id: "high", label: qsTr("高") }, { id: "realtime", label: qsTr("实时") }]
-                                current: veyra.preferences.gpuPriority || "auto"
+                                current: veyra.gpuPriorityMode
                                 onPicked: id => veyra.setPreference("gpuPriority", id)
                             }
                         }

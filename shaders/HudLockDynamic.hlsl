@@ -16,6 +16,7 @@ float hudLuma(float3 rgb) {
     return dot(rgb, float3(0.2126, 0.7152, 0.0722));
 }
 float lumaAt(int2 p) { return hudLuma(currentTex[p].rgb); }
+float previousLumaAt(int2 p) { return hudLuma(previousTex[p].rgb); }
 
 struct Rail {
     int distance;
@@ -72,7 +73,7 @@ Rail findRail(int2 p, int2 outward, int2 along, int radius, int probe, float edg
 // A line-shaped scene element may have the same rails. Replace only cells
 // where a foreground change exposes or covers a stable inset colour.
 bool changesOverInset(int2 p, float insetA, float insetB, float edge) {
-    const float a = hudLuma(previousTex[p].rgb);
+    const float a = previousLumaAt(p);
     const float b = lumaAt(p);
     const float distA = min(abs(a - insetA), abs(a - insetB));
     const float distB = min(abs(b - insetA), abs(b - insetB));
@@ -102,14 +103,32 @@ bool shouldProtect(int2 p, int2 normal, int2 along, int radius, int probe, float
 
 // Protect compact high-contrast dynamic HUD widgets (ammo counters, timers, health numbers)
 // enclosed on at least 3 of 4 cardinal sides by static HUD text/icons/borders.
+bool hasLiveAnchorEdge(int2 q, float edge) {
+    const float previous = previousLumaAt(q);
+    const float current = lumaAt(q);
+    if (abs(previous - current) >= edge * 0.25) return false;
+
+    // Held contrast can outlive an edge after the scenery has scrolled away.
+    // Both original frames need an edge at this screen position.
+    const int2 neighbors[4] = {int2(-1, 0), int2(1, 0), int2(0, -1), int2(0, 1)};
+    float previousContrast = 0.0, currentContrast = 0.0;
+    [unroll] for (int i = 0; i < 4; ++i) {
+        const int2 neighbor = q + neighbors[i];
+        previousContrast = max(previousContrast, abs(previousLumaAt(neighbor) - previous));
+        currentContrast = max(currentContrast, abs(lumaAt(neighbor) - current));
+    }
+    return min(previousContrast, currentContrast) >= edge * 0.75;
+}
+
 bool hasStaticAnchor(int2 p, int2 dir, int2 perp, int radius, float edge) {
     const int2 limit = int2(width, height);
     [loop] for (int i = int(cellSize / 2) + 1; i <= radius; ++i) {
         const int2 q = p + dir * i;
-        if (any(q - abs(perp) < 0) || any(q + abs(perp) >= limit)) break;
+        if (any(q < 1) || any(q >= limit - 1)) break;
         const float2 s = stateTex[q];
         if (s.x >= kStaticMin && s.y >= edge * 0.75) {
-            if (stateTex[q - perp].x >= kStaticMin || stateTex[q + perp].x >= kStaticMin)
+            if ((stateTex[q - perp].x >= kStaticMin || stateTex[q + perp].x >= kStaticMin) &&
+                hasLiveAnchorEdge(q, edge))
                 return true;
         }
     }
@@ -124,7 +143,7 @@ bool shouldProtectAnchored(int2 p, int radius, float edge) {
     [unroll] for (int v = 0; v < 3; ++v) {
         [unroll] for (int u = 0; u < 3; ++u) {
             const int2 q = clamp(p + int2(offsets[u], offsets[v]), int2(0, 0), maxPt);
-            const float lp = hudLuma(previousTex[q].rgb);
+            const float lp = previousLumaAt(q);
             const float lc = lumaAt(q);
             maxDiff = max(maxDiff, abs(lc - lp));
             minC = min(minC, lc); maxC = max(maxC, lc);

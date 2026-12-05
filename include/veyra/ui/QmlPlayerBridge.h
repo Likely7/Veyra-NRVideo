@@ -268,6 +268,7 @@ class QmlPlayerBridge : public QObject {
     // validated key by key in setPreference(); anything unknown is refused.
     Q_PROPERTY(QVariantMap preferences READ preferences NOTIFY preferencesChanged)
     Q_PROPERTY(bool launchAtLogin READ launchAtLogin NOTIFY launchAtLoginChanged)
+    Q_PROPERTY(QString gpuPriorityMode READ gpuPriorityMode NOTIFY preferencesChanged)
     Q_PROPERTY(QString gpuPriorityStatus READ gpuPriorityStatus NOTIFY preferencesChanged)
     Q_PROPERTY(bool enhancementPrewarmAvailable READ enhancementPrewarmAvailable CONSTANT)
     // The interface language in use after "auto" is resolved;
@@ -1020,6 +1021,7 @@ public:
     QVariantMap preferences() const;
     bool launchAtLogin() const;
     Q_INVOKABLE void setLaunchAtLogin(bool enabled);
+    QString gpuPriorityMode() const;
     QString gpuPriorityStatus() const;
     bool enhancementPrewarmAvailable() const;
     QString uiLanguage() const;

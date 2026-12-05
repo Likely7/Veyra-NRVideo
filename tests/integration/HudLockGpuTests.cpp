@@ -17,12 +17,14 @@
 #include "veyra/pipeline/HudLock.h"
 #include "veyra/pipeline/GpuPassUtils.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <format>
+#include <utility>
 #include <vector>
 
 using namespace veyra;
@@ -356,10 +358,14 @@ struct DynamicHudFixture {
     }
 
     bool update(unsigned index, bool hud, bool reset, bool vertical = false) {
+        return updatePicture(index, picture(index, hud, vertical), reset);
+    }
+
+    bool updatePicture(unsigned index, std::vector<uint8_t> pixels, bool reset) {
         const auto parity = index & 1u;
         if (!gpu.begin()) return false;
         auto& plane = real[parity];
-        uploaded[parity] = picture(index, hud, vertical);
+        uploaded[parity] = std::move(pixels);
         auto upload = recordFill(gpu, plane, uploaded[parity], states.get(plane.texture.Get()),
                                  D3D12_RESOURCE_STATE_COMMON);
         states.set(plane.texture.Get(), D3D12_RESOURCE_STATE_COMMON);
@@ -431,6 +437,60 @@ void testDynamicHud(Gpu& gpu, DXGI_FORMAT format, unsigned outputMode, bool vert
     check(!gpu.debugErrors(), name + ": no D3D12 debug errors");
 }
 
+void testDynamicHudAnchors(Gpu& gpu) {
+    constexpr uint32_t width = 129, height = 97;
+    constexpr int hudX = 35, hudY = 31, mapX = 91, mapY = 57;
+    constexpr unsigned lastFrame = 15;
+    constexpr auto format = DXGI_FORMAT_R10G10B10A2_UNORM;
+    constexpr std::array<std::pair<int, int>, 4> directions{{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
+    DynamicHudFixture fixture{gpu};
+    if (!fixture.initialize(width, height, format, 2)) {
+        check(false, "dynamic HUD anchors: passes created");
+        return;
+    }
+    const uint32_t bpp = fixture.generated.bpp;
+    const auto offset = [bpp](int x, int y) { return (size_t(y) * width + x) * bpp; };
+    for (unsigned frame = 0; frame <= lastFrame; ++frame) {
+        std::vector<uint8_t> pixels(size_t(width) * height * bpp);
+        for (size_t i = 0; i < pixels.size(); i += bpp)
+            setPixel(pixels.data() + i, format, 0.18f, 0.22f, 0.26f, 1.0f);
+        const auto mark = [&](int x, int y) {
+            setPixel(pixels.data() + offset(x, y), format, 0.91f, 0.91f, 0.91f, 1.0f);
+        };
+        for (const auto [dx, dy] : directions) {
+            mark(hudX + 7 * dx, hudY + 7 * dy);
+            // The adjacent scenery briefly deposits contrast at each future
+            // anchor, where the pixel value itself has always stayed constant.
+            if (frame == 1) mark(mapX + 7 * dx + dy, mapY + 7 * dy + dx);
+        }
+        if (frame == lastFrame) mark(hudX, hudY);
+        // A bright map feature moves around the stale contrast on the last pair.
+        if (frame >= lastFrame - 1) mark(mapX - int(frame == lastFrame - 1), mapY);
+        if (!fixture.updatePicture(frame, std::move(pixels), frame == 0)) {
+            check(false, "dynamic HUD anchors: temporal history submitted");
+            return;
+        }
+    }
+
+    const auto previous = fixture.compose(0);
+    const auto newer = fixture.compose(0, true);
+    if (previous.size() != fixture.placeholder.size() || newer.size() != previous.size()) {
+        check(false, "dynamic HUD anchors: both generated phases read back");
+        return;
+    }
+    const auto samePixel = [=](const auto& first, const auto& second, int x, int y) {
+        const size_t at = offset(x, y);
+        return std::memcmp(first.data() + at, second.data() + at, bpp) == 0;
+    };
+    check(samePixel(previous, fixture.uploaded[0], hudX, hudY) &&
+          samePixel(newer, fixture.uploaded[1], hudX, hudY),
+          "dynamic HUD anchors: compact widget uses the selected endpoint");
+    check(samePixel(previous, fixture.placeholder, mapX, mapY) &&
+          samePixel(newer, fixture.placeholder, mapX, mapY),
+          "dynamic HUD anchors: stale map contrast leaves interpolation intact");
+    check(!gpu.debugErrors(), "dynamic HUD anchors: no D3D12 debug errors");
+}
+
 bool benchmarkHud(Gpu& gpu, uint32_t width, uint32_t height, bool staticLock, bool dynamic) {
     constexpr unsigned warmup = 64, samples = 100, frames = warmup + samples;
     DynamicHudFixture fixture{gpu};
@@ -499,6 +559,7 @@ int main(int argc, char** argv) {
     testDynamicHud(gpu, DXGI_FORMAT_R8G8B8A8_UNORM, 0, false, "SDR");
     testDynamicHud(gpu, DXGI_FORMAT_R16G16B16A16_FLOAT, 1, true, "scRGB");
     testDynamicHud(gpu, DXGI_FORMAT_R10G10B10A2_UNORM, 2, false, "HDR10 PQ");
+    testDynamicHudAnchors(gpu);
     std::printf("%s: %d failure(s)\n", failures ? "FAILED" : "PASSED", failures);
     return failures ? 1 : 0;
 }

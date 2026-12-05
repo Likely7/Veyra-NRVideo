@@ -9157,18 +9157,18 @@
       "tr": ". Donanımsal çözme, özellikle 4K'da bellek ayıramamış olabilir. Oynatıcıyı yeniden başlatın; tekrarlarsa Ayarlar → Oynatma bölümünden Yazılımla çözme'yi seçin"
     },
     {
-      "zh": "。推荐「自动」：窗口用「高」，不抢 OBS、浏览器等程序；全屏用「实时」，最跟手（持续高负载或系统合成时平稳退回「高」）。手动选择「实时」将始终保持实时，不再自动降档。",
+      "zh": "。默认使用「实时」。自动模式在窗口使用「高」，全屏确认直出后可切到「实时」。",
       "src": "qml/SettingsPage.qml",
-      "zh-TW": "。推薦「自動」：視窗用「高」，不搶 OBS、瀏覽器等程式；全螢幕用「即時」，最跟手（持續高負載或系統合成時平穩退回「高」）。手動選擇「即時」將始終保持即時，不再自動降檔。",
-      "en": ". Recommended: Auto uses High in windowed mode so OBS, browsers, and other apps stay responsive, and Realtime in fullscreen for lowest latency (smoothly stepping back to High under sustained overload or DWM composition). Manually selecting Realtime stays at Realtime without automatic fallback.",
-      "ja": "。「自動」を推奨：ウィンドウ時は「高」でOBSやブラウザ等を邪魔せず、フルスクリーン時は「リアルタイム」で最も応答性が高く動作します（高負荷が続く場合やシステム合成時は滑らかに「高」へ戻ります）。手動で「リアルタイム」を選んだ場合は自動降格せず常に維持します。",
-      "ko": ". '자동' 권장: 창 모드에서는 '높음'으로 OBS·브라우저 등의 간섭을 피하고, 전체 화면에서는 '실시간'으로 가장 빠르게 반응합니다(지속적인 과부하나 시스템 합성 시 부드럽게 '높음'으로 전환). 수동으로 '실시간'을 선택하면 자동 강등 없이 항상 유지됩니다.",
-      "es": ". Recomendado: Automático usa Alta en ventana para no interferir con OBS o el navegador y Tiempo real en pantalla completa para máxima respuesta (bajando suavemente a Alta ante sobrecarga sostenida o composición del sistema). Elegir Tiempo real manualmente lo mantiene fijo sin degradación automática.",
-      "fr": ". Recommandé : Automatique utilise Élevée en mode fenêtré pour ne pas gêner OBS ou le navigateur, et Temps réel en plein écran pour la meilleure réactivité (repassant en douceur à Élevée en cas de surcharge prolongée ou de composition système). Choisir Temps réel manuellement reste actif sans rétrogradation automatique.",
-      "de": ". Empfohlen: Automatisch nutzt Hoch im Fenstermodus, um OBS und Browser nicht auszubremsen, und Echtzeit im Vollbild für schnellste Reaktion (wechselt bei anhaltender Überlast oder System-Komposition sanft auf Hoch). Manuell gewähltes Echtzeit bleibt dauerhaft aktiv ohne automatisches Herabstufen.",
-      "pt-BR": ". Recomendado: Automático usa Alta em janela para não travar OBS e navegadores, e Tempo real em tela cheia para menor latência (recuando suavemente para Alta sob sobrecarga contínua ou composição do sistema). Selecionar Tempo real manualmente permanece fixo sem rebaixamento automático.",
-      "ru": ". Рекомендуется «Авто»: в окне используется «Высокий», не мешая OBS и браузеру, а в полноэкранном режиме — «Реального времени» (плавно снижаясь до «Высокого» при длительной перегрузке или композиции DWM). Ручной выбор «Реального времени» не снижается автоматически.",
-      "tr": ". Önerilen: Otomatik, pencere modunda OBS ve tarayıcıları yavaşlatmamak için Yüksek; tam ekranda en düşük gecikme için Gerçek Zamanlı kullanır (sürekli aşırı yük veya sistem bileşiminde yumuşakça Yükseğe döner). Manuel Gerçek Zamanlı seçimi otomatik düşürülmez."
+      "zh-TW": "。預設使用「即時」。自動模式在視窗使用「高」，全螢幕確認直接呈現後可切換到「即時」。",
+      "en": ". Realtime is the default. Auto uses High in windowed mode and can switch to Realtime in fullscreen once direct presentation is confirmed.",
+      "ja": "。既定値は「リアルタイム」です。「自動」ではウィンドウ時は「高」を使用し、フルスクリーンで直接表示が確認されると「リアルタイム」に切り替えられます。",
+      "ko": ". 기본값은 '실시간'입니다. '자동'은 창 모드에서 '높음'을 사용하며, 전체 화면에서 직접 표시가 확인되면 '실시간'으로 전환할 수 있습니다.",
+      "es": ". Tiempo real es la opción predeterminada. Automático usa Alta en ventana y puede pasar a Tiempo real en pantalla completa cuando se confirma la presentación directa.",
+      "fr": ". Temps réel est le réglage par défaut. Automatique utilise Élevée en mode fenêtré et peut passer à Temps réel en plein écran une fois la présentation directe confirmée.",
+      "de": ". Echtzeit ist die Standardeinstellung. Automatisch verwendet im Fenstermodus Hoch und kann im Vollbild auf Echtzeit wechseln, sobald die direkte Anzeige bestätigt ist.",
+      "pt-BR": ". Tempo real é o padrão. Automático usa Alta no modo em janela e pode alternar para Tempo real em tela cheia após a confirmação da apresentação direta.",
+      "ru": ". По умолчанию выбран режим «Реального времени». В режиме «Авто» в окне используется «Высокий», а в полноэкранном режиме после подтверждения прямого вывода возможен переход на «Реального времени».",
+      "tr": ". Varsayılan ayar Gerçek Zamanlıdır. Otomatik mod pencerede Yüksek kullanır ve tam ekranda doğrudan sunum doğrulandığında Gerçek Zamanlıya geçebilir."
     },
     {
       "zh": "。请检查 Windows 代理、Clash TUN 模式或加速器分流设置（建议暂时关闭 TUN 虚拟网卡或为 Xbox/本机直连放行）。",

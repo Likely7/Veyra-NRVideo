@@ -1,5 +1,6 @@
 #include "veyra/Log.h"
 #include "veyra/engine/EngineController.h"
+#include "veyra/gfx/GpuSchedulingPriority.h"
 #include "veyra/ui/QmlPlayerBridge.h"
 #include <QApplication>
 #include <QDir>
@@ -46,9 +47,18 @@ int main(int argc, char** argv) {
     auto makeBridge = [&](const QString& directory) {
         return std::make_unique<veyra::ui::QmlPlayerBridge>(*engine, std::filesystem::path(directory.toStdWString()));
     };
+    using veyra::gfx::GpuPriority;
+    const auto checkPriority = [](const veyra::ui::QmlPlayerBridge& bridge, const QString& mode,
+                                  GpuPriority requested, bool automatic, const char* message) {
+        const auto status = veyra::gfx::gpuPriorityStatus();
+        check(bridge.property("gpuPriorityMode").toString() == mode &&
+              status.requested == requested && status.automatic == automatic, message);
+    };
 
     {
         auto bridge = makeBridge(profile);
+        checkPriority(*bridge, QStringLiteral("realtime"), GpuPriority::Realtime, false,
+                      "fresh profile selects and requests Realtime");
         check(!bridge->preferences().contains(QStringLiteral("recordMultipass")), "fresh profile leaves two-pass unset");
         check(bridge->recordingBitrateMbps() == 0 && bridge->recordingFpsLimit() == 0 && !bridge->recordingHevc(),
               "bitrate, fps, and encoder defaults stay automatic H.264");
@@ -99,6 +109,52 @@ int main(int argc, char** argv) {
         check(bridge->hdrScreenshotMode() == QStringLiteral("hdr"), "memory reads hdr-only mode back");
         check(bridge->setPreference(QStringLiteral("hdrScreenshotMode"), QStringLiteral("sdr")), "auto-sdr mode restores cleanly");
         check(bridge->hdrScreenshotMode() == QStringLiteral("sdr"), "memory reads sdr mode back");
+    }
+    const auto gpuPriorityKey = QStringLiteral("gpuPriority");
+    {
+        auto bridge = makeBridge(profile);
+        check(!readPrefs(profile).contains(gpuPriorityKey), "saving unrelated preferences leaves GPU priority unset");
+        checkPriority(*bridge, QStringLiteral("realtime"), GpuPriority::Realtime, false,
+                      "existing profile without GPU priority requests Realtime");
+        bridge->setPresentationFullscreen(true);
+        bridge->setPresentationFullscreen(false);
+        checkPriority(*bridge, QStringLiteral("realtime"), GpuPriority::Realtime, false,
+                      "default Realtime survives leaving fullscreen");
+        check(!bridge->setPreference(gpuPriorityKey, QStringLiteral("invalid")), "invalid GPU priority is refused");
+    }
+    const struct {
+        const char* mode;
+        GpuPriority requested;
+        bool automatic;
+    } savedModes[] = {{"auto", GpuPriority::High, true}, {"normal", GpuPriority::Normal, false},
+                      {"high", GpuPriority::High, false}, {"realtime", GpuPriority::Realtime, false}};
+    for (const auto& entry : savedModes) {
+        const auto mode = QString::fromLatin1(entry.mode);
+        {
+            auto bridge = makeBridge(profile);
+            check(bridge->setPreference(gpuPriorityKey, mode) && readPrefs(profile).value(gpuPriorityKey) == mode,
+                  "GPU priority selection is saved");
+            checkPriority(*bridge, mode, entry.requested, entry.automatic, "GPU priority selection is applied");
+        }
+        auto bridge = makeBridge(profile);
+        checkPriority(*bridge, mode, entry.requested, entry.automatic, "saved GPU priority survives restart");
+        if (entry.automatic) {
+            bridge->setPresentationFullscreen(true);
+            checkPriority(*bridge, mode, GpuPriority::Realtime, true, "saved Auto requests Realtime in fullscreen");
+            bridge->setPresentationFullscreen(false);
+            checkPriority(*bridge, mode, GpuPriority::High, true, "saved Auto requests High in a window");
+        }
+    }
+    {
+        auto prefs = readPrefs(profile);
+        prefs.insert(gpuPriorityKey, QStringLiteral("invalid"));
+        QFile file(profile + "/qml-preferences.v1.json");
+        const auto bytes = QJsonDocument(prefs).toJson();
+        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) return 2;
+        file.close();
+        auto bridge = makeBridge(profile);
+        checkPriority(*bridge, QStringLiteral("realtime"), GpuPriority::Realtime, false,
+                      "invalid persisted GPU priority falls back to Realtime");
     }
     std::printf("SUMMARY: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

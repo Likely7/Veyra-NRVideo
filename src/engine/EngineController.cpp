@@ -5296,11 +5296,24 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 bool processed=false;{
                     processWaitBase=ring.cpuWaitCount();processWaitMsBase=ring.cpuWaitMilliseconds();processSubmitBase=ring.submitCount();
                     processingGraph=true;
+                    bool preblitOrderOk=true;
                     {OnExit processingDone{[&]{processingGraph=false;}};
                     // The first checkpoint: a frame due before the graph's first one.
-                    if(!historyReset)presentDuringProcess();
-                    processed=!injectedReject&&graph->process(frame,pts,historyReset,out,pkt.sequence,&pkt.colorInfo,&pkt.hardwareSurface,comparisonMode_!=0,admitFg,previewFgMultiplier,(paused_||isImage)&&transaction,presentDuringProcess,pkt.doviEl,&pkt.doviP7,isCapture||fileGpuHeadroom);}
+                    const bool orderCaptureBlits=isCapture&&ctx.adapter().isNvidia&&graph->hdrOutput()&&
+                        previewFgMultiplier>=3&&graph->amdVfgActive();
+                    // A checkpoint can release the older group's last generated
+                    // frame and submit the following original's blit mid-process.
+                    // Put a GPU dependency ahead of subsequent graph submissions
+                    // as soon as that older blit has a fence.
+                    const auto checkpoint=[&]{
+                        presentDuringProcess();
+                        if(orderCaptureBlits&&displayLockActive&&preblitOrderOk)
+                            preblitOrderOk=presenter->orderGraphAfterPreblit(ring.queue());
+                    };
+                    if(!historyReset)checkpoint();
+                    processed=preblitOrderOk&&!injectedReject&&graph->process(frame,pts,historyReset,out,pkt.sequence,&pkt.colorInfo,&pkt.hardwareSurface,comparisonMode_!=0,admitFg,previewFgMultiplier,(paused_||isImage)&&transaction,checkpoint,pkt.doviEl,&pkt.doviP7,isCapture||fileGpuHeadroom);}
                     presenter->endReflex(currentReflexFrame);
+                    if(!preblitOrderOk){status(L"GPU 送显队列等待失败，已停止。详见日志",true);break;}
                     processSlotWaitMs=ring.cpuWaitMilliseconds()-processWaitMsBase;
                 }
                 loopTrace.mark("graphSubmit");
@@ -5804,6 +5817,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             // fallback, or single-frame skip. Preserve prepareAhead(item, generated) before
                             // release so flips complete in kPreparedFlip100ns instead of inline blit latency.
                             std::optional<DisplayLockedPacing::Decision> lockDecision;
+                            int64_t graphReserve=0;
                             DisplayLockedPacing::Grid lockGrid;
                             bool lockVirtual=false;
                             bool lockEligible=false;
@@ -5859,15 +5873,24 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                             }
                                         }
                                     }
+                                    const double nominalSlotStep=sourceIntervalMs*10000.0/
+                                        (double(batch.batch.count)*lockGrid.period);
+                                    // On one-output-per-refresh DirectML capture, use more
+                                    // of the assigned slot for the flip, so the next original's
+                                    // blit can enter the queue before a new pair's NR and VFG.
+                                    const bool denseDmlCapture=isCapture&&ctx.adapter().isNvidia&&
+                                        graph->hdrOutput()&&graph->amdVfgActive()&&batch.batch.count>=3&&
+                                        std::abs(nominalSlotStep-1.0)<DisplayLockedPacing::kIntegerRatioTolerance;
+                                    graphReserve=denseDmlCapture?DisplayLockedPacing::kGraphOverlapReserve100ns:0;
                                     bool alreadyPrepared=(s.prepared==s.next+1);
                                     auto d=displayLock.decide(lockGrid,deadline,lockNow,generated,
                                         alreadyPrepared?DisplayLockedPacing::kPreparedFlip100ns:DisplayLockedPacing::kUnpreparedFlip100ns,
-                                        displayLockAllowance.value(),lockNextDeadline);
+                                        displayLockAllowance.value(),lockNextDeadline,nominalSlotStep,graphReserve);
                                     // Permanent 60/120 Hz pacing invariant: pre-blit ahead of dPrep.release
                                     // so the subsequent flip meets kPreparedFlip100ns instead of blocking behind CUDA.
                                     if(!alreadyPrepared&&!d.drop){
                                         const auto dPrep=displayLock.decide(lockGrid,deadline,lockNow,generated,
-                                            DisplayLockedPacing::kPreparedFlip100ns,displayLockAllowance.value(),lockNextDeadline);
+                                            DisplayLockedPacing::kPreparedFlip100ns,displayLockAllowance.value(),lockNextDeadline,nominalSlotStep,graphReserve);
                                         if(!dPrep.drop&&lockNow<dPrep.release&&prepareAhead(item,generated)){
                                             alreadyPrepared=true;
                                             d=dPrep;
@@ -5994,8 +6017,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             if(privateTrace)traceCpu("DeadlineWait",batch.batch,optionalNow,waited,&item);
                             const bool deviationValid=!isCapture&&!isImage&&!fileAwaitingVideo&&!paused_;
                             const double entryDeviation=deviationValid?nowMs()-itemPtsMs:0;
+                            static const bool traceLockSlot=GetEnvironmentVariableW(L"VEYRA_TEST_DISPLAY_LOCK_TRACE",nullptr,0)!=0;
+                            const bool sampleSlot=traceLockSlot&&lockDecision.has_value();
+                            const bool preblitReady=sampleSlot&&presenter->preparedBlitComplete();
                             const auto presentBeginHost=host100ns();
-                            const int64_t lockPacingOffset100ns=(lockDecision&&lockDecision->target>presentBeginHost)?(lockDecision->target-presentBeginHost):0;
+                            const std::optional<int64_t> lockPacingOffset100ns=lockDecision
+                                ?std::optional<int64_t>(std::max<int64_t>(0,lockDecision->target-presentBeginHost)):std::nullopt;
                             const auto begin=Clock::now();const auto before=presenter->submittedCount();
                             presenter->reflexFrame(watch->reflexFrame);
                             presenter->observeHdrCoverage(hdrCoverageObserved_.load());
@@ -6018,6 +6045,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 // A frame is only flippable after Present() returns plus the GPU flip
                                 // completion (~kPreparedFlip100ns). Passing pre-Present callHost hid
                                 // sub-millisecond latch misses so the next frame overwrote this one unseen.
+                                if(sampleSlot)
+                                    log::info("display-lock-sample",std::format(
+                                        "source={} subframe={} target={} release={} latest={} deadline={} call={} return={} prepared={} preblitReady={} kind={} graphLeadMs={:.2f}",
+                                        item.identity.sourceFrameId,item.subframe,lockDecision->target,lockDecision->release,lockDecision->latest,
+                                        deadline,presentCallHost,presentEndHost,s.prepared==s.next+1,preblitReady,unsigned(lockDecision->kind),double(graphReserve)/10000));
                                 const int64_t flipCompleteHost=presentEndHost+DisplayLockedPacing::kPreparedFlip100ns;
                                 displayLock.presented(*lockDecision,deadline,flipCompleteHost,lockGrid);
                                 if(generated&&!watch->stretchedPair){
@@ -6038,10 +6070,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 if(presentEndHost>=nextDisplayLockLog){
                                     nextDisplayLockLog=presentEndHost+10000000;
                                     veyra::log::info("display-lock",std::format(
-                                        "revision={} refreshHz={:.3f} latchMs={:.3f} virtual={} nearInt={} anchored={} allowanceMs={:.2f} frames={} meanAdvanceMs={:.2f} held={} repeat={} behind={} tooLate={} dropped={} missed={}",
+                                        "revision={} refreshHz={:.3f} latchMs={:.3f} virtual={} nearInt={} anchored={} allowanceMs={:.2f} graphLeadMs={:.2f} frames={} meanAdvanceMs={:.2f} held={} repeat={} behind={} tooLate={} dropped={} missed={}",
                                         item.identity.settingsRevision,lockGrid.period>0?1e7/lockGrid.period:0.0,lockGrid.latch/10000.0,
                                         lockVirtual,lockDecision->nearIntegerRatio,displayLock.anchored(),
-                                        double(displayLockAllowance.value())/10000.0,
+                                        double(displayLockAllowance.value())/10000.0,double(graphReserve)/10000.0,
                                         displayLockStats.frames,displayLockStats.frames?displayLockStats.advanceMs/double(displayLockStats.frames):0.0,
                                         displayLockStats.held,displayLockStats.repeat,displayLockStats.behind,displayLockStats.tooLate,
                                         displayLockStats.dropped,displayLockStats.missed));

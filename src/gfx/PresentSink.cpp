@@ -11,10 +11,12 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <format>
 #include <mutex>
+#include <share.h>
 #include <thread>
 #include <vector>
 
@@ -253,12 +255,7 @@ struct PresentSink::ScanoutMonitor {
         : qpcFreq_(qpcFrequency), tracker_(qpcFrequency) {}
     ~ScanoutMonitor() { close(); }
     bool openLog(const std::wstring& path) {
-        std::lock_guard lock(mutex_);
-        if (file_) {
-            std::fclose(file_);
-            file_ = nullptr;
-            hasFile_.store(false, std::memory_order_relaxed);
-        }
+        closeLog();
         if (path.empty()) return false;
         static std::mutex openedMutex;
         static std::wstring lastOpenedPath;
@@ -268,21 +265,30 @@ struct PresentSink::ScanoutMonitor {
             append = (lastOpenedPath == path);
             if (!append) lastOpenedPath = path;
         }
-        if (_wfopen_s(&file_, path.c_str(), append ? L"a" : L"w") != 0) {
-            file_ = nullptr;
+        file_ = _wfsopen(path.c_str(), append ? L"a" : L"w", _SH_DENYNO);
+        if (!file_) {
             hasFile_.store(false, std::memory_order_relaxed);
             return false;
         }
-        hasFile_.store(true, std::memory_order_relaxed);
         if (!append) {
             LARGE_INTEGER f{};
             QueryPerformanceFrequency(&f);
             std::fprintf(file_, "# qpcFrequency=%lld\n", f.QuadPart);
             std::fflush(file_);
         }
+        try {
+            pendingLog_.reserve(kRawLogLimit);
+            writerBatch_.reserve(kRawLogLimit);
+            logWriter_ = std::thread([this] { writeLog(); });
+        } catch (...) {
+            closeLog();
+            log::warn("present", "failed to start raw scanout log writer");
+            return false;
+        }
+        hasFile_.store(true, std::memory_order_release);
         return true;
     }
-    bool hasLogFile() const { return hasFile_.load(std::memory_order_relaxed); }
+    bool hasLogFile() const { return hasFile_.load(std::memory_order_acquire); }
     bool isRunning() const { return running_.load(std::memory_order_acquire); }
     void setPeriodQpc(double periodQpc) {
         periodQpc_.store(periodQpc > 0.0 ? periodQpc : 0.0, std::memory_order_relaxed);
@@ -317,28 +323,100 @@ struct PresentSink::ScanoutMonitor {
         running_.store(false, std::memory_order_release);
         if (thread_.joinable()) thread_.join();
         chain_.Reset();
-        std::lock_guard lock(mutex_);
-        if (file_) std::fflush(file_);
     }
     void close() {
         stop();
-        std::lock_guard lock(mutex_);
-        if (file_) {
-            std::fclose(file_);
-            file_ = nullptr;
-            hasFile_.store(false, std::memory_order_relaxed);
-        }
+        closeLog();
     }
     void present(UINT id, LONGLONG before, LONGLONG after) {
-        std::lock_guard lock(mutex_);
-        if (file_) std::fprintf(file_, "P,%u,%lld,%lld\n", id, before, after);
+        enqueueLog({'P', id, 0, 0, before, after});
     }
 private:
+    struct RawRecord {
+        char type;
+        UINT id, presentRefresh, syncRefresh;
+        LONGLONG qpc, afterQpc;
+    };
+    static constexpr size_t kRawLogLimit = 8192;
+
+    void enqueueLog(RawRecord record) {
+        // Both the Present owner and the sub-refresh polling thread must be
+        // independent of a disk or CRT flush on the raw diagnostics file.
+        {
+            std::lock_guard lock(logMutex_);
+            if (closingLog_) return;
+            if (pendingLog_.size() == kRawLogLimit) {
+                ++droppedLogRecords_;
+                return;
+            }
+            pendingLog_.push_back(record);
+        }
+        logReady_.notify_one();
+    }
+
+    void writeLog() {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        char pauseSetting[16]{};
+        const DWORD pauseLength = GetEnvironmentVariableA("VEYRA_TEST_SCANOUT_WRITER_PAUSE", pauseSetting,
+                                                          DWORD(sizeof(pauseSetting)));
+        size_t pauseAfter = pauseLength && pauseLength < sizeof(pauseSetting)
+            ? std::strtoul(pauseSetting, nullptr, 10) : 0;
+        size_t written = 0;
+        for (;;) {
+            {
+                std::unique_lock lock(logMutex_);
+                logReady_.wait(lock, [&] { return closingLog_ || !pendingLog_.empty(); });
+                if (pendingLog_.empty()) break;
+                writerBatch_.swap(pendingLog_);
+            }
+            if (pauseAfter && written >= pauseAfter) {
+                pauseAfter = 0;
+                LARGE_INTEGER before{}, after{};
+                QueryPerformanceCounter(&before);
+                Sleep(350);
+                QueryPerformanceCounter(&after);
+                std::fprintf(file_, "# writerPauseBegin=%lld\n# writerPauseEnd=%lld\n",
+                             before.QuadPart, after.QuadPart);
+            }
+            for (const auto& record : writerBatch_) {
+                if (record.type == 'P')
+                    std::fprintf(file_, "P,%u,%lld,%lld\n", record.id, record.qpc, record.afterQpc);
+                else if (record.type == 'S')
+                    std::fprintf(file_, "S,%u,%u,%u,%lld\n", record.id, record.presentRefresh,
+                                 record.syncRefresh, record.qpc);
+                else
+                    std::fprintf(file_, "O,%u,%u,%u,%lld,%lld\n", record.id, record.presentRefresh,
+                                 record.syncRefresh, record.qpc, record.afterQpc);
+            }
+            written += writerBatch_.size();
+            writerBatch_.clear();
+        }
+        if (droppedLogRecords_)
+            std::fprintf(file_, "# droppedScanoutRows=%llu\n", static_cast<unsigned long long>(droppedLogRecords_));
+        std::fflush(file_);
+    }
+
+    void closeLog() {
+        hasFile_.store(false, std::memory_order_release);
+        {
+            std::lock_guard lock(logMutex_);
+            closingLog_ = true;
+        }
+        logReady_.notify_one();
+        if (logWriter_.joinable()) logWriter_.join();
+        if (file_) std::fclose(file_);
+        file_ = nullptr;
+        std::lock_guard lock(logMutex_);
+        closingLog_ = false;
+        droppedLogRecords_ = 0;
+    }
+
     void run() {
         const bool fileMode = hasFile_.load(std::memory_order_relaxed);
         SetThreadPriority(GetCurrentThread(), fileMode ? THREAD_PRIORITY_HIGHEST : THREAD_PRIORITY_ABOVE_NORMAL);
         HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
         UINT lastLoggedPresent = 0;
+        UINT lastLoggedRefresh = 0;
         while (running_.load(std::memory_order_acquire)) {
             DXGI_FRAME_STATISTICS stats{};
             const HRESULT hr = chain_->GetFrameStatistics(&stats);
@@ -348,18 +426,29 @@ private:
                     QueryPerformanceCounter(&nowQpc);
                     std::lock_guard lock(mutex_);
                     tracker_.observeDisjoint(nowQpc.QuadPart);
+                    lastLoggedPresent = 0;
+                    lastLoggedRefresh = 0;
                 }
             } else if (stats.SyncQPCTime.QuadPart) {
                 const double periodQpc = periodQpc_.load(std::memory_order_relaxed);
                 const bool vrrActive = vrrActive_.load(std::memory_order_relaxed);
-                std::lock_guard lock(mutex_);
-                tracker_.observe({stats.PresentCount, stats.PresentRefreshCount,
-                                  stats.SyncRefreshCount, stats.SyncQPCTime.QuadPart,
-                                  periodQpc, vrrActive});
-                if (file_ && stats.PresentCount != lastLoggedPresent) {
+                {
+                    std::lock_guard lock(mutex_);
+                    tracker_.observe({stats.PresentCount, stats.PresentRefreshCount,
+                                      stats.SyncRefreshCount, stats.SyncQPCTime.QuadPart,
+                                      periodQpc, vrrActive});
+                }
+                if (fileMode && stats.PresentCount != lastLoggedPresent) {
                     lastLoggedPresent = stats.PresentCount;
-                    std::fprintf(file_, "S,%u,%u,%u,%lld\n", stats.PresentCount, stats.PresentRefreshCount,
-                                 stats.SyncRefreshCount, stats.SyncQPCTime.QuadPart);
+                    enqueueLog({'S', stats.PresentCount, stats.PresentRefreshCount, stats.SyncRefreshCount,
+                                stats.SyncQPCTime.QuadPart, 0});
+                }
+                if (fileMode && stats.SyncRefreshCount != lastLoggedRefresh) {
+                    lastLoggedRefresh = stats.SyncRefreshCount;
+                    LARGE_INTEGER polled{};
+                    QueryPerformanceCounter(&polled);
+                    enqueueLog({'O', stats.PresentCount, stats.PresentRefreshCount, stats.SyncRefreshCount,
+                                stats.SyncQPCTime.QuadPart, polled.QuadPart});
                 }
             }
             LARGE_INTEGER due{};
@@ -380,12 +469,16 @@ private:
             else Sleep(sleepFallbackMs);
         }
         if (timer) CloseHandle(timer);
-        std::lock_guard lock(mutex_);
-        if (file_) std::fflush(file_);
     }
     double qpcFreq_ = 10000000.0;
     std::FILE* file_ = nullptr;
     std::atomic<bool> hasFile_{false};
+    std::mutex logMutex_;
+    std::condition_variable logReady_;
+    std::vector<RawRecord> pendingLog_, writerBatch_;
+    bool closingLog_ = false;
+    size_t droppedLogRecords_ = 0;
+    std::thread logWriter_;
     mutable std::mutex mutex_;
     ScanoutTelemetryTracker tracker_;
     std::atomic<double> periodQpc_{0.0};
@@ -703,7 +796,6 @@ bool PresentSink::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
         status = Status::WindowFailure;
         return false;
     }
-    backBufferIndex_ = swapChain_->GetCurrentBackBufferIndex();
     scBufferWidth_ = width_;
     scBufferHeight_ = height_;
     bufferExtentW_ = width_;
@@ -770,7 +862,6 @@ bool PresentSink::refetchBackBuffers()
             return false;
         }
     }
-    backBufferIndex_ = swapChain_->GetCurrentBackBufferIndex();
     return true;
 }
 
@@ -808,13 +899,13 @@ ID3D12Resource* PresentSink::currentBackBuffer(uint32_t* acquiredIndex)
     if(!swapChain_)return nullptr;
     // Provider proxy swapchains own their buffer rotation. Acquire once for
     // both the resource barriers and the matching render-target descriptor.
-    backBufferIndex_=swapChain_->GetCurrentBackBufferIndex();
-    if(backBufferIndex_>=bufferCount_)return nullptr;
-    if(acquiredIndex)*acquiredIndex=backBufferIndex_;
-    return backBuffers_[backBufferIndex_].Get();
+    const UINT index = swapChain_->GetCurrentBackBufferIndex();
+    if (index >= bufferCount_) return nullptr;
+    if (acquiredIndex) *acquiredIndex = index;
+    return backBuffers_[index].Get();
 }
 
-bool PresentSink::present(Status& status)
+bool PresentSink::present(Status& status, bool retainDisplaySlot)
 {
     using Clock=std::chrono::steady_clock;
     auto begin=Clock::now();
@@ -822,7 +913,10 @@ bool PresentSink::present(Status& status)
     presentTiming_={};
     capacityAcquired_=false;
     xessFailed_=false;
-    const UINT syncInterval = desc_.vsync ? 1 : 0;
+    // Software already assigns every locked frame a refresh. Keep it eligible
+    // for its first refresh even when the next frame is queued close behind it.
+    const bool keepSlot = retainDisplaySlot && !desc_.tearing && !xess_;
+    const UINT syncInterval = (desc_.vsync || keepSlot) ? 1 : 0;
     const UINT flags = (desc_.tearing && !desc_.vsync && tearingSupported_) ? DXGI_PRESENT_ALLOW_TEARING : 0;
     ++attemptedPresentCount_;
     const bool beforeOk=!xess_||xess_->beforePresent();
@@ -864,7 +958,6 @@ bool PresentSink::present(Status& status)
                 log::info("pacing-test",std::format("holding DXGI capacity notification for up to 3565 ms host={}",host));
             }
         }
-        backBufferIndex_ = swapChain_->GetCurrentBackBufferIndex();
         presentTiming_.bufferMs=split();
         const bool afterOk=!xess_||xess_->afterPresent();
         presentTiming_.afterMs=split();
