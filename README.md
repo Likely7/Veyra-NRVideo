@@ -13,7 +13,88 @@ This fork is tailored to my specific hardware, may not work well in other setups
 - RTX 4060ti
 - 2016 Razer Ripsaw
 
+## Veyra - CodyKoInABox Edition (experimental)
+
+Single-user fork of [Veyra](https://github.com/Likely7/Veyra-NRVideo). The warning above still applies. This is not an official Veyra release, and the download links in the upstream text further down point at Likely7/Veyra-NRVideo.
+
+This file sits on `cursor/upstream-sync` ([#22](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/22)), which merges upstream **Veyra 2.2.4** and keeps the fork edits from merged pull requests [#8](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/8)–[#18](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/18) where 2.2.4 had not already replaced the same fix. [#12](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/12) reviewed [#8](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/8)–[#11](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/11) and added no separate behavior. [#22](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/22) is still open against `main`.
+
+Rows below are what this branch's source does. A **code fact** is a count, a flag, or a byte size in the source. An **estimate** is arithmetic or a reason, and it was not timed on this PC. Nothing here is a measured HDMI-to-photon delay, a panel frame rate, or a VRAM reading from the RTX 4060 Ti.
+
+### Target setup
+
+One machine:
+
+- Source: PlayStation 5, 1080p60, into a Razer Ripsaw (2016). Headphones stay on the PS5. This fork does not use PC audio.
+- PC: Windows 10, Intel Core i9-9900K (8 cores, 16 threads), 32 GB DDR4-2400, NVIDIA GeForce RTX 4060 Ti 8 GB.
+- Display: ASUS VG27AQ5A, 2560×1440, 200 Hz, variable refresh.
+
+The features this setup uses are VFG frame generation, RTX Video Super Resolution, and color adjustments. The rest of the upstream feature list is still in this branch. Removing it is pending, in the open pull requests below.
+
+### Priorities
+
+1. Lowest delay first.
+2. Performance headroom after that, so a higher-quality setting can be turned on with room left in the frame.
+
+Other PCs are out of scope.
+
+### Differences from original Veyra that are in this branch
+
+**Capture buffer floor** ([#8](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/8)). When the frame size is known, the DirectShow allocator floor matches the buffer setting. At 1080p, Auto asks for 2 buffers and Minimum asks for 1. Unknown size and Driver Default keep the old floors (3 raw, 4 compressed, 512 KiB). The single-thread MJPEG waiting line uses that same count. H.264, HEVC, and AV1 stay at 3. Parallel MJPEG then raises that line to `max(3, workers)`, where `workers` is the live decode count. A declared `biSizeImage` between 32 KiB and 8 MiB can raise the compressed byte request above 512 KiB. **Estimate:** a smaller pool is shorter only when the driver was queueing ready samples at the old floor. The `capture-buffer` log records requested against actual.
+
+**Capture pacing hold** ([#14](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/14)). The hold runs only for explicit VSync with variable refresh off. Automatic, tearing, and variable refresh submit when the frame is ready. Upstream ultra-low-latency mode also skips the hold. The pacer math is unchanged: after callback jitter passes 1 ms, the hold is at most half a frame and at most 8 ms. If jitter stays under 1 ms, the hold was already idle, so this change adds no wait.
+
+**YUY2 chroma and SDR resample dither** ([#10](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/10)). 8-bit 4:2:2 (YUY2, UYVY, YVYU) follows DXVA chroma siting. Untagged, left, and top-left stay on the previous co-sited filter. Center, top, and bottom use the quarter-step blend. The SDR display blit dithers only pixels the scaler mixed (shader flag 1024). A 1:1 copy, the working frame, screenshots, and the virtual camera stay undithered. Untagged HD capture still assumes limited-range BT.709 and keeps those code values. Whether this Ripsaw tags range, matrix, or chroma siting is unknown. A PS5 output above 1080p is scaled inside the card. Prefer YUY2: MJPEG 4:2:2 is still averaged down to NV12.
+
+**Present path** ([#11](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/11), [#16](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/16)). Live presentation uses two fixed slots, so that job is not a heap `std::function`. Upstream's discard-when-stalled path stays. Without frame generation, physical capture records the blit and `Present` before the CPU waits on the producer fence, and the one-slot mailbox is read after the queued frame has been presented. Streams, file playback, and frame generation keep their lookahead. Automatic stays `Present(0, 0)` with DXGI maximum frame latency 3. Explicit VSync stays `Present(1, 0)` with latency 1. The present spin tail is upstream 2.2.4's 0.20 ms.
+
+**Live CPU threads** ([#17](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/17)). No thread is pinned. The graph owner (present and enhance submit) uses MMCSS `Playback`. The short DirectShow callback stays on `Pro Audio`. The VFG CUDA worker stays at normal priority, with no affinity; the 2.2.4 persistent CUDA context stays. Hardware decode asks for 1 thread. On 8 physical cores the software-decode cap leaves 2 cores outside that pool (the header marks the size of that reserve as an estimate of how many roles stay busy). The resulting request at 1080p60 is 3 slice or tile threads for H.264, HEVC, and dav1d, and 2 MJPEG workers. 4K60 stops at 6. PS5 remote-play software decode uses the same live budget, slice-only, with `LOW_DELAY`.
+
+**Live-path copies** ([#18](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/18)). A capture upload frame keeps a second buffer. While the GPU still reads the first, the next frame is written into the second, so the idle case skips the extra CPU-plane copy. Both slots busy still uses the CPU planes. The driver-to-upload copy stays, because the capture buffer has to be returned. **Code fact:** a 1080p YUY2 upload is 4,147,200 bytes. **Estimate:** a frame that used to take the CPU fallback skips two copies of that size when the second slot is free. How often the fallback runs was not measured. 1080p NV12 into the 2048-byte upload pitch is still copied row by row.
+
+**RTX 4060 Ti 8 GB fresh profile** ([#15](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/15)). Applied when the adapter the engine will open is NVIDIA `0x2803` or `0x2805` and dedicated video memory is in `[7 GiB, 10 GiB)`. A 16 GB report stays on the product defaults. A saved chain replaces these picture settings. On a fresh session the seed turns NR, super resolution, and frame generation off, sets the frame-generation multiplier to 1, sets the video-SR tier to low (1) for when SR is later enabled, sets NR reuse to Auto, and leaves the SR target at 4K. The enhancement budget the product already uses is `800/fps` (13.333 ms at 60 fps). That is a constant in the source. Stage times in older notes were measured on other GPUs and are not results for this card. A 1440p target, tearing, and an ultra-low capture profile are pending in [#20](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/20).
+
+**Settings performance panel** ([#13](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/13)). Settings shows counters the player already records (capture rate, decode, enhancement, present-return latency, drops, queue depth, command slots, GPU stage time) plus the existing low-latency controls. Unknown timings stay blank. Reset moves a UI baseline and leaves the engine counters alone. Home, About, and the window title mark the experimental fork. Opening the page does not write defaults.
+
+### Compare this fork with original Veyra on this PC
+
+Use [`tools/measurement_harness`](tools/measurement_harness/README.md). It reads a private frame trace, an engine log, or a pair of PPM images that you recorded, and it writes `report.json` only under `--work-dir`. It does not launch Veyra, write settings, or change the driver. `ingress_to_present_return` ends when `Present` returns. It is the software interval in the trace. Screen delay and HDMI delay are outside it.
+
+Record the same PS5 scene once from the original Veyra install and once from this fork, then run the harness on each trace and compare the reports. That comparison is the measurement. This README does not publish one.
+
+```bash
+python3 tools/measurement_harness/test_harness.py
+python3 tools/measurement_harness/harness.py self-check --work-dir /tmp/veyra-measure-self-check
+```
+
+A collector that samples both installs with PresentMon, a query-only `nvidia-smi`, and per-process CPU is pending in [#21](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/21). It is not in this branch. Its `present_return` field has the same meaning: `Present` has returned. PresentMon `MsUntilDisplayed` is an operating-system display-time estimate.
+
+### Pending
+
+Open pull requests, not the behavior of this branch until they merge. There is no pull request #25 or #28.
+
+- **[#19](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/19) — decode packet reuse.** One `AVPacket` is reused, and the capture callback copies the payload outside the source mutex. The access-unit copy itself stays. Inter-frame queue depth stays 3. **Estimate:** one less heap allocation per access unit, and a shorter hold on the source mutex. That is not a queued frame.
+- **[#20](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/20) — 1440p / 200 Hz seed, fresh 4060 Ti 8 GB sessions only.** SR target becomes Qhd (2560×1440, scale 4/3 from 1920×1080). Frame generation stays off. The multiplier stored for when it is enabled becomes 2× (120 fps from 60). Presentation becomes explicit tearing, `Present(0, ALLOW_TEARING)`, latency cap still 3, output cap off, unused custom number 200. The capture latency profile becomes UltraLow (content-lag reserve capped at a quarter of the transport interval, faster frame-generation phase slew, heavy-load deadline margin capped at 1.2 ms, rejection hold starting at 0.4 s). UltraLow does not by itself change the DXGI present flags. `DisplayLockedPacing` is not extended to 200 Hz: tearing, variable refresh, and a 200 Hz period (50000 units of 100 ns) all fail `eligible()`. A fixed 180 Hz Automatic mode can still lock. The `(M-1)/M` hold is 1/2 at 2×. That fraction is the code. It is not a measured delay. A saved chain and a saved presentation map still replace the seed.
+- **[#21](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/21) — latency export and host compare.** Per-stage export for capture, decode, enhance, and `present_return`, plus `tools/measurement_harness/collect-compare.ps1` for an original-versus-fork run. The declared 5 ms is `1000/200`. It is not a measured frame time. No C++ runtime change.
+- **[#23](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/23) — skip the SDR VSR round trip before VFG.** When SDR RTX Video SR already wrote the RGBA8 image that will be presented, the graph skips the decode to linear FP16 and the second sRGB encode. PQ, HDR, a Lanczos resolve, and any post-SR linear consumer stay on the old path. The VFG worker is unchanged. **Estimate:** 88,473,600 bytes of texture traffic a frame at 2560×1440, and 199,065,600 bytes at 3840×2160. That is not a GPU time.
+- **[#24](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/24) — Windows unit tests in CI.** The existing Windows player job also builds and runs the unit-test executables the player does not depend on, and it starts when Windows sources, QML, shaders, or tests change. Proprietary SDKs stay fetched at job time. This is a compile-and-test change. It is not a hardware result.
+- **[#26](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/26) — unused live-graph textures.** With VFG plus standard RTX Video SR (tiers 1–4) and nothing else sampling motion, optical-flow fields, the YUY2 planar upload ring, and the work-sized zero-motion texture become 1×1. A consumer that is on still gets the full field. **Estimate, from the allocation sizes:** at 1080p YUY2 with a 4K SR target, about 28 MB of source flow fields, about 12 MB of NV12 ring, and about 33 MB of zero-motion. That is not a reading from the RTX 4060 Ti.
+- **[#27](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/27) — Linux OBS filter, stacked on #26.** The filter, effect, and cube parser are deleted. Non-Windows configure exits without a target. The Windows player never loaded that module.
+- **[#29](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/29) — audio, stacked on #27.** Capture is parsed as video-only. File and network playback do not start the WASAPI pipeline. The microphone thread does not start. Startup music, the sound menus, and SoundTouch go away. Some audio source files remain as shells until a later cleanup. They are not opened on the capture or playback path.
+- **[#30](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/30) — recording, export, and the virtual camera, stacked on #29.** Deletes live recording, instant replay, screenshot readback, the video-export encoder, and the DirectShow virtual camera. `openPath` returns unless the path is `capture:`, `capture2:`, or `screen:`. QML buttons for those outputs can still be on screen and then hit the refusals. Subtitles, NR, Remote Play, Moonlight, Xbox, DeckLink, and Magewell are not removed in this pull request.
+- **[#31](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/31) — English-only UI.** Simplified Chinese stops being the string key. The language selector and the translation-catalog loader go away. The window title, home page, About page, and fork notice say **Veyra - CodyKoInABox Edition (experimental)**. Upstream credits stay. The running UI has not been looked at on Windows.
+
+The upstream Veyra 2.2.4 README follows. It describes the original project, including features the pending pull requests above propose to remove. The two QR codes at the bottom stay side by side at width 220. The creator homepage and the zero-start tutorial stay in the block under this section.
+
 The upstream project this fork tracks is below. This tree is not that release.
+
+<!-- veyra-creator-and-tutorials:start -->
+<p align="center">
+  <strong>作者主页 / Creator</strong>：
+  <a href="https://x.com/likely2002">X · @likely2002</a>
+  &nbsp;|&nbsp;
+  <a href="https://www.youtube.com/@Likely7Ai">YouTube · @Likely7Ai</a>
+</p>
 
 <p align="center">
   <strong>视频教程 / Video tutorials</strong>：
