@@ -1,7 +1,8 @@
 name: Windows build (reproducible)
 
 # Builds veyra_qml_ui.exe on a clean GitHub-hosted
-# runner. Every dependency is fetched from its upstream source at a pinned
+# runner, then builds and runs the unit tests that the player target does not
+# compile. Every dependency is fetched from its upstream source at a pinned
 # commit (see scripts/ci/fetch-sdks.ps1); FFmpeg 9.0.2 is built from source by
 # vcpkg at this repository's builtin-baseline with scripts/ffmpeg/*.patch.
 # Outputs: a portable zip without proprietary runtime DLLs, SHA256SUMS and,
@@ -19,10 +20,28 @@ on:
     paths:
       - '.github/workflows/windows-build.yml'
       - 'scripts/ci/**'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'src/**'
+      - 'include/**'
+      - 'apps/**'
+      - 'qml/**'
+      - 'tests/**'
+      - 'shaders/**'
+      - 'third_party/**'
   pull_request:
     paths:
       - '.github/workflows/windows-build.yml'
       - 'scripts/ci/**'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'src/**'
+      - 'include/**'
+      - 'apps/**'
+      - 'qml/**'
+      - 'tests/**'
+      - 'shaders/**'
+      - 'third_party/**'
 
 permissions:
   contents: read
@@ -160,6 +179,41 @@ jobs:
           cmake --build C:\b --parallel --target veyra_qml_ui
           $shaders = ninja -C C:\b -t targets all | ForEach-Object { ($_ -split ':')[0] } | Where-Object { $_ -match '^veyra_shader_' } | Sort-Object -Unique
           if ($shaders) { cmake --build C:\b --parallel --target @shaders }
+
+      # veyra_qml_ui does not depend on these. Header-level suites plus every
+      # test CMake registers in this build tree.
+      - name: Build unit tests the player target skips
+        run: |
+          cmake --build C:\b --parallel --target `
+            veyra_logger_tests veyra_edid_peak_tests veyra_dovi_cm4_trim_tests `
+            veyra_dovi_enhanced_curve_tests veyra_instance_recovery_tests `
+            veyra_private_frame_trace_tests veyra_frame_analysis_tests `
+            veyra_screen_text_tests veyra_caption_presenter_tests `
+            veyra_annexb_parameter_sets_tests veyra_export_timeline_tests `
+            veyra_dlssg_lite_policy_tests veyra_rtx4060ti_profile_tests `
+            veyra_barrier_policy_tests veyra_cpu_thread_policy_tests `
+            veyra_flow_adapt_policy_tests veyra_nvof_input_role_tests `
+            veyra_vrr_profile_tests veyra_audio_gain_tests veyra_parity_tests `
+            veyra_pipeline_tests veyra_scene_tests veyra_ffx_version_select_tests `
+            veyra_capture_latency_queue_tests veyra_live_timing_tests `
+            veyra_capture_audio_tests veyra_avermedia_carrier_tests `
+            veyra_hdmi_bitstream_tests veyra_screenshot_alpha_tests `
+            veyra_amd_nr_graph_tests
+
+      - name: Run unit tests that do not need a GPU or an audio endpoint
+        run: |
+          ctest --test-dir C:\b --output-on-failure --timeout 180 `
+            --exclude-regex 'screenshot_alpha|veyra_hdmi_bitstream_(endpoint|format-change|missing-device)'
+          foreach ($exe in @(
+              'veyra_logger_tests','veyra_edid_peak_tests','veyra_dovi_cm4_trim_tests',
+              'veyra_dovi_enhanced_curve_tests','veyra_instance_recovery_tests',
+              'veyra_private_frame_trace_tests','veyra_frame_analysis_tests',
+              'veyra_screen_text_tests','veyra_caption_presenter_tests',
+              'veyra_export_timeline_tests','veyra_rtx4060ti_profile_tests',
+              'veyra_vrr_profile_tests','veyra_audio_gain_tests','veyra_parity_tests',
+              'veyra_pipeline_tests','veyra_scene_tests')) {
+            & (Join-Path C:\b "$exe.exe")
+          }
 
       - name: Stage portable package
         run: |

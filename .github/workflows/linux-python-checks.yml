@@ -1,0 +1,38 @@
+name: Linux Python unit tests
+
+# tools/measurement_harness and tools/frame_analyzer are not part of the OBS
+# filter job or the Windows player build.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/linux-python-checks.yml'
+      - 'tools/measurement_harness/**'
+      - 'tools/frame_analyzer/**'
+  push:
+    branches: ['**']
+    paths:
+      - '.github/workflows/linux-python-checks.yml'
+      - 'tools/measurement_harness/**'
+      - 'tools/frame_analyzer/**'
+
+permissions:
+  contents: read
+
+jobs:
+  python-unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+      - name: Install NumPy
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y --no-install-recommends python3-numpy
+      - name: Run harness and frame-analyzer tests
+        run: |
+          python3 tools/measurement_harness/test_harness.py
+          python3 tools/frame_analyzer/test_frame_analyzer.py
