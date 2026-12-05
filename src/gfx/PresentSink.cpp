@@ -13,6 +13,7 @@
 
 #include "veyra/Log.h"
 #include "veyra/diagnostics/CpuStallTrace.h"
+#include "veyra/engine/PresentLatency.h"
 
 namespace veyra::gfx {
 
@@ -378,8 +379,9 @@ bool PresentSink::present(Status& status)
     presentTiming_={};
     capacityAcquired_=false;
     xessFailed_=false;
-    const UINT syncInterval = desc_.vsync ? 1 : 0;
-    const UINT flags = (desc_.tearing && !desc_.vsync && tearingSupported_) ? DXGI_PRESENT_ALLOW_TEARING : 0;
+    const auto contract = engine::swapchainPresent(desc_.vsync, desc_.tearing, tearingSupported_);
+    const UINT syncInterval = contract.syncInterval;
+    const UINT flags = contract.allowTearing ? DXGI_PRESENT_ALLOW_TEARING : 0;
     ++attemptedPresentCount_;
     const bool beforeOk=!xess_||xess_->beforePresent();
     presentTiming_.beforeMs=split();
@@ -552,7 +554,8 @@ bool PresentSink::configurePacing(bool enabled,bool vsync,bool tearing){
     // XeSS owns pacing, but its proxy accepts DXGI VSync independently.
     // Do not install another latency waiter on the provider swap chain.
     if(xess_){pacing_=false;capacityAcquired_=false;desc_.vsync=xess_&&vsync;desc_.tearing=tearing;log::info("pacing",std::format("provider={} applicationWait=0 vsync={} tearing={}","XeSS",desc_.vsync,desc_.tearing));return !enabled;}
-    const HRESULT hr=latencyHandle_?swapChain_->SetMaximumFrameLatency(enabled?1:3):enabled?E_NOTIMPL:S_OK;
+    const unsigned latency=engine::dxgiMaximumFrameLatency(enabled);
+    const HRESULT hr=latencyHandle_?swapChain_->SetMaximumFrameLatency(latency):enabled?E_NOTIMPL:S_OK;
     pacing_=enabled&&SUCCEEDED(hr);desc_.vsync=vsync;desc_.tearing=tearing;capacityAcquired_=false;
     unsigned stale=0;
     if(pacing_){
@@ -574,7 +577,7 @@ bool PresentSink::configurePacing(bool enabled,bool vsync,bool tearing){
         while(stale<4096&&WaitForSingleObject(latencyHandle_,0)==WAIT_OBJECT_0)++stale;
         capacityAcquired_=true;
     }
-    log::info("pacing",std::format("DXGI enabled={} maximumLatency={} vsync={} tearing={} hr=0x{:X} staleLatencyCounts={}",enabled,enabled?1:3,vsync,tearing,unsigned(hr),stale));
+    log::info("pacing",std::format("DXGI enabled={} maximumLatency={} vsync={} tearing={} hr=0x{:X} staleLatencyCounts={}",enabled,latency,vsync,tearing,unsigned(hr),stale));
     return SUCCEEDED(hr);
 }
 bool PresentSink::waitPresentationReady(unsigned ms){

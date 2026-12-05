@@ -1,4 +1,5 @@
 #include "veyra/engine/VideoPresenter.h"
+#include "veyra/engine/PresentLatency.h"
 #include "veyra/engine/DoviCurveAdapter.h" // custom: Dolby Vision level 1 -> curve
 #include "veyra/engine/PresentationGeometry.h"
 #include "veyra/pipeline/EnhanceGraph.h"
@@ -996,7 +997,8 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
     // 1.4.4's latency" on a 60 Hz panel, 2026-10-01). Automatic replaces an
     // unshown frame and Tearing never waits: acquiring the latency object
     // there would throttle presents to the refresh, the wait they avoid.
-    const bool paced=vsync&&sink_.configurePacing(true,vsync,tearing);
+    const auto presentContract=swapchainPresent(vsync,tearing,sink_.tearingSupported());
+    const bool paced=presentContract.waitForLatencyObject&&sink_.configurePacing(true,vsync,tearing);
     const bool restored=paced||sink_.configurePacing(false,vsync,tearing);
     const std::wstring queue=paced?(vrrSync_?L"可变刷新：超过屏幕最高刷新时只排 1 帧":L"垂直同步：屏幕队列 1 帧，读帧前等待刷新"):vsync?L"垂直同步：屏幕队列控制不可用":restored?L"":L"显示队列恢复失败";
     std::wstring cap;
