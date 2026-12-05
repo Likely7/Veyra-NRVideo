@@ -18,9 +18,10 @@
 //  - The frame keeps normal AVFrame semantics (data/linesize, ref-counted), so
 //    any consumer that does not know this header still works; it just reads
 //    write-combined memory, which is slow.
-//  - The graph stores the fence of the list that reads the buffer. While that
-//    fence is pending the callback must not write the buffer, so it fills the
-//    frame's CPU planes instead (direct=false) and the graph copies as before.
+//  - The graph stores the fence of the list that reads a slot. Slot 0 is the
+//    original upload buffer. While it is pending, the next write uses slot 1
+//    instead of copying the frame into CPU planes and copying it again in the
+//    graph. CPU planes remain the path when every slot is still being read.
 //  - The 64x36 points the graph analyses are sampled in the callback from the
 //    driver sample (raw pixel bytes, same packing as the frame), never read
 //    back from the upload buffer.
@@ -29,6 +30,7 @@
 //    the frame with a picture number, for the same reason: the engine decides
 //    on repeats without touching the upload buffer.
 #include "veyra/pipeline/PictureCompare.h"
+#include "veyra/source/UploadSlot.h"
 #include <d3d12.h>
 #include <wrl/client.h>
 #include <cstdint>
@@ -69,17 +71,73 @@ struct CaptureUploadFrame {
     uint64_t pictureId = 0, pictureOver = 0;
     unsigned pictureMax8 = 0;
     uint64_t fallbacks = 0;
+    struct Slot {
+        Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+        uint8_t* mapped = nullptr;
+        Microsoft::WRL::ComPtr<ID3D12Fence> fence;
+        uint64_t fenceValue = 0;
+        bool busy() const { return fence && fence->GetCompletedValue() < fenceValue; }
+    };
+    Slot slots_[2]{};
+    int active_ = 0;
+    int slotCount_ = 0;
+    unsigned uploadSlotCount() const { return unsigned(slotCount_); }
 
-    // Last GPU list that reads the upload buffer (set by the graph).
-    void gpuRead(ID3D12Fence* object, uint64_t value) { std::lock_guard lock(mutex_); fence_ = object; fenceValue_ = value; }
-    bool gpuBusy() { std::lock_guard lock(mutex_); return fence_ && fence_->GetCompletedValue() < fenceValue_; }
+    // Fence of the list that reads the slot this frame last published.
+    void gpuRead(ID3D12Fence* object, uint64_t value) {
+        std::lock_guard lock(mutex_);
+        if (active_ < 0 || active_ >= slotCount_) return;
+        slots_[active_].fence = object;
+        slots_[active_].fenceValue = value;
+    }
+    bool gpuBusy() {
+        std::lock_guard lock(mutex_);
+        if (active_ < 0 || active_ >= slotCount_) return false;
+        return slots_[active_].busy();
+    }
+    // Points `mapped`/`resource` at a slot the GPU is not reading, or at the
+    // CPU planes when both slots are still in flight. Returns the base the
+    // caller writes.
+    uint8_t* chooseWriteBase() {
+        std::lock_guard lock(mutex_);
+        proxyValid = false;
+        pictureValid = false;
+        const bool slot0Busy = slotCount_ > 0 && slots_[0].busy();
+        const bool slot1Busy = slotCount_ < 2 || slots_[1].busy();
+        int pick = pickUploadSlot(slot0Busy, slot1Busy);
+        if (pick < 0) {
+            if (!cpu) {
+                cpu = static_cast<uint8_t*>(av_malloc(size_t(bytes)));
+                if (cpu) std::memset(cpu, 0, size_t(bytes));
+            }
+            if (cpu) { direct = false; ++fallbacks; return cpu; }
+            pick = active_ >= 0 && active_ < slotCount_ ? active_ : 0;
+        }
+        active_ = pick;
+        resource = slots_[pick].resource;
+        mapped = slots_[pick].mapped;
+        direct = true;
+        return mapped;
+    }
+    void forceCpuPlanes() {
+        std::lock_guard lock(mutex_);
+        if (!cpu) {
+            cpu = static_cast<uint8_t*>(av_malloc(size_t(bytes)));
+            if (cpu) std::memset(cpu, 0, size_t(bytes));
+        }
+        if (!cpu) return;
+        direct = false;
+        proxyValid = false;
+        pictureValid = false;
+    }
 
-    ~CaptureUploadFrame() { if (resource && mapped) resource->Unmap(0, nullptr); av_free(cpu); }
+    ~CaptureUploadFrame() {
+        for (auto& slot : slots_) if (slot.resource && slot.mapped) slot.resource->Unmap(0, nullptr);
+        av_free(cpu);
+    }
 
 private:
     std::mutex mutex_;
-    Microsoft::WRL::ComPtr<ID3D12Fence> fence_;
-    uint64_t fenceValue_ = 0;
 };
 
 inline CaptureUploadFrame* captureUploadFrame(const AVFrame* frame) {
@@ -113,23 +171,33 @@ inline AVFrame* allocCaptureUploadFrame(ID3D12Device* device, AVPixelFormat form
     const uint32_t pixelBytes = packed10Carrier&&format==AV_PIX_FMT_BGRA?4:captureUploadPixelBytes(format);
     if (!device || !width || !height || !pixelBytes) return nullptr;
     const bool semiplanar = captureUploadSemiplanar(format);
-    const unsigned chromaRows = format==AV_PIX_FMT_P210LE?height:(height+1)/2;
-    // Packed rows are uploaded as RGBA8 texels, so a row is a whole number of texels.
-    const uint32_t rowBytes = (width * pixelBytes + 3u) & ~3u;
-    const uint32_t pitch = (rowBytes + 255u) & ~255u;                              // D3D12_TEXTURE_DATA_PITCH_ALIGNMENT
-    const uint64_t chromaOffset = semiplanar ? (uint64_t(pitch) * height + 511u) & ~uint64_t(511) : 0; // ..._PLACEMENT_ALIGNMENT
-    const uint64_t bytes = semiplanar ? chromaOffset + uint64_t(pitch) * chromaRows : uint64_t(pitch) * height;
+    const auto layout = captureUploadLayout(width, height, pixelBytes, semiplanar, format==AV_PIX_FMT_P210LE);
+    const uint32_t pitch = layout.pitch;
+    const uint64_t chromaOffset = layout.chromaOffset;
+    const uint64_t bytes = layout.bytes;
     D3D12_HEAP_PROPERTIES heap{}; heap.Type = D3D12_HEAP_TYPE_UPLOAD;
     D3D12_RESOURCE_DESC desc{}; desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER; desc.Width = bytes; desc.Height = 1; desc.DepthOrArraySize = 1;
     desc.MipLevels = 1; desc.SampleDesc.Count = 1; desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
     auto* info = new CaptureUploadFrame;
-    void* mapped = nullptr; const D3D12_RANGE noRead{0, 0};
-    if (FAILED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&info->resource))) ||
-        FAILED(info->resource->Map(0, &noRead, &mapped)) || !mapped) { delete info; return nullptr; }
-    info->device = device; info->mapped = static_cast<uint8_t*>(mapped); info->chromaOffset = chromaOffset; info->bytes = bytes;
+    auto mapSlot = [&](int index) {
+        auto& slot = info->slots_[index];
+        void* mapped = nullptr; const D3D12_RANGE noRead{0, 0};
+        if (FAILED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&slot.resource))) ||
+            FAILED(slot.resource->Map(0, &noRead, &mapped)) || !mapped) {
+            slot.resource.Reset();
+            return false;
+        }
+        slot.mapped = static_cast<uint8_t*>(mapped);
+        // The packed texel upload reads up to 3 bytes past a BGR24 row: keep them defined.
+        std::memset(slot.mapped, 0, size_t(bytes));
+        return true;
+    };
+    if (!mapSlot(0)) { delete info; return nullptr; }
+    info->slotCount_ = mapSlot(1) ? 2 : 1;
+    info->active_ = 0;
+    info->resource = info->slots_[0].resource;
+    info->device = device; info->mapped = info->slots_[0].mapped; info->chromaOffset = chromaOffset; info->bytes = bytes;
     info->pitch = pitch; info->width = width; info->height = height; info->planes = semiplanar ? 2u : 1u; info->pixelBytes = pixelBytes;
-    // The packed texel upload reads up to 3 bytes past a BGR24 row: keep them defined.
-    std::memset(info->mapped, 0, size_t(bytes));
     AVBufferRef* infoRef = av_buffer_create(reinterpret_cast<uint8_t*>(info), sizeof(CaptureUploadFrame),
         [](void*, uint8_t* data) { delete reinterpret_cast<CaptureUploadFrame*>(data); }, nullptr, 0);
     if (!infoRef) { delete info; return nullptr; }
@@ -146,17 +214,12 @@ inline AVFrame* allocCaptureUploadFrame(ID3D12Device* device, AVPixelFormat form
     return frame;
 }
 
-// Capture callback, before it writes a frame: point the planes at the upload
-// buffer, or at the CPU planes while the GPU still reads the buffer.
+// Capture callback, before it writes a frame: point the planes at an upload
+// slot the GPU is not reading, or at the CPU planes when every slot is busy.
 inline void selectCaptureUploadTarget(AVFrame& frame) {
     auto* info = captureUploadFrame(&frame);
     if (!info) return;
-    uint8_t* base = info->mapped;
-    info->direct = true; info->proxyValid = false; info->pictureValid = false;
-    if (info->gpuBusy()) {
-        if (!info->cpu) { info->cpu = static_cast<uint8_t*>(av_malloc(size_t(info->bytes))); if (info->cpu) std::memset(info->cpu, 0, size_t(info->bytes)); }
-        if (info->cpu) { base = info->cpu; info->direct = false; ++info->fallbacks; }
-    }
+    uint8_t* base = info->chooseWriteBase();
     frame.data[0] = base;
     if (info->planes == 2) frame.data[1] = base + info->chromaOffset;
 }
@@ -166,9 +229,8 @@ inline void selectCaptureUploadTarget(AVFrame& frame) {
 inline void useCaptureUploadCpuPlanes(AVFrame& frame) {
     auto* info = captureUploadFrame(&frame);
     if (!info) return;
-    if (!info->cpu) { info->cpu = static_cast<uint8_t*>(av_malloc(size_t(info->bytes))); if (info->cpu) std::memset(info->cpu, 0, size_t(info->bytes)); }
-    if (!info->cpu) return;
-    info->direct = false; info->proxyValid = false; info->pictureValid = false;
+    info->forceCpuPlanes();
+    if (!info->cpu || info->direct) return;
     frame.data[0] = info->cpu;
     if (info->planes == 2) frame.data[1] = info->cpu + info->chromaOffset;
 }

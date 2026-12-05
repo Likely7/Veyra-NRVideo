@@ -118,10 +118,16 @@ bool saveHdrScreenshot(const std::wstring& path, const RgbaImage& raw, DXGI_FORM
         return check(E_INVALIDARG, "source-size");
     if (std::filesystem::exists(path)) return check(HRESULT_FROM_WIN32(ERROR_FILE_EXISTS), "destination");
     log::info("hdr-screenshot", std::format("source format={} extent={}x{}", unsigned(format), raw.width, raw.height));
-    const size_t count=size_t(raw.width)*raw.height;std::vector<uint16_t> pixels(count*4);
+    const size_t count=size_t(raw.width)*raw.height;
+    // FP16 readback is already the half-float image WIC writes. PQ is the
+    // conversion that needs a second buffer.
+    std::vector<uint16_t> pixels;
+    const BYTE* imageBytes=raw.pixels.data();
     if (!pq) {
-        std::memcpy(pixels.data(), raw.pixels.data(), count * 8);
+        imageBytes=raw.pixels.data();
     } else {
+        pixels.resize(count*4);
+        imageBytes=reinterpret_cast<const BYTE*>(pixels.data());
         // RGB10 is already quantized. Evaluate the same PQ curve once per
         // possible code and keep the original double-precision color matrix.
         static const auto linearByCode = [] {
@@ -161,7 +167,7 @@ bool saveHdrScreenshot(const std::wstring& path, const RgbaImage& raw, DXGI_FORM
     auto pixelFormat=GUID_WICPixelFormat64bppRGBAHalf;
     if(!check(frame->SetPixelFormat(&pixelFormat),"set-format"))return false;
     if(pixelFormat!=GUID_WICPixelFormat64bppRGBAHalf||count>UINT_MAX/8)return check(E_INVALIDARG,"negotiated-format-or-size");
-    if(!check(frame->WritePixels(raw.height,raw.width*8,UINT(count*8),reinterpret_cast<BYTE*>(pixels.data())),"write-pixels")||!check(frame->Commit(),"frame-commit")||!check(encoder->Commit(),"encoder-commit"))return false;
+    if(!check(frame->WritePixels(raw.height,raw.width*8,UINT(count*8),const_cast<BYTE*>(imageBytes)),"write-pixels")||!check(frame->Commit(),"frame-commit")||!check(encoder->Commit(),"encoder-commit"))return false;
     frame.Reset();encoder.Reset();stream.Reset();
     // Check file integrity and floating-point format. Pixel fidelity is tested
     // independently; representational differences must not discard a saved image.
