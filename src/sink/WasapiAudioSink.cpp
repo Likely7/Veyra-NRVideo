@@ -1,11 +1,6 @@
 #include "veyra/sink/WasapiAudioSink.h"
-#include "veyra/Log.h"
 #include <limits>
 namespace veyra::sink {
-namespace {
-constexpr const char* kRemoved = "audio removed from this fork";
-}
-
 std::vector<RenderEndpoint> enumerateRenderEndpoints() { return {}; }
 void setPreferredRenderEndpoint(std::wstring) {}
 std::wstring preferredRenderEndpoint() { return {}; }
@@ -20,11 +15,9 @@ AudioPipeline::AudioPipeline() = default;
 AudioPipeline::~AudioPipeline() { stopThread(); }
 
 bool AudioPipeline::open(const std::wstring&, const std::atomic<bool>*, const std::wstring&, const std::wstring&) {
-    veyra::log::info("audio", kRemoved);
     return false;
 }
 bool AudioPipeline::open(std::shared_ptr<media::DemuxSession>) {
-    veyra::log::info("audio", kRemoved);
     return false;
 }
 bool AudioPipeline::selectTrack(int) { return false; }
