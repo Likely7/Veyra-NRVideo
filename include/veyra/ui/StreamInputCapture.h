@@ -43,6 +43,9 @@ class StreamInputCapture final : public QObject, public QAbstractNativeEventFilt
     Q_PROPERTY(QStringList actionNotes READ actionNotes NOTIFY mappingChanged)
     Q_PROPERTY(QStringList drivingActionNotes READ drivingActionNotes NOTIFY mappingChanged)
     Q_PROPERTY(QVariantMap tuning READ tuning NOTIFY mappingChanged)
+    Q_PROPERTY(bool autoDriving READ autoDriving WRITE setAutoDriving NOTIFY tuningChanged)
+    Q_PROPERTY(bool autoDrivingTrigger READ autoDrivingTrigger WRITE setAutoDrivingTrigger NOTIFY tuningChanged)
+    Q_PROPERTY(bool ps5Route READ ps5Route NOTIFY routeChanged)
     Q_PROPERTY(int learning READ learning NOTIFY mappingChanged)
     Q_PROPERTY(int learningSlot READ learningSlot NOTIFY mappingChanged)
     Q_PROPERTY(QVariantMap bindingConflict READ bindingConflict NOTIFY mappingChanged)
@@ -93,6 +96,11 @@ public:
     Q_INVOKABLE void learnQuickKey(QObject* learningControls);
     Q_INVOKABLE void setActionNote(int action, bool driving, const QString& note);
     QVariantMap tuning() const;
+    bool autoDriving() const { return mapper_.tuning().autoDriving; }
+    void setAutoDriving(bool enabled);
+    bool autoDrivingTrigger() const { return mapper_.tuning().autoDrivingTrigger; }
+    void setAutoDrivingTrigger(bool enabled);
+    bool ps5Route() const { return route_ != Route::Xbox && !xboxPlatform_; }
     QString aimStatus() const { return aimStatus_; }
     bool aimTesting() const { return bool(aimTest_); }
     bool aimArmed() const { return armedAimMode_ != 0; }
@@ -142,6 +150,8 @@ signals:
     void quitRequested();
     void statsRequested();
     void mappingChanged();
+    void tuningChanged();
+    void routeChanged();
     void stateChanged();
     void padStateChanged();
     void drivingChanged();

@@ -18,6 +18,7 @@ public:
     VfgBackend& operator=(const VfgBackend&)=delete;
     static std::wstring runtimeDirectory(const std::wstring& runtimeRoot);
     static bool runtimeAvailable(const std::wstring& runtimeRoot);
+    static bool cudaProcessPoisoned();
     // quality 0-5 as engine::EnhancementSettings::vfgQuality; a mixed tier
     // loads a second effect with the second model on the same CUDA stream.
     bool initialize(gfx::D3D12DeviceContext&,const std::wstring& runtimeRoot,

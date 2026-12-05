@@ -16,7 +16,8 @@ VPage {
     signal requestPage(string page)
     property Item fullscreenBackground
     property var fullscreenDisplays: []
-    property bool dockPinned: false
+    property real topChromeInset: 0
+    dragStripHeight: 56 + root.topChromeInset
 
     property string section: "look"
     property bool hdrAdvancedExpanded: false
@@ -70,7 +71,7 @@ VPage {
         anchors.left: parent.left
         anchors.leftMargin: 14
         anchors.top: parent.top
-        anchors.topMargin: root.dockPinned ? 60 : 14
+        anchors.topMargin: 14 + root.topChromeInset
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 14
         width: 220
@@ -151,7 +152,7 @@ VPage {
         anchors.right: parent.right
         anchors.rightMargin: 14
         anchors.top: parent.top
-        anchors.topMargin: root.dockPinned ? 60 : 14
+        anchors.topMargin: 14 + root.topChromeInset
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 14
         radius: Theme.rCard
@@ -344,7 +345,8 @@ VPage {
                                     { id: "fr", label: "Français" },
                                     { id: "de", label: "Deutsch" },
                                     { id: "pt-BR", label: "Português (Brasil)" },
-                                    { id: "ru", label: "Русский" }
+                                    { id: "ru", label: "Русский" },
+                                    { id: "tr", label: "Türkçe" }
                                 ]
                                 value: (options.find(o => o.id === (veyra.preferences.language || "auto")) || options[0]).label
                                 onPicked: id => veyra.setPreference("language", id)
@@ -396,7 +398,7 @@ VPage {
                                     { id: "last", label: qsTr("记住上次大小") }
                                 ]
                                 options: sizes
-                                value: (sizes.find(o => o.id === (veyra.preferences.windowSize || "1280x800")) || sizes[0]).label
+                                value: (sizes.find(o => o.id === (veyra.preferences.windowSize || "1600x1000")) || sizes[1]).label
                                 onPicked: id => veyra.setPreference("windowSize", id)
                             }
                         }
@@ -506,6 +508,15 @@ VPage {
                             }
                         }
                         VRow {
+                            label: qsTr("全屏自动开启系统 HDR")
+                            hint: qsTr("仅在全屏播放 HDR 片源（或开启 RTX Video HDR）且未强制 SDR 预览时自动开启 Windows HDR，退出全屏或关闭后恢复")
+                            VSwitch {
+                                objectName: "set-auto-windows-hdr"
+                                checked: veyra.preferences.autoWindowsHdr === true
+                                onToggled: checked => veyra.setPreference("autoWindowsHdr", checked)
+                            }
+                        }
+                        VRow {
                             label: qsTr("自动去隔行")
                             hint: veyra.deinterlaceAvailable ? qsTr("只处理标记为隔行的视频，优先使用 GPU；软解使用兼容算法。下次打开视频生效。") : qsTr("当前软件包未包含去隔行组件")
                             VSwitch { enabled: veyra.deinterlaceAvailable; checked: veyra.preferences.deinterlace !== false; onToggled: checked => veyra.setPreference("deinterlace",checked) }
@@ -558,8 +569,30 @@ VPage {
                             }
                         }
                         VRow {
+                            label: qsTr("HDR 截图格式")
+                            hint: veyra.hdrScreenshotMode === "both"
+                                  ? qsTr("HDR 画面同时保存色调映射后的 PNG（便于分享）与无损 JPEG XR（保留 HDR 亮度）；SDR 画面仍存 PNG。")
+                                  : veyra.hdrScreenshotMode === "hdr"
+                                    ? qsTr("HDR 画面仅保存无损 JPEG XR（.jxr）；SDR 画面仍存 PNG。")
+                                    : qsTr("HDR 画面自动经 BT.2390 色调映射保存为 PNG，方便直接分享与预览；SDR 画面仍存 PNG。")
+                            VSeg {
+                                objectName: "set-hdr-screenshot-mode"
+                                options: [
+                                    { id: "sdr", label: qsTr("自动转 SDR") },
+                                    { id: "both", label: qsTr("同时保存 SDR + HDR") },
+                                    { id: "hdr", label: qsTr("仅保存 HDR") }
+                                ]
+                                current: veyra.hdrScreenshotMode
+                                onPicked: id => veyra.setPreference("hdrScreenshotMode", id)
+                            }
+                        }
+                        VRow {
                             label: qsTr("截图保存位置")
-                            hint: veyra.screenshotDirectory + qsTr("（SDR 存 PNG，HDR 存 JPEG XR）")
+                            hint: veyra.screenshotDirectory + (veyra.hdrScreenshotMode === "both"
+                                  ? qsTr("（HDR 同时存 PNG + JPEG XR）")
+                                  : veyra.hdrScreenshotMode === "hdr"
+                                    ? qsTr("（SDR 存 PNG，HDR 存 JPEG XR）")
+                                    : qsTr("（默认存 PNG，HDR 自动转 SDR）"))
                             RowLayout {
                                 spacing: 6
                                 VButton { text: qsTr("打开"); ghost: true; onClicked: veyra.openScreenshotDirectory() }
@@ -899,6 +932,7 @@ VPage {
                             }
                         }
                     }
+
                 }
 
                 // --- 游戏字幕增强 ---
@@ -965,6 +999,18 @@ VPage {
                                 resettable: true; defaultValue: 0
                                 live: false
                                 onMoved: ms => veyra.gameSubOffsetMs = Math.round(ms)
+                            }
+                        }
+                        VRow {
+                            label: qsTr("电台/播客字幕库目录")
+                            hint: veyra.gameSubDatabaseName.length > 0
+                                ? qsTr("当前字幕库：%1（替换或放入新版数据库可覆盖内置库）").arg(veyra.gameSubDatabaseName)
+                                : qsTr("未找到字幕库文件；请检查 GameSub 目录")
+                            VButton {
+                                objectName: "set-gamesub-open-dir"
+                                ghost: true
+                                text: qsTr("打开目录")
+                                onClicked: veyra.openGameSubDirectory()
                             }
                         }
                     }
@@ -1199,7 +1245,7 @@ VPage {
                     VGroup {
                         VRow {
                             label: qsTr("GPU 优先级")
-                            hint: veyra.gpuPriorityStatus + qsTr("。推荐「自动」：窗口用「高」，不抢 OBS、浏览器、游戏等同时运行的程序；全屏用「实时」，最跟手。显卡满载时「实时」会自动退回「高」。")
+                            hint: veyra.gpuPriorityStatus + qsTr("。推荐「自动」：窗口用「高」，不抢 OBS、浏览器等程序；全屏用「实时」，最跟手（持续高负载或系统合成时平稳退回「高」）。手动选择「实时」将始终保持实时，不再自动降档。")
                             VSeg {
                                 objectName: "set-gpu-priority"
                                 options: [{ id: "auto", label: qsTr("自动") }, { id: "normal", label: qsTr("普通") }, { id: "high", label: qsTr("高") }, { id: "realtime", label: qsTr("实时") }]
@@ -1274,7 +1320,7 @@ VPage {
                         }
                         VRow {
                             label: qsTr("全屏帧率")
-                            hint: qsTr("在视频上显示提交 FPS 和 1% Low。全屏时按 %1 切换。").arg(veyra.shortcuts.fullscreenStats || qsTr("快捷键"))
+                            hint: qsTr("在视频上显示提交 FPS、上屏 FPS 和真实上屏 1% Low（允许撕裂或 XeSS 模式下上屏与 1% Low 显示 --）。全屏时按 %1 切换。").arg(veyra.shortcuts.fullscreenStats || qsTr("快捷键"))
                             VSwitch {
                                 objectName: "fullscreen-frame-stats"
                                 checked: !!veyra.preferences.fullscreenFrameStats
@@ -1433,6 +1479,40 @@ VPage {
                                             && overlayCompatRow.gpuChosen
                                             && (id === "auto") !== veyra.overlayCompatActive
                                             && (veyra.overlayCompatActive || veyra.presentationOverlayRunning()))
+                                        obsRestart.open()
+                                }
+                            }
+                        }
+                        VRow {
+                            objectName: "set-vfg-ada-lock"
+                            visible: !!veyra.vfgAdaMediumLocked || !!veyra.isAdaGpu
+                            label: qsTr("NVIDIA VFG 中档故障锁（RTX 40）")
+                            hint: !!veyra.vfgAdaMediumLocked
+                                  ? qsTr("已生效：此前检测到 VFG 中档触发 CUDA 显存故障，当前已自动避开中档（保留高档或改用低档）。更新驱动或重启显卡后可清除记录重试。")
+                                  : qsTr("当前未锁定。RTX 40 建议优先使用 VFG 高档、高+低或低档，以避开 NVIDIA SDK 中档已知显存故障。")
+                            VButton {
+                                objectName: "set-vfg-ada-clear-lock"
+                                text: qsTr("清除记录")
+                                ghost: true
+                                enabled: !!veyra.vfgAdaMediumLocked
+                                onClicked: if (veyra.clearVfgAdaMediumLock) veyra.clearVfgAdaMediumLock()
+                            }
+                        }
+                        VRow {
+                            id: fsr4Win10Row
+                            objectName: "set-fsr4-win10-unlock"
+                            readonly property var fsr4Cap: (veyra.effectCapabilities || {}).fsr4 || ({})
+                            readonly property bool agilityPresent: fsr4Cap.agilityPresent === true
+                            visible: fsr4Cap.win10Eligible === true
+                            label: qsTr("Windows 10 FSR 4 ML 补帧解锁（实验）")
+                            hint: agilityPresent
+                                  ? qsTr("已检测到 agility\\D3D12Core.dll（Shader Model 6.6）。开启并重启 Veyra 后，可在 Windows 10 + RX 9000 上尝试启用 FSR 4 ML 补帧；默认关闭。")
+                                  : qsTr("未检测到 agility\\D3D12Core.dll（DirectX 12 Agility SDK）。请先将微软签名的 D3D12Core.dll 放入程序目录的 agility 文件夹，再开启并重启 Veyra。")
+                            VSwitch {
+                                objectName: "set-fsr4-win10-unlock-switch"
+                                checked: veyra.preferences.fsr4Win10Unlock === true
+                                onToggled: v => {
+                                    if (veyra.setPreference("fsr4Win10Unlock", v))
                                         obsRestart.open()
                                 }
                             }
@@ -1640,6 +1720,7 @@ VPage {
                                 { id: "openUrl", a: qsTr("打开网络地址") },
                                 { id: "exportPage", a: qsTr("进入导出页") },
                                 { id: "subtitleToggle", a: qsTr("字幕开关") },
+                                { id: "toggleGameSub", a: qsTr("电台/播客字幕") },
                                 { id: "subtitleCyclePrimary", a: qsTr("切换主字幕轨") },
                                 { id: "subtitleCycleSecondary", a: qsTr("切换副字幕轨") },
                                 { id: "subtitleDelayBack", a: qsTr("字幕提前 50 ms") },
@@ -1702,7 +1783,9 @@ VPage {
                     Item {
                         id: keyCatcher
                         focus: false
-                        Keys.onShortcutOverride: event => { if (root.capturingKey !== "") event.accepted = true }
+                        // While capturing, the pressed key is the new binding: the
+                        // window's shortcuts (Space, B, Ctrl+E…) must not fire on it.
+                        Keys.onShortcutOverride: event => event.accepted = root.capturingKey !== ""
                         Keys.onPressed: event => {
                             if (root.capturingKey === "") return
                             event.accepted = true

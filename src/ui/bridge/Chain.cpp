@@ -812,14 +812,11 @@ int QmlPlayerBridge::addEffect(const QString& type, bool residualStack) {
     }
     const bool fgType=type==QLatin1String("dlss-fg")||type==QLatin1String("xess-fg")||
         type==QLatin1String("fsr3-fg")||type==QLatin1String("fsr4-fg")||type==QLatin1String("vfg-fg")||type==QLatin1String("amdvfg-fg")||type==QLatin1String("anr-fg")||type==QLatin1String("amdfrc-fg")||type==QLatin1String("rife-fg");
-    const auto fgBackend=type==QLatin1String("rife-fg")?engine::FrameGenerationBackend::Rife:type==QLatin1String("amdfrc-fg")?engine::FrameGenerationBackend::AmdFrc:type==QLatin1String("anr-fg")?engine::FrameGenerationBackend::Anr:type==QLatin1String("amdvfg-fg")?engine::FrameGenerationBackend::AmdVfg:type==QLatin1String("vfg-fg")?engine::FrameGenerationBackend::Vfg:type==QLatin1String("fsr4-fg")?engine::FrameGenerationBackend::Fsr4:
+    const auto fgBackend=type==QLatin1String("rife-fg")?engine::FrameGenerationBackend::Rife:type==QLatin1String("amdfrc-fg")?engine::FrameGenerationBackend::AmdFrc:type==QLatin1String("anr-fg")?engine::FrameGenerationBackend::Anr:(type==QLatin1String("vfg-fg")||type==QLatin1String("amdvfg-fg"))?engine::FrameGenerationBackend::Vfg:type==QLatin1String("fsr4-fg")?engine::FrameGenerationBackend::Fsr4:
         type==QLatin1String("fsr3-fg")?engine::FrameGenerationBackend::Fsr:
         type==QLatin1String("xess-fg")?engine::FrameGenerationBackend::XeSS:engine::FrameGenerationBackend::Dlss;
     const auto fgCeiling=engine::twoXFrameGeneration(fgBackend)?2u:fgBackend==engine::FrameGenerationBackend::Rife?3u:
         fgBackend==engine::FrameGenerationBackend::XeSS?uint32_t(xessCeiling(impl_->snapshot)):(fgBackend==engine::FrameGenerationBackend::Vfg||fgBackend==engine::FrameGenerationBackend::AmdVfg)?8u:6u;
-    if(fgType&&fgBackend==engine::FrameGenerationBackend::Vfg&&(!vfgHardwarePossible()||!pipeline::VfgBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring()))){
-        emit notice(!vfgHardwarePossible()?tr("VFG 需要 NVIDIA RTX 30 / 40 / 50（30 系为实验兼容）"):tr("未找到 VFG 运行组件，请在组件页核对路径"),true);return -1;
-    }
     if (impl_->chain.mode == engine::ChainMode::Node) {
         const bool fg = fgType;
         const engine::EffectInfo* info = nullptr;
@@ -833,7 +830,15 @@ int QmlPlayerBridge::addEffect(const QString& type, bool residualStack) {
         const auto oldLayout = impl_->layout; const auto previous = impl_->facade.pendingSettings();
         const auto oldGlobals = impl_->draftGlobals;
         auto pending = settings();
-        if (fg){pending.frameGenerationBackend=fgBackend;c.fgMultiplier=normalizeFgMultiplier(c.fgMultiplier,fgBackend,fgCeiling);}
+        if (fg){
+            pending.frameGenerationBackend=fgBackend;
+            if (fgBackend == engine::FrameGenerationBackend::Vfg && primaryGpuVendor() == 0x1002u) {
+                pending.vfgPerfOptimized = true;
+                if (pending.vfgQuality != 1u && pending.vfgQuality != 2u)
+                    pending.vfgQuality = 2u;
+            }
+            c.fgMultiplier=normalizeFgMultiplier(c.fgMultiplier,fgBackend,fgCeiling);
+        }
         int index = -1;
         if (fg) for (uint32_t i = 0; i < c.nodeCount; ++i)
             if (c.nodes[i].type == engine::EffectType::FrameGeneration) index = int(i);
@@ -905,6 +910,11 @@ int QmlPlayerBridge::addEffect(const QString& type, bool residualStack) {
         c.fgMultiplier=normalizeFgMultiplier(c.fgMultiplier,fgBackend,fgCeiling);
         auto next=previous;engine::fromChain(c,next);
         next.frameGenerationBackend=fgBackend;
+        if (fgBackend == engine::FrameGenerationBackend::Vfg && primaryGpuVendor() == 0x1002u) {
+            next.vfgPerfOptimized = true;
+            if (next.vfgQuality != 1u && next.vfgQuality != 2u)
+                next.vfgQuality = 2u;
+        }
         impl_->validation=engine::validateChain(c);
         if(!impl_->validation.accepted||!next.validate().empty()||
            !unavailableEffects(next).isEmpty()||
@@ -1045,6 +1055,7 @@ bool QmlPlayerBridge::resetNode(uint id) {
         impl_->draftGlobals.videoSrQuality = defaults.videoSrQuality;
         impl_->draftGlobals.dlssSrModel = defaults.dlssSrModel;
         impl_->draftGlobals.fsrSrSharpness=defaults.fsrSrSharpness;
+        impl_->draftGlobals.fsrSrVersion=defaults.fsrSrVersion;
         impl_->draftGlobals.vsrStrength=defaults.vsrStrength;
         impl_->draftGlobals.nisSharpness=defaults.nisSharpness;
         impl_->draftGlobals.srPrescale = defaults.srPrescale;

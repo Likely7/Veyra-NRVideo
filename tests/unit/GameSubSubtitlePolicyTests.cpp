@@ -42,8 +42,40 @@ static bool gameSubDatabases() {
         if (findGameSubDatabase(onlyLegacy, false).filename() != old ||
             findGameSubDatabase(onlyLegacy, true).filename() != old) return false;
         const auto missing = root / "not-installed";
-        return findGameSubDatabase(missing, false).empty() &&
-               findGameSubDatabase(missing, true).empty() && !fs::exists(missing);
+        if (!(findGameSubDatabase(missing, false).empty() &&
+              findGameSubDatabase(missing, true).empty() && !fs::exists(missing))) return false;
+        // Bundled app\GameSub fallback + persistent <portableRoot>\GameSub user override.
+        const auto portableRoot = root / "portable";
+        const auto appDir = portableRoot / "app";
+        fs::create_directories(appDir / "GameSub" / "runtime");
+        std::ofstream(appDir / "GameSub" / "runtime" / "python.exe") << "py";
+        std::ofstream(appDir / "GameSub" / "engine.json") << "{}";
+        std::ofstream(appDir / "GameSub" / chs) << "bundled chs";
+        std::ofstream(appDir / "GameSub" / cht) << "bundled cht";
+        const auto bundledOnly = resolveGameSubPaths(appDir, portableRoot, false);
+        if (bundledOnly.runtimeRoot != appDir / "GameSub" ||
+            bundledOnly.database != appDir / "GameSub" / chs) return false;
+        const auto bundledTrad = resolveGameSubPaths(appDir, portableRoot, true);
+        if (bundledTrad.database != appDir / "GameSub" / cht) return false;
+        // Dropping a newer DB into <portableRoot>\GameSub overrides bundled DB while reusing bundled runtime.
+        fs::create_directories(portableRoot / "GameSub");
+        std::ofstream(portableRoot / "GameSub" / chs) << "user override chs";
+        const auto overridden = resolveGameSubPaths(appDir, portableRoot, false);
+        if (overridden.runtimeRoot != appDir / "GameSub" ||
+            overridden.database != portableRoot / "GameSub" / chs) return false;
+        // A persistent multi-resource manifest must win even when a bundled
+        // legacy database exists; runtime fallback stays package-local.
+        std::ofstream(portableRoot / "GameSub" / "resources.json") << "{}";
+        const auto multi = resolveGameSubPaths(appDir, portableRoot, false);
+        if (multi.resources != portableRoot / "GameSub" / "resources.json" ||
+            multi.userRoot != portableRoot / "GameSub" ||
+            multi.runtimeRoot != appDir / "GameSub") return false;
+        fs::remove(portableRoot / "GameSub" / "resources.json");
+        std::ofstream(appDir / "GameSub" / "resources.json") << "{}";
+        const auto bundledMulti = resolveGameSubPaths(appDir, portableRoot, true);
+        if (bundledMulti.resources != appDir / "GameSub" / "resources.json" ||
+            bundledMulti.userRoot != appDir / "GameSub") return false;
+        return true;
     }();
     std::error_code error;
     fs::remove_all(root, error);

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Keyboard.js" as K
 Item {
     id: slider
     property real value: 0
@@ -111,6 +112,9 @@ Item {
         const snapped = from + Math.round((value + direction * keyStep - from) / keyStep) * keyStep
         commitValue(Math.max(Math.min(from, to), Math.min(Math.max(from, to), snapped)))
     }
+    Accessible.role: Accessible.Slider
+    Accessible.name: K.rowLabel(slider)
+    Accessible.description: String(Number(value.toFixed(3)))
     Keys.onShortcutOverride: event => {
         if (event.key === Qt.Key_Left || event.key === Qt.Key_Right || event.key === Qt.Key_Up
             || event.key === Qt.Key_Down || event.key === Qt.Key_Escape
@@ -136,7 +140,8 @@ Item {
         width: Math.max(1, parent.width - (slider.resettable ? 28 : 0))
         height: 4
         radius: 9
-        color: Theme.tint(Theme.light ? 0.14 : 0.12)
+        // 0.12 was 1.4:1 against dark cards; 0.22 makes the empty rail readable.
+        color: Theme.tint(Theme.light ? 0.14 : 0.22)
         gradient: slider.trackGradient
     }
     // The accent, or the sunset gradient laid along the whole track.

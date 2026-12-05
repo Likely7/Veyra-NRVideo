@@ -35,6 +35,20 @@ void QmlPlayerBridge::setFsrSrSharpness(int value) {
     s.fsrSrSharpness=unsigned(value);
     if(impl_->commit(s))emit settingsChanged();
 }
+int QmlPlayerBridge::fsrSrVersion() const { return int(settings().fsrSrVersion); }
+void QmlPlayerBridge::setFsrSrVersion(int value) {
+    if(value<0||value>=int(engine::kFsrSrVersionCount))return;
+    auto s=settings();
+    const auto version=static_cast<engine::FsrSrVersion>(value);
+    if(s.fsrSrVersion==version)return;
+    s.fsrSrVersion=version;
+    if(impl_->commit(std::move(s)))emit settingsChanged();
+}
+QString QmlPlayerBridge::fsrSrProviderText() const {
+    const auto& v=impl_->snapshot.fsrSrProviderVersion;
+    if(v.empty()||v=="unknown")return {};
+    return QString::fromStdString(v);
+}
 int QmlPlayerBridge::vsrStrength() const { return int(settings().vsrStrength); }
 void QmlPlayerBridge::setVsrStrength(int value) {
     if (value < 0 || value > 100) return;
@@ -299,6 +313,7 @@ QVariantMap QmlPlayerBridge::hdrDisplayInfo()const{
     if(window){displays.request(window,"ui");known=displays.state(displays.monitorOf(window));}
     const engine::DisplayColorState c=known?known->color:engine::DisplayColorState{};
     return {{"valid",c.peakValid},{"plausible",c.peakPlausible},{"peakNits",int(c.peakNits)},
+            {"peakSource",int(c.peakSource)},{"edidName",QString::fromStdString(c.edidName)},
             {"fullFrameNits",int(c.fullFrameNits)},{"minNits",c.minNits}};
 }
 bool QmlPlayerBridge::hdrCurve()const{return settings().hdrCurve.enabled;}

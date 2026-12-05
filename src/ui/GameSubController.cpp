@@ -28,6 +28,7 @@ namespace veyra::ui {
 namespace {
 constexpr int stopTimeoutMs = 1000;
 constexpr int audioIdleMs = 750;
+constexpr int idleNoticeMs = 1500;
 constexpr int creditTimeoutMs = 3000;
 constexpr qint64 discontinuityUs = 150000;
 constexpr qsizetype maxOutputBytes = 256 * 1024;
@@ -108,6 +109,7 @@ struct GameSubController::Impl {
         detachTap();
         resetStream();
         if (active && ready) attachTap();
+        if (enabled && ready) setWaitingStatus();
     }
 
     void setOffsetMs(int value) {
@@ -123,7 +125,10 @@ struct GameSubController::Impl {
     void setTraditionalChinese(bool value) {
         if (traditionalChinese == value) return;
         traditionalChinese = value;
-        if (!enabled) return;
+        if (!enabled) {
+            emit q.changed();
+            return;
+        }
         // Never mix captions or pending matches from two language libraries.
         detachTap();
         resetStream();
@@ -141,13 +146,25 @@ struct GameSubController::Impl {
         setCaption({}, {}, {}, 0);
     }
 
-    void startWorker() {
+    void setSourceLabels(QString radio, QString podcast) {
+        if (radioLabel == radio && podcastLabel == podcast) return;
+        radioLabel = std::move(radio);
+        podcastLabel = std::move(podcast);
+        appearancePending = true;
+    }
+
+    GameSubPaths currentPaths() const {
         const auto player = QDir(QCoreApplication::applicationDirPath()).filesystemPath();
-        const QDir root(gameSubRoot(player));
+        const auto portableRoot = portable::rootFromVersionDirectory(player);
+        return resolveGameSubPaths(player, portableRoot, traditionalChinese);
+    }
+
+    void startWorker() {
+        const auto paths = currentPaths();
+        const QDir root(paths.runtimeRoot);
         const auto python = root.absoluteFilePath(QStringLiteral("runtime/python.exe"));
-        const auto database = QString::fromStdWString(
-            findGameSubDatabase(root.filesystemPath(), traditionalChinese).wstring());
-        const auto resources = QString::fromStdWString(findGameSubResources(root.filesystemPath()).wstring());
+        const auto database = QString::fromStdWString(paths.database.wstring());
+        const auto resources = QString::fromStdWString(paths.resources.wstring());
         const bool multiResource = !resources.isEmpty();
         const auto config = root.absoluteFilePath(QStringLiteral("engine.json"));
         QStringList missing;
@@ -279,6 +296,10 @@ struct GameSubController::Impl {
         setStatus(lines.join(u'\n'));
     }
 
+    void setWaitingStatus() {
+        setStatus(active ? q.tr("正在等待 Veyra 音频…") : q.tr("播放或连接片源后开始匹配"));
+    }
+
     void setCaption(QString original, QString translation, QString id, qint64 untilUs, GameSubSource kind = GameSubSource::Unknown,
                     QVariantList channelText = {}) {
         expiresUs = untilUs;
@@ -407,6 +428,8 @@ struct GameSubController::Impl {
                 config.insert(QStringLiteral("channel_mask"), qint64(format.mask));
                 config.insert(QStringLiteral("sample_format"), QStringLiteral("f32le"));
             }
+            if (!radioLabel.isEmpty()) config.insert(QStringLiteral("radio_label"), radioLabel);
+            if (!podcastLabel.isEmpty()) config.insert(QStringLiteral("podcast_label"), podcastLabel);
             const auto body = QJsonDocument(config).toJson(QJsonDocument::Compact);
             if (process.bytesToWrite() > maxPipeBytes - qint64(sizeof(asr::FrameHeader)) - body.size()) return false;
             if (!writeFrame(asr::FrameType::Config, 0, body)) return false;
@@ -505,6 +528,12 @@ struct GameSubController::Impl {
             if (!writeFrame(asr::FrameType::Audio, block.playoutUs, payload)) return;
         }
         if (renderer && now - lastPcmAtMs >= audioIdleMs) invalidateGap();
+        if (!reportsResourceStatus || firstResourceLoaded) {
+            if (now - lastPcmAtMs >= idleNoticeMs)
+                setStatus(q.tr("当前片源没有可匹配的 PCM 音频"));
+            else if (renderer && !reportsResourceStatus)
+                setStatus(q.tr("正在匹配 Veyra 音频…"));
+        }
     }
 
     void readError() {
@@ -673,6 +702,7 @@ struct GameSubController::Impl {
     QElapsedTimer clock;
     QByteArray stdoutLines, stderrTail;
     QString source, translated, audioId, status;
+    QString radioLabel, podcastLabel;
     QStringList legacyResourceIssues;
     QVariantList captions;
     QVariantMap musicState;
@@ -707,6 +737,9 @@ GameSubController::GameSubController(QObject* parent) : QObject(parent), impl_(s
 GameSubController::~GameSubController() = default;
 void GameSubController::setEnabled(bool enabled) { impl_->setEnabled(enabled); }
 void GameSubController::setTraditionalChinese(bool value) { impl_->setTraditionalChinese(value); }
+void GameSubController::setSourceLabels(QString radio, QString podcast) {
+    impl_->setSourceLabels(std::move(radio), std::move(podcast));
+}
 void GameSubController::setOffsetMs(int offsetMs) { impl_->setOffsetMs(offsetMs); }
 void GameSubController::setNpcMode(int mode) { impl_->setNpcMode(mode); }
 void GameSubController::setAppearance(GameSubAppearance appearance) {
@@ -726,6 +759,14 @@ QVariantMap GameSubController::police() const {
     return {{"status",impl_->policeState},{"timeSeconds",double(sink::recordingClockUs())/1000000.0}};
 }
 QString GameSubController::statusText() const { return impl_->status; }
+QString GameSubController::directory() const {
+    return QDir::toNativeSeparators(QString::fromStdWString(impl_->currentPaths().userRoot.wstring()));
+}
+QString GameSubController::databaseName() const {
+    const auto paths = impl_->currentPaths();
+    const auto file = paths.resources.empty() ? paths.database : paths.resources;
+    return file.empty() ? QString{} : QString::fromStdWString(file.filename().wstring());
+}
 qint64 GameSubController::workerStartupMs() const { return impl_->startupMs; }
 bool GameSubController::hasFailed() const { return impl_->failed; }
 

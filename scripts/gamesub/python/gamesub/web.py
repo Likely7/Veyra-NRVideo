@@ -23,7 +23,7 @@ let previous;
 function render(s){
 const primary=s.translated_text||s.source_text||'';
 const secondary=s.translated_text&&s.translated_text!==s.source_text?(s.source_text||''):'';
-const label=primary?(s.source_kind==='radio'?'电台:\\u00a0':s.source_kind==='podcast'?'播客:\\u00a0':''):'';
+const label=primary?(s.source_kind==='radio'?(s.radio_label||'电台:\\u00a0'):s.source_kind==='podcast'?(s.podcast_label||'播客:\\u00a0'):''):'';
 const presentation=JSON.stringify([s.caption_size,s.caption_position,primary,secondary,label]);
 if(presentation===previous)return;
 previous=presentation;

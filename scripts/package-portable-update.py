@@ -33,15 +33,23 @@ def numeric_version(value):
 
 
 def check_vendor_vfg_paths(flavor, version, paths):
-    if tuple(map(int, numeric_version(version).split("."))) < (2, 2, 3):
+    ver = tuple(map(int, numeric_version(version).split(".")))
+    if ver < (2, 2, 3):
         return
 
     names = {name.casefold() for name in paths}
     amd_runtime = {name for name in names if name.startswith("runtime/amd-vfg/")}
+    dml_runtime = {name for name in names if name.startswith("runtime/vfg-dml/")}
     amd_manifest = "runtime/amd-vfg-runtime-manifest.json"
     if flavor == "NVIDIA":
-        if amd_runtime or amd_manifest in names:
+        # 2.2.4+ unifies VFG ("性能优化版" DirectML + HLSL) across NVIDIA and AMD;
+        # NVIDIA packages may include DirectML/ORT DLLs in runtime/vfg-dml/ or runtime/amd-vfg/.
+        if ver < (2, 2, 4) and (amd_runtime or amd_manifest in names):
             raise ValueError("NVIDIA package contains AMD VFG runtime files")
+        allowed_dml = {"directml.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll", "nvvfxvideoframegeneration.dll"}
+        for rel in (amd_runtime | dml_runtime):
+            if rel.rsplit("/", 1)[-1] not in allowed_dml:
+                raise ValueError(f"NVIDIA package contains unexpected DirectML VFG file: {rel}")
         return
 
     required_runtime = {"runtime/amd-vfg/" + name for name in (
@@ -49,6 +57,7 @@ def check_vendor_vfg_paths(flavor, version, paths):
     )}
     shaders = {"shaders/vfgamd" + name + ".dxil" for name in (
         "preprocess", "windowcrossattn", "flowmidwarp", "finalmerge", "shotchange",
+        "medpreprocess", "medmidwarp", "medfinalwarp", "medwindowattn", "medexactgelu",
     )}
     missing = (required_runtime | shaders | {amd_manifest}) - names
     if missing:
@@ -119,7 +128,7 @@ def wrap(args):
         bundle.writestr(f"{prefix}/current-version.txt", f"{args.version}\n\n")
         bundle.writestr(f"{prefix}/portable-update-trust.json", trust)
         bundle.write(args.build / "veyra_portable_launcher.exe", f"{prefix}/Veyra.exe")
-        version_path = f"{prefix}/versions/{args.version}"
+        version_path = f"{prefix}/app"
         bundle.write(args.build / WORKER, f"{version_path}/{WORKER}")
         bundle.write(metadata, f"{version_path}/package-manifest.json")
         for row in rows:
@@ -146,7 +155,6 @@ def inspect_bundle(path, version, flavor, test_build, public_key):
     prefix = stem(version, flavor)
     if path.name != prefix + ".zip":
         raise ValueError(f"wrong portable ZIP name: {path}")
-    version_path = f"{prefix}/versions/{version}/"
     with zipfile.ZipFile(path) as bundle:
         entries = bundle.infolist()
         names = [entry.filename for entry in entries]
@@ -155,6 +163,15 @@ def inspect_bundle(path, version, flavor, test_build, public_key):
                        or stat.S_IFMT(entry.external_attr >> 16) not in {0, stat.S_IFREG}
                        or entry.flag_bits & 1 for entry in entries)):
             raise ValueError("ZIP must contain unique, regular relative files in the portable directory")
+        name_set = set(names)
+        app_path = f"{prefix}/app/"
+        legacy_path = f"{prefix}/versions/{version}/"
+        if app_path + "package-manifest.json" in name_set:
+            version_path = app_path
+        elif legacy_path + "package-manifest.json" in name_set:
+            version_path = legacy_path
+        else:
+            raise ValueError("portable ZIP is missing package-manifest.json under app/ or versions/")
         metadata_path = version_path + "package-manifest.json"
         if bundle.getinfo(metadata_path).file_size > 8 * 1024 * 1024:
             raise ValueError("publisher audit is too large")

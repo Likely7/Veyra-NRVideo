@@ -11,6 +11,9 @@ DialogLayer {
     title: qsTr("PC 串流")
     sub: qsTr("串流另一台电脑（Sunshine 主机）· 增强与调色沿用软件自己的处理链")
     dialogWidth: 760
+    // Shown under the header (DialogLayer), always in view.
+    status: mlDialog.st.status || ""
+    statusBusy: mlDialog.st.busy === true
     readonly property var ml: veyra.moonlight
     readonly property var st: ml ? ml.state : ({})
     readonly property var hostList: ml ? ml.hosts : []
@@ -25,8 +28,15 @@ DialogLayer {
         { label: qsTr("断开"), primary: true }
     ] : [
         { label: st.busy ? qsTr("取消操作") : qsTr("关闭") },
-        { label: qsTr("开始串流"), primary: true, icon: "play" }
+        // Greyed until a paired, online host and an app are chosen (it used to
+        // do nothing, silently); the foot line says what is missing.
+        { label: qsTr("开始串流"), primary: true, icon: "play", enabled: canStart }
     ]
+    foot: st.streaming || st.busy || canStart ? ""
+        : mlDialog.hostList.length === 0 ? qsTr("先添加一台主机")
+        : !st.paired ? qsTr("先配对所选主机")
+        : !st.online ? qsTr("所选主机不在线")
+        : effectiveApp < 0 ? qsTr("先选择要启动的应用") : ""
     onActionTriggered: label => {
         if (label === qsTr("断开")) { veyra.moonlightDisconnect(); dialogHost.close(); return }
         if (label === qsTr("取消操作")) { ml.cancel(); return }
@@ -121,7 +131,9 @@ DialogLayer {
                     text: qsTr("删除")
                     ghost: true
                     enabled: !mlDialog.st.busy
-                    onClicked: mlDialog.ml.forget(hostRow.modelData.id)
+                    // Forgetting also unpairs on the host, so pairing starts over.
+                    onClicked: mlDialog.dialogHost.confirm.askRemove(qsTr("主机「%1」").arg(hostRow.modelData.name),
+                        qsTr("会取消与这台主机的配对，以后需要重新配对。"), () => mlDialog.ml.forget(hostRow.modelData.id))
                 }
             }
         }
@@ -134,7 +146,7 @@ DialogLayer {
                 spacing: 6
                 DialogTextField { id: mlAddress; objectName: "moonlight-address"; implicitWidth: 190; placeholder: "192.168.1.x"; onEdited: text => { if (text.length > 0) { mlDialog.ml.addHost(text); mlAddress.text = "" } } }
                 VSpinner { visible: mlDialog.st.busy === true; Layout.alignment: Qt.AlignVCenter }
-                VButton { text: qsTr("添加"); ghost: true; enabled: !mlDialog.st.busy && mlAddress.text.length > 0; onClicked: { mlDialog.ml.addHost(mlAddress.text); mlAddress.text = "" } }
+                VButton { text: qsTr("添加"); ghost: true; enabled: !mlDialog.st.busy && mlAddress.text.length > 0; onClicked: { if (mlAddress.text.length > 0) { mlDialog.ml.addHost(mlAddress.text); mlAddress.text = "" } } }
                 VButton { text: qsTr("刷新"); ghost: true; enabled: !mlDialog.st.busy; onClicked: mlDialog.ml.refresh() }
             }
         }
@@ -322,5 +334,4 @@ DialogLayer {
             VSwitch { objectName: "moonlight-hostaudio"; checked: mlDialog.cfg.hostAudio === true; onToggled: checked => mlDialog.ml.set("hostAudio", checked) }
         }
     }
-    DialogNote { objectName: "moonlight-status"; visible: (mlDialog.st.status || "").length > 0; text: (mlDialog.st.busy ? qsTr("处理中 · ") : "") + (mlDialog.st.status || "") }
 }

@@ -702,6 +702,7 @@ ChainValidation compileChainExecutionPlan(const EffectChain& chain, const ChainE
 ChainGlobalSettings ChainGlobalSettings::capture(const EnhancementSettings& s) {
     ChainGlobalSettings c;
     c.srTarget = s.srTarget; c.videoSrQuality = s.videoSrQuality; c.dlssSrModel = s.dlssSrModel;
+    c.fsrSrVersion = s.fsrSrVersion;
     c.fsrSrSharpness=s.fsrSrSharpness;c.vsrStrength=s.vsrStrength;c.nisSharpness=s.nisSharpness;
     c.srPrescale = s.srPrescale; c.srOutput = s.srOutput;
     c.smartSr = s.smartSr;
@@ -711,6 +712,7 @@ ChainGlobalSettings ChainGlobalSettings::capture(const EnhancementSettings& s) {
     c.vfgFlowResolution=s.vfgFlowResolution;
     c.vfgHighFlowResolution=s.vfgHighFlowResolution;
     c.amdVfgFlowResolution=s.amdVfgFlowResolution;
+    c.vfgPerfOptimized=s.vfgPerfOptimized;
     c.opticalFlowBackend = s.opticalFlowBackend; c.amdFlowHalfResolution = s.amdFlowHalfResolution;
     c.nvidiaFlowGrid = s.nvidiaFlowGrid;
     c.nrPolicy = s.nrPolicy;
@@ -726,6 +728,7 @@ void ChainGlobalSettings::apply(EnhancementSettings& s) const {
     s.hdrCurve=hdrCurve;s.hdrMetadata=hdrMetadata;
     s.nrModelLab=nrModelLab;
     s.srTarget = srTarget; s.videoSrQuality = videoSrQuality; s.dlssSrModel = dlssSrModel;
+    s.fsrSrVersion = fsrSrVersion;
     s.fsrSrSharpness=fsrSrSharpness;s.vsrStrength=vsrStrength;s.nisSharpness=nisSharpness;
     s.srPrescale = srPrescale; s.srOutput = srOutput;
     s.smartSr = smartSr;
@@ -735,6 +738,7 @@ void ChainGlobalSettings::apply(EnhancementSettings& s) const {
     s.vfgFlowResolution=vfgFlowResolution;
     s.vfgHighFlowResolution=vfgHighFlowResolution;
     s.amdVfgFlowResolution=amdVfgFlowResolution;
+    s.vfgPerfOptimized=vfgPerfOptimized;
     s.opticalFlowBackend = opticalFlowBackend; s.amdFlowHalfResolution = amdFlowHalfResolution;
     s.nvidiaFlowGrid = nvidiaFlowGrid;
 }
@@ -754,10 +758,11 @@ void ChainConfiguration::apply(EnhancementSettings& s) const {
 
 bool ChainConfiguration::operator==(const ChainConfiguration& other) const {
     return chain == other.chain && srTarget == other.srTarget && videoSrQuality == other.videoSrQuality && dlssSrModel == other.dlssSrModel &&
-        fsrSrSharpness==other.fsrSrSharpness && vsrStrength==other.vsrStrength && nisSharpness==other.nisSharpness && srPrescale == other.srPrescale && srOutput == other.srOutput && smartSr == other.smartSr &&
+        fsrSrVersion == other.fsrSrVersion && fsrSrSharpness==other.fsrSrSharpness && vsrStrength==other.vsrStrength && nisSharpness==other.nisSharpness && srPrescale == other.srPrescale && srOutput == other.srOutput && smartSr == other.smartSr &&
         dualSrEnabled==other.dualSrEnabled&&dualSrTarget==other.dualSrTarget&&dualSrQuality==other.dualSrQuality&&
         fgBackend == other.fgBackend && vfgQuality == other.vfgQuality && vfgFlowResolution == other.vfgFlowResolution &&
         vfgHighFlowResolution == other.vfgHighFlowResolution && amdVfgFlowResolution == other.amdVfgFlowResolution &&
+        vfgPerfOptimized == other.vfgPerfOptimized &&
         flow == other.flow && opticalFlowBackend == other.opticalFlowBackend &&
         amdFlowHalfResolution == other.amdFlowHalfResolution && nvidiaFlowGrid == other.nvidiaFlowGrid &&
         nrPolicy == other.nrPolicy &&
@@ -875,6 +880,9 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if(previous.dualSrEnabled!=next.dualSrEnabled||previous.dualSrTarget!=next.dualSrTarget||previous.dualSrQuality!=next.dualSrQuality)return true;
     // A different DLSS SR model (render preset) needs a new SR feature.
     if (previous.dlssSrModel != next.dlssSrModel) return true;
+    // The FSR SR provider generation is chosen when the context is created; the
+    // sharpening is a dispatch uniform and never forces a rebuild.
+    if (previous.fsrSrVersion != next.fsrSrVersion) return true;
     if (previous.frameGenerationBackend != next.frameGenerationBackend) return true;
     if (previous.vfgQuality != next.vfgQuality) return true;
     if (previous.vfgFlowResolution != next.vfgFlowResolution || previous.vfgHighFlowResolution != next.vfgHighFlowResolution ||
@@ -889,6 +897,7 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if (previous.fgAntiFlicker != next.fgAntiFlicker) return true;
     if (previous.dlssgLite != next.dlssgLite) return true;
     if (previous.vfgAutoRegulate != next.vfgAutoRegulate) return true;
+    if (previous.vfgPerfOptimized != next.vfgPerfOptimized) return true;
     if (previous.hudAllEffects != next.hudAllEffects || previous.subtitleHold != next.subtitleHold) return true;
     // Live HUD Lock owns its mask and compose passes (pipeline/HudLock.h).
     if ((next.hudAllEffects || (previous.multiplier > 1 && next.multiplier > 1)) &&

@@ -109,6 +109,9 @@ inline constexpr uint32_t kVideoSrNis=24;
 inline constexpr uint32_t kVideoSrAmf10=25;
 inline constexpr uint32_t kVideoSrAmf11=26;
 inline constexpr uint32_t kVideoSrXess=27; // ID 6 remains reserved for the retired FSR experiment.
+// 28 = AMD FSR4 ML upscaling via user-supplied amdxcffx64.dll (Intel Arc only;
+// INT8 Lite model forced). Temporal, same low-resolution motion harness as FSR/XeSS.
+inline constexpr uint32_t kVideoSrFsr4=28;
 // Fresh SR selections use RTX Video SR medium; explicit saved selections retain
 // their numeric IDs. The UI seeds FSR separately on AMD/Intel adapters.
 inline constexpr uint32_t kDefaultVideoSrQuality=2;
@@ -137,8 +140,8 @@ constexpr uint32_t currentVideoSrQuality(uint32_t quality) {
 }
 constexpr bool amdVideoSr(uint32_t q){return q==kVideoSrAmf10||q==kVideoSrAmf11;}
 constexpr bool spatialVideoSr(uint32_t q){return q==kVideoSrNis||amdVideoSr(q);}
-constexpr bool lowResolutionMotionSr(uint32_t q){return q==kVideoSrFsr||q==kVideoSrXess;}
-constexpr bool validVideoSrQuality(uint32_t q){return q<=kVideoSrFsr||deblurVideoSr(q)||vfxVideoSr(q)||spatialVideoSr(q)||q==kVideoSrXess;}
+constexpr bool lowResolutionMotionSr(uint32_t q){return q==kVideoSrFsr||q==kVideoSrXess||q==kVideoSrFsr4;}
+constexpr bool validVideoSrQuality(uint32_t q){return q<=kVideoSrFsr||deblurVideoSr(q)||vfxVideoSr(q)||spatialVideoSr(q)||q==kVideoSrXess||q==kVideoSrFsr4;}
 constexpr bool videoSrAvailableForSource(uint32_t q,bool stillImage,bool liveSource){
     return q!=kVideoSrXess||(!stillImage&&!liveSource);
 }
@@ -164,6 +167,11 @@ constexpr uint32_t videoSrQualityFor(VideoSrFamily family,uint32_t tier){
 // (preset M), 2 = DLSS 4.5 Ultra Performance model (preset L). Both 4.5
 // models ship in the DLSS 310.5+ runtime already packaged (310.7).
 inline constexpr uint32_t kDlssSrModelCount=3;
+// FSR SR provider generation (kVideoSrFsr passes): Auto keeps the newest
+// installed provider, Fsr31/Fsr4 pin one and never fall back. Stored values are
+// the preset/wire integers, so the enum order is part of the format.
+enum class FsrSrVersion : uint8_t { Auto = 0, Fsr31 = 1, Fsr4 = 2 };
+inline constexpr uint32_t kFsrSrVersionCount=3;
 // Capture audio ingress policy. Automatic is what the pipeline did before the
 // manual selector existed; the other two exist because Dolby/DTS passthrough
 // negotiation depends on the device and the console, and users reported that
@@ -524,6 +532,7 @@ struct EnhancementSettings {
     pipeline::SrTarget srTarget=pipeline::SrTarget::Uhd4K;
     uint32_t videoSrQuality=kDefaultVideoSrQuality; // 0 DLSS SR; 5 FSR; RTX Video SR family/tier values (videoSrFamily)
     uint32_t dlssSrModel=0;    // DLSS SR only; see kDlssSrModelCount
+    FsrSrVersion fsrSrVersion=FsrSrVersion::Auto; // FSR SR only (base or second of double SR)
     uint32_t fsrSrSharpness=0;  // Percentage for the final FSR pass, 0 disables RCAS.
     uint32_t vsrStrength=100;   // Percentage [0..100] -> VSR.ModelStrength [0.0..1.0] (nvngx_vsr 1.8.3.0).
     uint32_t nisSharpness=25;   // Percentage [0..100] -> NVIDIA NIS sharpness [0.0..1.0] (default 25 = 0.25).
@@ -541,8 +550,13 @@ struct EnhancementSettings {
     bool dualSrEnabled=false;
     pipeline::SrTarget dualSrTarget=pipeline::SrTarget::Uhd4K;
     uint32_t dualSrQuality=kDefaultVideoSrQuality; // upscaling backend and tier, independent of the base
-    // A DLSS SR / FSR pass reads srMotion: the base, or the second of a double SR.
+    // A DLSS SR / FSR / XeSS / FSR4 pass reads srMotion: the base, or the second of a double SR.
     bool temporalSr() const { return temporalVideoSr(videoSrQuality)||(dualSrEnabled&&temporalVideoSr(dualSrQuality)); }
+    // Any FSR SR pass (base or the second of a double SR) in this configuration.
+    bool usesFsrSr() const {
+        return sr&&(currentVideoSrQuality(videoSrQuality)==kVideoSrFsr||
+                    (dualSrEnabled&&currentVideoSrQuality(dualSrQuality)==kVideoSrFsr));
+    }
     bool usesDlaa() const {
         if(antiAlias.enabled&&antiAlias.usesDlaa())return true;
         for(unsigned i=0;i<additionalAntiAliasCount;++i)
@@ -629,6 +643,10 @@ struct EnhancementSettings {
     // chosen one would miss its refresh or the budget (LivePresentationTiming.h).
     // A global control kept in shell preferences.
     bool vfgAutoRegulate=false;
+    // UI "性能优化版": runs VFG on the DirectML + HLSL engine with 3X-8X backbone
+    // caching and native unpatched flow resolution scaling. Default ON; toggleable
+    // on NVIDIA (OFF reverts to native CUDA VFG), locked ON on AMD GPUs.
+    bool vfgPerfOptimized=true;
     // UI "自适应倍率" (engine/AdaptiveFgMultiplier.h, from PushFPS): the multiplier is a
     // ceiling and each source pair uses the one whose output lands closest to the target.
     // Changes only the per-pair multiplier, never the graph, so the configuration
@@ -697,8 +715,10 @@ struct EnhancementSettings {
         if(nativeDeblur)active.srTarget=defaults.srTarget;
         // The DLSS SR model serves every DLSS SR pass, the second of a double SR too.
         if(!usesDlaa()&&(!sr||(videoSrQuality!=0&&!(dualSrEnabled&&dualSrQuality==0))))active.dlssSrModel=defaults.dlssSrModel;
-        if(!sr||(videoSrQuality!=kVideoSrFsr&&!(dualSrEnabled&&dualSrQuality==kVideoSrFsr)))
+        if(!usesFsrSr()){
+            active.fsrSrVersion=defaults.fsrSrVersion;
             active.fsrSrSharpness=0;
+        }
         if(!sr||(!rtxVideoSr(videoSrQuality)&&!(dualSrEnabled&&rtxVideoSr(dualSrQuality))))
             active.vsrStrength=defaults.vsrStrength;
         if(!sr||(videoSrQuality!=kVideoSrNis&&!(dualSrEnabled&&dualSrQuality==kVideoSrNis)))
@@ -746,7 +766,7 @@ struct EnhancementSettings {
         // while another consumer still needs it (VFG has its own flow, except
         // when screen-edge repair is enabled for in-graph FG).
         active.amdFlowObject = usesAmdObjectFlow();
-        if (active.amdFlowObject) active.fgMotion = effectiveFgMotion();
+        if (usesAmdPlaneFlow()) active.fgMotion = effectiveFgMotion();
         const bool fgFlowUsed = multiplier > 1 && motionUsesFlow(active.fgMotion, frameGenerationBackend);
         const bool borderGuardUsed=multiplier>1&&!presentSinkFrameGeneration(frameGenerationBackend)&&fgBorderGuard;
         const bool flowUsed=usesDlaa()||(nr&&(motionUsesFlow(nrMotion)||usesNrTemporal()))||
@@ -764,7 +784,10 @@ struct EnhancementSettings {
             active.fgAntiFlicker=defaults.fgAntiFlicker;
         }
         if(!(multiplier>1&&frameGenerationBackend==FrameGenerationBackend::Dlss))active.dlssgLite=defaults.dlssgLite;
-        if(!(multiplier>1&&frameGenerationBackend==FrameGenerationBackend::Vfg))active.vfgAutoRegulate=defaults.vfgAutoRegulate;
+        if(!(multiplier>1&&frameGenerationBackend==FrameGenerationBackend::Vfg)){
+            active.vfgAutoRegulate=defaults.vfgAutoRegulate;
+            active.vfgPerfOptimized=defaults.vfgPerfOptimized;
+        }
         if(!(multiplier>2))active.fgAdaptive=defaults.fgAdaptive;
         if(!(multiplier>1))active.pacingRepair=defaults.pacingRepair;
         // With the default scope, XeSS generates the frames inside its own presenter.
@@ -776,12 +799,22 @@ struct EnhancementSettings {
         if(multiplier<=1&&!hudAllEffects)active.hudProtect=defaults.hudProtect;
         return active;
     }
-    bool usesAmdObjectFlow() const {
-        return amdFlowObject && multiplier > 1 && opticalFlowBackend == OpticalFlowBackend::AmdFidelityFx &&
+    OpticalFlowBackend effectiveOpticalFlowBackend(bool amdAdapter = false) const {
+        return amdAdapter && opticalFlowBackend == OpticalFlowBackend::Nvidia
+            ? OpticalFlowBackend::AmdFidelityFx : opticalFlowBackend;
+    }
+    bool usesAmdObjectFlow(bool amdAdapter = false) const {
+        return amdFlowObject && multiplier > 1 &&
+            effectiveOpticalFlowBackend(amdAdapter) == OpticalFlowBackend::AmdFidelityFx &&
             motionUsesFlow(MotionSource::OpticalFlow, frameGenerationBackend);
     }
-    MotionSource effectiveFgMotion() const {
-        return usesAmdObjectFlow() ? MotionSource::OpticalFlow : fgMotion;
+    bool usesAmdPlaneFlow(bool amdAdapter = false) const {
+        return (amdFlowPyramid || amdFlowObject) && multiplier > 1 &&
+            effectiveOpticalFlowBackend(amdAdapter) == OpticalFlowBackend::AmdFidelityFx &&
+            motionUsesFlow(MotionSource::OpticalFlow, frameGenerationBackend);
+    }
+    MotionSource effectiveFgMotion(bool amdAdapter = false) const {
+        return usesAmdPlaneFlow(amdAdapter) ? MotionSource::OpticalFlow : fgMotion;
     }
     bool sameActiveVideoParameters(const EnhancementSettings& other) const {
         auto active=activeVideoSettings();const auto target=other.activeVideoSettings();
@@ -944,6 +977,7 @@ struct EnhancementSettings {
         if(frameGenerationBackend==FrameGenerationBackend::Rife&&multiplier>3)return "RIFE supports 2X and 3X";
         if(!validVideoSrQuality(videoSrQuality))return "invalid video SR quality";
         if(dlssSrModel>=kDlssSrModelCount)return "invalid DLSS SR model";
+        if(uint32_t(fsrSrVersion)>=kFsrSrVersionCount)return "invalid FSR SR version";
         if(fsrSrSharpness>100)return "invalid FSR sharpness";
         if(vsrStrength>100)return "invalid VSR strength";
         if(nisSharpness>100)return "invalid NIS sharpness";

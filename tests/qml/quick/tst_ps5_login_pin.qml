@@ -19,11 +19,18 @@ Item {
         property var ps5LoginPrompt: ({})
         property string sentId: ""
         property string sentPin: ""
+        property string canceledId: ""
         function ps5SendLoginPin(id, pin) {
             if (ps5LoginPrompt.requestId !== id || ps5LoginPrompt.pending) return false
             sentId = id
             sentPin = pin
             ps5LoginPrompt = Object.assign({}, ps5LoginPrompt, {pending:true})
+            return true
+        }
+        function ps5CancelLoginPin(id) {
+            if (ps5LoginPrompt.requestId !== id) return false
+            canceledId = id
+            ps5LoginPrompt = ({})
             return true
         }
     }
@@ -43,6 +50,7 @@ Item {
             bridge.ps5LoginPrompt = ({})
             bridge.sentId = ""
             bridge.sentPin = ""
+            bridge.canceledId = ""
             host.onboardingActive = false
             host.close()
             panel.offeredRequestId = ""
@@ -118,6 +126,19 @@ Item {
             compare(host.dialog, "")
             host.onboardingActive = false
             tryCompare(host, "dialog", "ps5-pin")
+        }
+
+        function test_cancel_connection_button_cancels_and_clears_pin() {
+            bridge.ps5LoginPrompt = ({requestId:"7"})
+            tryCompare(host, "dialog", "ps5-pin")
+            const input = findChild(panel, "ps5-login-pin-input")
+            const cancelBtn = findChild(panel, "ps5-login-pin-cancel")
+            verify(input && cancelBtn && cancelBtn.visible)
+            input.text = "1234"
+            mouseClick(cancelBtn)
+            compare(bridge.canceledId, "7")
+            compare(input.text, "")
+            tryCompare(host, "dialog", "")
         }
     }
 }

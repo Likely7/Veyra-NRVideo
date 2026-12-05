@@ -30,13 +30,17 @@ public:
         // Populated by the stream owner from its existing Chiaki telemetry.
         std::optional<PacketWindow> packetWindow;
         LoginPinPrompt loginPin;
+        bool loginPinAccepted=false;
+        bool dataConnecting=false;
     };
     class Token {
     public:
         bool video(VideoSample sample) const noexcept;
         bool audio(PcmBlock block) const noexcept;
         void connected() const noexcept;
-        void loginPinRequired(bool incorrect) const noexcept;
+        void loginPinRequired(bool incorrect=false) const noexcept;
+        void loginPinAccepted() const noexcept;
+        void dataChannelConnecting(bool connecting) const noexcept;
         void failed(int code) const noexcept;
         Generation generation()const noexcept{return generation_;}
     private:

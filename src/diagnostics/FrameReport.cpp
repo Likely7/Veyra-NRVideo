@@ -70,6 +70,23 @@ void writeSummary(const Analysis& a, const fs::path& path) {
     o << "- " << text(s["headline"]) << "\n";
     o << "- 期望输出 " << n(s["expectedFps"], 2) << " fps，最长帧间隔 " << n(s["worstIntervalMs"], 1) << " ms，卡顿每分钟 "
       << n(s["hitchesPerMinute"], 2) << " 次，用户标记 " << n(s["marks"], 0) << " 次\n";
+    const Value& scTop = r["display"]["scanout"];
+    if (scTop["supported"].boolean(false)) {
+        const std::string sv = scTop["verdict"].string();
+        const char* svZh = sv == "pass" ? "通过" : sv == "warn" ? "注意" : sv == "fail" ? "不达标" : "不支持";
+        o << "- 真实上屏（DXGI 监控）：均帧 " << (scTop["fpsMean"].number(-1) > 0 ? n(scTop["fpsMean"], 2) + " fps" : std::string("—"))
+          << "，1% low 中位 " << (scTop["low1FpsP50"].number(-1) > 0 ? n(scTop["low1FpsP50"], 2) + " fps" : std::string("—"))
+          << "（最低 " << (scTop["low1FpsMin"].number(-1) > 0 ? n(scTop["low1FpsMin"], 2) : std::string("—"))
+          << "），稳定段丢帧 " << n(scTop["dropsSteady"], 0) << "（" << n(scTop["dropsPerMinute"], 1) << "/分钟，全程 "
+          << n(scTop["dropsTotal"], 0) << "），重复 " << n(scTop["repeatsSteady"], 0)
+          << "，3+刷新重复 " << n(scTop["multiRepeatsSteady"], 0) << "，判定：" << svZh << "\n";
+    } else if (scTop["hasData"].boolean(false)) {
+        const std::string ur = scTop["unsupportedReason"].string();
+        const char* urZh = ur == "tearing" ? "允许撕裂模式不支持上屏监控"
+                         : ur == "xess" ? "XeSS 接管送显，不支持上屏监控"
+                         : "未采集到 DXGI 上屏统计";
+        o << "- 真实上屏（DXGI 监控）：未启用（" << urZh << "）\n";
+    }
     if (r["trace"]["partial"].boolean() || r["trace"]["dropped"].number() > 0)
         o << "- 记录不完整：partial=" << text(r["trace"]["partial"]) << " dropped=" << n(r["trace"]["dropped"], 0) << "\n";
     o << "\n## 主要发现\n\n";
@@ -108,6 +125,24 @@ void writeSummary(const Analysis& a, const fs::path& path) {
     const Value& disp = r["display"];
     o << "| 送显→上屏 P50（DXGI 统计） ms | " << n(disp["presentToScanoutP50Ms"]["p50"], 2) << " |\n";
     o << "| 刷新率 / 可变刷新生效秒数 | " << n(disp["refreshHz"], 2) << " Hz / " << n(disp["vrrActiveSeconds"], 0) << " |\n";
+    const Value& sc = disp["scanout"];
+    if (sc["supported"].boolean(false)) {
+        const std::string sv = sc["verdict"].string();
+        const char* svZh = sv == "pass" ? "通过" : sv == "warn" ? "注意" : sv == "fail" ? "不达标" : "不支持";
+        o << "| 真实上屏帧率（均帧 / P50） | " << (sc["fpsMean"].number(-1) > 0 ? n(sc["fpsMean"], 2) : std::string("—"))
+          << " / " << n(sc["fps"]["p50"], 2) << " fps |\n";
+        o << "| 真实上屏 1% low（P50 / 最低） | " << (sc["low1FpsP50"].number(-1) > 0 ? n(sc["low1FpsP50"], 2) : std::string("—"))
+          << " / " << (sc["low1FpsMin"].number(-1) > 0 ? n(sc["low1FpsMin"], 2) : std::string("—")) << " fps |\n";
+        o << "| 真实上屏丢帧（稳定段 / 每分钟 / 全程） | " << n(sc["dropsSteady"], 0) << " / " << n(sc["dropsPerMinute"], 2)
+          << " / " << n(sc["dropsTotal"], 0) << " |\n";
+        o << "| 真实上屏重复（稳定段 / 3+刷新重复 / 全程） | " << n(sc["repeatsSteady"], 0) << " / "
+          << n(sc["multiRepeatsSteady"], 0) << " / " << n(sc["repeatsTotal"], 0) << " |\n";
+        o << "| 上屏路径 / DisplayLock / 判定 | " << (sc["composed"].boolean(false) ? "系统合成" : "独立翻转") << " / "
+          << n(sc["displayLockActiveSeconds"], 0) << " s（丢弃 " << n(sc["displayLockDropped"], 0)
+          << "，迟到 " << n(sc["displayLockMissed"], 0) << "） / " << svZh << " |\n";
+    } else if (sc["hasData"].boolean(false)) {
+        o << "| 真实上屏（DXGI 监控） | 未启用（" << text(sc["unsupportedReason"]) << "） |\n";
+    }
     const Value& tl = r["gpuTimeline"];
     if (tl.isObject()) {
         o << "| 相邻两帧处理之间 GPU 空闲 P50/P95 ms（占比） | " << n(tl["chainIdleMs"]["p50"], 3) << " / " << n(tl["chainIdleMs"]["p95"], 3)
@@ -243,7 +278,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;',
 const num=(v,d=1)=>typeof v==='number'&&isFinite(v)?v.toFixed(d):'—';
 const mmss=ms=>{if(!(ms>=0))return'—';const s=Math.floor(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
 const sev={high:'严重',medium:'注意',info:'提示',pass:'通过'};
-const S=R.summary||{},O=R.output||{},L=R.latency||{},D=R.display||{},T=R.telemetry||{},E=R.environment||{};
+const S=R.summary||{},O=R.output||{},L=R.latency||{},D=R.display||{},SC=D.scanout||{},T=R.telemetry||{},E=R.environment||{};
 let h='<h1>Veyra 性能诊断报告</h1><div class="sub">'+esc(E.veyraVersion||'')+' · 记录 '+num(S.durationSeconds,0)+' 秒 · 来源 '+esc(S.sourceKind||'—')+' · '+esc(S.headline||'')+'</div>';
 h+='<h2>主要发现</h2><div class="grid" style="grid-template-columns:1fr">';
 (R.findings||[]).forEach(f=>{h+='<div class="card find '+esc(f.severity)+'"><b>['+esc(f.id)+' · '+(sev[f.severity]||'')+'] '+esc(f.title)+'</b><p>证据：'+esc(f.evidence)+'</p><p>建议：'+esc(f.advice)+'</p></div>'});
@@ -251,6 +286,10 @@ if(!(R.findings||[]).length)h+='<div class="card">没有发现。</div>';
 )HTML" R"HTML(h+='</div><h2>关键指标</h2><div class="grid">';
 const tile=(k,v,u)=>{h+='<div class="card"><div class="k">'+k+'</div><div class="v">'+v+(u?' <span class="k">'+u+'</span>':'')+'</div></div>'};
 tile('平均帧率',num(O.averageFps,1),'fps');tile('最慢 1% 平均',num(O.low1FpsSlowestAverage,1),'fps');tile('1% low（P99）',num(O.low1FpsP99,1),'fps');
+tile('真实上屏帧率',SC.supported&&SC.fpsMean>0?num(SC.fpsMean,1):'—',SC.supported?'fps':'');
+tile('真实上屏 1% low',SC.supported&&SC.low1FpsP50>0?num(SC.low1FpsP50,1):'—',SC.supported?'fps':'');
+tile('上屏丢帧',SC.supported?num(SC.dropsSteady,0):'—',SC.supported?'帧':'');
+tile('上屏重复',SC.supported?num(SC.repeatsSteady,0):'—',SC.supported?'次':'');
 tile('期望帧率',num(O.expectedFps,1),'fps');tile('卡顿/分钟',num((O.hitches||{}).perMinute,2),'');tile('最长帧间隔',num(S.worstIntervalMs,1),'ms');
 tile('到达→送显 P50',num((L.arrivalToPresentMs||{}).p50,1),'ms');tile('到达→送显 P95',num((L.arrivalToPresentMs||{}).p95,1),'ms');
 tile('送显调用 P95',num((L.presentCallMs||{}).p95,2),'ms');tile('送显→上屏 P50',num((D.presentToScanoutP50Ms||{}).p50,2),'ms');
@@ -268,10 +307,14 @@ function chart(w,ht,series,opt){opt=opt||{};const pad={l:44,r:10,t:10,b:24};let 
  return s+'</svg>'}
 const P=R.perSecond||[],secs=P.length;const marks=(R.marks||[]).map(m=>({x:m.tMs/1000,c:'var(--blu)',t:'标记 #'+m.number}));
 const resets=(R.resets||[]).map(r=>({x:r.tMs/1000,c:'var(--t3)',t:'重建 '+r.reason}));const sets=(R.settingsChanges||[]).map(c=>({x:c.tMs/1000,c:'var(--pur)',t:c.name+' → '+c.value}));
-if(secs){let ymax=0;P.forEach(p=>{ymax=Math.max(ymax,p.presents||0)});ymax=Math.ceil(ymax*1.15/10)*10||10;
- h+='<h2>每秒送显帧数与 1% low</h2><div class="card"><div class="legend"><span><i style="background:var(--acc)"></i>每秒帧数</span><span><i style="background:var(--grn)"></i>1% low（P99，10 秒）</span><span><i style="background:var(--yel)"></i>最慢 1% 平均（10 秒）</span><span><i style="background:var(--red)"></i>卡顿</span><span><i style="background:var(--blu)"></i>标记</span><span><i style="background:var(--pur)"></i>设置变化</span><span><i style="background:var(--t3)"></i>重建</span></div>';
- h+=chart(1100,260,[{c:'var(--acc)',pts:P.map(p=>[p.s,p.presents])},{c:'var(--grn)',pts:P.map(p=>[p.s,p.low1P99Fps])},{c:'var(--yel)',pts:P.map(p=>[p.s,p.low1AvgFps])},
-  {dots:1,r:3,c:'var(--red)',pts:P.filter(p=>p.hitches>0).map(p=>[p.s,Math.min(p.presents||0,ymax)])}],{xmax:secs,ymax:ymax,vlines:marks.concat(resets,sets)})+'</div>'}
+if(secs){let ymax=0;P.forEach(p=>{ymax=Math.max(ymax,p.presents||0,p.scanout_fps||0)});ymax=Math.ceil(ymax*1.15/10)*10||10;
+ const hasSc=P.some(p=>p.scanout_fps!=null||p.scanout_low1_fps!=null);
+ h+='<h2>每秒送显帧数与 1% low</h2><div class="card"><div class="legend"><span><i style="background:var(--acc)"></i>每秒帧数</span><span><i style="background:var(--grn)"></i>1% low（P99，10 秒）</span><span><i style="background:var(--yel)"></i>最慢 1% 平均（10 秒）</span>'+(hasSc?'<span><i style="background:var(--blu)"></i>真实上屏 fps</span><span><i style="background:var(--pur)"></i>真实上屏 1% low</span>':'')+'<span><i style="background:var(--red)"></i>卡顿 / 上屏丢帧</span><span><i style="background:var(--blu)"></i>标记</span><span><i style="background:var(--pur)"></i>设置变化</span><span><i style="background:var(--t3)"></i>重建</span></div>';
+ const ser=[{c:'var(--acc)',pts:P.map(p=>[p.s,p.presents])},{c:'var(--grn)',pts:P.map(p=>[p.s,p.low1P99Fps])},{c:'var(--yel)',pts:P.map(p=>[p.s,p.low1AvgFps])}];
+ if(hasSc){ser.push({c:'var(--blu)',pts:P.map(p=>[p.s,p.scanout_fps])});ser.push({c:'var(--pur)',w:2,pts:P.map(p=>[p.s,p.scanout_low1_fps])});
+  ser.push({dots:1,r:4,c:'var(--red)',pts:P.filter(p=>(p.scanout_drops_delta||0)>0).map(p=>[p.s,Math.min(p.scanout_fps||p.presents||0,ymax)])});}
+ ser.push({dots:1,r:3,c:'var(--red)',pts:P.filter(p=>p.hitches>0).map(p=>[p.s,Math.min(p.presents||0,ymax)])});
+ h+=chart(1100,260,ser,{xmax:secs,ymax:ymax,vlines:marks.concat(resets,sets)})+'</div>'}
 if(F&&F.t&&F.t.length){const tgt=O.expectedIntervalMs||16.7;const ymax=Math.max(tgt*4,10);const pts=[];
  for(let i=0;i<F.t.length;i++){const k=F.k[i];pts.push([F.t[i]/1000,F.d[i],k&4?'var(--red)':k&2?'var(--pur)':'var(--acc)'])}
  h+='<h2>逐帧间隔（ms）</h2><div class="card"><div class="legend"><span><i style="background:var(--acc)"></i>真实帧</span><span><i style="background:var(--pur)"></i>生成帧</span><span><i style="background:var(--red)"></i>卡顿</span><span>期望 '+num(tgt,2)+' ms</span>'+(F.thinned?'<span>（已抽样显示 '+F.t.length+' 帧）</span>':'')+'</div>';
@@ -290,7 +333,7 @@ const kv=(title,obj)=>{h+='<h2>'+title+'</h2><div class="card scroll"><table>';O
 kv('环境',E);
 if((R.settingsChanges||[]).length){h+='<h2>记录期间的设置变化</h2><div class="card scroll"><table><tr><th>时间</th><th>设置</th><th>之前</th><th>之后</th></tr>';R.settingsChanges.forEach(c=>{h+='<tr><td>'+mmss(c.tMs)+'</td><td>'+esc(c.name)+'</td><td>'+esc(c.previous)+'</td><td>'+esc(c.value)+'</td></tr>'});h+='</table></div>'}
 kv('补帧',R.frameGeneration);kv('输入',R.source);kv('显示端（DXGI 统计）',R.display);
-h+='<h2>说明</h2><div class="card sub">帧间隔取每次 Present 调用的时刻（与 RTSS/PresentMon 相同的软件送显口径），不是屏幕实际显示时刻；“送显→上屏”来自 DXGI 帧统计，是近似值。卡顿：帧间隔超过期望间隔 1.5 倍且多 4 ms 以上；归因比较这一帧在“到达→处理→GPU 就绪→送显”各段比平时多花的时间。全部数据见 report.json 与 frames.csv。</div>';
+h+='<h2>说明</h2><div class="card sub">逐帧间隔取每次 Present 调用的时刻（与 RTSS/PresentMon 相同的软件送显口径）；“真实上屏帧率 / 真实上屏 1% low / 上屏丢帧 / 上屏重复”来自亚刷新 DXGI 帧统计监控（ScanoutMonitor），允许撕裂或 XeSS 模式下不可用。卡顿：帧间隔超过期望间隔 1.5 倍且多 4 ms 以上；归因比较这一帧在“到达→处理→GPU 就绪→送显”各段比平时多花的时间。全部数据见 report.json 与 frames.csv。</div>';
 $.innerHTML=h;})();
 </script></body></html>
 )HTML";

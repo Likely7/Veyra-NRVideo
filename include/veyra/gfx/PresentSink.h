@@ -12,12 +12,15 @@
 #include <wrl/client.h>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <optional>
 #include <vector>
 
 #include "veyra/Result.h"
+#include "veyra/gfx/ScanoutTelemetry.h"
 #include "veyra/gfx/XessPresenter.h"
 
 namespace veyra::gfx {
@@ -40,6 +43,22 @@ public:
         // Almost every display answers 10000/0.000 here, and scaling a curve against
         // that number pushes its highlight start out of reach of real content.
         bool plausible = false;
+        // 2026-12-01: where `peakNits` came from.
+        //
+        // DXGI's MaxLuminance is unusable in HDR mode - the driver ignores the EDID
+        // declaration and fills full scale (measured: two HDR-on displays both
+        // answered 10000/10000/0.0, the one HDR-off display answered 270/270/0.5).
+        // So the EDID's CTA-861 "Desired Content Max Lum" is preferred whenever the
+        // panel declares one; see veyra/gfx/EdidPeak.h.
+        enum class PeakSource : uint8_t {
+            None = 0,        // nothing usable; caller falls back to its own default
+            EdidDeclared,    // EDID HDR Static Metadata block, Desired Content Max Lum
+            DxgiReported,    // DXGI_OUTPUT_DESC1.MaxLuminance, judged trustworthy
+        };
+        PeakSource peakSource = PeakSource::None;
+        // Vendor/model from the EDID, for telling multiple displays apart in logs.
+        char edidManufacturer[4] = {0, 0, 0, 0};
+        char edidModel[14] = {0};
     };
     static bool hdrDisplayActive(HWND);
     // The factory is cached process-wide; DXGI factories detect display
@@ -48,8 +67,10 @@ public:
     // on the graph owner every 2 s under HDR (sweep 2026-09-22 A1). `peak`
     // receives the same output description's luminance.
     static std::optional<bool> queryHdrDisplayActive(HWND,HMONITOR* queriedMonitor=nullptr,DisplayPeakInfo* peak=nullptr);
+    static std::optional<bool> queryMonitorHdrEnabled(HMONITOR monitor);
+    static bool setMonitorHdrEnabled(HMONITOR monitor,bool enable);
     static double displayRefreshFps(HWND);
-    PresentSink() = default;
+    PresentSink();
     ~PresentSink();
 
     PresentSink(const PresentSink&) = delete;
@@ -132,22 +153,35 @@ public:
     // 2 none, 3 composition failure), -1 when the query is unavailable.
     struct DisplayLatencySummary {
         uint64_t samples=0,replacedAtLeast=0;
+        uint64_t scanoutDisplayed=0,scanoutDrops=0,scanoutRepeats=0;
+        double scanoutElapsedMs=0;
         double p50Ms=-1,p95Ms=-1,maxMs=-1;
         int compositionMode=-1;
     };
     DisplayLatencySummary takeDisplayLatency();
+    void setVrrActive(bool active);
+    void resetScanoutPace();
+    ScanoutTelemetry scanoutTelemetry() const;
+    void setEarlyReleaseActive(bool active){earlyReleaseActive_=active;}
     HANDLE latencyHandle() const {
         return pacing_ && !(testCapacityHoldUntil_ && GetTickCount64() < testCapacityHoldUntil_)
             ? latencyHandle_ : nullptr;
     }
     // Host 100 ns (steady_clock). The last vblank and measured period come from
-    // the frame statistics. Latch is how long before a vblank a Present still makes it:
-    // the shortest Present to scanout seen lately. Empty before any statistics.
-    struct RefreshGrid { int64_t lastVblank100ns=0; double period100ns=0,latch100ns=0; };
+    // the frame statistics (11-sample sliding median). Latch is the conservative
+    // pre-vblank flip lead time (non-ratcheting, bounded). Empty before any statistics
+    // unless VEYRA_TEST_VIRTUAL_REFRESH_HZ provides a virtual fixed grid.
+    struct RefreshGrid {
+        int64_t lastVblank100ns=0;
+        double period100ns=0,latch100ns=0;
+        double nominalPeriod100ns=0;
+        bool measured=false;
+        bool virtualGrid=false;
+    };
     RefreshGrid refreshGrid()const;
     double displayRefreshHz()const{return displayRefreshHz_;}
     // The owner re-reads the monitor after a move or mode change.
-    void setDisplayRefreshHz(double hz){if(hz>=1.0)displayRefreshHz_=hz;}
+    void setDisplayRefreshHz(double hz);
     bool configurePacing(bool enabled,bool vsync,bool tearing);
     // Acquires one present of display-queue capacity (the frame latency
     // object) while pacing; the next Present consumes it. Never blocks with
@@ -190,6 +224,12 @@ private:
     static LRESULT CALLBACK wndProcThunk(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
     bool refetchBackBuffers();
+    bool applyColorSpace();
+    void resetRefreshPeriodWindow();
+    void resetScanoutState();
+    bool scanoutMonitorEligible() const;
+    bool shouldRunScanoutMonitor() const;
+    void syncScanoutMonitorPeriod();
     bool waitForQueueIdle();
     void recreateSwapChain(UINT flags);
 
@@ -240,11 +280,22 @@ private:
     struct PendingPresent { UINT id=0; int64_t qpc=0; bool replaceable=false; };
     std::array<PendingPresent,16> pendingPresents_{};
     unsigned pendingPresentNext_=0;
-    UINT lastDisplayedPresent_=0,lastSyncRefresh_=0,lastPresentRefresh_=0;
+    UINT lastDisplayedPresent_=0,lastSyncRefresh_=0,lastPresentRefresh_=0,lastSyncRefreshForPrev_=0;
     uint64_t replacedPresents_=0;
+    uint64_t scanoutDisplayed_=0,scanoutDrops_=0,scanoutRepeats_=0;
+    int64_t scanoutFirstQpc_=0,scanoutLastQpc_=0;
     int64_t lastSyncQpc_=0;
-    int64_t lastLatencySampleQpc_=0;
-    double refreshQpc_=0,latchMs_=2;
+    static constexpr size_t kRefreshPeriodWindow=11;
+    std::array<double,kRefreshPeriodWindow> refreshPeriodWindow_{};
+    size_t refreshPeriodNext_=0,refreshPeriodCount_=0;
+    double refreshQpc_=0,latchMs_=1.5;
+    bool earlyReleaseActive_=false;
+    double testVirtualRefreshHz_=0,testVirtualPhaseMs_=0;
+    int64_t virtualGridEpoch100ns_=0;
+    struct ScanoutMonitor;
+    std::unique_ptr<ScanoutMonitor> scanoutMonitor_;
+    bool vrrActive_ = false;
+    std::atomic<int> lastCompositionMode_{-1};
     bool displayLatencyEnabled_=true;
     std::vector<double> displayLatencyMs_;
     ComPtr<ID3D12Fence> idleFence_;

@@ -5,6 +5,8 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <fstream>
+#include <optional>
 #include <thread>
 #include <algorithm>
 
@@ -99,17 +101,97 @@ struct Rdna3NrBackend::Impl {
 };
 Rdna3NrBackend::Rdna3NrBackend():impl_(std::make_unique<Impl>()){}
 Rdna3NrBackend::~Rdna3NrBackend(){close();}
-bool Rdna3NrBackend::nativeD3d12RuntimeAvailable(const std::filesystem::path& p){
-    std::error_code ec;
-    return std::filesystem::is_regular_file(p/L"veyra_amd_nr_worker.exe",ec)
-        && std::filesystem::is_regular_file(p/L"mochi/dlssnr-amd/aco/rdna3/d3d12_outer.nra",ec);
+bool Rdna3NrBackend::nativeD3d12RuntimeAvailable(const std::filesystem::path&){
+    // Reserved for future native D3D12 (.nra) worker support. Rdna3NrWorker still
+    // loads the packaged ZLUDA runtime, so never advertise NR as ready without it.
+    return false;
 }
 bool Rdna3NrBackend::runtimeAvailable(const std::filesystem::path& p){
-    if(nativeD3d12RuntimeAvailable(p))return true;
     std::error_code ec;
     for(const auto* n:{L"veyra_amd_nr_worker.exe",L"nvngx_dlssnr.dll",L"zluda/nvcuda.dll",L"zluda/nvngx.dll",L"zluda/nvapi64.dll",L"zluda/zluda_real.dll",L"kernels/kernels.txt",L"cache/ComputeCache/coverage.txt",L"cache/ComputeCache/zluda2.db"})
         if(!std::filesystem::is_regular_file(p/n,ec))return false;
     return true;
+}
+std::filesystem::path Rdna3NrBackend::prepareDataDirectory(const std::filesystem::path& runtimeDir,
+                                                           const std::filesystem::path& userDataDir){
+    auto fallbackDir=[&](){
+        std::error_code fec;
+        auto fallback=runtimeDir/L"cache";
+        std::filesystem::create_directories(fallback/L"tmp",fec);
+        return fallback;
+    };
+    auto readSmallFile=[](const std::filesystem::path& path)->std::optional<std::string>{
+        std::ifstream in(path,std::ios::binary);
+        if(!in)return std::nullopt;
+        std::string out((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
+        return in.bad()?std::nullopt:std::optional<std::string>(std::move(out));
+    };
+    auto copyFileAtomic=[](const std::filesystem::path& src,const std::filesystem::path& dst)->bool{
+        std::error_code cec;
+        const auto partial=std::filesystem::path(dst.wstring()+L".partial-"+std::to_wstring(GetCurrentProcessId()));
+        std::filesystem::remove(partial,cec);
+        cec.clear();
+        if(!std::filesystem::copy_file(src,partial,std::filesystem::copy_options::overwrite_existing,cec)){
+            std::filesystem::remove(partial,cec);
+            return false;
+        }
+        if(!MoveFileExW(partial.c_str(),dst.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
+            std::filesystem::remove(partial,cec);
+            return false;
+        }
+        return true;
+    };
+    if(userDataDir.empty())return fallbackDir();
+
+    std::error_code ec;
+    auto data=userDataDir/L"cache"/L"rdna3";
+    std::filesystem::create_directories(data/L"tmp",ec);
+    if(ec||data.wstring().size()>=1024)return fallbackDir();
+
+    const auto srcCache=runtimeDir/L"cache"/L"ComputeCache";
+    const auto srcDb=srcCache/L"zluda2.db";
+    const auto srcCoverage=srcCache/L"coverage.txt";
+    const bool hasPackagedCache=std::filesystem::is_regular_file(srcDb,ec)&&!ec&&
+                                std::filesystem::is_regular_file(srcCoverage,ec)&&!ec;
+    if(!hasPackagedCache)return data;
+
+    const auto srcDbSize=std::filesystem::file_size(srcDb,ec);
+    const auto packagedCoverage=readSmallFile(srcCoverage);
+    if(ec||srcDbSize==0||!packagedCoverage||packagedCoverage->empty())return fallbackDir();
+
+    const auto dstCache=data/L"ComputeCache";
+    std::filesystem::create_directories(dstCache,ec);
+    if(ec){
+        log::warn("amd-nr-rdna3","failed to create persistent ComputeCache directory; falling back to packaged cache");
+        return fallbackDir();
+    }
+
+    const auto dstDb=dstCache/L"zluda2.db";
+    const auto dstCoverage=dstCache/L"coverage.txt";
+    const auto existingCoverage=readSmallFile(dstCoverage);
+    const bool coverageMatches=existingCoverage&&(*existingCoverage==*packagedCoverage);
+    ec.clear();
+    const bool hasDstDb=std::filesystem::is_regular_file(dstDb,ec)&&!ec;
+    const auto dstDbSize=hasDstDb?std::filesystem::file_size(dstDb,ec):0;
+    const bool dbValid=hasDstDb&&!ec&&dstDbSize>=srcDbSize;
+
+    // Seed zluda2.db first and coverage.txt second so an interrupted copy retries cleanly.
+    // Keep a user-extended persistent zluda2.db (>= packaged size) intact when coverage matches.
+    if(!dbValid||!coverageMatches){
+        if(!copyFileAtomic(srcDb,dstDb)||!copyFileAtomic(srcCoverage,dstCoverage)){
+            log::warn("amd-nr-rdna3","failed to seed persistent ZLUDA ComputeCache; falling back to packaged cache");
+            return fallbackDir();
+        }
+        log::info("amd-nr-rdna3",std::format("seeded persistent RDNA3 ComputeCache ({} bytes)",srcDbSize));
+    }
+
+    ec.clear();
+    if(!std::filesystem::is_regular_file(dstDb,ec)||ec||
+       !std::filesystem::is_regular_file(dstCoverage,ec)||ec){
+        log::warn("amd-nr-rdna3","persistent RDNA3 ComputeCache verification failed; falling back to packaged cache");
+        return fallbackDir();
+    }
+    return data;
 }
 bool Rdna3NrBackend::hipRuntimeAvailable(){
     if(GetModuleHandleW(L"amdhip64_7.dll"))return true;
@@ -189,15 +271,14 @@ bool Rdna3NrBackend::start(const std::filesystem::path& directory,ID3D12Device* 
     }
     Init init;const auto luid=device->GetAdapterLuid();init.adapterLuid=uint64_t(uint32_t(luid.HighPart))<<32|luid.LowPart;
     init.width=w;init.height=h;init.preset=smallModel?2:1;
-    std::error_code ec;
     // Keep ZLUDA/HIP compiled kernel caches in persistent userDataDirectory()/cache/rdna3
-    // so portable updates do not force minutes-long shader recompilation.
-    auto data = runtime::userDataDirectory() / L"cache" / L"rdna3";
-    std::filesystem::create_directories(data / L"tmp", ec);
-    if (ec || !pathTo(init.data, data)) {
-        ec.clear();
+    // seeded with the packaged ComputeCache (zluda2.db + coverage.txt), falling back to
+    // directory/cache if seeding fails (fixes GitHub #491).
+    auto data = prepareDataDirectory(directory, runtime::userDataDirectory());
+    if (!pathTo(init.data, data)) {
+        std::error_code fec;
         data = directory / L"cache";
-        std::filesystem::create_directories(data / L"tmp", ec);
+        std::filesystem::create_directories(data / L"tmp", fec);
     }
     // Cap stale RDNA3 worker logs in cache folder to avoid unbounded growth.
     {

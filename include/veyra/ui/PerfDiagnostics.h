@@ -31,6 +31,8 @@ class PerfDiagnostics : public QObject {
     Q_PROPERTY(QString message READ message NOTIFY changed)
     // [{severity: "high"|"medium"|"info", title, advice, evidence}], at most 3.
     Q_PROPERTY(QVariantList findings READ findings NOTIFY changed)
+    // True display scanout summary parsed from report["display"]["scanout"].
+    Q_PROPERTY(QVariantMap scanoutSummary READ scanoutSummary NOTIFY changed)
     Q_PROPERTY(QString headline READ headline NOTIFY changed)
     Q_PROPERTY(QString folder READ folder NOTIFY changed)
     Q_PROPERTY(QString zipPath READ zipPath NOTIFY changed)
@@ -56,6 +58,7 @@ public:
     int marks() const { return marks_; }
     QString message() const { return message_; }
     QVariantList findings() const { return findings_; }
+    QVariantMap scanoutSummary() const { return scanoutSummary_; }
     QString headline() const { return headline_; }
     QString folder() const { return folder_; }
     QString zipPath() const { return zip_; }
@@ -99,6 +102,7 @@ private:
     Hooks hooks_;
     QString state_ = QStringLiteral("idle"), message_, headline_, folder_, zip_;
     QVariantList findings_;
+    QVariantMap scanoutSummary_;
     int durationSeconds_ = 0, marks_ = 0;
     bool quiet_ = false;
     int64_t startedHost_ = 0;

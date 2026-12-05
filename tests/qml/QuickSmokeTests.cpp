@@ -96,6 +96,12 @@ QtObject {
     property bool hasCaptureSession: false
     property string captureSessionSummary: ""
     property string remotePlayHost: ""
+    property var ps5: ({available:false, active:false, canEndStream:false, canStandby:false, ending:false, endMessage:"", mic:false, micMuted:false, connection:"local", psnDuid:""})
+    property var psn: null
+    property var ps5LoginPrompt: ({})
+    function ps5EndStream(standby) { return false }
+    function ps5CancelLoginPin(requestId) { return false }
+    function ps5ToggleMicMute() {}
     property var ps5Control: ({enabled:false})
     property var lastSource: ({})
     property var recentFiles: []
@@ -152,6 +158,15 @@ QtObject {
     property real volume: 1
     readonly property real maximumVolume: 3
     property bool muted: false
+    property var audioTracks: []
+    property var audioDevices: []
+    property string audioOutputStatus: ""
+    property string captureAudioInputStatus: ""
+    property int audioSyncMode: 0
+    property bool audioSyncLive: false
+    property int audioOffsetMs: 0
+    property bool audioSkewKnown: false
+    function refreshAudioDevices() {}
     property real duration: 100
     property bool hasSource: true
     property bool isCapture: false
@@ -173,6 +188,37 @@ QtObject {
     property real viewPanY: 0.5
     property bool srActive: false
     property bool srUnscaled4kNotice: false
+    property int videoSrQuality: 2
+    property bool dualSrEnabled: false
+    property int dualSrQuality: 2
+    property int srTargetIndex: 2
+    property bool srTargetFollowDisplay: false
+    property int srMotionSource: 0
+    property int srOutput: 0
+    property bool smartSr: false
+    property string smartSrStatus: ""
+    property int srPrescale: 3
+    property int dualSrTargetIndex: 2
+    property int fsrSrSharpness: 0
+    property int fsrSrVersion: 0
+    property string fsrSrProviderText: ""
+    property var srBackendChoices: [{id:"rtx",label:"RTX VSR"},{id:"rtx-db",label:"1:1 AI 去模糊"},{id:"5",label:"FSR"}]
+    function srAlgorithmOf(q) {
+        if (q >= 12 && q <= 15) return "rtx-db"
+        if (q >= 1 && q <= 4) return "rtx"
+        return String(q)
+    }
+    function srTierOf(q) {
+        if (q >= 12 && q <= 15) return q - 12
+        if (q >= 1 && q <= 4) return q - 1
+        return 0
+    }
+    function srTierChoices(q) { return [{id:"0",label:"低"},{id:"1",label:"中"},{id:"2",label:"高"},{id:"3",label:"超高"}] }
+    function srQualityFor(alg, tier) {
+        if (alg === "rtx-db") return 12 + tier
+        if (alg === "rtx") return 1 + tier
+        return Number(alg)
+    }
     property int vsrStrength: 100
     property int nisSharpness: 25
     property bool nrActive: false
@@ -240,6 +286,8 @@ QtObject {
             QStringLiteral("qml/Veyra/NvidiaLowLatencyEditor.qml"))), "VeyraTest", 1, 0, "NvidiaLowLatencyEditor");
         qmlRegisterType(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).filePath(
             QStringLiteral("qml/Veyra/TopDock.qml"))), "VeyraTest", 1, 0, "TopDock");
+        qmlRegisterType(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).filePath(
+            QStringLiteral("qml/Veyra/SrStageEditor.qml"))), "VeyraTest", 1, 0, "SrStageEditor");
     }
 };
 

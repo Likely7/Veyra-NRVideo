@@ -219,7 +219,9 @@ inline bool captureFramePicture(const AVFrame* frame, PictureReference& referenc
     bool words = depth > 8 && !(desc->flags & AV_PIX_FMT_FLAG_BE);
     for (int c = 0; c < desc->nb_components; ++c)
         words = words && desc->comp[c].depth + desc->comp[c].shift <= 16 && desc->comp[c].step % 2 == 0 && desc->comp[c].offset % 2 == 0;
-    const auto kind = depth == 8 ? PictureComponents::Bytes : words ? PictureComponents::Words : PictureComponents::Exact;
+    const bool ignore4th = (format == AV_PIX_FMT_BGR0 || format == AV_PIX_FMT_RGB0);
+    const auto kind = ignore4th ? PictureComponents::BytesIgnore4th :
+        depth == 8 ? PictureComponents::Bytes : words ? PictureComponents::Words : PictureComponents::Exact;
     PicturePlane planes[4]; unsigned count = 0;
     for (int plane = 0, total = av_pix_fmt_count_planes(format); plane < total && plane < 4; ++plane) {
         const int bytes = av_image_get_linesize(format, frame->width, plane);

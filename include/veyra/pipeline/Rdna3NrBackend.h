@@ -31,6 +31,11 @@ public:
     static bool runtimeAvailable(const std::filesystem::path&);
     static bool nativeD3d12RuntimeAvailable(const std::filesystem::path&);
     static bool hipRuntimeAvailable();
+    // Resolves the writable RDNA3 worker data directory and seeds the packaged
+    // ZLUDA ComputeCache (zluda2.db + coverage.txt) into persistent user data
+    // when present, falling back to runtimeDir/cache if seeding fails.
+    static std::filesystem::path prepareDataDirectory(const std::filesystem::path& runtimeDir,
+                                                      const std::filesystem::path& userDataDir);
     ID3D12Resource* diagnosticProxyForTest()const;
 private:
     bool start(const std::filesystem::path&,ID3D12Device*,ID3D12CommandQueue*,uint32_t,uint32_t,bool,bool,uint32_t);

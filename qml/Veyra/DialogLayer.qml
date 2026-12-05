@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Keyboard.js" as K
 
 Rectangle {
     id: dlg
@@ -15,6 +16,10 @@ Rectangle {
     property var actions: []
     // dialogs.js `foot`: a quiet note at the left of the button row.
     property string foot: ""
+    // The dialog's live status (pairing, connecting, an error): shown under the
+    // header, outside the scrolling body, so it is always in view.
+    property string status: ""
+    property bool statusBusy: false
     default property alias body: bodyCol.data
     signal actionTriggered(string label)
     readonly property alias bodyViewport: bodyScroll
@@ -34,14 +39,64 @@ Rectangle {
     // scrim's .2s fade; closing runs the same back while the scrim fades out.
     property real motionS: 0.9
     property real motionDy: 14
+    // Esc closes the dialog, and (where a dialog opts in) Enter runs its primary
+    // action. The dialog takes focus when it opens, unless a field inside it
+    // already has it, so these keys reach it before the window's shortcuts;
+    // focus goes back to where it was when it closes.
+    property bool enterTriggersPrimary: false
+    property Item focusBefore: null
+    property bool focusTracked: false
+    function containsFocus() { return K.contains(dlg, dlg.Window.activeFocusItem) }
+    // Deferred, so it may run after a confirmation opened over the dialog: leave
+    // focus with whatever modal is on top.
+    function takeFocus() { if (dlg.shown && !dlg.containsFocus() && K.isTopTrap(dlg)) dlg.forceActiveFocus() }
+    function captureFocusOnOpen() {
+        if (focusTracked) return
+        focusTracked = true
+        // The opener (a dock button, a focused control) gets focus back later.
+        focusBefore = K.contains(dlg, dlg.Window.activeFocusItem) ? null : dlg.Window.activeFocusItem
+        Qt.callLater(takeFocus)
+    }
+    function releaseFocusOnClose() {
+        if (!focusTracked) return
+        focusTracked = false
+        if (containsFocus()) K.restoreFocus(focusBefore, dlg.Window.window ? dlg.Window.window.contentItem : null)
+        focusBefore = null
+    }
+    Keys.onShortcutOverride: event => {
+        if (dlg.shown && (event.key === Qt.Key_Escape
+                          || (dlg.enterTriggersPrimary && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter))))
+            event.accepted = true
+    }
+    Keys.onEscapePressed: event => { event.accepted = true; dialogHost.close() }
+    // Tab and Shift+Tab wrap inside the open dialog. Focus that left it would sit
+    // on a control hidden under the scrim, and Esc would no longer close it.
+    // These handlers cover Tab while the dialog itself (or a field that does not
+    // take Tab) has focus; the trap covers a focused button moving it out.
+    TabTrap { active: dlg.shown }
+    Keys.onTabPressed: event => dlg.cycleFocus(event, true)
+    Keys.onBacktabPressed: event => dlg.cycleFocus(event, false)
+    function cycleFocus(event, forward) {
+        if (!dlg.shown) { event.accepted = false; return }
+        event.accepted = true
+        K.focusNextInside(dlg, dlg.Window.activeFocusItem, forward)
+    }
+    Keys.onReturnPressed: event => dlg.triggerPrimary(event)
+    Keys.onEnterPressed: event => dlg.triggerPrimary(event)
+    function triggerPrimary(event) {
+        if (!dlg.enterTriggersPrimary || !dlg.primaryAction || !dlg.primaryAction.enabled) { event.accepted = false; return }
+        event.accepted = true
+        dlg.primaryAction.activate()
+    }
     // Each time the dialog is shown, including when its Loader creates it already shown.
     // The 2.2.3 lazy dialogs are created by the open itself, so a dialogChanged /
     // shownChanged handler never saw that open: device, host and window lists were not
     // refreshed (stabilisation 2026-11-29). Open-time work hooks onOpened instead.
     signal opened()
     Component.onCompleted: {
-        if (shown) Qt.callLater(dlg.opened)
         if (shown) {
+            captureFocusOnOpen()
+            Qt.callLater(dlg.opened)
             if (instantTransition) {
                 motionS = 1
                 motionDy = 0
@@ -53,8 +108,14 @@ Rectangle {
             }
         }
     }
+    Component.onDestruction: releaseFocusOnClose()
     onShownChanged: {
-        if (shown) opened()
+        if (shown) {
+            captureFocusOnOpen()
+            opened()
+        } else {
+            releaseFocusOnClose()
+        }
         if (instantTransition) {
             enterAnim.stop()
             exitAnim.stop()
@@ -81,7 +142,7 @@ Rectangle {
         NumberAnimation { target: dlg; property: "motionDy"; to: 14; duration: Theme.d(550); easing.bezierCurve: Theme.spring }
     }
     opacity: shown ? 1 : 0
-    visible: opacity > 0
+    visible: shown || opacity > 0
     // A closed dialog leaves the scene. Its live bindings (capture preview, fps text)
     // kept changing while hidden and Qt redrew the window for each change, ~40 times
     // a second during capture; OBS game capture then held the UI instead of the video.
@@ -111,7 +172,8 @@ Rectangle {
     // Header and footer each carry 16px margins top and bottom (64 in all); the
     // old +40 left every body 24px short, so short dialogs hid their last row.
     implicitHeight: Math.min(720, dialogHost.height - 24,
-                             header.implicitHeight + bodyScroll.contentHeight + footer.implicitHeight + 64)
+                             header.implicitHeight + bodyScroll.contentHeight + footer.implicitHeight + 64
+                             + (statusNote.visible ? statusNote.implicitHeight + 8 : 0))
     height: implicitHeight
     // Swallow presses on the panel itself so they never reach the scrim
     // below (a passive tap on a control used to close the whole dialog).
@@ -160,7 +222,18 @@ Rectangle {
                     wrapMode: Text.WordWrap
                 }
             }
-            VButton { icon: true; iconName: "x"; ghost: true; onClicked: dialogHost.close() }
+            VButton { icon: true; iconName: "x"; ghost: true; tip: qsTr("关闭"); onClicked: dialogHost.close() }
+        }
+
+        DialogNote {
+            id: statusNote
+            objectName: dlg.objectName + "-status"
+            visible: dlg.status.length > 0
+            Layout.topMargin: 0
+            Layout.bottomMargin: 8
+            Layout.leftMargin: 20
+            Layout.rightMargin: 20
+            text: (dlg.statusBusy ? qsTr("处理中 · ") : "") + dlg.status
         }
 
         Flickable {
@@ -213,6 +286,7 @@ Rectangle {
                     text: modelData.label
                     iconName: modelData.icon || ""
                     primary: modelData.primary === true
+                    // { enabled: false } greys an action that cannot work yet.
                     enabled: modelData.enabled !== false
                     onClicked: dlg.actionTriggered(modelData.label)
                 }

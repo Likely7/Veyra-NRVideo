@@ -76,6 +76,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         suspendGameSub();
         flushHdrMemory();
         impl_->hdrTitleApplied.clear();
+        impl_->gpuOverloadNoticed=false;
         liveTranslation_->setPlayback(impl_->snapshot.sessionId, false, true);
         endExclusionMove(false);impl_->exclusionSelected=-1;beginProtectionDraw(QString{});
         emit protectionChanged();
@@ -102,6 +103,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     // anything below samples the capabilities or restores the saved chain.
     impl_->loadPrefs();
     gameSub_->setTraditionalChinese(i18n::current() == QLatin1String("zh-TW"));
+    gameSub_->setSourceLabels(tr("电台:") + QChar(0x00a0), tr("播客:") + QChar(0x00a0));
     gameSub_->setOffsetMs(gameSubOffsetMs());
     gameSub_->setNpcMode(gameSubNpcMode());
     gameSub_->setAppearance(impl_->gameSubAppearance());
@@ -156,20 +158,26 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     // this refresh (to save ~30 file checks per tick) so such options could stay greyed
     // out until a restart. Restored in the stabilisation (P1, B5).
     auto* capabilityTimer=new QTimer(this);
-    connect(capabilityTimer,&QTimer::timeout,this,[this,reported=currentEffectCapabilities(),priorityRevision=uint64_t(-1)]() mutable {
+    connect(capabilityTimer,&QTimer::timeout,this,[this,reported=currentEffectCapabilities(),reportedVfgLock=vfgAdaMediumLocked(),priorityRevision=uint64_t(-1),overloadNoticeSession=uint64_t(0)]() mutable {
         if(gfx::gpuPriorityStatus().state==gfx::GpuPriorityState::Pending)gfx::applyRequestedGpuPriority();
         const auto priority=gfx::gpuPriorityStatus();
         if(priority.revision!=priorityRevision){priorityRevision=priority.revision;emit preferencesChanged();}
-        // The engine's overload guard decides; the interface only tells the user (P0-1).
-        if(priority.overloadCapped!=impl_->gpuOverloadNoticed){
-            impl_->gpuOverloadNoticed=priority.overloadCapped;
-            if(priority.overloadCapped)emit notice(tr("显卡满载或上屏等待变长：GPU 优先级已从“实时”临时降为“高”，避免桌面、OBS 和游戏被拖慢；恢复正常 10 秒后自动恢复"),false);
+        const uint64_t session=impl_->snapshot.sessionId;
+        if(session!=overloadNoticeSession){
+            overloadNoticeSession=session;
+            impl_->gpuOverloadNoticed=false;
+        }
+        // The engine's overload guard decides; show the toast at most once per playback session.
+        if(priority.overloadCapped&&impl_->snapshot.running&&!impl_->gpuOverloadNoticed){
+            impl_->gpuOverloadNoticed=true;
+            emit notice(tr("显卡持续满载或上屏等待偏高：GPU 优先级已自动暂降为“高”，避免桌面与其他程序卡顿；恢复正常后将自动切回“实时”"),false);
         }
         const auto next=currentEffectCapabilities(true);
+        const bool nextVfgLock=vfgAdaMediumLocked();
         // An action may have refreshed the cache before this tick. Compare with
         // the last reported map so that QML still learns about that change.
-        if(next==reported)return;
-        reported=next;emit effectCapabilitiesChanged();emit fgChoicesChanged();
+        if(next==reported&&nextVfgLock==reportedVfgLock)return;
+        reported=next;reportedVfgLock=nextVfgLock;emit effectCapabilitiesChanged();emit fgChoicesChanged();
     });
     capabilityTimer->start(2000);
     applyPreference(QStringLiteral("gpuPriority"));
@@ -354,6 +362,12 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const bool on = p.value(QStringLiteral("vfgAutoRegulate")).toBool();
             if (s.vfgAutoRegulate != on) { s.vfgAutoRegulate = on; changed = true; }
         }
+        if (primaryGpuVendor() == 0x1002u) {
+            if (!s.vfgPerfOptimized) { s.vfgPerfOptimized = true; changed = true; }
+        } else if (p.contains(QStringLiteral("vfgPerfOptimized"))) {
+            const bool on = p.value(QStringLiteral("vfgPerfOptimized")).toBool();
+            if (s.vfgPerfOptimized != on) { s.vfgPerfOptimized = on; changed = true; }
+        }
         if (p.contains(QStringLiteral("vfgFlowResolution"))) {
             const uint32_t r = uint32_t(std::max(0, p.value(QStringLiteral("vfgFlowResolution")).toInt()));
             if (engine::validVfgMediumFlowResolution(r) && s.vfgFlowResolution != r) { s.vfgFlowResolution = r; changed = true; }
@@ -508,7 +522,19 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             veyra::log::info("ui-startup", std::format("fullscreen requested after first presentation session={}", impl_->snapshot.sessionId));
             emit startupFullscreenRequested();
         }
-        if (settingsRolledBack) { emit settingsChanged(); emitChainChanged(); }
+        if (settingsRolledBack) {
+            emit settingsChanged();
+            emitChainChanged();
+            emit effectCapabilitiesChanged();
+        }
+        {
+            const auto& curSnap = impl_->snapshot;
+            const bool newVfgWarning = !curSnap.backendWarning.empty() &&
+                curSnap.backendWarning != prevSnap.backendWarning &&
+                curSnap.backendWarning.find(L"VFG") != std::wstring::npos;
+            if ((settingsRolledBack && !curSnap.backendWarning.empty()) || newVfgWarning)
+                emit warningNotice(uiText(curSnap.backendWarning));
+        }
         if(wasXeSSSrRestricted!=(impl_->snapshot.running&&(impl_->snapshot.image||impl_->snapshot.capture)))
             emit effectCapabilitiesChanged();
         if(wasSession!=impl_->snapshot.sessionId||oldSourceAspect!=sourceAspect())emit compareChanged();
@@ -594,6 +620,14 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             emit warningNotice(displayed.tearingHint == engine::TearingHint::Nvidia
                 ? tr("检测到可能导致画面撕裂的送显时序。如果看到了撕裂，请在 NVIDIA 控制面板的程序设置中，将 veyra_qml_ui.exe 的垂直同步设为“使用 3D 应用程序设置”。")
                 : tr("检测到可能导致画面撕裂的送显时序。如果看到了撕裂，请检查显卡驱动中的垂直同步设置。"));
+        }
+        // The source looks like an undeclared IPTV HLG feed and the switch is off.
+        // Nothing is inferred - the picture stays SDR - this only says where the
+        // switch is. Same once-per-session pattern as the hint above.
+        if (displayed.running && !displayed.image && displayed.sourceLooksLikeUndeclaredHlg
+            && displayed.sourceLooksLikeUndeclaredHlgSession != impl_->iptvHlgHintSession) {
+            impl_->iptvHlgHintSession = displayed.sourceLooksLikeUndeclaredHlgSession;
+            emit warningNotice(tr("当前视频可能是 HLG（码流未声明），画面按 SDR 显示。可在「专业 → 显示」开启「HLG 自动识别」修正。"));
         }
         updateMaskOverlay();
         tickSubtitles();
@@ -729,6 +763,8 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 wasImage != s.image || wasFailed != s.failed || wasOpeningSource != impl_->openingSource ||
                 prevSnap.capture != s.capture || prevSnap.applying != s.applying ||
                 prevSnap.captureEnhancementLoading != s.captureEnhancementLoading ||
+                prevSnap.nrPreparing != s.nrPreparing ||
+                prevSnap.fsrSrProviderVersion != s.fsrSrProviderVersion ||
                 prevSnap.sourceWidth != s.sourceWidth || prevSnap.sourceHeight != s.sourceHeight ||
                 std::abs(prevSnap.nominalSourceFps - s.nominalSourceFps) > 0.01 ||
                 prevSnap.sourceRotationDegrees != s.sourceRotationDegrees ||
@@ -901,8 +937,12 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                     const bool wasObsCompatible=self->impl_->obsCompatCap;
                     self->impl_->obsRunning = scan.obs && !ignoreObs;
                     self->applyCoRunningCap();
-                    if(!wasObsCompatible&&self->impl_->obsCompatCap&&needGpuUiCheck)
-                        emit self->notice(tr("检测到 OBS。GPU 优先级已限制为“高”，重启 Veyra 后界面将使用软件绘制。"),false);
+                    if(!wasObsCompatible&&self->impl_->obsCompatCap&&needGpuUiCheck){
+                        const auto p=gfx::gpuPriorityStatus();
+                        emit self->notice(p.coRunningCapped
+                            ? tr("检测到 OBS。GPU 优先级已限制为“高”，重启 Veyra 后界面将使用软件绘制。")
+                            : tr("检测到 OBS。重启 Veyra 后界面将使用软件绘制。"),false);
+                    }
                     // O1e: OBS takes the newest frame at its canvas rate (usually 60); an output
                     // rate that is not a whole multiple or divisor of 60 (90 = 30 fps x 3) is
                     // shown unevenly in the stream. Said once while compatibility is in effect.
@@ -978,6 +1018,9 @@ QmlPlayerBridge::~QmlPlayerBridge() {
 #endif
     // Before anything is torn down: this reads the playback position.
     // The overlay is a child window: it has to go before the video window does.
+    impl_->prefs[QStringLiteral("autoWindowsHdr")] = impl_->prefBool("autoWindowsHdr", false);
+    impl_->presentation.fullscreen = false;
+    syncAutoWindowsHdr(true);
     flushHdrMemory();
     if (qApp) qApp->removeEventFilter(this);
     if (qApp) qApp->removeNativeEventFilter(&impl_->displayEventFilter);

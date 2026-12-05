@@ -222,9 +222,11 @@ bool XessPresenter::prepare(ID3D12Device* device,uint32_t fgMultiplier,bool lowL
             if(intel)log::info("xess-mfg",std::format("Intel native requested={}X maximum={}X",p.requestedGenerated+1,p.maxInterpolations+1));
             else XessMfgUnlock::reportRuntimeCeiling(p.maxInterpolations);
         }
-        if(p.requestedGenerated>0&&p.maxInterpolations<p.requestedGenerated){
-            log::error("xess-mfg",std::format("requested {}X but the runtime reports maxInterpolatedFrames={}",p.requestedGenerated+1,p.maxInterpolations));
-            return false;
+        if(p.requestedGenerated>0&&p.maxInterpolations>0&&p.maxInterpolations<p.requestedGenerated){
+            // Clamp to the runtime ceiling instead of dropping the whole XeSS
+            // session; the UI ladder is corrected from maxInterpolatedFrames().
+            log::warn("xess-mfg",std::format("requested {}X clamped to runtime ceiling {}X",p.requestedGenerated+1,p.maxInterpolations+1));
+            p.requestedGenerated=p.maxInterpolations;
         }
     }
     if(buildPipelines){
@@ -244,7 +246,7 @@ bool XessPresenter::bindSwapChain(ID3D12CommandQueue* queue,IDXGIFactory2* facto
 #ifdef VEYRA_HAS_XESS
     auto& p=*p_;
     if(!p.fg||!p.ll)return false;
-    xefg_swapchain_d3d12_init_params_t init{};init.maxInterpolatedFrames=p.requestedGenerated>0?p.requestedGenerated:1;init.uiMode=XEFG_SWAPCHAIN_UI_MODE_AUTO;
+    xefg_swapchain_d3d12_init_params_t init{};init.maxInterpolatedFrames=XEFG_SWAPCHAIN_USE_MAX_SUPPORTED_INTERPOLATED_FRAMES;init.uiMode=XEFG_SWAPCHAIN_UI_MODE_AUTO;
     xefg_swapchain_properties_t properties{};
     // The API can wrap a caller-owned native swapchain if one is supplied.
     // Veyra's sink supplies an empty pointer after releasing the old backend;

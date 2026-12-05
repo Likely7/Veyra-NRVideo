@@ -868,6 +868,65 @@ Value fgMetrics(Context& c) {
     return o;
 }
 
+struct ScanoutCounterAcc {
+    bool hasPrev = false;
+    uint64_t prev = 0;
+    int64_t total = 0;
+    int64_t steady = 0;
+    int64_t observe(double raw, bool supportedRow, bool steadyRow) {
+        if (!std::isfinite(raw) || raw < 0.0) return 0;
+        const uint64_t cur = uint64_t(std::llround(raw));
+        if (!hasPrev) {
+            hasPrev = true;
+            prev = cur;
+            return 0;
+        }
+        if (!supportedRow) {
+            if (cur < prev) prev = cur;
+            return 0;
+        }
+        const uint64_t step = cur >= prev ? (cur - prev) : cur;
+        prev = cur;
+        total += int64_t(step);
+        if (steadyRow) steady += int64_t(step);
+        return int64_t(step);
+    }
+};
+
+bool telemetryRowScanoutSupported(const Telemetry& t, size_t r) {
+    if (t.index.count("scanout_supported") > 0) {
+        const double v = t.get(r, "scanout_supported");
+        return std::isfinite(v) && v >= 0.5;
+    }
+    const double sfps = t.get(r, "scanout_fps");
+    const double slow1 = t.get(r, "scanout_low1_fps");
+    return (std::isfinite(sfps) && sfps > 0.0) || (std::isfinite(slow1) && slow1 > 0.0);
+}
+
+double scanoutLow1Threshold(double refreshHz, double expectedFps, double fpsMean) {
+    if (refreshHz >= 55.0 && refreshHz <= 65.0 && expectedFps >= 54.0) return 55.0;
+    if (refreshHz >= 110.0 && refreshHz <= 130.0 && expectedFps >= 105.0) return 110.0;
+    if (fpsMean > 10.0) return fpsMean * 0.85;
+    return 0.0;
+}
+
+double expectedScanoutOutputFps(const Context& c, double fpsMean) {
+    if (c.options.targetFps > 0.0) return c.options.targetFps;
+    if (const auto* out = c.report.find("output")) {
+        if (const double exp = (*out)["expectedFps"].number(0.0); exp > 0.0) return exp;
+        if (const double avg = (*out)["averageFps"].number(0.0); avg > 0.0) return avg;
+    }
+    if (!c.telemetry.rows.empty()) {
+        std::vector<double> sub;
+        for (size_t r = 0; r < c.telemetry.rows.size(); ++r) {
+            const double v = c.telemetry.get(r, "submit_fps");
+            if (std::isfinite(v) && v > 0.0) sub.push_back(v);
+        }
+        if (!sub.empty()) return median(std::move(sub));
+    }
+    return fpsMean > 0.0 ? fpsMean : 0.0;
+}
+
 // Per-second series: output fps, worst interval, hitches, the interface-style
 // 1% low (P99 of the last 10 s), the slowest-1% average over the same window
 // and the telemetry sample of that second.
@@ -888,11 +947,23 @@ Value perSecond(Context& c, Object& summary) {
         if (f.kind == 1) ++real[s]; else if (f.kind == 2) ++gen[s];
     }
     std::map<size_t, size_t> telemetryRow;
+    std::map<size_t, int64_t> scanoutDropsDeltaBySec, scanoutRepeatsDeltaBySec;
+    const bool hasScanoutDrops = c.telemetry.index.count("scanout_drops") > 0;
+    const bool hasScanoutRepeats = c.telemetry.index.count("scanout_repeats") > 0;
+    ScanoutCounterAcc perSecDrops, perSecRepeats;
     for (size_t r = 0; r < c.telemetry.rows.size(); ++r) {
+        const bool rowSup = telemetryRowScanoutSupported(c.telemetry, r);
+        const int64_t dDrops = hasScanoutDrops ? perSecDrops.observe(c.telemetry.get(r, "scanout_drops"), rowSup, true) : 0;
+        const int64_t dReps = hasScanoutRepeats ? perSecRepeats.observe(c.telemetry.get(r, "scanout_repeats"), rowSup, true) : 0;
         const double host = c.telemetry.get(r, "host");
         if (!std::isfinite(host)) continue;
         const double t = (host - double(c.trace.started)) / 10000.0;
-        if (t >= 0) telemetryRow[size_t(t / 1000.0)] = r;
+        if (t >= 0) {
+            const size_t sec = size_t(t / 1000.0);
+            telemetryRow[sec] = r;
+            if (hasScanoutDrops) scanoutDropsDeltaBySec[sec] += dDrops;
+            if (hasScanoutRepeats) scanoutRepeatsDeltaBySec[sec] += dReps;
+        }
     }
     std::vector<double> lowP99, lowAvg;
     for (size_t s = 0; s < seconds; ++s) {
@@ -921,6 +992,12 @@ Value perSecond(Context& c, Object& summary) {
                 const double v = c.telemetry.get(r, column);
                 if (std::isfinite(v)) o[column] = round1(v);
             }
+            if (telemetryRowScanoutSupported(c.telemetry, r)) {
+                if (const double v = c.telemetry.get(r, "scanout_fps"); std::isfinite(v) && v > 0.0) o["scanout_fps"] = round1(v);
+                if (const double v = c.telemetry.get(r, "scanout_low1_fps"); std::isfinite(v) && v > 0.0) o["scanout_low1_fps"] = round1(v);
+            }
+            if (hasScanoutDrops) o["scanout_drops_delta"] = scanoutDropsDeltaBySec[s];
+            if (hasScanoutRepeats) o["scanout_repeats_delta"] = scanoutRepeatsDeltaBySec[s];
             const std::string name = c.telemetry.text(r, "gpu_top_other_name");
             if (!name.empty()) o["gpu_top_other_name"] = name;
         }
@@ -947,9 +1024,14 @@ Value telemetryMetrics(Context& c) {
     for (const char* column : {"cpu_total", "cpu_veyra", "gpu_busy_max", "gpu_veyra_max", "gpu_others_max", "nv_util", "nv_clock_mhz",
                                "nv_mem_clock_mhz", "nv_temp_c", "nv_power_w", "nv_power_limit_w", "gpu_veyra_dedicated_mib",
                                "gpu_adapter_dedicated_mib", "nv_mem_used_mib", "ui_gap_ms", "submit_fps", "low1_fps", "capture_fps",
-                               "veyra_private_mib"}) {
+                               "scanout_fps", "scanout_low1_fps", "veyra_private_mib"}) {
+        const bool positiveOnly = std::strcmp(column, "scanout_fps") == 0 || std::strcmp(column, "scanout_low1_fps") == 0;
         std::vector<double> v;
-        for (size_t r = 0; r < t.rows.size(); ++r) { const double x = t.get(r, column); if (std::isfinite(x)) v.push_back(x); }
+        for (size_t r = 0; r < t.rows.size(); ++r) {
+            if (positiveOnly && !telemetryRowScanoutSupported(t, r)) continue;
+            const double x = t.get(r, column);
+            if (std::isfinite(x) && (!positiveOnly || x > 0.0)) v.push_back(x);
+        }
         if (!v.empty()) o[column] = distJson(distOf(v));
     }
     // The other processes that used the GPU most.
@@ -985,12 +1067,13 @@ Value telemetryMetrics(Context& c) {
     return o;
 }
 
-// Display side from the per-second log lines (DXGI frame statistics; no admin).
-Value displayMetrics(Context& c) {
+// Display side from the per-second telemetry & log lines (DXGI frame statistics; no admin).
+Value displayMetrics(Context& c, Object& summary) {
     Object o;
     std::vector<double> scanP50, scanP95, refresh, presentCalls, dxgiPresents, refreshes, replaced;
     std::map<int, int> composition;
     int vrrActive = 0, vrrLines = 0;
+    bool hasLogScanout = false;
     for (const auto& l : c.log) {
         if (l.tag == "display-latency") {
             const double p50 = l.d("presentToScanoutP50Ms"), p95 = l.d("presentToScanoutP95Ms"), samples = l.d("samples", 0);
@@ -998,9 +1081,11 @@ Value displayMetrics(Context& c) {
             replaced.push_back(l.d("replacedAtLeast", 0));
             ++composition[int(l.d("compositionMode", -1))];
             const double hz = l.d("refreshHz");
-            if (std::isfinite(hz)) refresh.push_back(hz);
+            if (std::isfinite(hz) && hz > 0.0) refresh.push_back(hz);
             ++vrrLines;
             if (l.s("vrrActive") == "true") ++vrrActive;
+            if (l.kv.count("displayedFps") || l.kv.count("scanoutDrops") || l.kv.count("scanoutRepeats"))
+                hasLogScanout = true;
         } else if (l.tag == "display-stats") {
             presentCalls.push_back(l.d("presentCalls", 0));
             dxgiPresents.push_back(l.d("dxgiPresentCount", 0));
@@ -1009,7 +1094,8 @@ Value displayMetrics(Context& c) {
     }
     o["presentToScanoutP50Ms"] = distJson(distOf(scanP50));
     o["presentToScanoutP95Ms"] = distJson(distOf(scanP95));
-    o["refreshHz"] = round3(median(refresh));
+    const double logRefreshHz = median(refresh);
+    o["refreshHz"] = round3(logRefreshHz);
     Object comp;
     for (const auto& [mode, n] : composition) {
         static const char* names[] = {"composed", "overlay", "none", "failure"};
@@ -1023,6 +1109,270 @@ Value displayMetrics(Context& c) {
     o["refreshesPerSecond"] = distJson(distOf(refreshes));
     double replacedTotal = std::accumulate(replaced.begin(), replaced.end(), 0.0);
     o["replacedAtLeast"] = replacedTotal;
+
+    // True DXGI scanout monitoring: telemetry.csv first, [display-latency] fallback.
+    const double warmupMs = c.options.warmupSeconds * 1000.0;
+    const double sessionStartMs = (!c.frames.empty() && c.frames.front().t > 500.0) ? c.frames.front().t : 0.0;
+    const auto isSteadyMs = [&](double tMs) {
+        if (!std::isfinite(tMs) || tMs - sessionStartMs < warmupMs) return false;
+        for (double rt : c.resetTimes) if (tMs >= rt && tMs - rt < warmupMs) return false;
+        return true;
+    };
+
+    const auto& t = c.telemetry;
+    const bool hasTelScanoutCols = !t.rows.empty() &&
+        (t.index.count("scanout_supported") > 0 || t.index.count("scanout_fps") > 0 ||
+         t.index.count("scanout_low1_fps") > 0 || t.index.count("scanout_drops") > 0 ||
+         t.index.count("scanout_repeats") > 0 || t.index.count("scanout_displayed") > 0 ||
+         t.index.count("scanout_multi_repeats") > 0);
+
+    std::string source = "none";
+    int totalSeconds = 0, supportedSeconds = 0, steadySeconds = 0;
+    int composedSeconds = 0, displayLockActiveSeconds = 0;
+    std::vector<double> fpsSteady, fpsAll, low1Steady, low1All, telRefresh;
+    int64_t displayedTotal = 0, displayedSteady = 0;
+    int64_t dropsTotal = 0, dropsSteady = 0;
+    int64_t repeatsTotal = 0, repeatsSteady = 0;
+    int64_t multiRepeatsTotal = 0, multiRepeatsSteady = 0;
+
+    for (size_t r = 0; r < t.rows.size(); ++r) {
+        const double hz = t.get(r, "display_refresh_hz");
+        if (std::isfinite(hz) && hz > 0.0) telRefresh.push_back(hz);
+    }
+
+    if (hasTelScanoutCols) {
+        source = "telemetry";
+        totalSeconds = int(t.rows.size());
+        const bool hasComposedCol = t.index.count("scanout_composed") > 0;
+        const bool hasCompModeCol = t.index.count("composition_mode") > 0;
+        const bool hasLockCol = t.index.count("display_lock_active") > 0;
+        const bool hasDisplayedCol = t.index.count("scanout_displayed") > 0;
+        const bool hasDropsCol = t.index.count("scanout_drops") > 0;
+        const bool hasRepeatsCol = t.index.count("scanout_repeats") > 0;
+        const bool hasMultiCol = t.index.count("scanout_multi_repeats") > 0;
+        const double firstUtcMs = t.get(0, "utc_ms");
+        ScanoutCounterAcc accDisplayed, accDrops, accRepeats, accMulti;
+        for (size_t r = 0; r < t.rows.size(); ++r) {
+            double tMs = NAN;
+            const double host = t.get(r, "host");
+            if (c.trace.started > 0 && std::isfinite(host) && host > 0.0) {
+                tMs = (host - double(c.trace.started)) / 10000.0;
+            } else {
+                const double utc = t.get(r, "utc_ms");
+                if (std::isfinite(firstUtcMs) && std::isfinite(utc)) tMs = (utc - firstUtcMs) + 1000.0;
+                else tMs = double(r + 1) * 1000.0;
+            }
+            const bool rowSupported = telemetryRowScanoutSupported(t, r);
+            const bool steadyRow = isSteadyMs(tMs);
+            if (rowSupported) {
+                ++supportedSeconds;
+                if (steadyRow) ++steadySeconds;
+                if (const double sfps = t.get(r, "scanout_fps"); std::isfinite(sfps) && sfps > 0.0) {
+                    fpsAll.push_back(sfps);
+                    if (steadyRow) fpsSteady.push_back(sfps);
+                }
+                if (const double slow1 = t.get(r, "scanout_low1_fps"); std::isfinite(slow1) && slow1 > 0.0) {
+                    low1All.push_back(slow1);
+                    if (steadyRow) low1Steady.push_back(slow1);
+                }
+            }
+            if (hasDisplayedCol) accDisplayed.observe(t.get(r, "scanout_displayed"), rowSupported, steadyRow);
+            if (hasDropsCol) accDrops.observe(t.get(r, "scanout_drops"), rowSupported, steadyRow);
+            if (hasRepeatsCol) accRepeats.observe(t.get(r, "scanout_repeats"), rowSupported, steadyRow);
+            if (hasMultiCol) accMulti.observe(t.get(r, "scanout_multi_repeats"), rowSupported, steadyRow);
+            bool rowComposed = false;
+            if (hasComposedCol) {
+                const double cv = t.get(r, "scanout_composed");
+                rowComposed = std::isfinite(cv) && cv >= 0.5;
+            } else if (hasCompModeCol) {
+                const double cm = t.get(r, "composition_mode");
+                rowComposed = std::isfinite(cm) && int(std::llround(cm)) == 0;
+            }
+            if (rowComposed) ++composedSeconds;
+            if (hasLockCol) {
+                const double lv = t.get(r, "display_lock_active");
+                if (std::isfinite(lv) && lv >= 0.5) ++displayLockActiveSeconds;
+            }
+        }
+        displayedTotal = accDisplayed.total;
+        displayedSteady = accDisplayed.steady;
+        dropsTotal = accDrops.total;
+        dropsSteady = accDrops.steady;
+        repeatsTotal = accRepeats.total;
+        repeatsSteady = accRepeats.steady;
+        multiRepeatsTotal = accMulti.total;
+        multiRepeatsSteady = accMulti.steady;
+    } else if (hasLogScanout) {
+        source = "display-latency";
+        for (const auto& l : c.log) {
+            if (l.tag != "display-latency") continue;
+            if (!l.kv.count("displayedFps") && !l.kv.count("scanoutDrops") && !l.kv.count("scanoutRepeats")) continue;
+            ++totalSeconds;
+            const double dfps = l.d("displayedFps");
+            const double ldrops = l.d("scanoutDrops", 0.0);
+            const double lreps = l.d("scanoutRepeats", 0.0);
+            const bool rowSupported = (std::isfinite(dfps) && dfps > 0.0) || (std::isfinite(ldrops) && ldrops > 0.0);
+            const bool steadyRow = !std::isfinite(l.t) || isSteadyMs(l.t);
+            if (rowSupported) {
+                ++supportedSeconds;
+                if (steadyRow) ++steadySeconds;
+                if (std::isfinite(dfps) && dfps > 0.0) {
+                    fpsAll.push_back(dfps);
+                    if (steadyRow) fpsSteady.push_back(dfps);
+                }
+                const int64_t dStep = std::isfinite(ldrops) && ldrops > 0.0 ? int64_t(std::llround(ldrops)) : 0;
+                const int64_t rStep = std::isfinite(lreps) && lreps > 0.0 ? int64_t(std::llround(lreps)) : 0;
+                dropsTotal += dStep;
+                repeatsTotal += rStep;
+                if (steadyRow) {
+                    dropsSteady += dStep;
+                    repeatsSteady += rStep;
+                }
+            }
+            if (int(l.d("compositionMode", -1)) == 0) ++composedSeconds;
+        }
+    }
+
+    // Parse [display-lock] log lines (cumulative per session) for dropped/missed counts
+    // and fallback displayLockActiveSeconds when telemetry lacks display_lock_active.
+    int64_t displayLockDropped = 0, displayLockMissed = 0;
+    int displayLockLogSeconds = 0;
+    {
+        bool dlHasPrev = false;
+        uint64_t dlPrevDropped = 0, dlPrevMissed = 0;
+        for (const auto& l : c.log) {
+            if (l.tag != "display-lock") continue;
+            ++displayLockLogSeconds;
+            const double dFrames = l.d("frames", 0.0);
+            const double dDrop = l.d("dropped", 0.0);
+            const double dMiss = l.d("missed", 0.0);
+            const uint64_t curDrop = (std::isfinite(dDrop) && dDrop >= 0.0) ? uint64_t(std::llround(dDrop)) : 0u;
+            const uint64_t curMiss = (std::isfinite(dMiss) && dMiss >= 0.0) ? uint64_t(std::llround(dMiss)) : 0u;
+            if (!dlHasPrev) {
+                dlHasPrev = true;
+                if (dFrames <= 300.0) {
+                    displayLockDropped += int64_t(curDrop);
+                    displayLockMissed += int64_t(curMiss);
+                }
+                dlPrevDropped = curDrop;
+                dlPrevMissed = curMiss;
+            } else {
+                displayLockDropped += int64_t(curDrop >= dlPrevDropped ? (curDrop - dlPrevDropped) : curDrop);
+                displayLockMissed += int64_t(curMiss >= dlPrevMissed ? (curMiss - dlPrevMissed) : curMiss);
+                dlPrevDropped = curDrop;
+                dlPrevMissed = curMiss;
+            }
+        }
+    }
+    if (t.index.count("display_lock_active") == 0 && displayLockLogSeconds > 0)
+        displayLockActiveSeconds = displayLockLogSeconds;
+
+    // Best refreshHz: telemetry -> [display-latency] log -> snapshot primary display.
+    double scanoutRefreshHz = !telRefresh.empty() ? median(telRefresh) : logRefreshHz;
+    if (!(scanoutRefreshHz > 0.0)) {
+        for (const auto& d : c.snapshot["system"]["displays"].array()) {
+            const double hz = d["refreshHz"].number(0.0);
+            if (hz > 0.0 && (d["primary"].boolean(false) || !(scanoutRefreshHz > 0.0))) {
+                scanoutRefreshHz = hz;
+                if (d["primary"].boolean(false)) break;
+            }
+        }
+    }
+    if (!(logRefreshHz > 0.0) && scanoutRefreshHz > 0.0) o["refreshHz"] = round3(scanoutRefreshHz);
+
+    const Dist fpsDist = distOf(!fpsSteady.empty() ? fpsSteady : fpsAll);
+    const Dist low1Dist = distOf(!low1Steady.empty() ? low1Steady : low1All);
+    const double fpsMean = fpsDist.n ? round3(fpsDist.mean) : -1.0;
+    const double low1FpsP50 = low1Dist.n ? round3(low1Dist.p50) : -1.0;
+    const double low1FpsMin = low1Dist.n ? round3(low1Dist.min) : -1.0;
+
+    const bool hasData = !t.rows.empty() || !c.snapshot.isNull() || source != "none";
+    const bool supported = supportedSeconds > 0;
+    std::string unsupportedReason;
+    if (!supported) {
+        const auto& iface = c.snapshot["interface"];
+        const std::string fgBackend = iface["fgBackendName"].string();
+        const bool fgOn = iface["fgEnabled"].boolean(false) || iface["fgActive"].boolean(false) ||
+                          (!iface["fgEnabled"].isBool() && iface["fgMultiplier"].number(0.0) > 1.0);
+        bool xessTrace = false;
+        for (const auto& e : c.trace.events)
+            if (e.kind == K::XessPresent || e.kind == K::XessSleep || e.kind == K::XessBind) { xessTrace = true; break; }
+        const bool isXess = xessTrace || iface["presentationOwned"].boolean(false) ||
+                            (_stricmp(fgBackend.c_str(), "xess") == 0 && (fgOn || !iface["fgEnabled"].isBool()));
+        const Value& ds = iface["displaySync"];
+        const bool isTearing = (ds.isNumber() && int(std::llround(ds.number(-1.0))) == 0) ||
+                               (ds.isString() && _stricmp(ds.string().c_str(), "tearing") == 0) ||
+                               iface["allowTearing"].boolean(false);
+        if (isXess) unsupportedReason = "xess";
+        else if (isTearing) unsupportedReason = "tearing";
+        else unsupportedReason = "no-data";
+    }
+
+    const double dropsPerMinute = steadySeconds > 0 ? round3(double(dropsSteady) / (double(steadySeconds) / 60.0)) : 0.0;
+    const int compDenom = supportedSeconds > 0 ? supportedSeconds : totalSeconds;
+    const bool composed = composedSeconds > 0 && compDenom > 0 && composedSeconds * 2 >= compDenom;
+    const bool displayLockActive = displayLockActiveSeconds > 0;
+    const bool lowRefreshTarget = scanoutRefreshHz >= 50.0 && scanoutRefreshHz <= 130.0;
+
+    const double expectedFps = expectedScanoutOutputFps(c, fpsMean);
+    const double low1Threshold = scanoutLow1Threshold(scanoutRefreshHz, expectedFps, fpsMean);
+    const bool fullRefreshOutput = (scanoutRefreshHz > 0.0 && expectedFps >= scanoutRefreshHz * 0.85);
+
+    std::string verdict;
+    if (!supported || supportedSeconds == 0) {
+        verdict = "unsupported";
+    } else if (dropsSteady >= 5 || dropsPerMinute >= 6.0 || (fullRefreshOutput && multiRepeatsSteady >= 3) ||
+               (low1FpsP50 > 0.0 && low1Threshold > 0.0 && low1FpsP50 < low1Threshold * 0.90)) {
+        verdict = "fail";
+    } else if (dropsSteady > 0 || (fullRefreshOutput && multiRepeatsSteady > 0) ||
+               (low1FpsP50 > 0.0 && low1Threshold > 0.0 && low1FpsP50 < low1Threshold)) {
+        verdict = "warn";
+    } else {
+        verdict = "pass";
+    }
+
+    Object sc;
+    sc["hasData"] = hasData;
+    sc["supported"] = supported;
+    sc["unsupportedReason"] = unsupportedReason;
+    sc["source"] = source;
+    sc["supportedSeconds"] = supportedSeconds;
+    sc["totalSeconds"] = totalSeconds;
+    sc["steadySeconds"] = steadySeconds;
+    sc["refreshHz"] = round3(scanoutRefreshHz);
+    sc["fps"] = distJson(fpsDist);
+    sc["low1Fps"] = distJson(low1Dist);
+    sc["fpsMean"] = fpsMean;
+    sc["low1FpsP50"] = low1FpsP50;
+    sc["low1FpsMin"] = low1FpsMin;
+    sc["displayedTotal"] = displayedTotal;
+    sc["displayedSteady"] = displayedSteady;
+    sc["dropsTotal"] = dropsTotal;
+    sc["dropsSteady"] = dropsSteady;
+    sc["dropsPerMinute"] = dropsPerMinute;
+    sc["repeatsTotal"] = repeatsTotal;
+    sc["repeatsSteady"] = repeatsSteady;
+    sc["multiRepeatsTotal"] = multiRepeatsTotal;
+    sc["multiRepeatsSteady"] = multiRepeatsSteady;
+    sc["composedSeconds"] = composedSeconds;
+    sc["composed"] = composed;
+    sc["displayLockActiveSeconds"] = displayLockActiveSeconds;
+    sc["displayLockActive"] = displayLockActive;
+    sc["displayLockDropped"] = displayLockDropped;
+    sc["displayLockMissed"] = displayLockMissed;
+    sc["lowRefreshTarget"] = lowRefreshTarget;
+    sc["verdict"] = verdict;
+    o["scanout"] = sc;
+
+    summary["scanoutSupported"] = supported;
+    summary["scanoutFps"] = fpsMean;
+    summary["scanoutLow1Fps"] = low1FpsP50;
+    summary["scanoutDrops"] = dropsSteady;
+    summary["scanoutDropsTotal"] = dropsTotal;
+    summary["scanoutRepeats"] = repeatsSteady;
+    summary["scanoutMultiRepeats"] = multiRepeatsSteady;
+    summary["scanoutVerdict"] = verdict;
+
     return o;
 }
 
@@ -1132,6 +1482,36 @@ Value logMetrics(Context& c) {
     double fgCandidates = 0, fgValid = 0, fgInvalid = 0;
     int captureLost = 0, captureReconnect = 0;
     std::vector<double> driverAge;
+    int64_t dlFrames = 0, dlHeld = 0, dlRepeat = 0, dlDropped = 0, dlMissed = 0;
+    int dlAnchoredSeconds = 0;
+    {
+        bool dlHasPrev = false;
+        uint64_t prevFrames = 0, prevHeld = 0, prevRepeat = 0, prevDrop = 0, prevMiss = 0;
+        const auto stepAcc = [](double raw, bool first, bool includeFirst, uint64_t& prev, int64_t& total) {
+            const uint64_t cur = (std::isfinite(raw) && raw >= 0.0) ? uint64_t(std::llround(raw)) : 0u;
+            if (first) {
+                if (includeFirst) total += int64_t(cur);
+                prev = cur;
+            } else {
+                total += int64_t(cur >= prev ? (cur - prev) : cur);
+                prev = cur;
+            }
+        };
+        for (const auto& l : c.log) {
+            if (l.tag != "display-lock") continue;
+            const std::string anc = l.s("anchored");
+            if (anc == "true" || anc == "1") ++dlAnchoredSeconds;
+            const double fr = l.d("frames", 0.0);
+            const bool first = !dlHasPrev;
+            const bool includeFirst = first && fr <= 300.0;
+            dlHasPrev = true;
+            stepAcc(fr, first, includeFirst, prevFrames, dlFrames);
+            stepAcc(l.d("held", 0.0), first, includeFirst, prevHeld, dlHeld);
+            stepAcc(l.d("repeat", 0.0), first, includeFirst, prevRepeat, dlRepeat);
+            stepAcc(l.d("dropped", 0.0), first, includeFirst, prevDrop, dlDropped);
+            stepAcc(l.d("missed", 0.0), first, includeFirst, prevMiss, dlMissed);
+        }
+    }
     // Video window region over time (GetWindowRgn: 0 none, 2 rectangle, 3 holes cut by
     // covers): any region keeps a fullscreen picture out of independent flip.
     std::vector<std::pair<double, int>> regions;
@@ -1206,6 +1586,12 @@ Value logMetrics(Context& c) {
     o["captureDeviceLost"] = captureLost;
     o["captureReconnects"] = captureReconnect;
     o["captureDriverAgeMs"] = distJson(distOf(driverAge));
+    o["displayLockFrames"] = dlFrames;
+    o["displayLockHeld"] = dlHeld;
+    o["displayLockRepeat"] = dlRepeat;
+    o["displayLockDropped"] = dlDropped;
+    o["displayLockMissed"] = dlMissed;
+    o["displayLockAnchoredSeconds"] = dlAnchoredSeconds;
     Object top;
     std::vector<std::pair<std::string, int>> list(tags.begin(), tags.end());
     std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
@@ -1421,6 +1807,77 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
     if (swingP99 > 0.2 && swingAvg < swingP99 * 0.5)
         add(c, Finding{"R17", "info", "“1% low”读数在台阶式跳动，帧时间分布本身稳定", "界面的 1% low 是最近 10 秒帧间隔的第 99 百分位；长间隔次数刚好跨过门槛时读数会成台阶跳，不代表变卡。",
                        "10 秒窗口的 P99 读数波动 " + fmt(swingP99 * 100, 0) + "%，最慢 1% 平均只波动 " + fmt(swingAvg * 100, 0) + "%", "Step artefact of the P99 readout (2026-11-26).", 10});
+    // R21 / R22 True DXGI scanout drop & 1% low detection (2026-12-04).
+    const auto& scanout = disp["scanout"];
+    const bool scanoutSupported = scanout["supported"].boolean(false);
+    const std::string scanoutVerdict = scanout["verdict"].string();
+    if (scanoutSupported && !report["summary"]["noFrames"].boolean(false)) {
+        const int64_t scDrops = int64_t(std::llround(scanout["dropsSteady"].number(0)));
+        const double scDropsPerMin = scanout["dropsPerMinute"].number(0);
+        const int64_t scRepeats = int64_t(std::llround(scanout["repeatsSteady"].number(0)));
+        const int64_t scMultiRepeats = int64_t(std::llround(scanout["multiRepeatsSteady"].number(0)));
+        const bool scComposed = scanout["composed"].boolean(false);
+        const bool scLockActive = scanout["displayLockActive"].boolean(false);
+        const double scRefreshHz = scanout["refreshHz"].number(0);
+        const double scFpsMean = scanout["fpsMean"].number(-1);
+        const double scLow1P50 = scanout["low1FpsP50"].number(-1);
+        const double scLow1Min = scanout["low1FpsMin"].number(-1);
+        const double scExpectedFps = expectedScanoutOutputFps(c, scFpsMean);
+        const double scLow1Threshold = scanoutLow1Threshold(scRefreshHz, scExpectedFps, scFpsMean);
+        const bool scFullRefresh = (scRefreshHz > 0.0 && scExpectedFps >= scRefreshHz * 0.85);
+
+        if (scDrops > 0) {
+            const bool severeDrops = (scDrops >= 5) || (scDropsPerMin >= 6.0) || (scFullRefresh && scMultiRepeats >= 3);
+            std::string advice = scComposed
+                ? "当前处于窗口系统合成，容易出现上屏顶帧与丢帧；请切换全屏播放并保持显示同步为“自动”以启用独立翻转。"
+                : (scanout["lowRefreshTarget"].boolean(false) && !scLockActive)
+                    ? "固定刷新低刷屏建议保持显示同步为“自动”（关闭允许撕裂）让 DisplayLock 对齐刷新周期，或检查 GPU 余量。"
+                    : "检查 GPU 负载与后台占卡程序，适当降低补帧档位或处理分辨率；全屏模式可减少合成器丢帧。";
+            std::string ev = "稳定段真实上屏丢帧 " + fmt(double(scDrops), 0) + " 帧（" + fmt(scDropsPerMin, 1) + " 次/分钟），重复 " +
+                             fmt(double(scRepeats), 0) + " 次";
+            if (scMultiRepeats > 0) ev += "（其中连续 3+ 刷新重复 " + fmt(double(scMultiRepeats), 0) + " 次）";
+            if (scRefreshHz > 0.0) ev += "；屏幕 " + fmt(scRefreshHz, 2) + " Hz";
+            if (scComposed) ev += "，窗口系统合成";
+            if (scLockActive) ev += "，DisplayLock 已启用";
+            Finding f{"R21", severeDrops ? "high" : "medium",
+                      severeDrops ? "屏幕实际显示存在明显上屏丢帧" : "屏幕实际显示存在上屏丢帧",
+                      std::move(advice), std::move(ev),
+                      "DXGI ScanoutMonitor proven drops (dP > availableRefreshes) in steady state.",
+                      severeDrops ? 88.0 : 66.0};
+            f.params["drops"] = scDrops;
+            f.params["dropsPerMinute"] = round3(scDropsPerMin);
+            f.params["repeats"] = scRepeats;
+            f.params["multiRepeats"] = scMultiRepeats;
+            f.params["composed"] = scComposed;
+            f.params["displayLockActive"] = scLockActive;
+            f.params["refreshHz"] = round3(scRefreshHz);
+            add(c, std::move(f));
+        }
+
+        if (scLow1P50 > 0.0 && scLow1Threshold > 0.0 && scLow1P50 < scLow1Threshold) {
+            const bool severeLow1 = scLow1P50 < scLow1Threshold * 0.90;
+            const double submitLow1 = out["low1FpsP99"].number(0);
+            std::string advice = (submitLow1 >= scLow1Threshold)
+                ? "软件送显帧率看似正常，但真实上屏 1% low 明显掉低，常见于固定刷新下的“重复 1 帧 + 顶掉 1 帧”振荡或窗口合成；请切换全屏并保持“自动”同步以启用 DisplayLock，或开启可变刷新。"
+                : "真实上屏 1% low 低于目标门槛；请结合上方上屏丢帧、GPU 预算与输入抖动项排查瓶颈。";
+            std::string ev = "真实上屏 1% low 中位 " + fmt(scLow1P50, 1) + " fps（最低 " + fmt(scLow1Min, 1) +
+                             " fps，门槛 " + fmt(scLow1Threshold, 1) + " fps）；真实上屏均帧 " + fmt(scFpsMean, 1) + " fps";
+            if (submitLow1 > 0.0) ev += "，提交 1% low(P99) " + fmt(submitLow1, 1) + " fps";
+            if (scRefreshHz > 0.0) ev += "；屏幕 " + fmt(scRefreshHz, 2) + " Hz";
+            Finding f{"R22", severeLow1 ? "high" : "medium",
+                      "真实上屏 1% low 低于门槛（" + fmt(scLow1P50, 1) + " fps）",
+                      std::move(advice), std::move(ev),
+                      "True DXGI scanout 1% low below threshold (not submission 1% low).",
+                      severeLow1 ? 84.0 : 64.0};
+            f.params["scanoutLow1Fps"] = round3(scLow1P50);
+            f.params["scanoutLow1Min"] = round3(scLow1Min);
+            f.params["scanoutFps"] = round3(scFpsMean);
+            f.params["submitLow1Fps"] = round3(submitLow1);
+            f.params["refreshHz"] = round3(scRefreshHz);
+            f.params["threshold"] = round3(scLow1Threshold);
+            add(c, std::move(f));
+        }
+    }
     if (report["summary"]["noFrames"].boolean(false))
         add(c, Finding{"G4", "info", "记录期间没有在播放", "请在播放或采集画面时开始诊断；这次只记录到系统负载和日志。",
                        "整段记录没有一次送显", "No Present events in the trace.", 95});
@@ -1434,10 +1891,16 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
     // General: output below the expected rate.
     const double expectedFps = out["expectedFps"].number();
     const double low = out["low1FpsSlowestAverage"].number();
-    if (c.findings.empty() && fps > 0 && hitchesPerMin < 1 && low > 0.85 * fps)
-        add(c, Finding{"G0", "pass", "整体流畅", "这段记录里没有发现明显问题。",
-                       "平均 " + fmt(fps, 1) + " fps，最慢 1% 平均 " + fmt(low, 1) + " fps，卡顿每分钟 " + fmt(hitchesPerMin, 1) + " 次", "", 1});
-    else if (c.findings.empty() && hitchesPerMin >= 1) {
+    const bool scanoutBlocked = (scanoutVerdict == "fail" || scanoutVerdict == "warn");
+    if (c.findings.empty() && !scanoutBlocked && fps > 0 && hitchesPerMin < 1 && low > 0.85 * fps) {
+        std::string g0Ev = "平均 " + fmt(fps, 1) + " fps，最慢 1% 平均 " + fmt(low, 1) + " fps，卡顿每分钟 " + fmt(hitchesPerMin, 1) + " 次";
+        if (scanoutSupported && scanout["fpsMean"].number(-1) > 0) {
+            g0Ev += "；真实上屏 " + fmt(scanout["fpsMean"].number(), 1) + " fps";
+            if (scanout["low1FpsP50"].number(-1) > 0)
+                g0Ev += "（1% low " + fmt(scanout["low1FpsP50"].number(), 1) + " fps，丢帧 0）";
+        }
+        add(c, Finding{"G0", "pass", "整体流畅", "这段记录里没有发现明显问题。", std::move(g0Ev), "", 1});
+    } else if (c.findings.empty() && hitchesPerMin >= 1) {
         // Name the stage when no rule matched.
         int bestCause = CauseUnknown;
         double best = 0;
@@ -1561,6 +2024,11 @@ std::string headline(const Object& summary) {
         return "仅日志：每秒送显平均 " + fmt(s["averageFps"].number(), 1) + " 次 · 最低一秒 " + fmt(s["minSecondFps"].number(), 0) + " 次（没有逐帧数据）";
     std::string text = "平均 " + fmt(s["averageFps"].number(), 1) + " fps · 最慢1%平均 " + fmt(s["low1FpsSlowestAverage"].number(), 1) +
                        " · 1% low(P99) " + fmt(s["low1FpsP99"].number(), 1) + " · 卡顿 " + fmt(s["hitches"].number(), 0) + " 次";
+    if (s["scanoutSupported"].boolean(false) && s["scanoutFps"].number(-1) > 0) {
+        text += " · 真实上屏 " + fmt(s["scanoutFps"].number(), 1) + " fps";
+        if (s["scanoutLow1Fps"].number(-1) > 0) text += "（1% low " + fmt(s["scanoutLow1Fps"].number(), 1) + "）";
+        text += " · 上屏丢帧 " + fmt(s["scanoutDrops"].number(0), 0);
+    }
     return text;
 }
 
@@ -1661,7 +2129,7 @@ int analyze(const fs::path& input, const fs::path& outDir, const Options& option
         c.report["gpuTimeline"] = gpuTimelineMetrics(c);
         c.report["frameGeneration"] = fgMetrics(c);
     }
-    c.report["display"] = displayMetrics(c);
+    c.report["display"] = displayMetrics(c, summary);
     c.report["telemetry"] = telemetryMetrics(c);
     c.report["log"] = logMetrics(c);
     c.report["perSecond"] = perSecond(c, summary);
@@ -1764,6 +2232,15 @@ int compare(const fs::path& a, const fs::path& b, const fs::path& outDir, const 
     metric("averageFps", "平均帧率", ra["summary"]["averageFps"], rb["summary"]["averageFps"], true);
     metric("low1FpsSlowestAverage", "最慢 1% 平均", ra["summary"]["low1FpsSlowestAverage"], rb["summary"]["low1FpsSlowestAverage"], true);
     metric("low1FpsP99", "1% low（P99）", ra["summary"]["low1FpsP99"], rb["summary"]["low1FpsP99"], true);
+    const auto optPos = [](const Value& v) { return v.isNumber() && v.number(-1) > 0 ? v : Value(); };
+    metric("scanoutFps", "真实上屏帧率", optPos(ra["summary"]["scanoutFps"]), optPos(rb["summary"]["scanoutFps"]), true);
+    metric("scanoutLow1Fps", "真实上屏 1% low", optPos(ra["summary"]["scanoutLow1Fps"]), optPos(rb["summary"]["scanoutLow1Fps"]), true);
+    if (ra["summary"]["scanoutSupported"].boolean(false) || rb["summary"]["scanoutSupported"].boolean(false)) {
+        metric("scanoutDrops", "上屏丢帧（稳定段）",
+               ra["summary"]["scanoutSupported"].boolean(false) ? ra["summary"]["scanoutDrops"] : Value(),
+               rb["summary"]["scanoutSupported"].boolean(false) ? rb["summary"]["scanoutDrops"] : Value(),
+               false);
+    }
     metric("hitchesPerMinute", "卡顿/分钟", ra["summary"]["hitchesPerMinute"], rb["summary"]["hitchesPerMinute"], false);
     metric("worstIntervalMs", "最长帧间隔 ms", ra["summary"]["worstIntervalMs"], rb["summary"]["worstIntervalMs"], false);
     metric("intervalP99", "帧间隔 P99 ms", ra["output"]["intervalMs"]["p99"], rb["output"]["intervalMs"]["p99"], false);

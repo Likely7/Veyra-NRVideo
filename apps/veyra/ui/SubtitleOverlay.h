@@ -28,6 +28,7 @@ struct SubtitleLine {
     double assTimeMs=0;
     bool liveCaption=false;
     GameSubSource gameSubSource = GameSubSource::Unknown;
+    std::wstring gameSubSourceLabelOverride;
     int maximumLines=0;                // Live captions may ellipsize to this many lines.
     std::optional<double> scaleOverride;
     std::optional<double> shadowOffset; // logical pixels. 0 explicitly disables the shadow.

@@ -7,6 +7,7 @@
 #include "veyra/pipeline/FramePacket.h" // custom: pipeline::DoviFrameInfo
 #include "veyra/engine/PreviewView.h"
 #include "veyra/engine/HdrOutputTuning.h"
+#include "veyra/pipeline/DoviEnhancedCurve.h"
 #include "veyra/gfx/CommandSlotRing.h"
 #include "veyra/gfx/ReflexSession.h"
 #include "veyra/gfx/NvidiaVrr.h"
@@ -44,13 +45,13 @@ public:
     static bool prepareOpening(gfx::D3D12DeviceContext&,pipeline::EnhanceGraph&,PreparedOpening&);
     bool open(gfx::D3D12DeviceContext&, HWND, pipeline::EnhanceGraph&, bool captureCompatible=false,
               bool mediaClockPaced=false,std::unique_ptr<PreparedOpening> prepared={},HWND temporarySurface=nullptr);
-    bool present(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid=true,int comparison=0,bool baseReference=false,float split=.5f,pipeline::FrameIdentity identity={},PreviewView view={},int64_t sourcePts100ns=-1,bool retainUnchanged=false);
+    bool present(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid=true,int comparison=0,bool baseReference=false,float split=.5f,pipeline::FrameIdentity identity={},PreviewView view={},int64_t sourcePts100ns=-1,bool retainUnchanged=false,int64_t pacingOffset100ns=0);
     // P1 (deep-perf 2026-11-30): record and submit a GPU-ready frame's present blit
     // into the current back buffer ahead of its deadline; the matching present() then
     // only flips. The blit used to start 1.7-2 ms after the deadline whenever a VFG
     // job held the GPU. Same commands, same buffer: only their time moves. Returns
     // false (nothing done) when not eligible: no independent presentation queue,
-    // XeSS, comparison, the stats corner, a recording/camera tap, Dolby Vision or
+    // XeSS, comparison, a recording/camera tap, Dolby Vision or
     // HDR10+ dynamic metadata, a pending resize or move, or no DXGI capacity yet.
     // A prepared frame that is not presented next is simply re-blitted over (no
     // Present happened). VEYRA_TEST_NO_PREBLIT=1 turns it off.
@@ -86,6 +87,12 @@ public:
     void markPresentationReady(){sink_.markPresentationReady();}
     HANDLE latencyHandle()const{return sink_.latencyHandle();}
     gfx::PresentSink::RefreshGrid refreshGrid()const{return sink_.refreshGrid();}
+    void setEarlyReleaseActive(bool active){sink_.setEarlyReleaseActive(active);}
+    void resetScanoutPace(){sink_.resetScanoutPace();}
+    gfx::ScanoutTelemetry scanoutTelemetry()const{return sink_.scanoutTelemetry();}
+    double displayedFps()const{return displayedFps_;}
+    uint64_t lastScanoutDrops()const{return lastScanoutDrops_;}
+    uint64_t lastScanoutRepeats()const{return lastScanoutRepeats_;}
     bool waitPresentationReady(unsigned ms){return sink_.waitPresentationReady(ms);}
     void recoverPresentationCapacity(){sink_.recoverPresentationCapacity();}
     uint64_t beginReflex(){const auto id=reflexInputFrame_;reflexInputFrame_=0;reflex_.renderStart(id);return id;}
@@ -143,7 +150,7 @@ public:
     // possible on the monitor, so Automatic presents like explicit Vsync.
     // vrrSync() is what the last configurePresentation applied.
     static bool vrrSyncWanted(const PresentationSettings& requested,const gfx::VrrState& vrr){
-        return requested.variableRefresh&&requested.display==DisplaySync::Automatic&&gfx::vrrLevel(vrr)>=3;
+        return requested.variableRefresh&&requested.display==DisplaySync::Automatic&&gfx::vrrPresentationAvailable(vrr)&&gfx::vrrLevel(vrr)>=3;
     }
     bool vrrSync()const{return vrrSync_;}
     TearingHint tearingHint()const { return tearingHint_; }
@@ -152,12 +159,17 @@ public:
     // Present -> scanout P95 of the last ~1 s display sample (VSync and Automatic DXGI
     // presents, at least 10 samples), -1 unknown. For the GPU overload guard (D1).
     double displayScanoutP95Ms()const{return displayScanoutP95Ms_;}
-    void setFullscreenFrameStats(int corner){frameStatsCorner_=corner;}
+    void setFullscreenFrameStats(int corner){
+        if(frameStatsCorner_!=corner){frameStatsCorner_=corner;prepared_.valid=false;}
+    }
     bool frameStatsNeedsUpdate() const {
         return frameStatsCorner_>=0&&frameStats_.needsUpdate();
     }
     void updateFrameStats(std::optional<double> fps,std::optional<double> low){
         if(frameStatsCorner_>=0)frameStats_.update(fps,low);
+    }
+    void updateFrameStats(std::optional<double> submitFps,std::optional<double> scanoutFps,std::optional<double> scanoutLow){
+        if(frameStatsCorner_>=0)frameStats_.update(submitFps,scanoutFps,scanoutLow);
     }
     diagnostics::GpuSample blitTiming(ID3D12Fence* f,uint64_t revision=0,uint64_t epoch=0){gpuTimer_.collect(presentationFence_?presentationFence_.Get():f);if((revision&&gpuTimer_.last().identity.settingsRevision!=revision)||(epoch&&gpuTimer_.last().identity.epoch!=epoch)){diagnostics::GpuSample pending;pending.state=diagnostics::SampleState::Pending;return pending;}return gpuTimer_.last().gpu[size_t(diagnostics::GpuStage::Blit)];}
     // Application-side frame-generation timing for present-sink backends
@@ -183,6 +195,8 @@ private:
     int64_t lastPresentCallHost100ns_=0;
     int displayCompositionMode_=-1;
     double displayScanoutP95Ms_=-1;
+    double displayedFps_=-1.0;
+    uint64_t lastScanoutDrops_=0,lastScanoutRepeats_=0;
     bool providerOwnedPresentation_=false;
     PresentCapture* capture_=nullptr;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> presentationQueue_;
@@ -200,6 +214,7 @@ private:
     std::array<Microsoft::WRL::ComPtr<ID3D12Resource>,2> presentMotion_;
     pipeline::ComputePass amdObjectDepthPass_;
     std::array<Microsoft::WRL::ComPtr<ID3D12Resource>,2> amdObjectDepth_;
+    bool amdObjectDepthEnabled_=false;
     int amdObjectDepthView_=-1;
     PreviewView previousXessView_{};
     unsigned previousXessWidth_=0,previousXessHeight_=0;
@@ -224,6 +239,36 @@ private:
     // Custom: Dolby Vision level 1 for the frame being presented. Purely
     // additive: the blit uses it only when the follow switch is on.
     pipeline::DoviFrameInfo latestDovi_{};
+    // Custom (2026-12-01): CB1's per-pixel highlight expansion.
+    //
+    // The plan is built per frame from the same smoothed L1 the knee uses, eased by
+    // CB1's bounded transition, and uploaded as 257 floats just before the blit.
+    pipeline::DoviExpansionPlan doviPlan_{}, doviPreviousPlan_{};
+    bool doviPlanTemporal_ = false;
+    std::chrono::steady_clock::time_point doviPlanStamp_{};
+    // One small upload buffer per frame queued. The slot count must cover the
+    // deepest command ring: presentationRing_ queues 3 lists, the XeSS sharedRing
+    // queues 16. Four slots covered the first path only - on the XeSS path a frame
+    // four back can still be in flight, so rewriting its slot changed the table a
+    // GPU-side frame was about to read (wrong-scene gate, visible as flicker).
+    // 17 = 16 + 1 so a slot is never rewritten while its previous user is running.
+    static constexpr unsigned kDoviTableSlots = 17;
+    // 1280 bytes: 257 expansion entries (1040 bytes) padded to a float4 multiple.
+    // The slot stride must be a multiple of 256 because a root CBV's address is a
+    // constant-buffer address and D3D12 requires
+    // D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT (256) for it - a 1344 stride
+    // left slots 1..3 misaligned, which NVIDIA tolerates but GCN/RDNA and Intel do
+    // not (they drop the low address bits).
+    static constexpr unsigned kDoviTableSlotBytes = 1536;  // 6 * 256
+    static constexpr unsigned kDoviTableFloatsPerSlot = kDoviTableSlotBytes / sizeof(float);
+    static_assert(kDoviTableSlotBytes % 256 == 0, "root CBV needs 256-byte placement alignment");
+    Microsoft::WRL::ComPtr<ID3D12Resource> doviTable_;
+    float* doviTableMapped_ = nullptr;
+    unsigned doviTableSlot_ = 0, doviTableBound_ = 0;
+    // True when the last present actually put the table on the GPU. Reported in the
+    // trace so "expansion requested but never applied" stays diagnosable.
+    bool doviExpansionLive_ = false;
+    bool ensureDoviTable(ID3D12Device*);
     // Exponential smoothing for the follow inputs. A sliding window was used here
     // first and was wrong: halving a running sum and its integer count keeps the
     // ratio only when the count is even, so on odd counts the average gained a
@@ -272,7 +317,7 @@ private:
     bool windowInMotion()const;
     std::chrono::steady_clock::time_point regionCheckedAt_{};
     bool windowOccluded_=false;
-    bool presentImpl(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly);
+    bool presentImpl(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly,int64_t pacingOffset100ns=0);
     bool preparedStillCurrent();
     bool finishPresent(gfx::D3D12DeviceContext&,gfx::CommandSlotRing& ring,std::chrono::steady_clock::time_point presentStart,double slotWaitStart,
                        bool resized,std::chrono::steady_clock::time_point resizeEnd,std::chrono::steady_clock::time_point beginEnd,
@@ -307,6 +352,7 @@ private:
     std::optional<std::chrono::steady_clock::time_point> vrrConfirmAt_;
     void startDisplayState();
     void applyDisplayState(const DisplayState&);
+    bool currentVrrActive()const{return (!vrr_.amd&&vrrSync_)||vrr_.enabled||vrr_.inVrrMode;}
     uint32_t xessInputId_=0;
     struct XessWork {pipeline::FrameIdentity identity{};uint32_t id=0;};
     std::array<XessWork,4> xessWork_{};

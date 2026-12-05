@@ -121,6 +121,11 @@ int wmain(int argc,wchar_t** argv){
         const auto [labelY,bodyY]=sourceAndBodyColors();
         check(labelY>=0&&bodyY>labelY+2,"radio label is pink on the first line; wrapped body and second language stay white");
         const auto radioPixels=pixels;
+        main.gameSubSourceLabelOverride=L"\u96fb\u53f0:\u00a0";
+        updateSubtitleOverlay(overlay,{main,source},gs);
+        const auto [tradY,tradBodyY]=sourceAndBodyColors();
+        check(tradY>=0&&tradBodyY>tradY+2&&pixels!=radioPixels,"localized radio label override repaints pink prefix");
+        main.gameSubSourceLabelOverride.clear();
         main.gameSubSource=GameSubSource::Podcast;
         updateSubtitleOverlay(overlay,{main,source},gs);
         const auto [podcastY,podcastBodyY]=sourceAndBodyColors();

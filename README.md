@@ -185,6 +185,8 @@ Select Nodes at the top of Professional. This is an executable chain editor:
 
 ### Capture and streaming
 
+PS5 / PS4 Remote Play also supports **PSN remote streaming** (browser sign-in and first connection without LAN pairing); see [docs/PSN_REMOTE_STREAMING.md](docs/PSN_REMOTE_STREAMING.md).
+
 | Source | Setup |
 |---|---|
 | Capture card | Select device, resolution, rate, then a supported pixel format and audio input. Close competing apps. Match PQ/HLG/709 and Limited/Full to the signal. Magewell Pro Capture has a dedicated low-latency option. |

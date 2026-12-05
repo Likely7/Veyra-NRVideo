@@ -1,8 +1,9 @@
 .pragma library
 // Logical pixels shared by the QML cards and the one native videoHost.
-function calculate(width, height, tab) {
-    const compact = width < 1120 || height < 500
-    const margin = 12, top = 56, gap = 10
+function calculate(width, height, tab, topInset) {
+    const inset = topInset > 0 ? topInset : 0
+    const compact = width < 1120 || height - inset < 500
+    const margin = 12, top = 56 + inset, gap = 10
     const bodyHeight = Math.max(1, height - top - margin)
     const leftWidth = 260, rightWidth = 340
     const footerHeight = compact ? 60 : 116

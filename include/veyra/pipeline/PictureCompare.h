@@ -47,7 +47,7 @@ struct PicturePlane {
     size_t pitch = 0, rowBytes = 0;
     unsigned rows = 0;
 };
-enum class PictureComponents { Bytes, Words, Exact };
+enum class PictureComponents { Bytes, Words, Exact, BytesIgnore4th, V210 };
 
 class PictureReference {
 public:
@@ -88,7 +88,11 @@ public:
         Result r;
         size_t total = 0;
         for (unsigned p = 0; p < count; ++p) total += planes[p].rowBytes * planes[p].rows;
-        const uint64_t tolerance = toleranceFor(kind == PictureComponents::Words ? total / 2 : total);
+        const uint64_t components = kind == PictureComponents::Words ? total / 2
+            : kind == PictureComponents::BytesIgnore4th ? total - total / 4
+            : kind == PictureComponents::V210 ? (total / 4) * 3
+            : total;
+        const uint64_t tolerance = toleranceFor(components);
         if (valid_ && !pending_ && total == bytes_ && kind == kind_ && band == band_) {
             const uint64_t decided = std::max<uint64_t>(tolerance + 1, kDecidedOver);
             const uint8_t* ref = reference_.data(); unsigned max = 0;
@@ -96,6 +100,8 @@ public:
                 for (unsigned y = 0; y < planes[p].rows && r.over < decided; ++y, ref += planes[p].rowBytes) {
                     const uint8_t* row = planes[p].data + size_t(y) * planes[p].pitch;
                     if (kind == PictureComponents::Words) compareWords(row, ref, planes[p].rowBytes, band, r.over, max);
+                    else if (kind == PictureComponents::BytesIgnore4th) compareBytesIgnore4th(row, ref, planes[p].rowBytes, band, r.over, max);
+                    else if (kind == PictureComponents::V210) compareV210(row, ref, planes[p].rowBytes, band, r.over, max);
                     else compareBytes(row, ref, planes[p].rowBytes, band, r.over, max);
                 }
             r.max8 = band ? (max * kBand8 + band / 2) / band : max;
@@ -258,6 +264,125 @@ private:
         }
         alignas(16) uint16_t lanes[8]; _mm_store_si128(reinterpret_cast<__m128i*>(lanes), peak);
         for (const uint16_t v : lanes) max = std::max<unsigned>(max, v);
+        over += count;
+    }
+    // 32-bit opaque BGRX / RGB32: mask out the undefined 4th byte of every pixel.
+    static void compareBytesIgnore4thAvx2(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& max) {
+        const __m256i limit = _mm256_set1_epi8(char(band)), zero = _mm256_setzero_si256();
+        const __m256i mask = _mm256_set1_epi32(0x00FFFFFF);
+        __m256i peak = zero; size_t i = 0; uint64_t count = 0;
+        for (; i + 128 <= n; i += 128) {
+            const __m256i x0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i));
+            const __m256i y0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i));
+            const __m256i d0 = _mm256_and_si256(_mm256_or_si256(_mm256_subs_epu8(x0, y0), _mm256_subs_epu8(y0, x0)), mask);
+            const __m256i x1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i + 32));
+            const __m256i y1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i + 32));
+            const __m256i d1 = _mm256_and_si256(_mm256_or_si256(_mm256_subs_epu8(x1, y1), _mm256_subs_epu8(y1, x1)), mask);
+            const __m256i x2 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i + 64));
+            const __m256i y2 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i + 64));
+            const __m256i d2 = _mm256_and_si256(_mm256_or_si256(_mm256_subs_epu8(x2, y2), _mm256_subs_epu8(y2, x2)), mask);
+            const __m256i x3 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i + 96));
+            const __m256i y3 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i + 96));
+            const __m256i d3 = _mm256_and_si256(_mm256_or_si256(_mm256_subs_epu8(x3, y3), _mm256_subs_epu8(y3, x3)), mask);
+            const __m256i m01 = _mm256_max_epu8(d0, d1);
+            const __m256i m23 = _mm256_max_epu8(d2, d3);
+            const __m256i m = _mm256_max_epu8(m01, m23);
+            peak = _mm256_max_epu8(peak, m);
+            const __m256i excess = _mm256_subs_epu8(m, limit);
+            if (!_mm256_testz_si256(excess, excess)) {
+                count += __popcnt(~unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_subs_epu8(d0, limit), zero))));
+                count += __popcnt(~unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_subs_epu8(d1, limit), zero))));
+                count += __popcnt(~unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_subs_epu8(d2, limit), zero))));
+                count += __popcnt(~unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_subs_epu8(d3, limit), zero))));
+            }
+        }
+        for (; i + 32 <= n; i += 32) {
+            const __m256i x = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i));
+            const __m256i y = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i));
+            const __m256i d = _mm256_and_si256(_mm256_or_si256(_mm256_subs_epu8(x, y), _mm256_subs_epu8(y, x)), mask);
+            peak = _mm256_max_epu8(peak, d);
+            const __m256i excess = _mm256_subs_epu8(d, limit);
+            if (!_mm256_testz_si256(excess, excess))
+                count += __popcnt(~unsigned(_mm256_movemask_epi8(_mm256_cmpeq_epi8(excess, zero))));
+        }
+        for (; i < n; ++i) {
+            if ((i & 3u) == 3u) continue;
+            const unsigned d = a[i] > b[i] ? a[i] - b[i] : b[i] - a[i];
+            max = std::max(max, d); count += d > band;
+        }
+        alignas(32) uint8_t lanes[32]; _mm256_store_si256(reinterpret_cast<__m256i*>(lanes), peak);
+        for (const uint8_t v : lanes) max = std::max<unsigned>(max, v);
+        over += count;
+    }
+    static void compareBytesIgnore4th(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& max) {
+        if (hasAvx2() && n >= 32) { compareBytesIgnore4thAvx2(a, b, n, band, over, max); return; }
+        const __m128i limit = _mm_set1_epi8(char(band)), zero = _mm_setzero_si128();
+        const __m128i mask = _mm_set1_epi32(0x00FFFFFF);
+        __m128i peak = zero; size_t i = 0; uint64_t count = 0;
+        for (; i + 16 <= n; i += 16) {
+            const __m128i x = _mm_loadu_si128(reinterpret_cast<const __m128i*>(a + i)), y = _mm_loadu_si128(reinterpret_cast<const __m128i*>(b + i));
+            const __m128i d = _mm_and_si128(_mm_or_si128(_mm_subs_epu8(x, y), _mm_subs_epu8(y, x)), mask);
+            peak = _mm_max_epu8(peak, d);
+            count += __popcnt(~unsigned(_mm_movemask_epi8(_mm_cmpeq_epi8(_mm_subs_epu8(d, limit), zero))) & 0xFFFFu);
+        }
+        for (; i < n; ++i) {
+            if ((i & 3u) == 3u) continue;
+            const unsigned d = a[i] > b[i] ? a[i] - b[i] : b[i] - a[i];
+            max = std::max(max, d); count += d > band;
+        }
+        alignas(16) uint8_t lanes[16]; _mm_store_si128(reinterpret_cast<__m128i*>(lanes), peak);
+        for (const uint8_t v : lanes) max = std::max<unsigned>(max, v);
+        over += count;
+    }
+    // Packed 10-bit v210: three 10-bit components per little-endian 32-bit word
+    // (bits 0..9, 10..19, 20..29; bits 30..31 are unused padding).
+    static void compareV210Avx2(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& max) {
+        const __m256i mask10 = _mm256_set1_epi32(0x3FF);
+        const __m256i limit = _mm256_set1_epi32(int(std::min<unsigned>(band, 1023u)));
+        __m256i peak = _mm256_setzero_si256();
+        size_t i = 0; uint64_t count = 0;
+        for (; i + 32 <= n; i += 32) {
+            const __m256i x = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i));
+            const __m256i y = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i));
+            const __m256i d0 = _mm256_abs_epi32(_mm256_sub_epi32(_mm256_and_si256(x, mask10), _mm256_and_si256(y, mask10)));
+            const __m256i d1 = _mm256_abs_epi32(_mm256_sub_epi32(_mm256_and_si256(_mm256_srli_epi32(x, 10), mask10), _mm256_and_si256(_mm256_srli_epi32(y, 10), mask10)));
+            const __m256i d2 = _mm256_abs_epi32(_mm256_sub_epi32(_mm256_and_si256(_mm256_srli_epi32(x, 20), mask10), _mm256_and_si256(_mm256_srli_epi32(y, 20), mask10)));
+            const __m256i m = _mm256_max_epi32(_mm256_max_epi32(d0, d1), d2);
+            peak = _mm256_max_epi32(peak, m);
+            const __m256i excess = _mm256_cmpgt_epi32(m, limit);
+            if (!_mm256_testz_si256(excess, excess)) {
+                count += __popcnt(unsigned(_mm256_movemask_ps(_mm256_castsi256_ps(_mm256_cmpgt_epi32(d0, limit)))));
+                count += __popcnt(unsigned(_mm256_movemask_ps(_mm256_castsi256_ps(_mm256_cmpgt_epi32(d1, limit)))));
+                count += __popcnt(unsigned(_mm256_movemask_ps(_mm256_castsi256_ps(_mm256_cmpgt_epi32(d2, limit)))));
+            }
+        }
+        for (; i + 4 <= n; i += 4) {
+            uint32_t x = 0, y = 0;
+            std::memcpy(&x, a + i, 4);
+            std::memcpy(&y, b + i, 4);
+            const unsigned x0 = x & 0x3FFu, y0 = y & 0x3FFu, d0 = x0 > y0 ? x0 - y0 : y0 - x0;
+            const unsigned x1 = (x >> 10) & 0x3FFu, y1 = (y >> 10) & 0x3FFu, d1 = x1 > y1 ? x1 - y1 : y1 - x1;
+            const unsigned x2 = (x >> 20) & 0x3FFu, y2 = (y >> 20) & 0x3FFu, d2 = x2 > y2 ? x2 - y2 : y2 - x2;
+            max = std::max(max, std::max(d0, std::max(d1, d2)));
+            count += (d0 > band) + (d1 > band) + (d2 > band);
+        }
+        alignas(32) uint32_t lanes[8]; _mm256_store_si256(reinterpret_cast<__m256i*>(lanes), peak);
+        for (const uint32_t v : lanes) max = std::max<unsigned>(max, v);
+        over += count;
+    }
+    static void compareV210(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& max) {
+        if (hasAvx2() && n >= 32) { compareV210Avx2(a, b, n, band, over, max); return; }
+        uint64_t count = 0;
+        for (size_t i = 0; i + 4 <= n; i += 4) {
+            uint32_t x = 0, y = 0;
+            std::memcpy(&x, a + i, 4);
+            std::memcpy(&y, b + i, 4);
+            const unsigned x0 = x & 0x3FFu, y0 = y & 0x3FFu, d0 = x0 > y0 ? x0 - y0 : y0 - x0;
+            const unsigned x1 = (x >> 10) & 0x3FFu, y1 = (y >> 10) & 0x3FFu, d1 = x1 > y1 ? x1 - y1 : y1 - x1;
+            const unsigned x2 = (x >> 20) & 0x3FFu, y2 = (y >> 20) & 0x3FFu, d2 = x2 > y2 ? x2 - y2 : y2 - x2;
+            max = std::max(max, std::max(d0, std::max(d1, d2)));
+            count += (d0 > band) + (d1 > band) + (d2 > band);
+        }
         over += count;
     }
 

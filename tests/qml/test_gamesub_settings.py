@@ -61,6 +61,7 @@ class SettingsBridge(QObject):
         self._display_mode = 0
         self._npc_mode = 0
         self._updates = MockUpdates(self)
+        self.opened_directories = 0
 
     @Property('QVariantMap', notify=preferencesChanged)
     def preferences(self): return self._prefs
@@ -103,6 +104,17 @@ class SettingsBridge(QObject):
         self._npc_mode = int(v)
         self.preferencesChanged.emit()
 
+    @Property(str, notify=gameSubChanged)
+    def gameSubDatabaseName(self): return 'resources.json'
+
+    @Property(str, notify=gameSubChanged)
+    def gameSubDirectory(self): return 'C:/Veyra/GameSub'
+
+    @Slot(result=bool)
+    def openGameSubDirectory(self):
+        self.opened_directories += 1
+        return True
+
     # Minimal properties read by other sections of SettingsPage.qml during creation.
     @Property(QObject, constant=True)
     def updates(self): return self._updates
@@ -124,6 +136,8 @@ class SettingsBridge(QObject):
     def hdrOutputMode(self): return 0
     @Property(bool, constant=True)
     def deinterlaceAvailable(self): return True
+    @Property(str, constant=True)
+    def hdrScreenshotMode(self): return "sdr"
     @Property(str, constant=True)
     def screenshotDirectory(self): return 'C:/Screenshots'
     @Property(bool, constant=True)
@@ -297,7 +311,7 @@ Window {
 
     # 2. Verify all 4 independent switches + master switch + all separated styles are present inside sec-gamesub.
     expected_controls = [
-        'set-gamesub-subtitles', 'set-gamesub-display-mode', 'set-gamesub-offset',
+        'set-gamesub-subtitles', 'set-gamesub-display-mode', 'set-gamesub-offset', 'set-gamesub-open-dir',
         'set-gamesub-radio', 'set-gamesub-size', 'set-gamesub-position',
         'set-gamesub-npc', 'set-gamesub-npc-mode',
         'set-gamesub-lyrics', 'set-gamesub-lyrics-size', 'set-gamesub-lyrics-position',
@@ -306,6 +320,11 @@ Window {
     sec_names = {item.objectName() for item in descendants(sec) if item.objectName()}
     for name in expected_controls:
         check(f'control {name} lives in top-level gamesub section', name in sec_names)
+
+    check('upstream and custom settings do not duplicate the master switch',
+          sum(item.objectName() == 'set-gamesub-subtitles' for item in descendants(page)) == 1)
+    click_item(sec.findChild(QQuickItem, 'set-gamesub-open-dir'))
+    check('directory button calls the host entry point', bridge.opened_directories == 1)
 
     # Every row inside sec-gamesub must have a clear explanation hint.
     row_names = [

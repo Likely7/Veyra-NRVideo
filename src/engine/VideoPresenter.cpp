@@ -25,22 +25,46 @@ void VideoPresenter::sourceProcessed(pipeline::FrameIdentity identity){
     xessWork_[xessWorkPosition_]={identity,xessInputId_};
     xessWorkPosition_=(xessWorkPosition_+1)%xessWork_.size();xessInputId_=0;
 }
+bool VideoPresenter::ensureDoviTable(ID3D12Device* device){
+    if(doviTable_&&doviTableMapped_)return true;
+    D3D12_HEAP_PROPERTIES heap{};heap.Type=D3D12_HEAP_TYPE_UPLOAD;
+    D3D12_RESOURCE_DESC desc{};
+    desc.Dimension=D3D12_RESOURCE_DIMENSION_BUFFER;
+    desc.Width=UINT64(kDoviTableSlotBytes)*kDoviTableSlots;
+    desc.Height=1;desc.DepthOrArraySize=1;desc.MipLevels=1;
+    desc.SampleDesc.Count=1;desc.Layout=D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    const HRESULT hr=device->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&desc,
+        D3D12_RESOURCE_STATE_GENERIC_READ,nullptr,IID_PPV_ARGS(&doviTable_));
+    if(FAILED(hr)){veyra::log::error("dovi-expand",std::format("expansion table buffer hr=0x{:X}",unsigned(hr)));return false;}
+    doviTable_->SetName(L"Veyra DV expansion table");
+    void* mapped=nullptr;
+    if(FAILED(doviTable_->Map(0,nullptr,&mapped))||!mapped){doviTable_.Reset();return false;}
+    doviTableMapped_=static_cast<float*>(mapped);
+    std::memset(doviTableMapped_,0,size_t(kDoviTableSlotBytes)*kDoviTableSlots);
+    doviTableSlot_=doviTableBound_=0;
+    return true;
+}
+
 namespace {
 bool xessLowLatencySleep(){
     wchar_t lowLatency[4]{};
     return !(GetEnvironmentVariableW(L"VEYRA_TEST_XESS_LOW_LATENCY",lowLatency,4)&&lowLatency[0]==L'0');
 }
 
-// Issue #391 object-8 uses the same normalized view mapping as ordinary XeSS.
-// At one quarter of the work extent the shader writes motion in low-res pixels.
-constexpr uint32_t kAmdObjectXeSSMotionDivisor=4;
+// Issue #391 plane/object flow uses the same normalized view mapping as ordinary XeSS.
+// At one quarter of the work extent (ceil division) the shader writes motion in low-res pixels.
+constexpr uint32_t kAmdPlaneXeSSMotionDivisor=4;
+bool amdXessDepthObjDisabled(){
+    wchar_t v[8]{};
+    return GetEnvironmentVariableW(L"VEYRA_AMD_XESS_DEPTH_OBJ",v,8)>0&&v[0]==L'0';
+}
 bool createXeSSGuideTextures(gfx::D3D12DeviceContext& ctx,pipeline::EnhanceGraph& graph,
-                             VideoPresenter::PreparedOpening& opening,bool objectDepth){
-    const uint32_t div=objectDepth?kAmdObjectXeSSMotionDivisor:1u;
-    const auto width=std::max(1u,graph.workWidth()/div);
-    const auto height=std::max(1u,graph.workHeight()/div);
+                             VideoPresenter::PreparedOpening& opening,bool quarterResGuide){
+    const uint32_t div=quarterResGuide?kAmdPlaneXeSSMotionDivisor:1u;
+    const auto width=std::max(1u,(graph.workWidth()+div-1u)/div);
+    const auto height=std::max(1u,(graph.workHeight()+div-1u)/div);
     pipeline::DescriptorStager objectViews;
-    if(objectDepth){
+    if(quarterResGuide){
         std::vector<uint8_t> cs;
         if(!objectViews.initialize(ctx.device(),1)||!pipeline::loadShaderBytes("AmdXessDepth.dxil",cs)||
            !opening.amdObjectDepth.create(ctx.device(),cs,6,2,1,8))return false;
@@ -48,21 +72,29 @@ bool createXeSSGuideTextures(gfx::D3D12DeviceContext& ctx,pipeline::EnhanceGraph
         opening.amdObjectDepth={};
         opening.amdObjectDepthTextures={};
     }
+    D3D12_SHADER_RESOURCE_VIEW_DESC maskSrv{};
+    maskSrv.Format=DXGI_FORMAT_R8_UNORM;
+    maskSrv.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
+    maskSrv.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    maskSrv.Texture2D.MipLevels=1;
+    D3D12_SHADER_RESOURCE_VIEW_DESC confSrv=maskSrv;
+    confSrv.Format=DXGI_FORMAT_R32G32B32A32_FLOAT;
     for(unsigned i=0;i<2;++i){
         auto& motion=opening.motionTextures[i];
         motion=pipeline::makeTexture(ctx.device(),width,height,DXGI_FORMAT_R16G16_FLOAT,true);
         if(!motion)return false;
         motion->SetName(L"Veyra XeSS display motion");
-        if(objectDepth)objectViews.stageSrv(graph.presentMotion(i),nullptr,opening.motion.heap.Get(),i*2);
+        if(quarterResGuide)objectViews.stageSrv(graph.presentMotion(i),nullptr,opening.motion.heap.Get(),i*2);
         else pipeline::makeSrv(ctx.device(),graph.presentMotion(i),DXGI_FORMAT_R16G16_FLOAT,pipeline::cpuHandleOf(opening.motion,i*2));
         pipeline::makeUav(ctx.device(),motion.Get(),DXGI_FORMAT_R16G16_FLOAT,pipeline::cpuHandleOf(opening.motion,i*2+1));
-        if(objectDepth){
+        if(quarterResGuide){
             auto& depth=opening.amdObjectDepthTextures[i];
             depth=pipeline::makeTexture(ctx.device(),width,height,DXGI_FORMAT_R32_FLOAT,true);
             if(!depth)return false;
-            depth->SetName(L"Veyra XeSS AMD object depth");
-            objectViews.stageSrv(graph.amdObjectMask(i),nullptr,opening.amdObjectDepth.heap.Get(),i*3);
-            objectViews.stageSrv(graph.amdObjectConfidence(i),nullptr,opening.amdObjectDepth.heap.Get(),i*3+1);
+            depth->SetName(L"Veyra XeSS AMD plane depth");
+            // Explicit SRV descriptions keep null descriptors valid in plain-blur (DEPTH_OBJ=0) mode.
+            objectViews.stageSrv(graph.amdObjectMask(i),&maskSrv,opening.amdObjectDepth.heap.Get(),i*3);
+            objectViews.stageSrv(graph.amdObjectConfidence(i),&confSrv,opening.amdObjectDepth.heap.Get(),i*3+1);
             pipeline::makeUav(ctx.device(),depth.Get(),DXGI_FORMAT_R32_FLOAT,
                 pipeline::cpuHandleOf(opening.amdObjectDepth,i*3+2));
         }
@@ -76,18 +108,20 @@ bool createPresentationPasses(gfx::D3D12DeviceContext& ctx,pipeline::EnhanceGrap
     // The output pool contains both parities of every generated subframe.
     // Comparison references follow it, including VFG through 8X.
     if(!pipeline::loadShaderBytes("PresentBlit_vs.dxil",vs)||!pipeline::loadShaderBytes("PresentBlit_ps.dxil",ps)||
-       !opening.blit.create(ctx.device(),vs,ps,pipeline::kOutputPoolSlots+8,graph.outputFormat(),16))return false;
+       !opening.blit.create(ctx.device(),vs,ps,pipeline::kOutputPoolSlots+8,graph.outputFormat(),20,true))return false;
     if(!xess)return true;
     std::vector<uint8_t> cs;
     auto& motion=opening.motion;
     if(!pipeline::loadShaderBytes("PresentMotion.dxil",cs)||!motion.create(ctx.device(),cs,4,1,1,16))return false;
-    if(graph.amdObjectMask(0)){
+    if(graph.amdPlaneMotionActive()){
         if(createXeSSGuideTextures(ctx,graph,opening,true)){
             const auto low=opening.motionTextures[0]->GetDesc();
-            veyra::log::info("amd-object-flow",std::format("XeSS motion={}x{} with object depth",low.Width,low.Height));
+            const bool objDepth=graph.amdObjectMask(0)!=nullptr&&!amdXessDepthObjDisabled();
+            veyra::log::info("amd-object-flow",std::format("XeSS motion={}x{} with {}",
+                low.Width,low.Height,objDepth?"object depth (0.1/0.9)":"flat depth (0.9)"));
             return true;
         }
-        veyra::log::warn("amd-object-flow","XeSS object depth unavailable; using normal XeSS motion mapping and flat depth");
+        veyra::log::warn("amd-object-flow","XeSS quarter-res guide unavailable; using full-res XeSS motion mapping and flat depth");
     }
     return createXeSSGuideTextures(ctx,graph,opening,false);
 }
@@ -144,7 +178,7 @@ bool VideoPresenter::open(gfx::D3D12DeviceContext& ctx,HWND window,pipeline::Enh
     // A graph change on the same chain (reuse) keeps the display state and the
     // VRR presentation; a new chain starts them at the end (startDisplayState).
     viewWidth_=viewHeight_=0;bufferMonitor_=nullptr;monitorWidth_=monitorHeight_=0;
-    refreshMonitor_=nullptr;
+    if(!reuse)refreshMonitor_=nullptr;
     hdrPeakInfo_={};
     latestDovi_={}; // A new chain never inherits the previous source's RPU.
     smoothedStartNits_=0.0f;
@@ -206,12 +240,20 @@ bool VideoPresenter::open(gfx::D3D12DeviceContext& ctx,HWND window,pipeline::Enh
     if(!prepared&&!createPresentationPasses(ctx,graph,direct,sink_.xess()!=nullptr))return false;
     auto& opening=prepared?*prepared:direct;
     pass_=std::move(opening.blit);
+    // Allocate the expansion table with the chain so the b1 root CBV is always
+    // valid when the blit binds it.
+    if(!ensureDoviTable(ctx.device()))return false;
+    if(doviTableMapped_)std::memset(doviTableMapped_,0,size_t(kDoviTableSlotBytes)*kDoviTableSlots);
+    doviTableSlot_=doviTableBound_=0;doviExpansionLive_=false;
+    doviPlan_={};doviPreviousPlan_={};doviPlanTemporal_=false;
+
     adaptiveBlit_.Reset();adaptiveMotionPass_={};adaptivePassesAttempted_=false;
     if(sink_.xess()){
         presentMotionPass_=std::move(opening.motion);
         presentMotion_=std::move(opening.motionTextures);
         amdObjectDepthPass_=std::move(opening.amdObjectDepth);
         amdObjectDepth_=std::move(opening.amdObjectDepthTextures);
+        amdObjectDepthEnabled_=graph.amdObjectMask(0)!=nullptr&&!amdXessDepthObjDisabled();
         amdObjectDepthView_=-1;
     }
     // Field 2026-10-09: HDR application FG flashes on an RTX5090 while the
@@ -344,11 +386,12 @@ bool VideoPresenter::preparedStillCurrent(){
     if(!sink_.currentBackBuffer(&index)||index!=prepared_.backBuffer)return false;
     return SUCCEEDED(presentationDevice_?presentationDevice_->GetDeviceRemovedReason():S_OK);
 }
-bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged) {
+bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,int64_t pacingOffset100ns) {
     if(prepared_.valid){
-        const bool same=!retainUnchanged&&prepared_.slot==slot&&prepared_.generated==generated&&prepared_.referencesValid==referencesValid&&
+        const bool same=!retainUnchanged&&!(capture_&&capture_->blocksPrepareAhead())&&prepared_.slot==slot&&prepared_.generated==generated&&prepared_.referencesValid==referencesValid&&
             prepared_.comparison==comparison&&prepared_.baseReference==baseReference&&prepared_.split==split&&
-            prepared_.identity==identity&&prepared_.view==view&&prepared_.pts==sourcePts100ns;
+            prepared_.identity==identity&&prepared_.view==view&&prepared_.pts==sourcePts100ns&&
+            prepared_.retained.frameStatsCorner==frameStatsCorner_;
         if(same&&preparedStillCurrent()){
             // P1: the blit is already on the GPU; only the flip is left.
             const auto p=prepared_;prepared_.valid=false;++preblitFlips_;
@@ -359,21 +402,22 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
         }
         prepared_.valid=false;++preblitDiscards_;
     }
-    return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,retainUnchanged,false);
+    return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,retainUnchanged,false,pacingOffset100ns);
 }
 bool VideoPresenter::prepareAhead(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns){
     static const bool disabled=GetEnvironmentVariableW(L"VEYRA_TEST_NO_PREBLIT",nullptr,0)!=0;
     if(disabled)return false;
     if(prepared_.valid){
         if(prepared_.slot==slot&&prepared_.generated==generated&&prepared_.identity==identity&&prepared_.view==view&&
-           prepared_.comparison==comparison&&prepared_.referencesValid==referencesValid&&prepared_.pts==sourcePts100ns)return true;
+           prepared_.comparison==comparison&&prepared_.referencesValid==referencesValid&&prepared_.pts==sourcePts100ns&&
+           prepared_.retained.frameStatsCorner==frameStatsCorner_)return true;
         prepared_.valid=false;++preblitDiscards_;
     }
-    if(!presentationQueue_||sink_.xess()||comparison||frameStatsCorner_>=0||(capture_&&capture_->needsFrame())||
+    if(!presentationQueue_||sink_.xess()||comparison||(capture_&&capture_->blocksPrepareAhead())||
        latestDovi_.valid||!hasPresented_)return false;
-    return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,false,true);
+    return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,false,true,0);
 }
-bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly) {
+bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly,int64_t pacingOffset100ns) {
     const PreviewView requestedView=view;
     const auto reflexFrame=reflexFrame_;reflexFrame_=0;
     auto& ring=presentationQueue_?presentationRing_:sharedRing;
@@ -513,7 +557,61 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     // The trace is its own gate: a user who turns the switch on must not get a
     // line per frame pair for the length of a film. It also records the switch
     // itself, so "RPU present but the setting did not arrive" is diagnosable.
+    // Custom (2026-12-01): CB1's adaptive per-pixel highlight expansion.
+    bool doviExpansionActive=false;
+    double doviMasterNits=0.0,doviCeilingNits=0.0;
+    float doviLiftNits=0.0f;
+    const bool expansionWanted=std::getenv("VEYRA_DOVI_ENHANCED")!=nullptr;
+    if(followDovi&&expansionWanted&&graph.hdrOutput()&&hdrCurve.enabled){
+        doviMasterNits=engine::pqToNits(smoothedPeakPq>0.0?smoothedPeakPq:latestDovi_.maxPq);
+        doviCeilingNits=effective.displayPeakNits?double(effective.displayPeakNits)
+                                              :double(effective.peakCapNits);
+        if(doviCeilingNits>10.0){
+            pipeline::DoviExpansionInput in;
+            in.sourcePeakNits=doviMasterNits;
+            in.sceneAvgNits=engine::pqToNits(smoothedAvgPq>0.0?smoothedAvgPq:latestDovi_.avgPq);
+            in.displayPeakNits=doviCeilingNits;
+            in.valid=doviMasterNits>10.0;
+            auto plan=pipeline::buildDoviExpansion(in,&latestDovi_.cm4);
+            const auto now=std::chrono::steady_clock::now();
+            const double dt=doviPlanTemporal_?std::chrono::duration<double>(now-doviPlanStamp_).count():0.0;
+            pipeline::transitionDoviExpansion(plan,doviPreviousPlan_,dt,!doviPlanTemporal_);
+            doviPlanTemporal_=true;doviPlanStamp_=now;
+            doviPlan_=plan;doviPreviousPlan_=plan;
+            if(plan.active&&ensureDoviTable(ctx.device())){
+                const unsigned tableSlot=doviTableSlot_;
+                float* dst=doviTableMapped_+size_t(tableSlot)*kDoviTableFloatsPerSlot;
+                for(int k=0;k<pipeline::kDoviExtraEntries;++k)dst[k]=plan.extra[std::size_t(k)];
+                float* hue=dst+pipeline::kDoviExtraEntries+3;
+                for(int k=0;k<65;++k)hue[k]=plan.colorValid?plan.hue[std::size_t(k)]:0.0f;
+                hue[68]=plan.colorValid?plan.chroma:0.0f;
+                hue[69]=plan.colorValid?plan.saturation:0.0f;
+                hue[70]=plan.colorValid?1.0f:0.0f;
+                doviTableSlot_=(doviTableSlot_+1)%kDoviTableSlots;
+                doviTableBound_=tableSlot;
+                doviExpansionActive=true;
+                doviLiftNits=plan.extra[pipeline::kDoviExtraEntries-1];
+            }
+        }else if(doviPlanTemporal_){
+            doviPlan_={};doviPreviousPlan_={};doviPlanStamp_={};
+        }
+    }else if(doviPlanTemporal_){
+        doviPlan_={};doviPreviousPlan_={};doviPlanTemporal_=false;doviPlanStamp_={};
+    }
+    doviExpansionLive_=doviExpansionActive;
     static const bool envTraceDovi=std::getenv("VEYRA_DOVI_TRACE")!=nullptr;
+    // Gated trace: a switch that never reached the blit, or a ceiling that never
+    // allowed expansion, has to be visible. Throttled like the follow trace.
+    if(envTraceDovi){
+        static int doviExpandCount=0;
+        if(doviExpandCount<3||doviExpandCount%200==0)
+            veyra::log::info("dovi-expand",std::format(
+                "n={} on={} live={} masterNits={:.1f} ceilingNits={:.1f} amount={:.4f} liftNits={:.1f} color={} chroma={:.3f} sat={:.3f} tableSlot={}",
+                doviExpandCount,expansionWanted?1:0,doviExpansionActive?1:0,
+                doviMasterNits,doviCeilingNits,doviPlan_.amount,doviLiftNits,
+                doviPlan_.colorValid?1:0,doviPlan_.chroma,doviPlan_.saturation,doviTableBound_));
+        ++doviExpandCount;
+    }
     const bool traceDovi=latestDovi_.valid&&envTraceDovi;
     const RetainedFrame retained{graph.presentationReadyFenceObject(slot,generated),graph.presentationReadyFence(slot,generated),
         slot,unsigned(rc.right),unsigned(rc.bottom),generated,referencesValid,baseReference,IsWindowVisible(window_)!=FALSE,
@@ -566,16 +664,16 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     const float ditherFlag=(graph.hdrOutput()&&p7Frame)?512.0f:0.0f;   // 256 is the alpha round trip in 2.1.6
     const auto srcDesc=source->GetDesc();
     const auto bbDesc=bb->GetDesc();
-    const bool fastCopy1to1=!copyBeforePresent_&&!sink_.xess()&&!comparison&&frameStatsCorner_<0&&
-        widthRatio==1.0f&&view.quarterTurns()==0&&view.mode==0&&view.zoom==1.0f&&view.centerX==0.5f&&view.centerY==0.5f&&
+    const bool fastCopy1to1=!copyBeforePresent_&&!sink_.xess()&&!comparison&&
+        widthRatio==1.0f&&view.quarterTurns()==0&&view.zoom==1.0f&&view.centerX==0.5f&&view.centerY==0.5f&&
         uint32_t(rc.right)==graph.workWidth()&&uint32_t(rc.bottom)==graph.workHeight()&&
         sink_.bufferWidth()==graph.workWidth()&&sink_.bufferHeight()==graph.workHeight()&&
-        renderW==float(rc.right)&&renderH==float(rc.bottom)&&curveFlag==0.0f&&ditherFlag==0.0f&&
+        renderW==float(rc.right)&&renderH==float(rc.bottom)&&curveFlag==0.0f&&ditherFlag==0.0f&&!doviExpansionActive&&
         srcDesc.Width==bbDesc.Width&&srcDesc.Height==bbDesc.Height&&srcDesc.Format==bbDesc.Format;
     const auto bufferWidth=sink_.bufferWidth(),bufferHeight=sink_.bufferHeight();
     ID3D12DescriptorHeap* heaps[]={pass_.heap.Get()};
     float mainFlags=0.0f;
-    float dims[16]{};
+    float dims[20]{};
     int overlayCorner=-1;
     bool probeIssued=false;
     if(fastCopy1to1){
@@ -586,9 +684,26 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         copyBarriers[1].Transition={bb,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_PRESENT,D3D12_RESOURCE_STATE_COPY_DEST};
         list->ResourceBarrier(2,copyBarriers);
         list->CopyResource(bb,source);
-        std::swap(copyBarriers[0].Transition.StateBefore,copyBarriers[0].Transition.StateAfter);
-        std::swap(copyBarriers[1].Transition.StateBefore,copyBarriers[1].Transition.StateAfter);
-        list->ResourceBarrier(2,copyBarriers);
+        const bool overlayReady=frameStatsCorner_>=0&&frameStats_.prepare(ctx.device(),graph.outputFormat());
+        if(overlayReady){
+            copyBarriers[0].Transition.StateBefore=D3D12_RESOURCE_STATE_COPY_SOURCE;
+            copyBarriers[0].Transition.StateAfter=D3D12_RESOURCE_STATE_COMMON;
+            copyBarriers[1].Transition.StateBefore=D3D12_RESOURCE_STATE_COPY_DEST;
+            copyBarriers[1].Transition.StateAfter=D3D12_RESOURCE_STATE_RENDER_TARGET;
+            list->ResourceBarrier(2,copyBarriers);
+            const D3D12_CPU_DESCRIPTOR_HANDLE rtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(backBufferIndex)*inc_};
+            const D3D12_VIEWPORT viewport{0,0,float(bufferWidth),float(bufferHeight),0,1};
+            list->RSSetViewports(1,&viewport);
+            frameStats_.draw(list,rtv,bufferWidth,bufferHeight,frameStatsCorner_);
+            D3D12_RESOURCE_BARRIER done{};
+            done.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            done.Transition={bb,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_RENDER_TARGET,D3D12_RESOURCE_STATE_PRESENT};
+            list->ResourceBarrier(1,&done);
+        }else{
+            std::swap(copyBarriers[0].Transition.StateBefore,copyBarriers[0].Transition.StateAfter);
+            std::swap(copyBarriers[1].Transition.StateBefore,copyBarriers[1].Transition.StateAfter);
+            list->ResourceBarrier(2,copyBarriers);
+        }
         if(probePending_&&pipeline::fenceComplete(fence,probeFenceValue_))publishLiveCoverage(hdrCurve,identity);
         liveCoverage_={};
     } else {
@@ -640,16 +755,32 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         // would barely compress anything the frame actually contains). The hard
         // ceiling itself (dims[13]) stays the user's: it also anchors the mid-gray
         // gamma, so moving it would reshape the whole tone scale.
-        float peak=effective.peakCapNits?float(effective.peakCapNits):1000.0f;
+        // When the user set no hard ceiling, close the roll-off at the expansion's
+        // own target instead of the 1000-nit fallback. With a display peak of
+        // 1500-2000 the expansion lifts the highlight, then a 1000-nit closing point
+        // compressed it straight back - the feature looked enabled and did nothing.
+        float peak=effective.peakCapNits?float(effective.peakCapNits)
+                                       :(doviExpansionActive?float(doviCeilingNits):1000.0f);
         const float start=float(effective.highlightStartNits);
         if(followDovi){
-            const float framePeak=float(engine::pqToNits(latestDovi_.maxPq));
+            float framePeak=float(engine::pqToNits(latestDovi_.maxPq));
+            // The expansion lifts the frame's own highlight, so the roll-off has to
+            // end at the lifted peak. Leaving it at the unexpanded peak would let the
+            // follow path's narrow ceiling compress the lift back out in the very next
+            // step - the table would be applied and invisible.
+            if(doviExpansionActive)framePeak+=doviLiftNits;
             peak=std::min(peak,std::max(framePeak,start+1.0f));
         }
         dims[12]=std::max(1.0f,peak-start)*float(effective.rollOffPercent)/100.0f;
         dims[13]=float(effective.peakCapNits);
     }
     dims[14]=widthRatio;dims[15]=0.0f;
+    // The expansion's two nits values and its whole-picture verdict in extras.z.
+    // Both nits stay 0 while the expansion is off, which disables it in the shader.
+    dims[16]=doviExpansionActive?float(doviMasterNits):0.0f;
+    dims[17]=doviExpansionActive?float(doviCeilingNits):0.0f;
+    dims[18]=doviExpansionActive?1.0f:0.0f;
+    dims[19]=0.0f;
     if(traceDovi){
         // Gated trace: proves the per-frame curve reached the blit constants.
         // Throttled like the source-side dovi-probe so a long file stays small.
@@ -669,7 +800,10 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         // The counter advances outside the branch, so the periodic sample fires.
         ++doviFollowCount;
     }
-    list->SetGraphicsRoot32BitConstants(0,16,dims,0);
+    list->SetGraphicsRoot32BitConstants(0,20,dims,0);
+    // Custom (2026-12-01): the expansion table is a root CBV at b1, so it is bound
+    // next to the constants rather than through the descriptor heap.
+    if(doviTable_)list->SetGraphicsRootConstantBufferView(2,doviTable_->GetGPUVirtualAddress()+UINT64(doviTableBound_)*kDoviTableSlotBytes);
     list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(slot+(generated?2:0))*pass_.increment});
     list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);list->DrawInstanced(3,1,0,0);
     const bool observe=probeObserved_&&curveFlag!=0.0f;
@@ -696,7 +830,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         state.transition(list,source,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         // Restore the present state for comparisons, subtitles and provider work.
         list->SetDescriptorHeaps(1,heaps);list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
-        list->SetGraphicsRoot32BitConstants(0,16,dims,0);
+        list->SetGraphicsRoot32BitConstants(0,20,dims,0);
         list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(slot+(generated?2:0))*pass_.increment});
         probeCurve_=hdrCurve;probeIdentity_=identity;probeIssued=true;
     }
@@ -710,7 +844,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
                 boundComparisonRefs_[refIndex]=reference;
             }
             D3D12_RESOURCE_BARRIER b{};b.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;b.Transition.pResource=reference;b.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;b.Transition.StateBefore=D3D12_RESOURCE_STATE_COMMON;b.Transition.StateAfter=D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;list->ResourceBarrier(1,&b);
-            dims[2]=samplingFlags+curveFlag+(graph.hdr10Output()?4:graph.hdrOutput()?0:1)+(graph.videoHdrActive()?8:0);list->SetGraphicsRoot32BitConstants(0,16,dims,0);list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(pipeline::kOutputPoolSlots+refIndex)*pass_.increment});
+            dims[2]=samplingFlags+curveFlag+(graph.hdr10Output()?4:graph.hdrOutput()?0:1)+(graph.videoHdrActive()?8:0);list->SetGraphicsRoot32BitConstants(0,20,dims,0);list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(pipeline::kOutputPoolSlots+refIndex)*pass_.increment});
             if(comparison==2)rect.right=LONG(std::clamp((rc.right*.5f+(std::clamp(split,0.0f,1.0f)-view.centerX)*renderW)*sink_.bufferWidth()/rc.right,0.0f,float(sink_.bufferWidth())));list->RSSetScissorRects(1,&rect);list->DrawInstanced(3,1,0,0);
             std::swap(b.Transition.StateBefore,b.Transition.StateAfter);list->ResourceBarrier(1,&b);
             if(veyra::log::verboseFrameLogs())veyra::log::info("comparison",std::format("real-frame source={} epoch={} revision={} reference={} mode={} split={} (same leased frame)",identity.sourceFrameId,identity.epoch,identity.settingsRevision,baseReference?"base":"input",comparison,split));
@@ -752,7 +886,9 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         const uint32_t hdrMode=graph.hdrOutput()?(graph.hdr10Output()?2u:1u):0u;
         const uint32_t preferredWidth=graph.usesPreviewDisplayResolution()?graph.workWidth():graph.sourceWidth();
         const uint32_t preferredHeight=graph.usesPreviewDisplayResolution()?graph.workHeight():graph.sourceHeight();
-        captureRecorded=capture_->record(list,{source,graph.outputFormat(),graph.workWidth(),graph.workHeight(),hdrMode,graph.outputDitherStep(),generated,preferredWidth,preferredHeight,graph.highQualityPresentation()});
+        PresentCapture::Frame captureFrame{source,graph.outputFormat(),graph.workWidth(),graph.workHeight(),hdrMode,graph.outputDitherStep(),generated,preferredWidth,preferredHeight,graph.highQualityPresentation()};
+        captureFrame.pacingOffset100ns=pacingOffset100ns;
+        captureRecorded=capture_->record(list,captureFrame);
     }
     // Interpolation region for the XeSS present-sink FG backend.
     // It must follow the PresentBlit view mapping (contain * zoom, view
@@ -814,24 +950,28 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
             const auto& motionPass=mappedWidth?adaptiveMotionPass_:presentMotionPass_;
             motionPass.bind(list,mapping,pipeline::gpuHandleOf(motionPass,slot*2).ptr,pipeline::gpuHandleOf(motionPass,slot*2+1).ptr);
             auto* objectDepth=amdObjectDepth_[slot].Get();
-            const uint32_t div=objectDepth?kAmdObjectXeSSMotionDivisor:1u;
-            const auto motionW=std::max(1u,graph.workWidth()/div);
-            const auto motionH=std::max(1u,graph.workHeight()/div);
+            const uint32_t div=objectDepth?kAmdPlaneXeSSMotionDivisor:1u;
+            const auto motionW=std::max(1u,(graph.workWidth()+div-1u)/div);
+            const auto motionH=std::max(1u,(graph.workHeight()+div-1u)/div);
             list->Dispatch((motionW+7)/8,(motionH+7)/8,1);
             states.transition(list,mapped,D3D12_RESOURCE_STATE_COMMON);
             states.transition(list,motion,D3D12_RESOURCE_STATE_COMMON);
             if(objectDepth){
-                // The object's mask is in source coordinates. A cropped, padded,
-                // rotated or re-mapped view still gets the provider's far plane.
-                const bool plainView=!mappedWidth&&view.quarterTurns()==0&&
-                    std::abs(view.centerX-.5f)<1e-4f&&std::abs(view.centerY-.5f)<1e-4f&&
-                    std::abs(renderW-float(rc.right))<.5f&&std::abs(renderH-float(rc.bottom))<.5f;
-                if(int(plainView)!=amdObjectDepthView_){
-                    veyra::log::info("amd-object-flow",plainView?"XeSS depth: plain view":"XeSS depth: flat for transformed view");
-                    amdObjectDepthView_=int(plainView);
+                ID3D12Resource* mask=nullptr;
+                ID3D12Resource* confidence=nullptr;
+                if(amdObjectDepthEnabled_){
+                    // The object's mask is in source coordinates. A cropped, padded,
+                    // rotated or re-mapped view still gets the provider's far plane.
+                    const bool plainView=!mappedWidth&&view.quarterTurns()==0&&
+                        std::abs(view.centerX-.5f)<1e-4f&&std::abs(view.centerY-.5f)<1e-4f&&
+                        std::abs(renderW-float(rc.right))<.5f&&std::abs(renderH-float(rc.bottom))<.5f;
+                    if(int(plainView)!=amdObjectDepthView_){
+                        veyra::log::info("amd-object-flow",plainView?"XeSS depth: plain view":"XeSS depth: flat for transformed view");
+                        amdObjectDepthView_=int(plainView);
+                    }
+                    mask=!reset&&plainView?graph.amdObjectMask(slot):nullptr;
+                    confidence=mask?graph.amdObjectConfidence(slot):nullptr;
                 }
-                auto* mask=!reset&&plainView?graph.amdObjectMask(slot):nullptr;
-                auto* confidence=mask?graph.amdObjectConfidence(slot):nullptr;
                 const auto grid=mask?mask->GetDesc():D3D12_RESOURCE_DESC{};
                 if(mask)states.transition(list,mask,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                 if(confidence)states.transition(list,confidence,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -868,7 +1008,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
                 list->SetDescriptorHeaps(1,heaps);
                 list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
                 auto uiDims=std::to_array(dims);uiDims[2]=mainFlags+256.f;
-                list->SetGraphicsRoot32BitConstants(0,16,uiDims.data(),0);
+                list->SetGraphicsRoot32BitConstants(0,20,uiDims.data(),0);
                 list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+
                     size_t(pipeline::kOutputPoolSlots+4+slot)*pass_.increment});
                 list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -887,7 +1027,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
                 list->RSSetScissorRects(1,&all);
                 list->SetDescriptorHeaps(1,heaps);
                 list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
-                list->SetGraphicsRoot32BitConstants(0,16,dims,0);
+                list->SetGraphicsRoot32BitConstants(0,20,dims,0);
                 list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+
                     size_t(pipeline::kOutputPoolSlots+6+slot)*pass_.increment});
                 list->DrawInstanced(3,1,0,0);
@@ -965,10 +1105,19 @@ bool VideoPresenter::finishPresent(gfx::D3D12DeviceContext& ctx,gfx::CommandSlot
         const auto scanout=displayStats?sink_.takeDisplayLatency():gfx::PresentSink::DisplayLatencySummary{};
         displayCompositionMode_=scanout.compositionMode;
         displayScanoutP95Ms_=scanout.samples>=10?scanout.p95Ms:-1;
+        const auto liveTelemetry=displayStats?sink_.scanoutTelemetry():gfx::ScanoutTelemetry{};
+        if(liveTelemetry.supported&&liveTelemetry.fps>0.0){
+            displayedFps_=liveTelemetry.fps;
+        }else{
+            displayedFps_=scanout.scanoutElapsedMs>=200.0?(double(scanout.scanoutDisplayed)*1000.0/scanout.scanoutElapsedMs):-1.0;
+        }
+        lastScanoutDrops_=scanout.scanoutDrops;
+        lastScanoutRepeats_=scanout.scanoutRepeats;
         const bool vrrCapable = gfx::vrrPresentationAvailable(vrr_);
         // ADL reports FreeSync availability in this mode, without a scanout-active flag.
-        const bool vrrActive = (!vrr_.amd && vrrSync_) || vrr_.enabled || vrr_.inVrrMode;
-        if(scanout.samples||scanout.compositionMode>=0)veyra::log::info("display-latency",std::format("presentToScanoutP50Ms={:.3f} presentToScanoutP95Ms={:.3f} presentToScanoutMaxMs={:.3f} samples={} replacedAtLeast={} compositionMode={} refreshHz={:.3f} vrrCapable={} vrrActive={} (DXGI frame statistics: Present call to the vblank that showed it, VSync and Automatic DXGI presents; Automatic dates only frames named as shown; compositionMode 0 composed 1 overlay 2 none 3 failure -1 unknown; not a photon measurement)",scanout.p50Ms,scanout.p95Ms,scanout.maxMs,scanout.samples,scanout.replacedAtLeast,scanout.compositionMode,sink_.displayRefreshHz(),vrrCapable,vrrActive));
+        const bool vrrActive = currentVrrActive();
+        sink_.setVrrActive(vrrActive);
+        if(scanout.samples||scanout.compositionMode>=0||scanout.scanoutDisplayed>0)veyra::log::info("display-latency",std::format("presentToScanoutP50Ms={:.3f} presentToScanoutP95Ms={:.3f} presentToScanoutMaxMs={:.3f} samples={} replacedAtLeast={} compositionMode={} refreshHz={:.3f} vrrCapable={} vrrActive={} displayedFps={:.2f} scanoutDrops={} scanoutRepeats={} (DXGI frame statistics: Present call to the vblank that showed it, VSync and Automatic DXGI presents; Automatic dates only frames named as shown; compositionMode 0 composed 1 overlay 2 none 3 failure -1 unknown; not a photon measurement)",scanout.p50Ms,scanout.p95Ms,scanout.maxMs,scanout.samples,scanout.replacedAtLeast,scanout.compositionMode,sink_.displayRefreshHz(),vrrCapable,vrrActive,displayedFps_,scanout.scanoutDrops,scanout.scanoutRepeats));
         const double sampleSeconds = scanoutSampleAt_.time_since_epoch().count() > 0
             ? std::chrono::duration<double>(presentEnd - scanoutSampleAt_).count() : 0;
         scanoutSampleAt_ = presentEnd;
@@ -1037,22 +1186,28 @@ void VideoPresenter::close(){
     metadataSent_=false;metadataDirty_=false;lastMetadata_={};sourceMetadata_={};metadataAttempt_={};
     hdrPeakInfo_={};
     refreshMonitor_=nullptr;refreshHz_=0;vrr_={};refreshQueried_=false;vrrSync_=false;displayStateSerial_=0;vrrConfirmAt_.reset();
+    displayCompositionMode_=-1;displayScanoutP95Ms_=-1;displayedFps_=-1.0;lastScanoutDrops_=0;lastScanoutRepeats_=0;
     
     retainedFrame_.reset();
     xessInputId_=0;xessWork_={};xessWorkPosition_=0;
     reflex_.close();reflexFrame_=reflexInputFrame_=0;
     if(presentationRing_.initialized())presentationRing_.drainQueue();
     hasPresented_=false;gpuTimer_.close();compositeTarget_.Reset();exclusionUiTarget_.Reset();exclusionHudlessTarget_.Reset();exclusionUiEnabled_=false;copyBeforePresent_=copyEligible_=false;rtvs_.Reset();
+    // The expansion table is an UPLOAD heap resource with a live mapping; unmap
+    // before releasing it, or the next chain leaks both.
+    if(doviTable_){doviTable_->Unmap(0,nullptr);doviTable_.Reset();}
+    doviTableMapped_=nullptr;doviTableSlot_=doviTableBound_=0;doviExpansionLive_=false;
+    doviPlan_={};doviPreviousPlan_={};doviPlanTemporal_=false;
     probeStats_.Reset();probeReadback_.Reset();probeCpuViews_.Reset();probePass_={};probePending_=false;probeFailed_=false;probeNext_={};probeCurve_={};probeIdentity_={};liveCoverage_={};pass_={};boundComparisonRefs_={};sink_.shutdown();
     adaptiveBlit_.Reset();adaptiveMotionPass_={};adaptivePassesAttempted_=false;
     presentMotionPass_={};presentMotion_={};previousXessWidth_=previousXessHeight_=0;
-    amdObjectDepthPass_={};amdObjectDepth_={};amdObjectDepthView_=-1;
+    amdObjectDepthPass_={};amdObjectDepth_={};amdObjectDepthEnabled_=false;amdObjectDepthView_=-1;
     presentationRing_.shutdown();presentationFence_.Reset();presentationQueue_.Reset();
     if(presentationEvent_){CloseHandle(presentationEvent_);presentationEvent_=nullptr;}
     presentationDevice_=nullptr;presentationFormat_=DXGI_FORMAT_UNKNOWN;window_=nullptr;temporarySurface_=nullptr;
 }
 void VideoPresenter::startDisplayState(){
-    displayCompositionMode_=-1;displayScanoutP95Ms_=-1;
+    displayCompositionMode_=-1;displayScanoutP95Ms_=-1;displayedFps_=-1.0;lastScanoutDrops_=0;lastScanoutRepeats_=0;
     // A new presentation chain (session start): the monitor's stored state
     // applies at once and is checked once more in the background; without one
     // the first configuration waits up to 100 ms for the first answer.
@@ -1074,13 +1229,14 @@ void VideoPresenter::applyDisplayState(const DisplayState& state){
         || observedDisplayGeneration_ != state.generation) {
         tearingDetector_.resetWindow();
         scanoutSampleAt_ = {};
-        displayCompositionMode_=-1;displayScanoutP95Ms_=-1;
+        displayCompositionMode_=-1;displayScanoutP95Ms_=-1;displayedFps_=-1.0;lastScanoutDrops_=0;lastScanoutRepeats_=0;
     }
     observedDisplayGeneration_ = state.generation;
     if(refreshQueried_&&std::abs(hz-refreshHz_)>0.5)veyra::log::info("display-refresh",std::format("monitor refresh={:.3f} Hz (was {:.3f}; window moved or display mode changed)",hz,refreshHz_));
     refreshHz_=hz;sink_.setDisplayRefreshHz(hz);
     if(!(vrr==vrr_)||!refreshQueried_)veyra::log::info("display-vrr",std::format("level={} known={} monitorSupportsVrr={} currentlyCapable={} trueGsync={} capsKnown={} possible={} requested={} active={} displayInVrrMode={} indicator={} simulated={} driver={} status={} refreshHz={:.3f} (NVIDIA G-SYNC / G-SYNC Compatible or AMD FreeSync state of the window's monitor; read-only monitor query, per-application setup is a separate explicit action)",gfx::vrrLevel(vrr),vrr.known,vrr.supportsVrr,vrr.currentlyCapable,vrr.trueGsync,vrr.capsKnown,vrr.possible,vrr.requested,vrr.enabled,vrr.inVrrMode,vrr.indicator,vrr.simulated,vrr.amd?"amd":"nvidia",vrr.status,hz));
     vrr_=vrr;refreshQueried_=true;displayStateSerial_=state.serial;
+    sink_.setVrrActive(currentVrrActive());
 }
 double VideoPresenter::displayRefreshHz(){
     if(!window_)return 0;
@@ -1091,7 +1247,8 @@ double VideoPresenter::displayRefreshHz(){
         // Never apply the previous monitor's VRR/cap to a moved window; its own
         // stored state (an earlier visit) applies at once when there is one.
         refreshMonitor_=monitor;refreshHz_=0;vrr_={};refreshQueried_=false;displayStateSerial_=0;reason="monitor-change";
-        tearingDetector_.resetWindow();scanoutSampleAt_={};displayCompositionMode_=-1;displayScanoutP95Ms_=-1;
+        sink_.setVrrActive(currentVrrActive());
+        tearingDetector_.resetWindow();scanoutSampleAt_={};displayCompositionMode_=-1;displayScanoutP95Ms_=-1;displayedFps_=-1.0;lastScanoutDrops_=0;lastScanoutRepeats_=0;
     }
     if(const auto generation=displayStates_->generation();generation!=displayGeneration_){displayGeneration_=generation;reason="display-change";}
     // request() starts a query only when this monitor's state is stale or
@@ -1106,7 +1263,7 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
     if (scanoutSync_ != requested.display || scanoutFullscreen_ != requested.fullscreen) {
         tearingDetector_.resetWindow();
         scanoutSampleAt_ = {};
-        displayCompositionMode_=-1;displayScanoutP95Ms_=-1;
+        displayCompositionMode_=-1;displayScanoutP95Ms_=-1;displayedFps_=-1.0;lastScanoutDrops_=0;lastScanoutRepeats_=0;
         scanoutSync_ = requested.display;
         scanoutFullscreen_ = requested.fullscreen;
     }
@@ -1168,14 +1325,14 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
     displayRefreshHz();
     const bool wasVrrSync=vrrSync_;
     vrrSync_=vrrSyncWanted(requested,vrr_);
+    sink_.setVrrActive(currentVrrActive());
     // VRR presentation just started: ask the driver once more whether it runs.
     if(vrrSync_&&!wasVrrSync)vrrConfirmAt_=std::chrono::steady_clock::now()+std::chrono::seconds(3);
     if(vrrSync_){requested.display=DisplaySync::Vsync;effective.display=DisplaySync::Vsync;}
-    // On non-NVIDIA VRR (FreeSync / Intel) under UltraLow latency profile,
-    // DXGI flip-model Present(0, ALLOW_TEARING) avoids DWM VSync queuing.
-    const bool vrrTearingFallback=!vrrSync_&&requested.variableRefresh&&requested.display==DisplaySync::Automatic&&
-        requested.latencyProfile==LatencyProfile::UltraLow&&sink_.tearingSupported();
-    const bool vsync=presentationVsync(requested),tearing=presentationTearing(requested)||vrrTearingFallback;
+    // Never silently force DXGI_PRESENT_ALLOW_TEARING on non-VRR or unconfirmed displays
+    // under Automatic sync: tearing is only enabled when the user explicitly selects Tearing
+    // (the previous `!vrrSync_` fallback had inverted logic and enabled tearing on fixed-refresh monitors).
+    const bool vsync=presentationVsync(requested),tearing=presentationTearing(requested);
     providerOwnedPresentation_=xessActive();
     // The interface translates this line piece by piece at " · " and "；"
     // (UiLanguage), so every piece is its own catalog entry without separators.

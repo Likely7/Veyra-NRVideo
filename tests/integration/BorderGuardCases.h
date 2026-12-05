@@ -64,6 +64,7 @@ static int borderGuardCases(int argc, wchar_t** argv) {
         gd.runtimeAbsPath = runtimeDir.wstring();
         if (provider == L"vfg") {
             gd.frameGenerationBackend = engine::FrameGenerationBackend::Vfg;
+            gd.vfgPerfOptimized = false; // DirectML VFG handles border repair natively in final merge
             if (borderGuardOn) { gd.flowWidth = W / 2; gd.flowHeight = H / 2; gd.borderGuardOwnHalfFlow = true; }
         } else if (provider == L"fsr") {
             gd.frameGenerationBackend = engine::FrameGenerationBackend::Fsr;

@@ -21,6 +21,7 @@
 #include <format>
 #include <sstream>
 #include <mutex>
+#include <thread>
 #include <utility>
 extern "C" {
 #include <libavutil/frame.h>
@@ -35,6 +36,33 @@ namespace {
 int64_t host100ns(){return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()/100;}
 int64_t qpc100ns(){LARGE_INTEGER q{},f{};QueryPerformanceCounter(&q);QueryPerformanceFrequency(&f);return int64_t(static_cast<long double>(q.QuadPart)*10000000/f.QuadPart);}
 void check(HRESULT hr,const char* op){if(FAILED(hr)){log::error("screen",std::format("{} hr=0x{:08X}",op,uint32_t(hr)));winrt::check_hresult(hr);}}
+// WGC IGraphicsCaptureItemInterop::CreateForWindow (and CreateForMonitor on
+// some shells) requires an STA thread; calling it from EngineController's MTA
+// thread returns E_ACCESSDENIED (0x80070005). GraphicsCaptureItem is agile, so
+// create it on a short-lived STA thread and pass an agile_ref back to MTA.
+void createCaptureItemOnSta(HWND window,HMONITOR monitor,winrt::agile_ref<GraphicsCaptureItem>& outAgile,HRESULT& outHr){
+    outAgile={};
+    outHr=E_FAIL;
+    std::thread sta([&]{
+        try{
+            winrt::init_apartment(winrt::apartment_type::single_threaded);
+            struct StaApartmentGuard {~StaApartmentGuard()noexcept{winrt::uninit_apartment();}} guard;
+            {
+                auto interop=winrt::get_activation_factory<GraphicsCaptureItem,IGraphicsCaptureItemInterop>();
+                GraphicsCaptureItem item{nullptr};
+                if(window)outHr=interop->CreateForWindow(window,winrt::guid_of<GraphicsCaptureItem>(),winrt::put_abi(item));
+                else outHr=interop->CreateForMonitor(monitor,winrt::guid_of<GraphicsCaptureItem>(),winrt::put_abi(item));
+                if(SUCCEEDED(outHr)&&item)outAgile=winrt::make_agile(item);
+                else if(SUCCEEDED(outHr))outHr=E_FAIL;
+            }
+        }catch(const winrt::hresult_error& e){
+            outHr=e.code();
+        }catch(...){
+            outHr=E_FAIL;
+        }
+    });
+    sta.join();
+}
 struct NativeHandle {HANDLE value=nullptr;~NativeHandle(){if(value)CloseHandle(value);}};
 // A window on a hidden virtual desktop is still composed and captured, but many
 // programs stop drawing while their desktop is not shown (Chromium browsers treat it
@@ -408,9 +436,19 @@ bool ScreenCaptureSource::open(const SourceOpenDesc& desc){
             p.startDuplication();DXGI_OUTDUPL_DESC d{};p.duplication->GetDesc(&d);p.poolSize={int(d.ModeDesc.Width),int(d.ModeDesc.Height)};
         }else{
             if(!GraphicsCaptureSession::IsSupported())throw winrt::hresult_error(E_NOTIMPL,L"系统不支持 Windows Graphics Capture");
-            auto interop=winrt::get_activation_factory<GraphicsCaptureItem,IGraphicsCaptureItemInterop>();
-            if(window)check(interop->CreateForWindow(window,winrt::guid_of<GraphicsCaptureItem>(),winrt::put_abi(p.item)),"CreateForWindow");
-            else check(interop->CreateForMonitor(monitor,winrt::guid_of<GraphicsCaptureItem>(),winrt::put_abi(p.item)),"CreateForMonitor");
+            winrt::agile_ref<GraphicsCaptureItem> agileItem;
+            HRESULT createHr=E_FAIL;
+            createCaptureItemOnSta(window,monitor,agileItem,createHr);
+            if(FAILED(createHr)){
+                const char* op=window?"CreateForWindow":"CreateForMonitor";
+                if(window&&createHr==E_ACCESSDENIED){
+                    log::error("screen",std::format("{} hr=0x{:08X} (STA; target window may be elevated/UIPI-blocked or DRM/protected)",op,uint32_t(createHr)));
+                    throw winrt::hresult_error(createHr,L"无法采集此窗口：目标窗口可能以管理员权限运行（请尝试以管理员身份运行 Veyra），或启用了防截屏 / DRM 保护");
+                }
+                check(createHr,op);
+            }
+            p.item=agileItem.get();
+            if(!p.item)check(E_FAIL,window?"CreateForWindow":"CreateForMonitor");
             ComPtr<IDXGIDevice> dxgi;check(device.As(&dxgi),"DXGI device");winrt::com_ptr<IInspectable> inspectable;
             check(CreateDirect3D11DeviceFromDXGIDevice(dxgi.Get(),inspectable.put()),"WinRT device");p.wrapped=inspectable.as<winrt::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice>();
             p.poolSize=p.item.Size();p.pool=Direct3D11CaptureFramePool::CreateFreeThreaded(p.wrapped,DirectXPixelFormat(p.format),2,p.poolSize);

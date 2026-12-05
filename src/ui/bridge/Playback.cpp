@@ -26,6 +26,7 @@ bool QmlPlayerBridge::isCapture() const { return impl_->snapshot.capture; }
 bool QmlPlayerBridge::hasSource() const { return impl_->snapshot.running || impl_->snapshot.image; }
 bool QmlPlayerBridge::openingSource() const { return impl_->openingSource; }
 bool QmlPlayerBridge::captureEnhancementLoading() const { return impl_->snapshot.captureEnhancementLoading && !impl_->snapshot.failed; }
+bool QmlPlayerBridge::nrPreparing() const { return impl_->snapshot.running && impl_->snapshot.nrPreparing && !impl_->snapshot.failed; }
 double QmlPlayerBridge::position() const { return impl_->snapshot.position; }
 double QmlPlayerBridge::duration() const { return impl_->snapshot.duration; }
 double QmlPlayerBridge::progress() const {
@@ -123,6 +124,36 @@ bool QmlPlayerBridge::submitFpsKnown() const { return xessPresenting(impl_->snap
 double QmlPlayerBridge::submitLowFps() const { return submitLowFpsKnown() ? *impl_->snapshot.submissionLow1Fps : 0.0; }
 bool QmlPlayerBridge::submitLowFpsKnown() const { return !xessPresenting(impl_->snapshot) && impl_->snapshot.submissionLow1Fps.has_value(); }
 QString QmlPlayerBridge::submitFpsLabel() const { return xessPresenting(impl_->snapshot) ? tr("SDK 提交") : tr("提交"); }
+bool QmlPlayerBridge::scanoutStatsActive() const {
+    const auto& s = impl_->snapshot;
+    return !xessPresenting(s) && s.scanoutStatsSupported && s.scanoutFps.has_value();
+}
+bool QmlPlayerBridge::scanoutFpsKnown() const { return scanoutStatsActive(); }
+double QmlPlayerBridge::scanoutFps() const { return scanoutStatsActive() ? *impl_->snapshot.scanoutFps : 0.0; }
+bool QmlPlayerBridge::scanoutLowFpsKnown() const {
+    return scanoutStatsActive() && impl_->snapshot.scanoutDisplayLow1Fps.has_value();
+}
+double QmlPlayerBridge::scanoutLowFps() const {
+    return scanoutLowFpsKnown() ? *impl_->snapshot.scanoutDisplayLow1Fps : 0.0;
+}
+bool QmlPlayerBridge::scanoutComposed() const { return impl_->snapshot.scanoutComposed; }
+double QmlPlayerBridge::scanoutDrops() const { return double(impl_->snapshot.scanoutDrops); }
+double QmlPlayerBridge::scanoutRepeats() const { return double(impl_->snapshot.scanoutRepeats); }
+QString QmlPlayerBridge::scanoutFpsHint() const {
+    const auto& s = impl_->snapshot;
+    if (scanoutStatsActive()) {
+        if (s.scanoutComposed) {
+            return tr("真实上屏帧率（窗口合成，基于 DXGI 刷新统计）· 上屏丢帧 %1 · 重复 %2")
+                .arg(qulonglong(s.scanoutDrops)).arg(qulonglong(s.scanoutRepeats));
+        }
+        return tr("真实上屏帧率（独立翻转，基于 DXGI 刷新统计）· 上屏丢帧 %1 · 重复 %2")
+            .arg(qulonglong(s.scanoutDrops)).arg(qulonglong(s.scanoutRepeats));
+    }
+    return tr("允许撕裂或 XeSS 模式下 Windows 无法直接统计真实上屏");
+}
+QString QmlPlayerBridge::scanoutLowFpsHint() const {
+    return tr("仅统计最近 10 秒真实上屏间隔的最慢 1% 均值（折算为帧率），不混用提交帧率；需要约 10 秒上屏记录，允许撕裂或 XeSS 模式下无法统计");
+}
 double QmlPlayerBridge::lateMs() const { return impl_->snapshot.lateMs; }
 double QmlPlayerBridge::lateP95Ms() const { return impl_->snapshot.lateP95Ms; }
 QString QmlPlayerBridge::metricsSummary() const {
@@ -330,6 +361,26 @@ void QmlPlayerBridge::bindOpeningSession(bool startupFullscreen) {
 
 void QmlPlayerBridge::openPath(const QString& path) { openPath(path, false); }
 
+void QmlPlayerBridge::openMedia(const QString& path, double startPositionSec,
+                                const QString& subtitlePath) {
+    const QString trimmed = path.trimmed();
+    if (trimmed.isEmpty()) return;
+    openPath(trimmed, false);
+    if (startPositionSec >= 0.0) {
+        if (startPositionSec >= 0.5 && impl_->openingSessionId) {
+            impl_->resumeSession = impl_->openingSessionId;
+            impl_->resumeAt = startPositionSec;
+        } else {
+            impl_->resumeSession = 0;
+            impl_->resumeAt = 0.0;
+        }
+    }
+    const QString sub = subtitlePath.trimmed();
+    if (!sub.isEmpty()) {
+        loadSubtitleFile(sub);
+    }
+}
+
 void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
     if (path.isEmpty() || !acceptSourceRequest(startupFullscreen)) return;
     QString openTarget = path;
@@ -424,6 +475,8 @@ void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
     options.network.autoReconnect=impl_->prefBool("networkAutoReconnect",true);
     options.network.timeshiftSeconds=impl_->prefInt("networkTimeshift",0);
     options.network.corrupt=media::corruptPolicyFromId(impl_->prefString("networkCorrupt").toStdString());
+    // "HLG auto-detect", read at open like the options above.
+    options.iptvHlgCompatibility = impl_->prefBool("iptvHlgCompatibility", false);
     impl_->engine.open(impl_->videoWindow, wide, options);
     bindOpeningSession(startupFullscreen);
     impl_->playlistSession = impl_->openingSessionId;
@@ -528,6 +581,55 @@ void QmlPlayerBridge::togglePlayPause() {
     if (pause) suspendGameSub();
     veyra::log::info("ui-transport", pause ? "pause" : "resume");
 }
+void QmlPlayerBridge::setPaused(bool pause) {
+    const auto& s = impl_->snapshot;
+    using T = engine::TransportState;
+    if (s.image || s.transport == T::Opening || s.transport == T::Stopping) return;
+    if (pause) {
+        if (s.running && s.transport == T::Playing) {
+            impl_->engine.pause(true);
+            suspendGameSub();
+            veyra::log::info("ui-transport", "pause");
+        }
+        return;
+    }
+    if (s.running && s.transport == T::Paused) {
+        impl_->engine.pause(false);
+        veyra::log::info("ui-transport", "resume");
+        return;
+    }
+    if (!s.running || s.transport == T::Ended) {
+        const QString file = QString::fromStdWString(impl_->sourceLabel);
+        if (!file.isEmpty() && (QFileInfo(file).isFile() || media::networkMediaInput(impl_->sourceLabel))) {
+            openPath(file);
+        }
+    }
+}
+QJsonObject QmlPlayerBridge::playbackStatus() const {
+    const auto& s = impl_->snapshot;
+    using T = engine::TransportState;
+    QString state = QStringLiteral("idle");
+    if (impl_->openingSource || s.transport == T::Opening) {
+        state = QStringLiteral("opening");
+    } else if (s.transport == T::Playing) {
+        state = QStringLiteral("playing");
+    } else if (s.transport == T::Paused) {
+        state = QStringLiteral("paused");
+    } else if (s.transport == T::Ended || s.transport == T::Stopping || s.transport == T::Failed ||
+               (!s.running && !impl_->sourceLabel.empty())) {
+        state = QStringLiteral("stopped");
+    }
+    const QString currentPath = utf8Of(impl_->sourceLabel);
+    const double pos = std::max(0.0, s.position);
+    const double dur = std::max(0.0, s.duration);
+    return QJsonObject{
+        {QStringLiteral("state"), state},
+        {QStringLiteral("path"), currentPath},
+        {QStringLiteral("positionSec"), pos},
+        {QStringLiteral("durationSec"), dur},
+        {QStringLiteral("paused"), s.transport == T::Paused},
+    };
+}
 void QmlPlayerBridge::stopPlayback() {
     suspendGameSub();
     impl_->startupFullscreen.cancel();
@@ -624,7 +726,11 @@ bool QmlPlayerBridge::takeScreenshot() {
     const QString path = QDir(folder).filePath(name);
     uint64_t revision=0;
     if(!restoreNrLabPreview(&revision))return false;
-    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)),revision);
+    const QString modeStr = hdrScreenshotMode();
+    const auto hdrMode = modeStr == QLatin1String("both") ? sink::HdrScreenshotMode::Both
+        : modeStr == QLatin1String("hdr") ? sink::HdrScreenshotMode::HdrOnly
+        : sink::HdrScreenshotMode::AutoSdr;
+    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)),revision,hdrMode);
     impl_->pendingScreenshot=path;
     impl_->pendingScreenshotDeadline=QDateTime::currentMSecsSinceEpoch()+30000;
     impl_->lastScreenshot.clear();

@@ -5,6 +5,7 @@
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
+
 #include <memory>
 
 namespace veyra::ui {
@@ -20,6 +21,7 @@ public:
 
     void setEnabled(bool enabled);
     void setTraditionalChinese(bool traditionalChinese);
+    void setSourceLabels(QString radioLabel, QString podcastLabel);
     void setOffsetMs(int offsetMs);
     void setNpcMode(int mode);
     void setAppearance(GameSubAppearance appearance);
@@ -34,6 +36,8 @@ public:
     QVariantMap music() const;
     QVariantMap police() const;
     QString statusText() const;
+    QString directory() const;
+    QString databaseName() const;
     qint64 workerStartupMs() const;
     bool hasFailed() const;
 

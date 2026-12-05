@@ -1,5 +1,6 @@
 #include "veyra/sink/VideoEncoder.h"
 #include "veyra/sink/MfLiveEncoder.h"
+#include "veyra/sink/AnnexBParameterSets.h"
 #include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/pipeline/GpuPassUtils.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
@@ -175,6 +176,7 @@ public:
 
 private:
     bool setupTypes();
+    bool renegotiateOutputType();
     bool applyRateControl();
     bool readExtradata();
     bool createOutputSample(IMFSample** sample);
@@ -434,6 +436,34 @@ bool MfVideoEncoder::setupTypes(){
     return true;
 }
 
+bool MfVideoEncoder::renegotiateOutputType(){
+    const GUID desiredSubtype=hevc_?MFVideoFormat_HEVC:MFVideoFormat_H264;
+    ComPtr<IMFMediaType> selected;
+    HRESULT lastHr=MF_E_NO_MORE_TYPES;
+    for(DWORD index=0;index<64;++index){
+        ComPtr<IMFMediaType> type;
+        const HRESULT getHr=transform_->GetOutputAvailableType(outputId_,index,&type);
+        if(getHr==MF_E_NO_MORE_TYPES)break;
+        if(FAILED(getHr)||!type){lastHr=getHr;break;}
+        GUID subtype{};
+        if(SUCCEEDED(type->GetGUID(MF_MT_SUBTYPE,&subtype))&&subtype!=desiredSubtype)continue;
+        const HRESULT setHr=transform_->SetOutputType(outputId_,type.Get(),0);
+        if(SUCCEEDED(setHr)){selected=type;break;}
+        lastHr=setHr;
+        log::info("mf-encoder",std::format("stream change SetOutputType index={} failed hr={}",index,hrName(setHr)));
+    }
+    if(!selected){
+        log::error("mf-encoder",std::format("stream change output renegotiation failed hr={}",hrName(lastHr)));
+        error_=std::format(L"StreamChange SetOutputType HRESULT=0x{:08X}",unsigned(lastHr));
+        return false;
+    }
+    outputType_=selected;
+    if(!check(transform_->GetOutputStreamInfo(outputId_,&outputInfo_),L"GetOutputStreamInfo"))return false;
+    outputProvidesSamples_=(outputInfo_.dwFlags&(MFT_OUTPUT_STREAM_PROVIDES_SAMPLES|MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES))!=0;
+    if(!readExtradata())log::warn("mf-encoder","stream change readExtradata failed; will fall back to in-band parameter sets");
+    return true;
+}
+
 bool MfVideoEncoder::readExtradata(){
     ComPtr<IMFMediaType> current;
     if(FAILED(transform_->GetOutputCurrentType(outputId_,&current))||!current){
@@ -441,15 +471,20 @@ bool MfVideoEncoder::readExtradata(){
         return false;
     }
     UINT32 size=0;
-    if(FAILED(current->GetBlobSize(MF_MT_MPEG_SEQUENCE_HEADER,&size))||size==0){
-        log::error("mf-encoder","the MFT did not publish MF_MT_MPEG_SEQUENCE_HEADER (SPS/PPS)");
+    const HRESULT sizeHr=current->GetBlobSize(MF_MT_MPEG_SEQUENCE_HEADER,&size);
+    if(FAILED(sizeHr)||size==0){
+        if(extradata_.empty()){
+            log::info("mf-encoder",std::format("MF_MT_MPEG_SEQUENCE_HEADER not yet published (hr={} size={}); deferring extradata",hrName(sizeHr),size));
+        }
+        return true;
+    }
+    std::vector<uint8_t> bytes(size);
+    const HRESULT blobHr=current->GetBlob(MF_MT_MPEG_SEQUENCE_HEADER,bytes.data(),size,nullptr);
+    if(FAILED(blobHr)){
+        log::error("mf-encoder",std::format("GetBlob(sequence header) failed hr={}",hrName(blobHr)));
         return false;
     }
-    extradata_.resize(size);
-    if(FAILED(current->GetBlob(MF_MT_MPEG_SEQUENCE_HEADER,extradata_.data(),size,nullptr))){
-        log::error("mf-encoder","GetBlob(sequence header) failed");
-        return false;
-    }
+    extradata_=std::move(bytes);
     log::info("mf-encoder",std::format("sequence header bytes={}",extradata_.size()));
     return true;
 }
@@ -523,7 +558,18 @@ bool MfVideoEncoder::writeSample(IMFSample* sample){
     // Export: the ordinal frame index. Live recorder: microseconds.
     const int64_t index=liveTimestamps_?int64_t(time/10):llround(double(time)*double(fpsNum_)/double(fpsDen_)/double(kTicksPerSecond));
     UINT32 clean=0;
-    const bool key=SUCCEEDED(sample->GetUINT32(MFSampleExtension_CleanPoint,&clean))&&clean!=0;
+    bool key=SUCCEEDED(sample->GetUINT32(MFSampleExtension_CleanPoint,&clean))&&clean!=0;
+    if(extradata_.empty()){
+        readExtradata();
+        if(extradata_.empty()){
+            auto parsed=extractAnnexBParameterSets(data,length,hevc_);
+            if(!parsed.empty()){
+                extradata_=std::move(parsed);
+                log::info("mf-encoder",std::format("extracted in-band Annex-B parameter sets bytes={}",extradata_.size()));
+            }
+        }
+    }
+    if(!key&&containsAnnexBIdr(data,length,hevc_))key=true;
     const bool accepted=writer_(data,length,index,key);
     buffer->Unlock();
     if(!accepted)log::error("mf-encoder",std::format("mux rejected the encoded frame index={} bytes={}",index,length));
@@ -561,8 +607,8 @@ bool MfVideoEncoder::drainOutputs(bool waitForOutput){
         }
         if(hr==MF_E_TRANSFORM_STREAM_CHANGE){
             if(provided)provided->Release();
-            log::info("mf-encoder","stream change requested; renegotiating types");
-            if(!setupTypes()||!readExtradata())return false;
+            log::info("mf-encoder","stream change requested; renegotiating output type");
+            if(!renegotiateOutputType())return false;
             continue;
         }
         if(FAILED(hr)){

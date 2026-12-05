@@ -9,6 +9,7 @@
 #include "veyra/engine/EffectChain.h"
 #include "../../apps/veyra/ui/LiveStatusHistory.h"
 #include "../../apps/veyra/ui/GpuAdapterFilter.h"
+#include "veyra/sink/AnnexBParameterSets.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/engine/PreviewView.h"
 #include "veyra/source/CaptureAudioClock.h"
@@ -42,6 +43,16 @@ void loginStartupContracts(const std::filesystem::path& output) {
 
     require(startup::executableForPlayer(version) == launcher && startup::executableForPlayer(nextVersion) == launcher,
             "update or rollback keeps the same root launcher");
+    const auto stablePlayer = package / activeFolder / playerName;
+    fs::create_directories(stablePlayer.parent_path());
+    std::ofstream(stablePlayer, std::ios::binary).put('v');
+    require(startup::executableForPlayer(stablePlayer) == stablePlayer,
+            "v2 app/ requires current-version.txt before resolving to the root launcher");
+    std::ofstream(package / versionState, std::ios::binary) << "2.2.4\n\n";
+    require(startup::executableForPlayer(stablePlayer) == launcher,
+            "v2 app/ portable layout with current-version.txt resolves to the root launcher");
+    require(activeVersionDirectory(package, installedVersions(package)) == package / activeFolder,
+            "v2 app/ activates when no same-version legacy versions/ directory shadows it");
     require(startup::executableForPlayer(standalone) == standalone, "standalone resolves its actual player");
     const auto command = startup::commandFor(launcher);
     const auto standaloneCommand = startup::commandFor(standalone);
@@ -275,8 +286,103 @@ void gpuAdapterFilterContracts(){
     require(both.size()==2&&both[0].id=="10de:2f04:00000001"&&both[1].id=="10de:2f04:00000001#1","two identical real cards are both listed");
     require(filter({{0x1234,1,1,7,0}},{}).empty(),"a zero-memory adapter of another vendor is not listed before counters arrive");
 }
+void annexBParameterSetsContracts(){
+    using veyra::sink::extractAnnexBParameterSets;
+    using veyra::sink::containsAnnexBIdr;
+    require(extractAnnexBParameterSets(nullptr,0,false).empty()&&!containsAnnexBIdr(nullptr,0,false),
+            "null buffer returns empty parameter sets and no IDR");
+    const std::vector<uint8_t> tiny{0x00,0x00,0x01};
+    require(extractAnnexBParameterSets(tiny.data(),tiny.size(),false).empty()&&!containsAnnexBIdr(tiny.data(),tiny.size(),false),
+            "start-code-only buffer returns empty and no IDR");
+
+    // H.264 4-byte start codes: SPS (7) + PPS (8) + IDR (5)
+    const std::vector<uint8_t> h264FourByte{
+        0x00,0x00,0x00,0x01, 0x67,0x64,0x00,0x1F,
+        0x00,0x00,0x00,0x01, 0x68,0xEE,0x3C,0x80,
+        0x00,0x00,0x00,0x01, 0x65,0x88,0x84
+    };
+    const std::vector<uint8_t> h264Expected{
+        0x00,0x00,0x00,0x01, 0x67,0x64,0x00,0x1F,
+        0x00,0x00,0x00,0x01, 0x68,0xEE,0x3C,0x80
+    };
+    require(extractAnnexBParameterSets(h264FourByte.data(),h264FourByte.size(),false)==h264Expected,
+            "H.264 4-byte start codes extract SPS and PPS without IDR slice");
+    require(containsAnnexBIdr(h264FourByte.data(),h264FourByte.size(),false),
+            "H.264 IDR (NAL 5) detected with 4-byte start code");
+
+    // H.264 3-byte start codes + duplicate SPS dedup + non-IDR slice (NAL 1)
+    const std::vector<uint8_t> h264ThreeByte{
+        0x00,0x00,0x01, 0x67,0x64,0x00,0x1F,
+        0x00,0x00,0x01, 0x67,0x64,0x00,0x1F,
+        0x00,0x00,0x01, 0x68,0xEE,0x3C,0x80,
+        0x00,0x00,0x01, 0x41,0x9A,0x22
+    };
+    require(extractAnnexBParameterSets(h264ThreeByte.data(),h264ThreeByte.size(),false)==h264Expected,
+            "H.264 3-byte start codes normalize to 4-byte prefixes and dedup identical SPS");
+    require(!containsAnnexBIdr(h264ThreeByte.data(),h264ThreeByte.size(),false),
+            "H.264 non-IDR slice is not reported as IDR");
+    const std::vector<uint8_t> h264ThreeByteIdr{0x00,0x00,0x01,0x65,0x88};
+    require(containsAnnexBIdr(h264ThreeByteIdr.data(),h264ThreeByteIdr.size(),false),
+            "H.264 3-byte start code IDR detected");
+
+    // H.264 missing PPS or SPS returns empty
+    const std::vector<uint8_t> h264NoPps{0x00,0x00,0x00,0x01,0x67,0x64,0x00,0x1F,0x00,0x00,0x00,0x01,0x65,0x88};
+    const std::vector<uint8_t> h264NoSps{0x00,0x00,0x00,0x01,0x68,0xEE,0x3C,0x80,0x00,0x00,0x00,0x01,0x65,0x88};
+    require(extractAnnexBParameterSets(h264NoPps.data(),h264NoPps.size(),false).empty(),
+            "H.264 without PPS returns empty");
+    require(extractAnnexBParameterSets(h264NoSps.data(),h264NoSps.size(),false).empty(),
+            "H.264 without SPS returns empty");
+
+    // HEVC mixed 3-byte & 4-byte start codes: VPS (32) + SPS (33) + PPS (34) + IDR_W_RADL (19)
+    const std::vector<uint8_t> hevcKey{
+        0x00,0x00,0x00,0x01, 0x40,0x01,0x0C,0x01,
+        0x00,0x00,0x01,      0x42,0x01,0x01,0x01,
+        0x00,0x00,0x00,0x01, 0x44,0x01,0xC0,0xF2,
+        0x00,0x00,0x01,      0x26,0x01,0xAF,0x08
+    };
+    const std::vector<uint8_t> hevcExpected{
+        0x00,0x00,0x00,0x01, 0x40,0x01,0x0C,0x01,
+        0x00,0x00,0x00,0x01, 0x42,0x01,0x01,0x01,
+        0x00,0x00,0x00,0x01, 0x44,0x01,0xC0,0xF2
+    };
+    require(extractAnnexBParameterSets(hevcKey.data(),hevcKey.size(),true)==hevcExpected,
+            "HEVC extracts VPS/SPS/PPS with normalized 4-byte start codes");
+    require(containsAnnexBIdr(hevcKey.data(),hevcKey.size(),true),
+            "HEVC IDR_W_RADL (NAL 19) detected");
+
+    // HEVC IDR_N_LP (NAL 20) vs TRAIL_R (NAL 1)
+    const std::vector<uint8_t> hevcIdrNLp{0x00,0x00,0x00,0x01,0x28,0x01,0xAF};
+    const std::vector<uint8_t> hevcTrail{0x00,0x00,0x00,0x01,0x02,0x01,0xD0};
+    require(containsAnnexBIdr(hevcIdrNLp.data(),hevcIdrNLp.size(),true),
+            "HEVC IDR_N_LP (NAL 20) detected");
+    require(!containsAnnexBIdr(hevcTrail.data(),hevcTrail.size(),true),
+            "HEVC non-IDR TRAIL_R is not reported as IDR");
+
+    // HEVC missing VPS, SPS, or PPS returns empty
+    const std::vector<uint8_t> hevcNoVps{
+        0x00,0x00,0x00,0x01, 0x42,0x01,0x01,0x01,
+        0x00,0x00,0x00,0x01, 0x44,0x01,0xC0,0xF2
+    };
+    const std::vector<uint8_t> hevcNoSps{
+        0x00,0x00,0x00,0x01, 0x40,0x01,0x0C,0x01,
+        0x00,0x00,0x00,0x01, 0x44,0x01,0xC0,0xF2
+    };
+    const std::vector<uint8_t> hevcNoPps{
+        0x00,0x00,0x00,0x01, 0x40,0x01,0x0C,0x01,
+        0x00,0x00,0x00,0x01, 0x42,0x01,0x01,0x01
+    };
+    require(extractAnnexBParameterSets(hevcNoVps.data(),hevcNoVps.size(),true).empty(),
+            "HEVC without VPS returns empty");
+    require(extractAnnexBParameterSets(hevcNoSps.data(),hevcNoSps.size(),true).empty(),
+            "HEVC without SPS returns empty");
+    require(extractAnnexBParameterSets(hevcNoPps.data(),hevcNoPps.size(),true).empty(),
+            "HEVC without PPS returns empty");
+    std::cout<<"PASS Annex-B parameter sets: H.264 3/4-byte, HEVC VPS/SPS/PPS, missing-set rejection, IDR detection\n";
+}
+
 int wmain(int argc,wchar_t** argv){try{
     using namespace veyra;
+    annexBParameterSetsContracts();
     gpuAdapterFilterContracts();
     outputRateContracts();
     startupFullscreenContracts();
@@ -404,6 +510,21 @@ int wmain(int argc,wchar_t** argv){try{
         const auto virtualRestored=store.load();
         require(virtualRestored.audioMode==source::kCaptureAudioVirtualSpeaker&&virtualRestored.audioPath==virtualSpeaker.audioPath,
                 "virtual speaker transport and endpoint survive reopening preferences");
+        auto surround=p;
+        surround.videoPath=L"pci#ven_1461&dev_0054&subsys_57301461";
+        surround.audioMode=source::kCaptureAudioGc573Lpcm;
+        surround.audioPath.clear();
+        require(store.save(surround),"save GC573 HDMI LPCM input");
+        const auto surroundRestored=store.load();
+        require(surroundRestored.audioMode==surround.audioMode&&surroundRestored.videoPath==surround.videoPath&&surroundRestored.audioPath.empty(),
+                "GC573 HDMI LPCM stays selected on the video device after reopening preferences");
+        for (const unsigned channels : {6u,8u}) {
+            surround.audioMode=source::kCaptureAudioFromVideoDevice;
+            surround.audioChannels=channels;
+            require(store.save(surround)&&store.load().audioChannels==channels,"explicit DirectShow PCM layout survives restart");
+        }
+        surround.audioMode=source::kCaptureAudioWasapi;
+        require(!store.save(surround),"shared WASAPI layout follows its Windows mix format");
         for(uint32_t connection:{1u,2u}){
             auto native=p;native.videoPath=source::decklink::inputConnectionPath(L"decklink-native:p:0000000000000123:0",connection);native.formatKey=L"decklink:auto";
             require(store.save(native),"save BMD explicit connection using existing preference format");
@@ -427,7 +548,7 @@ int wmain(int argc,wchar_t** argv){try{
         for(int version:{1,2}){
             std::wstring legacy=L"VEYRA_CAPTURE "+std::to_wstring(version)+L"\n\"video\" \"format\" -1 \"\" 0"+(version==2?L" 1":L"")+L"\n";
             {std::ofstream file(std::filesystem::path(argv[1])/"capture-preferences.v1",std::ios::binary|std::ios::trunc);file.write(reinterpret_cast<const char*>(legacy.data()),std::streamsize(legacy.size()*sizeof(wchar_t)));}
-            const auto old=store.load();require(old.videoPath==L"video"&&old.requestedFps==0&&old.formatHintDismissed==(version==2),"old capture preferences migrate without changing device rate");
+            const auto old=store.load();require(old.videoPath==L"video"&&old.requestedFps==0&&!old.audioChannels&&old.formatHintDismissed==(version==2),"old capture preferences migrate as automatic PCM");
         }
     }
     {

@@ -4,36 +4,49 @@
 namespace veyra::gfx {
 enum class GpuPriority : int { Normal=2, High=4, Realtime=5 };
 enum class GpuPriorityState { Pending, Applied, Unavailable, Rejected };
+enum class GpuPriorityHoldReason : unsigned {
+    None=0,
+    AutoPending=1,
+    DwmComposition=2,
+    WindowOccluded=3,
+    GpuOverload=4,
+    ScanoutWait=5
+};
 struct GpuPriorityStatus {
     GpuPriority requested=GpuPriority::High;
     int actual=-1;
     GpuPriorityState state=GpuPriorityState::Pending;
     uint32_t status=0;
     uint64_t revision=0;
-    bool capped=false;   // the effective class is below `requested` (setGpuPriorityCap)
-    bool overloadCapped=false; // the engine's overload guard holds a manual Realtime at High
+    bool capped=false;          // effective class is below `requested` due to a cap
+    bool computeCapped=false;   // below `requested` due to computeCap (AMD HIP compatibility)
+    bool coRunningCapped=false; // below `requested` due to co-running cap (OBS / Douyin)
+    bool overloadCapped=false;  // automatic Realtime held at High by engine GpuOverloadGuard
     // "Auto" asked for this class (fullscreen Realtime). It is held at High until the
-    // engine confirms the display shows Veyra without DWM composition (D1, 2.2.3 plan).
+    // engine confirms the display is not reporting explicit DWM composition.
     bool automatic=false;
-    bool autoHeld=false;       // automatic Realtime currently held at High for that reason
+    bool autoHeld=false;        // automatic Realtime currently held at High by AutoRealtimeGate
+    GpuPriorityHoldReason overloadReason=GpuPriorityHoldReason::None;
+    GpuPriorityHoldReason autoHoldReason=GpuPriorityHoldReason::None;
 };
 // Own process only. Does not create a device, adjust CPU priority, elevate or
 // change another process. Pending requests are retried once a GPU session exists.
 void requestGpuPriority(GpuPriority,bool automatic=false);
 void applyRequestedGpuPriority();
 GpuPriorityStatus gpuPriorityStatus();
-// Highest class to use while another program shares the GPU (Realtime = no cap). The
-// class applied is the lower of the request and the cap; `requested` keeps the request.
+// Hard co-running cap (explicit obsCompat=="on", Douyin live companion). Applies to
+// both automatic and manual requests; Realtime = no cap.
 void setGpuPriorityCap(GpuPriority cap);
+// Automatic-only co-running cap (obsCompat=="auto"). Ignored when automatic == false
+// so a manual Realtime selection is a hard user override. Realtime = no cap.
+void setGpuPriorityAutoCap(GpuPriority cap);
 // Highest class an in-process compute runtime survives here (AMD HIP self-test,
-// AmdHipPreflight.h). Independent of the cap above; the lowest of the three applies.
+// AmdHipPreflight.h). Hard hardware cap: applies to both automatic and manual requests.
 void setGpuPriorityComputeCap(GpuPriority cap);
-// Highest class while the GPU is overloaded (engine GpuOverloadGuard, 2.2.3
-// stabilisation P0-1): Realtime = no cap. Independent of the two caps above.
-void setGpuPriorityOverloadCap(GpuPriority cap);
-// D1 (2.2.3 plan, issue #437): an automatic Realtime request is held at High until the
-// engine confirms the display is not reporting DWM composition (AutoRealtimeGate); under
-// composition Realtime held Present -> scanout at P95 28 ms against 12 ms at High.
-// false (the start) caps it at High.
-void setGpuPriorityAutoRealtime(bool confirmed);
+// Automatic-only overload cap (engine GpuOverloadGuard). Ignored when automatic == false.
+// Realtime = no cap.
+void setGpuPriorityOverloadCap(GpuPriority cap,GpuPriorityHoldReason reason=GpuPriorityHoldReason::GpuOverload);
+// Automatic fullscreen Realtime gate (AutoRealtimeGate). Ignored when automatic == false.
+// false (the start) caps automatic Realtime at High.
+void setGpuPriorityAutoRealtime(bool confirmed,GpuPriorityHoldReason reason=GpuPriorityHoldReason::AutoPending);
 }

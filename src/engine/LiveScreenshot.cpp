@@ -3,6 +3,7 @@
 #include "veyra/Log.h"
 
 #include <chrono>
+#include <cwctype>
 #include <filesystem>
 #include <format>
 #include <objbase.h>
@@ -10,33 +11,46 @@
 
 namespace veyra::engine {
 namespace {
-LiveScreenshot::Result writeScreenshot(std::wstring path, sink::ImageReadback readback) {
+bool isJpegExtension(const std::wstring& path) {
+    auto ext = std::filesystem::path(path).extension().wstring();
+    for (auto& c : ext) c = std::towlower(c);
+    return ext == L".jpg" || ext == L".jpeg";
+}
+LiveScreenshot::Result writeScreenshot(std::wstring path, sink::ImageReadback readback,
+                                       sink::HdrScreenshotMode hdrMode, float hdrSourcePeakNits) {
     const bool hdr = readback.format != DXGI_FORMAT_R8G8B8A8_UNORM;
     const auto result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     if (FAILED(result)) {
         log::warn("image-save", std::format("live screenshot COM initialization failed hr=0x{:08X}", unsigned(result)));
-        return {std::move(path), hdr, false};
+        return {std::move(path), {}, hdr, false, false};
     }
     struct ComScope { ~ComScope() { CoUninitialize(); } } com;
     try {
-        if (hdr) path = std::filesystem::path(path).replace_extension(L".jxr").wstring();
         sink::RgbaImage raw;
-        if (!sink::readImagePixels(readback, raw)) return {std::move(path), hdr, false};
+        if (!sink::readImagePixels(readback, raw)) return {std::move(path), {}, hdr, false, false};
         readback.buffer.Reset();
-        const auto extension = std::filesystem::path(path).extension();
-        const bool saved = hdr ? sink::saveHdrScreenshot(path, raw, readback.format) :
-            sink::saveImage(path, raw, extension == L".jpg" || extension == L".jpeg", sink::ImageAlpha::Opaque);
-        if (saved) log::info("image-save", std::format("live screenshot saved extent={}x{} hdr={}", raw.width, raw.height, hdr));
-        return {std::move(path), hdr, saved};
+        if (hdr) {
+            auto saved = sink::saveHdrFrame(path, raw, readback.format, hdrMode, hdrSourcePeakNits);
+            if (saved.saved) {
+                log::info("image-save", std::format("live HDR screenshot saved extent={}x{} mode={} convertedToSdr={} dual={}",
+                    raw.width, raw.height, int(hdrMode), saved.convertedToSdr, !saved.secondaryPath.empty()));
+            }
+            return {std::move(saved.primaryPath), std::move(saved.secondaryPath), true, saved.convertedToSdr, saved.saved};
+        }
+        const bool saved = sink::saveImage(path, raw, isJpegExtension(path), sink::ImageAlpha::Opaque);
+        if (saved) log::info("image-save", std::format("live screenshot saved extent={}x{} hdr=false", raw.width, raw.height));
+        return {std::move(path), {}, false, false, saved};
     } catch (const std::exception& e) {
         log::warn("image-save", std::format("live screenshot write error: {}", e.what()));
-        return {std::move(path), hdr, false};
+        return {std::move(path), {}, hdr, false, false};
     }
 }
 }
 
-void LiveScreenshot::request(std::wstring path) {
+void LiveScreenshot::request(std::wstring path, sink::HdrScreenshotMode hdrMode, float hdrSourcePeakNits) {
     path_ = std::move(path);
+    hdrMode_ = hdrMode;
+    hdrSourcePeakNits_ = hdrSourcePeakNits;
 }
 
 bool LiveScreenshot::active() const {
@@ -52,7 +66,7 @@ bool LiveScreenshot::record(ID3D12GraphicsCommandList* list, const Frame& frame)
     Microsoft::WRL::ComPtr<ID3D12Device> device;
     if (!frame.texture || FAILED(frame.texture->GetDevice(IID_PPV_ARGS(&device))) ||
         !sink::prepareImageReadback(device.Get(), frame.texture, readback_)) {
-        failed_ = Result{std::exchange(path_, {}), frame.hdrMode != 0, false};
+        failed_ = Result{std::exchange(path_, {}), {}, frame.hdrMode != 0, false, false};
         return false;
     }
     sink::recordImageReadback(list, frame.texture, readback_);
@@ -78,18 +92,20 @@ std::optional<LiveScreenshot::Result> LiveScreenshot::poll() {
             const bool hdr = readback_.format != DXGI_FORMAT_R8G8B8A8_UNORM;
             readback_ = {};
             fence_.Reset();
-            return Result{std::exchange(path_, {}), hdr, false};
+            return Result{std::exchange(path_, {}), {}, hdr, false, false};
         }
         if (completed >= fenceValue_) {
             fence_.Reset();
             const bool hdr = readback_.format != DXGI_FORMAT_R8G8B8A8_UNORM;
             auto captured = std::exchange(readback_, {});
             auto path = std::exchange(path_, {});
+            const auto mode = hdrMode_;
+            const float peak = hdrSourcePeakNits_;
             try {
-                writer_ = std::async(std::launch::async, writeScreenshot, std::move(path), std::move(captured));
+                writer_ = std::async(std::launch::async, writeScreenshot, std::move(path), std::move(captured), mode, peak);
             } catch (const std::exception& e) {
                 log::warn("image-save", std::format("live screenshot writer start failed: {}", e.what()));
-                return Result{{}, hdr, false};
+                return Result{{}, {}, hdr, false, false};
             }
         }
     }

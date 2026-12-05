@@ -2,6 +2,7 @@
 // source's deferred Run, bounded mailbox, and reader-buffer lifetime.
 #include "veyra/source/CaptureCardSource.h"
 #include "veyra/source/CaptureFrameRate.h"
+#include "veyra/engine/DeadlineWait.h"
 #include "veyra/sink/HdmiBitstreamOutput.h"
 #include "veyra/Log.h"
 #include <windows.h>
@@ -17,6 +18,58 @@ extern "C" {
 #include <libavutil/imgutils.h>
 }
 int wmain(int argc,wchar_t** argv){
+    if(argc==2&&wcscmp(argv[1],L"--deadline-wait")==0){
+        // Regression test for the 2.2.3 "Pro Audio" busy-spin bug:
+        // CaptureCardSource/ScreenCaptureSource use manual-reset arrival events.
+        // Passing nullptr for wakeEvent (waitLive(waitingForSource=false)) must
+        // actually sleep instead of returning immediately, while still waking
+        // immediately on auto-reset gpuReadyEvent.
+        veyra::engine::DeadlineWait dw;
+        HANDLE manualSignaled=CreateEventW(nullptr,TRUE,TRUE,nullptr);
+        HANDLE autoGpuReady=CreateEventW(nullptr,FALSE,FALSE,nullptr);
+        if(!manualSignaled||!autoGpuReady)return 2;
+        int failures=0;
+        const auto check=[&](bool ok,const char* msg){printf("%s %s\n",ok?"PASS":"FAIL",msg);failures+=!ok;};
+        // 1. Passing a signaled manual-reset event wakes immediately (documents the old bug).
+        const auto t0=std::chrono::steady_clock::now();
+        const bool wokeManual=dw.slice(2.0,manualSignaled,autoGpuReady,nullptr);
+        const double manualMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();
+        check(wokeManual&&manualMs<1.0,"signaled manual-reset wakeEvent returns immediately as expected when waitingForSource=true");
+        // 2. Omitting wakeEvent (waitingForSource=false) sleeps cleanly for the slice duration.
+        const auto t1=std::chrono::steady_clock::now();
+        const bool wokeNone=dw.slice(2.0,nullptr,autoGpuReady,nullptr);
+        const double sleepMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t1).count();
+        check(!wokeNone&&sleepMs>=1.4,"omitting wakeEvent sleeps cleanly instead of busy-spinning");
+        // 3. Auto-reset GPU ready event still wakes immediately when wakeEvent is nullptr.
+        SetEvent(autoGpuReady);
+        const auto t2=std::chrono::steady_clock::now();
+        const bool wokeGpu=dw.slice(2.0,nullptr,autoGpuReady,nullptr);
+        const double gpuMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t2).count();
+        check(!wokeGpu&&gpuMs<1.0,"auto-reset gpuReadyEvent wakes immediately when wakeEvent is nullptr");
+        // 4. Auto-reset event stays unsignaled after waking (no spin on second slice).
+        const auto t3=std::chrono::steady_clock::now();
+        dw.slice(2.0,nullptr,autoGpuReady,nullptr);
+        const double sleep2Ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t3).count();
+        check(sleep2Ms>=1.4,"auto-reset gpuReadyEvent does not busy-spin on subsequent slice");
+        printf("DEADLINE_WAIT manualMs=%.3f sleepMs=%.3f gpuMs=%.3f sleep2Ms=%.3f\n",manualMs,sleepMs,gpuMs,sleep2Ms);
+        CloseHandle(manualSignaled);
+        CloseHandle(autoGpuReady);
+        return failures?1:0;
+    }
+    if(argc==2&&wcscmp(argv[1],L"--gc573-audio-selection")==0){
+        using namespace veyra::source;
+        const CaptureDevice gc573{L"Live Gamer 4K",L"PCI#VEN_1461&DEV_0054&SUBSYS_57301461&REV_00"};
+        const CaptureDevice other{L"Other card",L"PCI#VEN_1461&DEV_0054&SUBSYS_00001461"};
+        const bool encoded=CaptureCardSource::makeCapturePath(0,gc573,0,kCaptureAudioGc573Lpcm,nullptr).find(L":-6::")!=std::wstring::npos;
+        const bool scoped=CaptureCardSource::makeCapturePath(0,other,0,kCaptureAudioGc573Lpcm,nullptr).empty();
+        const auto embedded=CaptureCardSource::makeCapturePath(0,other,0,kCaptureAudioFromVideoDevice,nullptr,0,0,L"",6);
+        const CaptureDevice audio{L"DirectShow PCM",L"dshow-audio-path"};
+        const auto separate=CaptureCardSource::makeCapturePath(0,other,0,0,&audio,0,0,L"",8);
+        const auto disabled=CaptureCardSource::makeCapturePath(0,other,0,kCaptureAudioDisabled,nullptr,0,0,L"",8);
+        const bool ok=encoded&&scoped&&embedded.ends_with(L"?audioChannels=6")&&separate.ends_with(L"?audioChannels=8")&&disabled.empty();
+        printf("%s explicit DirectShow surround layouts and GC573 device scoping\n",ok?"PASS":"FAIL");
+        return ok?0:1;
+    }
     if (argc == 2 && wcscmp(argv[1], L"--elgato-audio-selection") == 0) {
         using namespace veyra::source;
         const CaptureDevice mk2{L"Game Capture 4K60 Pro MK.2",
@@ -25,14 +78,20 @@ int wmain(int argc,wchar_t** argv){
             LR"(@device:pnp:\\?\PCI#VEN_12AB&DEV_0710#INSTANCE-A#{audio})"};
         const CaptureDevice waveMk2{L"Game Capture 4K60 Pro MK.2 Audio (Game Capture 4K60 Pro MK.2)",
             LR"(@device:cm:{category}\wave:{mk2})"};
+        const CaptureDevice wasapiMk2{L"Game Capture 4K60 Pro MK.2 Audio (Game Capture 4K60 Pro MK.2)",
+            L"{0.0.1.00000000}.{mk2-wasapi}", false, true};
         const CaptureDevice fourKx{L"Game Capture 4K X", LR"(\\?\usb#vid_0fd9&pid_x#capture-a#{video})"};
         const CaptureDevice otherFourKx{fourKx.name, LR"(\\?\usb#vid_0fd9&pid_x#capture-b#{video})"};
         const CaptureDevice audioFourKx{L"Digital Audio Interface (Elgato 4K X)",
             LR"(@device:cm:{category}\wave:{4kx})"};
         const CaptureDevice microphone{L"Microphone (Game Capture 4K X)",
             LR"(@device:cm:{category}\wave:{mic})"};
-        const CaptureDevice uac{fourKx.name, L"{wasapi}", false, true};
+        const CaptureDevice wasapiMic{L"Microphone (Game Capture 4K X)",
+            L"{0.0.1.00000000}.{mic-wasapi}", false, true};
+        const CaptureDevice uac{fourKx.name, L"{0.0.1.00000000}.{wasapi-4kx}", false, true};
+        const CaptureDevice uacZh{LR"(数字音频接口 (Elgato 4K X))", L"{0.0.1.00000000}.{wasapi-4kx-zh}", false, true};
         const CaptureDevice other{L"HDMI Capture", LR"(\\?\usb#other#input#{video})", true};
+        const CaptureDevice otherWasapi{L"Digital Audio Interface (HDMI Capture)", L"{0.0.1.00000000}.{other-wasapi}", false, true};
         auto embedded = fourKx;
         embedded.hasEmbeddedAudio = true;
         int failures = 0;
@@ -45,22 +104,38 @@ int wmain(int argc,wchar_t** argv){
             return CaptureCardSource::recommendElgatoCaptureAudio(video.path,
                 {videos.begin(), videos.size()}, {inputs.begin(), inputs.size()});
         };
-        check(match(mk2, {mk2}, {waveMk2, audioMk2}) == 1, "MK.2 uses the physical DirectShow pin ahead of its Wave alias");
-        check(match(fourKx, {fourKx}, {microphone, uac, audioFourKx}) == 2, "unique 4K X DirectShow audio can be matched by its model");
-        check(!match(fourKx, {fourKx, otherFourKx}, {audioFourKx}), "two identical capture cards need explicit name-only selection");
+        check(match(mk2, {mk2}, {waveMk2, audioMk2, wasapiMk2}) == 2,
+              "MK.2 prefers its WASAPI endpoint ahead of DirectShow filters when available");
+        check(match(mk2, {mk2}, {waveMk2, audioMk2}) == 1,
+              "MK.2 falls back to the physical DirectShow pin ahead of its Wave alias when no WASAPI endpoint exists");
+        check(match(fourKx, {fourKx}, {microphone, uac, audioFourKx}) == 1,
+              "4K X prefers its WASAPI endpoint ahead of the DirectShow Wave wrapper");
+        check(match(fourKx, {fourKx}, {microphone, uacZh, audioFourKx}) == 1,
+              "4K X matches localized Chinese WASAPI digital audio interface endpoint");
+        check(match(fourKx, {fourKx}, {microphone, audioFourKx}) == 1,
+              "unique 4K X DirectShow audio remains the fallback when no WASAPI endpoint exists");
+        check(!match(fourKx, {fourKx, otherFourKx}, {uac, audioFourKx}),
+              "two identical capture cards need explicit name-only selection");
         check(!match(fourKx, {fourKx}, {audioFourKx, {audioFourKx.name, L"@device:cm:other"}}),
-              "two name-only inputs remain unselected");
-        check(!match(fourKx, {fourKx}, {microphone, uac}), "automatic setup does not open a microphone or WASAPI source");
+              "two name-only DirectShow inputs remain unselected");
+        check(!match(fourKx, {fourKx}, {uac, uacZh}),
+              "two ambiguous WASAPI endpoints of the same model remain unselected");
+        check(!match(fourKx, {fourKx}, {microphone, wasapiMic}),
+              "automatic setup does not open a DirectShow or WASAPI microphone");
         check(!match(mk2, {mk2}, {{audioMk2.name, LR"(\\?\pci#ven_12ab&dev_0710#instance-b#{audio})"}}),
               "the dedicated hardware audio path of a different instance is not opened");
-        check(match(embedded, {embedded}, {microphone, uac}) == kCaptureAudioFromVideoDevice,
-              "an advertised embedded audio pin stays available on the selected Elgato device");
+        check(match(embedded, {embedded}, {microphone, wasapiMic}) == kCaptureAudioFromVideoDevice,
+              "an advertised embedded audio pin stays available when no capture WASAPI/DirectShow input matches");
         check(!match(other, {other}, {audioFourKx}), "unrelated devices keep their existing audio default");
         const std::vector<CaptureDevice> inputs{microphone, uac, audioFourKx};
         const auto selected = CaptureCardSource::recommendElgatoCaptureAudio(fourKx.path, {&fourKx, 1}, inputs);
-        check(selected == 2 && CaptureCardSource::makeCapturePath(0, fourKx, 1, *selected,
-                  &inputs[size_t(*selected)]).starts_with(L"capture2:"),
-              "the recommended input becomes a stable DirectShow capture connection");
+        const auto encoded = selected ? CaptureCardSource::makeCapturePath(0, fourKx, 1, *selected, &inputs[size_t(*selected)]) : std::wstring{};
+        check(selected == 1 && encoded.starts_with(L"capture2:") && encoded.find(L":-3:") != std::wstring::npos,
+              "the recommended WASAPI input becomes a stable capture2 WASAPI connection");
+        check(CaptureCardSource::recommendCaptureAudio(other.path, {&other, 1}, {&otherWasapi, 1}) == 0,
+              "generic card with embedded audio prefers a matching WASAPI digital audio endpoint");
+        check(CaptureCardSource::recommendCaptureAudio(other.path, {&other, 1}, {}) == kCaptureAudioFromVideoDevice,
+              "generic card with embedded audio falls back to embedded audio when no WASAPI endpoint exists");
 
         // Universal multi-endpoint capture audio ranking (PCIe HWS & USB MCS 4K-T900)
         const CaptureDevice hwsVideo{L"UHD Video 1 (HWS Capture Card)",
@@ -72,8 +147,8 @@ int wmain(int argc,wchar_t** argv){
             {L"UHD Audio 1 (HWS Capture Card)", L"@device:cm:{33D9A762-90C8-11D0-BD43-00A0C911CE86}\\wave:{44444444-4444-4444-4444-444444444444}", false, false},
             {L"UHD Audio 1 (HWS Capture Card)", L"{0.0.1.00000000}.{44444444-4444-4444-4444-444444444444}", false, true},
         };
-        check(CaptureCardSource::recommendCaptureAudio(hwsVideo.path, {&hwsVideo, 1}, hwsAudios) == 3,
-              "HWS multi-endpoint card prefers UHD Audio 1 ahead of Line In 1 and Audio 2");
+        check(CaptureCardSource::recommendCaptureAudio(hwsVideo.path, {&hwsVideo, 1}, hwsAudios) == 4,
+              "HWS multi-endpoint card prefers UHD Audio 1 WASAPI ahead of DirectShow, Line In 1 and Audio 2");
 
         const CaptureDevice mcsVideo{L"MCS 4K-T900",
             LR"(\\?\usb#vid_048d&pid_900c&mi_00#9&51958b&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global)"};
@@ -83,8 +158,8 @@ int wmain(int argc,wchar_t** argv){
             {L"HDMI (MCS 4K-T900)", L"{0.0.1.00000000}.{77777777-7777-7777-7777-777777777777}", false, true},
             {L"HDMI (MCS 4K-T900)", L"@device:cm:{33D9A762-90C8-11D0-BD43-00A0C911CE86}\\wave:{77777777-7777-7777-7777-777777777777}", false, false},
         };
-        check(CaptureCardSource::recommendCaptureAudio(mcsVideo.path, {&mcsVideo, 1}, mcsAudios) == 3,
-              "MCS 4K-T900 prefers HDMI ahead of LINE IN and MIC");
+        check(CaptureCardSource::recommendCaptureAudio(mcsVideo.path, {&mcsVideo, 1}, mcsAudios) == 2,
+              "MCS 4K-T900 prefers HDMI WASAPI ahead of DirectShow, LINE IN and MIC");
         return failures ? 1 : 0;
     }
     if (argc == 4 && wcscmp(argv[1], L"--bitstream-capture") == 0) {
@@ -263,8 +338,8 @@ int wmain(int argc,wchar_t** argv){
     check(recoveryDrop,"drop invalidates temporal history");
     check(recovered.readAgeMs<100,"latest frame callback age below 100ms");
     printf("received=%llu dropped=%llu callbackFps=%.3f readAgeMs=%.3f\n",recovered.received,recovered.dropped,recovered.callbackFps,recovered.readAgeMs);
-    printf("audioBlocks=%llu format=%uHz/%ubit validBits=%u underruns=%llu underrunFrames=%llu peak=%.5f resets=%llu\n",
-        audio.inputBlocks,audio.inputSampleRate,audio.inputContainerBits,audio.inputValidBits,audio.underruns,
+    printf("audioBlocks=%llu format=%uHz/%ubit validBits=%u inputChannels=%u outputChannels=%u underruns=%llu underrunFrames=%llu peak=%.5f resets=%llu\n",
+        audio.inputBlocks,audio.inputSampleRate,audio.inputContainerBits,audio.inputValidBits,audio.inputChannels,audio.outputChannels,audio.underruns,
         audio.underrunFrames,audio.inputPeak,audio.resets);
     source.close();CoUninitialize();return failures?1:0;
 }

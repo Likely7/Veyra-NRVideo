@@ -104,6 +104,8 @@ class _ObsView:
         self.state = self.empty()
         self.until = None
         self.size, self.position = 1, 0
+        self.radio_label = '电台:\u00a0'
+        self.podcast_label = '播客:\u00a0'
 
     @staticmethod
     def empty(state='SEARCHING'):
@@ -128,18 +130,23 @@ class _ObsView:
             self.until = None
             self.state = self.empty()
 
-    def set_appearance(self, size, position):
+    def set_appearance(self, size, position, radio_label=None, podcast_label=None):
         with self.lock:
             if size is not None:
                 self.size = size
             if position is not None:
                 self.position = position
+            if radio_label is not None:
+                self.radio_label = radio_label
+            if podcast_label is not None:
+                self.podcast_label = podcast_label
 
     def snapshot(self):
         with self.lock:
             expired = self.until is not None and _clock_us() >= self.until
             return dict(self.empty('LOST') if expired else self.state,
-                        caption_size=self.size, caption_position=self.position, caption_top=self.position==1)
+                        caption_size=self.size, caption_position=self.position, caption_top=self.position==1,
+                        radio_label=self.radio_label, podcast_label=self.podcast_label)
 
 
 def _start_obs(view):
@@ -303,8 +310,14 @@ class _Stream:
             if ('caption_size' in settings and (type(size) is not int or not 0 <= size <= 2)
                     or 'caption_position' in settings and (type(position) is not int or not 0 <= position <= 2)):
                 raise ProtocolError('invalid caption size or position')
-            if self.obs is not None and (size is not None or position is not None):
-                self.obs.set_appearance(size, position)
+            radio_label = settings.get('radio_label')
+            podcast_label = settings.get('podcast_label')
+            if (('radio_label' in settings and not isinstance(radio_label, str))
+                    or ('podcast_label' in settings and not isinstance(podcast_label, str))):
+                raise ProtocolError('Config source labels must be strings')
+            if self.obs is not None and (size is not None or position is not None
+                                         or radio_label is not None or podcast_label is not None):
+                self.obs.set_appearance(size, position, radio_label, podcast_label)
             if self.offset_ms != offset:
                 self.presented_cue = None
                 self.presented_police = None

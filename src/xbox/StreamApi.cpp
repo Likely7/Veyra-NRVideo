@@ -63,10 +63,33 @@ HttpsResponse StreamApi::call(const std::string& method, const std::string& path
     r.path = path;
     if (method == "DELETE") r.timeoutMs = 3500;
     r.headers["Content-Type"] = "application/json";
-    r.headers["Authorization"] = "Bearer " + token_;
+    std::function<std::string()> refresh;
+    {
+        std::lock_guard lock(tokenMutex_);
+        r.headers["Authorization"] = "Bearer " + token_;
+        refresh = tokenRefresh_;
+    }
     for (const auto& [k, v] : extraHeaders) r.headers[k] = v;
     if (method == "POST") r.body = body.empty() ? "{}" : body;
-    const HttpsResponse response = http_->send(r);
+    HttpsResponse response = http_->send(r);
+    // A 401/403 on the streaming API usually means the gsToken expired mid-session.
+    // Refresh once and replay; a second refusal is a real error.
+    if ((response.status == 401 || response.status == 403) && refresh) {
+        try {
+            const std::string fresh = refresh();
+            if (!fresh.empty()) {
+                {
+                    std::lock_guard lock(tokenMutex_);
+                    token_ = fresh;
+                }
+                r.headers["Authorization"] = "Bearer " + fresh;
+                log::info("xbox", "streaming token refreshed after HTTP " + std::to_string(response.status));
+                response = http_->send(r);
+            }
+        } catch (const std::exception& e) {
+            log::warn("xbox", std::string("token refresh failed: ") + e.what());
+        }
+    }
     if (response.status < 200 || response.status > 299)
         throw ServiceError(response.status, response.body, method + " " + path + " returned HTTP " + std::to_string(response.status));
     return response;
@@ -97,6 +120,13 @@ std::vector<Console> StreamApi::consoles() {
 }
 
 std::string StreamApi::play(const std::string& serverId, const std::string& locale, bool controlOnly, StreamResolution resolution) {
+    if (controlOnly) {
+        // Controller-only sessions always request the 720p android profile consistently
+        // across settings.osName and X-MS-Device-Info (ignoring video resolution overrides).
+        StreamProfile controlProfile;
+        controlProfile.tier = QualityTier::P720;
+        return play(serverId, locale, controlProfile, StreamResolution::Auto);
+    }
     const json body = {
         {"titleId", ""}, {"systemUpdateGroup", ""}, {"clientSessionId", ""},
         {"settings", {{"nanoVersion", "V3;WebrtcTransport.dll"}, {"enableTextToSpeech", false}, {"highContrast", 0},
@@ -105,12 +135,31 @@ std::string StreamApi::play(const std::string& serverId, const std::string& loca
         {"serverId", serverId}, {"fallbackRegionNames", json::array()},
     };
     std::string deviceInfo = kDeviceInfo;
-    if (controlOnly) {
-        // Greenlight 58e832a1 requests the 720p profile with this OS name.
+    if (resolution == StreamResolution::QuadHd) {
         auto device = json::parse(deviceInfo);
-        device["dev"]["os"]["name"] = "android";
+        const auto [width, height] = streamExtent(resolution);
+        device["dev"]["displayInfo"]["dimensions"] = {{"widthInPixels", width}, {"heightInPixels", height}};
         deviceInfo = device.dump();
-    } else if (resolution == StreamResolution::QuadHd) {
+    }
+    const json j = parse(call("POST", "/v5/sessions/home/play", body.dump(), {{"X-MS-Device-Info", deviceInfo}}), "play");
+    const std::string path = j.value("sessionPath", "");
+    // "v5/sessions/home/<id>"
+    const auto slash = path.find_last_of('/');
+    const std::string id = slash == std::string::npos ? path : path.substr(slash + 1);
+    if (id.empty()) throw std::runtime_error("play returned no session");
+    return id;
+}
+
+std::string StreamApi::play(const std::string& serverId, const std::string& locale, const StreamProfile& profile, StreamResolution resolution) {
+    const json body = {
+        {"titleId", ""}, {"systemUpdateGroup", ""}, {"clientSessionId", ""},
+        {"settings", {{"nanoVersion", "V3;WebrtcTransport.dll"}, {"enableTextToSpeech", false}, {"highContrast", 0},
+                      {"locale", locale}, {"useIceConnection", false}, {"timezoneOffsetMinutes", 480},
+                      {"sdkType", "web"}, {"osName", osNameForTier(profile.tier)}}},
+        {"serverId", serverId}, {"fallbackRegionNames", json::array()},
+    };
+    std::string deviceInfo = deviceInfoForTier(profile.tier);
+    if (resolution == StreamResolution::QuadHd && profile.tier != QualityTier::P720) {
         auto device = json::parse(deviceInfo);
         const auto [width, height] = streamExtent(resolution);
         device["dev"]["displayInfo"]["dimensions"] = {{"widthInPixels", width}, {"heightInPixels", height}};
@@ -200,7 +249,7 @@ std::string StreamApi::exchangeSdp(const std::string& sessionId, const std::stri
     return sdp;
 }
 
-bool StreamApi::teredoIpv4(const std::string& ipv6, std::string* ipv4, int* port) {
+bool StreamApi::teredoIpv4(const std::string& ipv6, std::string* ipv4, int* port, std::string* serverIpv4) {
     in6_addr address{};
     if (InetPtonA(AF_INET6, ipv6.c_str(), &address) != 1) return false;
     const uint8_t* b = address.s6_addr;
@@ -210,13 +259,19 @@ bool StreamApi::teredoIpv4(const std::string& ipv6, std::string* ipv4, int* port
     std::snprintf(text, sizeof(text), "%u.%u.%u.%u", b[12] ^ 0xFFu, b[13] ^ 0xFFu, b[14] ^ 0xFFu, b[15] ^ 0xFFu);
     if (ipv4) *ipv4 = text;
     if (port) *port = p;
+    if (serverIpv4) {
+        char server[INET_ADDRSTRLEN] = {};
+        std::snprintf(server, sizeof(server), "%u.%u.%u.%u", b[4], b[5], b[6], b[7]);
+        *serverIpv4 = server;
+    }
     return true;
 }
 
-std::vector<IceCandidate> StreamApi::parseIce(const std::string& exchangeResponse) {
+std::vector<IceCandidate> StreamApi::parseIce(const std::string& exchangeResponse, bool fullTeredo) {
     std::vector<IceCandidate> out;
     const json list = json::parse(exchangeResponse);
     if (!list.is_array()) throw std::runtime_error("the console's ICE candidates are not an array");
+    int foundation = 10;
     for (const auto& c : list) {
         IceCandidate candidate;
         candidate.candidate = text(c, "candidate");
@@ -229,15 +284,30 @@ std::vector<IceCandidate> StreamApi::parseIce(const std::string& exchangeRespons
             else if (index.is_number_integer()) candidate.sdpMLineIndex = index.get<int>();
         }
         // Greenlight: a Teredo candidate also reaches the console on the IPv4 address and port it hides,
-        // and on port 9002 of that address.
+        // and on port 9002 of that address. The reference mobile client additionally tries the Teredo
+        // server's IPv4 and the Xbox game port 3074 (teredoCandidates.ts); fullTeredo enables those.
         std::istringstream fields(candidate.candidate);
         std::vector<std::string> parts;
         for (std::string part; fields >> part;) parts.push_back(part);
-        std::string ipv4;
+        std::string ipv4, server4;
         int port = 0;
-        if (parts.size() > 4 && parts[4].rfind("2001", 0) == 0 && teredoIpv4(parts[4], &ipv4, &port)) {
-            out.push_back({"a=candidate:10 1 UDP 1 " + ipv4 + " 9002 typ host ", candidate.sdpMid, candidate.sdpMLineIndex});
-            out.push_back({"a=candidate:11 1 UDP 1 " + ipv4 + " " + std::to_string(port) + " typ host ", candidate.sdpMid, candidate.sdpMLineIndex});
+        if (parts.size() > 5 && parts[4].rfind("2001", 0) == 0 && teredoIpv4(parts[4], &ipv4, &port, &server4)) {
+            const int candidatePort = std::atoi(parts[5].c_str());
+            const auto add = [&](const std::string& ip, int p) {
+                const std::string line = "a=candidate:" + std::to_string(foundation++) + " 1 UDP 1 " + ip + " " + std::to_string(p) + " typ host ";
+                for (const auto& existing : out) if (existing.candidate == line) return;
+                out.push_back({line, candidate.sdpMid, candidate.sdpMLineIndex});
+            };
+            if (fullTeredo) {
+                add(ipv4, port);
+                add(server4, candidatePort);
+                add(ipv4, candidatePort);
+                if (candidatePort != 3074) { add(server4, 3074); add(ipv4, 3074); }
+            } else {
+                // Historical two-candidate form, kept byte for byte for the default profile.
+                out.push_back({"a=candidate:10 1 UDP 1 " + ipv4 + " 9002 typ host ", candidate.sdpMid, candidate.sdpMLineIndex});
+                out.push_back({"a=candidate:11 1 UDP 1 " + ipv4 + " " + std::to_string(port) + " typ host ", candidate.sdpMid, candidate.sdpMLineIndex});
+            }
         }
         out.push_back(std::move(candidate));
     }
@@ -250,9 +320,20 @@ std::vector<IceCandidate> StreamApi::exchangeIce(const std::string& sessionId, c
     const std::string path = "/v5/sessions/home/" + sessionId + "/ice";
     call("POST", path, json{{"messageType", "iceCandidate"}, {"candidate", candidates}}.dump());
     try {
-        return parseIce(getExchange(path));
+        return parseIce(getExchange(path), profile_.fullTeredo);
     } catch (const json::exception&) {
         throw std::runtime_error("the console's ICE candidates are not JSON");
+    }
+}
+
+int StreamApi::keepAlivePulseInSeconds(const std::string& sessionId) {
+    const HttpsResponse response = call("GET", "/v5/sessions/home/" + sessionId + "/configuration", "");
+    try {
+        const json j = json::parse(response.body);
+        const int pulse = j.value("keepAlivePulseInSeconds", 0);
+        return pulse > 0 ? pulse : 0;
+    } catch (const json::exception&) {
+        return 0; // the pulse is advisory; a malformed configuration must not break the session
     }
 }
 
@@ -264,7 +345,12 @@ void StreamApi::keepalive(const std::string& sessionId, const RenewToken& renew)
         if (error.status != 401 || !renew) throw;
         std::string replacement;
         try { replacement = renew(); } catch (const std::exception&) {}
-        if (replacement.empty() || replacement == token_) throw;
+        std::string current;
+        {
+            std::lock_guard lock(tokenMutex_);
+            current = token_;
+        }
+        if (replacement.empty() || replacement == current) throw;
         setToken(std::move(replacement));
         call("POST", path, "{}");
     }

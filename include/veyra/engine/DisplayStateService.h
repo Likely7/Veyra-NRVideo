@@ -18,6 +18,12 @@ struct DisplayColorState {
     unsigned peakNits=0,fullFrameNits=0;
     double minNits=0;
     bool peakPlausible=false;
+    // 2026-12-01: where peakNits came from, so the UI can say so instead of showing a
+    // bare number the user cannot judge. See gfx::PresentSink::DisplayPeakInfo.
+    //   0 = nothing usable, 1 = EDID declaration, 2 = DXGI reported
+    uint8_t peakSource=0;
+    // EDID vendor/model, to tell displays apart when several are attached.
+    std::string edidName;
 };
 // Refresh rate, NVIDIA variable-refresh and HDR state of one monitor.
 struct DisplayState {
@@ -33,7 +39,7 @@ struct DisplayState {
 // docs/VRR_EVENT_QUERY_PLAN_2026-10-25.md; HDR 2026-10-26). Nothing re-reads them
 // on a timer: holders may call request() every frame or tick, and a query only
 // runs when the monitor has no state of the current display generation.
-// invalidate() (a display change, the 可变刷新 switch turned on, 刷新显示器状态)
+// invalidate() (a display change, the auto-refresh switch turned on, refresh rate reported)
 // makes every state stale; force is for the session-start check and the VRR
 // confirmation. One
 // query runs at a time on a worker thread and the others wait in a queue.

@@ -47,6 +47,7 @@ std::wstring signatureOf(const std::vector<SubtitleLine>& lines,const SubtitleVi
             line.scaleOverride.value_or(-1),line.shadowOffset.value_or(-1));
         signature+=line.liveCaption?L"L":L"T";
         if(line.gameSubSource!=GameSubSource::Unknown) signature+=std::format(L"S{}",static_cast<int>(line.gameSubSource));
+        if(!line.gameSubSourceLabelOverride.empty()) signature+=std::format(L"P{}:{}",line.gameSubSourceLabelOverride.size(),line.gameSubSourceLabelOverride);
         const auto& s=line.style;
         signature+=std::format(L"{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|",s.back,s.outlineWidth,s.shadow,s.marginL,s.marginR,s.marginV,s.bold,s.italic,s.background,s.font.size());
     }
@@ -195,7 +196,9 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
             format.SetLineAlignment(StringAlignmentNear);
             format.SetFormatFlags(StringFormatFlagsNoClip|StringFormatFlagsMeasureTrailingSpaces);
             auto text=line.text;
-            const auto sourceLabel=entry.gameSub&&!line.secondary?gameSubSourceLabel(line.gameSubSource):std::wstring_view{};
+            const auto defaultSourceLabel=entry.gameSub&&!line.secondary?gameSubSourceLabel(line.gameSubSource):std::wstring_view{};
+            const std::wstring_view sourceLabel=(entry.gameSub&&!line.secondary&&!line.gameSubSourceLabelOverride.empty())
+                ?std::wstring_view(line.gameSubSourceLabelOverride):defaultSourceLabel;
             if(!sourceLabel.empty()) text.insert(0,sourceLabel);
             const bool positioned=line.posX>=0&&line.posY>=0;
             const float availableWidth=entry.liveGroup?liveArea.Width:positioned?layoutWidth:std::max(1.0f,layoutWidth-float(dip(h,std::max(0.0,line.style.marginL)+std::max(0.0,line.style.marginR))));
@@ -204,8 +207,7 @@ void updateSubtitleOverlay(HWND h,const std::vector<SubtitleLine>& lines,const S
             const double refHeight=std::max(1.0,double(dip(h,720)));
             const float heightScale=(!entry.liveGroup&&!line.liveCaption)?float(std::clamp(double(height)/refHeight,0.72,3.0)):1.0f;
             entry.heightScale=heightScale;
-            float fontPixels=float(dip(h,logicalSize))*heightScale;
-            if(entry.gameSub)fontPixels=gameBand.fontPx*(line.secondary?.82f:1.f);
+            float fontPixels=entry.gameSub?(gameBand.fontPx*(line.secondary?.82f:1.f)):(float(dip(h,logicalSize))*heightScale);
             // Measure the complete cue without a height cap. A two-screen
             // rectangle can silently omit the end of a long cue before fitting.
             auto measure=[&](float size){Font font(use,size,toFontStyle(line.style.bold,line.style.italic),UnitPixel);RectF bounds;

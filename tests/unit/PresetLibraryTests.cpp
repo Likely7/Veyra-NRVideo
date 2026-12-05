@@ -1883,12 +1883,114 @@ __declspec(noinline) void testCompactSidecar() {
     check(reopened.put(renamed)&&std::filesystem::exists(compact),"compact sidecar: later saves stay in it");
 }
 
+// Explicit FSR SR provider generation (fsrSrVersion) + Intel Arc FSR4 SR
+// (kVideoSrFsr4 = 28): library v33 / session v28 live in .fsr-sr-ver sidecars
+// so older builds keep loading the files they wrote.
+__declspec(noinline) void testFsrSrProviderStorage() {
+    EnhancementSettings source;source.nr=false;source.sr=true;source.videoSrQuality=kVideoSrFsr;
+    source.fsrSrVersion=FsrSrVersion::Fsr4;source.fsrSrSharpness=50u;
+    const auto path=scratch(L"fsr-sr-library.v1");
+    PresetLibrary library(path);library.setIncludeBuiltins(false);
+    PresetEntry plain;plain.name=L"No SR choice";plain.kind=ChainMode::List;
+    plain.contents=presetContentMask(PresetContent::Chain);plain.chain=toChain(EnhancementSettings{});
+    check(library.load()&&library.put(plain),"FSR SR presets: write a preset without the provider choice");
+    const auto oldBytes=readBytes(path);
+    const auto fsrSrPath=std::filesystem::path(path).concat(L".fsr-sr-ver");
+    check(!std::filesystem::exists(fsrSrPath),
+          "FSR SR presets: automatic provider never needs a v33 sidecar");
+    auto entry=plain;entry.name=L"FSR SR";entry.chain=toChain(source);
+    entry.globals=ChainGlobalSettings::capture(source);
+    check(library.put(entry),"FSR SR presets: store a provider generation and strength");
+    check(readBytes(fsrSrPath).starts_with("VEYRA_PRESET_LIBRARY 33\n")&&readBytes(path)==oldBytes,
+          "FSR SR presets: v33 upgrades into .fsr-sr-ver and leaves the old library intact");
+    EnhancementSettings arcSource;arcSource.nr=false;arcSource.sr=true;arcSource.videoSrQuality=kVideoSrFsr4;
+    auto arcEntry=plain;arcEntry.name=L"Arc FSR4";arcEntry.chain=toChain(arcSource);
+    arcEntry.globals=ChainGlobalSettings::capture(arcSource);
+    check(library.put(arcEntry)&&readBytes(fsrSrPath).starts_with("VEYRA_PRESET_LIBRARY 33\n")&&readBytes(path)==oldBytes,
+          "FSR SR presets: kVideoSrFsr4 = 28 stays in v33 .fsr-sr-ver");
+    PresetLibrary reader(path);reader.setIncludeBuiltins(false);
+    check(reader.load()&&reader.entries().size()==3&&
+          reader.entries()[1].globals&&reader.entries()[1].globals->fsrSrVersion==FsrSrVersion::Fsr4&&
+          reader.entries()[1].globals->fsrSrSharpness==50u&&
+          reader.entries()[2].globals&&reader.entries()[2].globals->videoSrQuality==kVideoSrFsr4,
+          "FSR SR presets: a fresh reader finds the v33 sidecar");
+    auto applied=EnhancementSettings{};PresetLibrary::apply(reader.entries()[1],applied);
+    check(applied.fsrSrVersion==FsrSrVersion::Fsr4&&applied.fsrSrSharpness==50u,
+          "FSR SR presets: applying the chain restores the provider and the sharpening");
+    const auto colourOnly=[&]{auto copy=reader.entries()[1];copy.contents=presetContentMask(PresetContent::Color);return copy;}();
+    applied.fsrSrVersion=FsrSrVersion::Auto;applied.fsrSrSharpness=0u;
+    PresetLibrary::apply(colourOnly,applied);
+    check(applied.fsrSrVersion==FsrSrVersion::Auto&&applied.fsrSrSharpness==0u,
+          "FSR SR presets: a preset without the rendering part leaves the live choice alone");
+    const auto exported=scratch(L"fsr-sr-export.vpreset");
+    check(reader.exportEntry(1,exported)&&readBytes(exported).starts_with("VEYRA_PRESET_LIBRARY 33\n"),
+          "FSR SR presets: a single .vpreset carries v33");
+    PresetLibrary imported(scratch(L"fsr-sr-import.v1"));imported.setIncludeBuiltins(false);std::wstring importedName;
+    check(imported.load()&&imported.importFile(exported,importedName)&&imported.entries().size()==1&&
+          imported.entries().front().globals->fsrSrVersion==FsrSrVersion::Fsr4&&
+          imported.entries().front().globals->fsrSrSharpness==50u,
+          "FSR SR presets: importing the .vpreset keeps the provider and the sharpening");
+    auto bad=entry;bad.name=L"Bad FSR";bad.globals->fsrSrVersion=FsrSrVersion(kFsrSrVersionCount);
+    check(!library.put(bad)&&readBytes(fsrSrPath).starts_with("VEYRA_PRESET_LIBRARY 33\n")&&readBytes(path)==oldBytes,
+          "FSR SR presets: a version past the enum is rejected without touching either file");
+
+    // Prior sidecars (.video-denoise) survive upgrading to .fsr-sr-ver untouched.
+    const auto denoisePath=scratch(L"fsr-sr-denoise.v1");
+    PresetLibrary denoiseLibrary(denoisePath);denoiseLibrary.setIncludeBuiltins(false);
+    auto denoiseSettings=EnhancementSettings{};denoiseSettings.videoDenoiseEnabled=true;denoiseSettings.videoDenoise={.3f,.7f};
+    auto denoiseEntry=plain;denoiseEntry.name=L"Denoise only";denoiseEntry.chain=toChain(denoiseSettings);
+    const auto denoiseSidecar=std::filesystem::path(denoisePath).concat(L".video-denoise");
+    const auto denoiseFsrSr=std::filesystem::path(denoisePath).concat(L".fsr-sr-ver");
+    check(denoiseLibrary.load()&&denoiseLibrary.put(plain)&&denoiseLibrary.put(denoiseEntry)&&
+          readBytes(denoiseSidecar).starts_with("VEYRA_PRESET_LIBRARY 26\n")&&
+          !std::filesystem::exists(denoiseFsrSr),
+          "FSR SR presets: plain video denoise stays library v26 without an FSR SR payload");
+    const auto denoiseBytes=readBytes(denoiseSidecar);
+    check(denoiseLibrary.put(entry)&&readBytes(denoiseSidecar)==denoiseBytes&&
+          readBytes(denoiseFsrSr).starts_with("VEYRA_PRESET_LIBRARY 33\n"),
+          "FSR SR presets: upgrading never overwrites the v26 denoise sidecar");
+    PresetLibrary denoiseReader(denoisePath);denoiseReader.setIncludeBuiltins(false);
+    check(denoiseReader.load()&&denoiseReader.entries().size()==3&&
+          denoiseReader.entries().back().globals&&
+          denoiseReader.entries().back().globals->fsrSrVersion==FsrSrVersion::Fsr4,
+          "FSR SR presets: the .fsr-sr-ver sidecar wins over a leftover .video-denoise");
+
+    const auto sessionPath=scratch(L"fsr-sr-session.v1");
+    auto session=std::make_unique<ChainSession>(ChainSession::initial(EnhancementSettings{}));
+    ChainSessionStore sessions(sessionPath);
+    check(sessions.save(*session),"FSR SR session: save the rollback session");
+    const auto sessionRollback=readBytes(sessionPath);
+    session->configurations[0].fsrSrVersion=FsrSrVersion::Fsr31;session->configurations[0].fsrSrSharpness=25u;
+    check(sessions.save(*session)&&readBytes(sessionPath)==sessionRollback&&
+          readBytes(std::filesystem::path(sessionPath).concat(L".fsr-sr-ver")).starts_with("VEYRA_CHAIN_SESSION 28\n"),
+          "FSR SR session: v28 saves beside the older session and leaves it byte-identical");
+    check(session->select(ChainMode::Node),"FSR SR session: initialize the node configuration");
+    auto document=std::make_shared<NodeEditorDocument>();document->nodes=session->configurations[1].chain;
+    check(document->layout.initialize(document->nodes).accepted,"FSR SR session: create a node editor document");
+    document->globals=static_cast<const ChainGlobalSettings&>(session->configurations[1]);
+    document->globals->fsrSrVersion=FsrSrVersion::Fsr4;document->globals->fsrSrSharpness=75u;
+    document->globals->videoSrQuality=kVideoSrFsr4;
+    session->configurations[1].editor=document;
+    check(sessions.save(*session),"FSR SR session: save the independent editor draft");
+    auto restored=std::make_unique<ChainSession>();ChainSessionStore reopened(sessionPath);
+    check(reopened.load(*restored)&&*restored==*session,
+          "FSR SR session: both modes and the editor draft round-trip");
+    session->configurations[0].fsrSrVersion=FsrSrVersion::Auto;session->configurations[0].fsrSrSharpness=0u;
+    document->globals->fsrSrVersion=FsrSrVersion::Auto;document->globals->fsrSrSharpness=0u;
+    document->globals->videoSrQuality=kVideoSrFsr;
+    check(sessions.save(*session),"FSR SR session: returning to automatic keeps saving");
+    ChainSessionStore finalReader(sessionPath);
+    check(finalReader.load(*restored)&&*restored==*session,
+          "FSR SR session: the saved automatic choice wins over the older provider");
+}
+
 int main(int argc,char** argv) {
     if(argc==3&&std::string_view(argv[1])=="--nr-stack-legacy"){
         testLegacyNrResidualStackStorage(argv[2]);
         return failures?1:0;
     }
     testNrResidualStackStorage();
+    testFsrSrProviderStorage();
     testNvidiaFlowGridStorage();
     testVideoDenoiseStorage();
     testCompactSidecar();

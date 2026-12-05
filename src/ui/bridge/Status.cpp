@@ -1,9 +1,22 @@
 // QML bridge: Status responsibilities.
 #include "veyra/media/FormatBadgeWindow.h"
 #include "../QmlPlayerBridge_p.h"
+#include <unordered_map>
 
 namespace veyra::ui {
 namespace {
+struct FrameTimeTracker {
+    uint64_t sessionId = 0;
+    uint64_t revision = 0;
+    uint64_t lastPresented = 0;
+    int64_t lastPresent100ns = 0;
+    std::chrono::steady_clock::time_point lastProgressWall{};
+    bool valid = false;
+};
+std::unordered_map<const QmlPlayerBridge*, FrameTimeTracker>& frameTimeTrackers() {
+    static std::unordered_map<const QmlPlayerBridge*, FrameTimeTracker> map;
+    return map;
+}
 std::optional<std::vector<int>> timingPath(const engine::EffectChain& chain, const engine::NodeGraphLayout& layout,
                                            const engine::EffectChain& acceptedChain) {
     std::vector<int> path;
@@ -212,6 +225,9 @@ QVariantList QmlPlayerBridge::stageTimings() const {
         item["ms"] = ms;
         item["p95"] = measured && sample.p95 ? *sample.p95 : 0.0;
         item["measured"] = measured;
+        // XeSS generates its frames inside the SDK, where the graph's FG query
+        // cannot time them: say so instead of a bare "unmeasured".
+        item["sdk"] = stage == Stage::FgBatch && fgBackendName() == QLatin1String("xess");
         item["samples"] = measured ? QVariant::fromValue<qulonglong>(sample.samples) : QVariant::fromValue<qulonglong>(0);
         item["domain"] = QStringLiteral("GPU timestamp P95");
         item["color"] = QString::fromUtf8(color);
@@ -518,7 +534,7 @@ void QmlPlayerBridge::updateRunStatus() {
         case engine::FrameGenerationBackend::Anr: tier = QStringLiteral("ANR FG"); break;
         case engine::FrameGenerationBackend::AmdFrc: tier = QStringLiteral("AMD FRC"); break;
         case engine::FrameGenerationBackend::Rife: tier = QStringLiteral("RIFE"); break;
-        case engine::FrameGenerationBackend::AmdVfg: tier = QStringLiteral("AMD VFG"); break;
+        case engine::FrameGenerationBackend::AmdVfg: tier = QStringLiteral("VFG"); break;
         }
         const unsigned requested = s.fgStepDownRequested ? s.fgStepDownRequested : s.applied.multiplier;
         const bool isVfg = s.applied.frameGenerationBackend == engine::FrameGenerationBackend::Vfg;
@@ -542,7 +558,7 @@ void QmlPlayerBridge::updateRunStatus() {
         if (s.fgStepDownAutoRegulate) {
             fgStepText = tr("%1 %2X 已触发 VFG 自动调控，%3").arg(tier).arg(requested).arg(what);
         } else {
-            fgStepText = s.fgStepDownFullMs > 0 && s.fgStepDownBudgetMs > 0
+            fgStepText = s.fgStepDownFullMs > 0 && s.fgStepDownBudgetMs > 0 && s.fgStepDownFullMs > s.fgStepDownBudgetMs
                 ? tr("%1 %2X 每对约 %3 ms，超出 %4 ms 预算，%5").arg(tier).arg(requested)
                       .arg(s.fgStepDownFullMs, 0, 'f', digits).arg(s.fgStepDownBudgetMs, 0, 'f', digits).arg(what)
                 : tr("%1 %2X 超出显卡预算，%3").arg(tier).arg(requested).arg(what);
@@ -576,8 +592,9 @@ void QmlPlayerBridge::updateRunStatus() {
     else if (active) status = tr("采样中");
     else if (s.transport == engine::TransportState::Paused) status = tr("已暂停");
     // P0-2: a step-down the user did not choose is named with its numbers. Applied after
-    // the regular judgement, never over an error, recovery or settings change.
-    if (!fgStepText.isEmpty() && active && !s.applying && !s.failed && !s.remoteRecovering) {
+    // the regular judgement, never over an error, recovery or settings change, and not for
+    // refresh-alignment-only VFG auto-regulate when GPU is within budget.
+    if (!fgStepText.isEmpty() && !s.fgStepDownAutoRegulate && active && !s.applying && !s.failed && !s.remoteRecovering) {
         status = uiText(L"补帧调度降档"); level = QStringLiteral("warn");
         action = tr("性能不足"); hint = fgStepText + tr("。") + fgStepAdvice;
         secondaryFgWarning = false;
@@ -715,8 +732,8 @@ void QmlPlayerBridge::updateRunStatus() {
             case engine::FrameGenerationBackend::Anr: backend = QStringLiteral("ANR FG"); break;
             case engine::FrameGenerationBackend::AmdFrc: backend = QStringLiteral("AMD FRC"); break;
             case engine::FrameGenerationBackend::Rife: backend = QStringLiteral("RIFE"); break;
-            case engine::FrameGenerationBackend::AmdVfg: backend = QStringLiteral("AMD VFG (DirectML)"); break;
-            case engine::FrameGenerationBackend::Vfg: backend = QStringLiteral("NVIDIA VFG"); break;
+            case engine::FrameGenerationBackend::AmdVfg: backend = tr("VFG（性能优化版）"); break;
+            case engine::FrameGenerationBackend::Vfg: backend = s.vfgDmlActive ? tr("VFG（性能优化版）") : tr("VFG（原版）"); break;
             }
             detail << tr("补帧 %1X · %2").arg(s.applied.multiplier)
                           .arg(backend);
@@ -766,12 +783,64 @@ void QmlPlayerBridge::updateRunStatus() {
     if (active && f.rateWindowReady && rate.targetFps>0)ratio=rate.actualFps/rate.targetFps;
     const bool ratioChanged = std::abs(ratio - i.rateRatio) > 0.005;
     i.rateRatio = ratio;
-    // Frame-time line: the submit interval while playing (a real display rate is
-    // not available here), 48 samples = 12 s at the 250 ms cadence.
-    if (active && submitFpsKnown() && submitFps() > 0.5) {
-        i.frameTimes.push_back(1000.0 / submitFps());
-        while (i.frameTimes.size() > 48) i.frameTimes.pop_front();
-    } else if (!s.running && !i.frameTimes.empty()) i.frameTimes.clear();
+    // Frame-time line: real per-tick present pace (delta lastPresent100ns / delta presented,
+    // plus active stall detection) combined with real panel-displayed FPS when available,
+    // instead of a synthetic flat 1000 / 1s-average submitFps line (L4-3.1). 48 samples = 12 s.
+    {
+        auto& trackers = frameTimeTrackers();
+        if (trackers.size() > 16 && !trackers.contains(this)) trackers.clear();
+        if (!s.running) {
+            trackers.erase(this);
+            if (!i.frameTimes.empty()) i.frameTimes.clear();
+        } else if (!active || s.applying) {
+            if (auto it = trackers.find(this); it != trackers.end()) it->second.valid = false;
+        } else {
+            auto& tracker = trackers[this];
+            const bool xess = s.applied.multiplier > 1
+                && s.applied.frameGenerationBackend == engine::FrameGenerationBackend::XeSS
+                && f.xessSdkSubmitFps > 0.0;
+            const uint64_t presented = xess ? f.counters.xessSdkPresented
+                : (f.counters.realPresented + f.counters.generatedPresented);
+            const int64_t presentTime = f.lastPresent100ns;
+            const auto wallNow = std::chrono::steady_clock::now();
+            double tickIntervalMs = 0.0;
+            if (tracker.valid && tracker.sessionId == s.sessionId && tracker.revision == s.applied.revision
+                && presented >= tracker.lastPresented) {
+                if (presented > tracker.lastPresented && presentTime > tracker.lastPresent100ns) {
+                    tickIntervalMs = double(presentTime - tracker.lastPresent100ns)
+                        / (10000.0 * double(presented - tracker.lastPresented));
+                    tracker.lastProgressWall = wallNow;
+                } else if (presented > tracker.lastPresented) {
+                    const double wallMs = std::chrono::duration<double, std::milli>(wallNow - tracker.lastProgressWall).count();
+                    if (wallMs > 1.0) tickIntervalMs = wallMs / double(presented - tracker.lastPresented);
+                    tracker.lastProgressWall = wallNow;
+                } else if (tracker.lastPresented > 0) {
+                    const double stallMs = std::chrono::duration<double, std::milli>(wallNow - tracker.lastProgressWall).count();
+                    if (stallMs >= 100.0) tickIntervalMs = std::min(stallMs, 5000.0);
+                }
+            } else {
+                tracker.lastProgressWall = wallNow;
+            }
+            tracker.sessionId = s.sessionId;
+            tracker.revision = s.applied.revision;
+            tracker.lastPresented = presented;
+            tracker.lastPresent100ns = presentTime;
+            tracker.valid = true;
+
+            const double displayIntervalMs = (s.metrics.displayFps && std::isfinite(*s.metrics.displayFps) && *s.metrics.displayFps > 0.5)
+                ? (1000.0 / *s.metrics.displayFps) : 0.0;
+            double sampleMs = 0.0;
+            if (tickIntervalMs > 0.0 && displayIntervalMs > 0.0) sampleMs = std::max(tickIntervalMs, displayIntervalMs);
+            else if (displayIntervalMs > 0.0) sampleMs = displayIntervalMs;
+            else if (tickIntervalMs > 0.0) sampleMs = tickIntervalMs;
+            else if (submitFpsKnown() && submitFps() > 0.5) sampleMs = 1000.0 / submitFps();
+
+            if (sampleMs > 0.0 && std::isfinite(sampleMs)) {
+                i.frameTimes.push_back(std::clamp(sampleMs, 0.5, 5000.0));
+                while (i.frameTimes.size() > 48) i.frameTimes.pop_front();
+            }
+        }
+    }
     const QString text = detail.join(QStringLiteral(" · "));
     const double gpu = i.gpuUtil.load();
     const double target=active&&f.rateWindowReady&&rate.targetFps>0?rate.targetFps:-1;
@@ -789,6 +858,92 @@ void QmlPlayerBridge::updateRunStatus() {
     i.displayHdr=hdr;i.displayRefreshHz=refreshHz;
     if (changed) emit perfChanged();
     if (!recheckNotice.isEmpty()) emit notice(recheckNotice, recheckFailed);
+    syncAutoWindowsHdr();
+}
+
+void QmlPlayerBridge::syncAutoWindowsHdr(bool immediate) {
+    auto& i = *impl_;
+    const auto now = std::chrono::steady_clock::now();
+    constexpr auto kDebounce = std::chrono::milliseconds(1000);
+    constexpr auto kCooldown = std::chrono::milliseconds(2500);
+
+    const bool enabled = i.prefBool("autoWindowsHdr", false);
+    const auto& s = i.snapshot;
+    const auto curSettings = settings();
+
+    // Keep last known HDR-signal state during transient opening/rebuild windows
+    // so display mode reconfiguration never triggers an on/off oscillation loop.
+    const bool opening = i.openingSource || s.transport == engine::TransportState::Opening;
+    if (!s.running) {
+        i.autoHdrLastSignal = false;
+    } else if (!opening) {
+        i.autoHdrLastSignal = s.sourceHdr || curSettings.videoHdr.enabled;
+    }
+
+    const bool want = enabled && i.presentation.fullscreen && s.running &&
+                      !curSettings.forceSdrPreview && i.autoHdrLastSignal;
+
+    auto restoreManaged = [&](const char* reason) {
+        if (!i.autoHdrManaged) return;
+        const HMONITOR mon = i.autoHdrMonitor;
+        const bool shouldDisable = i.autoHdrSavedState.has_value() && !*i.autoHdrSavedState;
+        i.autoHdrManaged = false;
+        i.autoHdrMonitor = nullptr;
+        i.autoHdrSavedState.reset();
+        i.autoHdrPendingWant.reset();
+        if (shouldDisable && mon && gfx::PresentSink::setMonitorHdrEnabled(mon, false)) {
+            i.autoHdrCooldownUntil = now + kCooldown;
+            i.engine.displayStates().invalidate(reason);
+            veyra::log::info("display-color", std::format("auto-windows-hdr disabled ({})", reason));
+        }
+    };
+
+    if (!enabled) {
+        restoreManaged("auto-windows-hdr-off");
+        return;
+    }
+
+    if (want == i.autoHdrManaged) {
+        i.autoHdrPendingWant.reset();
+        return;
+    }
+
+    if (!immediate) {
+        if (!i.autoHdrPendingWant || *i.autoHdrPendingWant != want) {
+            i.autoHdrPendingWant = want;
+            i.autoHdrPendingSince = now;
+            return;
+        }
+        if (now - i.autoHdrPendingSince < kDebounce || now < i.autoHdrCooldownUntil) return;
+    }
+    i.autoHdrPendingWant.reset();
+
+    if (want) {
+        HWND wnd = i.videoWindow ? GetAncestor(i.videoWindow, GA_ROOT) : nullptr;
+        if (!wnd && i.videoWindow) wnd = i.videoWindow;
+        if (!wnd) if (auto* focus = QGuiApplication::focusWindow()) wnd = reinterpret_cast<HWND>(focus->winId());
+        if (!wnd) { for (auto* w : QGuiApplication::topLevelWindows()) { if (w && w->isVisible()) { wnd = reinterpret_cast<HWND>(w->winId()); break; } } }
+        const HMONITOR mon = wnd ? MonitorFromWindow(wnd, MONITOR_DEFAULTTONEAREST) : nullptr;
+        const auto current = gfx::PresentSink::queryMonitorHdrEnabled(mon);
+        if (!current) return;
+        if (*current) {
+            // User already had Windows HDR on: leave it untouched on exit.
+            i.autoHdrManaged = false;
+            i.autoHdrSavedState.reset();
+            i.autoHdrMonitor = nullptr;
+            return;
+        }
+        if (gfx::PresentSink::setMonitorHdrEnabled(mon, true)) {
+            i.autoHdrManaged = true;
+            i.autoHdrMonitor = mon;
+            i.autoHdrSavedState = false;
+            i.autoHdrCooldownUntil = now + kCooldown;
+            i.engine.displayStates().invalidate("auto-windows-hdr-on");
+            veyra::log::info("display-color", "auto-windows-hdr enabled on fullscreen HDR");
+        }
+    } else {
+        restoreManaged("auto-windows-hdr-restore");
+    }
 }
 
 

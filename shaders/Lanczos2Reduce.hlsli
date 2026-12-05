@@ -1,5 +1,15 @@
 #include "Lanczos2AA.hlsli"
 
+// NR input reduction defines this to 1. In SDR the plain Lanczos
+// result overshoots by ~6% of an edge step, so a dark pixel beside a bright one
+// goes negative; the NR runtime clamps its input at 0 but the residual is taken
+// against this texture, which painted a bright rim inside dark silhouettes.
+// With the define, SDR is clamped to the positive-lobe range like HDR already is.
+// Display scaling and SR resolve leave it 0 and stay byte-identical.
+#ifndef VEYRA_REDUCE_DERING_SDR
+#define VEYRA_REDUCE_DERING_SDR 0
+#endif
+
 // Share a tile of linear samples from ReadLinear(), so the SR resolve
 // decodes/restores a texel once per group.
 // The separable pass needs no full-sized intermediate or extra dispatch.
@@ -48,7 +58,11 @@ struct FilterSum {
     {
         value += color*w;
         weight += w;
+#if VEYRA_REDUCE_DERING_SDR
+        if (w != 0.0) {
+#else
         if (hdr > 0.5 && w != 0.0) {
+#endif
             peak = max(peak, max(color.r, max(color.g, color.b)));
             if (w > 0.0) {
                 lo = min(lo, color.rgb);
@@ -62,7 +76,12 @@ struct FilterSum {
         float4 filtered = value/weight;
         // Clamp HDR across the full luminance range (not only >80 nits) so
         // Lanczos negative lobes never ring HDR shadows negative before NR.
+        // With VEYRA_REDUCE_DERING_SDR (NR input reduction), clamp SDR too.
+#if VEYRA_REDUCE_DERING_SDR
+        filtered.rgb = clamp(filtered.rgb, lo, hi);
+#else
         if (hdr > 0.5) filtered.rgb = clamp(filtered.rgb, lo, hi);
+#endif
         return filtered;
     }
 };
@@ -97,7 +116,9 @@ float4 Filter2x(float4 a, float4 b, float4 c, float4 d, float4 e, float4 f, floa
 {
     const float4 value = -0.00886333*(a+h) - 0.04194003*(b+g)
                           + 0.11650009*(c+f) + 0.43430327*(d+e);
+#if !VEYRA_REDUCE_DERING_SDR
     if (hdr <= 0.5) return value;
+#endif
     const float3 centerHi = max(max(c.rgb, d.rgb), max(e.rgb, f.rgb));
     const float3 centerLo = min(min(c.rgb, d.rgb), min(e.rgb, f.rgb));
     return float4(clamp(value.rgb, centerLo, centerHi), value.a);

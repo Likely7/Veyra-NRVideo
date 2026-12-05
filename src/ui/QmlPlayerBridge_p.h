@@ -93,6 +93,7 @@
 #ifdef VEYRA_ENABLE_REMOTEPLAY
 #include "veyra/remoteplay/Discovery.h"
 #include "veyra/remoteplay/ProfileStore.h"
+#include "veyra/ui/PsnService.h"
 #include "veyra/source/RemotePlaySource.h"
 #endif
 #ifdef VEYRA_ENABLE_XBOX
@@ -256,6 +257,9 @@ struct QmlPlayerBridge::Impl {
     ui::StartupFullscreenRequest startupFullscreen;
     uint64_t vramNoticeSession = 0;   // the session the video-memory warning was shown for
     uint64_t tearingNoticeSession = 0;
+    // Once-per-session hint that the source looks like an undeclared HLG feed.
+    // Same pattern as tearingNoticeSession above.
+    uint64_t iptvHlgHintSession = 0;
 
     // The chain the UI edits, kept in step with the facade's pending settings.
     engine::EffectChain chain;
@@ -522,6 +526,7 @@ struct QmlPlayerBridge::Impl {
     std::wstring captureResolutionChoice, captureRateChoice;
     std::wstring captureRequestedResolution;
     int captureAudioChoice = source::kCaptureAudioDisabled;
+    unsigned captureAudioChannels = 0;
     bool captureVirtualAudioInstalled = false;
     VirtualCaptureAudioSetup* captureVirtualAudioSetup = nullptr;
     bool captureAudioMissing = false;
@@ -537,10 +542,15 @@ struct QmlPlayerBridge::Impl {
     std::optional<std::wstring> ps5FormProfile;
     QString ps5Status;
     std::wstring ps5Profile;                 // file name inside profileDirectory()
+    int ps5OpenGen = -1;                     // owns only this deferred/opening source
     QVariantList ps5ProfileList;
     bool ps5Watching = false;
+    bool ps5MicMuted = false;
     remoteplay::SessionInbox::LoginPinPrompt ps5Prompt,ps5ControlPrompt;
     bool ps5PromptControlOnly=false;
+    QVariantMap ps5LastEndStatus;
+    QString ps5EndNoticed;
+    uint64_t ps5ControlPinCanceledSession = 0;
     struct Ps5Outcome { std::wstring message; std::vector<std::pair<std::string, std::string>> hosts; std::wstring savedPath; bool refreshProfiles = false; };
     std::mutex ps5Mutex;
     Ps5Outcome ps5Outcome;
@@ -554,6 +564,9 @@ struct QmlPlayerBridge::Impl {
     QString ps5ControlNoticed;               // state the last notice was shown for
     int ps5ControlTicks = 0;
     bool ps5ControlNoPair = false;           // switched on without a pairing; cleared once pairings exist
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+    std::unique_ptr<PsnService> psn;
+#endif
 #if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_XBOX)
     remoteplay::ControllerInput controller;
     // One SDL pad reader shared by PS5 stream, PS5 手柄控制, PC and Xbox streaming.
@@ -564,13 +577,13 @@ struct QmlPlayerBridge::Impl {
     bool acquirePad(unsigned user) {
         const bool ok = controller.start(); // no-op once initialized
         padUsers |= user;
-        controller.setFollowLastPressed((padUsers & PadPs5Control) != 0);
+        controller.setFollowLastPressed((padUsers & (PadPs5Control | PadXbox)) != 0);
         return ok;
     }
     void releasePad(unsigned user) {
         padUsers &= ~user;
         if (!padUsers) controller.stop();
-        else controller.setFollowLastPressed((padUsers & PadPs5Control) != 0);
+        else controller.setFollowLastPressed((padUsers & (PadPs5Control | PadXbox)) != 0);
     }
 #endif
     std::jthread ps5Worker;                  // last: joined before what it touches
@@ -642,6 +655,10 @@ struct QmlPlayerBridge::Impl {
     bool displayChecking=false,displayRecheckPending=false,displayChanged=false;
     uint64_t displayRecheckGeneration=0;
     std::chrono::steady_clock::time_point displayRecheckSince{};
+    bool autoHdrManaged=false,autoHdrLastSignal=false;
+    HMONITOR autoHdrMonitor=nullptr;
+    std::optional<bool> autoHdrSavedState,autoHdrPendingWant;
+    std::chrono::steady_clock::time_point autoHdrPendingSince{},autoHdrCooldownUntil{};
     DisplayEventFilter displayEventFilter;
     std::atomic<double> gpuUtil{-1.0};
     // Hardware adapters in Windows' high-performance order (discrete first). The
@@ -800,8 +817,9 @@ struct QmlPlayerBridge::Impl {
         captureFps=capturePrefs.requestedFps;
         captureColor=capturePrefs.colorForDevice(captureDevice);
         captureAudioChoice=source::kCaptureAudioDisabled;
+        captureAudioChannels=capturePrefs.audioChannels;
         captureAudioMissing=false;
-        if(capturePrefs.audioMode==source::kCaptureAudioFromVideoDevice)captureAudioChoice=source::kCaptureAudioFromVideoDevice;
+        if(source::captureAudioIsEmbedded(capturePrefs.audioMode))captureAudioChoice=capturePrefs.audioMode;
         else if(!capturePrefs.audioPath.empty()){
             captureAudioMissing=true;
             for(size_t k=0;k<captureAudio.size();++k)
@@ -831,6 +849,7 @@ struct QmlPlayerBridge::Impl {
             const auto* audio=captureAudioChoice>=0&&size_t(captureAudioChoice)<captureAudio.size()?&captureAudio[size_t(captureAudioChoice)]:nullptr;
             capturePrefs.audioPath=audio?audio->path:std::wstring{};
             capturePrefs.audioMode=audio?audio->audioMode():captureAudioChoice;
+            capturePrefs.audioChannels=captureAudioChannels;
         }
         if(ui::CapturePreferenceStore(dataDir).save(capturePrefs))return true;
         veyra::log::error("capture-ui","capture settings could not be saved");return false;
@@ -853,6 +872,15 @@ struct QmlPlayerBridge::Impl {
             if(desc.VendorId==0x1002||desc.VendorId==0x8086){
                 initial.opticalFlowBackend=engine::OpticalFlowBackend::AmdFidelityFx;
                 initial.videoSrQuality=engine::kVideoSrFsr;
+            }
+            // AMD NR (lmxxf) starts NR -> SR. The network then sees the
+            // native capture frame instead of an SR result reduced back to its 1080p
+            // budget, and the residual needs no bilateral upsample (tested better on
+            // RX 9070 XT + PS5 capture). Preview only; export keeps SR -> NR.
+            if(initial.nrRuntime==engine::NrRuntime::LmxxfAmd){
+                initial.lowLatency=true;
+                for(uint32_t i=0;i<initial.nrLayerCount&&i<initial.nrLayers.size();++i)
+                    initial.nrLayers[i].lowLatencyPairing=true;
             }
             // RX 9000 / RDNA4 starts on FSR 4 ML (the same rule as its menu gate, effectGpu()).
             initial.frameGenerationBackend=engine::defaultFrameGenerationBackend(desc.VendorId,
@@ -978,7 +1006,7 @@ struct QmlPlayerBridge::Impl {
         }
         const auto restored=facade.pendingSettings();
         const bool fgRollback=before.frameGenerationBackend!=restored.frameGenerationBackend||before.multiplier!=restored.multiplier||before.vfgQuality!=restored.vfgQuality||before.vfgAutoRegulate!=restored.vfgAutoRegulate||
-            before.amdVfgFlowResolution!=restored.amdVfgFlowResolution;
+            before.vfgPerfOptimized!=restored.vfgPerfOptimized||before.amdVfgFlowResolution!=restored.amdVfgFlowResolution;
         const bool nrRollback=before.nrRuntime!=restored.nrRuntime;
         const bool nrLabRollback=before.nrModelLab!=restored.nrModelLab;
         const bool srRollback=before.videoSrQuality!=restored.videoSrQuality||before.dualSrQuality!=restored.dualSrQuality;
@@ -997,8 +1025,17 @@ struct QmlPlayerBridge::Impl {
             restoreFg(chain);restoreFg(acceptedChain);
             if(draftGlobals.fgBackend==before.frameGenerationBackend)draftGlobals.fgBackend=restored.frameGenerationBackend;
             if(draftGlobals.vfgQuality==before.vfgQuality)draftGlobals.vfgQuality=restored.vfgQuality;
+            if(draftGlobals.vfgPerfOptimized==before.vfgPerfOptimized)draftGlobals.vfgPerfOptimized=restored.vfgPerfOptimized;
             if(draftGlobals.amdVfgFlowResolution==before.amdVfgFlowResolution)
                 draftGlobals.amdVfgFlowResolution=restored.amdVfgFlowResolution;
+            if(before.vfgAutoRegulate!=restored.vfgAutoRegulate){
+                prefs[QStringLiteral("vfgAutoRegulate")]=restored.vfgAutoRegulate;
+                if(!savePrefs())veyra::log::warn("ui-prefs","rolled-back VFG auto regulation not saved");
+            }
+            if(before.vfgPerfOptimized!=restored.vfgPerfOptimized){
+                prefs[QStringLiteral("vfgPerfOptimized")]=restored.vfgPerfOptimized;
+                if(!savePrefs())veyra::log::warn("ui-prefs","rolled-back VFG perf-optimized preference not saved");
+            }
         }
         if (srRollback) {
             if (draftGlobals.videoSrQuality == before.videoSrQuality)
@@ -1102,6 +1139,7 @@ struct QmlPlayerBridge::Impl {
                 s.srTarget = previous.srTarget; s.videoSrQuality = previous.videoSrQuality;
                 s.dlssSrModel = previous.dlssSrModel;
                 s.fsrSrSharpness=previous.fsrSrSharpness;
+                s.fsrSrVersion=previous.fsrSrVersion;
                 s.vsrStrength=previous.vsrStrength;
                 s.nisSharpness=previous.nisSharpness;
                 s.srPrescale = previous.srPrescale; s.srOutput = previous.srOutput;

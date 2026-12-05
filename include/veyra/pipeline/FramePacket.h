@@ -9,6 +9,7 @@
 #include <d3d12.h>
 
 #include "veyra/pipeline/DoviP7Constants.h"
+#include "veyra/pipeline/DoviCm4.h"
 #include <dxgiformat.h>
 
 struct AVFrame;   // Custom (P5): FFmpeg frame, borrowed for the EL; not owned here
@@ -137,6 +138,30 @@ struct DolbyVisionP5 {
     float curve[3][3] = {{0, 0, 1}, {0, 0, 1}, {0, 0, 1}};
 };
 
+// Where a resolved transfer function came from. A stream that declares nothing is
+// resolved to the documented SDR default, and without provenance the UI could not
+// tell that apart from a stream that really said SDR.
+enum class ColorSource : uint8_t {
+    Unknown = 0,
+    Vui,      // the stream's own VUI carried an explicit value
+    Sei,      // an SEI declared the transfer (reserved; not parsed yet)
+    Manual,   // set by the viewer for this address
+    Fallback, // nothing declared; a documented default was applied
+    IptvHlg   // nothing declared; BT.2020 + >8-bit inferred as HLG (opt-in)
+};
+
+// Short stable id used by the log and the colour status line.
+inline const char* colorSourceName(ColorSource s) {
+    switch (s) {
+    case ColorSource::Vui: return "vui";
+    case ColorSource::Sei: return "sei";
+    case ColorSource::Manual: return "manual";
+    case ColorSource::Fallback: return "fallback";
+    case ColorSource::IptvHlg: return "iptv-hlg";
+    default: return "unknown";
+    }
+}
+
 // Full ingress color metadata. Assumed flags must be set when a value was
 // derived from a documented default (SD->601, HD SDR->709) rather than the
 // container; the UI surfaces these.
@@ -161,6 +186,8 @@ struct ColorDescription {
     bool matrixAssumed = false;
     bool transferAssumed = false;
     bool primariesAssumed = false;
+    // Provenance of the transfer function, for the log and the colour panel.
+    ColorSource colorSource = ColorSource::Unknown;
     // PS5 opt-in reconstruction; legacy file/capture/export sampling is unchanged.
     ChromaLocation chromaLocation = ChromaLocation::Unknown;
     bool reconstructChroma = false;
@@ -263,6 +290,10 @@ struct DoviFrameInfo {
     bool valid=false;
     uint8_t profile=0;
     float minPq=0.0f, maxPq=0.0f, avgPq=0.0f;
+    // Custom: CM v2.9 / v4.0 creative anchors for this frame. Empty when the source
+    // carries L1 only, which leaves the expansion exactly as it was before CM4
+    // existed. See pipeline/DoviCm4.h.
+    DoviCm4Info cm4{};
 };
 
 // Sentinel for DoviFrameInfo::profile when the values came from an HDR10+

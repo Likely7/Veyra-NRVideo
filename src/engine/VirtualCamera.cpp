@@ -96,7 +96,7 @@ struct Surfaces {
         contentWidth=std::max(frame.width,frame.preferredWidth);contentHeight=std::max(frame.height,frame.preferredHeight);
         width=(contentWidth+1)&~1u;height=(contentHeight+1)&~1u;hdrMode=frame.hdrMode;epoch=e;
         std::vector<uint8_t> shader;
-        if(!convert.loadShader("VirtualCameraNv12.dxil",shader)||!convert.create(d,shader,count+2,2,2)||!staging.initialize(d,count))return false;
+        if(!convert.loadShader("VirtualCameraNv12.dxil",shader)||!convert.create(d,shader,count+2,1,2)||!staging.initialize(d,count))return false;
         y=pipeline::makeTexture(d,width,height,DXGI_FORMAT_R8_UNORM,true);
         uv=pipeline::makeTexture(d,width/2,height/2,DXGI_FORMAT_R8G8_UNORM,true);
         if(!y||!uv)return false;
@@ -158,7 +158,8 @@ struct VirtualCamera::State {
     SetupLauncher setupLauncher;
     HANDLE setupProcess=nullptr;
     bool setupRemoves=false;
-    HANDLE wake=CreateEventW(nullptr,FALSE,FALSE,nullptr),done=CreateEventW(nullptr,TRUE,FALSE,nullptr),ownership=nullptr;
+    HANDLE wake=CreateEventW(nullptr,FALSE,FALSE,nullptr),done=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+    std::atomic<HANDLE> ownership{nullptr};
     HANDLE gpuDone=CreateEventW(nullptr,FALSE,FALSE,nullptr); // set by the GPU fence when a readback lands
     std::shared_ptr<Surfaces> pending;
     int pendingIndex=-1;
@@ -177,7 +178,7 @@ struct VirtualCamera::State {
             cadencePresented>1?std::sqrt(cadenceDevSq/double(cadencePresented-1)):0.0,cadenceDevMax,frames.load(),dropped.load()));
         cadenceStart=now;cadencePresented=cadenceTaken=0;cadenceDevSq=cadenceDevMax=0;
     }
-    ~State(){if(wake)CloseHandle(wake);if(done)CloseHandle(done);if(gpuDone)CloseHandle(gpuDone);if(ownership)CloseHandle(ownership);if(setupProcess)CloseHandle(setupProcess);}
+    ~State(){if(wake)CloseHandle(wake);if(done)CloseHandle(done);if(gpuDone)CloseHandle(gpuDone);releaseOwnership();if(setupProcess)CloseHandle(setupProcess);}
     void pollSetupLocked(){
         if(!setupProcess||WaitForSingleObject(setupProcess,0)!=WAIT_OBJECT_0)return;
         DWORD code=ERROR_GEN_FAILURE;GetExitCodeProcess(setupProcess,&code);CloseHandle(setupProcess);setupProcess=nullptr;installing=false;
@@ -235,9 +236,12 @@ struct VirtualCamera::State {
         log::info("virtual-camera",std::format("setup requested remove={} elevation=Windows-consent",remove));
         return true;
     }
+    void releaseOwnership(){
+        if(HANDLE h=ownership.exchange(nullptr,std::memory_order_acq_rel))CloseHandle(h);
+    }
     void stopLocked(){
         if(armed.exchange(false)){++epoch;log::info("virtual-camera","disabled; old picture invalidated");}
-        if(ownership){CloseHandle(ownership);ownership=nullptr;}
+        releaseOwnership();
         SetEvent(wake);
     }
     void fail(std::wstring why){
@@ -246,7 +250,7 @@ struct VirtualCamera::State {
         if(length)WideCharToMultiByte(CP_UTF8,0,why.data(),int(why.size()),detail.data(),length,nullptr,nullptr);
         {std::lock_guard lock(textMutex);error=std::move(why);}
         if(!failed.exchange(true))log::error("virtual-camera",detail);
-        armed=false;SetEvent(wake);
+        armed=false;releaseOwnership();SetEvent(wake);
     }
     void run(){
         video_queue_t* queue=nullptr;
@@ -348,7 +352,7 @@ bool VirtualCamera::start(uint32_t rate,std::wstring& error){
     }
     s.pollSetupLocked();
     if(s.installing){error=L"正在安装摄像机组件，请等待";return false;}
-    if(s.ownership){CloseHandle(s.ownership);s.ownership=nullptr;}
+    s.releaseOwnership();
     const auto directory=modules();
     const auto x64=directory/L"veyra-virtualcam64.dll",x86=directory/L"veyra-virtualcam32.dll";
     std::error_code ec;
@@ -382,7 +386,7 @@ bool VirtualCamera::start(uint32_t rate,std::wstring& error){
         catch(const std::exception&){CloseHandle(owner);error=L"虚拟摄像机工作线程初始化失败";s.fail(error);return false;}
     }
     {std::lock_guard text(s.textMutex);s.error.clear();}
-    s.ownership=owner;s.installed=true;s.failed=false;s.fps=rate;s.frames=s.dropped=0;s.consumerInterval=0;++s.epoch;s.armed=true;
+    s.ownership.store(owner,std::memory_order_release);s.installed=true;s.failed=false;s.fps=rate;s.frames=s.dropped=0;s.consumerInterval=0;++s.epoch;s.armed=true;
     SetEvent(s.wake);log::info("virtual-camera",std::format("enabled fpsCap={} registration={} videoOnly=1",rate,
         s.systemInstalled.load()?(s.systemOutdated.load()?"machine-outdated+current-user":"machine"):"current-user"));return true;
 }
@@ -424,7 +428,12 @@ VirtualCameraStatus VirtualCamera::status()const{
     if(const auto g=s.surfaces.load()){out.processingWidth=g->inputWidth;out.processingHeight=g->inputHeight;}
     {std::lock_guard lock(s.textMutex);out.error=s.error;out.setupError=s.setupError;}return out;
 }
+// While paused, only force a present until the first frame publishes (width > 0);
+// afterward retainUnchanged can reuse the flip buffer without burning 4K readbacks.
 bool VirtualCamera::needsFrame()const{return state_->armed.load()&&state_->width.load()==0;}
+// Keep blocking VideoPresenter::prepareAhead() whenever armed so record() runs at
+// actual Present time instead of early before the flip (#526).
+bool VirtualCamera::blocksPrepareAhead()const{return state_->armed.load();}
 bool VirtualCamera::record(ID3D12GraphicsCommandList* list,const Frame& frame){
     auto& s=*state_;if(!s.armed.load()||!list||!frame.texture||s.pending)return false;
     // The rate the consumer negotiated (its camera format), within the user's cap; 60 until
@@ -434,9 +443,12 @@ bool VirtualCamera::record(ID3D12GraphicsCommandList* list,const Frame& frame){
     int64_t interval=asked?int64_t(asked):10000000/(cap?cap:60);
     if(cap)interval=std::max<int64_t>(interval,10000000/cap);
     if(const auto epoch=s.epoch.load();s.gridEpoch!=epoch){s.grid.reset();s.gridEpoch=epoch;s.cadenceStart=s.cadencePrev=0;}
-    const int64_t now=clock100ns(),stamp=s.grid.take(now,interval);
+    const int64_t now=clock100ns();
+    const int64_t offset=std::clamp<int64_t>(frame.pacingOffset100ns,0,500000);
+    const int64_t logicalNow=now+offset;
+    const int64_t stamp=s.grid.take(logicalNow,interval);
     s.presentedInterval=s.grid.period;
-    s.noteCadence(now,stamp>=0,interval);
+    s.noteCadence(logicalNow,stamp>=0,interval);
     // Test only: every frame the camera saw (VEYRA_TEST_VIRTUALCAM_TRACE=<csv file>).
     static FILE* trace=[]{wchar_t path[1024]{};FILE* f=nullptr;
         if(GetEnvironmentVariableW(L"VEYRA_TEST_VIRTUALCAM_TRACE",path,1024)&&_wfopen_s(&f,path,L"w")==0&&f)std::fputs("now100ns,stamp100ns,interval100ns,generated\n",f);

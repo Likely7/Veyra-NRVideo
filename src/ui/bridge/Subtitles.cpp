@@ -8,6 +8,8 @@
 #include <QCoreApplication>
 #include <QDir>
 #include "veyra/ui/VideoOverlayLayout.h"
+#include <QDesktopServices>
+#include <QUrl>
 
 namespace veyra::ui {
 // --- subtitles (P4-c) --------------------------------------------------------
@@ -212,7 +214,9 @@ QVariantMap QmlPlayerBridge::gameSubPolice() const {
     return active ? gameSub_->police() : QVariantMap{};
 }
 QUrl QmlPlayerBridge::gameSubHudSource() const {
-    const auto file = findGameSubHud(gameSubRoot(QDir(QCoreApplication::applicationDirPath()).filesystemPath()));
+    const auto player = QDir(QCoreApplication::applicationDirPath()).filesystemPath();
+    auto file = findGameSubHud(gameSubRoot(player));
+    if (file.empty()) file = findGameSubHud(player / L"GameSub");
     return file.empty() ? QUrl{} : QUrl::fromLocalFile(QString::fromStdWString(file.wstring()));
 }
 
@@ -228,6 +232,14 @@ QVariantMap QmlPlayerBridge::videoOverlayLayout(double width,double height,doubl
             {"fontPx",b.fontPx}};
 }
 
+QString QmlPlayerBridge::gameSubDatabaseName() const { return gameSub_->databaseName(); }
+QString QmlPlayerBridge::gameSubDirectory() const { return gameSub_->directory(); }
+bool QmlPlayerBridge::openGameSubDirectory() const {
+    const QString path = gameSub_->directory();
+    if (path.isEmpty()) return false;
+    QDir().mkpath(path);
+    return QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+}
 int QmlPlayerBridge::gameSubOffsetMs() const { return clampGameSubOffsetMs(impl_->prefInt("gameSubOffsetMs", 0)); }
 void QmlPlayerBridge::setGameSubOffsetMs(int offsetMs) { setPreference(QStringLiteral("gameSubOffsetMs"), clampGameSubOffsetMs(offsetMs)); }
 int QmlPlayerBridge::gameSubDisplayMode() const {

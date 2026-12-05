@@ -113,7 +113,26 @@ Popup {
     // end; GPU drawing still draws the whole spring.
     property bool holdLanding: (typeof vySoftwareUi !== "undefined" && vySoftwareUi)
         || contentItem.GraphicsInfo.api === GraphicsInfo.Software
-    onAboutToShow: { motion.opening = true; motion.landed = false }
+    onAboutToShow: { motion.opening = true; motion.landed = false; keyIndex = -1 }
+    // Keyboard: Up/Down move a highlight over the enabled options, Enter or Space
+    // picks it (as a click would); Esc closes through closePolicy.
+    property int keyIndex: -1
+    function stepKey(direction) {
+        const n = items.length
+        let i = keyIndex < 0 ? (direction > 0 ? -1 : n) : keyIndex
+        for (let k = 0; k < n; ++k) {
+            i = (i + direction + n) % n
+            const o = items[i]
+            if (o && !o.sep && !o.head && !o.disabled) { keyIndex = i; return }
+        }
+    }
+    // A click or Enter on option `i`: tick it, then report it after the tick shows.
+    function pick(i) {
+        checks = items.map((o, k) => k === i)
+        pickTimer.index = i
+        pickTimer.restart()
+    }
+    function pickKey() { if (keyIndex >= 0 && keyIndex < items.length) pick(keyIndex) }
     onAboutToHide: { motion.opening = false; motion.landed = false }
 
     parent: Overlay.overlay
@@ -156,6 +175,17 @@ Popup {
         // Cut out of the native video window (main.cpp syncVideoCovers).
         objectName: "videoCover"
         property real coverRadius: 14
+        focus: true
+        Keys.onUpPressed: pop.stepKey(-1)
+        Keys.onDownPressed: pop.stepKey(1)
+        Keys.onReturnPressed: pop.pickKey()
+        Keys.onEnterPressed: pop.pickKey()
+        Keys.onSpacePressed: pop.pickKey()
+        Keys.onShortcutOverride: event => {
+            if ([Qt.Key_Up, Qt.Key_Down, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space].indexOf(event.key) >= 0) event.accepted = true
+        }
+        Accessible.role: Accessible.PopupMenu
+        Accessible.name: pop.title
         transform: [
             Scale {
                 origin.x: pop.originX
@@ -257,7 +287,13 @@ Popup {
                                 implicitHeight: optRow.implicitHeight + 16
                                 radius: 9
                                 opacity: row.modelData.disabled ? 0.4 : 1
-                                color: optHover.hovered && !row.modelData.disabled ? Theme.tint(0.06) : "transparent"
+                                color: (optHover.hovered || pop.keyIndex === row.index) && !row.modelData.disabled ? Theme.tint(0.06) : "transparent"
+                                border.width: pop.keyIndex === row.index ? 1 : 0
+                                border.color: Theme.accent
+                                Accessible.role: Accessible.MenuItem
+                                Accessible.name: row.modelData.label
+                                Accessible.checkable: true
+                                Accessible.checked: pop.checks[row.index] === true
                                 RowLayout {
                                     id: optRow
                                     anchors.left: parent.left; anchors.right: parent.right
@@ -307,11 +343,8 @@ Popup {
                                 TapHandler {
                                     enabled: !row.modelData.disabled
                                     gesturePolicy: TapHandler.WithinBounds
-                                    onTapped: {
-                                        pop.checks = pop.items.map((o, i) => i === row.index)
-                                        pickTimer.index = row.index
-                                        pickTimer.restart()
-                                    }
+                                    longPressThreshold: 0
+                                    onTapped: pop.pick(row.index)
                                 }
                             }
                         }

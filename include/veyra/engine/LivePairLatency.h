@@ -81,7 +81,8 @@ class LiveDeadlineMargin {
 public:
     static constexpr int64_t kStart100ns=2500,kMax100ns=10000,kHeavyMax100ns=30000,kGuard100ns=500,kRise100ns=1000,kHeavyRise100ns=1500,kFall100ns=400;
     static constexpr int64_t kUpdate100ns=2500000,kFloor100ns=-20000,kAge100ns=40000000,kWarmup100ns=20000000,kHeavyWarmup100ns=8000000;
-    static constexpr size_t kSamples=240,kMinSamples=100,kHeavyMinSamples=30;
+    // 24 fps 2X produces at most 96 generated frames in the 4 s window; 100 froze updates forever.
+    static constexpr size_t kSamples=240,kMinSamples=48,kHeavyMinSamples=30;
     void reset(){samples_.clear();extra_=kStart100ns;nextUpdate_=0;start_=0;}
     int64_t extra()const{return extra_;}
     // deadline already includes `extra`, the margin this pair was given.

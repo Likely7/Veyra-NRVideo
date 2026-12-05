@@ -44,6 +44,7 @@ ColumnLayout {
     signal edited(int nodeIndex, string key, double amount)
     signal duplicateRequested(int nodeIndex)
     signal removeRequested(int nodeIndex)
+    signal resetRequested(int nodeIndex)
     signal orderEdited(bool enabled)
     signal openTuningRequested(int nodeIndex, string initialTab)
     readonly property bool amdNr: layerData.runtime === 4
@@ -121,7 +122,7 @@ ColumnLayout {
         VButton {
             objectName: "nr-reset"
             text: qsTr("恢复默认"); ghost: true
-            onClicked: if (editor.enabled) veyra.resetNrLayer(editor.layerData.index)
+            onClicked: if (editor.enabled) editor.resetRequested(editor.layerData.index)
         }
         VButton {
             objectName: "nr-remove"
@@ -668,7 +669,8 @@ ColumnLayout {
             // how the accumulation behaves, not whether it runs.
             visible: editor.layerData.temporal
             label: qsTr("防闪烁模式")
-            hint: qsTr("智能跟随通用，文字/静态选静止优先，怕变糊选保留纹理")
+            hint: (editor.layerData.correctionEnabled ?? false) ? qsTr("画面调控已接管时域稳定；关闭调控后恢复此设置")
+                                                               : qsTr("智能跟随通用，文字/静态选静止优先，怕变糊选保留纹理")
             VSelect {
                 objectName: "nr-antiflicker"
                 enabled: !(editor.layerData.correctionEnabled ?? false)

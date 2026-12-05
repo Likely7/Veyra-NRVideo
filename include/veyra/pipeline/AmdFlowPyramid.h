@@ -26,9 +26,12 @@ public:
     // Compile the object shader on the device before building the graph. The
     // recipe may be shared after preparation. Every graph gets its own heap.
     static bool prepareObjectShader(ID3D12Device* device, ComputePass& prepared);
-    static constexpr bool supportsObjectExtent(uint32_t width,uint32_t height) {
-        return width>=1024&&height>=1024&&width%8==0&&height%8==0&&
-            uint64_t(width/8)*(height/8)<(1u<<17);
+    static constexpr bool supportsPyramidExtent(uint32_t width, uint32_t height) {
+        return width >= 1024 && height >= 1024 && width % 8 == 0 && height % 8 == 0;
+    }
+    static constexpr bool supportsObjectExtent(uint32_t width, uint32_t height) {
+        return supportsPyramidExtent(width, height) &&
+            uint64_t(width / 8) * (height / 8) < (1u << 17);
     }
     bool enablePlane(uint32_t workW, uint32_t workH, const ComputePass* prepared = nullptr);
     ID3D12Resource* motion() const { return motion_.Get(); }
@@ -37,9 +40,12 @@ public:
     // 0.75 = adjacent), and a 1x1 RGBA32_FLOAT texture with confidence in .x.
     ID3D12Resource* objectMask() const { return thinUavs_[kObjectMaskSlot].Get(); }
     ID3D12Resource* objectConfidence() const { return thinUavs_[kConfidenceSlot].Get(); }
+    bool objectMode() const { return objectMode_; }
+    bool planeBlurActive() const { return motionBlur_.pso != nullptr && blurRadius_ > 0; }
+    bool objectMaskBlurActive() const { return planeBlurActive() && objectMode_ && blurMaskOn_; }
     uint32_t flowWidth() const { return W_; }
     uint32_t flowHeight() const { return H_; }
-    void resetHistory() { objectHistoryValid_ = false; }
+    void resetHistory() { historyValid_ = false; }
     bool ready() const { return ready_; }
     bool enableProfile(uint64_t ticksPerSecond);
     std::vector<double> stageMs() const;
@@ -51,7 +57,9 @@ private:
     static constexpr UINT kObjectMaskSlot = 18;
     static constexpr UINT kConfidenceSlot = 26;
     bool enableObjectPlanes(const ComputePass* prepared);
+    bool enableMotionBlur(bool masked);
     void dispatchObjectPlanes(ID3D12GraphicsCommandList* list, bool temporalValid);
+    void dispatchMotionBlur(ID3D12GraphicsCommandList* list, bool masked);
     void dropPlanes();
     void to(ID3D12GraphicsCommandList* list, ID3D12Resource* r, D3D12_RESOURCE_STATES s);
     void uavBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r);
@@ -70,7 +78,8 @@ private:
     std::array<ComPtr<ID3D12Resource>, 33> thinUavs_;
     std::array<ComPtr<ID3D12Resource>, 4> blurTextures_;
     uint32_t objectMemoryParity_ = 0;
-    bool objectMode_ = false, objectHistoryValid_ = false;
+    uint32_t blurRadius_ = 0;
+    bool objectMode_ = false, historyValid_ = false, blurMaskOn_ = false;
     uint32_t workW_ = 0, workH_ = 0;
     float planeTr_ = 0.35f;
     std::unordered_map<ID3D12Resource*, D3D12_RESOURCE_STATES> state_;

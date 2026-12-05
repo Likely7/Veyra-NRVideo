@@ -1,5 +1,9 @@
 # 当前项目状态
 
+本维护分支已于 **2026-12-05** 升级至官方 **Veyra 2.2.4**（`v2.2.4`，`d4f731fe9e5cd136c024aa57fcd74299b9b9804e`），保留当前 GameSub 功能。用户明确确认采用官方 2.2.4 补帧方案。实际工作树为 `/Users/liusihang/.codex/worktrees/veyra-version-223/Veyra-GameSub`，分支名仍为 `codex/veyra-2.2.3`。本次完成源码合并和本机回归，未生成新的 Windows 播放器或发行包。详见 [2.2.4 基底升级记录](GAMESUB_BASE_2.2.4.md)。
+
+以下为上游及前序任务的历史状态。
+
 更新于 2026-12-01（本地 main 已含 2.2.3 开发内容与发布前准备，未发版）。[Veyra 2.2.2](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.2)提供 NVIDIA 和 AMD 安装器及便携版。[完整更新与实测数据](RELEASE_NOTES_2.2.2.md) · [构建与对应源码](BUILD_2.2.2.md)。
 
 [2.2.1 历史发行](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.1) · [构建记录](BUILD_2.2.1.md)。

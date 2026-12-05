@@ -24,6 +24,7 @@
 #include <QObject>
 #include <QString>
 #include <QRectF>
+#include <QJsonObject>
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
@@ -89,6 +90,11 @@ class QmlPlayerBridge : public QObject {
     // --- frame generation settings ----------------------------------------
     Q_PROPERTY(QString fgBackendName READ fgBackendName WRITE setFgBackendName NOTIFY settingsChanged)
     Q_PROPERTY(int vfgQuality READ vfgQuality WRITE setVfgQuality NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList vfgQualityChoices READ vfgQualityChoices NOTIFY effectCapabilitiesChanged)
+    Q_PROPERTY(bool vfgPerfOptimized READ vfgPerfOptimized WRITE setVfgPerfOptimized NOTIFY settingsChanged)
+    Q_PROPERTY(bool vfgPerfOptimizedLocked READ vfgPerfOptimizedLocked NOTIFY effectCapabilitiesChanged)
+    Q_PROPERTY(bool vfgPerfOptimizedAvailable READ vfgPerfOptimizedAvailable NOTIFY effectCapabilitiesChanged)
+    Q_PROPERTY(bool vfgPerfOptimizedActive READ vfgPerfOptimizedActive NOTIFY mediaStateChanged)
     Q_PROPERTY(int vfgFlowResolution READ vfgFlowResolution WRITE setVfgFlowResolution NOTIFY settingsChanged)
     Q_PROPERTY(int vfgHighFlowResolution READ vfgHighFlowResolution WRITE setVfgHighFlowResolution NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList fgBackendChoices READ fgBackendChoices NOTIFY effectCapabilitiesChanged)
@@ -97,7 +103,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QString fgProviderText READ fgProviderText NOTIFY fgChoicesChanged)
     Q_PROPERTY(int fgMaxMultiplier READ fgMaxMultiplier NOTIFY mediaStateChanged)
     Q_PROPERTY(bool fgEnabled READ fgEnabled WRITE setFgEnabled NOTIFY chainChanged)
-    Q_PROPERTY(QString submitFpsLabel READ submitFpsLabel NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString submitFpsLabel READ submitFpsLabel NOTIFY telemetryChanged)
     Q_PROPERTY(bool captureHalfRateSuggested READ captureHalfRateSuggested NOTIFY mediaStateChanged)
     Q_PROPERTY(QVariantList fgMultiplierChoices READ fgMultiplierChoices NOTIFY fgChoicesChanged)
     Q_PROPERTY(bool fgStrict READ fgStrict WRITE setFgStrict NOTIFY settingsChanged)
@@ -146,6 +152,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool captureBlackmagicDevice READ captureBlackmagicDevice NOTIFY captureChanged)
     Q_PROPERTY(bool captureForceSdr READ captureForceSdr WRITE setCaptureForceSdr NOTIFY settingsChanged)
     Q_PROPERTY(bool amdNrGpu READ amdNrGpu CONSTANT)
+    Q_PROPERTY(bool vfgAdaMediumLocked READ vfgAdaMediumLocked NOTIFY effectCapabilitiesChanged)
+    Q_PROPERTY(bool isAdaGpu READ isAdaGpu NOTIFY effectCapabilitiesChanged)
     Q_PROPERTY(QVariantMap effectCapabilities READ effectCapabilities NOTIFY effectCapabilitiesChanged)
     Q_PROPERTY(QVariantList nrRuntimeChoices READ nrRuntimeChoices NOTIFY effectCapabilitiesChanged)
     Q_PROPERTY(QVariantList srBackendChoices READ srBackendChoices NOTIFY effectCapabilitiesChanged)
@@ -172,12 +180,20 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QVariantList capturePixelOptions READ capturePixelOptions NOTIFY captureChanged)
     Q_PROPERTY(QString capturePixelId READ capturePixelId WRITE setCapturePixelId NOTIFY captureChanged)
     Q_PROPERTY(QVariantList captureAudioInputs READ captureAudioInputs NOTIFY captureChanged)
+    Q_PROPERTY(QString captureAudioInputStatus READ captureAudioInputStatus NOTIFY snapshotChanged)
     Q_PROPERTY(int captureAudioChoice READ captureAudioChoice WRITE setCaptureAudioChoice NOTIFY captureChanged)
+    Q_PROPERTY(QVariantList captureAudioLayouts READ captureAudioLayouts NOTIFY captureChanged)
+    Q_PROPERTY(int captureAudioChannels READ captureAudioChannels WRITE setCaptureAudioChannels NOTIFY captureChanged)
     Q_PROPERTY(bool captureVirtualAudioInstalled READ captureVirtualAudioInstalled NOTIFY captureChanged)
     Q_PROPERTY(bool captureVirtualAudioRemovalBlocked READ captureVirtualAudioRemovalBlocked NOTIFY mediaStateChanged)
     Q_PROPERTY(bool captureVirtualAudioBusy READ captureVirtualAudioBusy NOTIFY captureChanged)
     Q_PROPERTY(int captureColorSpace READ captureColorSpace WRITE setCaptureColorSpace NOTIFY captureChanged)
     Q_PROPERTY(int captureColorRange READ captureColorRange WRITE setCaptureColorRange NOTIFY captureChanged)
+    // What the running source's transfer resolved to (vui / fallback / iptv-hlg /
+    // manual), shown in the colour panel.
+    Q_PROPERTY(QString fileColorSource READ fileColorSource NOTIFY snapshotChanged)
+    // "HLG auto-detect". Off by default; read at open.
+    Q_PROPERTY(bool iptvHlgCompatibility READ iptvHlgCompatibility WRITE setIptvHlgCompatibility NOTIFY captureChanged)
     Q_PROPERTY(double captureRequestedFps READ captureRequestedFps WRITE setCaptureRequestedFps NOTIFY captureChanged)
     Q_PROPERTY(int captureAudioIngress READ captureAudioIngress WRITE setCaptureAudioIngress NOTIFY settingsChanged)
     Q_PROPERTY(int captureBufferMode READ captureBufferMode WRITE setCaptureBufferMode NOTIFY settingsChanged)
@@ -221,6 +237,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int gameSubOffsetMs READ gameSubOffsetMs WRITE setGameSubOffsetMs NOTIFY preferencesChanged)
     Q_PROPERTY(int gameSubDisplayMode READ gameSubDisplayMode WRITE setGameSubDisplayMode NOTIFY preferencesChanged)
     Q_PROPERTY(int gameSubNpcMode READ gameSubNpcMode WRITE setGameSubNpcMode NOTIFY preferencesChanged)
+    Q_PROPERTY(QString gameSubDatabaseName READ gameSubDatabaseName NOTIFY gameSubChanged)
+    Q_PROPERTY(QString gameSubDirectory READ gameSubDirectory NOTIFY gameSubChanged)
 
     // --- ps5 dialog --------------------------------------------------------
     Q_PROPERTY(QString remotePlayHost READ remotePlayHost WRITE setRemotePlayHost NOTIFY settingsChanged)
@@ -233,6 +251,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QVariantMap ps5LoginPrompt READ ps5LoginPrompt NOTIFY ps5LoginPromptChanged)
     Q_PROPERTY(bool ps5VideoActive READ ps5VideoActive NOTIFY mediaStateChanged)
     Q_PROPERTY(QVariantList ps5Profiles READ ps5Profiles NOTIFY ps5Changed)
+    Q_PROPERTY(QObject* psn READ psnModel NOTIFY psnChanged)
     // PS5 手柄控制 (采集卡对话框): a controller-only Remote Play session beside the
     // capture card, using the pairing selected in the PS5 dialog. {available,
     // enabled, background, state: off|starting|connected|pin|recovering|failed|
@@ -244,6 +263,7 @@ class QmlPlayerBridge : public QObject {
     // Xbox home streaming (unofficial): sign-in, consoles and stream state; null without Xbox support.
     Q_PROPERTY(QObject* xbox READ xboxModel CONSTANT)
     Q_PROPERTY(QVariantMap xboxControl READ xboxControl NOTIFY xboxControlChanged)
+    Q_PROPERTY(bool xboxControlV2 READ xboxControlV2 NOTIFY xboxControlChanged)
     Q_PROPERTY(bool moonlightCaptured READ moonlightCaptured NOTIFY moonlightUiChanged)
     Q_PROPERTY(QObject* ps5Input READ ps5Input CONSTANT)
     Q_PROPERTY(bool moonlightStatsVisible READ moonlightStatsVisible WRITE setMoonlightStatsVisible NOTIFY moonlightUiChanged)
@@ -259,6 +279,7 @@ class QmlPlayerBridge : public QObject {
     // preferences.language holds the choice itself.
     Q_PROPERTY(QString uiLanguage READ uiLanguage NOTIFY preferencesChanged)
     Q_PROPERTY(QString screenshotDirectory READ screenshotDirectory NOTIFY preferencesChanged)
+    Q_PROPERTY(QString hdrScreenshotMode READ hdrScreenshotMode NOTIFY preferencesChanged)
     Q_PROPERTY(QString lastScreenshot READ lastScreenshot NOTIFY preferencesChanged)
     // Live recording of the processed picture: the engine owns the encoder and
     // the file, the interface shows the state and starts or stops it.
@@ -327,6 +348,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QVariantMap liveTimeshift READ liveTimeshift NOTIFY mediaStateChanged)
     Q_PROPERTY(bool openingSource READ openingSource NOTIFY mediaStateChanged)
     Q_PROPERTY(bool captureEnhancementLoading READ captureEnhancementLoading NOTIFY mediaStateChanged)
+    // RX 7000 NR is still starting in the background (deferred file/stream start).
+    Q_PROPERTY(bool nrPreparing READ nrPreparing NOTIFY mediaStateChanged)
     Q_PROPERTY(bool running READ running NOTIFY mediaStateChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY mediaStateChanged)
     Q_PROPERTY(bool failed READ failed NOTIFY mediaStateChanged)
@@ -354,14 +377,23 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(double previewAspect READ previewAspect NOTIFY compareChanged)
 
     // --- live performance --------------------------------------------------
-    // Submit FPS only. There is deliberately no "display FPS": the user asked
-    // for it to be left out (MSI Afterburner reads the real panel rate, and a
-    // number we cannot measure must not be shown as if we measured it).
+    // Submit FPS (Present calls) plus true scanout FPS & true scanout 1% low
+    // (DXGI frame statistics). Scanout metrics never fall back to submit rates.
     Q_PROPERTY(double submitFps READ submitFps NOTIFY telemetryChanged)
     Q_PROPERTY(bool submitFpsKnown READ submitFpsKnown NOTIFY telemetryChanged)
     // 1% low of the presents over the last ten seconds (FramePaceWindow).
     Q_PROPERTY(double submitLowFps READ submitLowFps NOTIFY telemetryChanged)
     Q_PROPERTY(bool submitLowFpsKnown READ submitLowFpsKnown NOTIFY telemetryChanged)
+    Q_PROPERTY(bool scanoutStatsActive READ scanoutStatsActive NOTIFY telemetryChanged)
+    Q_PROPERTY(double scanoutFps READ scanoutFps NOTIFY telemetryChanged)
+    Q_PROPERTY(bool scanoutFpsKnown READ scanoutFpsKnown NOTIFY telemetryChanged)
+    Q_PROPERTY(double scanoutLowFps READ scanoutLowFps NOTIFY telemetryChanged)
+    Q_PROPERTY(bool scanoutLowFpsKnown READ scanoutLowFpsKnown NOTIFY telemetryChanged)
+    Q_PROPERTY(bool scanoutComposed READ scanoutComposed NOTIFY telemetryChanged)
+    Q_PROPERTY(double scanoutDrops READ scanoutDrops NOTIFY telemetryChanged)
+    Q_PROPERTY(double scanoutRepeats READ scanoutRepeats NOTIFY telemetryChanged)
+    Q_PROPERTY(QString scanoutFpsHint READ scanoutFpsHint NOTIFY telemetryChanged)
+    Q_PROPERTY(QString scanoutLowFpsHint READ scanoutLowFpsHint NOTIFY telemetryChanged)
     Q_PROPERTY(double lateMs READ lateMs NOTIFY telemetryChanged)
     Q_PROPERTY(double lateP95Ms READ lateP95Ms NOTIFY telemetryChanged)
     Q_PROPERTY(QString metricsSummary READ metricsSummary NOTIFY telemetryChanged)
@@ -464,6 +496,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int videoSrQuality READ videoSrQuality WRITE setVideoSrQuality NOTIFY settingsChanged)
     Q_PROPERTY(int dlssSrModel READ dlssSrModel WRITE setDlssSrModel NOTIFY settingsChanged)
     Q_PROPERTY(int fsrSrSharpness READ fsrSrSharpness WRITE setFsrSrSharpness NOTIFY settingsChanged)
+    Q_PROPERTY(int fsrSrVersion READ fsrSrVersion WRITE setFsrSrVersion NOTIFY settingsChanged)
+    Q_PROPERTY(QString fsrSrProviderText READ fsrSrProviderText NOTIFY mediaStateChanged)
     Q_PROPERTY(int vsrStrength READ vsrStrength WRITE setVsrStrength NOTIFY settingsChanged)
     Q_PROPERTY(int nisSharpness READ nisSharpness WRITE setNisSharpness NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList dlssSrModelChoices READ dlssSrModelChoices CONSTANT)
@@ -784,6 +818,12 @@ public:
     void setFgBackendName(const QString& value);
     int vfgQuality() const;
     void setVfgQuality(int value);
+    QVariantList vfgQualityChoices() const;
+    bool vfgPerfOptimized() const;
+    void setVfgPerfOptimized(bool value);
+    bool vfgPerfOptimizedLocked() const;
+    bool vfgPerfOptimizedAvailable() const;
+    bool vfgPerfOptimizedActive() const;
     int vfgFlowResolution() const;
     void setVfgFlowResolution(int value);
     int vfgHighFlowResolution() const;
@@ -862,11 +902,19 @@ public:
     QString capturePixelId() const;
     void setCapturePixelId(const QString& id);
     QVariantList captureAudioInputs() const;
+    QString captureAudioInputStatus() const;
     int captureAudioChoice() const;
     void setCaptureAudioChoice(int choice);
+    QVariantList captureAudioLayouts() const;
+    int captureAudioChannels() const;
+    void setCaptureAudioChannels(int channels);
     int captureColorSpace() const;
     void setCaptureColorSpace(int value);
     int captureColorRange() const;
+    // Resolved colour source of the running source, and the "HLG auto-detect" switch.
+    QString fileColorSource() const;
+    bool iptvHlgCompatibility() const;
+    void setIptvHlgCompatibility(bool on);
     void setCaptureColorRange(int value);
     double captureRequestedFps() const;
     void setCaptureRequestedFps(double value);
@@ -928,6 +976,7 @@ public:
     bool ps5VideoActive() const;
     Q_INVOKABLE QVariantMap ps5StreamStatistics() const;
     QVariantList ps5Profiles() const;
+    QObject* psnModel() const;
     QVariantMap ps5Control() const;
     QObject* moonlightModel() const;
     bool moonlightCaptured() const;
@@ -943,8 +992,10 @@ public:
     Q_INVOKABLE void openXboxDialog();
     Q_INVOKABLE void xboxDisconnect();
     Q_INVOKABLE bool xboxCaptureKeyboard();
+    Q_INVOKABLE bool resyncXboxGamepad();
     Q_INVOKABLE void xboxControlSet(const QString& key, const QVariant& value);
     QVariantMap xboxControl() const;
+    bool xboxControlV2() const;
     uint64_t xboxInputTarget() const;
     Q_INVOKABLE void ps5Load();
     Q_INVOKABLE bool ps5Set(const QString& key, const QVariant& value);
@@ -957,6 +1008,10 @@ public:
     Q_INVOKABLE void ps5OpenAccountChecker();
     QVariantMap ps5LoginPrompt() const;
     Q_INVOKABLE bool ps5SendLoginPin(const QString& requestId,const QString& pin);
+    Q_INVOKABLE bool ps5SubmitLoginPin(const QString& pin,const QString& requestId);
+    Q_INVOKABLE bool ps5CancelLoginPin(const QString& requestId);
+    Q_INVOKABLE bool ps5EndStream(bool standby);
+    Q_INVOKABLE void ps5ToggleMicMute();
     Q_INVOKABLE void ps5Cancel();
     Q_INVOKABLE void ps5Calibrate();
     // key: enabled | background (saved preferences ps5CaptureControl / ps5ControlBackground).
@@ -986,6 +1041,7 @@ public:
     Q_INVOKABLE bool placeFullscreenWindow(QObject* window, const QString& display, const QRect& restoreGeometry) const;
     Q_INVOKABLE QRect launchScreenAvailable() const;
     QString screenshotDirectory() const;
+    QString hdrScreenshotMode() const;
     QString lastScreenshot() const;
     QString dataDirectory() const;
     QString logFile() const;
@@ -1046,6 +1102,7 @@ public:
     bool hasSource() const;
     bool openingSource() const;
     bool captureEnhancementLoading() const;
+    bool nrPreparing() const;
     double position() const;
     double duration() const;
     double progress() const;
@@ -1068,6 +1125,16 @@ public:
     bool submitFpsKnown() const;
     double submitLowFps() const;
     bool submitLowFpsKnown() const;
+    bool scanoutStatsActive() const;
+    double scanoutFps() const;
+    bool scanoutFpsKnown() const;
+    double scanoutLowFps() const;
+    bool scanoutLowFpsKnown() const;
+    bool scanoutComposed() const;
+    double scanoutDrops() const;
+    double scanoutRepeats() const;
+    QString scanoutFpsHint() const;
+    QString scanoutLowFpsHint() const;
     double lateMs() const;
     double lateP95Ms() const;
     QString metricsSummary() const;
@@ -1226,6 +1293,9 @@ public:
     void setDlssSrModel(int value);
     int fsrSrSharpness() const;
     void setFsrSrSharpness(int value);
+    int fsrSrVersion() const;
+    void setFsrSrVersion(int value);
+    QString fsrSrProviderText() const;
     int vsrStrength() const;
     void setVsrStrength(int value);
     int nisSharpness() const;
@@ -1343,12 +1413,16 @@ public:
     QVariantMap gameSubPolice() const;
     QUrl gameSubHudSource() const;
     Q_INVOKABLE QVariantMap videoOverlayLayout(double width, double height, double pixelRatio) const;
+    QString gameSubDatabaseName() const;
+    QString gameSubDirectory() const;
+    Q_INVOKABLE bool openGameSubDirectory() const;
     int gameSubOffsetMs() const;
     void setGameSubOffsetMs(int offsetMs);
     int gameSubDisplayMode() const;
     void setGameSubDisplayMode(int mode);
     int gameSubNpcMode() const;
     void setGameSubNpcMode(int mode);
+
     void setVariableRefresh(bool value);
     int vrrState() const;
     QString vrrHint() const;
@@ -1363,6 +1437,9 @@ public:
     bool fgOverBudget() const;
     QString fgDowngradeLabel() const;
     Q_INVOKABLE bool applyFgDowngrade();
+    bool vfgAdaMediumLocked() const;
+    bool isAdaGpu() const;
+    Q_INVOKABLE bool clearVfgAdaMediumLock();
     QVariantList scenarioPresets() const;
     Q_INVOKABLE bool applyScenarioPreset(const QString& id);
     Q_INVOKABLE void setPresentationFullscreen(bool value);
@@ -1574,6 +1651,8 @@ public:
     // the picture, even when Veyra was behind the browser.
     Q_INVOKABLE void bringToFront();
     Q_INVOKABLE void openPath(const QString& path);
+    Q_INVOKABLE void openMedia(const QString& path, double startPositionSec = -1.0,
+                               const QString& subtitlePath = QString());
     Q_INVOKABLE void openCaptureDialog();
     // Reopens the last capture session with the same device and format.
     Q_INVOKABLE void resumeCaptureSession();
@@ -1582,9 +1661,11 @@ public:
     Q_INVOKABLE void openAudioDialog();
     Q_INVOKABLE void openSubtitleDialog();
     Q_INVOKABLE void togglePlayPause();
+    Q_INVOKABLE void setPaused(bool pause);
     Q_INVOKABLE void stopPlayback();
     Q_INVOKABLE void seekTo(double seconds);
     Q_INVOKABLE void seekBy(double seconds);
+    QJsonObject playbackStatus() const;
     // V held down: the engine shows the unprocessed frame until release
     // (AppShell holdOriginal -> engine.comparison(1, false)).
     Q_INVOKABLE void holdOriginal(bool held);
@@ -1716,6 +1797,7 @@ signals:
     void playlistRequested();
     void nodeAnchorsChanged();
     void ps5Changed();
+    void psnChanged();
     void ps5PairSaved();
     void ps5LoginPromptChanged();
     void ps5ControlChanged();
@@ -1814,6 +1896,7 @@ private:
     void startGpuSampler();
     void requestApplicationRestart(bool overlayCompatibility);
     void updateRunStatus();
+    void syncAutoWindowsHdr(bool immediate = false);
     // vrrHint's text for a VRR level (the 重新检测 result notice uses it too).
     QString vrrHintText(int level) const;
     QString vrrSummaryText(int level) const;
@@ -1830,7 +1913,7 @@ private:
     // live source so the video viewport has time to settle.
     void openAfterLivePage(const QString& pending, std::function<void()> open,
                            const QString& homeTarget = QStringLiteral("min"), bool startupFullscreen = false);
-    void rememberSource(const QString& kind, const QString& label);
+    bool rememberSource(const QString& kind, const QString& label);
     // Edits either mask node in the active chain; rolls back when refused.
     void updateMaskOverlay();
     QVariantMap maskState(bool hud) const;
