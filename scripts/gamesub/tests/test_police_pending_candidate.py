@@ -19,6 +19,7 @@ class PolicePendingCandidateTest(unittest.TestCase):
         self.ref=np.random.default_rng(482).normal(0,.1,4*self.cfg.rate).astype('float32')
         lib=self.lib=TargetLibrary.__new__(TargetLibrary)
         lib.cfg=self.cfg;lib.options=TargetOptions();lib.references=lambda aid:self.ref if aid=='target' else None
+        lib.spectral_references=None
         lib.verifier=WaveformVerifier(self.cfg.rate,lib.options)
         lib.candidate_verifier=WaveformVerifier(self.cfg.rate,replace(lib.options,correlation=.55,decoy_ratio=4.))
         lib.last_diagnostics={};lib.view_hint=None;lib.audio_channel_mask=3

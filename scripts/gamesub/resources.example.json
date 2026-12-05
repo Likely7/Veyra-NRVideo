@@ -57,8 +57,9 @@
       },
       "police_metadata": "police/police-metadata.sqlite",
       "priority": 30,
-      "revision": "2026-12-05-window235-pending-v1-dct-v1",
-      "templates": "police/templates/police_dispatch"
+      "revision": "2026-12-05-window235-pending-v1-dct-v1-spec-rescue-v1",
+      "templates": "police/templates/police_dispatch",
+      "spectral_templates": "police/spectral-templates/police_dispatch"
     },
     {
       "id": "police_officers",
@@ -73,8 +74,9 @@
       },
       "police_metadata": "police/police-metadata.sqlite",
       "priority": 30,
-      "revision": "2026-12-05-window235-pending-v1-dct-v1",
-      "templates": "police/templates/police_officers"
+      "revision": "2026-12-05-window235-pending-v1-dct-v1-spec-rescue-v1",
+      "templates": "police/templates/police_officers",
+      "spectral_templates": "police/spectral-templates/police_officers"
     },
     {
       "id": "police_radio_supplement",
@@ -89,8 +91,9 @@
       },
       "police_metadata": "police/police-metadata.sqlite",
       "priority": 30,
-      "revision": "2026-12-05-window235-pending-v1-subtitles1453-v1-dct-v1",
-      "templates": "police/templates/police_radio_supplement"
+      "revision": "2026-12-05-window235-pending-v1-subtitles1453-v1-dct-v1-spec-rescue-v1",
+      "templates": "police/templates/police_radio_supplement",
+      "spectral_templates": "police/spectral-templates/police_radio_supplement"
     }
   ]
 }
