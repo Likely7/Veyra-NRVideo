@@ -187,4 +187,38 @@ class MusicRadioCoexistenceTest(unittest.TestCase):
         engine=MultiEngine([]);engine.channels=[radio]
         self.assertIsNone(engine.snapshot(10.)['music'])
 
+class BroadcastSpeechContinuityTest(unittest.TestCase):
+    def setUp(self):
+        self.lib, self.display = Library(), Display()
+        self.lib.db = SimpleNamespace(execute=lambda *a: SimpleNamespace(fetchone=lambda: ('{"categories":["podcast"]}',)))
+        self.lib.cues = lambda _: [(19.,20.6,'First sentence','',''),(20.8,22.,'Next sentence','','')]
+        self.engine = Engine(self.lib, self.display, speech_channel=True)
+        self.pcm = np.full(20000, .1, np.float32)
+        for now in (9.5,10.):
+            self.step(now,Evidence(discovery=Match('song-a',now+10,now,.95,31,0,.1)))
+        self.assertEqual(self.display.snapshot(10.)['source_text'],'First sentence')
+
+    def step(self, now, evidence=None, silent=False):
+        self.lib.next = evidence or Evidence()
+        self.engine.step(np.zeros_like(self.pcm) if silent else self.pcm,now)
+
+    def test_next_cue_runs_on_the_verified_clock_during_one_missed_window(self):
+        revision = self.engine.tracker.revision
+        self.step(10.5)
+        self.assertEqual(self.display.snapshot(10.81)['source_text'],'Next sentence')
+        self.assertEqual(self.engine.tracker.revision,revision)
+        self.assertEqual(self.display.snapshot(11.4)['source_text'],'')
+
+    def test_silence_keeps_the_anchor_but_requires_fresh_audio_for_new_cues(self):
+        revision = self.engine.tracker.revision
+        self.step(10.5,silent=True)
+        self.assertEqual(self.display.snapshot(10.81)['source_text'],'')
+        self.assertEqual(self.engine.tracker.expected(11.),('song-a',21.))
+        self.step(11.,Evidence(continuation=Match('song-a',21.,11.,.95,31,0,.1)))
+        self.assertEqual(self.display.snapshot(11.)['source_text'],'Next sentence')
+        self.assertEqual(self.engine.tracker.revision,revision)
+        self.step(13.5,silent=True)
+        self.assertIsNone(self.engine.tracker.expected(13.5))
+        self.assertEqual(self.display.snapshot(13.5)['source_text'],'')
+
 if __name__=='__main__': unittest.main()

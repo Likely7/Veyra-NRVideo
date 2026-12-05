@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from .fingerprint import Evidence, Match
 
 @dataclass(frozen=True)
@@ -118,3 +118,21 @@ class Tracker:
         if expected is None or expected[0]!=match.audio_id or abs(expected[1]-match.offset_seconds)>=self.cfg.jump:
             self.revision+=1
         self._lock(match,match.offset_seconds,now)
+
+
+class BroadcastSpeechTracker(Tracker):
+    """Keep the clock of a confirmed programme through a brief evidence gap."""
+    def __init__(self, cfg, pending_ttl=0.):
+        # Allow one more scheduled query to replenish evidence before the
+        # subtitle clock stops. This never extends the match's track memory.
+        coast = max(cfg.coast, min(cfg.track_memory, cfg.coast+cfg.interval))
+        super().__init__(replace(cfg, coast=coast), pending_ttl)
+
+    def update(self, evidence, now, silent=False):
+        # Silence still invalidates the display. Retain the earlier position
+        # only as a search anchor, so returning speech can verify locally.
+        anchor = self.anchor if silent and self.expected(now) is not None else None
+        line = super().update(evidence, now, silent)
+        if anchor is not None:
+            self.anchor = anchor
+        return line

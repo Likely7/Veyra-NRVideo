@@ -196,12 +196,21 @@ Item {
         readonly property string primaryText: root.primary(sourceText,translatedText)
         readonly property bool showOriginal: current && root.displayMode===2 && sourceText.trim().length>0
             && translatedText.trim().length>0 && sourceText!==translatedText
+        // At the start of a scroll the promoted row may already use taller
+        // bilingual lettering. Fit its actual transformed ink, not the old
+        // row height, inside the viewport. Fade neighbors at the outer edge
+        // without letting the viewport slice through their glyphs.
+        readonly property real wheelCenter: viewport.height/2+wheelTravel*height
+        readonly property real inkRadius: Math.min(viewport.height/2,(textHeight/2+3)*scale*wheelCompression+.5)
+        readonly property real fittedCenter: Math.max(inkRadius,Math.min(viewport.height-inkRadius,wheelCenter))
+        readonly property real edgeOpacity: rowHorizontal || current ? 1
+            : Math.max(0,1-Math.abs(wheelCenter-fittedCenter)/Math.max(1,inkRadius*.5))
         width: rowHorizontal ? viewport.width*.5 : viewport.width
         height: root.rowHeight
         x: rowHorizontal ? viewport.width/2+wheelTravel*viewport.width*.375-width/2 : 0
-        y: rowHorizontal ? 0 : viewport.height/2+wheelTravel*height-height/2
+        y: rowHorizontal ? 0 : fittedCenter-height/2
         opacity: (1-Math.min(1,Math.abs(wheelPhase))*(wheelPhase<0 ? .74 : .44))
-            *Math.max(0,Math.min(1,2-Math.abs(wheelPhase)))*(root.hasContext ? .75 : 1)
+            *Math.max(0,Math.min(1,2-Math.abs(wheelPhase)))*(root.hasContext ? .75 : 1)*edgeOpacity
         scale: 1-.14*Math.min(1,Math.abs(wheelPhase))-.08*Math.min(1,Math.max(0,-wheelPhase))
         transformOrigin: root.position === "right" ? Item.Right : root.position === "left" ? Item.Left : Item.Center
         objectName: (rowHorizontal ? "horizontalLyric" : "verticalLyric")+cueNumber

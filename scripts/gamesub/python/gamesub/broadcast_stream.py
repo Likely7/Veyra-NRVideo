@@ -188,7 +188,7 @@ class BroadcastStreamEngine(Engine):
     def __init__(self, lib, display, front, rid):
         if rid not in ('music','radio'):
             raise ValueError('unsupported broadcast resource')
-        super().__init__(lib, display, song_channel=rid=='music')
+        super().__init__(lib, display, song_channel=rid=='music', speech_channel=rid=='radio')
         self.front,self.rid=front,rid
         front.bind(lib,rid)
         self.stream_checks=self.stream_accepts=self.legacy_steps=0

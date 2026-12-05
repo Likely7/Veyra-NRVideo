@@ -3,7 +3,7 @@ from copy import copy, deepcopy
 from dataclasses import replace
 import numpy as np
 from .fingerprint import Evidence,Library,audio_view,audio_views,resample_audio
-from .tracker import Timeline,Tracker
+from .tracker import Timeline,Tracker,BroadcastSpeechTracker
 from .music import MusicTracker, lyric_text, song_metadata, song_snapshot
 from .police_metadata import PoliceState
 
@@ -97,13 +97,12 @@ class Display:
                 match_ms=round(self.work_ms,1),diagnostic=self.error,running=self.running)
 
 class Engine:
-    def __init__(self,lib,display,*,song_channel=False):
+    def __init__(self,lib,display,*,song_channel=False,speech_channel=False):
         self.lib=lib
         self.d=display
         self.song_channel=song_channel
-        self.tracker_type=MusicTracker if song_channel else Tracker
-        self.tracker=(self.tracker_type(lib.cfg) if song_channel else
-                      Tracker(lib.cfg,pending_ttl=getattr(lib,'candidate_ttl',0.)))
+        self.tracker_type=MusicTracker if song_channel else BroadcastSpeechTracker if speech_channel else Tracker
+        self.tracker=self._new_tracker()
         self.loaded=None
         self.police=PoliceState()
         self.police_origin=None
@@ -116,9 +115,11 @@ class Engine:
         self.priority_had_proposals=False
         self.priority_committed=False
         self.priority_over_budget=0
+    def _new_tracker(self):
+        return (self.tracker_type(self.lib.cfg) if self.song_channel else
+                self.tracker_type(self.lib.cfg,pending_ttl=getattr(self.lib,'candidate_ttl',0.)))
     def reset(self):
-        self.tracker=(self.tracker_type(self.lib.cfg) if self.song_channel else
-                      Tracker(self.lib.cfg,pending_ttl=getattr(self.lib,'candidate_ttl',0.)))
+        self.tracker=self._new_tracker()
         self.last_step=None
         self.last_evidence=Evidence()
         self.query_pcm=None

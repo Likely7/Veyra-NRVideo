@@ -69,6 +69,30 @@ Window { width:1920; height:1080; visible:true; color:"#38424b"
                 cases.append(dict(position=position,size=size,mode=mode,complete_glyphs=True))
                 if size == 2 and mode == 2:
                     clipped.save(str(args.out_dir/(position+'.png')))
+    # A new current line can expand to bilingual text before the wheel reaches
+    # it. Sample intermediate scroll positions deterministically.
+    for position in ('left', 'right', 'top'):
+        music = song(4)
+        for cue in music['cues']:
+            cue['original'] = 'The night keeps rolling over and I am driving down the coastline ' * 3
+            cue['translation'] = '沿着这条海岸公路一直向前开，直到天边出现第一道晨光' * 3
+        host.setProperty('hudState', dict(active=True, reducedMotion=True, displayMode=2,
+            music=music, musicPosition=position, musicSize=2,
+            layout=dict(videoRect=QRectF(0,0,1920,1080))))
+        settle(100)
+        for progress in (0., .1, .3, .5, .7, .9):
+            overlay.setProperty('scrollIndex',3+progress)
+            items = list(descendants(window.contentItem()))
+            viewport = next(x for x in items if x.objectName()=='lyricsViewport')
+            for row in items:
+                if not row.objectName().removeprefix('verticalLyric').isdigit() or not row.isVisible() or row.opacity()<.12:
+                    continue
+                for text in row.childItems():
+                    if not text.isVisible() or not text.objectName():
+                        continue
+                    rect = text.mapRectToItem(viewport,QRectF(-3,-3,text.width()+6,text.height()+6))
+                    assert -.05<=rect.top() and rect.bottom()<=viewport.height()+.05, (position,progress,row.objectName(),rect)
+            cases.append(dict(position=position,scroll_progress=progress,complete_glyphs=True))
     assert not warnings, warnings
     (args.out_dir/'validation.json').write_text(json.dumps(dict(qt=qVersion(),
         passed=len(cases),cases=cases,warnings=warnings),ensure_ascii=False,indent=2)+'\n')

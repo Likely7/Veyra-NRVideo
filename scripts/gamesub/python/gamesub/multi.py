@@ -208,7 +208,8 @@ class Channel:
                         print(f'GameSub {self.resource.id} stream unavailable; using original search: {exc}',
                               file=sys.stderr,flush=True)
 
-                return Engine(lib, display, song_channel=self.resource.id == 'music')
+                return Engine(lib, display, song_channel=self.resource.id == 'music',
+                              speech_channel=self.resource.id in ('radio','podcast'))
             with self.cv:
                 engine_mode = self.npc_mode
             engine = create_engine(engine_mode)
