@@ -54,39 +54,12 @@ struct AverMediaVendorAudioState {
 
 class AverMediaVendorAudio {
 public:
-    // Implementation handle. Public only so the module's own translation unit
-    // can forward-declare it for its callback object.
-    struct Impl;
-
-    // Called on the vendor streaming thread with interleaved float PCM.
-    // Block frames count sample frames, not floats. False requests recovery.
     using PcmCallback = AverMediaAudioCarrier::Callback;
-
-    explicit AverMediaVendorAudio(unsigned stallMs=6000,unsigned maxRestarts=3);
-    ~AverMediaVendorAudio();
-    AverMediaVendorAudio(const AverMediaVendorAudio&) = delete;
-    AverMediaVendorAudio& operator=(const AverMediaVendorAudio&) = delete;
-
-    // Resolves the installed component, starts the vendor graph on a dedicated
-    // STA thread. Waits at most 150ms for an initial result; a true return may
-    // mean pending startup. state().starting/failed distinguishes that from
-    // actual samples. Missing components and immediate failures return false.
-    // `preferName` is the capture card's own name ("Live Gamer Ultra 2.1") and
-    // `preferPath` its DirectShow device path. The vendor device list is matched
-    // on the USB instance first (the audio function of the same card shares it),
-    // then on the name, so a second AVerMedia card in the same machine cannot
-    // donate its audio to this capture.
-    bool start(PcmCallback onPcm, const std::wstring& preferName = std::wstring(),
-               const std::wstring& preferPath = std::wstring(), AverMediaAudioCarrier::BurstCallback onBurst = {});
-
-    // Stops the graph and joins the worker. Safe to call more than once.
-    void stop();
-
-    bool running() const;
-    AverMediaVendorAudioState state() const;
-
-private:
-    std::unique_ptr<Impl> p_;
+    explicit AverMediaVendorAudio(unsigned =6000, unsigned =3) {}
+    bool start(PcmCallback, const std::wstring& = {}, const std::wstring& = {}, AverMediaAudioCarrier::BurstCallback = {}) { return false; }
+    void stop() {}
+    bool running() const { return false; }
+    AverMediaVendorAudioState state() const { return {}; }
 };
 
 } // namespace veyra::source

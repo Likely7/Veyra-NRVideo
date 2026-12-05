@@ -555,12 +555,14 @@ bool parseCapturePath(std::wstring_view path,CaptureSelection& selection){
         if(selection.audio==kCaptureAudioGc573Lpcm&&!isGc573CaptureDevice(selection.videoPath))return false;
         if(selection.audioChannels&&((selection.audio<0&&selection.audio!=kCaptureAudioFromVideoDevice)||
            (selection.audio==kCaptureAudioFromVideoDevice&&decklink::isPath(selection.videoPath))))return false;
-        if((selection.audio>=0||captureAudioIsWasapi(selection.audio))&&selection.audioPath.empty())return false;selection.stable=true;return true;
+        if((selection.audio>=0||captureAudioIsWasapi(selection.audio))&&selection.audioPath.empty())return false;
+        selection.audio=kCaptureAudioDisabled;selection.audioChannels=0;selection.audioPath.clear();
+        selection.stable=true;return true;
     }
     unsigned videoIndex=0,colorOverride=0;int format=0,audio=kCaptureAudioDisabled;const std::wstring legacy(path);
     const int fields=swscanf_s(legacy.c_str(),L"capture:%u:%d:%d:%u",&videoIndex,&format,&audio,&colorOverride);
     if(fields<3||format<0||audio<kCaptureAudioFromVideoDevice||selection.audioChannels||!validCaptureColorOverride(colorOverride))return false;
-    selection.videoIndex=videoIndex;selection.format=format;selection.audio=audio;selection.colorOverride=fields>=4?colorOverride:0;return true;
+    selection.videoIndex=videoIndex;selection.format=format;selection.audio=kCaptureAudioDisabled;selection.audioPath.clear();selection.audioChannels=0;selection.colorOverride=fields>=4?colorOverride:0;return true;
 }
 }
 bool isGc573CaptureDevice(std::wstring_view path) {

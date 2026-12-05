@@ -98,7 +98,7 @@ VPage {
     }
     onTabChanged: Qt.callLater(() => stagger(tab === "quality" ? qualityCol : tab === "fg" ? fgCol
                                            : tab === "color" ? colourPanel.sectionColumn
-                                           : tab === "audio" ? audioCol : displayCol, 30, 460, 10))
+                                           : displayCol, 30, 460, 10))
 
     // M30: the NR layer card that was just added pops in; the number is reset
     // shortly after so a later rebuild of the list does not pop it again.
@@ -493,6 +493,7 @@ VPage {
             }
             VButton {
                 id: screenshotButton
+                visible: false
                 objectName: "pro-screenshot"
                 iconName: "camera"
                 text: head.compactActions ? "" : qsTr("截图")
@@ -508,6 +509,7 @@ VPage {
             // uses Layout.alignment instead of anchors.
             Rectangle {
                 id: recordControl
+                visible: false
                 objectName: "pro-record-control"
                 Layout.alignment: Qt.AlignVCenter
                 Layout.preferredWidth: recordRow.implicitWidth + 24
@@ -603,6 +605,7 @@ VPage {
                 }
             }
             RowLayout {
+                visible: false
                 objectName: "pro-virtual-camera-control"
                 Layout.alignment: Qt.AlignVCenter
                 spacing: 6
@@ -624,6 +627,7 @@ VPage {
                 ToolTip.text: qsTr("虚拟摄像机")
             }
             RowLayout {
+                visible: false
                 objectName: "pro-replay-control"
                 Layout.alignment: Qt.AlignVCenter
                 spacing: 6
@@ -649,7 +653,7 @@ VPage {
             VButton {
                 id: replayBtn
                 objectName: "pro-replay-save"
-                visible: veyra.replayEnabled
+                visible: false
                 readonly property var replay: veyra.replayState || ({})
                 readonly property int held: Math.max(0, replay.seconds || 0)
                 iconName: "clock"
@@ -661,6 +665,7 @@ VPage {
                 onClicked: veyra.saveReplay("pro-button")
             }
             VButton {
+                visible: false
                 objectName: "pro-record-settings"
                 icon: true; ghost: true; iconName: "settings"
                 tip: qsTr("录制、回放与虚拟摄像机设置")
@@ -1758,7 +1763,6 @@ VPage {
                         { id: "quality", label: qsTr("画质") },
                         { id: "fg", label: qsTr("补帧") },
                         { id: "color", label: qsTr("色彩") },
-                        { id: "audio", label: qsTr("声音") },
                         { id: "display", label: qsTr("显示") }
                     ]
                     delegate: Rectangle {
@@ -2830,13 +2834,6 @@ VPage {
                         api: veyra
                     }
 
-                    // --- 声音 -------------------------------------------------
-                    ProAudioPanel {
-                        id: audioCol
-                        Layout.fillWidth: true
-                        visible: root.tab === "audio"
-                    }
-
                     // --- 显示 -------------------------------------------------
                     ProDisplayPanel {
                         id: displayCol
@@ -2986,12 +2983,6 @@ VPage {
             else if (o.track !== undefined) veyra.subtitlePrimary = o.track
         }
     }
-    PlayerAudioMenu {
-        id: proAudioMenu
-        objectName: "pro-audio-menu"
-        backend: veyra
-        onSettingsRequested: root.requestDialog("audio")
-    }
     // pages-pro.js data-srcbtn: the open source first (checked), then the ways in.
     VMenu {
         id: sourceMenu
@@ -2999,12 +2990,7 @@ VPage {
         items: (veyra.sourceName.length > 0
                 ? [{ label: (veyra.isCapture ? qsTr("采集卡 · ") : "") + veyra.sourceName, note: veyra.sourceSummary,
                      checked: true, icon: "video", act: "" }] : [])
-            .concat([{ label: qsTr("打开文件…"), icon: "folder", act: "file" },
-                { label: qsTr("播放地址…"), icon: "cast", act: "network" },
-                     { label: qsTr("PS5 串流…"), icon: "gamepad", act: "ps5" },
-                     { label: qsTr("PC 串流…"), icon: "cast", act: "moonlight" },
-                     { label: qsTr("Xbox 串流…"), icon: "gamepad", act: "xbox" },
-                     { label: qsTr("屏幕捕获…"), icon: "monitor", act: "screen" },
+            .concat([{ label: qsTr("屏幕捕获…"), icon: "monitor", act: "screen" },
                      { sep: true },
                      { label: qsTr("采集卡设置…"), icon: "settings", act: "capture" }])
         onPicked: (i, o) => {

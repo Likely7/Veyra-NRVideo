@@ -35,16 +35,16 @@ class FgCompatibilitySession;
 
 class DlssFgBackend {
 public:
-    DlssFgBackend();
-    void setCompatibility(FgCompatibilitySession* session) { compatibility_=session; }
-    ~DlssFgBackend();
+    DlssFgBackend() = default;
+    void setCompatibility(FgCompatibilitySession*) {}
+    ~DlssFgBackend() = default;
 
     DlssFgBackend(const DlssFgBackend&) = delete;
     DlssFgBackend& operator=(const DlssFgBackend&) = delete;
 
     struct CreateDesc;
-    bool openAnr(ID3D12Device*,const std::wstring& runtimeRoot,unsigned& maximum);
-    bool create(ID3D12GraphicsCommandList*,NVSDK_NGX_Parameter*,const CreateDesc&,Status&);
+    bool openAnr(ID3D12Device*,const std::wstring&,unsigned&) { return false; }
+    bool create(ID3D12GraphicsCommandList*,NVSDK_NGX_Parameter*,const CreateDesc&,Status&) { return false; }
 
     struct Capability {
         bool available = false;
@@ -84,25 +84,18 @@ public:
 
     // Queries FrameGeneration capability through NVSDK_NGX_GetCapabilityParameters.
     // The NGX core must be initialized. Every Get() result code is logged.
-    bool queryCapability(NgxCoreHost& coreHost, Capability& caps, Status& status);
+    bool queryCapability(NgxCoreHost&, Capability&, Status&) { return false; }
 
     // Creates the DLSSG feature through NGX_D3D12_CREATE_DLSSG. The core host
     // must be initialized before calling this.
-    bool create(NgxCoreHost& coreHost,
-                ID3D12GraphicsCommandList* cmdList,
-                NVSDK_NGX_Parameter* params,
-                const CreateDesc& desc,
-                Status& status);
+    bool create(NgxCoreHost&, ID3D12GraphicsCommandList*, NVSDK_NGX_Parameter*, const CreateDesc&, Status&) { return false; }
 
-    bool release();
+    bool release() { return true; }
 
     // Evaluates DLSSG for one real frame on the given command list. With 2X,
     // the runtime writes the frame interpolated between the previous and the
     // current real frame into desc.outputInterpolated.
-    bool evaluate(ID3D12GraphicsCommandList* cmdList,
-                  NVSDK_NGX_Parameter* params,
-                  const EvalDesc& desc,
-                  Status& status);
+    bool evaluate(ID3D12GraphicsCommandList*, NVSDK_NGX_Parameter*, const EvalDesc&, Status&) { return false; }
 
     bool created() const { return handle_ != nullptr; }
     uint64_t createResult() const { return createResult_; }
@@ -112,7 +105,6 @@ public:
     uint32_t height() const { return height_; }
 
 private:
-    std::unique_ptr<AnrProvider> anr_;
     FgCompatibilitySession* compatibility_=nullptr;
     NVSDK_NGX_Handle* handle_ = nullptr;
     uint64_t createResult_ = 0;

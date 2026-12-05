@@ -36,7 +36,7 @@ namespace veyra::source {
 class XboxSessionSource final : public IXboxSource {
 public:
     XboxSessionSource();
-    ~XboxSessionSource() override;
+    ~XboxSessionSource() override { close(); }
     XboxSessionSource(const XboxSessionSource&) = delete;
     XboxSessionSource& operator=(const XboxSessionSource&) = delete;
 
@@ -49,7 +49,7 @@ public:
     const SourceInfo& info() const override { return info_; }
     SourceReadStatus read(pipeline::FramePacket&, const AVFrame**) override;
     bool seek(const pipeline::Rational&) override { return false; }
-    void close() noexcept override;
+    void close() noexcept override {}
 
     XboxStats stats() const override;
     void* frameEvent() const override { return frameEvent_; }

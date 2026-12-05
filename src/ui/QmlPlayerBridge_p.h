@@ -81,30 +81,6 @@
 #include "veyra/source/CaptureFrameRate.h"
 #include "veyra/source/MagewellCapture.h"
 #include "CapturePreferenceStore.h"
-#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_XBOX)
-// SDL3-static's system libraries (see CMakeLists: kept off the link line).
-#pragma comment(lib, "winmm.lib")
-#pragma comment(lib, "imm32.lib")
-#pragma comment(lib, "version.lib")
-#pragma comment(lib, "setupapi.lib")
-#pragma comment(lib, "dinput8.lib")
-#include "veyra/remoteplay/ControllerInput.h"
-#endif
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-#include "veyra/remoteplay/Discovery.h"
-#include "veyra/remoteplay/ProfileStore.h"
-#include "veyra/ui/PsnService.h"
-#include "veyra/source/RemotePlaySource.h"
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-#include "veyra/ui/XboxModel.h"
-#endif
-#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_MOONLIGHT) || defined(VEYRA_ENABLE_XBOX)
-#include "veyra/ui/StreamInputCapture.h"
-#endif
-#ifdef VEYRA_ENABLE_MOONLIGHT
-#include "veyra/ui/MoonlightModel.h"
-#endif
 #include <future>
 #include <functional>
 #include <map>
@@ -565,28 +541,6 @@ struct QmlPlayerBridge::Impl {
     QString ps5ControlNoticed;               // state the last notice was shown for
     int ps5ControlTicks = 0;
     bool ps5ControlNoPair = false;           // switched on without a pairing; cleared once pairings exist
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    std::unique_ptr<PsnService> psn;
-#endif
-#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_XBOX)
-    remoteplay::ControllerInput controller;
-    // One SDL pad reader shared by PS5 stream, PS5 手柄控制, PC and Xbox streaming.
-    // Each user acquires it and only the last release stops it, so the timer of a
-    // source that just ended never cuts off the pad the next source started using.
-    enum PadUser : unsigned { PadPs5 = 1, PadPs5Control = 2, PadMoonlight = 4, PadXbox = 8 };
-    unsigned padUsers = 0;
-    bool acquirePad(unsigned user) {
-        const bool ok = controller.start(); // no-op once initialized
-        padUsers |= user;
-        controller.setFollowLastPressed((padUsers & (PadPs5Control | PadXbox)) != 0);
-        return ok;
-    }
-    void releasePad(unsigned user) {
-        padUsers &= ~user;
-        if (!padUsers) controller.stop();
-        else controller.setFollowLastPressed((padUsers & (PadPs5Control | PadXbox)) != 0);
-    }
-#endif
     std::jthread ps5Worker;                  // last: joined before what it touches
     // --- screen capture ---
     std::vector<source::ScreenCaptureTarget> screenList;
@@ -1203,23 +1157,6 @@ struct QmlPlayerBridge::Impl {
         return true;
     }
     bool streamStatsVisible = false;
-#ifdef VEYRA_ENABLE_MOONLIGHT
-    // --- PC streaming (Moonlight). Last, so they are destroyed first: the model joins its workers.
-    QTimer* moonlightTimer = nullptr;
-    bool moonlightWantCapture = false, moonlightWasActive = false;
-    int moonlightStatsTicks = 0;
-    std::unique_ptr<ui::MoonlightModel> moonlight;
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-    QTimer* xboxTimer = nullptr;
-    QVariantMap xboxControlState;
-    bool xboxWasActive = false;
-    int xboxStatsTicks = 0;
-    std::unique_ptr<ui::XboxModel> xbox;   // last: joins its worker first
-#endif
-#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_MOONLIGHT) || defined(VEYRA_ENABLE_XBOX)
-    std::unique_ptr<ui::StreamInputCapture> streamInput;
-#endif
 
     // Last published snapshot and the revision it came from. Polling compares
     // revisions, so an unchanged snapshot costs one comparison per tick.

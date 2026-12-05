@@ -1234,11 +1234,8 @@ Window {
     Shortcut { sequence: veyra.shortcuts.openUrl || ""; enabled: dialogs.dialog === "" && !root.capturingShortcut; onActivated: veyra.openNetworkDialog() }
     Shortcut {
         sequence: veyra.shortcuts.exportPage || ""
-        enabled: dialogs.dialog === "" && !root.capturingShortcut
-        onActivated: {
-            if (root.fullscreen && root.page !== "exp") root.toggleFullscreen()
-            root.goPage("exp")
-        }
+        enabled: false
+        onActivated: {}
     }
     Shortcut {
         objectName: "open-playlist-shortcut"
@@ -1498,13 +1495,14 @@ Window {
         }
         function onNavigate(p) {
             onboarding.close()
-            // A dialog key opens the dialog; anything else is a page.
-            if (p === "network" || p === "capture" || p === "ps5" || p === "moonlight" || p === "xbox" || p === "screen"
-                || p === "subtitle" || p === "translation" || p === "audio" || p === "save" || p === "manage") {
+            if (p === "network" || p === "ps5" || p === "moonlight" || p === "xbox"
+                || p === "subtitle" || p === "translation" || p === "audio"
+                || p === "export" || p === "exp") return
+            if (p === "capture" || p === "screen" || p === "save" || p === "manage") {
                 dialogs.open(p)
                 return
             }
-            root.goPage(p === "export" ? "exp" : p)
+            root.goPage(p)
         }
     }
 
@@ -1627,7 +1625,7 @@ Window {
         id: duskIntroComp
         DuskIntro {
             skipText: qsTr("单击或按任意键跳过")
-            musicClock: () => { const s = vyMusic.position(); return s >= 0 ? s * 1000 : -1 }
+            musicClock: () => -1
             onFrame: target = root.introTarget()
             onRevealHome: homePage.introHold = false
             onFinished: root.endIntro()
@@ -1751,11 +1749,11 @@ Window {
             anchors.centerIn: parent
             name: "music"
             size: 16
-            color: vyMusic.muted ? Theme.t3 : Theme.t1
+            color: Theme.t1
         }
         // Muted: the note crossed out.
         Rectangle {
-            visible: vyMusic.muted
+            visible: false
             anchors.centerIn: parent
             width: 22
             height: 2

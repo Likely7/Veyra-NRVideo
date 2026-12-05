@@ -24,14 +24,16 @@ struct ExportJobSnapshot {
 // the entire IPC capability; no discoverable pipe, shell or config pathname.
 class ExportJobManager {
 public:
-    ExportJobManager();~ExportJobManager();
-    bool start(const std::wstring&,const std::wstring&,EnhancementSettings,bool hevc,unsigned maxFrames=0,int audioStreamIndex=-1,double trimStartSeconds=0.0,double trimEndSeconds=0.0,sink::ExportRateControl rateControl=sink::ExportRateControl::Cq,ExportMediaOptions media={});
-    bool enqueue(const std::wstring&,const std::wstring&,EnhancementSettings,bool hevc,unsigned maxFrames=0,int audioStreamIndex=-1,double trimStartSeconds=0.0,double trimEndSeconds=0.0,sink::ExportRateControl rateControl=sink::ExportRateControl::Cq);
-    void clearQueue();
-    size_t queuedCount() const;
-    void cancel();void pause(bool);void watching(bool);
-    ExportJobSnapshot poll();
-private:struct Impl;std::unique_ptr<Impl> p_;
+    ExportJobManager() = default;
+    ~ExportJobManager() = default;
+    bool start(const std::wstring&,const std::wstring&,EnhancementSettings,bool,unsigned = 0,int = -1,double = 0.0,double = 0.0,sink::ExportRateControl = sink::ExportRateControl::Cq,ExportMediaOptions = {}) { return false; }
+    bool enqueue(const std::wstring&,const std::wstring&,EnhancementSettings,bool,unsigned = 0,int = -1,double = 0.0,double = 0.0,sink::ExportRateControl = sink::ExportRateControl::Cq) { return false; }
+    void clearQueue() {}
+    size_t queuedCount() const { return 0; }
+    void cancel() {}
+    void pause(bool) {}
+    void watching(bool) {}
+    ExportJobSnapshot poll() { return {}; }
 };
-int runExportWorker(HANDLE mapping);
+inline int runExportWorker(HANDLE) { return 1; }
 }

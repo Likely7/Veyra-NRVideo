@@ -43,7 +43,6 @@ VSwitch 1.0 VSwitch.qml
 VTag 1.0 VTag.qml
 Main 1.0 Main.qml
 VMenu 1.0 VMenu.qml
-PlayerAudioMenu 1.0 PlayerAudioMenu.qml
 VPage 1.0 VPage.qml
 VRise 1.0 VRise.qml
 CineBar 1.0 CineBar.qml
@@ -81,7 +80,6 @@ ProPerfOrbs 1.0 ProPerfOrbs.qml
 ProStatusLight 1.0 ProStatusLight.qml
 ProStatusSummary 1.0 ProStatusSummary.qml
 ProAddLayerButton 1.0 ProAddLayerButton.qml
-ProAudioPanel 1.0 ProAudioPanel.qml
 ProDisplayPanel 1.0 ProDisplayPanel.qml
 
 # Dialog components
@@ -120,8 +118,5 @@ ConsoleKeymapOverlay 1.0 ConsoleKeymapOverlay.qml
 PcSourceDialog 1.0 PcSourceDialog.qml
 XboxSourceDialog 1.0 XboxSourceDialog.qml
 ScreenSourceDialog 1.0 ScreenSourceDialog.qml
-SubtitleSettingsDialog 1.0 SubtitleSettingsDialog.qml
-LiveTranslationDialog 1.0 LiveTranslationDialog.qml
-AudioSettingsDialog 1.0 AudioSettingsDialog.qml
 SavePresetDialog 1.0 SavePresetDialog.qml
 ManagePresetsDialog 1.0 ManagePresetsDialog.qml

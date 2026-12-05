@@ -56,7 +56,7 @@ public:
     static constexpr unsigned long long kSignedSnippetAppId = 0x0876232Cull;
 
     DlssNrRuntimeAdapter() = default;
-    ~DlssNrRuntimeAdapter();
+    ~DlssNrRuntimeAdapter() = default;
 
     DlssNrRuntimeAdapter(const DlssNrRuntimeAdapter&) = delete;
     DlssNrRuntimeAdapter& operator=(const DlssNrRuntimeAdapter&) = delete;
@@ -65,41 +65,37 @@ public:
     // restricted search flags and resolves all five exports (fail-closed on
     // any missing one). The caller must have verified the file identity
     // beforehand (veyra_base FileIdentity).
-    bool load(const std::wstring& runtimeDir, Status& status);
+    bool load(const std::wstring&, Status&) { return false; }
 
     // Caller-name compatibility shim on the snippet's GetModuleFileNameW IAT
     // slot (Playbook 8.3). Exactly one adapter session may own the slot.
     // P1.3 implements install/restore; load() alone never touches the IAT.
-    bool installCallerCompatibility(Status& status);
-    // Opt-in RTX30 route. Intercepts only this NR module's NVAPI lookup;
-    // the driver entry point and other NGX consumers remain untouched.
-    bool installAmpereCompatibility(ID3D12Device* device, Status& status);
-    bool verifyAmpereCompatibilityForTest();
+    bool installCallerCompatibility(Status&) { return false; }
+    bool installAmpereCompatibility(ID3D12Device*, Status&) { return false; }
+    bool verifyAmpereCompatibilityForTest() { return false; }
     // Model Lab uses immutable, equal-size replacements for audited PE weight
     // resources, only for the lifetime of this adapter's snippet session.
     enum class WeightModel : uint8_t { A = 1, B = 2 };
     // Borrowed from the loaded module; consume before unloading the adapter.
-    std::span<const uint8_t> stockWeightBytes(WeightModel model, Status& status);
+    std::span<const uint8_t> stockWeightBytes(WeightModel, Status&) { return {}; }
     // Install after load/caller compatibility and before InitExt. Each selected
     // model may have one payload. Different settings require a new session.
-    bool installWeightOverride(WeightModel model,
-        std::shared_ptr<const std::vector<uint8_t>> bytes, Status& status);
+    bool installWeightOverride(WeightModel, std::shared_ptr<const std::vector<uint8_t>>, Status&) { return false; }
     // Prepare the LockResource IAT hook before InitExt so live Model Lab updates
     // can hot-swap weights in-place between ReleaseFeature and CreateFeature
     // without unloading the DLL or rebuilding SR/VFG/NVOF.
-    bool prepareWeightOverrideHook(Status& status);
+    bool prepareWeightOverrideHook(Status&) { return false; }
     bool weightOverrideHookInstalled() const { return weightLockSlot_ != nullptr; }
     using InPlaceWeightPatcher = std::function<bool(uint8_t* dst, std::span<const uint8_t> stock, bool dstInitialized)>;
-    bool updateWeightOverrideInPlace(WeightModel model, bool active,
-        const InPlaceWeightPatcher& patcher, Status& status);
-    uint64_t weightOverrideReads(WeightModel model) const;
+    bool updateWeightOverrideInPlace(WeightModel, bool, const InPlaceWeightPatcher&, Status&) { return false; }
+    uint64_t weightOverrideReads(WeightModel) const { return 0; }
 
-    void restoreCallerCompatibility();
+    void restoreCallerCompatibility() {}
     bool callerCompatibilityInstalled() const { return shimInstalled_; }
 
     // Reverse-order teardown: restores the IAT shim if installed, then frees
     // the snippet module. Safe to call after partial initialization.
-    void unload();
+    void unload() {}
 
     bool loaded() const { return module_ != nullptr; }
     const Exports& exports() const { return exports_; }
@@ -108,22 +104,20 @@ public:
 
     // Test hooks for the --shim-test battery (P1.3). Callers must install the
     // shim first; the hooks invoke the installed shim function directly.
-    static DWORD WINAPI testShimGetModuleFileNameW(HMODULE module, LPWSTR filename, DWORD size);
-    static HMODULE testCallerModule();
+    static DWORD WINAPI testShimGetModuleFileNameW(HMODULE, LPWSTR, DWORD) { return 0; }
+    static HMODULE testCallerModule() { return nullptr; }
 
     // --- SEH-guarded snippet calls (Playbook 7.2/8.4). Each writes the raw
     // result and the SEH code (0 when none); returns false only on SEH.
-    bool snippetInitExt(ID3D12Device* device, const std::wstring& runtimeDir, uint64_t& result, uint32_t& sehCode);
-    bool snippetCreateFeature(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Parameter* parameters,
-        NVSDK_NGX_Handle** handle, uint64_t& result, uint32_t& sehCode);
-    bool snippetEvaluateFeature(ID3D12GraphicsCommandList* cmdList, const NVSDK_NGX_Handle* handle,
-        const NVSDK_NGX_Parameter* parameters, uint64_t& result, uint32_t& sehCode);
-    bool snippetReleaseFeature(NVSDK_NGX_Handle* handle, uint64_t& result, uint32_t& sehCode);
-    bool snippetShutdown1(ID3D12Device* device, uint64_t& result, uint32_t& sehCode);
+    bool snippetInitExt(ID3D12Device*, const std::wstring&, uint64_t& result, uint32_t& sehCode) { result = 0; sehCode = 0; return false; }
+    bool snippetCreateFeature(ID3D12GraphicsCommandList*, NVSDK_NGX_Parameter*, NVSDK_NGX_Handle**, uint64_t& result, uint32_t& sehCode) { result = 0; sehCode = 0; return false; }
+    bool snippetEvaluateFeature(ID3D12GraphicsCommandList*, const NVSDK_NGX_Handle*, const NVSDK_NGX_Parameter*, uint64_t& result, uint32_t& sehCode) { result = 0; sehCode = 0; return false; }
+    bool snippetReleaseFeature(NVSDK_NGX_Handle*, uint64_t& result, uint32_t& sehCode) { result = 0; sehCode = 0; return false; }
+    bool snippetShutdown1(ID3D12Device*, uint64_t& result, uint32_t& sehCode) { result = 0; sehCode = 0; return false; }
 
     // Feature-18 scaling ratio callback: sets DLSSNR.ScalingRatio to 1.0 and
     // reports success (same-resolution, non-upscaling V1 contract).
-    static NVSDK_NGX_Result NVSDK_CONV scalingRatioCallback(NVSDK_NGX_Parameter* parameters);
+    static NVSDK_NGX_Result NVSDK_CONV scalingRatioCallback(NVSDK_NGX_Parameter*) { return NVSDK_NGX_Result_Success; }
 
 private:
     HMODULE module_ = nullptr;

@@ -106,12 +106,6 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     gameSub_->setSourceLabels(tr("电台:") + QChar(0x00a0), tr("播客:") + QChar(0x00a0));
     gameSub_->setOffsetMs(gameSubOffsetMs());
     gameSub_->setAppearance(impl_->gameSubAppearance());
-#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_MOONLIGHT) || defined(VEYRA_ENABLE_XBOX)
-    impl_->streamInput = std::make_unique<ui::StreamInputCapture>(engine,
-        QString::fromStdWString((impl_->dataDir / L"ps5-keyboard-map.v1.json").wstring()),
-        [this] { return ps5InputTarget(); }, [this] { return xboxInputTarget(); });
-    connect(this, &QmlPlayerBridge::mediaOpenRequested, this, [this] { impl_->streamInput->releasePs5(); });
-#endif
     impl_->engine.setCaptureAudioMonitoring(impl_->prefBool("captureAudioMonitor",true));
     // Keep main's established key; also read the PR's key for users of its build.
     // Missing/invalid settings stay at unity, never an automatic boost.
@@ -187,19 +181,10 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     impl_->engine.setFullscreenMemoryProtection(impl_->prefBool("fullscreenMemoryProtection",false));
     impl_->engine.setDisplayProcessing(impl_->prefBool("processAtDisplaySize",false));
     applyPreference(QStringLiteral("fullscreenFrameStats"));
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    impl_->engine.setRemotePlayTouchpadPressOnly(impl_->prefBool("ps5TouchpadPressOnly",false));
-#endif
     connect(&impl_->exportQueue,&QmlExportQueueModel::changed,this,&QmlPlayerBridge::exportChanged);
     if (qApp) qApp->installEventFilter(this);
     impl_->displayEventFilter.changed = &impl_->displayChanged;
     if (qApp) qApp->installNativeEventFilter(&impl_->displayEventFilter);
-#ifdef VEYRA_ENABLE_MOONLIGHT
-    setupMoonlight();
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-    setupXbox();
-#endif
     // Before anything opens: the renderer reads the output choice at start().
     applyPreference(QStringLiteral("language"));
     applyPreference(QStringLiteral("updateDownloadRoute"));
@@ -1017,10 +1002,6 @@ QmlPlayerBridge::~QmlPlayerBridge() {
     // The child owns the local matcher. Prevent a repaint during bridge teardown.
     gameSub_->disconnect(this);
     gameSub_->setEnabled(false);
-#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_MOONLIGHT)
-    impl_->streamInput->releasePs5();
-    impl_->streamInput->capture(false);
-#endif
     // Before anything is torn down: this reads the playback position.
     // The overlay is a child window: it has to go before the video window does.
     impl_->prefs[QStringLiteral("autoWindowsHdr")] = impl_->prefBool("autoWindowsHdr", false);

@@ -34,7 +34,7 @@ struct SubtitleBitmap {
     int x=0,y=0,width=0,height=0;
     std::array<uint32_t,256> palette{}; // premultiplied ARGB
     std::vector<uint32_t> runs;        // upper 24 bits = count, low 8 = palette index
-    std::vector<uint32_t> pixels()const;
+    std::vector<uint32_t> pixels()const{return {};}
 };
 struct SubtitleBitmapFrame {
     int width=0,height=0;             // authored display canvas
@@ -76,61 +76,31 @@ struct SubtitleTrack {
     int offsetMs=0;               // viewer offset (per track, not persisted)
     double scriptWidth=1920,scriptHeight=1080; // ASS PlayRes, for \pos scaling
     bool usable() const {return !cues.empty();}
-    void rebuildIndex();
+    void rebuildIndex(){}
 };
 
-// Format is chosen from the file extension first, then sniffed from content.
-SubtitleTrack loadSubtitleFile(const std::wstring& path);
-// External files may contain several languages (VobSub IDX/SUB). Uses the same
-// cancellable FFmpeg path as embedded subtitles; never reads bitmap data as text.
-std::vector<SubtitleTrack> loadExternalSubtitleTracks(const std::wstring& path,std::stop_token stop={},
-    const std::function<void(const std::vector<SubtitleTrack>&)>& metadata={});
+inline SubtitleTrack loadSubtitleFile(const std::wstring&){return {};}
+inline std::vector<SubtitleTrack> loadExternalSubtitleTracks(const std::wstring&,std::stop_token ={},
+    const std::function<void(const std::vector<SubtitleTrack>&)>& ={}){return {};}
+inline std::vector<SubtitleTrack> loadEmbeddedSubtitleTracks(const std::wstring&,std::stop_token ={},
+    const std::function<void(const std::vector<SubtitleTrack>&)>& ={},const std::atomic<bool>* =nullptr){return {};}
+inline bool subtitleServerFile(const std::wstring&){return false;}
+inline uint64_t subtitleServerScanBytes(){return 0;}
 
-// Subtitle tracks inside the container (Matroska/MP4/...). `serverGate` is for a
-// server files and HTTP Matroska/WebM sources that playback is reading too (#48).
-// The scan opens only once the gate is true. Server file reads also pause while
-// the gate is false. Null starts the scan immediately.
-std::vector<SubtitleTrack> loadEmbeddedSubtitleTracks(const std::wstring& path,std::stop_token stop={},
-    const std::function<void(const std::vector<SubtitleTrack>&)>& metadata={},const std::atomic<bool>* serverGate=nullptr);
-
-// True for a file on a server: a UNC path or a drive mapped to a share (media::remoteMediaPath),
-// or any file when VEYRA_TEST_FORCE_REMOTE_PATH is set (tests).
-bool subtitleServerFile(const std::wstring& path);
-// Bytes the server-file subtitle scan has read so far (diagnostics and tests).
-uint64_t subtitleServerScanBytes();
-
-// One worker, one pending source and one published snapshot. Replacing a source
-// interrupts its demuxer and prevents stale results from reaching the UI.
 class SubtitleLoader {
 public:
     struct Result {uint64_t generation=0;bool complete=false;std::vector<SubtitleTrack> tracks;};
-    SubtitleLoader();
-    ~SubtitleLoader();
-    // Set before request(). The owner flips it with the state of playback's
-    // own buffer. See loadEmbeddedSubtitleTracks.
-    void setReadGate(std::shared_ptr<const std::atomic<bool>> gate);
-    uint64_t request(std::wstring path,std::wstring sidecarHint={});
-    uint64_t requestFile(std::wstring path);
-    std::optional<Result> poll();
-private:
-    uint64_t request(std::wstring path,bool external,std::wstring sidecarHint={});
-    struct Impl;
-    std::unique_ptr<Impl> p_;
+    void setReadGate(std::shared_ptr<const std::atomic<bool>>){}
+    uint64_t request(std::wstring,std::wstring ={}){return 0;}
+    uint64_t requestFile(std::wstring){return 0;}
+    std::optional<Result> poll(){return std::nullopt;}
 };
 
-// Cues overlapping `seconds`, newest first, at most `limit`; binary searched.
-std::vector<const SubtitleCue*> cuesAt(const SubtitleTrack&,double seconds,size_t limit=4);
-std::wstring textAt(const SubtitleTrack&,double seconds);
-
-// Constant-offset alignment: correlates the file's speech activity with the
-// track's cue activity. Returns the shift to ADD to cue timestamps.
+inline std::vector<const SubtitleCue*> cuesAt(const SubtitleTrack&,double,size_t =4){return {};}
+inline std::wstring textAt(const SubtitleTrack&,double){return {};}
 struct SubtitleAlignResult { bool ok=false; int offsetMs=0; double score=0; std::wstring detail; };
-SubtitleAlignResult alignSubtitleToAudio(const std::wstring& mediaPath,const SubtitleTrack&,int maxShiftSeconds=30,std::stop_token stop={});
-
-// Legacy helpers kept for the existing call sites/tests.
-std::vector<SubtitleCue> loadSrt(const std::wstring& path);
-std::wstring subtitleAt(const std::vector<SubtitleCue>&,double seconds);
-
-// True when the codec name is a text subtitle format we can turn into cues.
-bool isTextSubtitleCodec(const std::wstring& codec);
+inline SubtitleAlignResult alignSubtitleToAudio(const std::wstring&,const SubtitleTrack&,int =30,std::stop_token ={}){return {};}
+inline std::vector<SubtitleCue> loadSrt(const std::wstring&){return {};}
+inline std::wstring subtitleAt(const std::vector<SubtitleCue>&,double){return {};}
+inline bool isTextSubtitleCodec(const std::wstring&){return false;}
 } // namespace veyra::engine

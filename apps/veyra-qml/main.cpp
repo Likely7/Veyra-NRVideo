@@ -70,9 +70,7 @@
 #include "veyra/ui/PlaybackServer.h"   // Custom: local HTTP endpoint for the browser extension
 #include "veyra/ui/QmlPlayerBridge.h"
 #include "veyra/ui/PerfDiagnostics.h"
-#include "../../src/ui/WinCaptionReader.h"
-#include "../../src/ui/AsrWorker.h"
-#include "veyra/ui/StartupMusic.h"
+#include <cstdio>
 #include "veyra/ui/ThumbnailProvider.h"
 #include "veyra/ui/UiLanguage.h"
 #include "veyra/ui/UpdateChecker.h"
@@ -1081,14 +1079,6 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
             outcome.toStdString(), cache.digest.isEmpty() ? "none" : cache.digest.toStdString(), cache.files, cache.bytes, ms));
     }
 
-    // The 日落 startup music (StartupMusic.h): the user's file next to the program, if any.
-    // Declared before the engine, so it outlives every QML reference to it.
-    ui::StartupMusic startupMusic(updateProbe ? QString{} :
-        QCoreApplication::applicationDirPath() + QStringLiteral("/media/startup-music.mp3"));
-    QObject::connect(&bridge, &ui::QmlPlayerBridge::mediaOpenRequested, &startupMusic, &ui::StartupMusic::pause);
-    QObject::connect(&bridge, &ui::QmlPlayerBridge::preferencesChanged, &startupMusic, [&] {
-        if (!bridge.preferences().value(QStringLiteral("introMusic"), false).toBool()) startupMusic.pause();
-    });
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("vySoftwareUi"), softwareUi);
     auto* thumbnails = new ui::ThumbnailProvider;
@@ -1097,7 +1087,6 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
                      [thumbnails](const QString& path) { thumbnails->setSource(path); });
     engine.addImportPath(QCoreApplication::applicationDirPath() + "/qml");
     engine.rootContext()->setContextProperty(QStringLiteral("veyra"), &bridge);
-    engine.rootContext()->setContextProperty(QStringLiteral("vyMusic"), &startupMusic);
     bridge.setQmlEngine(&engine);   // Qt.uiLanguage drives the per-language font (Theme.qml)
 
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
@@ -1678,16 +1667,11 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
 int main(int argc, char** argv) {
     if (argc >= 2 && std::strcmp(argv[1], "--gamesub-self-test") == 0)
         return veyra::ui::runGameSubSelfTest(argc, argv);
-    if (argc == 2 && std::strcmp(argv[1], "--read-live-captions") == 0)
-        return veyra::ui::runLiveCaptionReader();
-    if (argc == 2 && std::strcmp(argv[1], "--asr-worker") == 0)
-        return veyra::ui::asr::runWorker();
-    if (argc >= 2 && std::strcmp(argv[1], "--asr-file") == 0) {
-        int count = 0;
-        wchar_t** wide = CommandLineToArgvW(GetCommandLineW(), &count);
-        const int code = wide ? veyra::ui::asr::runFile(count, wide) : 2;
-        if (wide) LocalFree(wide);
-        return code;
+    if (argc >= 2 && (std::strcmp(argv[1], "--read-live-captions") == 0 ||
+                      std::strcmp(argv[1], "--asr-worker") == 0 ||
+                      std::strcmp(argv[1], "--asr-file") == 0)) {
+        std::fputs("speech recognition and live captions removed from this fork\n", stderr);
+        return 2;
     }
     // A child for the AMD HIP self-test (AmdHipPreflight.h): no Qt, no window and
     // no player state, only the HIP calls and their result lines on the pipe.

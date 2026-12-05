@@ -314,12 +314,6 @@ private:
             }, Qt::QueuedConnection);
             return;
         }
-#ifdef VEYRA_ENABLE_XBOX
-        if (nativeTarget) {
-            owner.engine_.xboxNativeKey(nativeTarget, {uint8_t(key), down});
-            return;
-        }
-#endif
         mapped->press(key, down, stamp);
     }
 
@@ -331,27 +325,6 @@ private:
         constexpr USHORT up[] = {RI_MOUSE_LEFT_BUTTON_UP, RI_MOUSE_MIDDLE_BUTTON_UP, RI_MOUSE_RIGHT_BUTTON_UP,
                                 RI_MOUSE_BUTTON_4_UP, RI_MOUSE_BUTTON_5_UP};
         const auto flags = raw.usButtonFlags;
-#ifdef VEYRA_ENABLE_XBOX
-        if (nativeTarget) {
-            constexpr uint8_t masks[]{1, 4, 2, 8, 16};
-            for (size_t i = 0; i < std::size(masks); ++i) {
-                if (flags & down[i]) buttons |= masks[i];
-                if (flags & up[i]) buttons &= uint8_t(~masks[i]);
-            }
-            const bool relative = (raw.usFlags & MOUSE_MOVE_ABSOLUTE) == 0;
-            const int delta = int(static_cast<SHORT>(raw.usButtonData));
-            const int wheelY = flags & RI_MOUSE_WHEEL ? delta : 0;
-            const int wheelX = flags & RI_MOUSE_HWHEEL ? delta : 0;
-            if (wheelY && owner.quickReferenceOpen()) {
-                QMetaObject::invokeMethod(&owner, [&capture = owner, delta] {
-                    emit capture.quickReferenceScrolled(delta);
-                }, Qt::QueuedConnection);
-            } else {
-                owner.engine_.xboxNativeMouse(nativeTarget, {raw.lLastX, raw.lLastY, wheelX, wheelY, buttons, relative});
-            }
-            return;
-        }
-#endif
         for (size_t i = 0; i < std::size(keys); ++i) {
             if (flags & down[i]) mapped->press(keys[i], true, stamp);
             if (flags & up[i]) mapped->press(keys[i], false, stamp);
@@ -493,18 +466,6 @@ bool StreamInputCapture::begin(Route route) {
     mapper_.reset();
     route_ = route;
     target_ = destination;
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    if (route_ == Route::Ps5 && (!target_ || !engine_.remotePlayMappedController(target_, mapped_))) {
-        end();
-        return false;
-    }
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-    if (route_ == Route::Xbox && (!target_ || !engine_.xboxMappedController(target_, mapped_, native))) {
-        end();
-        return false;
-    }
-#endif
     if (route_ == Route::Ps5 || route_ == Route::Xbox) {
         using Mode = remoteplay::AimTest::Mode;
         using Render = engine::EngineController::ConsoleRenderMode;
@@ -603,17 +564,6 @@ void StreamInputCapture::end() {
     SetCursor(LoadCursorW(nullptr, IDC_ARROW));
     router_.reset();
     mapper_.reset();
-#ifdef VEYRA_ENABLE_MOONLIGHT
-    if (old == Route::Moonlight) engine_.moonlightReleaseInput();
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-    if (old == Route::Xbox && target_) engine_.xboxMappedController(target_, {}, false);
-#endif
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    if (old == Route::Ps5 && target_) {
-        if (engine_.remotePlayMappedController(target_, {})) engine_.remotePlayController({});
-    }
-#endif
     mapped_.reset();
     target_ = 0;
     if (old == Route::Moonlight) emit capturedChanged(false);
@@ -759,35 +709,22 @@ bool StreamInputCapture::nativeEventFilter(const QByteArray& eventType, void* me
 
 void StreamInputCapture::key(uint32_t virtualKey, uint32_t scanCode, bool extended, bool down) {
     if (captured()) {
-#ifdef VEYRA_ENABLE_MOONLIGHT
-        engine_.moonlightKey(virtualKey, scanCode, extended, down);
-#endif
         return;
     }
     digital(uint16_t(moonlight::hostKey(virtualKey, scanCode, extended).code) & 255, down);
 }
 void StreamInputCapture::mouseMove(int dx, int dy) {
-#ifdef VEYRA_ENABLE_MOONLIGHT
-    if (captured()) engine_.moonlightMouseMove(dx, dy);
-#else
     (void)dx;
     (void)dy;
-#endif
 }
 void StreamInputCapture::mouseButton(int button, bool down) {
     if (captured()) {
-#ifdef VEYRA_ENABLE_MOONLIGHT
-        engine_.moonlightMouseButton(button, down);
-#endif
     } else {
         digital(Mapper::MouseLeft + button - 1, down);
     }
 }
 void StreamInputCapture::scroll(int delta, bool horizontal) {
     if (captured()) {
-#ifdef VEYRA_ENABLE_MOONLIGHT
-        engine_.moonlightScroll(delta, horizontal);
-#endif
         return;
     }
     if (learning_ < 0 || !delta) return;
@@ -808,12 +745,6 @@ void StreamInputCapture::digital(int key, bool down) {
 
 void StreamInputCapture::tick() {
     if (!mapped_) return;
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    if (ps5Captured() && (!target_ || ps5Target_() != target_)) { end(); return; }
-#endif
-#ifdef VEYRA_ENABLE_XBOX
-    if (xboxCaptured() && (!target_ || xboxTarget_() != target_)) { end(); return; }
-#endif
     mapped_->setGameFps(engine_.mappedGameFps());
     if (aimTest_) { tickAimTest(); return; }
     const auto latest = mapped_->preview();
@@ -985,9 +916,6 @@ void StreamInputCapture::setKeyboardEnabled(bool enabled) {
     if (enabled == current) return;
     releasePs5();
     current = enabled;
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    if (!xboxPlatform_ && enabled && ps5Target_ && ps5Target_()) engine_.remotePlayController({});
-#endif
     save();
     emit mappingChanged();
 }

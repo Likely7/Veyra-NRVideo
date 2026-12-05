@@ -548,10 +548,6 @@ bool QmlPlayerBridge::rememberSource(const QString& kind, const QString& label) 
     const auto rememberLive = [&] { if (kind != QLatin1String("file")) { impl_->liveKind = kind; impl_->liveLabel = label; } };
     const bool kindChanged = impl_->lastSourceMemoryKind != kind;
     QVariantMap value{{"kind", kind}, {"label", label}};
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-    if (kind == QLatin1String("ps5"))
-        value[QStringLiteral("remotePlay")] = remotePlayResumeForm(impl_->ps5Form, impl_->psn ? impl_->psn->accountId() : QString{});
-#endif
     if (kind == QLatin1String("screen")) value[QStringLiteral("screenKind")] = screenOptions().value(QStringLiteral("kind")).toInt();
     if (impl_->prefs.value(QStringLiteral("lastSource")).toMap() != value) {
         const auto previous = impl_->prefs.value(QStringLiteral("lastSource"));
@@ -616,45 +612,15 @@ void QmlPlayerBridge::resumeSource(const QVariantMap& last, bool startupFullscre
     }
     if (kind == QLatin1String("capture")) { resumeCaptureSession(startupFullscreen); return; }
     if (kind == QLatin1String("ps5")) {
-#ifdef VEYRA_ENABLE_REMOTEPLAY
-        ps5Load();
-        if (!applyRemotePlayResume(last.value(QStringLiteral("remotePlay")).toMap(), impl_->ps5Form,
-                                  impl_->psn ? impl_->psn->accountId() : QString{})) {
-            impl_->startupFullscreen.cancel();
-            emit notice(tr("上次的 PlayStation 连接信息不完整或账号已更换，请重新选择主机后连接。"), true);
-            emit navigate(QStringLiteral("ps5"));
-            return;
-        }
-        emit ps5Changed();
-        if (!ps5Connect(startupFullscreen)) {
-            emit notice(tr("没能继续上次的 PlayStation 串流：%1").arg(impl_->ps5Status), true);
-            emit navigate(QStringLiteral("ps5"));
-        }
-#else
         emit notice(tr("此版本不含 PS5 串流"), true);
-#endif
         return;
     }
     if (kind == QLatin1String("xbox")) {
-#ifdef VEYRA_ENABLE_XBOX
-        if (!impl_->xbox || !impl_->xbox->resumeLast(startupFullscreen)) {
-            emit notice(tr("没能继续上次的 Xbox 串流，请在 Xbox 串流窗口里重新选择"), true);
-            emit navigate(QStringLiteral("xbox"));
-        }
-#else
         emit notice(tr("此版本不含 Xbox 串流"), true);
-#endif
         return;
     }
     if (kind == QLatin1String("moonlight")) {
-#ifdef VEYRA_ENABLE_MOONLIGHT
-        if (!impl_->moonlight || !impl_->moonlight->resumeLast(startupFullscreen)) {
-            emit notice(tr("没能继续上次的 PC 串流，请在 PC 串流窗口里重新选择"), true);
-            emit navigate(QStringLiteral("moonlight"));
-        }
-#else
         emit notice(tr("此版本不含 PC 串流"), true);
-#endif
         return;
     }
     if (kind == QLatin1String("screen")) {

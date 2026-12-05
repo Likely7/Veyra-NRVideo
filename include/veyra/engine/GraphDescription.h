@@ -313,7 +313,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.contentRate=settings.content;
     desc.opticalFlowBackend=effectiveFlowBackend;
     desc.amdFlowHalfResolution=settings.amdFlowHalfResolution;desc.amdFlowPyramid=settings.amdFlowPyramid;desc.fgMotionRefine=settings.fgMotionRefine;desc.fgBorderGuard=settings.fgBorderGuard;desc.fgAntiFlicker=settings.fgAntiFlicker;desc.borderGuardOwnHalfFlow=false;desc.dlssgLite=settings.dlssgLite;desc.vfgAutoRegulate=settings.vfgAutoRegulate;desc.hudLock=settings.hudLock;desc.hudProtect=settings.hudProtect;
-    desc.subtitleHold=settings.subtitleHold;desc.dynamicHud=settings.dynamicHud;desc.hudAllEffects=settings.hudAllEffects;
+    desc.subtitleHold=false;desc.dynamicHud=settings.dynamicHud;desc.hudAllEffects=settings.hudAllEffects;
     desc.nrLayersExtent.clear();
     for(uint32_t i=0;i<chain.nodeCount;++i){
         auto& node=chain.nodes[i];
@@ -389,6 +389,25 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
                 plan.flow=plan.source;
         }
     }
+    // This fork keeps NVIDIA VFG and RTX Video SR tiers 1-4. Other frame
+    // generation, super resolution, denoise, NR, anti-alias and beauty selections
+    // stay in the saved settings and do not run.
+    if(desc.frameGenerationBackend!=FrameGenerationBackend::Vfg){
+        desc.enableFg=false;
+        desc.fgMultiplier=1;
+    }
+    if(!ngxVideoSr(desc.videoSrQuality)){
+        desc.enableSr=false;
+        desc.smartSr=false;
+        desc.dualSr=false;
+        desc.videoSrQuality=2;
+    }
+    desc.enableNr=false;
+    desc.enableNvofStandalone=false;
+    desc.nrBeforeSr=false;
+    desc.videoDenoiseEnabled=false;
+    for(auto& pass:desc.antiAlias)pass.enabled=false;
+    for(auto& pass:desc.beauty)pass.enabled=false;
     desc.flowWidth=plan.flow.width;desc.flowHeight=plan.flow.height;
     desc.fixedExecutionPlan=execution;
     return plan;

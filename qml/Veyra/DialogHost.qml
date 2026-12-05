@@ -245,29 +245,8 @@ Item {
     }
 
     Loader {
-        active: host.dialog === "subtitle"
-        sourceComponent: SubtitleSettingsDialog {
-            id: subtitleDialog
-            dialogHost: host
-        }
-    }
-    Loader {
-        active: host.dialog === "translation"
-        sourceComponent: LiveTranslationDialog {
-            dialogHost: host
-        }
-    }
-
-    Loader {
         active: host.dialog === "autotune"
         sourceComponent: AutoTuneDialog {
-            dialogHost: host
-        }
-    }
-
-    Loader {
-        active: host.dialog === "audio"
-        sourceComponent: AudioSettingsDialog {
             dialogHost: host
         }
     }

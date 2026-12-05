@@ -16,24 +16,20 @@ public:
     // outputMode: how the frames are encoded, as Live HUD Lock (0 sRGB, 1 scRGB, 2 PQ).
     // Optional already-cleaned inputs are shared with the reticle pass.
     //
-    bool initialize(ID3D12Device* device, uint32_t width, uint32_t height, DXGI_FORMAT format, unsigned outputMode,
-                    ID3D12Resource* const shared[2]);
-    // real[0..1]: the graph's two real-frame textures by parity; generated: its generated-frame textures.
-    void createViews(ID3D12Device* device, DescriptorStager& stager, ID3D12Resource* const real[2],
-                     ID3D12Resource* const* generated, unsigned generatedCount, ID3D12Resource* const detection[2]);
-    // After real frame `parity` is final. reset: there is no valid frame before it (start, seek, settings).
-    bool update(ID3D12GraphicsCommandList* list, StateTracker& tracker, unsigned parity, bool reset);
+    bool initialize(ID3D12Device*, uint32_t, uint32_t, DXGI_FORMAT, unsigned, ID3D12Resource* const[2]) { return false; }
+    void createViews(ID3D12Device*, DescriptorStager&, ID3D12Resource* const[2], ID3D12Resource* const*, unsigned, ID3D12Resource* const[2]) {}
+    bool update(ID3D12GraphicsCommandList*, StateTracker&, unsigned, bool) { return false; }
     // What frame generation is given in place of real frame `parity` (valid after update(parity)).
     ID3D12Resource* input(unsigned parity) const { return parity < 2 ? input_[parity].Get() : nullptr; }
     // generated[slot] was made of input(1 - parity) and input(parity), `t` of the way from the older to the newer.
-    bool compose(ID3D12GraphicsCommandList* list, StateTracker& tracker, unsigned slot, unsigned parity, float t);
+    bool compose(ID3D12GraphicsCommandList*, StateTracker&, unsigned, unsigned, float) { return false; }
     bool composes(unsigned slot) const { return slot < generatedCount_ && writable_[slot]; }
     overlay::Zone zone() const { return zone_; }
     // For tests: what the last update left (the zone's size).
     ID3D12Resource* maskTexture(unsigned parity) const { return parity < 2 ? mask_[parity].Get() : nullptr; }
     ID3D12Resource* countTexture() const { return state_.Get(); }
     ID3D12Resource* movingTexture() const { return moving_.Get(); }
-    std::string describe() const;
+    std::string describe() const { return {}; }
 private:
     void constants(float* c, unsigned stage, bool reset) const;
     uint32_t width_ = 0, height_ = 0;

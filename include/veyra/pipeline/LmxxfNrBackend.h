@@ -17,20 +17,20 @@ public:
     LmxxfNrBackend() = default;
     LmxxfNrBackend(const LmxxfNrBackend&) = delete;
     LmxxfNrBackend& operator=(const LmxxfNrBackend&) = delete;
-    bool open(const std::filesystem::path& directory, ID3D12Device*, ID3D12CommandQueue*, uint32_t vendor, bool performance = true);
-    void close() noexcept;
+    bool open(const std::filesystem::path&, ID3D12Device*, ID3D12CommandQueue*, uint32_t, bool = true) { return false; }
+    void close() noexcept {}
     bool ready() const { return context_ != nullptr; }
     // No unretired job: the session can be parked or destroyed cleanly.
     // A session whose runtime reported FAILED/UNAVAILABLE (it poisons itself on any
     // internal exception) or whose job could not be cancelled is never parked again.
     bool idle() const { return ready() && job_.handle == nullptr && !faulted_; }
     bool faulted() const { return faulted_; }
-    bool admits(uint32_t width, uint32_t height) const;
-    void setMotion(ID3D12Resource* motion, uint32_t width, uint32_t height) override;
-    bool recordInputs(ID3D12GraphicsCommandList*, ID3D12Resource* color, uint64_t frame, bool reset, float intensity = 1);
-    bool enqueue(); // immediately after the producer submission, on the session queue
-    bool recordOutputs(ID3D12GraphicsCommandList*, ID3D12Resource* destination);
-    bool retireSubmitted(); // after the list containing RecordOutputs was submitted
+    bool admits(uint32_t, uint32_t) const { return false; }
+    void setMotion(ID3D12Resource*, uint32_t, uint32_t) override {}
+    bool recordInputs(ID3D12GraphicsCommandList*, ID3D12Resource*, uint64_t, bool, float = 1) { return false; }
+    bool enqueue() { return false; }
+    bool recordOutputs(ID3D12GraphicsCommandList*, ID3D12Resource*) { return false; }
+    bool retireSubmitted() { return false; }
     const std::string& error() const { return error_; }
 
     // one idle session survives graph rebuilds. Opening lmxxf costs ~0.45 s
@@ -49,10 +49,9 @@ public:
     ParkKey parkKey() const { return {device_.Get(), queue_, directory_, performance_}; }
     // Takes ownership when idle (a leftover job from a failed frame is abandoned first);
     // anything else is closed normally. Returns true if parked.
-    static bool park(std::unique_ptr<LmxxfNrBackend> backend);
-    // The parked session for exactly this key, else null (a mismatching one is closed).
-    static std::unique_ptr<LmxxfNrBackend> takeParked(const ParkKey& key);
-    static void releaseParked(const char* reason);
+    static bool park(std::unique_ptr<LmxxfNrBackend>) { return false; }
+    static std::unique_ptr<LmxxfNrBackend> takeParked(const ParkKey&) { return {}; }
+    static void releaseParked(const char*) {}
 private:
     bool result(int32_t code, const char* operation);
     // drops a job a failed frame left behind (prepared, inputs recorded,
