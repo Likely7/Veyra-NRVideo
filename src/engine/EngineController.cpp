@@ -5360,10 +5360,31 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 }
                             }
                             if(!lockEligible&&displayLockActive)resetDisplayLock();
+                            // The PTS slot between the last generated frame and this real
+                            // frame is interval/multiplier. On a 200 Hz panel that is longer
+                            // than one refresh. Cap it there. UltraLow tearing/VRR does not
+                            // keep the slot: the real frame is due when the generated one is.
+                            // Display-locked pacing has already chosen its own release.
+                            int64_t presentDue=timeline.deadline(item.pts100ns);
+                            if(isCapture&&!generated&&!lockEligible&&appFg&&timeline.paced()){
+                                int64_t generatedDue=0;
+                                for(unsigned j=0;j<s.next;++j){
+                                    const auto& earlier=batch.batch.frames[j];
+                                    if(earlier.kind==pipeline::FrameKind::Generated&&earlier.pts100ns<item.pts100ns)
+                                        generatedDue=timeline.deadline(earlier.pts100ns);
+                                }
+                                if(generatedDue>0){
+                                    const auto grid=presenter->refreshGrid();
+                                    const int64_t refresh=grid.nominalPeriod100ns>0?int64_t(std::llround(grid.nominalPeriod100ns)):0;
+                                    const bool tearingOrVrr=presentationEffective.display==DisplaySync::Tearing||presenter->vrrSync();
+                                    presentDue=realFramePresentDeadline100ns(presentDue,generatedDue,refresh,
+                                        realFrameGapPolicy(tearingOrVrr,ultraLowLatency,refresh>0));
+                                }
+                            }
                             if(isCapture){
-                                if(!lockDecision&&host100ns()<timeline.deadline(item.pts100ns)){
+                                if(!lockDecision&&host100ns()<presentDue){
                                     prepareAhead(item,generated);
-                                    return {State::Pending,timeline.deadline(item.pts100ns),timeline.paced()&&!presenter->providerOwnedPresentation()};
+                                    return {State::Pending,presentDue,timeline.paced()&&!presenter->providerOwnedPresentation()};
                                 }
                             }else if(!fileAwaitingVideo){
                                 if(audioStarted)audioPipe.videoReady(itemPtsMs);
@@ -5391,7 +5412,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             // would otherwise hold it back until its deadline (near the latch).
                             if(!lockDecision&&(presentationEffective.enabled||presentationEffective.outputRate==OutputRateMode::Custom)){
                                 const auto interval=std::max<int64_t>(1,(isCapture?int64_t(sourceIntervalMs*10000/playbackRate):int64_t(double(fileSpan100ns)/playbackRate))/std::max(1u,batch.batch.count));
-                                const auto mediaDeadline=isCapture?timeline.cadenceDeadline(item.pts100ns,optionalNow):fileAwaitingVideo?optionalNow:optionalNow+int64_t((itemPtsMs-nowMs())*10000/playbackRate);
+                                const auto mediaDeadline=isCapture?(timeline.paced()?presentDue:optionalNow):fileAwaitingVideo?optionalNow:optionalNow+int64_t((itemPtsMs-nowMs())*10000/playbackRate);
                                 // Media time is the deadline. The old "even" mode
                                 // added a spacing floor on top; it measured as a
                                 // no-op because production already lands within
