@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <string_view>
 
 namespace veyra::source {
@@ -60,6 +61,25 @@ constexpr long captureMjpegQueueLimit(CaptureBufferMode mode, long width, long h
     if (width <= 0 || height <= 0) return 3;
     const long desired = captureDesiredVideoBuffers(mode, width, height);
     return desired > 0 ? desired : 3;
+}
+
+// Waiting line of packets that are not decoded yet. MJPEG pictures do not
+// depend on each other, so that line uses captureMjpegQueueLimit. H.264,
+// HEVC and AV1 stay at 3: dropping the line waits for a keyframe.
+constexpr unsigned captureCompressedQueueLimit(CaptureBufferMode mode, long width, long height, bool intraFrame) {
+    if (!intraFrame) return 3;
+    const long limit = captureMjpegQueueLimit(mode, width, height);
+    return limit > 0 ? unsigned(limit) : 3u;
+}
+
+// What to do with packets already waiting when another one arrives.
+// Intra-frame drops the oldest and keeps the newest within the limit.
+// Inter-frame clears the line so the decoder can resync.
+enum class CapturePacketOverflow { Keep, DropOldest, ResetChain };
+
+constexpr CapturePacketOverflow capturePacketOverflow(size_t queued, size_t limit, bool intraFrame) {
+    if (queued < limit) return CapturePacketOverflow::Keep;
+    return intraFrame ? CapturePacketOverflow::DropOldest : CapturePacketOverflow::ResetChain;
 }
 
 // Advisory compressed allocator bytes. 512 KiB covers a typical 1080p MJPEG

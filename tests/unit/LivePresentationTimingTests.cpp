@@ -627,6 +627,16 @@ int main(){
             check(cleanReady, "steady capture stays ready-driven after warmup");
             check(variableReady, "variable source PTS remains ready-driven");
         }
+        using veyra::engine::DisplaySync;
+        using veyra::engine::liveCapturePaceHolds;
+        using veyra::engine::liveCaptureScheduleDeadline;
+        check(!liveCapturePaceHolds(DisplaySync::Automatic,false)&&!liveCapturePaceHolds(DisplaySync::Tearing,false)&&
+              !liveCapturePaceHolds(DisplaySync::Vsync,true)&&liveCapturePaceHolds(DisplaySync::Vsync,false),
+              "capture pacing waits only for explicit VSync");
+        const auto held=capture.deadline(800*period, base+800*period, period);
+        check(liveCaptureScheduleDeadline(false, held?held:base+50000)==0, "Automatic discards a capture pacing deadline");
+        check(liveCaptureScheduleDeadline(true, base+50000)==base+50000&&liveCaptureScheduleDeadline(true,0)==0,
+              "explicit VSync keeps a positive pacing deadline");
     }
     {
         CaptureHalfRate preview, fg;

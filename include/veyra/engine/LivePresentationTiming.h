@@ -100,6 +100,9 @@ public:
 // is jittery. Return zero for the original ready-driven path. The deadline
 // follows the clock gradually and can hold a real frame for at most half of
 // its sample period (up to 8 ms). It never schedules another copy of a frame.
+// The engine applies the result only when liveCapturePaceHolds is true
+// (explicit VSync, variable refresh off). Automatic and tearing submit the
+// newest frame; waiting here would leave the previous one on screen.
 class LiveCapturePacer {
 public:
     static constexpr int64_t kMaxHold100ns = 80000;
