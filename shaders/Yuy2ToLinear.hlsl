@@ -4,7 +4,7 @@
 #include "ColorGrade.hlsli"
 cbuffer Params : register(b0) {
     uint width; uint height; uint transfer; uint reserved;
-    float limited; float matrix709; float primaries2020; float padding;
+    float limited; float matrix709; float primaries2020; uint chromaLocation;
     float4 colorRow0; float4 colorRow1; float4 colorRow2; float4 colorControls; float4 colorFlags;
 };
 Texture2D<float4> packedYuy2 : register(t0);
@@ -27,8 +27,16 @@ void main(uint3 p : SV_DispatchThreadID) {
     // and HUD detail at 1:1. OBS reconstructs the same way: a bilinear chroma
     // fetch at the left-sited position (libobs format_conversion.effect,
     // PSYUY2_Reverse with VSPacked422Left_Reverse).
+    // location 0 and odd locations (Left/TopLeft/BottomLeft) stay co-sited:
+    // the even pixel keeps its sample, the odd pixel averages the next pair.
+    // Even non-zero locations (Center/Top/Bottom) sit between the pair.
     float2 cbcr=pair.yw;
-    if(p.x&1)cbcr=0.5*(cbcr+packedYuy2[uint2(min(p.x/2+1,width/2-1),p.y)].yw);
+    const bool odd=(p.x&1)!=0;
+    const bool centered=chromaLocation!=0&&(chromaLocation&1)==0;
+    if(centered||odd){
+        const int neighbor=clamp(int(p.x/2)+(centered&&!odd?-1:1),0,int(width/2)-1);
+        cbcr=lerp(cbcr,packedYuy2[uint2(neighbor,p.y)].yw,centered?0.25:0.5);
+    }
     float2 uv=cbcr-128.0/255.0;
     if(limited>0.5){y=(y-16.0/255.0)*(255.0/219.0);uv*=255.0/224.0;}
     // Preserve head/footroom until the final RGB gamut clamp. Clipping Y

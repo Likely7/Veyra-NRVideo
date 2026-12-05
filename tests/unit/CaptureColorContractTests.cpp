@@ -53,6 +53,14 @@ int main(){
     vi.bmiHeader.biHeight=-2;check(source::captureMediaLayout(type,layout)&&!layout.bottomUp,"negative YUY2 also top down");vi.bmiHeader.biHeight=2;
     DXVA2_ExtendedFormat ext{};ext.NominalRange=DXVA2_NominalRange_0_255;ext.VideoTransferMatrix=DXVA2_VideoTransferMatrix_BT709;vi.dwControlFlags=ext.value|AMCONTROL_COLORINFO_PRESENT;
     check(source::captureMediaLayout(type,layout)&&layout.color.range==pipeline::ColorRange::Full&&!layout.color.rangeAssumed&&layout.color.matrix==pipeline::YuvMatrix::BT709&&!layout.color.matrixAssumed,"honor explicit matrix and range");
+    check(layout.color.chromaLocation==pipeline::ChromaLocation::Unknown,"YUY2 without a chroma-site tag stays unknown");
+    ext.VideoChromaSubsampling=DXVA2_VideoChromaSubsampling_MPEG1|DXVA2_VideoChromaSubsampling_ProgressiveChroma;
+    vi.dwControlFlags=ext.value|AMCONTROL_COLORINFO_PRESENT;
+    check(source::captureMediaLayout(type,layout)&&layout.color.chromaLocation==pipeline::ChromaLocation::Center,"YUY2 keeps an explicit centered chroma site");
+    ext.VideoChromaSubsampling=DXVA2_VideoChromaSubsampling_MPEG2;
+    vi.dwControlFlags=ext.value|AMCONTROL_COLORINFO_PRESENT;
+    check(source::captureMediaLayout(type,layout)&&layout.color.chromaLocation==pipeline::ChromaLocation::Left,"YUY2 keeps an explicit co-sited chroma site");
+    ext.VideoChromaSubsampling=0;
     auto resolved=pipeline::resolveFrameColor(*frame,layout.color);check(resolved.transfer==pipeline::TransferFunction::SRGB&&resolved.transferAssumed&&resolved.range==pipeline::ColorRange::Full,"source contract survives graph resolution");
     ext.VideoTransferFunction=DXVA2_VideoTransFunc_709;vi.dwControlFlags=ext.value|AMCONTROL_COLORINFO_PRESENT;
     check(source::captureMediaLayout(type,layout)&&layout.color.preserveSdrCodeValues&&!layout.color.transferAssumed&&pipeline::workingTransferCode(layout.color)==1,"explicit BT709 metadata retained; working decode reverses the SDR sink encode");
