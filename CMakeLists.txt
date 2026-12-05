@@ -228,6 +228,12 @@ target_compile_features(veyra_barrier_policy_tests PRIVATE cxx_std_20)
 target_include_directories(veyra_barrier_policy_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 veyra_apply_warnings(veyra_barrier_policy_tests)
 
+# SDR VSR present shortcut and the VFG private-context hold. Header only.
+add_executable(veyra_vsr_vfg_hot_path_tests tests/unit/VsrVfgHotPathTests.cpp)
+target_compile_features(veyra_vsr_vfg_hot_path_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_vsr_vfg_hot_path_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+veyra_apply_warnings(veyra_vsr_vfg_hot_path_tests)
+
 add_executable(veyra_cpu_thread_policy_tests tests/unit/CpuThreadPolicyTests.cpp)
 target_compile_features(veyra_cpu_thread_policy_tests PRIVATE cxx_std_20)
 target_include_directories(veyra_cpu_thread_policy_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
