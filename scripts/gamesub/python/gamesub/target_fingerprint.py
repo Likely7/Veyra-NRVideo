@@ -21,6 +21,8 @@ from .fingerprint import Evidence, HOP, Library, Match, mono
 from .police_fingerprint import fast_analyzer, preparation_mono
 from .vendor import stft
 from .vendor.landmark import landmarks2hashes
+from .spectral_templates import SHORT_SECONDS, verify as verify_spectral
+from .waveform_templates import FilteredReference
 
 
 @dataclass(frozen=True)
@@ -170,6 +172,8 @@ class WaveformVerifier:
                                  btype='bandpass', output='sos')
 
     def _filter(self, x):
+        if isinstance(x, FilteredReference):
+            return np.asarray(x, dtype=float)
         # Gain and polarity invariant; emphasize transients over engine hum.
         return signal.lfilter([1, -.9], [1], signal.sosfilt(self.sos, x)).astype(float)
 
@@ -227,6 +231,7 @@ class TargetLibrary(Library):
         self.overlap_an = fast_analyzer(cfg.overlap_density) if self.overlap_an else None
         self.options = options or TargetOptions()
         self.references = references
+        self.spectral_references = None
         self.posting_index = posting_index
         self.raw = TargetExtractor(cfg.rate, cfg.density, 'raw')
         self.target = TargetExtractor(cfg.rate, cfg.density, self.options.extraction)
@@ -241,6 +246,18 @@ class TargetLibrary(Library):
 
     accepts_multichannel = True
     source_kind = 'police'
+
+    def close(self):
+        try:
+            try:
+                if self.spectral_references is not None:
+                    self.spectral_references.close()
+            finally:
+                close = getattr(self.references, 'close', None)
+                if close is not None:
+                    close()
+        finally:
+            super().close()
 
     @property
     def candidate_ttl(self):
@@ -258,7 +275,8 @@ class TargetLibrary(Library):
             return Evidence()
         sr = self.cfg.rate
         position = candidate.offset_seconds+age
-        length = self.tracks[self.by_id[candidate.audio_id]][2]
+        track = self.by_id[candidate.audio_id]
+        length = self.tracks[track][2]
         if not 0 <= position <= length+min(.35, self.cfg.fresh):
             return Evidence()
         self.last_diagnostics = dict(stage='candidate_pcm', sqlite_reads=0, cache_hits=0,
@@ -301,6 +319,24 @@ class TargetLibrary(Library):
                 round(min(1., 2*v['correlation']), 4), 0, 0, evidence_age)
             self.view_hint = (name, match)
             return Evidence(match, can_lock=v['can_confirm'], query_view=name, candidate_verified=True)
+        # Only Engine's existing DCT-nominated pending candidate reaches this
+        # fallback, after every waveform view has failed. Spectral evidence is
+        # never used by the first pass or to displace a valid DCT confirmation.
+        if self.spectral_references is not None and 0 < length < SHORT_SECONDS:
+            spectral = self.spectral_references(track)
+            if spectral is not None:
+                for name, samples in views:
+                    v = verify_spectral(samples, spectral, position, age, self.options)
+                    if v is None or not 0 <= v['position'] <= length+min(.35, self.cfg.fresh):
+                        continue
+                    if v['evidence_age'] > self.cfg.fresh:
+                        continue
+                    self.last_diagnostics.update(stage='candidate_spectrum', verification=v, selected_view=name,
+                        work_ms=(time.perf_counter()-started)*1000)
+                    match = Match(candidate.audio_id, v['position'], end,
+                        round(min(1., 2*v['correlation']), 4), 0, 0, v['evidence_age'])
+                    self.view_hint = (name, match)
+                    return Evidence(match, query_view=name, candidate_verified=True)
         return Evidence()
 
     def _rows(self, h):
