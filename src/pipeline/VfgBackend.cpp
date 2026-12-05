@@ -748,8 +748,6 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
         if(!p.cu(ctxRes,"cuDevicePrimaryCtxRetain"))return false;
         p.retained=true;
     }
-    if(forceShared&&loadsHigh&&!p.privateContext)
-        log::warn("vfg","VEYRA_TEST_VFG_SHARED_CONTEXT forces the primary CUDA context; High can stick on one blend");
     log::info("vfg",p.privateContext?"VFG uses a private CUDA context":"VFG uses the selected device's primary CUDA context");
     Impl::Current current(p);if(!current.active)return false;
     // Default-priority stream, as in 2.2.2. (The 2.2.3 overhaul created it "at the
