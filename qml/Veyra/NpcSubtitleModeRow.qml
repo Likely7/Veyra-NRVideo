@@ -6,8 +6,8 @@ VRow {
     objectName: "npc-subtitle-mode-row"
     label: qsTr("路人字幕匹配")
     hint: bridge.gameSubNpcMode === 1
-        ? qsTr("标准补全：按已确认的对话补出短回应，较宽松地接纳小音量对话。")
-        : qsTr("低误报：保留会话补全，声音较弱时更谨慎地触发字幕。")
+        ? qsTr("标准补全：确认对话后自动补出紧随的简短回应，对距离较远或音量偏小的路人更宽松。")
+        : qsTr("低误报（推荐）：仅在人声清晰时触发，减少杂音误识别，并保留已确认对话的连续补全。")
     value: bridge.shortcuts.toggleNpcMode || ""
     VSeg {
         objectName: "set-gamesub-npc-mode"

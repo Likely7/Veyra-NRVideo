@@ -10,7 +10,10 @@ Item {
     property real currentTimeSec: 0
     property var gameSubCaption: null
     property var gameSubMusic: null
+    property bool radioEnabled: true
+    property bool npcEnabled: true
     property bool musicEnabled: true
+    property bool policeEnabled: true
     property string musicPosition: "right"
     property int musicSize: 1
     property int gameSubDisplayMode: 0
@@ -44,8 +47,10 @@ Item {
     readonly property var entertainmentCaption: {
         const channels = channelCaptions.filter(c => c.visible !== false && c.source !== "police"
             && (String(c.original || "").trim().length > 0 || String(c.translation || "").trim().length > 0)
-            && !((hasRadioCaption || hasSong) && c.source === "npc")
-            && (!musicEnabled || c.source !== "music"))
+            && ((c.source === "radio" || c.source === "podcast" || !c.source) ? radioEnabled
+                : c.source === "npc" ? (npcEnabled && !(hasRadioCaption || hasSong))
+                : c.source === "music" ? (musicEnabled && !hasSong)
+                : radioEnabled))
         if (channels.length === 0) return null
         if (channels.length === 1) return channels[0]
         // Preserve simultaneous entertainment lines without merging police into them.
@@ -53,7 +58,9 @@ Item {
             original:channels.map(c => String(c.original || "")).join("\n"),
             translation:channels.map(c => String(c.translation || c.original || "")).join("\n")}
     }
-    readonly property var policeChannel: channelCaptions.find(c => c.visible !== false && c.source === "police") || null
+    readonly property var policeChannel: policeEnabled
+        ? (channelCaptions.find(c => c.visible !== false && c.source === "police") || null)
+        : null
     readonly property string policePrimary: !policeChannel ? "" : gameSubDisplayMode === 1
         ? String(policeChannel.original || "") : String(policeChannel.translation || "").trim()
         ? String(policeChannel.translation) : String(policeChannel.original || "")
@@ -97,7 +104,7 @@ Item {
         anchors.fill: parent
         videoRect: root.videoRect
         currentTimeSec: root.currentTimeSec
-        caption: root.policeCaption != null ? root.policeCaption : root.policeChannel !== null ? {
+        caption: !root.policeEnabled ? null : root.policeCaption != null ? root.policeCaption : root.policeChannel !== null ? {
             visible: root.policePrimary.trim().length > 0,
             provisional: root.policeChannel.provisional === true, text: root.policePrimary,
             identity: root.policeChannel.presentationId || root.policeChannel.audioId || "",
@@ -105,9 +112,9 @@ Item {
             speakerRole: root.policeChannel.speakerRole || "",
             sourceText: root.policeChannel.original
         } : null
-        status: root.policeStatus
-        showStatus: root.showPoliceStatus
-        showCaption: root.showPoliceCaption
+        status: root.policeEnabled ? root.policeStatus : null
+        showStatus: root.policeEnabled && root.showPoliceStatus
+        showCaption: root.policeEnabled && root.showPoliceCaption
         showSourceText: root.showSourceText || (root.policeChannel !== null && root.gameSubDisplayMode === 2
             && String(root.policeChannel.original || "").trim().length > 0
             && String(root.policeChannel.translation || "").trim().length > 0

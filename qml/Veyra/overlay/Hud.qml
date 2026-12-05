@@ -20,7 +20,10 @@ Item {
         currentTimeSec: Number(root.state.timeSeconds || 0)
         gameSubCaption: root.state.active === false ? null : root.state.caption || null
         gameSubMusic: root.state.active === false ? null : root.state.music || null
+        radioEnabled: root.state.radioEnabled !== false
+        npcEnabled: root.state.npcEnabled !== false
         musicEnabled: root.state.musicEnabled !== false
+        policeEnabled: root.state.policeEnabled !== false
         musicPosition: root.state.musicPosition || "right"
         musicSize: Number(root.state.musicSize === undefined ? 1 : root.state.musicSize)
         gameSubDisplayMode: Number(root.state.displayMode || 0)

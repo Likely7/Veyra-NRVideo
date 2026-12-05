@@ -83,7 +83,7 @@ Window {
     win.grabWindow().save(str(args.out_dir/'completion.png'))
     click('低误报')
     check('pointer_selects_precision',bridge.mode==0 and seg.property('current')=='0')
-    check('precision_explanation','保留会话补全' in row.property('hint'))
+    check('precision_explanation','连续补全' in row.property('hint'))
     bridge.gameSubNpcMode=1
     QTest.qWait(80)
     check('external_change_updates_selection',seg.property('current')=='1')

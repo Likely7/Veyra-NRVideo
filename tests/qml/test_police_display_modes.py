@@ -49,7 +49,16 @@ def main():
     # Load the production row verbatim, without needing the Windows player bridge.
     settings = (ROOT/'qml/Veyra/SettingsPage.qml').read_text()
     start = settings.index('                        VRow {\n                            objectName: "gamesub-police-display-row"')
-    end = settings.index('                        VRow {', start+1)
+    depth, end = 0, start
+    for idx in range(settings.index('{', start), len(settings)):
+        ch = settings[idx]
+        if ch == '{':
+            depth += 1
+        elif ch == '}':
+            depth -= 1
+            if depth == 0:
+                end = idx + 1
+                break
     row = settings[start:end]
     status = dict(visual=dict(state='lost', updatedAt=99),
                   location=dict(place='繁缕街上的鲍威尔建材', source='officer', updatedAt=95),
