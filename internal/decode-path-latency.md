@@ -83,11 +83,10 @@ Checked against the 2.2.3/2.2.4 capture code that is now underneath:
 - `captureMjpegDriverBreak`, `pendingOrder`, and the single-thread `selectCaptureUploadTarget` before `decode` are still the upstream calls. Inter-frame overflow still clears the queue and waits for a keyframe.
 - Engine `LatencyProfile::UltraLow` is not in these files. The decode change does not turn that profile on or off.
 
-The Windows workflow only ran for pull requests that touched `scripts/ci/**` or the workflow file, which is why the first push of this branch compiled `linux-obs` and not the player. The workflow now also runs when these decode files change, and the job builds and runs `veyra_decode_packet_buffer_tests` next to `veyra_qml_ui`.
+`.github/workflows/windows-build.yml` on `cursor/upstream-sync` starts a pull request only when the diff touches `.github/workflows/windows-build.yml` or `scripts/ci/**`. A pull request that only changes the capture and decoder sources does not start that job. PR #24 owns the trigger change. This branch does not edit the workflow. MSVC compilation of `CaptureCardSource.cpp` and `CaptureCompressedDecoder.cpp` is therefore not verified here.
 
 ## Unverified
 
 - No capture card, no PS5, no RTX 4060 Ti, no i9-9900K. No frame time, no HDMI delay, no dropped-frame count from a device.
-- The project's patched FFmpeg (`avcodec-63`, the PS5 slice parser and dav1d) was not the library linked in the packet and swscale checks on this VM. Those checks used Ubuntu's FFmpeg 6.1.1. The Windows workflow builds FFmpeg 9.0.2 from the repo patches and compiles the decoder against it.
+- MSVC, the Windows SDK, D3D12, Qt, and QML were not compiled for the final head. The Windows workflow's `pull_request` path filter is `.github/workflows/windows-build.yml` and `scripts/ci/**` only, so this pull request does not start it. The project's patched FFmpeg was not linked in the Linux packet and swscale checks; those used Ubuntu's FFmpeg 6.1.1.
 - Whether a given Ripsaw mode delivers H.264, MJPEG, or uncompressed pixels was not observed. Uncompressed capture does not take this decoder. Hardware H.264 on a 4060 Ti does not take the software `sws_scale` path.
-- Qt and QML behavior were not exercised. The Windows job compiles `veyra_qml_ui`; it does not launch it.
