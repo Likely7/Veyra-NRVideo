@@ -40,6 +40,14 @@ class DiscoveryWorker:
         with self.cv:
             if self.closed or self.error:
                 return
+            if self.source == 'rescue' and self.minimum_interval > 0:
+                # An earlier NPC/music warmup must not consume a police rescue
+                # slot before the first police window can actually be searched.
+                seconds = len(window.samples)/window.rate
+                if not any(c.resource.id in self.provider.complete_resources
+                           and seconds >= c.resource.config.warmup
+                           for c in groups.get('police', ())):
+                    return
             if self.last_submitted is not None and window.end-self.last_submitted < self.minimum_interval-1e-5:
                 return
             self.last_submitted = window.end
@@ -132,7 +140,7 @@ def _rows(lib, proposals):
         if not any(old['n'] == row['n'] and abs(old['position']-row['position']) <= 4*HOP/lib.cfg.rate
                    for old in unique):
             unique.append(row)
-    return unique[:lib.options.candidate_limit]
+    return lib._limit_candidates(unique)
 
 
 def _switch_guard(proposals, match, end, error, view):
@@ -156,7 +164,8 @@ def verify_proposals(lib, tracker, y, end, proposals, *, allow_pending=True):
     if allow_pending and pending is None and expected is not None:
         old = tracker.line.match
         if old is not None and (not proposals or any(
-                row.get('audio_id') == old.audio_id for p in proposals for row in p.rows)):
+                (lib.canonical_source(row['audio_id']) if hasattr(lib, 'canonical_source')
+                 else row.get('audio_id')) == old.audio_id for p in proposals for row in p.rows)):
             pending = old
     if pending is not None:
         evidence = lib.verify_candidate(y, end, pending, tracker.candidate_view or 'mid')
@@ -174,9 +183,39 @@ def verify_proposals(lib, tracker, y, end, proposals, *, allow_pending=True):
                     can_confirm_switch=bool(guard and guard.can_confirm_switch and evidence.can_lock),
                     can_lock=evidence.can_lock, query_view=evidence.query_view, candidate_verified=True)
             return evidence
+    # A pre-DCT nomination is not tracker evidence. Recheck it once when
+    # enough real PCM exists, together with candidates at the new timestamp.
+    due = {}
+    early = [x for x in tracker.early if x[1]>=end]
+    for at,expires,stamp,view,row in early:
+        if at<=end and view in views:
+            elapsed=end-stamp
+            due.setdefault(view,[]).append(dict(row, position=row['position']+elapsed,
+                seed_age=elapsed, hits=(), early_retry=True))
+    early=[x for x in early if x[0]>end]
+    tracker.early=tuple(early)
     found = []
-    for view, items in grouped.items():
+    for view in dict.fromkeys((*grouped,*due)):
+        items=grouped.get(view,[])
         rows = _rows(lib, [row for p in items for row in p.rows])
+        if hasattr(lib,'short_pair'):
+            opt=lib.options
+            earliest=opt.minimum_overlap+2*opt.tolerance
+            # Only near-short references that *can* satisfy normal DCT but
+            # physically lack enough samples; a failed full overlap never queues.
+            for row in rows:
+                length=lib.tracks[row['n']][2]
+                wait=earliest-row['position']
+                if (earliest<=length<=2. and 0<wait<=lib.candidate_ttl and
+                        row['age']+wait<=lib.candidate_ttl):
+                    key=(row['n'],view,end-row['position'])
+                    if not any(x[3]==view and x[4]['n']==key[0] and
+                            abs((x[2]-x[4]['position'])-key[2])<lib.cfg.track_error for x in early):
+                        early.append((end+wait,end+lib.candidate_ttl,end,view,dict(row)))
+            tracker.early=tuple(sorted(early,key=lambda x:-x[4]['score'])[:3*lib.options.candidate_limit])
+        for held in due.get(view,()):
+            if not any(r['n']==held['n'] and abs(r['position']-held['position'])<lib.cfg.track_error for r in rows):
+                rows.append(held)
         if not rows:
             continue
         # This is the same first-pass DCT check as TargetLibrary discovery.
@@ -203,7 +242,8 @@ def verify_proposals(lib, tracker, y, end, proposals, *, allow_pending=True):
             evidence = Evidence(match, continuation,
                 can_switch=bool(guard and guard.can_switch and can_lock),
                 can_confirm_switch=bool(guard and guard.can_confirm_switch and can_lock),
-                can_lock=can_lock, query_view=view)
+                can_lock=can_lock, query_view=view,
+                split_pcm_confirmed=bool(diag.get('verification',{}).get('early_split')))
             found.append((evidence, diag))
         elif diag.get('ambiguous'):
             return Evidence(ambiguous=True, query_view=None)
@@ -215,5 +255,12 @@ def verify_proposals(lib, tracker, y, end, proposals, *, allow_pending=True):
         return Evidence(ambiguous=True, query_view=None)
     evidence, diag = max(found, key=lambda pair: (
         pair[0].discovery.confidence, pair[0].discovery.matched_hash_count))
+    check = getattr(lib, 'short_pair', None)
+    if check is not None and diag.get('verification', {}).get('short_reference'):
+        pair = check(views[evidence.query_view], evidence.discovery, diag)
+        if pair is not None:
+            from dataclasses import replace
+            evidence = replace(evidence, can_lock=True, split_pcm_confirmed=True)
+            diag = dict(diag, split_pcm=pair)
     lib.last_diagnostics = dict(diag, selected_view=evidence.query_view)
     return evidence

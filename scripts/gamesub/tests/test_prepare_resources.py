@@ -1,3 +1,4 @@
+from contextlib import closing
 import importlib.util
 import json
 from pathlib import Path
@@ -28,7 +29,7 @@ class PrepareResourcesTests(unittest.TestCase):
             return name
 
         def sql(name):
-            with sqlite3.connect(source/name) as db:
+            with closing(sqlite3.connect(source/name)) as db, db:
                 db.execute('CREATE TABLE example(value TEXT)')
                 db.execute('INSERT INTO example VALUES (?)', ('游戏字幕',))
             return name
@@ -76,6 +77,31 @@ class PrepareResourcesTests(unittest.TestCase):
         stamp=existing.stat().st_mtime_ns
         prepare(self.small)
         self.assertEqual(existing.stat().st_mtime_ns,stamp)
+
+    def test_replace_legacy_police_and_restore_unified_bytes(self):
+        source = self.root/'source'
+        legacy = json.loads((source/'manifest.json').read_text())
+        unified = dict(legacy['resources'][0], id='police_unified', backend='police_unified')
+        (source/'unified.json').write_text(json.dumps(dict(version=1, resources=[unified])))
+        # The base manifest is in a different directory. Its old police files
+        # no longer exist; the replacement must resolve only the new police paths.
+        base = self.root/'player.json'
+        base.write_text(json.dumps(dict(version=1, resources=[
+            dict(id='radio', backend='landmark', database='source/tracks.sqlite'),
+            dict(id='police_dispatch', backend='police_target', database='retired.sqlite')])))
+        full, compact = self.root/'combined-full', self.root/'combined-compact'
+        stage_resources(base, full, unified_police=source/'unified.json')
+        stage_resources(base, compact, compact=True, unified_police=source/'unified.json')
+        doc=json.loads((full/'resources.json').read_text())
+        self.assertEqual([r['id'] for r in doc['resources']], ['radio','police_unified'])
+        self.assertEqual(doc['resources'][1]['database'], 'police/unified.tracks.sqlite')
+        recipe=json.loads((compact/DISTRIBUTION/'recipe.json').read_text())
+        self.assertEqual(set(recipe['postings']), {'police/unified.'})
+        self.assertEqual(set(recipe['sqlite']), {'police/unified.tracks.sqlite',
+            'police/unified.subtitles.zh-Hans.sqlite','police/police-metadata.sqlite'})
+        prepare(compact)
+        for file in full.rglob('*'):
+            if file.is_file():self.assertEqual(file.read_bytes(), (compact/file.relative_to(full)).read_bytes())
 
     def test_bad_download_never_activates_and_retries_with_good_data(self):
         blob=self.small/DISTRIBUTION/('police/dispatch.'+DELTA)

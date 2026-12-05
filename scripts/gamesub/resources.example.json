@@ -46,55 +46,22 @@
       "index": "music/postings.index.json"
     },
     {
-      "id": "police_dispatch",
-      "enabled": true,
-      "backend": "police_target",
-      "database": "police/dispatch.fingerprints.sqlite",
-      "index": "police/dispatch.postings.index.json",
-      "config": "police/dispatch.engine.json",
+      "id": "police_unified",
+      "backend": "police_unified",
+      "database": "police/unified.tracks.sqlite",
+      "index": "police/unified.postings.index.json",
+      "track_index": "police/unified.track-postings.index.json",
+      "templates": "police/unified.dct.templates.json",
+      "spectral_templates": "police/unified.spectral.templates.json",
       "subtitles": {
-        "zh-Hans": "police/dispatch.subtitles.zh-Hans.sqlite",
-        "default": "police/dispatch.subtitles.zh-Hans.sqlite"
+        "zh-Hans": "police/unified.subtitles.zh-Hans.sqlite",
+        "default": "police/unified.subtitles.zh-Hans.sqlite"
       },
+      "config": "police/unified.engine.json",
       "police_metadata": "police/police-metadata.sqlite",
+      "revision": "abdf3f68be1a23edb69e81da50a23232a8a8ffedee2fe5e638525229b8ddb3f2",
       "priority": 30,
-      "revision": "2026-12-05-window235-pending-v1-dct-v1-spec-rescue-v1",
-      "templates": "police/dispatch.dct.templates.json",
-      "spectral_templates": "police/dispatch.spectral.templates.json"
-    },
-    {
-      "id": "police_officers",
-      "enabled": true,
-      "backend": "police_target",
-      "database": "police/officers.fingerprints.sqlite",
-      "index": "police/officers.postings.index.json",
-      "config": "police/officers.engine.json",
-      "subtitles": {
-        "zh-Hans": "police/officers.subtitles.zh-Hans.sqlite",
-        "default": "police/officers.subtitles.zh-Hans.sqlite"
-      },
-      "police_metadata": "police/police-metadata.sqlite",
-      "priority": 30,
-      "revision": "2026-12-05-window235-pending-v1-dct-v1-spec-rescue-v1",
-      "templates": "police/officers.dct.templates.json",
-      "spectral_templates": "police/officers.spectral.templates.json"
-    },
-    {
-      "id": "police_radio_supplement",
-      "enabled": true,
-      "backend": "police_target",
-      "database": "police/supplement.fingerprints.sqlite",
-      "index": "police/supplement.postings.index.json",
-      "config": "police/supplement.engine.json",
-      "subtitles": {
-        "zh-Hans": "police/supplement.subtitles.zh-Hans.sqlite",
-        "default": "police/supplement.subtitles.zh-Hans.sqlite"
-      },
-      "police_metadata": "police/police-metadata.sqlite",
-      "priority": 30,
-      "revision": "2026-12-05-window235-pending-v1-subtitles1453-v1-dct-v1-spec-rescue-v1",
-      "templates": "police/supplement.dct.templates.json",
-      "spectral_templates": "police/supplement.spectral.templates.json"
+      "enabled": true
     }
   ]
 }

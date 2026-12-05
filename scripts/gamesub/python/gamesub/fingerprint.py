@@ -58,6 +58,8 @@ class Match:
     matched_hash_count: int
     runner_up: int
     evidence_age: float
+    reference_id: str | None = None  # optional internal reference for a public source identity
+    variant: str | None = None
 
 @dataclass(frozen=True)
 class Evidence:
@@ -69,6 +71,7 @@ class Evidence:
     can_lock: bool = True  # short candidates need enough independent PCM coverage
     query_view: str | None = 'mid'  # None means conflicting independent channels
     candidate_verified: bool = False  # stronger current-PCM check may bridge a pending gap
+    split_pcm_confirmed: bool = False  # two disjoint PCM regions; no extra fingerprint votes
 
 class Library:
     accepts_multichannel = True

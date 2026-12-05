@@ -10,6 +10,7 @@ class Timeline:
     expires: float=0
     match: Match|None=None
     revision: int=0
+    source_end: float=float("inf")
 
 class Tracker:
     def __init__(self,cfg,pending_ttl=0.):
@@ -21,12 +22,16 @@ class Tracker:
         self.candidate_view=None
         self.hits=0
         self.revision=0
+        self.early=()
 
     def expected(self,now):
         a=self.anchor
-        if a and 0<=now-a.stamp<=self.cfg.track_memory:
+        if a and now<=a.source_end and 0<=now-a.stamp<=self.cfg.track_memory:
             return a.audio_id,a.pos+now-a.stamp
         return None
+
+    def early_due(self,now):
+        return any(at<=now<=expires for at,expires,*_ in self.early)
 
     def pending(self,now):
         m=self.candidate
@@ -42,6 +47,10 @@ class Tracker:
     def update(self,evidence: Evidence,now,silent=False):
         c=self.cfg
         old=self.line
+        if silent or evidence.ambiguous or evidence.discovery is not None:
+            self.early=()
+        else:
+            self.early=tuple(x for x in self.early if x[1]>=now)
         if silent:
             self.anchor=None
             self.candidate=None
@@ -52,6 +61,11 @@ class Tracker:
 
         expected=self.expected(now)
         m=evidence.discovery
+        a=self.anchor
+        if (m and a and now>a.source_end and m.audio_id==a.audio_id
+                and abs(m.offset_seconds-a.pos-(now-a.stamp))<c.track_error):
+            # A still-visible tail of the same occurrence cannot start a replay.
+            m=None
         prev=self.candidate
         consistent=(prev is not None and m is not None and m.audio_id==prev.audio_id
                     and 0<now-prev.capture_timestamp<=(self.pending_ttl
@@ -91,7 +105,7 @@ class Tracker:
             else: self.hits=1
             self.candidate=m
             self.candidate_view=evidence.query_view
-            if self.hits>=c.confirm and evidence.can_lock:
+            if (self.hits>=c.confirm or (c.confirm==2 and evidence.split_pcm_confirmed)) and evidence.can_lock:
                 self.revision+=1
                 self._lock(m,m.offset_seconds,now)
             else:

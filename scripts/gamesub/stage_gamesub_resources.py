@@ -22,6 +22,7 @@ _LAYOUT = {
     'radio': ('radio', '', 'tracks.sqlite'),
     'music': ('music', '', 'tracks.sqlite'),
     'npc': ('npc', '', 'fingerprints.sqlite'),
+    'police_unified': ('police', 'unified.', 'tracks.sqlite'),
     'police_dispatch': ('police', 'dispatch.', 'fingerprints.sqlite'),
     'police_officers': ('police', 'officers.', 'fingerprints.sqlite'),
     'police_radio_supplement': ('police', 'supplement.', 'fingerprints.sqlite'),
@@ -30,17 +31,29 @@ _RESOURCE_DIRS = ('police', 'music', 'npc', 'radio')
 _LOCALE = re.compile(r'[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*\Z')
 
 
-def plan_resources(source):
+def plan_resources(source, *, unified_police=None):
     source = Path(source).resolve(strict=True)
     document = json.loads(source.read_text('utf-8-sig'))
     if not isinstance(document, dict) or document.get('version') != 1 or not isinstance(document.get('resources'), list):
         raise ValueError('Resource manifest requires version=1 and resources[]')
+    inputs = [(row, source.parent) for row in document['resources']]
+    if unified_police is not None:
+        manifest = Path(unified_police).resolve(strict=True)
+        police = json.loads(manifest.read_text('utf-8-sig'))
+        entries = police.get('resources') if isinstance(police, dict) else None
+        if (not isinstance(entries, list) or police.get('version') != 1 or len(entries) != 1
+                or not isinstance(entries[0], dict) or entries[0].get('id') != 'police_unified'
+                or entries[0].get('backend') != 'police_unified' or entries[0].get('enabled', True) is not True):
+            raise ValueError('Expected one enabled police_unified resource in the replacement manifest')
+        police_ids = {rid for rid, layout in _LAYOUT.items() if layout[0] == 'police'}
+        inputs = [(r, root) for r, root in inputs if not isinstance(r, dict) or r.get('id') not in police_ids]
+        inputs.append((entries[0], manifest.parent))
     copies, rows, seen = {}, [], set()
 
     def resolve(value):
         if not isinstance(value, str) or not value:
             raise ValueError('Expected a source resource path')
-        return (source.parent/value).resolve(strict=True)
+        return (source_root/value).resolve(strict=True)
 
     def add(original, relative):
         if not original.is_file():
@@ -50,7 +63,7 @@ def plan_resources(source):
             raise ValueError(f'Two different resources would occupy {relative}: {other} and {original}')
         return relative.as_posix()
 
-    for row in document['resources']:
+    for row, source_root in inputs:
         if not isinstance(row, dict) or type(row.get('enabled', True)) is not bool:
             raise ValueError('Invalid resource manifest entry')
         if not row.get('enabled', True):
@@ -74,9 +87,13 @@ def plan_resources(source):
                         raise ValueError('Unknown NPC packed index declaration')
                     row = dict(row, backend='compact', index=str(index))
                     backend = 'compact'
-        if backend not in ('landmark', 'compact', 'police_target'):
+        if backend not in ('landmark', 'compact', 'police_target', 'police_unified'):
             raise ValueError(f'{rid}: unknown backend {backend!r}')
-        if backend == 'police_target' and not row.get('templates'):
+        if (rid == 'police_unified') != (backend == 'police_unified'):
+            raise ValueError(f'{rid}: unified police resource ID and backend must agree')
+        if backend == 'police_unified' and not row.get('track_index'):
+            raise ValueError(f'{rid}: missing exact track index')
+        if backend in ('police_target', 'police_unified') and not row.get('templates'):
             raise ValueError(f'{rid}: missing DCT templates')
         if backend != 'landmark' and not row.get('index'):
             raise ValueError(f'{rid}: missing compact posting index')
@@ -120,14 +137,16 @@ def plan_resources(source):
         elif subtitles is not None:
             dest['subtitles'] = add(resolve(subtitles), folder/f'{prefix}subtitles.sqlite')
         rows.append(dest)
+    if 'police_unified' in seen and any(r != 'police_unified' and _LAYOUT[r][0] == 'police' for r in seen):
+        raise ValueError('Choose unified or legacy police resources, not both')
     if not rows:
         raise ValueError('No enabled resources to stage')
     return dict(document, resources=rows), copies
 
 
-def stage_resources(source, output, *, compact=False):
+def stage_resources(source, output, *, compact=False, unified_police=None):
     """Add resource files to a fresh stage without modifying the input libraries."""
-    document, copies = plan_resources(source)
+    document, copies = plan_resources(source, unified_police=unified_police)
     output = Path(output).resolve()
     names = [name for name in _RESOURCE_DIRS if any(path.parts[0] == name for path in copies)]
     for name in (*_RESOURCE_DIRS, 'resources.json', DISTRIBUTION, REQUEST, READY):
@@ -163,9 +182,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--resources', type=Path, required=True, help='Manifest pointing at the source libraries')
     parser.add_argument('--output', type=Path, required=True, help='Fresh GameSub resource stage')
+    parser.add_argument('--unified-police', type=Path, help='Replace the police rows with this restored unified resource manifest')
     parser.add_argument('--compact-resources', action='store_true', help='Prepare byte-exact resources on first launch')
     args = parser.parse_args()
-    path, count = stage_resources(args.resources, args.output, compact=args.compact_resources)
+    path, count = stage_resources(args.resources, args.output, compact=args.compact_resources, unified_police=args.unified_police)
     print(f'Staged {count} asset files: {path}')
 
 

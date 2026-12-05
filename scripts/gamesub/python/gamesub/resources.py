@@ -36,7 +36,7 @@ class Resource:
 
     def open(self):
         # SQLite connections belong to the recognition thread that opens them.
-        if self.spectral_templates is not None and (self.backend != 'police_target' or self.templates is None or self.references is not None):
+        if self.spectral_templates is not None and (self.backend not in ('police_target', 'police_unified') or self.templates is None or self.references is not None):
             raise ValueError('Spectral templates require the police DCT template backend')
         if self.backend == 'landmark':
             if self.track_index is not None:
@@ -47,7 +47,7 @@ class Resource:
                 lib = open_npc_library(self.database, self.config)
             if lib is None:
                 lib = Library(self.database, self.config, readonly=True)
-        elif self.backend in ('compact', 'police_target'):
+        elif self.backend in ('compact', 'police_target', 'police_unified'):
             from .compact_postings import CompactPostings, CompactLibrary
             posting = CompactPostings(self.index, self.database, self.config, track_path=self.track_index)
             if self.backend == 'compact':
@@ -59,7 +59,11 @@ class Resource:
                     lib = CompactLibrary(self.database, self.config, posting)
             else:
                 from .target_fingerprint import TargetLibrary, AssetReferences
-                lib = TargetLibrary(self.database, self.config, posting_index=posting)
+                if self.backend == 'police_unified':
+                    from .unified_fingerprint import UnifiedTargetLibrary
+                    lib = UnifiedTargetLibrary(self.database, self.config, posting_index=posting)
+                else:
+                    lib = TargetLibrary(self.database, self.config, posting_index=posting)
                 try:
                     if self.templates is not None:
                         from .waveform_templates import TemplateReferences
@@ -146,22 +150,16 @@ def load_resources(path, language='zh-Hans', *, issues=None):
 
         try:
             backend = row.get('backend', 'landmark')
-            if backend not in ('landmark', 'compact', 'police_target'):
+            if backend not in ('landmark', 'compact', 'police_target', 'police_unified'):
                 raise ValueError(f'Unknown recognition backend: {backend}')
-            if row.get('spectral_templates') is not None and (backend != 'police_target' or row.get('templates') is None):
+            if row.get('spectral_templates') is not None and (backend not in ('police_target', 'police_unified') or row.get('templates') is None):
                 raise ValueError('Spectral templates require the police DCT template backend')
             database = location(row.get('database'), 'database')
             subtitles = location(row['subtitles'], 'subtitles') if row.get('subtitles') is not None else None
             index = location(row.get('index'), 'index', group=POSTING_FILES) if backend != 'landmark' else None
-            if rid=='npc' and backend=='landmark' and database is not None:
-                from .npc_native import packed_index_path
-                packed=packed_index_path(database)
-                if packed is not None:
-                    backend='compact'
-                    index=location(str(packed),'index',group=POSTING_FILES)
             track_index = location(row['track_index'], 'track_index', group=TRACK_POSTING_FILES) if row.get('track_index') else None
             references = templates = spectral_templates = None
-            if backend == 'police_target':
+            if backend in ('police_target', 'police_unified'):
                 if row.get('templates') is not None:
                     if row.get('references') is not None:
                         raise ValueError('Choose waveform templates or source references')
@@ -184,7 +182,7 @@ def load_resources(path, language='zh-Hans', *, issues=None):
             output.append(Resource(rid, database, cfg, backend, subtitles, index, references,
                                    int(row.get('priority', 0)), str(row.get('revision', '')),
                                    conversations, police_metadata, templates, spectral_templates, track_index))
-        except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
+        except (OSError, ValueError, KeyError, TypeError) as exc:
             if issues is None:
                 raise
             issues.append(dict(channel=rid, message=str(exc)))

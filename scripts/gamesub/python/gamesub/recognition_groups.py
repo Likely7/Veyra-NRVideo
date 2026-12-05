@@ -12,7 +12,7 @@ def group_channels(channels):
     groups = {'police': [], 'npc': [], 'radio': []}
     for ch in channels:
         r = ch.resource
-        name = ('police' if getattr(r, 'backend', '') == 'police_target' or r.id.startswith('police_')
+        name = ('police' if getattr(r, 'backend', None) in ('police_target', 'police_unified') or r.id.startswith('police_')
                 else 'npc' if r.id == 'npc' or getattr(r, 'conversations', None) else 'radio')
         groups[name].append(ch)
     return {k: tuple(v) for k, v in groups.items()}

@@ -20,8 +20,9 @@ BLOCK_TRACKS = 256
 HASH_BITS = 20
 HASHES = 1 << HASH_BITS
 RECORD = struct.Struct('<I')
-PREFIXES = ('police/dispatch.', 'police/officers.', 'police/supplement.', 'npc/')
-SQLITE_FILES = ('police/dispatch.tracks.sqlite', 'police/dispatch.subtitles.zh-Hans.sqlite',
+PREFIXES = ('police/unified.', 'police/dispatch.', 'police/officers.', 'police/supplement.', 'npc/')
+SQLITE_FILES = ('police/unified.tracks.sqlite', 'police/unified.subtitles.zh-Hans.sqlite',
+                'police/dispatch.tracks.sqlite', 'police/dispatch.subtitles.zh-Hans.sqlite',
                 'police/police-metadata.sqlite')
 TRACK = ('track-postings.index.json', 'track-postings.offsets.npy', 'track-postings.packed.npy')
 CANDIDATE = ('postings.index.json', 'postings.counts.npy', 'postings.offsets.npy', 'postings.packed.npy')

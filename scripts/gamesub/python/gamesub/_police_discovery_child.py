@@ -46,6 +46,8 @@ try:
                     spec = dict(spec)
                     spec['config'] = Config(**spec['config'])
                     spec['database'], spec['index'] = Path(spec['database']), Path(spec['index'])
+                    if spec.get('track_index') is not None:
+                        spec['track_index'] = Path(spec['track_index'])
                     resource = Resource(**spec)
                     resources[resource.id] = resource
                 provider = LegacyPoliceProvider(tuple(resources.values()), phase='fast')

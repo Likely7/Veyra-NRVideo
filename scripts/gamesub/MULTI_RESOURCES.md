@@ -1,6 +1,6 @@
 # Multiple subtitle resources
 
-The sidecar accepts `--resources GameSub/resources.json --language zh-Hans veyra-worker`. GameSubController selects this manifest when present and retains legacy single-library selection otherwise. See resources.example.json for independent radio and NPC packs and the disabled optional police_target adapter.
+The sidecar accepts `--resources GameSub/resources.json --language zh-Hans veyra-worker`. GameSubController selects this manifest when present and retains legacy single-library selection otherwise. See resources.example.json for the combined player manifest with one police_unified entry.
 
 Each resource owns its library connection, tracker, presentation state and one pending window. Compatible PCM/landmarks share a window cache; specialized target enhancement remains local. Same-source duplicates are suppressed without comparing scores across algorithms. The event includes channels[] plus newline-composed legacy source/translation fields; the existing single subtitle region remains in use.
 
@@ -100,3 +100,11 @@ failure, the player can still open. A subsequent launch can retry; use a fresh
 portable folder if different resources are already there. The retained hidden
 payload is available for recovery. Subsequent starts only check the completion
 marker, and playback never decodes or rebuilds archives.
+
+## 统一警频和 Windows 首次启动
+
+`resources.example.json` 使用一个 `police_unified` 资源。快搜与补搜查询同一套全局指纹索引；按轨索引用于对已提名的参考位置核验。不同录音版本分别核验，字幕及警情信息按公共素材 ID 读取，避免重复显示。
+
+打包时可在 `stage_runtime.py` 的现有参数上加入 `--resources <原播放器清单> --unified-police <已还原统一库的GameSub/resources.json> --native-dir <原生识别DLL目录> --compact-resources`。它保留原清单的非警频行，只替换警频；源路径相对于各自清单解析。也可直接传入已经合并的 `--resources`。正式分发不需要原录音或分层实验索引。按便携版原有流程，启动器首次离线重建指纹索引并解压 SQLite；以后同版本跳过。
+
+带原生候选后端的统一警频默认使用序贯 V2，确认后才显示。在启动播放器的进程环境中设置 `GAMESUB_POLICE_SEQUENCE=0` 可回到统一库的 r2 核验；`1` 是仅使用分块波形的 V1。旧三库仍可使用原清单及原识别流程。

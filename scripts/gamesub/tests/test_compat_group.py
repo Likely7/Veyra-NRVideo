@@ -221,6 +221,7 @@ class CandidateOnlyIndexTest(unittest.TestCase):
             self.assertIsNone(index.track_postings)
             with self.assertRaisesRegex(ValueError,'all source postings'):
                 index.reference_rows(1,0,10)
+            del index  # release Windows file mappings before removing the fixture
 
 
 if __name__=='__main__':unittest.main()

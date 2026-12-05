@@ -10,7 +10,7 @@ from .recognition_groups import ContinuousPCM
 
 
 def configured_provider(resources):
-    resources = [r for r in resources if getattr(r, 'backend', None) == 'police_target']
+    resources = [r for r in resources if getattr(r, 'backend', None) in ('police_target', 'police_unified')]
     if not resources:
         return None
     path = os.environ.get('GAMESUB_STREAM_INDEX')

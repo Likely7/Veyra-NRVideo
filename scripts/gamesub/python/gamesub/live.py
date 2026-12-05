@@ -1,5 +1,6 @@
 import collections, json, threading, time, math
 from copy import copy, deepcopy
+from dataclasses import replace
 import numpy as np
 from .fingerprint import Evidence,Library,audio_view,audio_views,resample_audio
 from .tracker import Timeline,Tracker
@@ -175,7 +176,7 @@ class Engine:
         """
         if not math.isfinite(budget_ms) or budget_ms<=0:
             raise ValueError('priority verification budget must be positive')
-        if not proposals and self.tracker.pending(end) is None and self.tracker.expected(end) is None:
+        if not proposals and not self.tracker.early_due(end) and self.tracker.pending(end) is None and self.tracker.expected(end) is None:
             return None
         if self.last_priority_end is not None and end<self.last_priority_end:
             return None
@@ -206,7 +207,8 @@ class Engine:
         _,pcm=max(views,key=lambda item:level_db(item[1]))
         level=level_db(pcm)
         silent=level<self.lib.cfg.silence_db
-        evidence=Evidence() if silent else verify_proposals(self.lib,base,y,end,proposals,
+        tracker=copy(base)  # tentative queues commit only within the same budget as evidence
+        evidence=Evidence() if silent else verify_proposals(self.lib,tracker,y,end,proposals,
                                                           allow_pending=allow_pending)
         if evidence.query_view is not None and (evidence.discovery or evidence.continuation):
             pcm=audio_view(y,evidence.query_view,getattr(self.lib,'audio_channel_mask',0))
@@ -214,7 +216,6 @@ class Engine:
             silent=level<self.lib.cfg.silence_db
         def within_budget():
             return (time.perf_counter()-start)*1000<=budget_ms
-        tracker=copy(base)
         if not self._apply_evidence(evidence,end,level,silent,start,tracker=tracker,commit_guard=within_budget):
             self.priority_over_budget+=1
             return None
@@ -235,6 +236,12 @@ class Engine:
             info,=self.lib.db.execute('SELECT info FROM tracks WHERE n=?',(n,)).fetchone() or (None,)
             metadata=(title,duration,track_source_kind(info) or getattr(self.lib,'source_kind',''),
                       song_metadata(info),self.lib.cues(line.audio_id))
+        if (line.state=='LOCKED' and line.match and line.match.reference_id is not None
+                and line is tracker.anchor):
+            # The selected reference bounds an acoustic continuation. The reading
+            # deadline is independent and may extend beyond the recording.
+            reference_duration=self.lib.tracks[self.lib.by_id[line.match.reference_id]][2]
+            line=tracker.line=tracker.anchor=replace(line,source_end=line.stamp+reference_duration-line.pos)
         catalog=getattr(self.lib,'police_metadata',None)
         occurrence=False
         report=None

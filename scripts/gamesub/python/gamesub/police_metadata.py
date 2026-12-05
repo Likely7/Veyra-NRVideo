@@ -319,6 +319,9 @@ class PoliceCatalog:
         return document
 
     def for_track(self, lib, audio_id):
+        public_aliases = getattr(lib, 'source_aliases_for', None)
+        if public_aliases is not None:
+            return self.resolve(public_aliases(audio_id))
         n = lib.by_id[audio_id]
         aliases = [audio_id]
         if lib.db.execute("SELECT 1 FROM sqlite_master WHERE name='aliases'").fetchone():

@@ -111,7 +111,8 @@ def _resource_spec(resource):
     return dict(id=resource.id, backend=resource.backend,
         database=str(resource.database.resolve()), index=str(resource.index.resolve()),
         config=dataclasses.asdict(resource.config), priority=resource.priority,
-        revision=resource.revision)
+        revision=resource.revision,
+        track_index=str(resource.track_index.resolve()) if resource.track_index is not None else None)
 
 
 def _dependency_roots(app):

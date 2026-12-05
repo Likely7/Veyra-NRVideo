@@ -409,7 +409,7 @@ class PriorityVerifyChannel(Channel):
     def expected_snapshot(self, end):
         with self.cv:
             anchor = self.anchor
-            if anchor is not None and 0 <= end-anchor.stamp <= self.resource.config.track_memory:
+            if anchor is not None and end <= anchor.source_end and 0 <= end-anchor.stamp <= self.resource.config.track_memory:
                 elapsed = None if self.evidence_at is None else end-self.evidence_at
                 return anchor.audio_id, anchor.pos+end-anchor.stamp, elapsed
         return None
@@ -464,7 +464,7 @@ class PriorityVerifyChannel(Channel):
                     # Fresh continuation PCM takes priority over another discovery
                     # result. With no known ID, verify the delayed proposal first.
                     continuation = self.pending is not None and (engine.tracker.pending(self.pending[1].end)
-                        is not None or engine.tracker.expected(self.pending[1].end) is not None)
+                        is not None or engine.tracker.expected(self.pending[1].end) is not None or engine.tracker.early_due(self.pending[1].end))
                     if self.proposal_pending and not continuation:
                         source = max(self.proposal_pending, key=lambda key: (
                             self.proposal_pending[key][1].end, key == 'primary'))
@@ -556,7 +556,7 @@ class MultiEngine:
                 return None
             complete = set(provider.complete_resources)
             existing = {r.id: r for r in resources}
-            if not complete.issubset(existing) or any(existing[rid].backend != 'police_target' for rid in complete):
+            if not complete.issubset(existing) or any(existing[rid].backend not in ('police_target', 'police_unified') for rid in complete):
                 raise ValueError('complete candidate resources do not match target-verifier resources')
             rescue = getattr(provider, 'rescue_provider', None)
             if rescue is not None and not set(rescue.complete_resources).issubset(complete):
@@ -577,6 +577,10 @@ class MultiEngine:
 
     def _new_channel(self, resource):
         if self.provider is not None and resource.id in self.provider.complete_resources:
+            mode=os.environ.get('GAMESUB_POLICE_SEQUENCE', '2')
+            if resource.backend=='police_unified' and mode in ('1','2'):
+                from .police_sequence import SequenceChannel
+                return SequenceChannel(resource,self.npc_mode,self.priority_budget_ms,mode=int(mode))
             return PriorityVerifyChannel(resource, self.npc_mode, self.priority_budget_ms)
         return Channel(resource, self.npc_mode,
                        broadcast=self.broadcast if resource.id in ('radio','music') else None)

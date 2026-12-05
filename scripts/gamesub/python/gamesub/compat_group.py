@@ -3,14 +3,16 @@
 Only nominations leave this provider. DCT/spectral validation, independent-view
 conflict checks, switch guards and Tracker confirmation remain in the verifier.
 """
-from collections import OrderedDict, defaultdict
+from collections import Counter, OrderedDict, defaultdict
+import numpy as np
+from .unified_fingerprint import UnifiedTargetLibrary, _ReferenceVotes
 import hashlib
 import os
 import sqlite3
 import threading
 import time
 
-from .compact_postings import CompactPostings
+from .compact_postings import CompactPostings, _Scores
 from .fingerprint import HOP, Library, audio_views
 from . import native_compat
 from .police_fingerprint import fast_analyzer
@@ -62,12 +64,122 @@ class _Tracks:
         self.ids.clear()
 
 
+class _UnifiedTracks(_Tracks):
+    def __init__(self, path, signature):
+        super().__init__(path, signature)
+        from .unified_fingerprint import IDENTITY
+        if self.db.execute("SELECT value FROM meta WHERE key='reference_identity'").fetchone() != (IDENTITY,):
+            self.close()
+            raise ValueError('Grouped unified identity differs')
+        self.identity_cache = OrderedDict()
+        # Only true source variants need an alternate representative. Every
+        # ordinary reference maps to itself; vote grouping needs no text/ID reads.
+        self.representatives = np.arange(self.maximum+1, dtype=np.uint32)
+        for n, representative in self.db.execute('SELECT r.n,g.first_n FROM reference_sources AS r JOIN (SELECT canonical_source_id,min(n) AS first_n FROM reference_sources GROUP BY canonical_source_id HAVING count(*)>1) AS g ON r.canonical_source_id=g.canonical_source_id'):
+            self.representatives[n] = representative
+
+    def identity(self, n):
+        if n not in self.identity_cache:
+            row = self.db.execute('SELECT canonical_source_id,variant FROM reference_sources WHERE n=?', (n,)).fetchone()
+            if row is None:
+                raise KeyError(n)
+            self.identity_cache[n] = row
+            if len(self.identity_cache) > 8192:
+                self.identity_cache.popitem(last=False)
+        self.identity_cache.move_to_end(n)
+        return self.identity_cache[n]
+
+    def number(self, audio_id):
+        if audio_id in self.ids:
+            return self.ids[audio_id]
+        row = self.db.execute('SELECT n FROM tracks WHERE id=?', (audio_id,)).fetchone()
+        if row is None:
+            row = self.db.execute('SELECT n FROM reference_sources WHERE canonical_source_id=? ORDER BY n LIMIT 1', (audio_id,)).fetchone()
+        if row is None:
+            raise KeyError(audio_id)
+        self[row[0]]
+        return row[0]
+
+
+class _Identities:
+    def __init__(self, tracks):
+        self.tracks = tracks
+
+    def __getitem__(self, n):
+        return self.tracks.identity(n)
+
+
+class _Selections:
+    def __init__(self, values):
+        self.values = values
+
+    def get(self, n, default=None):
+        value = int(self.values[n]) if 0 <= n < len(self.values) else 0
+        return value or default
+
+    def __len__(self):
+        return int(np.count_nonzero(self.values))
+
+    def items(self):
+        return ((int(n), int(self.values[n])) for n in np.flatnonzero(self.values))
+
+
+class _UnifiedCandidateLibrary(UnifiedTargetLibrary):
+    def _votes(self, query):
+        votes, scores = TargetLibrary._votes(self, query)
+        if not votes:
+            self._baseline_selected = {}
+            return _ReferenceVotes(votes, {}), scores
+        if not isinstance(scores, _Scores):
+            return self._counter_votes(votes, scores)
+        # Preserve the original lazy score buckets. Elect variants in arrays
+        # instead of materializing every noise position as Python tuples.
+        representatives = self.tracks.representatives
+        ns = scores.keys >> 32
+        groups = representatives[ns]
+        maximum = np.zeros(len(representatives), dtype=scores.counts.dtype)
+        np.maximum.at(maximum, groups, scores.counts)
+        first = np.full(len(representatives), np.iinfo(scores.first.dtype).max, dtype=scores.first.dtype)
+        best = scores.counts == maximum[groups]
+        np.minimum.at(first, groups[best], scores.first[best])
+        elected = best & (scores.first == first[groups])
+        selected = np.zeros(len(representatives), dtype=np.uint32)
+        selected[groups[elected]] = ns[elected]
+        self._baseline_selected = _Selections(selected)
+        keep = ns == selected[groups]
+        keys = (groups[keep].astype(np.int64) << 32) + (scores.keys[keep] & ((1 << 32)-1))
+        order = np.argsort(keys, kind='stable')
+        filtered = _Scores(keys[order], scores.counts[keep][order], scores.first[keep][order])
+        return _ReferenceVotes(votes, self._baseline_selected), filtered
+
+    def _counter_votes(self, votes, scores):
+        ranked = list(scores.most_common())
+        representatives = self.tracks.representatives
+        selected = {}
+        for (n, _), count in ranked:
+            selected.setdefault(int(representatives[n]), n)
+        self._baseline_selected = selected
+        filtered = Counter()
+        for (n, offset), count in ranked:
+            representative = int(representatives[n])
+            if selected[representative] == n:
+                filtered[representative, offset] = count
+        return _ReferenceVotes(votes, selected), filtered
+
+
 class _TrackNumbers:
     def __init__(self, tracks):
         self.tracks = tracks
 
     def __getitem__(self, audio_id):
         return self.tracks.number(audio_id)
+
+    def __contains__(self, audio_id):
+        try:
+            self.tracks.number(audio_id)
+        except (KeyError, ValueError):
+            return False
+        return True
 
 
 class LegacyPoliceProvider:
@@ -81,7 +193,7 @@ class LegacyPoliceProvider:
     def __init__(self, resources, *, phase='fast'):
         if phase not in ('fast', 'rescue', 'all'):
             raise ValueError('Unknown grouped legacy discovery phase')
-        police = [r for r in resources if getattr(r, 'backend', '') == 'police_target']
+        police = [r for r in resources if getattr(r, 'backend', None) in ('police_target', 'police_unified')]
         if not police or len({r.id for r in police}) != len(police):
             raise ValueError('Grouped legacy discovery requires distinct police resources')
         self.phase = phase
@@ -106,13 +218,22 @@ class LegacyPoliceProvider:
         opened = {}
         try:
             for name, resource in self.by_id.items():
+                unified = resource.backend == 'police_unified'
                 index = CompactPostings(resource.index, resource.database, resource.config,
+                                        track_path=resource.track_index if unified else None,
                                         candidate_only=True)
-                tracks = _Tracks(resource.database, resource.config.signature())
+                tracks = (_UnifiedTracks if unified else _Tracks)(resource.database, resource.config.signature())
                 try:
                     # Use the actual legacy candidate filters without constructing
                     # a second DCT, subtitle or police-metadata owner.
-                    lib = TargetLibrary.__new__(TargetLibrary)
+                    if unified:
+                        from .unified_fingerprint import UnifiedTargetLibrary
+                        lib = _UnifiedCandidateLibrary.__new__(_UnifiedCandidateLibrary)
+                        lib.db, lib.identities = tracks.db, _Identities(tracks)
+                        lib._baseline_selected = {}
+                        lib.track_postings = index.track_postings
+                    else:
+                        lib = TargetLibrary.__new__(TargetLibrary)
                     lib.cfg, lib.options = resource.config, TargetOptions()
                     lib.posting_index, lib.tracks = index, tracks
                     lib.by_id = _TrackNumbers(tracks)
@@ -158,7 +279,8 @@ class LegacyPoliceProvider:
             return None
         audio_id, projected, elapsed = expected
         current = lib.by_id[audio_id]
-        if not any(row['n'] != current or abs(row['position']-projected) >= lib.cfg.jump for row in rows):
+        if not any((lib.identities[row['n']][0] != audio_id if hasattr(lib, 'identities') else row['n'] != current)
+                   or abs(row['position']-projected) >= lib.cfg.jump for row in rows):
             return None
         # Reuse the exact existing two-phase raw hashes. A candidate/DCT score
         # alone never grants permission to displace an active source anchor.
@@ -168,6 +290,8 @@ class LegacyPoliceProvider:
                    raw.an.density, raw.mode,
                    hashlib.blake2b(pcm.tobytes(), digest_size=16).digest())
             return window.once(key, lambda: raw(pcm))
+        if hasattr(lib, 'identities'):
+            return lib._probe(samples, window.end, (audio_id, projected), elapsed, raw_hashes)
         return Library._probe(lib, samples, window.end, (audio_id, projected), elapsed, raw_hashes)
 
     def propose(self, group, window, resources):

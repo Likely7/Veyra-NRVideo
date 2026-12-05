@@ -238,6 +238,60 @@ class WaveformVerifier:
                     can_confirm=not short or coverage >= .75)
 
 
+def short_pair(verifier, pcm, reference, position, full_position, *, new_seconds=None):
+    """Fit the first half; score later, unused samples at that exact lag."""
+    sr, opt = verifier.rate, verifier.options
+    q, ref = verifier._filter(pcm), verifier._filter(reference)
+    n = len(ref)
+    radius = round(opt.tolerance*sr)
+    nominal = len(q)-round(position*sr)
+    lo, split = max(0, radius-nominal), n//2
+    need = max(round(.15*sr), (n+3)//4)
+    search_end = nominal+split+radius
+    if split-lo < need or search_end > len(q):
+        return None
+    train = ref[lo:split]
+    search = q[nominal+lo-radius:search_end]
+    dots = signal.correlate(search, train, mode='valid', method='fft')
+    energy = _window_energy(search, len(train))
+    best = int(np.argmax(abs(dots)/np.sqrt(np.maximum(1e-20, energy*np.dot(train,train)))))
+    origin = nominal+best-radius
+    pos = (len(q)-origin)/sr
+    if abs(pos-full_position) > HOP/sr:
+        return None
+    # Even samples examined at *rejected* lags cannot enter the holdout.
+    hold = max(split, search_end-origin)
+    if new_seconds is not None:
+        hold=max(hold,len(q)-round(new_seconds*sr)-origin)
+    stop = min(n, len(q)-origin)
+    seen = split-lo+stop-hold
+    if stop-hold < need or seen < .75*n:
+        return None
+    total = float(np.dot(ref,ref))
+    correlations = []
+    for start,end in ((lo,split),(hold,stop)):
+        a,b = q[origin+start:origin+end],ref[start:end]
+        power = float(np.dot(b,b))
+        if power < max(1e-12, .02*total):
+            return None
+        norm = np.sqrt(max(1e-20,np.dot(a,a)*power))
+        corr = abs(float(np.dot(a,b)))/norm
+        decoys = [abs(float(np.dot(a,np.roll(b,round(t*sr)))))/norm for t in (.23,.41,.67,.89)]
+        # Fitting a lag is a search (.55). The unused suffix is a fixed-lag
+        # continuation of at least 150 ms; use the existing fresh-PCM floor
+        # for >=80 ms (.35), with the short-reference decoy margin as well.
+        minimum = max(.55,opt.correlation) if start == lo else max(.35,opt.correlation)
+        if corr < minimum or corr < max(4.,opt.decoy_ratio)*max(.015,float(np.median(decoys))):
+            return None
+        correlations.append(float(corr))
+    active=np.flatnonzero(abs(ref[hold:stop]) >= .02*max(1e-12,float(abs(ref).max())))
+    if not len(active):
+        return None
+    evidence_age=max(0.,(len(q)-origin-hold-int(active[-1])-1)/sr)
+    return dict(first_corr=correlations[0],held_corr=correlations[1],coverage=seen/n,evidence_age=evidence_age,
+                fit_last=search_end,held_first=origin+hold,position=pos)
+
+
 class TargetLibrary(Library):
     """Same evidence interface as Library, with PCM-verified target discoveries.
 
@@ -477,6 +531,9 @@ class TargetLibrary(Library):
                 score=sum(weights[h] for h in unique), position=pos,
                 age=max(0., duration-max(ends)*frame)))
         ranked.sort(key=lambda r: (r['score'], r['count']), reverse=True)
+        return self._limit_candidates(ranked)
+
+    def _limit_candidates(self, ranked):
         return ranked[:self.options.candidate_limit]
 
     def _verify(self, candidates, y, end):
