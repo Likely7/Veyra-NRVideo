@@ -19,6 +19,7 @@
 #include "veyra/pipeline/Rdna3NrBackend.h"
 #include "veyra/pipeline/AmdNrProvider.h"
 #include "veyra/pipeline/VfgBackend.h"
+#include "veyra/pipeline/VsrVfgHotPath.h"
 #include "veyra/engine/GraphDescription.h"
 #include "veyra/engine/ColorLut.h"
 #include "veyra/engine/EffectChain.h"
@@ -5086,6 +5087,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.transitionFromUav(list, srPrescaled_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     };
     // RTX Video SR into the work texture: the single pass, or the second of a double SR.
+    // Set when that pass wrote encoded RGBA8 straight into videoFrame_[parity].
+    bool encodedVsrInVideoFrame=false;
     auto finalVideoSr=[&]()->bool{
         if(desc_.smartSr&&desc_.smartSrNativeCopy&&!(smartSrAuto_&&smartRuns&&smartSrW_)){
             // Smart SR found no render extent (native, reconstructed or not settled), or cannot
@@ -5105,16 +5108,36 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         const bool smartExtent=smartSrAuto_&&smartRuns&&smartSrW_;
         const bool prescaled=srPrescaled_!=nullptr&&(!smartSrAuto_||smartExtent);
         const uint32_t inW=smartExtent?smartSrW_:srInW_,inH=smartExtent?smartSrH_:srInH_;
+        // NR, a slot after SR, video HDR and a comparison copy all read linear
+        // workRgba_. retainReferences is already forced for exclusion and subtitle hold.
+        const bool postSrLinear=retainReferences||nrEnabled_||videoHdrBackend_!=nullptr||
+            !preNrPasses_.empty()||!preSrPasses_.empty()||!tailPasses_.empty();
+        // PQ10 is R10G10B10A2 with a PQ decode. In-place HUD samples the encoded
+        // real frame later; it does not read workRgba_. Exclusion and subtitle
+        // hold already force retainReferences.
+        const bool directPresent=presentEncodedVsrOutput({
+            outputFormat()==DXGI_FORMAT_R8G8B8A8_UNORM,desc_.hdrWorking(),desc_.hdrOutput,!srResolveActive(),postSrLinear,hdrVideoSrPq10_});
+        auto* encodedOut=directPresent?videoFrame_[parity].Get():videoSrOutput_.Get();
         tracker_.transition(list,videoSrInput_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         const float enc[8]={uintBits(inW),uintBits(inH),uintBits(inW),uintBits(inH),hdrVideoSrPq10_?2.0f:(desc_.hdrWorking()?3.0f:1.0f),0,0,0};
         blitPass_.bind(list,enc,gpuHandleOf(blitPass_,prescaled?21:desc_.nrBeforeSr||sourcePostOutput_?18:0).ptr,gpuHandleOf(blitPass_,16).ptr);
         list->Dispatch((inW+15)/16,(inH+15)/16,1);
         tracker_.queueTransition(list,videoSrInput_.Get(),D3D12_RESOURCE_STATE_COMMON);
-        tracker_.queueTransition(list,videoSrOutput_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        tracker_.queueTransition(list,encodedOut,D3D12_RESOURCE_STATE_COMMON);
         tracker_.flushBarriers(list);
-        if(vfxSrBackend_){if(!runVfx(*vfxSrBackend_,videoSrInput_.Get(),videoSrOutput_.Get()))return false;}
-        else if(!videoSrBackend_->evaluate(list,videoSrInput_.Get(),videoSrOutput_.Get(),desc_.dualSr?desc_.dualSrQuality:desc_.videoSrQuality,
+        if(vfxSrBackend_){if(!runVfx(*vfxSrBackend_,videoSrInput_.Get(),encodedOut))return false;}
+        else if(!videoSrBackend_->evaluate(list,videoSrInput_.Get(),encodedOut,desc_.dualSr?desc_.dualSrQuality:desc_.videoSrQuality,
                                            smartSrAuto_?inW:0,smartSrAuto_?inH:0,desc_.vsrStrength)){failedBackend_=engine::FailedBackend::Sr;return false;}
+        if(directPresent){
+            // runVfx leaves the output in COMMON. NGX evaluate is recorded with
+            // the output already in COMMON, same as the linear path's entry
+            // state. VFG capture and the presenter both start from COMMON.
+            encodedVsrInVideoFrame=true;
+            static bool logged=false;
+            if(!logged){logged=true;veyra::log::info("video-sr","encoded RGBA8 output is the present frame; linear FP16 decode and sRGB re-encode are not recorded");}
+            ++metrics_.srEvaluateCount;
+            return true;
+        }
         tracker_.queueTransition(list,videoSrOutput_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         tracker_.queueTransition(list,workRgba_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         if((srResolveActive()||desc_.hdrWorking())&&!hdrVideoSrPq10_)tracker_.queueTransition(list,videoSrInput_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -6238,8 +6261,10 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.transition(list,videoHdrOutput_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         gpuTimer_.mark(list,GpuStage::VideoHdr,true);
     }
-    // 5. Working frame -> SDR RGBA8 / HDR10 videoFrame[parity] (skipped when fused into final NR composite).
-    if(!fuseFinalNrOutput){
+    // 5. Working frame -> SDR RGBA8 / HDR10 videoFrame[parity].
+    // Skipped when the final NR composite already encoded this slot, or when
+    // SDR VSR wrote its encoded RGBA8 result here and left it COMMON.
+    if(!fuseFinalNrOutput && !encodedVsrInVideoFrame){
         const UINT srcSlot = videoHdrBackend_?20:2;
         const UINT uavSlot = 3 + parity;
         tracker_.queueTransition(list, tailColorOutput_?tailColorOutput_:(nrEnabled_ && nrCreated() && desc_.finalNrAfterSr()) ? residualRgba_.Get() : (preNrColorOutput_?preNrColorOutput_:workRgba_.Get()),
