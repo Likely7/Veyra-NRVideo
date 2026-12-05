@@ -1943,7 +1943,8 @@ bool VfgAmdDmlBackend::created() const { return false; }
 bool VfgAmdDmlBackend::hasPair() const { return false; }
 bool VfgAmdDmlBackend::failed() const { return false; }
 bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList*, ID3D12Resource*, unsigned, CaptureMode) { return false; }
-bool VfgAmdDmlBackend::generate(unsigned, unsigned, unsigned, bool) { return false; }
+bool VfgAmdDmlBackend::generate(unsigned, unsigned, unsigned, bool,
+                                const std::function<void()>&) { return false; }
 bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList*, ID3D12Resource*, unsigned, bool) { return false; }
 ID3D12Resource* VfgAmdDmlBackend::shotChangeResults() const { return nullptr; }
 void VfgAmdDmlBackend::reset() {}

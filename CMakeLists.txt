@@ -155,6 +155,16 @@ target_compile_features(veyra_dovi_cm4_trim_tests PRIVATE cxx_std_20)
 target_include_directories(veyra_dovi_cm4_trim_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(veyra_dovi_cm4_trim_tests PRIVATE /utf-8)
 
+# Content peak detection (mpv's hdr-compute-peak). Header-only arithmetic: the
+# detector is fed luminance samples and returns a percentile, so the whole thing is
+# checkable offline without a GPU. Assertions are written against the libplacebo
+# semantics the implementation mirrors (percentile, smoothing period, black cutoff,
+# scene-change window), not against the implementation itself.
+add_executable(veyra_content_peak_tests tests/unit/ContentPeakDetectTests.cpp)
+target_compile_features(veyra_content_peak_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_content_peak_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(veyra_content_peak_tests PRIVATE /utf-8)
+
 add_executable(veyra_dovi_enhanced_curve_tests tests/unit/DoviEnhancedCurveTests.cpp)
 target_compile_features(veyra_dovi_enhanced_curve_tests PRIVATE cxx_std_20)
 target_include_directories(veyra_dovi_enhanced_curve_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)

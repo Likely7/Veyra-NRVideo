@@ -542,6 +542,55 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         }
     }
     HdrCurveSettings effective=followDovi?engine::doviCurveFromLevel1(latestDovi_,hdrCurve,graph.doviFollowAverage(),smoothedAvgPq,smoothedPeakPq):hdrCurve;
+    // Custom (2026-12-01): content peak detection, following mpv's semantics.
+    //
+    // The display peak answers "how bright can this panel go"; the content peak
+    // answers "how bright is this scene". libplacebo and mpv keep them apart for a
+    // reason: tone-mapping a 100-nit scene against a 446-nit ceiling does nothing,
+    // because the shoulder is never reached. Pulling the curve's reference down to
+    // the measured scene peak lets the same highlight actually be compressed.
+    //
+    // mpv's option is `--hdr-compute-peak=<auto|yes|no>` and its DEFAULT IS `auto`,
+    // not `yes`:
+    //
+    //   "The special value auto (default) will enable HDR peak computation ...
+    //    if the video is static HDR10 ... without [dynamic] metadata"
+    //
+    // i.e. measure only when the stream has nothing better to offer, which on this
+    // machine means:
+    //   * static HDR10 (no RPU, no ST 2094-40 SEI) -> measure;
+    //   * Dolby Vision (any profile)               -> skip, the RPU's L1 says it;
+    //   * HDR10+ (ST 2094-40 scene metadata)       -> skip, scene-max says it.
+    // Both dynamic formats arrive in DoviFrameInfo (HDR10+ is tagged with
+    // kHdr10PlusProfile, see FramePacket.h), so `latestDovi_.valid` covers both.
+    // layering a second estimate on top of either would fight the metadata.
+    //
+    // Only the curve's own reference moves. The display peak (and therefore the
+    // physical ceiling) is untouched, so this can never brighten beyond the panel;
+    // it only stops the curve from sitting idle on dim content.
+    const bool hasDynamicMetadata=latestDovi_.valid;
+    if(contentPeakKnown_&&contentPeakNits_>10.0&&!hasDynamicMetadata&&effective.enabled){
+        // Never raise the reference above the display's stated peak - the measurement
+        // is a floor on what content needs, not a licence to exceed the panel.
+        const double displayPeak=effective.displayPeakNits>0?double(effective.displayPeakNits):0.0;
+        const double reference=displayPeak>0.0
+            ?std::min(contentPeakNits_,displayPeak)
+            :contentPeakNits_;
+        // Reuse the roll-off fields: the content peak re-anchors the highlight knee
+        // the same way the display peak does, just per scene instead of per session.
+        if(effective.highlightStartNits==0||double(effective.highlightStartNits)>reference)
+            effective.highlightStartNits=unsigned(std::lround(std::max(100.0,reference*0.9)));
+    } else if(veyra::log::verboseFrameLogs()&&contentPeakKnown_&&hasDynamicMetadata){
+        // mpv's auto verdict: dynamic metadata wins, the measurement is ignored.
+        // Logged once per source so "why is content peak not doing anything" is
+        // answerable without reading the code.
+        if(!contentPeakSkippedLogged_){
+            contentPeakSkippedLogged_=true;
+            veyra::log::info("content-peak",std::format(
+                "scene peak={:.1f} nit ignored: stream carries {} metadata, which states the scene brightness itself (mpv's hdr-compute-peak=auto skips measurement in this case)",
+                contentPeakNits_,latestDovi_.profile==pipeline::kHdr10PlusProfile?"HDR10+":"Dolby Vision"));
+        }
+    }
     // Custom: smooth the value that actually reaches the blit. Smoothing the peak is
     // not enough: the knee goes through clamp() and min(user), both of which flatten
     // or step, so the output can jump while the input is already smooth. This is what
@@ -774,12 +823,23 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         dims[12]=std::max(1.0f,peak-start)*float(effective.rollOffPercent)/100.0f;
         dims[13]=float(effective.peakCapNits);
     }
-    dims[14]=widthRatio;dims[15]=0.0f;
+    dims[14]=widthRatio;
+    // curve1.w is the guard's envelope: the coverage probe counts samples whose
+    // luminance or any channel exceeds it. max(M,T) is the brightest the picture
+    // can legitimately reach (M = the RPU's own peak, T = the display's), so a
+    // sample above it means the frame is not what its metadata claims. Zero keeps
+    // the check off, which is what happens while the expansion is not running.
+    dims[15]=doviExpansionActive?float(std::max(doviMasterNits,doviCeilingNits)):0.0f;
     // The expansion's two nits values and its whole-picture verdict in extras.z.
     // Both nits stay 0 while the expansion is off, which disables it in the shader.
     dims[16]=doviExpansionActive?float(doviMasterNits):0.0f;
     dims[17]=doviExpansionActive?float(doviCeilingNits):0.0f;
-    dims[18]=doviExpansionActive?1.0f:0.0f;
+    // extras.z is CB1's whole-picture verdict. The shader expands only when it is
+    // 1, so the entire frame either gets the lift or none of it does - "there is no
+    // per-pixel mixture of expanded and unexpanded content". When the probe is not
+    // producing samples (not yet issued, failed, or a different curve scope) the
+    // guard cannot have tripped, so allow.
+    dims[18]=(doviExpansionActive&&doviGuardOverflow_==0)?1.0f:0.0f;
     dims[19]=0.0f;
     if(traceDovi){
         // Gated trace: proves the per-frame curve reached the blit constants.
@@ -806,7 +866,22 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     if(doviTable_)list->SetGraphicsRootConstantBufferView(2,doviTable_->GetGPUVirtualAddress()+UINT64(doviTableBound_)*kDoviTableSlotBytes);
     list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(slot+(generated?2:0))*pass_.increment});
     list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);list->DrawInstanced(3,1,0,0);
-    const bool observe=probeObserved_&&curveFlag!=0.0f;
+    // The probe must run whenever something consumes it, not only while the
+    // statistics panel is open.
+    //
+    // Before this, `observe` was `probeObserved_ && curveFlag`, and probeObserved_
+    // is driven purely by the UI (panel visible AND both accordions open). Two
+    // things silently depended on it that have nothing to do with the panel:
+    //   * content-peak detection - no probe means no measurement, so
+    //     hdr-compute-peak style detection was off during normal playback;
+    //   * the CB1 whole-picture guard - the lines below forced
+    //     doviGuardOverflow_=0 whenever the panel was closed, so dims[18] became 1
+    //     for EVERY frame and the "expand all or none" verdict was bypassed.
+    //
+    // Now the probe runs when the curve is on OR the DV expansion is live OR the
+    // panel asked for it. probeObserved_ only decides whether the counters are
+    // published for display, never whether they exist.
+    const bool observe=(probeObserved_||curveFlag!=0.0f||doviExpansionActive);
     const bool sameScope=probeCurve_==hdrCurve&&probeIdentity_.epoch==identity.epoch&&probeIdentity_.settingsRevision==identity.settingsRevision;
     if(!observe||!sameScope)liveCoverage_={};
     if(probePending_&&pipeline::fenceComplete(fence,probeFenceValue_))publishLiveCoverage(hdrCurve,identity);
@@ -823,10 +898,25 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         const auto cpu=probeCpuViews_->GetCPUDescriptorHandleForHeapStart();
         probePass_.bind(list,dims,gpu.ptr,gpu.ptr+probePass_.increment);
         const UINT zero[4]{};list->ClearUnorderedAccessViewUint({gpu.ptr+probePass_.increment},cpu,probeStats_.Get(),zero,0,nullptr);
+        // Clear the content-peak histogram before the same dispatch that fills both
+        // buffers. One dispatch writes stats[] and the histogram together (see
+        // HdrCurveCoverage.hlsl); dispatching twice would count every sample twice.
+        const bool hasHistogram=peakHistogram_&&peakHistogramReadback_;
+        if(hasHistogram){
+            const auto hgpu=probePass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+probePass_.increment*2;
+            const auto hcpu=probeCpuViews_->GetCPUDescriptorHandleForHeapStart().ptr+probePass_.increment*2;
+            list->ClearUnorderedAccessViewUint({hgpu},{hcpu},peakHistogram_.Get(),zero,0,nullptr);
+            state.uavBarrier(list,peakHistogram_.Get());
+        }
         state.uavBarrier(list,probeStats_.Get());list->Dispatch(8,5,1);
         state.transition(list,probeStats_.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
         list->CopyBufferRegion(probeReadback_.Get(),0,probeStats_.Get(),0,kProbeStatsBytes);
         state.transition(list,probeStats_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        if(hasHistogram){
+            state.transition(list,peakHistogram_.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
+            list->CopyBufferRegion(peakHistogramReadback_.Get(),0,peakHistogram_.Get(),0,kPeakHistogramBytes);
+            state.transition(list,peakHistogram_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        }
         state.transition(list,source,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         // Restore the present state for comparisons, subtitles and provider work.
         list->SetDescriptorHeaps(1,heaps);list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
@@ -1159,23 +1249,97 @@ bool VideoPresenter::ensureCoverageProbe(ID3D12Device* device){
     HRESULT hr=device->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&desc,D3D12_RESOURCE_STATE_COMMON,nullptr,IID_PPV_ARGS(&probeStats_));
     if(SUCCEEDED(hr)){heap.Type=D3D12_HEAP_TYPE_READBACK;desc.Flags=D3D12_RESOURCE_FLAG_NONE;hr=device->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&desc,D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(&probeReadback_));}
     if(FAILED(hr)){log::warn("present-probe",std::format("statistics unavailable hr=0x{:X}",unsigned(hr)));probeStats_.Reset();probeReadback_.Reset();probeFailed_=true;return false;}
-    D3D12_DESCRIPTOR_HEAP_DESC views{};views.Type=D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;views.NumDescriptors=1;
+    // The content-peak histogram, beside the counters. Same traffic shape as the
+    // statistics: one small UAV buffer, copied to a readback buffer as a whole,
+    // never mapped while a probe is in flight.
+    {
+        D3D12_RESOURCE_DESC hd{};hd.Dimension=D3D12_RESOURCE_DIMENSION_BUFFER;hd.Width=kPeakHistogramBytes;
+        hd.Height=1;hd.DepthOrArraySize=hd.MipLevels=1;hd.SampleDesc.Count=1;hd.Layout=D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        hd.Flags=D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        D3D12_HEAP_PROPERTIES hh{};hh.Type=D3D12_HEAP_TYPE_DEFAULT;
+        hr=device->CreateCommittedResource(&hh,D3D12_HEAP_FLAG_NONE,&hd,D3D12_RESOURCE_STATE_COMMON,nullptr,IID_PPV_ARGS(&peakHistogram_));
+        if(SUCCEEDED(hr)){hh.Type=D3D12_HEAP_TYPE_READBACK;hd.Flags=D3D12_RESOURCE_FLAG_NONE;hr=device->CreateCommittedResource(&hh,D3D12_HEAP_FLAG_NONE,&hd,D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(&peakHistogramReadback_));}
+        if(FAILED(hr)){log::warn("present-probe",std::format("content-peak histogram unavailable hr=0x{:X}",unsigned(hr)));peakHistogram_.Reset();peakHistogramReadback_.Reset();}
+    }
+    D3D12_DESCRIPTOR_HEAP_DESC views{};views.Type=D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;views.NumDescriptors=3;
     hr=device->CreateDescriptorHeap(&views,IID_PPV_ARGS(&probeCpuViews_));
     if(FAILED(hr)){log::warn("present-probe",std::format("statistics CPU descriptor failed hr=0x{:X}",unsigned(hr)));probeStats_.Reset();probeReadback_.Reset();probeFailed_=true;return false;}
-    D3D12_UNORDERED_ACCESS_VIEW_DESC uav{};uav.Format=DXGI_FORMAT_R32_UINT;uav.ViewDimension=D3D12_UAV_DIMENSION_BUFFER;uav.Buffer.NumElements=5;
+    D3D12_UNORDERED_ACCESS_VIEW_DESC uav{};uav.Format=DXGI_FORMAT_R32_UINT;uav.ViewDimension=D3D12_UAV_DIMENSION_BUFFER;uav.Buffer.NumElements=kProbeStatsBytes/sizeof(uint32_t);
     device->CreateUnorderedAccessView(probeStats_.Get(),nullptr,&uav,{probePass_.heap->GetCPUDescriptorHandleForHeapStart().ptr+probePass_.increment});
     device->CreateUnorderedAccessView(probeStats_.Get(),nullptr,&uav,probeCpuViews_->GetCPUDescriptorHandleForHeapStart());
-    log::info("present-probe","GPU statistics 64x36; readback=20 bytes, interval>=250ms, pixelReadbacks=0, additionalSubmits=0");
+    if(peakHistogram_){
+        D3D12_UNORDERED_ACCESS_VIEW_DESC hu{};hu.Format=DXGI_FORMAT_R32_UINT;hu.ViewDimension=D3D12_UAV_DIMENSION_BUFFER;hu.Buffer.NumElements=kPeakHistogramBins;
+        device->CreateUnorderedAccessView(peakHistogram_.Get(),nullptr,&hu,{probePass_.heap->GetCPUDescriptorHandleForHeapStart().ptr+probePass_.increment*2});
+        device->CreateUnorderedAccessView(peakHistogram_.Get(),nullptr,&hu,{probeCpuViews_->GetCPUDescriptorHandleForHeapStart().ptr+probePass_.increment*2});
+    }
+    log::info("present-probe",std::format("GPU statistics 64x36; readback={} bytes ({} counters + {} histogram bins), interval>=250ms, pixelReadbacks=0, additionalSubmits=0",
+        kProbeStatsBytes+(peakHistogram_?kPeakHistogramBytes:0u),kProbeStatsBytes/sizeof(uint32_t),peakHistogram_?kPeakHistogramBins:0u));
     return true;
 }
 void VideoPresenter::publishLiveCoverage(const HdrCurveSettings& curve,pipeline::FrameIdentity identity){
     probePending_=false;
-    if(!probeObserved_||!probeReadback_||probeCurve_!=curve||probeIdentity_.epoch!=identity.epoch||probeIdentity_.settingsRevision!=identity.settingsRevision){liveCoverage_={};return;}
+    // 2026-12-05 (merge 2.2.4): probeObserved_ must NOT gate the readback. It only
+    // says whether the statistics panel is open; the samples themselves are consumed
+    // by content-peak detection and the DV whole-picture guard whether or not anyone
+    // is looking at the panel. Gating here threw every probe result away during
+    // normal playback (panel closed), so content-peak never ran and
+    // doviGuardOverflow_ stayed 0 forever - the CB1 "expand the whole frame or none
+    // of it" rule was silently bypassed. Matches the comment at the call site: the
+    // flag decides what is published, never whether the data exists.
+    if(!probeReadback_||probeCurve_!=curve||probeIdentity_.epoch!=identity.epoch||probeIdentity_.settingsRevision!=identity.settingsRevision){liveCoverage_={};doviGuardOverflow_=0;doviGuardSamples_=0;return;}
     void* mapped=nullptr;const D3D12_RANGE read{0,kProbeStatsBytes};
     const HRESULT hr=probeReadback_->Map(0,&read,&mapped);
-    if(FAILED(hr)||!mapped){log::warn("present-probe",std::format("statistics Map failed hr=0x{:X}",unsigned(hr)));liveCoverage_={};return;}
-    uint32_t counts[5]{};std::memcpy(counts,mapped,sizeof(counts));const D3D12_RANGE written{};probeReadback_->Unmap(0,&written);
+    if(FAILED(hr)||!mapped){log::warn("present-probe",std::format("statistics Map failed hr=0x{:X}",unsigned(hr)));liveCoverage_={};doviGuardOverflow_=0;doviGuardSamples_=0;return;}
+    uint32_t counts[7]{};std::memcpy(counts,mapped,sizeof(counts));const D3D12_RANGE written{};probeReadback_->Unmap(0,&written);
     liveCoverage_={counts[0],counts[1],counts[2],counts[3],counts[0]==kProbeWidth*kProbeHeight};
+    // Custom (2026-11-30): CB1's whole-picture guard verdict for this frame.
+    // The expansion applies to all of the frame or none of it; a frame that
+    // trips either bound must not be partly lifted.
+    doviGuardOverflow_=counts[5];
+    doviGuardSamples_=counts[0];
+    // Custom (2026-12-01): fold the histogram into the content-peak detector.
+    //
+    // The detector wants per-sample luminances, but the GPU already binned them
+    // (2304 samples would be a wasteful readback). Re-expand the bins into a
+    // compacted sample list: each bin contributes its centre luminance repeated
+    // `count` times, which is exactly what the detector's own histogram does.
+    if(peakHistogramReadback_&&counts[6]>0){
+        void* hmapped=nullptr;const D3D12_RANGE hread{0,kPeakHistogramBytes};
+        if(SUCCEEDED(peakHistogramReadback_->Map(0,&hread,&hmapped))&&hmapped){
+            const auto* bins=static_cast<const uint32_t*>(hmapped);
+            static thread_local std::vector<double> expanded;
+            expanded.clear();
+            expanded.reserve(pipeline::kPeakDetectSamples);
+            for(unsigned b=0;b<kPeakHistogramBins&&expanded.size()<size_t(pipeline::kPeakDetectSamples);++b){
+                if(!bins[b])continue;
+                const double pq=double(b)/double(kPeakHistogramBins-1);
+                const double nits=pipeline::pqToNits(pq);
+                const unsigned n=std::min<unsigned>(bins[b],unsigned(pipeline::kPeakDetectSamples-expanded.size()));
+                expanded.insert(expanded.end(),n,nits);
+            }
+            const D3D12_RANGE hwritten{};peakHistogramReadback_->Unmap(0,&hwritten);
+            if(!expanded.empty()){
+                const auto result=contentPeak_.frame(expanded.data(),int(expanded.size()));
+                if(result.valid){
+                    contentPeakNits_=result.smoothedPeakNits;
+                    contentPeakKnown_=result.smoothedPeakNits>0.0;
+                    // One line per probe is too noisy for a 250 ms probe; report on
+                    // the first measurement after a reset and whenever it moves by
+                    // more than 20%, which is what a scene change looks like.
+                    const bool moved=contentPeakLoggedNits_<=0.0
+                        ||result.smoothedPeakNits>contentPeakLoggedNits_*1.2
+                        ||result.smoothedPeakNits<contentPeakLoggedNits_/1.2;
+                    if(moved&&veyra::log::verboseFrameLogs()){
+                        veyra::log::info("content-peak",std::format(
+                            "scene peak={:.1f} nit raw={:.1f} samples={} (percentile={} smoothing={} frames; display peak is unchanged, only the curve's reference moves)",
+                            result.smoothedPeakNits,result.framePeakNits,result.samples,
+                            contentPeak_.settings().percentile,contentPeak_.settings().smoothingFrames));
+                        contentPeakLoggedNits_=result.smoothedPeakNits;
+                    }
+                }
+            }
+        }
+    }
     // A real black frame has samples with zero events and is valid.
 }
 
@@ -1198,6 +1362,7 @@ void VideoPresenter::close(){
     if(doviTable_){doviTable_->Unmap(0,nullptr);doviTable_.Reset();}
     doviTableMapped_=nullptr;doviTableSlot_=doviTableBound_=0;doviExpansionLive_=false;
     doviPlan_={};doviPreviousPlan_={};doviPlanTemporal_=false;
+    peakHistogram_.Reset();peakHistogramReadback_.Reset();contentPeak_.reset();contentPeakNits_=0.0;contentPeakKnown_=false;contentPeakLoggedNits_=0.0;contentPeakSkippedLogged_=false;doviGuardOverflow_=0;doviGuardSamples_=0;
     probeStats_.Reset();probeReadback_.Reset();probeCpuViews_.Reset();probePass_={};probePending_=false;probeFailed_=false;probeNext_={};probeCurve_={};probeIdentity_={};liveCoverage_={};pass_={};boundComparisonRefs_={};sink_.shutdown();
     adaptiveBlit_.Reset();adaptiveMotionPass_={};adaptivePassesAttempted_=false;
     presentMotionPass_={};presentMotion_={};previousXessWidth_=previousXessHeight_=0;
