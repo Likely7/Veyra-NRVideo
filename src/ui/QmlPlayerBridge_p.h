@@ -18,6 +18,7 @@
 #include <QScopedValueRollback>
 #include "veyra/ui/EffectAvailability.h"
 #include "veyra/engine/FrameGenerationSelection.h"
+#include "veyra/engine/Rtx4060TiProfile.h"
 #include "veyra/ui/QmlExportQueueModel.h"
 #include "veyra/ui/PlaylistModel.h"
 #include "veyra/ui/UpdateChecker.h"
@@ -774,6 +775,13 @@ struct QmlPlayerBridge::Impl {
                 // RX 9000 starts on FSR 4 ML (the same name rule as its menu gate, effectGpu()).
                 initial.frameGenerationBackend=engine::defaultFrameGenerationBackend(desc.VendorId,
                     QString::fromWCharArray(desc.Description).contains(QStringLiteral("RX 90"),Qt::CaseInsensitive));
+                // Saved chain sessions load after this and replace the seed.
+                if(engine::isRtx4060Ti8Gb(desc.VendorId,desc.DeviceId,desc.DedicatedVideoMemory)){
+                    engine::applyRtx4060TiFreshProfile(initial);
+                    veyra::log::info("gpu-profile",std::format(
+                        "RTX 4060 Ti 8GB fresh profile srQuality={} nrReuse={} budgetAt60fpsMs={:.3f} dedicatedBytes={}",
+                        initial.videoSrQuality,int(initial.nrReuse),engine::enhancementBudgetMs(60),uint64_t(desc.DedicatedVideoMemory)));
+                }
                 facade.setPending(initial);
                 veyra::log::info("nr-default",std::format("adapter={} selected={}",utf8Of(std::wstring(desc.Description)).toStdString(),engine::nrRuntimeName(initial.nrRuntime)));
                 break;

@@ -196,6 +196,12 @@ target_compile_features(veyra_dlssg_lite_policy_tests PRIVATE cxx_std_20)
 target_include_directories(veyra_dlssg_lite_policy_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 veyra_apply_warnings(veyra_dlssg_lite_policy_tests)
 
+# Fresh-session RTX 4060 Ti 8 GB profile. Header only: no NGX, device or driver.
+add_executable(veyra_rtx4060ti_profile_tests tests/unit/Rtx4060TiProfileTests.cpp)
+target_compile_features(veyra_rtx4060ti_profile_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_rtx4060ti_profile_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+veyra_apply_warnings(veyra_rtx4060ti_profile_tests)
+
 add_executable(veyra_barrier_policy_tests tests/unit/BarrierPolicyTests.cpp)
 target_compile_features(veyra_barrier_policy_tests PRIVATE cxx_std_20)
 target_include_directories(veyra_barrier_policy_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
