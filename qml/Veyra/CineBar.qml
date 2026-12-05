@@ -799,11 +799,4 @@ Rectangle {
         }
     }
 
-    PlayerAudioMenu {
-        id: audioMenu
-        objectName: "cine-audio-menu"
-        backend: veyra
-        aboveLimit: bar.menuBottomLimit
-        onSettingsRequested: bar.requestDialog("audio")
-    }
 }

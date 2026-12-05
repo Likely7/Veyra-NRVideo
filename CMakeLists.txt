@@ -985,8 +985,7 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   add_dependencies(veyra_sinks veyra_shader_rgb_nv12)
   # veyra_media: AudioPipeline reads packets from the shared network demux session (#48).
   target_link_libraries(veyra_sinks PUBLIC veyra_base veyra_gfx veyra_media ole32 windowscodecs mmdevapi avrt mfplat mfuuid mf)
-  add_subdirectory(third_party/soundtouch EXCLUDE_FROM_ALL)
-  target_link_libraries(veyra_sinks PRIVATE ${FFMPEG_LIBRARIES} veyra_soundtouch)
+  target_link_libraries(veyra_sinks PRIVATE ${FFMPEG_LIBRARIES})
   if(FFMPEG_INCLUDE_DIRS)
     target_include_directories(veyra_sinks PRIVATE ${FFMPEG_INCLUDE_DIRS})
   endif()
@@ -1890,7 +1889,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   # Reserve only: pages are committed as they are touched.
   target_link_options(veyra_qml_ui PRIVATE /STACK:8388608)
   # Qt6::CorePrivate only for QUnifiedTimer's slow mode behind --slow-animations.
-  target_link_libraries(veyra_qml_ui PRIVATE veyra_qml_bridge veyra_engine veyra_startup_music Qt6::CorePrivate dbghelp ole32)
+  target_link_libraries(veyra_qml_ui PRIVATE veyra_qml_bridge veyra_engine Qt6::CorePrivate dbghelp ole32)
 
   add_executable(veyra_qml_data_tests tests/unit/QmlDataDirectoryTests.cpp src/ui/QmlDataDirectory.cpp)
   add_executable(veyra_capture_capability_tests tests/unit/CaptureCapabilityTests.cpp)

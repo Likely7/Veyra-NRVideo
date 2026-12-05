@@ -1627,7 +1627,7 @@ Window {
         id: duskIntroComp
         DuskIntro {
             skipText: qsTr("单击或按任意键跳过")
-            musicClock: () => { const s = vyMusic.position(); return s >= 0 ? s * 1000 : -1 }
+            musicClock: () => -1
             onFrame: target = root.introTarget()
             onRevealHome: homePage.introHold = false
             onFinished: root.endIntro()
@@ -1751,11 +1751,11 @@ Window {
             anchors.centerIn: parent
             name: "music"
             size: 16
-            color: vyMusic.muted ? Theme.t3 : Theme.t1
+            color: Theme.t1
         }
         // Muted: the note crossed out.
         Rectangle {
-            visible: vyMusic.muted
+            visible: false
             anchors.centerIn: parent
             width: 22
             height: 2

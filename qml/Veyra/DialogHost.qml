@@ -266,13 +266,6 @@ Item {
     }
 
     Loader {
-        active: host.dialog === "audio"
-        sourceComponent: AudioSettingsDialog {
-            dialogHost: host
-        }
-    }
-
-    Loader {
         id: saveDialogLoader
         active: host.dialog === "save"
         onLoaded: if (host.dialog === "save") item.resetForOpen()

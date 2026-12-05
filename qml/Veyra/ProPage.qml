@@ -98,7 +98,7 @@ VPage {
     }
     onTabChanged: Qt.callLater(() => stagger(tab === "quality" ? qualityCol : tab === "fg" ? fgCol
                                            : tab === "color" ? colourPanel.sectionColumn
-                                           : tab === "audio" ? audioCol : displayCol, 30, 460, 10))
+                                           : displayCol, 30, 460, 10))
 
     // M30: the NR layer card that was just added pops in; the number is reset
     // shortly after so a later rebuild of the list does not pop it again.
@@ -1758,7 +1758,6 @@ VPage {
                         { id: "quality", label: qsTr("画质") },
                         { id: "fg", label: qsTr("补帧") },
                         { id: "color", label: qsTr("色彩") },
-                        { id: "audio", label: qsTr("声音") },
                         { id: "display", label: qsTr("显示") }
                     ]
                     delegate: Rectangle {
@@ -2830,13 +2829,6 @@ VPage {
                         api: veyra
                     }
 
-                    // --- 声音 -------------------------------------------------
-                    ProAudioPanel {
-                        id: audioCol
-                        Layout.fillWidth: true
-                        visible: root.tab === "audio"
-                    }
-
                     // --- 显示 -------------------------------------------------
                     ProDisplayPanel {
                         id: displayCol
@@ -2985,12 +2977,6 @@ VPage {
             else if (o.act === "translation") root.requestDialog("translation")
             else if (o.track !== undefined) veyra.subtitlePrimary = o.track
         }
-    }
-    PlayerAudioMenu {
-        id: proAudioMenu
-        objectName: "pro-audio-menu"
-        backend: veyra
-        onSettingsRequested: root.requestDialog("audio")
     }
     // pages-pro.js data-srcbtn: the open source first (checked), then the ways in.
     VMenu {

@@ -381,8 +381,9 @@ DialogLayer {
             }
         }
     }
-    DialogSection { text: qsTr("音频") }
+    DialogSection { text: qsTr("音频"); visible: false }
     DialogGroup {
+        visible: false
         VRow {
             label: qsTr("音频输入")
             hint: captureDialog.pcmOnlyInput ? qsTr("在主机上选择线性 PCM 7.1。重新连接采集后生效。")

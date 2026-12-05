@@ -273,20 +273,9 @@ std::vector<MicrophoneDevice> microphoneDevices(){
     return out;
 }
 
-void attachMicrophone(std::shared_ptr<MicrophoneSink> sink,const std::wstring& endpointId){
+void attachMicrophone(std::shared_ptr<MicrophoneSink> sink,const std::wstring&){
     if(!sink)return;
-    auto& h=hub();
-    {
-        std::lock_guard lock(h.m);
-        const bool first=h.sinks.empty();
-        if(std::find(h.sinks.begin(),h.sinks.end(),sink)==h.sinks.end())h.sinks.push_back(std::move(sink));
-        if(first||h.id!=endpointId){h.id=endpointId;h.current=++h.generation;}
-        if(!h.started){
-            h.started=true;
-            std::thread([&h]{h.run();}).detach();
-        }
-    }
-    h.cv.notify_all();
+    log::info("microphone","audio removed from this fork; microphone capture is not started");
 }
 
 void detachMicrophone(const MicrophoneSink* sink){
