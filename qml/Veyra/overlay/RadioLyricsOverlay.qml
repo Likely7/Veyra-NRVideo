@@ -18,18 +18,30 @@ Item {
     readonly property real canvasLeft: videoRect.x+(videoRect.width-1920*hudScale)/2
     readonly property real canvasTop: videoRect.y+(videoRect.height-1080*hudScale)/2
     readonly property bool horizontal: position === "bottom"
+    readonly property bool sideLyrics: position === "right" || position === "left"
     readonly property bool hasTrack: !!music && music.visible !== false && String(music.audioId || "").length > 0
     readonly property int currentCueIndex: hasTrack ? Number(music.currentIndex === undefined ? -1 : music.currentIndex) : -1
-    readonly property var currentCue: hasTrack && music.cues ? music.cues.find(c => Number(c.index) === currentCueIndex) || null : null
+    readonly property var lyricCues: hasTrack && music.cues ? music.cues : []
+    readonly property var currentCue: lyricCues.find(c => Number(c.index) === currentCueIndex) || null
     readonly property string currentText: currentCue ? primary(currentCue.original,currentCue.translation) : ""
+    // In a gap the worker sends at most two neighbors and no current cue.
+    readonly property var contextCues: currentCueIndex < 0 && sideLyrics
+        ? lyricCues.filter(c => primary(c.original,c.translation).trim().length > 0) : []
+    readonly property bool hasContext: contextCues.length > 0
+    readonly property int pastContextIndex: hasContext && (contextCues.length > 1
+        || Number(contextCues[0].endSeconds) <= Number(music.positionSeconds))
+        ? Number(contextCues[0].index) : -1
+    readonly property real targetScrollIndex: currentCueIndex >= 0 ? currentCueIndex
+        : !hasContext ? -1 : pastContextIndex >= 0 ? pastContextIndex+.5 : Number(contextCues[0].index)-.5
     readonly property real mainFontPx: [26,30,34][Math.max(0,Math.min(2,sizePreset))]
     readonly property string uiFont: "Microsoft YaHei UI"
     readonly property real designBottom: hudScale > 0 ? Math.min(1080,(height-bottomInset-canvasTop)/hudScale) : 0
     readonly property rect lyricsRect: geometry()
-    readonly property bool hasLyrics: hasTrack && currentText.trim().length > 0 && lyricsRect.width > 0 && lyricsRect.height >= 64
+    readonly property bool hasLyrics: hasTrack && (currentText.trim().length > 0 || hasContext)
+        && lyricsRect.width > 0 && lyricsRect.height >= 64
     readonly property real metadataGap: 10
     readonly property real metadataY: lyricsRect.y-metaColumn.height-metadataGap
-    readonly property bool metadataVisible: hasTrack && (position === "right" || position === "left")
+    readonly property bool metadataVisible: hasTrack && sideLyrics
         && metadataY+metaColumn.height <= Math.min(1080*.748,designBottom)
     readonly property bool hasContent: hudScale > 0 && (hasLyrics || metadataVisible)
     readonly property rect lyricsBounds: Qt.rect(canvasLeft+lyricsRect.x*hudScale,canvasTop+lyricsRect.y*hudScale,
@@ -38,7 +50,7 @@ Item {
         canvasTop+metadataY*hudScale,metaColumn.width*hudScale,metaColumn.height*hudScale) : Qt.rect(0,0,0,0)
     readonly property rect contrastBounds: contrastGeometry()
     property string loadedAudioId: ""
-    property int loadedCueIndex: -1
+    property real loadedScrollIndex: -1
     property bool animateMoves: false
     property real scrollIndex: -1
     FontMetrics { id: lyricMetrics; font.family: root.uiFont; font.pixelSize: root.mainFontPx }
@@ -58,8 +70,8 @@ Item {
         let height=lyricMetrics.height*.86
         for (let i=0;i<verticalRows.count;++i) {
             const line=verticalRows.itemAt(i)
-            if (line && Math.abs(line.cueNumber-currentCueIndex)===1)
-                height=Math.max(height,line.textHeight*(line.cueNumber<currentCueIndex ? .78 : .86))
+            if (line && (hasContext || Math.abs(line.cueNumber-currentCueIndex)===1))
+                height=Math.max(height,line.textHeight*(line.beforeCenter ? .78 : .86))
         }
         return height
     }
@@ -67,7 +79,7 @@ Item {
         let height=0
         for (let i=0;i<verticalRows.count;++i) {
             const line=verticalRows.itemAt(i)
-            if (line && Math.abs(line.cueNumber-currentCueIndex)<=1) height=Math.max(height,line.textHeight)
+            if (line && (hasContext || Math.abs(line.cueNumber-currentCueIndex)<=1)) height=Math.max(height,line.textHeight)
         }
         return height
     }
@@ -132,16 +144,19 @@ Item {
         return -1
     }
     function syncCues() {
-        const id=hasTrack ? String(music.audioId) : "", rows=hasTrack && music.cues ? music.cues : []
-        const replace=id!==loadedAudioId || currentCueIndex<0 || currentCueIndex<loadedCueIndex
-            || currentCueIndex-loadedCueIndex>1
+        const id=hasTrack ? String(music.audioId) : ""
+        const rows=currentCueIndex<0 ? contextCues : lyricCues
+        const target=targetScrollIndex
+        const replace=id!==loadedAudioId || !rows.length || !cueModel.count || target<loadedScrollIndex
+            || target-loadedScrollIndex>1
         animateMoves=!replace && !reducedMotion
         if (replace) cueModel.clear()
         // Position rows by cue number, not by a rebuilt Column's accumulated
         // height. Pruning off-screen rows therefore cannot reset the scroll.
         for (let i=cueModel.count-1;i>=0;--i) {
             const n=cueModel.get(i).cueNumber
-            if (n<currentCueIndex-2 || n>currentCueIndex+2) cueModel.remove(i)
+            if (currentCueIndex<0 ? !rows.some(c => Number(c.index)===n) : Math.abs(n-currentCueIndex)>2)
+                cueModel.remove(i)
         }
         for (const cue of rows) {
             const data={cueNumber:Number(cue.index),sourceText:String(cue.original || ""),translatedText:String(cue.translation || "")}
@@ -149,10 +164,11 @@ Item {
             if (at<0) cueModel.append(data)
             else if (cueModel.get(at).sourceText!==data.sourceText || cueModel.get(at).translatedText!==data.translatedText) cueModel.set(at,data)
         }
-        scrollIndex=currentCueIndex
-        loadedAudioId=id; loadedCueIndex=currentCueIndex
+        scrollIndex=target
+        loadedAudioId=id; loadedScrollIndex=target
     }
     onMusicChanged: Qt.callLater(syncCues)
+    onContextCuesChanged: Qt.callLater(syncCues)
     onPositionChanged: { animateMoves=false; Qt.callLater(function(){root.animateMoves=!root.reducedMotion}) }
     Component.onCompleted: Qt.callLater(syncCues)
     ListModel { id: cueModel; objectName:"lyricsCueModel" }
@@ -164,14 +180,17 @@ Item {
         required property string translatedText
         property bool rowHorizontal: false
         readonly property bool current: root.currentCueIndex===cueNumber
-        readonly property real wheelPhase: cueNumber-root.scrollIndex
+        readonly property bool beforeCenter: root.hasContext ? cueNumber===root.pastContextIndex : cueNumber<root.currentCueIndex
+        readonly property real wheelPhase: root.hasContext
+            ? root.targetScrollIndex-root.scrollIndex+(beforeCenter ? -.65 : .65)
+            : cueNumber-root.scrollIndex
         readonly property real wheelAngle: Math.max(-76,Math.min(76,wheelPhase*38))*Math.PI/180
         readonly property real wheelTravel: Math.sin(wheelAngle)/Math.sin(38*Math.PI/180)
         readonly property real wheelCompression: root.reducedMotion ? 1 : Math.cos(wheelAngle)
         readonly property real frontness: Math.max(0,1-Math.abs(wheelPhase))
         readonly property bool softened: visible && rowHorizontal===root.horizontal && !current
-            && Math.abs(root.currentCueIndex-cueNumber)===1
-        readonly property real softResolution: cueNumber<root.currentCueIndex ? .58 : .72
+            && (root.hasContext || Math.abs(root.currentCueIndex-cueNumber)===1)
+        readonly property real softResolution: beforeCenter ? .58 : .72
         readonly property string primaryText: root.primary(sourceText,translatedText)
         readonly property bool showOriginal: current && root.displayMode===2 && sourceText.trim().length>0
             && translatedText.trim().length>0 && sourceText!==translatedText
@@ -180,7 +199,7 @@ Item {
         x: rowHorizontal ? viewport.width/2+wheelTravel*viewport.width*.375-width/2 : 0
         y: rowHorizontal ? 0 : viewport.height/2+wheelTravel*height-height/2
         opacity: (1-Math.min(1,Math.abs(wheelPhase))*(wheelPhase<0 ? .74 : .44))
-            *Math.max(0,Math.min(1,2-Math.abs(wheelPhase)))
+            *Math.max(0,Math.min(1,2-Math.abs(wheelPhase)))*(root.hasContext ? .75 : 1)
         scale: 1-.14*Math.min(1,Math.abs(wheelPhase))-.08*Math.min(1,Math.max(0,-wheelPhase))
         transformOrigin: root.position === "right" ? Item.Right : root.position === "left" ? Item.Left : Item.Center
         objectName: (rowHorizontal ? "horizontalLyric" : "verticalLyric")+cueNumber

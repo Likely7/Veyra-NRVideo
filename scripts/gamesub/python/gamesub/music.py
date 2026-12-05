@@ -1,12 +1,12 @@
 """Bounded song presentation from confirmed game-recording timelines."""
 import json
 import re
+from bisect import bisect_right
 from dataclasses import replace
 from .tracker import Tracker
 
 
 _FINAL_PERIODS = re.compile(r'''[.。．]+(?=[\s.。．"'”’」』）)\]】》〉}»]*$)''')
-_LYRIC_GAP_GRACE = .4
 
 
 def lyric_text(value):
@@ -58,20 +58,29 @@ def song_snapshot(metadata, cues, line, duration, offset, now):
     if not 0 <= position <= duration:
         return None
     at = position + offset
-    # Bridge short inter-line gaps, but never leave an expired line on screen
-    # during an instrumental passage or while the DJ speaks. The track clock
-    # and metadata remain valid independently of the current lyric.
-    current = next((i for i in range(len(cues)-1, -1, -1)
-                    if cues[i][0] <= at < cues[i][1]+_LYRIC_GAP_GRACE), -1)
     deadline = min(line.expires, line.stamp + duration - line.pos)
     if deadline <= now:
         return None
-    window = []
+    following = bisect_right(cues, at, key=lambda cue: cue[0])
+
+    def has_text(i):
+        return any((text or '').strip() for text in cues[i][2:4])
+
+    current = next((i for i in range(following-1, -1, -1)
+                    if at < cues[i][1] and has_text(i)), -1)
     if current >= 0:
-        for i in range(max(0, current-1), min(len(cues), current+2)):
-            a, b, original, translation, _ = cues[i]
-            window.append(dict(index=i, start_seconds=a, end_seconds=b,
-                               original=lyric_text(original), translation=lyric_text(translation)))
+        indices = range(max(0, current-1), min(len(cues), current+2))
+    else:
+        # Keep neighboring lines available during instrumentals; neither is
+        # the current lyric. At the ends of a song only one neighbor exists.
+        before = next((i for i in range(following-1, -1, -1) if has_text(i)), None)
+        after = next((i for i in range(following, len(cues)) if has_text(i)), None)
+        indices = [i for i in (before, after) if i is not None]
+    window = []
+    for i in indices:
+        a, b, original, translation, _ = cues[i]
+        window.append(dict(index=i, start_seconds=a, end_seconds=b,
+                           original=lyric_text(original), translation=lyric_text(translation)))
     return dict(metadata, audio_id=line.audio_id, current_index=current, cues=window,
                 position_seconds=round(at, 3), playout_us=round(line.stamp*1_000_000),
                 valid_until_us=round(deadline*1_000_000))

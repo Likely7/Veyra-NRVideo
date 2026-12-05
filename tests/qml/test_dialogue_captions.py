@@ -80,6 +80,10 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     def lines(name):
         return [item for item in descendants(caption) if item.objectName() == name and item.isVisible()]
 
+    def visible_lyric_rows(overlay):
+        return [item for item in descendants(overlay) if item.objectName().startswith('verticalLyric')
+                and item.objectName() != 'verticalLyricsFlow' and item.isVisible() and item.opacity() > 0]
+
     def shot(name):
         image = window.grabWindow()
         check(name+' transparent rendering', not image.isNull() and image.pixelColor(960, 540).alpha() == 0)
@@ -162,13 +166,28 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
               value(caption, 'captionVisible') and value(caption, 'primary') == radio['translation']
               and value(lyrics, 'hasLyrics') and value(lyrics, 'currentText') == music['cues'][1]['translation']
               and not value(caption, 'band').intersects(value(lyrics, 'lyricsBounds')))
-        show([radio], music=dict(music, currentIndex=-1, cues=[]), musicPosition=side)
-        check(side+' a lyric gap preserves dialogue and song metadata',
-              value(caption, 'primary') == radio['translation'] and not value(lyrics, 'hasLyrics')
-              and value(lyrics, 'metadataVisible'))
-        show([], music=dict(music, currentIndex=-1, cues=[]), musicPosition=side)
-        check(side+' dialogue can clear without restoring stale lyrics',
-              not value(caption, 'captionVisible') and not value(lyrics, 'hasLyrics'))
+        cues = [dict(c, startSeconds=i*3, endSeconds=i*3+2) for i,c in enumerate(music['cues'])]
+        for at, context in ((-0.5,[cues[0]]),(5.4,[cues[1],cues[2]]),(9.0,[cues[2]])):
+            gap = dict(music, currentIndex=-1, positionSeconds=at, cues=context)
+            show([radio], music=gap, musicPosition=side)
+            rows = visible_lyric_rows(lyrics)
+            check(f'{side} at {at} keeps context visible without a highlighted lyric',
+                  len(rows)==len(context) and all(not value(row,'current') and row.opacity()<.75 for row in rows)
+                  and value(lyrics,'currentText')=='')
+            check(f'{side} at {at} keeps dialogue and song metadata independent',
+                  value(caption, 'primary') == radio['translation'] and value(lyrics, 'metadataVisible'))
+        show([], music=gap, musicPosition=side)
+        check(side+' dialogue can clear without clearing the dim context',
+              not value(caption,'captionVisible') and len(visible_lyric_rows(lyrics))==1)
+        show([], music=dict(music,currentIndex=2,cues=cues), musicPosition=side)
+        check(side+' highlights only the resumed sung line',
+              [value(row,'cueNumber') for row in visible_lyric_rows(lyrics) if value(row,'current')]==[2])
+    for position in ('top', 'bottom'):
+        show([radio], music=gap, musicPosition=position)
+        check(position+' leaves the band free of dim context',
+              not value(lyrics,'hasLyrics') and value(caption,'captionVisible'))
+    show([], music=gap, active=False)
+    check('pause clears the lyric context together with the song', not value(host,'hasContent'))
     show([npc], music=music, musicPosition='right', musicEnabled=False)
     check('hiding lyrics does not expose unrelated NPC output', not value(caption, 'captionVisible'))
     for track in (dict(music, visible=False), dict(music, audioId='')):
