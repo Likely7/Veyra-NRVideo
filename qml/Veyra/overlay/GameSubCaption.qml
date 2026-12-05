@@ -84,7 +84,7 @@ Item {
                 objectName: "gameSubPrimaryLine"
                 width: parent.width
                 textFormat: Text.StyledText
-                text: (root.prefix ? '<font color="'+(root.caption.source === "npc" ? '#C4C4C8' : '#F38DBD')+'">'+root.escaped(root.prefix)+'</font>' : '') + root.escaped(root.primary)
+                text: (root.prefix ? '<font color="'+(root.caption.source === "npc" ? '#F7E6A5' : '#F38DBD')+'">'+root.escaped(root.prefix)+'</font>' : '') + root.escaped(root.primary)
                 color: "#FAFAFA"
                 font.family: root.uiFont; font.pixelSize: root.fontPx
                 font.weight: Font.Normal
