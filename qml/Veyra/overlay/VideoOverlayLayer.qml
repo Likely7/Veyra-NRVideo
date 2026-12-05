@@ -43,19 +43,19 @@ Item {
     // NPC is hidden while either is active; police remains independent.
     readonly property bool hasSong: !!gameSubMusic && gameSubMusic.visible !== false
         && String(gameSubMusic.audioId || "").length > 0
+    function isLyricCaption(c) {
+        return c.source === "music" || c.channel === "music"
+    }
     readonly property bool hasRadioCaption: channelCaptions.some(c => c.visible !== false
-        && (c.source === "radio" || c.source === "podcast" || c.source === "music")
+        && (c.source === "radio" || c.source === "podcast" || isLyricCaption(c))
         && (String(c.original || "").trim().length > 0 || String(c.translation || "").trim().length > 0))
     readonly property var entertainmentCaption: {
-        const channels = channelCaptions.filter(c => c.visible !== false && c.source !== "police" && c.source !== "music"
+        // A lyric in the caption stream can outlive the song snapshot.
+        // Never draw it in the dialogue band, even during that interval.
+        const channels = channelCaptions.filter(c => c.visible !== false && c.source !== "police" && !isLyricCaption(c)
             && (String(c.original || "").trim().length > 0 || String(c.translation || "").trim().length > 0)
             && (c.source === "npc" ? npcEnabled && !(hasRadioCaption || hasSong) : radioEnabled))
-        // Caption and song snapshots can arrive separately. A legacy lyric
-        // fallback is only shown by itself, never merged into dialogue.
-        if (channels.length === 0) return musicEnabled && !hasSong
-            ? channelCaptions.find(c => c.visible !== false && c.source === "music"
-                && (String(c.original || "").trim().length > 0 || String(c.translation || "").trim().length > 0)) || null
-            : null
+        if (channels.length === 0) return null
         if (channels.length === 1) return channels[0]
         // Preserve simultaneous dialogue lines without changing the song view.
         return {visible:true, source:channels.every(c => c.source === channels[0].source) ? channels[0].source : "",

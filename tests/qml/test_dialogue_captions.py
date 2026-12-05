@@ -154,8 +154,15 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     show([npc], music=music, musicPosition='right')
     shot('05_song_priority.png')
     legacy_lyric = dict(visible=True, source='music', original=music['cues'][1]['original'],
-                        translation=music['cues'][1]['translation'])
+                        translation=music['cues'][1]['translation'], channel='music')
     for side in ('left', 'right'):
+        show([legacy_lyric], music=music, musicPosition=side)
+        check(side+' a playing lyric remains in its configured region',
+              value(lyrics,'hasLyrics') and not value(caption,'captionVisible'))
+        for lingering in (legacy_lyric, dict(legacy_lyric, source='radio')):
+            show([lingering], music=None, musicPosition=side)
+            check(side+' a lingering lyric never moves into the dialogue band when song state clears',
+                  not value(caption,'captionVisible') and not value(host,'hasContent'))
         for channels in ([legacy_lyric, radio], [radio, legacy_lyric]):
             show(channels, musicPosition=side)
             check(side+' missing song snapshot keeps only the dialogue',
@@ -186,6 +193,9 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         show([radio], music=gap, musicPosition=position)
         check(position+' leaves the band free of dim context',
               not value(lyrics,'hasLyrics') and value(caption,'captionVisible'))
+    show([legacy_lyric], music=music, musicPosition='bottom')
+    check('explicit bottom lyrics still use the lyric overlay only',
+          value(lyrics,'horizontal') and value(lyrics,'hasLyrics') and not value(caption,'captionVisible'))
     show([], music=gap, active=False)
     check('pause clears the lyric context together with the song', not value(host,'hasContent'))
     show([npc], music=music, musicPosition='right', musicEnabled=False)

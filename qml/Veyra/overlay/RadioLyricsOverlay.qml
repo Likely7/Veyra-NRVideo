@@ -28,11 +28,13 @@ Item {
     readonly property var contextCues: currentCueIndex < 0 && sideLyrics
         ? lyricCues.filter(c => primary(c.original,c.translation).trim().length > 0) : []
     readonly property bool hasContext: contextCues.length > 0
-    readonly property int pastContextIndex: hasContext && (contextCues.length > 1
-        || Number(contextCues[0].endSeconds) <= Number(music.positionSeconds))
-        ? Number(contextCues[0].index) : -1
+    readonly property int pastContextIndex: {
+        const first = contextCues[0]
+        return first && (contextCues.length > 1 || Number(first.endSeconds) <= Number(music?.positionSeconds))
+            ? Number(first.index) : -1
+    }
     readonly property real targetScrollIndex: currentCueIndex >= 0 ? currentCueIndex
-        : !hasContext ? -1 : pastContextIndex >= 0 ? pastContextIndex+.5 : Number(contextCues[0].index)-.5
+        : !contextCues.length ? -1 : pastContextIndex >= 0 ? pastContextIndex+.5 : Number(contextCues[0].index)-.5
     readonly property real mainFontPx: [26,30,34][Math.max(0,Math.min(2,sizePreset))]
     readonly property string uiFont: "Microsoft YaHei UI"
     readonly property real designBottom: hudScale > 0 ? Math.min(1080,(height-bottomInset-canvasTop)/hudScale) : 0
