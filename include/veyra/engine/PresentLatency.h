@@ -88,4 +88,8 @@ static_assert(!presentBeforeCpuFence(false, false, true, false));
 static_assert(!gpuFenceRetry(0).precise);
 static_assert(kPreciseWakeTail100ns == 2000);
 static_assert(kPreciseWakeTail100ns * 6 < 10000000 / 60);
+// One 200 Hz refresh is 5 ms (10000000/200 units of 100 ns). The precise
+// wake spins only the last 1 ms of a deadline, so it is shorter than one
+// refresh on a 200 Hz panel. This does not measure that panel.
+static_assert(kPreciseWakeTail100ns < 10000000 / 200);
 }

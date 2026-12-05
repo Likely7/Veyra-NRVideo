@@ -76,10 +76,15 @@ struct SrStageExtents {
     bool prescaleIneffective=false,outputIneffective=false;
     bool enlarges()const{return evaluated!=input;}
 };
+// How far `box` can scale `from` while keeping the aspect ratio.
+// The single-step SR rule enlarges only when this is greater than 1.
+constexpr double srFitScale(Extent from, Extent box) {
+    return std::min(double(box.width) / double(from.width), double(box.height) / double(from.height));
+}
 inline SrStageExtents srStageExtents(Extent source,SrTarget target,SrPrescale prescale=SrPrescale::Off,SrOutput output=SrOutput::Target){
     // Fit into the box, enlarging only: the single-step SR size rule.
     const auto enlarge=[](Extent from,Extent box){
-        const double scale=std::min(double(box.width)/from.width,double(box.height)/from.height);
+        const double scale=srFitScale(from, box);
         return scale>1.0?Extent{std::max(2u,uint32_t(from.width*scale+1e-6)&~1u),std::max(2u,uint32_t(from.height*scale+1e-6)&~1u)}:from;
     };
     const auto shrink=[](Extent from,double scale){

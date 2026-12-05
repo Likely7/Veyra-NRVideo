@@ -761,6 +761,9 @@ struct QmlPlayerBridge::Impl {
     std::deque<double> frameTimes;           // frame interval ms, newest last
     // --- design gap: presentation, compare, aspect ---
     engine::PresentationSettings presentation;
+    // Set when the fresh enhancement seed ran. Presentation uses it only
+    // when no presentation map was saved.
+    bool rtx4060TiFreshProfile = false;
     int compareMode = 0;
     bool compareBase = false;
     double compareSplit = 0.5;
@@ -889,15 +892,23 @@ struct QmlPlayerBridge::Impl {
             // Saved chain sessions load after this and replace the seed.
             if(engine::isRtx4060Ti8Gb(desc.VendorId,desc.DeviceId,desc.DedicatedVideoMemory)){
                 engine::applyRtx4060TiFreshProfile(initial);
+                rtx4060TiFreshProfile=true;
                 veyra::log::info("gpu-profile",std::format(
-                    "RTX 4060 Ti 8GB fresh profile srQuality={} nrReuse={} budgetAt60fpsMs={:.3f} dedicatedBytes={}",
-                    initial.videoSrQuality,int(initial.nrReuse),engine::enhancementBudgetMs(60),uint64_t(desc.DedicatedVideoMemory)));
+                    "RTX 4060 Ti 8GB fresh profile srTarget={} srQuality={} fgMultiplierWhenEnabled={} nrReuse={} budgetAt60fpsMs={:.3f} dedicatedBytes={}",
+                    int(initial.srTarget),initial.videoSrQuality,engine::rtx4060TiLiveFgMultiplier(),int(initial.nrReuse),
+                    engine::enhancementBudgetMs(60),uint64_t(desc.DedicatedVideoMemory)));
             }
             facade.setPending(initial);
             veyra::log::info("nr-default",std::format("adapter={} deviceId=0x{:04X} selected={}",utf8Of(std::wstring(desc.Description)).toStdString(),
                 desc.DeviceId,engine::nrRuntimeName(initial.nrRuntime)));
         }
         chain = engine::toChain(facade.pendingSettings());
+        // The node stays off (multiplier 1). The stored multiplier is what
+        // enabling frame generation uses, and for 60 fps on 200 Hz that is 2x.
+        if(rtx4060TiFreshProfile){
+            const auto live=engine::rtx4060TiLiveFgMultiplier();
+            if(live>=2)chain.fgMultiplier=live;
+        }
         acceptedChain = chain;
         draftGlobals = engine::ChainGlobalSettings::capture(facade.pendingSettings());
         session = engine::ChainSession::initial(facade.pendingSettings());

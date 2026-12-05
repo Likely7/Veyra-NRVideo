@@ -468,6 +468,15 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             pr.customFps = std::clamp(saved.value(QStringLiteral("customFps"), 60.0).toDouble(), 1.0, 1000.0);
             pr.variableRefresh = saved.value(QStringLiteral("vrr")).toBool();
             pr.latencyProfile = engine::savedLatencyProfile(saved.value(QStringLiteral("latencyProfile"), 0).toInt());
+        } else if (impl_->rtx4060TiFreshProfile && !impl_->prefsUnreadable) {
+            const bool hdrFg = pr.hdrFgCompatibility;
+            const bool hq = pr.highQualityScaling;
+            pr = engine::rtx4060TiFreshPresentation();
+            pr.hdrFgCompatibility = hdrFg;
+            pr.highQualityScaling = hq;
+            veyra::log::info("gpu-profile", std::format(
+                "RTX 4060 Ti 8GB fresh presentation display={} customFps={:.0f} variableRefresh={} latencyProfile={} (no saved presentation map)",
+                int(pr.display), pr.customFps, pr.variableRefresh, int(pr.latencyProfile)));
         }
         if (pr.valid()) impl_->engine.requestPresentation(pr);
         impl_->aspectMode = std::clamp(impl_->prefs.value(QStringLiteral("aspect")).toInt(), 0, engine::PreviewView::kAdaptiveWideMode);

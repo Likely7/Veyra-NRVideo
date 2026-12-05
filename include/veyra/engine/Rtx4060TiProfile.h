@@ -12,8 +12,14 @@
 // because the only published 1080p60 capture stack that stayed near 60 fps
 // was measured on a faster card and had almost no spare frames. See
 // docs/history/reports/PHYSICAL_CAPTURE_DIAGNOSIS_2026-09-09.md.
+// The SR target is the 1440p panel, not 4K: a larger target is the work
+// extent. Frame generation stays off. When the user turns it on, the
+// live multiplier for 60 fps on 200 Hz is 2x (120), not 3x (180).
 
+#include "veyra/engine/DisplayFgBudget.h"
 #include "veyra/engine/EnhancementSettings.h"
+#include "veyra/engine/PresentLatency.h"
+#include "veyra/engine/PresentationSettings.h"
 
 #include <cstdint>
 
@@ -32,6 +38,61 @@ inline constexpr uint64_t kRtx4060Ti8GbMemoryMax = 10ull << 30;
 
 // RTX Video SR low. The product-wide fresh tier remains medium (kDefaultVideoSrQuality).
 inline constexpr uint32_t kRtx4060TiVideoSrQuality = 1;
+
+// This fork's capture and panel. The GPU id is known before a window exists,
+// so the seed uses these numbers instead of waiting for a monitor query.
+// ASUS VG27AQ5A: 2560x1440 at 200 Hz. The Ripsaw session is 1080p60.
+inline constexpr uint32_t kRtx4060TiPanelWidth = 2560;
+inline constexpr uint32_t kRtx4060TiPanelHeight = 1440;
+inline constexpr double kRtx4060TiPanelHz = 200;
+inline constexpr double kRtx4060TiCaptureFps = 60;
+
+// Largest named SR target that fits inside the panel. A larger target is the
+// SR work extent (ResolutionPlan), and frame generation runs at that extent,
+// then the presenter scales the result into the window. Pixels past the panel
+// are work the panel cannot show. If the panel is smaller than every named
+// target, the smallest named target (Qhd) is returned; this profile calls
+// the function with 2560x1440, where Qhd fits exactly.
+constexpr pipeline::SrTarget srTargetForPanel(uint32_t width, uint32_t height) {
+    pipeline::SrTarget best = pipeline::SrTarget::Qhd;
+    uint64_t bestPixels = 0;
+    bool found = false;
+    for (uint32_t id = 0; id <= uint32_t(pipeline::SrTarget::Uhd7K); ++id) {
+        const auto target = pipeline::SrTarget(id);
+        const auto box = pipeline::srTargetExtent(target);
+        if (box.width == 0 || box.height == 0 || box.width > width || box.height > height) continue;
+        const uint64_t pixels = uint64_t(box.width) * box.height;
+        if (!found || pixels > bestPixels) {
+            found = true;
+            best = target;
+            bestPixels = pixels;
+        }
+    }
+    return best;
+}
+
+// Graph FG shows the real frame (M-1)/M of a source interval after it
+// arrived (DisplayFgBudget.h). That fraction is not a measured latency.
+// The smallest multiplier that still inserts a picture, and whose output
+// stays inside the panel fit tolerance, is 2 when 2x fits. 3x also fits
+// 60 fps on 200 Hz (180 <= 200*1.02) but holds the real frame for 2/3 of
+// the interval instead of 1/2 and runs a second interpolation inside the
+// same 800/fps budget. Returns 1 when even 2x would pass the panel.
+constexpr unsigned lowestDelayFgMultiplier(FrameGenerationBackend backend, double contentFps, double refreshHz) {
+    if (!(contentFps > 0) || !(refreshHz > 0)) return 1;
+    constexpr unsigned m = 2;
+    if (displayFgMultiplierSelectable(backend, m) && contentFps * m <= refreshHz * kDisplayFgFitTolerance)
+        return m;
+    return 1;
+}
+
+constexpr double graphFgRealFrameHoldFraction(unsigned multiplier) {
+    return multiplier == 0 ? 0 : double(multiplier - 1) / double(multiplier);
+}
+
+constexpr unsigned rtx4060TiLiveFgMultiplier() {
+    return lowestDelayFgMultiplier(FrameGenerationBackend::Vfg, kRtx4060TiCaptureFps, kRtx4060TiPanelHz);
+}
 
 // Same numerator as EngineController's `800.0/transportFps`.
 inline constexpr double enhancementBudgetMs(double framesPerSecond) {
@@ -63,7 +124,7 @@ inline void applyRtx4060TiFreshProfile(EnhancementSettings& settings) {
     settings.model.performance = true;
     settings.nrReuse = NrReuseMode::Auto;
     settings.videoSrQuality = kRtx4060TiVideoSrQuality;
-    settings.srTarget = pipeline::SrTarget::Uhd4K;
+    settings.srTarget = srTargetForPanel(kRtx4060TiPanelWidth, kRtx4060TiPanelHeight);
     settings.srPrescale = pipeline::SrPrescale::Off;
     settings.srOutput = pipeline::SrOutput::Target;
     settings.dualSrEnabled = false;
@@ -77,6 +138,42 @@ inline void applyRtx4060TiFreshProfile(EnhancementSettings& settings) {
     settings.hudLock = false;
     settings.flow = FlowQuality::Balanced;
     settings.fgMotionRefine = true;
+}
+
+// Fresh presentation when no presentation map is saved. A saved map wins.
+// Flip discard and the frame-latency waitable object are already how the
+// live swap chain is created (VideoPresenter sets waitable unless
+// VEYRA_TEST_LEGACY_SWAPCHAIN). DXGI variable refresh is Present(0,
+// ALLOW_TEARING) on that chain. Automatic is Present(0, 0) and does not
+// pass the tearing flag. The variable-refresh switch turns Automatic into
+// VSync, which waits on the latency object.
+// Tearing keeps the latency cap at 3 and does not wait. A cap of 1 makes
+// Present block once one frame is queued (dxgiMaximumFrameLatency). The
+// output cap stays off: a cap holds a finished frame until its grid time.
+// customFps is the panel rate so a later Custom cap does not start at 60.
+// LiveCapturePacer does not hold in this mode (liveCapturePaceHolds).
+// UltraLow is the capture profile that caps the content-lag reserve at a
+// quarter of the transport interval, slews the FG phase down faster, caps
+// the heavy-load deadline margin at 1.2 ms, and starts the FG-rejection
+// hold at 0.4 s. It does not change the present flags. DisplayLockedPacing
+// stays off here: it requires Automatic sync, no driver VRR, and a period
+// of at least 55000 (about 181.8 Hz). Tearing fails the sync check, and
+// 200 Hz is 50000. 180 Hz fixed Automatic can still lock; this seed does
+// not lower that floor.
+inline PresentationSettings rtx4060TiFreshPresentation() {
+    PresentationSettings p;
+    p.display = DisplaySync::Tearing;
+    p.outputRate = OutputRateMode::Off;
+    p.customFps = kRtx4060TiPanelHz;
+    p.variableRefresh = false;
+    p.latencyProfile = LatencyProfile::UltraLow;
+    return p;
+}
+
+constexpr bool rtx4060TiTearingPresentContract() {
+    const auto present = swapchainPresent(false, true, true);
+    return present.syncInterval == 0 && present.allowTearing &&
+        present.maximumFrameLatency == 3 && !present.waitForLatencyObject;
 }
 
 // Tight pixel product of the textures EnhanceGraph::createResources allocates
@@ -135,13 +232,15 @@ inline constexpr Rtx4060TiTextureEstimate estimateRtx4060TiOffPath(
 }
 
 // Textures if the user later enables one realtime NR layer and RTX Video SR
-// low to 4K, FG still off, SDR, NR after SR. Work extent becomes 3840x2160.
-// NR processes at 1080 and writes a 4K full-size output. Not measured VRAM.
-inline constexpr Rtx4060TiTextureEstimate estimateRtx4060TiOptIn1080To4k(uint32_t presentWidth, uint32_t presentHeight) {
-    constexpr uint32_t kSrcW = 1920, kSrcH = 1080, kWorkW = 3840, kWorkH = 2160;
+// low, FG still off, SDR, NR after SR. Work extent is the SR target.
+// NR processes at 1080 and writes a full-size output at the work extent.
+// Not measured VRAM.
+inline constexpr Rtx4060TiTextureEstimate estimateRtx4060TiOptIn1080ToWork(
+    uint32_t workW, uint32_t workH, uint32_t presentWidth, uint32_t presentHeight) {
+    constexpr uint32_t kSrcW = 1920, kSrcH = 1080;
     auto e = estimateRtx4060TiOffPath(kSrcW, kSrcH, presentWidth, presentHeight, true);
     constexpr uint64_t srcPx = uint64_t(kSrcW) * kSrcH;
-    constexpr uint64_t workPx = uint64_t(kWorkW) * kWorkH;
+    const uint64_t workPx = uint64_t(workW) * workH;
     // Replaced: residual, base flow, video frames, depth, zero motion, zero depth were source-sized.
     const uint64_t replaced = srcPx * 8 + srcPx * 4 + srcPx * 4 * 2 + srcPx * 4 + srcPx * 4 + srcPx * 4;
     const uint64_t workRgba = workPx * 8;
@@ -153,15 +252,26 @@ inline constexpr Rtx4060TiTextureEstimate estimateRtx4060TiOptIn1080To4k(uint32_
     const uint64_t zeroMotion = workPx * 4;
     const uint64_t zeroDepth = workPx * 4;
     const uint64_t videoSr = srcPx * 4 + workPx * 4;
-    // NR layer owns its 1080p input (not borrowed: full extent is 4K), proxy,
-    // neural, final, residual, and a 4K full output. Motion is the shared nrFlow.
+    // NR layer owns its 1080p input (not borrowed: the full extent is the work
+    // size), proxy, neural, final, residual, and a full-size output. Motion
+    // is the shared nrFlow.
     const uint64_t nrLayer = srcPx * 8 + srcPx * 4 + srcPx * 4 + srcPx * 8 + srcPx * 8 + workPx * 8;
     e.graphBytes = e.graphBytes - replaced + workRgba + baseReferences + residual + baseFlow +
         videoFrames + depth + zeroMotion + zeroDepth + videoSr + nrLayer;
     const uint64_t depth1080 = align256(uint64_t(kSrcW) * 4) * kSrcH * 3;
-    const uint64_t depth4k = align256(uint64_t(kWorkW) * 4) * kWorkH * 3;
-    e.uploadBytes = e.uploadBytes - depth1080 + depth4k;
+    const uint64_t depthWork = align256(uint64_t(workW) * 4) * workH * 3;
+    e.uploadBytes = e.uploadBytes - depth1080 + depthWork;
     return e;
+}
+
+inline constexpr Rtx4060TiTextureEstimate estimateRtx4060TiOptIn1080To1440(uint32_t presentWidth, uint32_t presentHeight) {
+    return estimateRtx4060TiOptIn1080ToWork(kRtx4060TiPanelWidth, kRtx4060TiPanelHeight, presentWidth, presentHeight);
+}
+
+// Kept so the 4K working set can be compared with the 1440p one. The fresh
+// profile does not seed this target.
+inline constexpr Rtx4060TiTextureEstimate estimateRtx4060TiOptIn1080To4k(uint32_t presentWidth, uint32_t presentHeight) {
+    return estimateRtx4060TiOptIn1080ToWork(3840, 2160, presentWidth, presentHeight);
 }
 
 inline constexpr uint64_t kEightGibibytes = 8ull << 30;
