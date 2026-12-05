@@ -9,7 +9,8 @@ from zipfile import ZipFile, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[2]
 QML = ROOT / 'qml' / 'Veyra' / 'overlay'
 QML_FILES = ('Hud.qml', 'VideoOverlayLayer.qml', 'GameSubCaption.qml', 'PoliceChannelOverlay.qml', 'RadioLyricsOverlay.qml')
-HUD_FONTS = ('SourceHanSansSC-Medium.otf', 'RobotoCondensed-Medium.ttf',
+HUD_FONTS = ('SourceHanSansSC-Regular.otf', 'SourceHanSansSC-Medium.otf',
+             'RobotoCondensed-Regular.ttf', 'RobotoCondensed-Italic.ttf', 'RobotoCondensed-Medium.ttf',
              'OFL-SourceHanSans.txt', 'OFL-RobotoCondensed.txt', 'README.md')
 
 

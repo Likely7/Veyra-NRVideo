@@ -72,8 +72,25 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         check(name+' saves',image.save(str(args.out_dir/name)));frames.append(name)
         return image
     show();check('empty music releases the surface',not value(host,'hasContent'))
-    check('lyrics use the previous subtitle-edition family',value(overlay,'uiFont')=='Microsoft YaHei UI')
-    if args.font_file:check('actual lyric font resolves to Microsoft YaHei UI',QFontInfo(QFont(value(overlay,'uiFont'))).family()=='Microsoft YaHei UI')
+    def face(item_name):
+        return QFontInfo(value(next(i for i in descendants(overlay) if i.objectName()==item_name and i.isVisible()), 'font'))
+    show('right',song())
+    zh, en = face('currentVerticalLyric'), face('lyricOriginal3')
+    check('default bilingual lyrics use 30px Chinese Regular and 20px English Regular Italic',
+          zh.family().startswith('Source Han Sans SC') and en.family().startswith('Roboto Condensed')
+          and zh.weight() == en.weight() == QFont.Normal
+          and (zh.pixelSize(),en.pixelSize()) == (30,20) and not zh.italic() and en.italic())
+    title, artist = face('songTitle'), face('songArtist')
+    check('English song titles use Medium and artists use Regular',
+          title.family().startswith('Roboto Condensed') and artist.family().startswith('Roboto Condensed')
+          and title.weight()==QFont.Medium and artist.weight()==QFont.Normal)
+    show('right',song(title='海岸公路',artist='示例歌手'),displayMode=1)
+    en, title, artist = (face(n) for n in ('currentVerticalLyric','songTitle','songArtist'))
+    check('original-only English uses the same 25px Regular face',
+          en.family().startswith('Roboto Condensed') and en.weight()==QFont.Normal and en.pixelSize()==25 and not en.italic())
+    check('Chinese song titles use Medium and artists use Regular',
+          title.family().startswith('Source Han Sans SC') and artist.family().startswith('Source Han Sans SC')
+          and title.weight()==QFont.Medium and artist.weight()==QFont.Normal)
     check('passive overlay does not take input',not overlay.isEnabled() and not overlay.hasActiveFocus())
     for position in ('right','left','top','bottom'):
         show(position,song())
@@ -99,7 +116,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
             item=next(x for x in descendants(window.contentItem()) if x.objectName()==name)
             check(f'{position} {w}x{h} has a current text item',item is not None)
             check(f'{position} {w}x{h} keeps line count',value(item,'lineCount')==1)
-            check(f'{position} {w}x{h} uses medium weight for the current lyric',value(item,'font').weight()==QFont.Medium)
+            check(f'{position} {w}x{h} keeps the current lyric at regular weight',value(item,'font').weight()==QFont.Normal)
     window.resize(1920,1080)
     show('right',song(-1));check('intro preserves side metadata',value(overlay,'metadataVisible') and not value(overlay,'hasLyrics'))
     show('top',song(-1));check('top intro releases surface',not value(host,'hasContent'))
@@ -151,9 +168,11 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     show('bottom',song(),caption=dict(visible=True,channels=[speech]),position='belowOfficial',layout=None)
     shot('radio-bottom-priority.png')
     # Independent lyric presets must leave dialogue settings unchanged.
-    for preset,px in enumerate((26,30,34)):
+    for preset,(px,english_px,secondary_px) in enumerate(((26,22,17),(30,25,20),(34,28,23))):
         show('right',song(),musicSize=preset)
-        check(f'lyric preset {preset} uses {px}px',value(overlay,'mainFontPx')==px)
+        check(f'lyric preset {preset} uses {px}/{english_px}/{secondary_px}px',
+              value(overlay,'mainFontPx')==px and value(overlay,'englishFontPx')==english_px
+              and value(overlay,'englishSecondaryPx')==secondary_px)
         check(f'lyric preset {preset} does not change dialogue size',value(radio,'sizePreset')==1)
     show('right',song(),musicSize=1)
     check('medium is two pixels smaller than the previous 32px',value(overlay,'mainFontPx')==30)
@@ -163,8 +182,14 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         cue['translation']='我们沿着海岸线一路向前开，城市的灯火仍在远处闪耀。'*6
     for preset in range(3):
         show('right',long_song,musicSize=preset)
-        row=next(item for item in descendants(window.contentItem()) if item.objectName()=='verticalLyric3')
-        check(f'long bilingual lyric preset {preset} cannot overlap adjacent rows',value(row,'textHeight')<=value(row,'height'))
+        rows=[next(item for item in descendants(window.contentItem())
+                   if item.objectName()==f'verticalLyric{i}') for i in (2,3,4)]
+        def ink_band(row):
+            inset=(row.height()-value(row,'textHeight'))/2
+            return row.mapRectToScene(QRectF(0,inset-1,row.width(),value(row,'textHeight')+2))
+        previous, current, following = (ink_band(row) for row in rows)
+        check(f'long bilingual lyric preset {preset} cannot overlap adjacent rows',
+              previous.bottom() <= current.top() and current.bottom() <= following.top())
     # Inspect intermediate geometry; a final screenshot cannot prove scrolling.
     for position in ('right','left','top','bottom'):
         show(position,song(3),reducedMotion=False)
@@ -196,7 +221,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     show('right',None);check('lost match removes stale song information',not value(host,'hasContent'))
     check('no QML warnings',not warnings)
     receipt=dict(qt=qVersion(),checks=checks,passed=len(checks),warnings=warnings,frames=frames,
-                 fontFamily=value(overlay,'uiFont'),exactFontLoaded=args.font_file is not None)
+                 fontFamilies=[value(overlay,'uiFont'),value(overlay,'englishFont')],exactFontLoaded=True)
     (args.out_dir/'validation.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2)+'\n')
     print(f'Passed {len(checks)} song HUD checks; Qt {qVersion()}')
 

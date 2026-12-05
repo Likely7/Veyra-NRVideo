@@ -69,7 +69,8 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
             check(label + ' blur never touches the current lyric',
                   [value(row, 'softened') for row in rows] == [True, False, True])
             name = 'currentHorizontalLyric' if position == 'bottom' else 'currentVerticalLyric'
-            check(label + ' current lyric has stronger weight', value(item(name), 'font').weight() == QFont.Medium)
+            check(label + ' current lyric uses Regular while focus comes from its visual treatment',
+                  value(item(name), 'font').weight() == QFont.Normal)
         eq = item('songEqualizer')
         timer = window.findChild(QObject, 'songEqualizerTimer')
         check(position + ' equalizer only occupies side metadata', eq.isVisible() == (position in ('left', 'right')))

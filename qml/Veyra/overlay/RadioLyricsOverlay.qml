@@ -36,7 +36,21 @@ Item {
     readonly property real targetScrollIndex: currentCueIndex >= 0 ? currentCueIndex
         : !contextCues.length ? -1 : pastContextIndex >= 0 ? pastContextIndex+.5 : Number(contextCues[0].index)-.5
     readonly property real mainFontPx: [26,30,34][Math.max(0,Math.min(2,sizePreset))]
-    readonly property string uiFont: "Microsoft YaHei UI"
+    readonly property real englishFontPx: [22,25,28][Math.max(0,Math.min(2,sizePreset))]
+    readonly property real englishSecondaryPx: [17,20,23][Math.max(0,Math.min(2,sizePreset))]
+    FontLoader { id: chineseRegular; source: "fonts/SourceHanSansSC-Regular.otf" }
+    FontLoader { id: englishRegular; source: "fonts/RobotoCondensed-Regular.ttf" }
+    FontLoader { id: englishItalic; source: "fonts/RobotoCondensed-Italic.ttf" }
+    FontLoader { id: chineseMedium; source: "fonts/SourceHanSansSC-Medium.otf" }
+    FontLoader { id: englishMedium; source: "fonts/RobotoCondensed-Medium.ttf" }
+    readonly property string uiFont: chineseRegular.status === FontLoader.Ready ? chineseRegular.name : "Microsoft YaHei UI"
+    readonly property string englishFont: englishRegular.status === FontLoader.Ready ? "Roboto Condensed" : "sans-serif"
+    function hasHan(text) {
+        return /[\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{323af}]/u.test(text)
+    }
+    function lyricFont(text) { return hasHan(text) ? uiFont : englishFont }
+    function lyricSize(text) { return hasHan(text) ? mainFontPx : englishFontPx }
+    function secondarySize(text) { return hasHan(text) ? mainFontPx : englishSecondaryPx }
     readonly property real designBottom: hudScale > 0 ? Math.min(1080,(height-bottomInset-canvasTop)/hudScale) : 0
     readonly property rect lyricsRect: geometry()
     readonly property bool hasLyrics: hasTrack && (currentText.trim().length > 0 || hasContext)
@@ -55,8 +69,24 @@ Item {
     property real loadedScrollIndex: -1
     property bool animateMoves: false
     property real scrollIndex: -1
-    FontMetrics { id: lyricMetrics; font.family: root.uiFont; font.pixelSize: root.mainFontPx }
-    FontMetrics { id: sourceMetrics; font.family: root.uiFont; font.pixelSize: root.mainFontPx*.65 }
+    FontMetrics {
+        id: lyricMetrics
+        font.family: root.lyricFont(root.currentText || "字")
+        font.pixelSize: root.lyricSize(root.currentText || "字")
+        font.weight: Font.Normal
+    }
+    FontMetrics {
+        id: sourceMetrics
+        readonly property string source: root.currentCue ? String(root.currentCue.original || "") : ""
+        font.family: root.lyricFont(source)
+        font.pixelSize: root.secondarySize(source)
+        font.italic: !root.hasHan(source)
+        font.weight: Font.Normal
+    }
+    // The lower subtitle band must stay clear of the original dialogue.
+    // Fit only the bilingual pair when the selected fonts exceed that band.
+    readonly property real bottomPairScale: horizontal
+        ? Math.max(0,Math.min(1,(lyricsRect.height-6)/(lyricMetrics.height+sourceMetrics.height+4))) : 1
     readonly property int currentLineLimit: position === "top" || horizontal
         || lyricsRect.height < 2*(lyricMetrics.height+sourceMetrics.height)+lyricMetrics.height*1.64+28 ? 1 : 2
     readonly property real currentLyricHeight: {
@@ -196,6 +226,7 @@ Item {
         readonly property string primaryText: root.primary(sourceText,translatedText)
         readonly property bool showOriginal: current && root.displayMode===2 && sourceText.trim().length>0
             && translatedText.trim().length>0 && sourceText!==translatedText
+        readonly property real fontFit: showOriginal ? root.bottomPairScale : 1
         // At the start of a scroll the promoted row may already use taller
         // bilingual lettering. Fit its actual transformed ink, not the old
         // row height, inside the viewport. Fade neighbors at the outer edge
@@ -230,9 +261,9 @@ Item {
             y: (line.height-line.textHeight)/2
             width: line.rowHorizontal ? viewport.width*(.25+.25*line.frontness)-12 : parent.width-6
             text: line.primaryText; textFormat:Text.PlainText
-            font.family:root.uiFont
-            font.pixelSize:root.mainFontPx
-            font.weight:line.current ? Font.Medium : Font.Normal
+            font.family:root.lyricFont(text)
+            font.pixelSize:Math.max(1,Math.floor(root.lyricSize(text)*line.fontFit))
+            font.weight:Font.Normal
             color:line.current ? "#FAFAFA" : "#E5E5E5"
             style:Text.Outline; styleColor:"#141418"
             horizontalAlignment:line.rowHorizontal || root.position === "top" ? Text.AlignHCenter
@@ -254,7 +285,8 @@ Item {
             x:primaryLine.x; y:primaryLine.y+primaryLine.implicitHeight+4; width:primaryLine.width
             visible:line.showOriginal
             text:line.sourceText; textFormat:Text.PlainText
-            font.family:root.uiFont; font.pixelSize:root.mainFontPx*.65
+            font.family:root.lyricFont(text); font.pixelSize:Math.max(1,Math.floor(root.secondarySize(text)*line.fontFit))
+            font.italic:!root.hasHan(text)
             font.weight:Font.Normal; color:"#E5E5E5"; style:Text.Outline; styleColor:"#141418"
             horizontalAlignment:primaryLine.horizontalAlignment
             wrapMode:Text.Wrap; maximumLineCount:root.currentLineLimit; elide:Text.ElideRight
@@ -364,7 +396,11 @@ Item {
                         x:root.position === "left" ? 0 : equalizer.x+equalizer.width+12
                         width:Math.min(implicitWidth,parent.width-equalizer.width-12)
                         text:root.hasTrack ? String(root.music.title || "") : ""
-                        textFormat:Text.PlainText; font.family:root.uiFont; font.pixelSize:root.mainFontPx*.75; font.weight:Font.Normal
+                        textFormat:Text.PlainText
+                        font.family:root.hasHan(text)
+                            ? (chineseMedium.status === FontLoader.Ready ? chineseMedium.name : root.uiFont)
+                            : (englishMedium.status === FontLoader.Ready ? "Roboto Condensed" : root.englishFont)
+                        font.pixelSize:root.mainFontPx*.75; font.weight:Font.Medium
                         color:"#E5E5E5"; opacity:.82; style:Text.Outline; styleColor:"#141418"
                         horizontalAlignment:root.position === "left" ? Text.AlignLeft : Text.AlignRight
                         wrapMode:Text.Wrap; maximumLineCount:2; elide:Text.ElideRight
@@ -372,7 +408,7 @@ Item {
                 }
                 Text {
                     objectName:"songArtist"; width:parent.width; text:root.hasTrack ? String(root.music.artist || "") : ""
-                    textFormat:Text.PlainText; font.family:root.uiFont; font.pixelSize:root.mainFontPx*.5625; font.weight:Font.Normal
+                    textFormat:Text.PlainText; font.family:root.lyricFont(text); font.pixelSize:root.mainFontPx*.5625; font.weight:Font.Normal
                     color:"#C4C4C8"; opacity:.65; style:Text.Outline; styleColor:"#141418"
                     horizontalAlignment:root.position === "left" ? Text.AlignLeft : Text.AlignRight
                     wrapMode:Text.Wrap; maximumLineCount:2; elide:Text.ElideRight
