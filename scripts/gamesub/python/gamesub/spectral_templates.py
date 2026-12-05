@@ -3,7 +3,6 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from functools import lru_cache
 import json
-from pathlib import Path
 import struct
 import zlib
 
@@ -11,11 +10,12 @@ import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 from scipy import fft
 
+from .resource_files import TEMPLATE_FILES as FILES, bundle_paths
+
 RATE = 11025
 SHORT_SECONDS = 2.
 FORMAT = 'police-short-binary-spectrum-v1'
 BINDING_KEYS = ('resource_id', 'audio_revision', 'fingerprint')
-FILES = ('templates.json', 'entries.npy', 'packets.bin')
 ENTRY = np.dtype([('track', '<u4'), ('offset', '<u4'), ('bytes', '<u4')])
 _HEADER = struct.Struct('<4sIB')
 _WIDTH, _HOP, _GRID, _BANDS, _FFT = 176, 220, 22, 17, 512
@@ -104,15 +104,15 @@ def decode(packet):
 class SpectralReferences:
     """Read a sparse short-track bank bound to the same library as the DCT bank."""
     def __init__(self, db, directory, rate, tracks):
-        root=Path(directory)
-        meta=json.loads((root/FILES[0]).read_text('utf-8'))
+        paths=bundle_paths(directory,FILES)
+        meta=json.loads(paths[FILES[0]].read_text('utf-8'))
         observed=dict(db.execute('SELECT key,value FROM meta'))
         if (rate!=RATE or meta.get('format')!=FORMAT or meta.get('rate')!=rate
                 or any(not observed.get(key) or meta.get(key)!=observed[key] for key in BINDING_KEYS)):
             raise ValueError('Spectral templates differ from the library/configuration')
-        self.entries=np.load(root/FILES[1],allow_pickle=False)
+        self.entries=np.load(paths[FILES[1]],allow_pickle=False)
         short_ids=np.asarray(sorted(n for n,(_,_,secs) in tracks.items() if 0<secs<SHORT_SECONDS),dtype='<u4')
-        expected=(root/FILES[2]).stat().st_size
+        expected=paths[FILES[2]].stat().st_size
         if (self.entries.dtype!=ENTRY or self.entries.shape!=(len(short_ids),)
                 or meta.get('tracks')!=len(short_ids) or meta.get('packet_bytes')!=expected
                 or not np.array_equal(self.entries['track'],short_ids)):
@@ -121,7 +121,7 @@ class SpectralReferences:
         if (np.any(self.entries['bytes']<_HEADER.size) or int(ends[-1] if len(ends) else 0)!=expected
                 or np.any(self.entries['offset']!=ends-self.entries['bytes'])):
             raise ValueError('Invalid spectral template offsets')
-        self.stream=(root/FILES[2]).open('rb')
+        self.stream=paths[FILES[2]].open('rb')
         self.cache=OrderedDict()
 
     def __call__(self, track):

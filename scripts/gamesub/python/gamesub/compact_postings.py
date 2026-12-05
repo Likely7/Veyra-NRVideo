@@ -15,14 +15,15 @@ import numpy as np
 
 from .fingerprint import Library
 from .police_fingerprint import fast_analyzer
+from .resource_files import POSTING_FILES, bundle_paths
 
 HASHES = 1 << 20
 
 
 class CompactPostings:
     def __init__(self, directory, library, cfg):
-        root = Path(directory)
-        self.meta = json.loads((root/'index.json').read_text())
+        paths = bundle_paths(directory, POSTING_FILES)
+        self.meta = json.loads(paths['index.json'].read_text('utf-8'))
         stat = Path(library).stat()
         if self.meta['signature'] != cfg.signature() or self.meta['cap'] != cfg.max_postings:
             raise ValueError('Compact postings differ from the library/configuration')
@@ -47,11 +48,11 @@ class CompactPostings:
         elif (self.meta['source_bytes'] != stat.st_size
               or self.meta['source_mtime_ns'] != stat.st_mtime_ns):
             raise ValueError('Compact postings differ from the library/configuration')
-        self.counts = np.load(root/'counts.npy', mmap_mode='r')
-        self.offsets = np.load(root/'offsets.npy', mmap_mode='r')
+        self.counts = np.load(paths['counts.npy'], mmap_mode='r')
+        self.offsets = np.load(paths['offsets.npy'], mmap_mode='r')
         if self.meta['storage'] != 'packed32':
             raise ValueError('Unsupported compact posting storage')
-        self.packed = np.load(root/'packed.npy', mmap_mode='r')
+        self.packed = np.load(paths['packed.npy'], mmap_mode='r')
         self.frame_bits = self.meta['frame_bits']
         self.frame_mask = (1 << self.frame_bits)-1
         self.empty = np.empty((0, 2), np.uint32)

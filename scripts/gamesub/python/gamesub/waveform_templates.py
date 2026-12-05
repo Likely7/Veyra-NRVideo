@@ -6,12 +6,13 @@ script sees source audio; the runtime reader has no asset decoder or fallback.
 from collections import OrderedDict
 import json
 import math
-from pathlib import Path
 import struct
 import zlib
 
 import numpy as np
 from scipy.fft import dct, idct
+
+from .resource_files import TEMPLATE_FILES, bundle_paths
 
 RATE = 11025
 FORMAT = 'police-dct-templates-v1'
@@ -106,8 +107,9 @@ def decode(packet, *, max_samples):
 class TemplateReferences:
     """Seek packets by the immutable library's track number; bounded PCM cache."""
     def __init__(self, db, directory, rate):
-        self.db, self.root = db, Path(directory)
-        self.meta = json.loads((self.root/'templates.json').read_text('utf-8'))
+        self.db = db
+        paths = bundle_paths(directory, TEMPLATE_FILES)
+        self.meta = json.loads(paths['templates.json'].read_text('utf-8'))
         observed = dict(db.execute('SELECT key,value FROM meta'))
         count, maximum = db.execute('SELECT count(*),max(n) FROM tracks').fetchone()
         if (rate != RATE or self.meta.get('format') != FORMAT or self.meta.get('filter') != FILTER
@@ -115,14 +117,14 @@ class TemplateReferences:
                 or self.meta.get('max_track') != maximum
                 or any(self.meta.get(key) != observed.get(key) for key in ('resource_id','audio_revision','fingerprint'))):
             raise ValueError('Waveform templates differ from the library/configuration')
-        self.entries = np.load(self.root/'entries.npy', mmap_mode='r', allow_pickle=False)
+        self.entries = np.load(paths['entries.npy'], mmap_mode='r', allow_pickle=False)
         if self.entries.dtype != ENTRY or self.entries.shape != (maximum+1,):
             self.entries._mmap.close()
             raise ValueError('Incomplete waveform template index')
-        if (self.root/'packets.bin').stat().st_size != self.meta['packet_bytes']:
+        if paths['packets.bin'].stat().st_size != self.meta['packet_bytes']:
             self.entries._mmap.close()
             raise ValueError('Incomplete waveform template data')
-        self.stream = (self.root/'packets.bin').open('rb')
+        self.stream = paths['packets.bin'].open('rb')
         self.pcm = OrderedDict()
 
     def __call__(self, audio_id):

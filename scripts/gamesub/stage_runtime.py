@@ -75,7 +75,7 @@ def copy_libs(source, dest):
             path.unlink()
 
 
-def stage(player_dir, runtime, libs, *, opus_dll=None, opus_license=None):
+def stage(player_dir, runtime, libs, *, opus_dll=None, opus_license=None, resources=None):
     player_dir = player_dir.resolve(strict=True)
     if (opus_dll is None) != (opus_license is None):
         raise ValueError('Supply both --opus-dll and --opus-license for police audio decoding')
@@ -108,6 +108,9 @@ def stage(player_dir, runtime, libs, *, opus_dll=None, opus_license=None):
                         ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
         shutil.copy2(SOURCE / 'engine.json', layout)
         stage_hud(layout / 'ui')
+        if resources is not None:
+            from stage_gamesub_resources import stage_resources
+            stage_resources(resources, layout)
         layout.rename(dest)
     return dest
 
@@ -120,9 +123,11 @@ def main():
     p.add_argument('--prepare', action='store_true',
                    help='Download CPython and use uv to install the pinned Windows wheels')
     p.add_argument('--opus-dll', type=Path,
-                   help='Built x64 Opus DLL for police resources; copied beside embedded Python')
+                   help='Optional x64 Opus DLL for original audio decoding; copied beside embedded Python')
     p.add_argument('--opus-license', type=Path,
                    help='License from the exact Opus source used for --opus-dll')
+    p.add_argument('--resources', type=Path,
+                   help='Stage the source manifest as flat police/music/npc/radio resource directories')
     args = p.parse_args()
     runtime = args.cache / 'python.zip'
     libs = args.cache / 'libs'
@@ -130,11 +135,14 @@ def main():
         if args.prepare:
             prepare(runtime, libs)
         dest = stage(args.player_dir, runtime, libs,
-                     opus_dll=args.opus_dll, opus_license=args.opus_license)
+                     opus_dll=args.opus_dll, opus_license=args.opus_license, resources=args.resources)
     except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile) as exc:
         p.exit(1, f'{exc}\n')
-    print(f'GameSub runtime staged at {dest}; place Radio_library_CHS.sqlite, '
-          'Radio_library_CHT.sqlite or the legacy library.sqlite there.')
+    if args.resources is not None:
+        print(f'GameSub runtime and resources staged at {dest}.')
+    else:
+        print(f'GameSub runtime staged at {dest}; place Radio_library_CHS.sqlite, '
+              'Radio_library_CHT.sqlite or the legacy library.sqlite there.')
 
 
 if __name__ == '__main__':

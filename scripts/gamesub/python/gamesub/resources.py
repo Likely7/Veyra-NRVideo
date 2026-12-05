@@ -6,6 +6,7 @@ import sqlite3
 
 from .config import Config
 from .fingerprint import Library
+from .resource_files import POSTING_FILES, TEMPLATE_FILES, bundle_paths
 
 
 @dataclass(frozen=True)
@@ -111,13 +112,19 @@ def load_resources(path, language='zh-Hans', *, issues=None):
         enabled += 1
         missing = []
 
-        def location(value, part, *, directory=False):
+        def location(value, part, *, directory=False, group=None):
             if isinstance(value, dict):
                 value = value.get(language) or value.get('default')
             if not isinstance(value, str) or not value:
                 missing.append(dict(channel=rid, part=part))
                 return None
             result = (path.parent/value).resolve()
+            if group is not None and (result.is_dir() or result.is_file()):
+                for file in bundle_paths(result, group).values():
+                    if not file.is_file():
+                        display = file.relative_to(path.parent) if file.is_relative_to(path.parent) else file
+                        missing.append(dict(channel=rid, part=part, path=str(display)))
+                return result
             present = result.is_dir() if directory else result.is_file()
             if not present:
                 missing.append(dict(channel=rid, part=part, path=value))
@@ -131,31 +138,17 @@ def load_resources(path, language='zh-Hans', *, issues=None):
                 raise ValueError('Spectral templates require the police DCT template backend')
             database = location(row.get('database'), 'database')
             subtitles = location(row['subtitles'], 'subtitles') if row.get('subtitles') is not None else None
-            index = location(row.get('index'), 'index', directory=True) if backend != 'landmark' else None
-            if index is not None and index.is_dir():
-                display_index = index.relative_to(path.parent) if index.is_relative_to(path.parent) else index
-                for name in ('index.json', 'counts.npy', 'offsets.npy', 'packed.npy'):
-                    if not (index/name).is_file():
-                        missing.append(dict(channel=rid, part='index', path=str(display_index/name)))
+            index = location(row.get('index'), 'index', group=POSTING_FILES) if backend != 'landmark' else None
             references = templates = spectral_templates = None
             if backend == 'police_target':
                 if row.get('templates') is not None:
                     if row.get('references') is not None:
                         raise ValueError('Choose waveform templates or source references')
-                    templates = location(row['templates'], 'templates', directory=True)
-                    if templates is not None and templates.is_dir():
-                        for name in ('templates.json','entries.npy','packets.bin'):
-                            if not (templates/name).is_file():
-                                missing.append(dict(channel=rid,part='templates',path=str(templates/name)))
+                    templates = location(row['templates'], 'templates', group=TEMPLATE_FILES)
                 else:
                     references = location(row.get('references'), 'references', directory=True)
                 if row.get('spectral_templates') is not None:
-                    from .spectral_templates import FILES
-                    spectral_templates = location(row['spectral_templates'],'spectral_templates',directory=True)
-                    if spectral_templates is not None and spectral_templates.is_dir():
-                        for name in FILES:
-                            if not (spectral_templates/name).is_file():
-                                missing.append(dict(channel=rid,part='spectral_templates',path=str(spectral_templates/name)))
+                    spectral_templates = location(row['spectral_templates'], 'spectral_templates', group=TEMPLATE_FILES)
             conversations = location(row['conversations'], 'conversations') if row.get('conversations') else None
             police_metadata = location(row['police_metadata'], 'police_metadata') if row.get('police_metadata') else None
             config = row.get('config', {})
