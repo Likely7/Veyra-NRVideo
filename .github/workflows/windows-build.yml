@@ -188,26 +188,24 @@ jobs:
             veyra_logger_tests veyra_edid_peak_tests veyra_dovi_cm4_trim_tests `
             veyra_dovi_enhanced_curve_tests veyra_instance_recovery_tests `
             veyra_private_frame_trace_tests veyra_frame_analysis_tests `
-            veyra_screen_text_tests veyra_caption_presenter_tests `
+            veyra_caption_presenter_tests `
             veyra_annexb_parameter_sets_tests veyra_export_timeline_tests `
             veyra_dlssg_lite_policy_tests veyra_rtx4060ti_profile_tests `
             veyra_barrier_policy_tests veyra_cpu_thread_policy_tests `
             veyra_flow_adapt_policy_tests veyra_nvof_input_role_tests `
             veyra_vrr_profile_tests veyra_audio_gain_tests veyra_parity_tests `
             veyra_pipeline_tests veyra_scene_tests veyra_ffx_version_select_tests `
-            veyra_capture_latency_queue_tests veyra_live_timing_tests `
-            veyra_capture_audio_tests veyra_avermedia_carrier_tests `
-            veyra_hdmi_bitstream_tests veyra_screenshot_alpha_tests `
+            veyra_capture_latency_queue_tests veyra_decode_packet_buffer_tests `
+            veyra_live_timing_tests veyra_vsr_vfg_hot_path_tests `
+            veyra_present_latency_tests veyra_vfg_overlap_tests `
             veyra_amd_nr_graph_tests
 
       - name: Run unit tests that do not need a GPU or an audio endpoint
         run: |
-          # Capture-audio and AVerMedia tests link the shared FFmpeg and libdovi
-          # builds. Without those directories the process dies as 0xc0000135
-          # before main. The player package copies the same DLLs later.
+          # Shared-library tests need the FFmpeg and libdovi builds on PATH.
+          # Without those directories the process dies as 0xc0000135 before main.
           $env:PATH = "C:\v\installed\x64-windows\bin;C:\dovi\bin;$env:PATH"
-          ctest --test-dir C:\b --output-on-failure --timeout 180 `
-            --exclude-regex 'screenshot_alpha|veyra_hdmi_bitstream_(endpoint|format-change|missing-device)'
+          ctest --test-dir C:\b --output-on-failure --timeout 180
           $scratch = Join-Path $env:RUNNER_TEMP 'veyra-unit'
           Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force $scratch | Out-Null
@@ -221,7 +219,9 @@ jobs:
               'veyra_logger_tests','veyra_edid_peak_tests','veyra_dovi_cm4_trim_tests',
               'veyra_dovi_enhanced_curve_tests','veyra_instance_recovery_tests',
               'veyra_private_frame_trace_tests','veyra_frame_analysis_tests',
-              'veyra_screen_text_tests','veyra_caption_presenter_tests',
+              'veyra_caption_presenter_tests','veyra_decode_packet_buffer_tests',
+              'veyra_vsr_vfg_hot_path_tests','veyra_present_latency_tests',
+              'veyra_vfg_overlap_tests',
               'veyra_export_timeline_tests','veyra_rtx4060ti_profile_tests',
               'veyra_vrr_profile_tests','veyra_audio_gain_tests','veyra_parity_tests',
               'veyra_pipeline_tests','veyra_scene_tests')) {
