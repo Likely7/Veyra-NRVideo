@@ -6071,3 +6071,4 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
         snapshot_.captureRecovering=false;snapshot_.captureReconnectAttempts=0;snapshot_.captureDriverWaitMs=0;}
     CoUninitialize();
 }
+}
