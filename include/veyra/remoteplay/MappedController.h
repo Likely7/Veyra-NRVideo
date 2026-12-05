@@ -31,8 +31,16 @@ public:
         bool driving = false;
     };
 
+    static constexpr int64_t kTriggerDebounceUs = 150000;
+
     explicit MappedController(KeyboardMousePad layout, std::function<bool()> focused)
         : mapper_(std::move(layout)), mouse_(mapper_.tuning()), focused_(std::move(focused)) {
+        auto tuning = mapper_.tuning();
+        if (tuning.autoDrivingTrigger && tuning.autoDriving) {
+            tuning.autoDriving = false;
+            mapper_.setTuning(tuning);
+            mouse_.setTuning(tuning);
+        }
         mapper_.reset();
         preview_.driving = mapper_.driving();
     }
@@ -66,11 +74,14 @@ public:
 
     void setTuning(KeyboardMousePad::Tuning tuning) {
         std::lock_guard lock(mutex_);
+        if (tuning.autoDrivingTrigger) tuning.autoDriving = false;
+        const bool wasTrigger = mapper_.tuning().autoDrivingTrigger;
         mapper_.setTuning(tuning);
         mouse_.setTuning(tuning);
         lastMouse_ = unsampledMouse_ = 0;
         steeringCounts_ = steering_ = 0.;
         driveAt_ = 0;
+        if (!tuning.autoDrivingTrigger || !wasTrigger) resetTriggerState();
     }
 
     void setGameFps(double fps) {
@@ -83,6 +94,8 @@ public:
         mouse_.resetMotion();
         mapper_.reset();
         eventCount_ = wheelCount_ = 0;
+        driveAt_ = 0;
+        resetTriggerState();
     }
     bool aimKey(int key, bool down) {
         std::lock_guard lock(mutex_);
@@ -92,6 +105,28 @@ public:
     void selectDriving(bool driving, int64_t us) {
         std::lock_guard lock(mutex_);
         if (active_) enqueue({driving ? kDrive : kWalk, true, us});
+    }
+
+    // Receives raw DualSense adaptive trigger packets from PS5 Remote Play.
+    // Thread-safe; evaluated with 150 ms debounce while manual F6 / selectDriving always wins.
+    void onTriggerEffects(const std::array<uint8_t, 11>& left,
+                          const std::array<uint8_t, 11>& right,
+                          int64_t us) {
+        std::lock_guard lock(mutex_);
+        if (!active_ || !triggerAutoEnabled()) return;
+        const int state = classifyTriggers(left, right);
+        if (state < 0) return;
+        advanceTriggerDebounce(us);
+        triggerLastObserved_ = state;
+        if (state == triggerAppliedState_) {
+            triggerPendingState_ = -1;
+            triggerPendingSinceUs_ = 0;
+            return;
+        }
+        if (state != triggerPendingState_) {
+            triggerPendingState_ = state;
+            triggerPendingSinceUs_ = us;
+        }
     }
 
     void stop() {
@@ -141,6 +176,8 @@ public:
             bool stateChanged;
             if (event.key == kDrive || event.key == kWalk) {
                 mapper_.selectDriving(event.key == kDrive);
+                driveAt_ = 0;
+                acknowledgeTriggerState();
                 stateChanged = driving != mapper_.driving();
             } else {
                 stateChanged = mapper_.digital(event.key, event.down, event.us);
@@ -148,6 +185,10 @@ public:
             if (!stateChanged) continue;
             keyTimes_.add(us - event.us);
             layoutChanged = mapper_.driving() != driving;
+            if (layoutChanged) {
+                driveAt_ = 0;
+                acknowledgeTriggerState();
+            }
             break; // A press and release in one tick still get two packets.
         }
         if (layoutChanged) driveAt_ = 0;
@@ -155,6 +196,17 @@ public:
             mapper_.selectDriving(!mapper_.driving());
             driveAt_ = 0;
             layoutChanged = true;
+        }
+        if (!layoutChanged && triggerAutoEnabled()) {
+            advanceTriggerDebounce(us);
+            if (triggerDesiredLayout_ >= 0) {
+                const bool wantDriving = triggerDesiredLayout_ == 1;
+                triggerDesiredLayout_ = -1;
+                if (mapper_.driving() != wantDriving) {
+                    mapper_.selectDriving(wantDriving);
+                    layoutChanged = true;
+                }
+            }
         }
         if (layoutChanged || releaseEdge_) {
             releaseEdge_ = false;
@@ -188,7 +240,8 @@ public:
         bool inward = false;
         auto mapped = mapper_.state(&useMouse, us, &inward);
         const bool vehicleButton = (mapped.buttons & ControllerState::Triangle) != 0;
-        if (tune.autoDriving && vehicleButton && !vehicleButtonHeld_) driveAt_ = us + tune.autoDriveMs * 1000LL;
+        if (tune.autoDriving && !tune.autoDrivingTrigger && vehicleButton && !vehicleButtonHeld_)
+            driveAt_ = us + tune.autoDriveMs * 1000LL;
         vehicleButtonHeld_ = vehicleButton;
         const bool mouseSteering = mapper_.driving() && tune.mouseSteering;
         mouse_.controlContext(mapper_.menuActive(), mapper_.driving());
@@ -285,10 +338,49 @@ private:
         ++eventCount_;
     }
 
+    static int classifyTriggers(const std::array<uint8_t, 11>& left,
+                                const std::array<uint8_t, 11>& right) noexcept {
+        if (left[0] == 0x21 || right[0] == 0x21) return 1;
+        if (left[0] == 0x05 && right[0] == 0x05) return 0;
+        return -1;
+    }
+
+    bool triggerAutoEnabled() const noexcept {
+        const auto& tune = mapper_.tuning();
+        return tune.autoDrivingTrigger && !tune.autoDriving;
+    }
+
+    void resetTriggerState() noexcept {
+        triggerLastObserved_ = -1;
+        triggerAppliedState_ = -1;
+        triggerPendingState_ = -1;
+        triggerDesiredLayout_ = -1;
+        triggerPendingSinceUs_ = 0;
+    }
+
+    void acknowledgeTriggerState() noexcept {
+        triggerPendingState_ = -1;
+        triggerPendingSinceUs_ = 0;
+        triggerDesiredLayout_ = -1;
+        triggerAppliedState_ = triggerLastObserved_;
+    }
+
+    void advanceTriggerDebounce(int64_t us) noexcept {
+        if (triggerPendingState_ < 0) return;
+        if (us < triggerPendingSinceUs_) return;
+        if (us - triggerPendingSinceUs_ < kTriggerDebounceUs) return;
+        triggerAppliedState_ = triggerPendingState_;
+        triggerDesiredLayout_ = triggerPendingState_;
+        triggerPendingState_ = -1;
+        triggerPendingSinceUs_ = 0;
+    }
+
     void deactivate() {
         active_ = false;
         if (aimTest_) aimTest_->cancel();
         eventCount_ = wheelCount_ = 0;
+        driveAt_ = 0;
+        resetTriggerState();
         mapper_.reset();
         mouse_.resetMotion();
         preview_.pad = {};
@@ -307,6 +399,11 @@ private:
     int64_t wheelAt_ = 0, lastMouse_ = 0, unsampledMouse_ = 0;
     int64_t windowStart_ = 0, previousSend_ = 0;
     int64_t driveAt_ = 0;
+    int triggerLastObserved_ = -1;
+    int triggerAppliedState_ = -1;
+    int triggerPendingState_ = -1;
+    int triggerDesiredLayout_ = -1;
+    int64_t triggerPendingSinceUs_ = 0;
     double steering_ = 0., steeringCounts_ = 0.;
     bool vehicleButtonHeld_ = false;
     bool inwardSticksHeld_ = false;

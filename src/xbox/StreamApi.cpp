@@ -120,6 +120,13 @@ std::vector<Console> StreamApi::consoles() {
 }
 
 std::string StreamApi::play(const std::string& serverId, const std::string& locale, bool controlOnly, StreamResolution resolution) {
+    if (controlOnly) {
+        // Controller-only sessions always request the 720p android profile consistently
+        // across settings.osName and X-MS-Device-Info (ignoring video resolution overrides).
+        StreamProfile controlProfile;
+        controlProfile.tier = QualityTier::P720;
+        return play(serverId, locale, controlProfile, StreamResolution::Auto);
+    }
     const json body = {
         {"titleId", ""}, {"systemUpdateGroup", ""}, {"clientSessionId", ""},
         {"settings", {{"nanoVersion", "V3;WebrtcTransport.dll"}, {"enableTextToSpeech", false}, {"highContrast", 0},
@@ -128,12 +135,7 @@ std::string StreamApi::play(const std::string& serverId, const std::string& loca
         {"serverId", serverId}, {"fallbackRegionNames", json::array()},
     };
     std::string deviceInfo = kDeviceInfo;
-    if (controlOnly) {
-        // Greenlight 58e832a1 requests the 720p profile with this OS name.
-        auto device = json::parse(deviceInfo);
-        device["dev"]["os"]["name"] = "android";
-        deviceInfo = device.dump();
-    } else if (resolution == StreamResolution::QuadHd) {
+    if (resolution == StreamResolution::QuadHd) {
         auto device = json::parse(deviceInfo);
         const auto [width, height] = streamExtent(resolution);
         device["dev"]["displayInfo"]["dimensions"] = {{"widthInPixels", width}, {"heightInPixels", height}};

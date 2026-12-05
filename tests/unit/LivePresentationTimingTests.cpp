@@ -1329,6 +1329,369 @@ int main(){
             const auto dHard = lock.decide(g60, dlNext, targetNext - 1000, true);
             check(dHard.target == targetNext && dHard.kind == DisplayLockedPacing::Kind::TooLate && dHard.drop,
                   "DisplayLockedPacing: generated frame past physical flip cutoff is hard-dropped");
+            // Negative salvage guard: on a steady 60 fps pair (next frame owns targetNext + period),
+            // passing nextDeadline must STILL hard-drop instead of colliding with the next frame.
+            const auto dSteadyHard = lock.decide(g60, dlNext, targetNext - 1000, true,
+                DisplayLockedPacing::kPreparedFlip100ns, DisplayLockedPacing::kEarlyBand100ns, dlNext + 166667);
+            check(dSteadyHard.kind == DisplayLockedPacing::Kind::TooLate && dSteadyHard.drop,
+                  "DisplayLockedPacing: steady-pair hard-missed generated frame still drops (never collides with B)");
+        }
+        {
+            // Bug A regression (2026-12-04): 50 ms stretched game-drop pairs (60->30 compatible + 2X VFG High)
+            // on 60 Hz fixed refresh. Midpoint G finishes ~5 ms past its nominal midpoint deadline because
+            // B arrived 50 ms after A while phaseMs is tuned for 33.3 ms (35 ms - 25 ms = 10 ms < 14.6 ms GPU).
+            // Across every initial grid phase, DisplayLockedPacing must salvage G into the free refresh
+            // slot before B (0 dropped generated frames, 0 unseen panel overwrites, 0 multi-refresh dR>=3 stalls).
+            const double p60 = 1e7 / 60.0;
+            const double latch = 15000.0; // 1.5 ms
+            const int64_t phase100ns = 350000; // 35.0 ms steady phase
+            const int64_t gpu100ns = 150000;   // 15.0 ms VFG High completion after B arrives
+            int totalDropped = 0, totalUnseen = 0, totalMultiRepeats = 0;
+            for (const double phaseMs : {0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 15.5}) {
+                DisplayLockedPacing lock;
+                const int64_t v0 = 10000000;
+                const DisplayLockedPacing::Grid g60{v0, p60, latch};
+                struct SimF { int64_t flip = 0; bool dropped = false; };
+                std::vector<SimF> sent;
+                int64_t curArrival = v0 + int64_t(std::llround(phaseMs * 10000.0));
+                int64_t lastPresent = 0;
+                for (int pair = 0; pair < 60; ++pair) {
+                    // Inject a 50 ms stretched game-drop pair every 8 pairs after warmup.
+                    const bool stretched = (pair >= 6 && pair % 8 == 6);
+                    const int64_t span = stretched ? 500000 : 333333;
+                    const int64_t bArrival = curArrival + span;
+                    const int64_t dlG = curArrival + span / 2 + phase100ns;
+                    const int64_t dlB = bArrival + phase100ns;
+                    const int64_t readyG = bArrival + gpu100ns; // steady: dlG - 3.3ms; stretched: dlG + 5.0ms
+                    const int64_t readyB = bArrival + 15000;    // real frame ready ~1.5 ms after arrival
+                    // 1) Generated frame G
+                    {
+                        const int64_t decideAt = std::max(readyG, lastPresent);
+                        const auto dG = lock.decide(g60, dlG, decideAt, true,
+                            DisplayLockedPacing::kPreparedFlip100ns, 0, dlB);
+                        if (dG.drop) {
+                            ++totalDropped;
+                            sent.push_back({0, true});
+                        } else {
+                            const int64_t pres = std::max({dG.release, readyG, lastPresent + 1});
+                            lock.presented(dG, dlG, pres, g60);
+                            lastPresent = pres;
+                            sent.push_back({pres + DisplayLockedPacing::kPreparedFlip100ns, false});
+                        }
+                    }
+                    // 2) Real frame B
+                    {
+                        const int64_t decideAt = std::max(readyB, lastPresent);
+                        const auto dB = lock.decide(g60, dlB, decideAt, false,
+                            DisplayLockedPacing::kPreparedFlip100ns, 0, 0);
+                        const int64_t pres = std::max({dB.release, readyB, lastPresent + 1});
+                        lock.presented(dB, dlB, pres, g60);
+                        lastPresent = pres;
+                        sent.push_back({pres + DisplayLockedPacing::kPreparedFlip100ns, false});
+                    }
+                    curArrival = bArrival;
+                }
+                // Simulate physical 60 Hz scanout (real hardware latch 0.5 ms <= conservative 1.5 ms).
+                int lastIdx = -1;
+                int runWithoutNew = 0;
+                std::vector<bool> seen(sent.size(), false);
+                for (double v = double(v0) + p60; v < double(lastPresent) + 3.0 * p60; v += p60) {
+                    int newest = lastIdx;
+                    for (size_t k = size_t(std::max(0, lastIdx + 1)); k < sent.size(); ++k) {
+                        if (sent[k].dropped) continue;
+                        if (double(sent[k].flip) <= v - 5000.0) newest = int(k);
+                        else break;
+                    }
+                    if (newest > lastIdx) {
+                        seen[size_t(newest)] = true;
+                        runWithoutNew = 0;
+                    } else if (lastIdx >= 0 && size_t(lastIdx + 1) < sent.size()) {
+                        ++runWithoutNew;
+                        if (runWithoutNew >= 2) ++totalMultiRepeats; // dR >= 3 stall!
+                    }
+                    lastIdx = newest;
+                }
+                for (size_t k = 0; k + 2 < sent.size(); ++k) {
+                    if (!sent[k].dropped && !seen[k]) ++totalUnseen;
+                }
+            }
+            check(totalDropped == 0 && totalUnseen == 0 && totalMultiRepeats == 0,
+                  "DisplayLockedPacing: 50 ms stretched game-drop pairs salvage G into free refresh (0 drops, 0 unseen, 0 dR>=3 stalls)");
+        }
+        {
+            // Bug B regression (2026-12-04): post-slip backward hold hysteresis prevents Behind drops
+            // and double beat crossings after (1) an unprepared Repeat crossing with phase jitter on
+            // 59.94@60 Hz and (2) a soft-late presented() +1 refresh advance, while still dropping
+            // genuine shortPairs (rawStep=0.5) and >1-refresh Behind frames.
+            const double p60 = 1e7 / 60.0;
+            const DisplayLockedPacing::Grid g60{0, p60, 15000.0};
+            // Case 1: 59.94@60 Hz with +-0.5 ms phase jitter + unprepared flip across 25 s beat crossing.
+            {
+                DisplayLockedPacing lock;
+                const double step5994 = 1e7 / 59.94;
+                int behinds = 0, drops = 0, repeats = 0;
+                for (int i = 0; i < 1500; ++i) {
+                    const bool generated = (i % 2 == 1);
+                    // Alternating +-0.5 ms jitter matching real live-anchor phaseMs fluctuation.
+                    const int64_t jitter = ((i % 4) < 2) ? 5000 : -5000;
+                    const int64_t dl = 500000 + int64_t(std::llround(i * step5994)) + jitter;
+                    const int64_t readyAt = generated ? (dl - 6000) : (dl - 160000);
+                    const int64_t expFlip = generated ? DisplayLockedPacing::kUnpreparedFlip100ns
+                                                      : DisplayLockedPacing::kPreparedFlip100ns;
+                    const auto d = lock.decide(g60, dl, readyAt, generated, expFlip, 0, dl + int64_t(std::llround(step5994)));
+                    if (d.kind == DisplayLockedPacing::Kind::Behind) ++behinds;
+                    if (d.drop) ++drops;
+                    if (d.kind == DisplayLockedPacing::Kind::Repeat) ++repeats;
+                    if (!d.drop) lock.presented(d, dl, std::max(readyAt, d.release), g60);
+                }
+                check(behinds == 0 && drops == 0 && repeats >= 1 && repeats <= 2,
+                      "DisplayLockedPacing: 59.94@60 Hz beat crossing with phase jitter & unprepared flip has 0 Behind drops and no double crossing");
+            }
+            // Case 2: Soft-late presented() bumps lastTarget_ +1 refresh; next steady frame 0.8 ms
+            // before latchOf(lastVblank) is Held (not Behind/dropped), while shortPair & >1-refresh still drop.
+            {
+                DisplayLockedPacing lock;
+                for (int i = 0; i < 4; ++i) {
+                    const int64_t dl = int64_t(i + 2) * 166667;
+                    const auto d = lock.decide(g60, dl, dl - 50000, i % 2 == 1, DisplayLockedPacing::kPreparedFlip100ns, 0);
+                    lock.presented(d, dl, std::max(dl - 50000, d.release), g60);
+                }
+                // Anchor on target v6; real frame at v7 presents soft-late (0.9 ms before v7, > v7 - 1.5 ms latch).
+                const int64_t dlR = int64_t(std::llround(7.0 * p60)) - 26500; // 0.8 ms before latchOf(v7)
+                const auto dR = lock.decide(g60, dlR, dlR - 50000, false, DisplayLockedPacing::kPreparedFlip100ns, 0);
+                lock.presented(dR, dlR, dR.target - 9000, g60); // late -> lastTarget_ = v8, postSlipGrace_ armed
+                // Next steady generated frame (rawStep = 1.0) is 0.8 ms before latchOf(v8): Held onto v9, NOT dropped!
+                const int64_t dlG = dlR + int64_t(std::llround(p60));
+                const auto dG = lock.decide(g60, dlG, dlG - 10000, true, DisplayLockedPacing::kPreparedFlip100ns, 0);
+                check(dG.kind == DisplayLockedPacing::Kind::Held && !dG.drop,
+                      "DisplayLockedPacing: steady frame after soft-late advance is Held instead of cascading Behind drop");
+                // Genuine shortPair (rawStep = 0.5) right after a slip MUST still be Behind and dropped!
+                const int64_t dlShort = dlR + int64_t(std::llround(0.5 * p60));
+                const auto dShort = lock.decide(g60, dlShort, dlShort - 10000, true, DisplayLockedPacing::kPreparedFlip100ns, 0);
+                check(dShort.kind == DisplayLockedPacing::Kind::Behind && dShort.drop,
+                      "DisplayLockedPacing: genuine shortPair (rawStep=0.5) still drops even during post-slip grace");
+            }
+            // Case 3: Optimistic LockEarlyAllowance (1.0 ms) must never pull a frame down into an
+            // occupied lastIndex and condemn it as Behind when its real deadline already belongs to next.
+            {
+                DisplayLockedPacing lock;
+                for (int i = 0; i < 4; ++i) {
+                    const int64_t dl = int64_t(i + 2) * 166667;
+                    const auto d = lock.decide(g60, dl, dl - 50000, i % 2 == 1, DisplayLockedPacing::kPreparedFlip100ns, 0);
+                    lock.presented(d, dl, std::max(dl - 50000, d.release), g60);
+                }
+                // Frame at deadline = vblank(7) - 1.30 ms (0.55 ms PAST latchOf(v7)): with allowance=1.0 ms
+                // it targets v7; presenting soft-late at v7 - 1.40 ms advances lastTarget_ to v8.
+                const int64_t dl0 = int64_t(std::llround(7.0 * p60)) - 13000;
+                const auto d0 = lock.decide(g60, dl0, dl0 - 10000, true, DisplayLockedPacing::kPreparedFlip100ns, 10000);
+                lock.presented(d0, dl0, int64_t(std::llround(7.0 * p60)) - 14000, g60);
+                // Next steady frames at dl0 + k*period (real deadline already past latchOf(lastVblank))
+                // must be Held on next (0 Behind drops), even with allowance = 1.0 ms active!
+                const int64_t dl1 = dl0 + int64_t(std::llround(p60));
+                const auto d1 = lock.decide(g60, dl1, dl1 - 50000, false, DisplayLockedPacing::kPreparedFlip100ns, 10000);
+                lock.presented(d1, dl1, std::max(dl1 - 50000, d1.release), g60);
+                const int64_t dl2 = dl1 + int64_t(std::llround(p60));
+                const auto d2 = lock.decide(g60, dl2, dl2 - 10000, true, DisplayLockedPacing::kPreparedFlip100ns, 10000);
+                check(d1.kind == DisplayLockedPacing::Kind::Held && d2.kind == DisplayLockedPacing::Kind::Held && !d2.drop,
+                      "DisplayLockedPacing: active LockEarlyAllowance (1.0 ms) does not cause false Behind drop after soft-late present");
+            }
+            // Case 4: Stretched-pair Behind salvage when prior A was soft-late (lastTarget_=v8, G natural=v8, B natural=v10 -> v9 is FREE).
+            {
+                DisplayLockedPacing lock;
+                for (int i = 0; i < 4; ++i) {
+                    const int64_t dl = int64_t(i + 2) * 166667;
+                    const auto d = lock.decide(g60, dl, dl - 50000, i % 2 == 1, DisplayLockedPacing::kPreparedFlip100ns, 0);
+                    lock.presented(d, dl, std::max(dl - 50000, d.release), g60);
+                }
+                const int64_t dlA = int64_t(std::llround(6.35 * p60)); // targets v7 (anchor ended on v6)
+                const auto dA = lock.decide(g60, dlA, dlA - 50000, false, DisplayLockedPacing::kPreparedFlip100ns, 0);
+                lock.presented(dA, dlA, dA.target - 5000, g60); // soft-late on v7 -> lastTarget_ = v8
+                const int64_t dlG = dlA + 250000; // +25 ms -> 7.85*p60 -> natural=v8 == lastTarget_, rawStep=1.50 (Behind!)
+                const int64_t dlB = dlA + 500000; // +50 ms -> 9.35*p60 -> natural=v10 (v9 is FREE!)
+                const auto dG = lock.decide(g60, dlG, dlG + 20000, true, DisplayLockedPacing::kPreparedFlip100ns, 0, dlB);
+                check(!dG.drop && dG.target == int64_t(std::llround(9.0 * p60)),
+                      "DisplayLockedPacing: stretched-pair G after late A salvages onto free v9 instead of dropping as Behind");
+            }
+            // Case 5 (2026-12-05 real-60Hz beat-crossing regression):
+            // On real 60.000 Hz panels (latch=1.5 ms), generated frames finishing near deadline with
+            // inline Present() (0.45-0.85 ms) cross `target - latch` via `presentEnd + kPreparedFlip`
+            // ~0.4-1.2 ms BEFORE `deadline` crosses `latchOf(target)`. The resulting near-latch late
+            // beat slip on 59.94/59.96@60 Hz must NOT drop generated frames as Behind or double-repeat,
+            // while faster-than-panel streams (60.06@60 Hz) still keep tight late grace.
+            {
+                struct Real60Case {
+                    double outHz;
+                    int64_t readyOffsetG;
+                    int64_t presUnprep;
+                    int64_t jitterAmp;
+                    int maxRepeats;
+                    const char* name;
+                };
+                const std::vector<Real60Case> realCases{
+                    {59.94, 0,     4500, 0,    8, "59.94@60 ready=0ms pres=0.45ms"},
+                    {59.94, 2000,  8500, 0,    8, "59.94@60 ready=-0.2ms pres=0.85ms"},
+                    {59.94, -1000, 4500, 4000, 8, "59.94@60 ready=+0.1ms pres=0.45ms jit=0.4ms"},
+                    {59.96, 0,     4500, 4000, 6, "59.96@60 slow-drift ready=0ms jit=0.4ms"},
+                };
+                for (const auto& rc : realCases) {
+                    DisplayLockedPacing lock;
+                    const int64_t v0 = 10000000;
+                    const DisplayLockedPacing::Grid grid{v0, p60, 15000.0};
+                    const double step = 1e7 / rc.outHz;
+                    std::mt19937 rng(42);
+                    std::uniform_real_distribution<double> jitDist(-double(rc.jitterAmp), double(rc.jitterAmp));
+                    int behinds = 0, drops = 0;
+                    int64_t lastPresent = 0;
+                    struct F { int64_t dl = 0, flip = 0; bool dropped = false; };
+                    std::vector<F> sent;
+                    const int totalFrames = int(120.0 * rc.outHz);
+                    sent.reserve(size_t(totalFrames));
+                    for (int i = 0; i < totalFrames; ++i) {
+                        const bool gen = (i % 2 == 1);
+                        const int64_t jit = rc.jitterAmp > 0 ? int64_t(std::llround(jitDist(rng))) : 0;
+                        const int64_t dl = v0 + 20000 + int64_t(std::llround(double(i) * step)) + jit;
+                        const int64_t ready = dl - (gen ? rc.readyOffsetG : 160000);
+                        const int64_t lockNow = std::max(ready, lastPresent);
+                        auto d = lock.decide(grid, dl, lockNow, gen, DisplayLockedPacing::kUnpreparedFlip100ns, 0);
+                        bool prepared = false;
+                        if (!d.drop) {
+                            const auto dPrep = lock.decide(grid, dl, lockNow, gen, DisplayLockedPacing::kPreparedFlip100ns, 0);
+                            if (!dPrep.drop && lockNow < dPrep.release) {
+                                prepared = true;
+                                d = dPrep;
+                            }
+                        }
+                        if (d.kind == DisplayLockedPacing::Kind::Behind) ++behinds;
+                        if (d.drop) {
+                            ++drops;
+                            sent.push_back({dl, 0, true});
+                            continue;
+                        }
+                        int64_t presentBegin = lockNow;
+                        if (lockNow < d.release) {
+                            prepared = true;
+                            presentBegin = d.release;
+                        } else {
+                            presentBegin = std::max(ready, lastPresent + 1);
+                        }
+                        const int64_t presentEnd = presentBegin + (prepared ? 3000 : rc.presUnprep);
+                        const int64_t flipComplete = presentEnd + DisplayLockedPacing::kPreparedFlip100ns;
+                        lock.presented(d, dl, flipComplete, grid);
+                        lastPresent = presentEnd;
+                        sent.push_back({dl, flipComplete, false});
+                    }
+                    int lastIdx = -1, repeats = 0, multiRepeats = 0, runNoNew = 0, unseen = 0;
+                    std::vector<bool> seen(sent.size(), false);
+                    for (double v = double(v0) + p60; v < double(sent.back().dl); v += p60) {
+                        int newest = lastIdx;
+                        for (size_t k = size_t(std::max(0, lastIdx + 1)); k < sent.size(); ++k) {
+                            if (sent[k].dropped) continue;
+                            if (double(sent[k].flip) <= v - 15000.0) newest = int(k);
+                            else break;
+                        }
+                        if (newest > lastIdx) {
+                            seen[size_t(newest)] = true;
+                            runNoNew = 0;
+                        } else if (lastIdx >= 0) {
+                            ++repeats;
+                            if (++runNoNew >= 2) ++multiRepeats;
+                        }
+                        lastIdx = newest;
+                    }
+                    for (size_t k = 0; k + 3 < sent.size(); ++k) {
+                        if (!sent[k].dropped && !seen[k]) ++unseen;
+                    }
+                    check(behinds == 0 && drops == 0 && unseen == 0 && multiRepeats == 0 && repeats <= rc.maxRepeats,
+                          (std::string("DisplayLockedPacing real-60Hz beat crossing (") + rc.name +
+                           ") has 0 Behind/drop/unseen/multiRepeat and beat-only repeats").c_str());
+                }
+            }
+            // Case 6 (2026-12-05 universal N>=2 integer-multiple ping-pong regression):
+            // Across all integer-multiple displays (60@120, 60@180, 48@144, 72@144, 30@60),
+            // backward continuity hysteresis around `continuity = lastIndex + nearestInt` prevents
+            // 3-1-3-1 beat-crossing ping-pong under +-0.4 ms jitter + allowance swings, while
+            // faster-than-multiple streams (60.06@120) still absorb excess cleanly with 0 drops.
+            {
+                struct MultCase {
+                    double panelHz;
+                    double outHz;
+                    int maxLong;
+                    int maxShort;
+                    const char* name;
+                };
+                const std::vector<MultCase> multCases{
+                    {120.0, 59.94, 16, 0, "59.94@120 Hz (N=2)"},
+                    {180.0, 59.94, 24, 0, "59.94@180 Hz (N=3)"},
+                    {144.0, 47.95, 20, 0, "47.95@144 Hz (N=3)"},
+                    {144.0, 71.93, 19, 0, "71.93@144 Hz (N=2)"},
+                    {60.0,  29.97,  8, 0, "29.97@60 Hz (N=2)"},
+                    {120.0, 60.06, 40, 55, "60.06@120 Hz (N=2 faster)"},
+                };
+                for (const auto& mc : multCases) {
+                    DisplayLockedPacing lock;
+                    const int64_t v0 = 10000000;
+                    const double period = 1e7 / mc.panelHz;
+                    const double step = 1e7 / mc.outHz;
+                    const DisplayLockedPacing::Grid grid{v0, period, 15000.0};
+                    std::mt19937 rng(7);
+                    std::uniform_real_distribution<double> jitDist(-4000.0, 4000.0);
+                    int drops = 0;
+                    int64_t lastPresent = 0;
+                    struct F { int64_t dl = 0, flip = 0; bool dropped = false; };
+                    std::vector<F> sent;
+                    const int totalFrames = int(120.0 * mc.outHz);
+                    sent.reserve(size_t(totalFrames));
+                    for (int i = 0; i < totalFrames; ++i) {
+                        const bool gen = (i % 2 == 1);
+                        const int64_t dl = v0 + 20000 + int64_t(std::llround(double(i) * step)) + int64_t(std::llround(jitDist(rng)));
+                        const int64_t ready = dl - (gen ? 2000 : 160000);
+                        const int64_t allowance = int64_t(std::llround((0.375 + 0.375 * std::sin(double(i) / 40.0)) * 10000.0));
+                        const int64_t lockNow = std::max(ready, lastPresent);
+                        const int64_t expFlip = (ready < dl - 30000) ? DisplayLockedPacing::kPreparedFlip100ns : DisplayLockedPacing::kUnpreparedFlip100ns;
+                        const auto d = lock.decide(grid, dl, lockNow, gen, expFlip, allowance);
+                        if (d.drop) {
+                            ++drops;
+                            sent.push_back({dl, 0, true});
+                            continue;
+                        }
+                        const bool waited = lockNow < d.release;
+                        const int64_t presentBegin = waited ? d.release : std::max(ready, lastPresent + 1);
+                        const int64_t presentEnd = presentBegin + (waited ? 3000 : 4500);
+                        const int64_t flipComplete = presentEnd + DisplayLockedPacing::kPreparedFlip100ns;
+                        lock.presented(d, dl, flipComplete, grid);
+                        lastPresent = presentEnd;
+                        sent.push_back({dl, flipComplete, false});
+                    }
+                    int lastIdx = -1, longFrames = 0, shortFrames = 0, unseen = 0;
+                    double prevShownV = -1.0;
+                    const int nomRefreshes = int(std::llround(mc.panelHz / mc.outHz));
+                    std::vector<bool> seen(sent.size(), false);
+                    for (double v = double(v0) + period; v < double(sent.back().dl); v += period) {
+                        int newest = lastIdx;
+                        for (size_t k = size_t(std::max(0, lastIdx + 1)); k < sent.size(); ++k) {
+                            if (sent[k].dropped) continue;
+                            if (double(sent[k].flip) <= v - 15000.0) newest = int(k);
+                            else break;
+                        }
+                        if (newest > lastIdx) {
+                            seen[size_t(newest)] = true;
+                            if (prevShownV >= 0.0) {
+                                const int rStep = int(std::llround((v - prevShownV) / period));
+                                if (rStep > nomRefreshes) ++longFrames;
+                                else if (rStep < nomRefreshes) ++shortFrames;
+                            }
+                            prevShownV = v;
+                        }
+                        lastIdx = newest;
+                    }
+                    for (size_t k = 0; k + 3 < sent.size(); ++k) {
+                        if (!sent[k].dropped && !seen[k]) ++unseen;
+                    }
+                    check(drops == 0 && unseen == 0 && longFrames <= mc.maxLong && shortFrames <= mc.maxShort,
+                          (std::string("DisplayLockedPacing universal integer-multiple (") + mc.name +
+                           ") eliminates 3-1-3-1 ping-pong with 0 drops and 0 unseen").c_str());
+                }
+            }
         }
         // 2. ContentDedup::reset() clears nominalPeriod_ (L1-A3).
         {
@@ -1998,6 +2361,108 @@ int main(){
             vrrTracker.observe(makeSample(vp, vr, vr, vqpc, kPeriod60, true));
             check(vrrTracker.snapshot(vqpc, true, 2).multiRepeatsTotal == 0,
                   "ScanoutTelemetryTracker multiRepeatsTotal stays 0 when VRR is active");
+        }
+
+        // 7. Monitor-agnostic 200 ms DXGI time-window 1% low (`displayLow1Fps`) vs raw (`low1Fps`):
+        //    scales cleanly across 30-240+ fps and 60/75/120/144/165/320 Hz monitors (eliminating
+        //    non-integer pulldown & phase-shift cliffs like 90@120 -> 68 fps, 60@144 -> 48 fps,
+        //    150@320 -> 106 fps) while faithfully catching genuine sustained dips, freezes & DF 30 fps.
+        {
+            const auto runPattern = [&](double refreshHz, const std::vector<uint32_t>& refreshSteps, int repeatCycles) {
+                ScanoutTelemetryTracker tracker(kQpcFreq);
+                const double period = kQpcFreq / refreshHz;
+                int64_t baseQpc = 80000000;
+                uint32_t p = 1, r = 1;
+                int64_t lastQpc = baseQpc + int64_t(std::llround(period));
+                tracker.observe(makeSample(p, r, r, lastQpc, period, false));
+                for (int c = 0; c < repeatCycles; ++c) {
+                    for (uint32_t dr : refreshSteps) {
+                        ++p;
+                        r += dr;
+                        lastQpc = baseQpc + int64_t(std::llround(double(r) * period));
+                        tracker.observe(makeSample(p, r, r, lastQpc, period, false));
+                    }
+                }
+                return tracker.snapshot(lastQpc, true, 2);
+            };
+            const auto runJitteredStream = [&](double refreshHz, double outHz, double jitterMs) {
+                ScanoutTelemetryTracker tracker(kQpcFreq);
+                const double period = kQpcFreq / refreshHz;
+                const double step = kQpcFreq / outHz;
+                std::mt19937 rng(123);
+                std::uniform_real_distribution<double> jit(-jitterMs * 10000.0, jitterMs * 10000.0);
+                int64_t baseQpc = 90000000;
+                uint32_t p = 1, lastV = 0;
+                int64_t lastQpc = baseQpc;
+                const int total = int(15.0 * outHz);
+                for (int i = 0; i < total; ++i) {
+                    const double t = double(i) * step + jit(rng);
+                    uint32_t v = uint32_t(std::max<int64_t>(int64_t(lastV) + 1, int64_t(std::ceil(t / period))));
+                    lastQpc = baseQpc + int64_t(std::llround(double(v) * period));
+                    tracker.observe(makeSample(p, v, v, lastQpc, period, false));
+                    ++p;
+                    lastV = v;
+                }
+                return tracker.snapshot(lastQpc, true, 2);
+            };
+
+            // Non-integer pulldown & high-refresh jittered streams stay close to true output FPS:
+            const auto s60_144 = runJitteredStream(144.0, 59.94, 0.6);
+            check(s60_144.low1Fps && *s60_144.low1Fps < 50.0 &&
+                  s60_144.displayLow1Fps && *s60_144.displayLow1Fps >= 57.5,
+                  "ScanoutTelemetryTracker 60@144 Hz pulldown: raw <50 fps, displayLow1Fps >=57.5 fps");
+
+            const auto s60_75 = runJitteredStream(75.0, 59.94, 0.6);
+            check(s60_75.low1Fps && *s60_75.low1Fps < 40.0 &&
+                  s60_75.displayLow1Fps && *s60_75.displayLow1Fps >= 55.0,
+                  "ScanoutTelemetryTracker 60@75 Hz pulldown: raw <40 fps, displayLow1Fps >=55.0 fps");
+
+            // 90@120 Hz (3X on 120 Hz with real +-0.6 ms jitter & 2.78 s phase shifts):
+            // raw=60 fps, fixed-4-frame dropped to ~68.6 fps, 200 ms time window stays >=85 fps!
+            const auto s90_120 = runJitteredStream(120.0, 89.91, 0.6);
+            check(s90_120.low1Fps && *s90_120.low1Fps < 62.0 &&
+                  s90_120.displayLow1Fps && *s90_120.displayLow1Fps >= 85.0,
+                  "ScanoutTelemetryTracker 90@120 Hz 3X pulldown: raw ~60 fps, displayLow1Fps >=85.0 fps (fixes 68 fps drop)");
+
+            const auto s120_144 = runJitteredStream(144.0, 119.88, 0.6);
+            check(s120_144.low1Fps && *s120_144.low1Fps < 75.0 &&
+                  s120_144.displayLow1Fps && *s120_144.displayLow1Fps >= 115.0,
+                  "ScanoutTelemetryTracker 120@144 Hz pulldown: raw ~72 fps, displayLow1Fps >=115.0 fps");
+
+            const auto s120_165 = runJitteredStream(165.0, 119.88, 0.6);
+            check(s120_165.low1Fps && *s120_165.low1Fps < 85.0 &&
+                  s120_165.displayLow1Fps && *s120_165.displayLow1Fps >= 113.0,
+                  "ScanoutTelemetryTracker 120@165 Hz pulldown: raw ~82.5 fps, displayLow1Fps >=113.0 fps");
+
+            const auto s150_320 = runJitteredStream(320.0, 149.85, 0.6);
+            check(s150_320.displayLow1Fps && *s150_320.displayLow1Fps >= 145.0,
+                  "ScanoutTelemetryTracker 150@320 Hz 5X pulldown: displayLow1Fps >=145.0 fps");
+
+            const auto s240_320 = runJitteredStream(320.0, 239.76, 0.6);
+            check(s240_320.displayLow1Fps && *s240_320.displayLow1Fps >= 232.0,
+                  "ScanoutTelemetryTracker 240@320 Hz pulldown: displayLow1Fps >=232.0 fps");
+
+            // Genuine sustained DF 12-02 30 fps stutter on 60 Hz STILL drops displayLow1Fps to 30.0 fps!
+            const auto sDfSevere = runPattern(60.0, {2}, 320);
+            check(sDfSevere.low1Fps && std::abs(*sDfSevere.low1Fps - 30.0) < 0.5 &&
+                  sDfSevere.displayLow1Fps && std::abs(*sDfSevere.displayLow1Fps - 30.0) < 0.5,
+                  "ScanoutTelemetryTracker sustained 30 fps stutter drops both raw and displayLow1Fps to 30.0 fps");
+
+            // Genuine 0.5 s real stutter on 120@120 Hz STILL drops displayLow1Fps to 60.0 fps,
+            // and a 200 ms freeze on 60@60 Hz drops sharply below 15 fps!
+            {
+                std::vector<uint32_t> burst(1200, 1);
+                for (size_t i = 900; i < 930; ++i) burst[i] = 2; // 0.5 s real 60 fps stutter
+                const auto sRealBurst = runPattern(120.0, burst, 1);
+                check(sRealBurst.displayLow1Fps && std::abs(*sRealBurst.displayLow1Fps - 60.0) < 0.8,
+                      "ScanoutTelemetryTracker 120@120 Hz genuine 0.5 s stutter drops displayLow1Fps to 60.0 fps");
+
+                std::vector<uint32_t> freeze60(600, 1);
+                freeze60[450] = 12; // 200 ms real freeze
+                const auto sFreeze = runPattern(60.0, freeze60, 1);
+                check(sFreeze.displayLow1Fps && *sFreeze.displayLow1Fps < 15.0,
+                      "ScanoutTelemetryTracker 60@60 Hz 200 ms freeze drops displayLow1Fps below 15 fps");
+            }
         }
     }
     return failed?1:0;

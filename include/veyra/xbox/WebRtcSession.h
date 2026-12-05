@@ -91,6 +91,11 @@ public:
     void sendGamepad(const GamepadFrame& frame);   // sent when it changes, and at least every 33 ms by the caller
     void sendMouse(const MouseFrame&);
     void sendKeyboard(const KeyboardFrame&);
+    // Re-registers virtual gamepad 0: immediately sends gamepadChanged(0, false)
+    // on the control channel and schedules gamepadChanged(0, true) 500 ms later.
+    bool resyncGamepad();
+    // Flushes any due delayed control messages (e.g. gamepadChanged(0, true)).
+    void tickControl(bool fromTimer = false);
     void requestKeyframe();
     void videoPresented(uint32_t rtpTimestamp,int64_t arrival,int64_t submitted,int64_t decoded,int64_t presented);
     void close();
@@ -106,6 +111,9 @@ private:
     bool sendMessageJson(const std::string& text);
     bool sendClientConfig();
     bool sendBinary(const std::shared_ptr<rtc::DataChannel>& channel,const uint8_t* data,size_t size);
+    bool scheduleGamepadResyncLocked();
+    void armGamepadTimerLocked(std::chrono::steady_clock::duration delay);
+    void flushPendingGamepadAddLocked(bool fromTimer);
     void sendFailure(const std::exception& error);
     double nowMs() const;
 
@@ -132,6 +140,11 @@ private:
     unsigned videoWidth_ = 1920, videoHeight_ = 1080;
     bool requestResolution_ = false;
     bool customVideoSize_ = false;
+    // Delayed gamepadChanged(0, true) registration (guarded by gate_->mutex).
+    bool gamepadAddPending_ = false;
+    std::chrono::steady_clock::time_point gamepadAddDue_{};
+    static constexpr std::chrono::milliseconds kGamepadResyncDelay{500};
+    void* gamepadTimer_ = nullptr; // owned Win32 PTP_TIMER; torn down cleanly in close()
 };
 
 } // namespace veyra::xbox

@@ -10,12 +10,24 @@
 // negating here as well would invert up/down in game. The resulting wire
 // bytes equal v1's gamepadFromController (Protocol.h) for the same state.
 #include <cstdint>
+#include <optional>
 
 #include <nlohmann/json.hpp>
 
 #include "veyra/remoteplay/Types.h"
 
 namespace veyra::xbox {
+
+// V2 (WebView2) does not implement native remote keyboard/mouse reports. Even
+// when the experimental nativeXbox toggle is enabled, keep forwarding the
+// mapped virtual gamepad (or physical controller) so input is never silently
+// zeroed out.
+inline remoteplay::ControllerState resolveWebGamepadState(
+    const remoteplay::ControllerState& physical,
+    const std::optional<remoteplay::ControllerState>& mappedSample,
+    bool /*nativeRequested*/) {
+    return mappedSample ? *mappedSample : physical;
+}
 
 inline nlohmann::json gamepadStateJson(const remoteplay::ControllerState& s) {
     using B = remoteplay::ControllerState;

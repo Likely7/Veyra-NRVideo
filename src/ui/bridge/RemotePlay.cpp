@@ -145,8 +145,34 @@ QVariantMap QmlPlayerBridge::xboxControl() const {
     out["enabled"] = impl_->prefBool("xboxCaptureControl", false);
     out["background"] = impl_->prefBool("xboxControlBackground", false);
     out["host"] = impl_->prefs.value("xboxControlHost");
+    if (!out.contains("transportEngine")) {
+        const bool v2 = xboxControlV2();
+        out["transportEngine"] = v2 ? 2 : 1;
+        out["v2"] = v2;
+    }
 #endif
     return out;
+}
+bool QmlPlayerBridge::xboxControlV2() const {
+#ifdef VEYRA_ENABLE_XBOX
+    const auto& i = *impl_;
+    const auto& s = i.snapshot;
+    if (s.xboxActive && (s.running || s.transport == engine::TransportState::Opening)) {
+        if (s.xbox.transportEngine == 1 || s.xbox.transportEngine == 2) return s.xbox.transportEngine == 2;
+    }
+    const auto control = i.engine.xboxControlStatus();
+    if (control.requested && (control.stream.transportEngine == 1 || control.stream.transportEngine == 2))
+        return control.stream.transportEngine == 2;
+    if (i.xbox) return i.xbox->state().value("transportEngine", 2).toInt() == 2;
+#endif
+    return false;
+}
+bool QmlPlayerBridge::resyncXboxGamepad() {
+#ifdef VEYRA_ENABLE_XBOX
+    return impl_->engine.xboxResyncGamepad();
+#else
+    return false;
+#endif
 }
 uint64_t QmlPlayerBridge::xboxInputTarget() const {
 #ifdef VEYRA_ENABLE_XBOX
@@ -211,6 +237,13 @@ void QmlPlayerBridge::setupXbox() {
     auto& i = *impl_;
     i.xbox = std::make_unique<ui::XboxModel>();
     connect(i.xbox.get(), &ui::XboxModel::notice, this, &QmlPlayerBridge::notice);
+    connect(i.xbox.get(), &ui::XboxModel::changed, this, [this, lastEngine = 2]() mutable {
+        const int engine = impl_->xbox ? impl_->xbox->state().value("transportEngine", 2).toInt() : 2;
+        if (engine != lastEngine) {
+            lastEngine = engine;
+            emit xboxControlChanged();
+        }
+    });
     i.xboxTimer = new QTimer(this);
     i.xboxTimer->setTimerType(Qt::PreciseTimer);
     connect(i.xboxTimer, &QTimer::timeout, this, [this] {
@@ -274,6 +307,7 @@ void QmlPlayerBridge::tickXbox() {
     if (active != i.xboxWasActive) {
         i.xboxWasActive = active;
         i.xbox->updateStream(active, s.xbox);
+        emit xboxControlChanged();
     } else if (active && periodic) {
         i.xbox->updateStream(true, s.xbox);
     }
@@ -317,8 +351,12 @@ void QmlPlayerBridge::tickXbox() {
         i.releasePad(Impl::PadXbox);
     }
     const auto c = i.controller.capabilities();
+    const int transportEngine = (control.requested && (control.stream.transportEngine == 1 || control.stream.transportEngine == 2))
+        ? control.stream.transportEngine
+        : i.xbox->state().value("transportEngine", 2).toInt();
     const QVariantMap next{{"state", state}, {"keepaliveFps", control.stream.receivedFps},
         {"message", i18n::text(control.stream.message)},
+        {"transportEngine", transportEngine}, {"v2", transportEngine == 2},
         {"pad", (i.padUsers & Impl::PadXbox) && c.connected ? QString::fromStdString(c.name) : QString{}}};
     if (i.xboxControlState != next) {
         i.xboxControlState = next;

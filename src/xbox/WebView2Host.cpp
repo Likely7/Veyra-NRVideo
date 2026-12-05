@@ -244,6 +244,17 @@ struct WebView2Host::Impl {
             if (it != message.end() && it->is_string() && callbacks.state) callbacks.state(it->get<std::string>());
             return;
         }
+        if (type == "inputReady") {
+            if (callbacks.inputReady) callbacks.inputReady();
+            return;
+        }
+        if (type == "keepalive") {
+            if (callbacks.keepalive) {
+                const uint32_t frames = uint32_t(std::max(1.0, numberOr(message, "frames", 1.0)));
+                callbacks.keepalive(frames);
+            }
+            return;
+        }
         if (type == "offer") {
             const auto it = message.find("sdp");
             if (it != message.end() && it->is_string() && callbacks.offer) callbacks.offer(it->get<std::string>());
@@ -498,6 +509,8 @@ void WebView2Host::sendGamepad(const std::string& stateJson) {
     if (state.is_discarded() || !state.is_object()) return;
     p_->postJson({{"type", "gamepad"}, {"state", std::move(state)}});
 }
+
+void WebView2Host::resyncGamepad() { p_->postJson({{"type", "resyncGamepad"}}); }
 
 void WebView2Host::sendStop() { p_->postJson({{"type", "stop"}}); }
 

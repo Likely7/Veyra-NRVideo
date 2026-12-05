@@ -35,7 +35,7 @@ public:
         bool mixPhysical = true, graduatedSteering = false;
         double steeringInitial = .40;
         int steeringFullMs = 240, steeringReturnMs = 60, pedalRiseMs = 0;
-        bool mouseSteering = false, autoDriving = false;
+        bool mouseSteering = false, autoDriving = false, autoDrivingTrigger = false;
         double mouseSteerGain = 1.;
         int autoDriveMs = 1200;
         bool operator==(const Tuning&) const = default;

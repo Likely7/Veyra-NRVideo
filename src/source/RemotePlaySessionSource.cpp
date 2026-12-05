@@ -145,7 +145,13 @@ void RemotePlaySessionSource::run(std::stop_token stop, RemotePlayConnectDesc de
                 if(now>=nextLog){nextLog=now+std::chrono::seconds(1);
                     log::info("remoteplay-transport",std::format("attempt={} connected={} videoCallbacks={} audioCallbacks={} packetWindowReceived={} packetWindowLost={} upstreamWarnings={} upstreamErrors={} transportErrors={} quitReason={} apiError={} (controller-only; media dropped on receipt)",recovery.reconnects(),native.connected,native.videoCallbacks,native.audioCallbacks,native.packetReceived,native.packetLost,native.warnings,native.errors,native.transportErrors,native.lastQuitReason,native.lastApiError));}
                 if(native.connected&&!connectedLogged){connectedLogged=true;log::info("remoteplay-control","console connected; controller channel open");}
-                {std::lock_guard lock(mutex_);snapshot_=snapshot;feedback_.merge(source.takeFeedback());
+                auto feedback=source.takeFeedback();
+                if(feedback.triggers){
+                    std::shared_ptr<remoteplay::MappedController> mapped;
+                    {std::lock_guard lock(mutex_);mapped=mappedController_.lock();}
+                    if(mapped)mapped->onTriggerEffects(feedback.leftTrigger,feedback.rightTrigger,remoteplay::monotonic100ns()/10);
+                }
+                {std::lock_guard lock(mutex_);snapshot_=snapshot;feedback_.merge(std::move(feedback));
                     rates_.received=receivedBase+native.videoCallbacks;
                     const double elapsed=std::chrono::duration<double>(now-rateStart).count();
                     if(elapsed>=1){rates_.receivedFps=double(rates_.received-previousReceived)/elapsed;rates_.ready=true;previousReceived=rates_.received;rateStart=now;}
@@ -233,6 +239,11 @@ void RemotePlaySessionSource::run(std::stop_token stop, RemotePlayConnectDesc de
                 pipeline::FramePacket packet; const AVFrame* frame=nullptr;
                 const auto result=source.read(packet,&frame);
                 auto feedback=source.takeFeedback();
+                if(feedback.triggers){
+                    std::shared_ptr<remoteplay::MappedController> mapped;
+                    {std::lock_guard lock(mutex_);mapped=mappedController_.lock();}
+                    if(mapped)mapped->onTriggerEffects(feedback.leftTrigger,feedback.rightTrigger,remoteplay::monotonic100ns()/10);
+                }
                 const auto snapshot=source.sessionSnapshot();
                 noteLoginProgress(snapshot);
                 if(now>=nextNativeLog||result==SourceReadStatus::Error){native=source.nativeSnapshot();nextNativeLog=now+std::chrono::seconds(1);

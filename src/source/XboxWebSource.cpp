@@ -6,6 +6,7 @@
 // no bitstream conversion.
 #include "veyra/source/XboxWebSource.h"
 #include "veyra/xbox/DisconnectPolicy.h"
+#include "veyra/xbox/ErrorDiagnostics.h"
 #include "veyra/xbox/VideoDecodeRecovery.h"
 #include "veyra/xbox/WebView2Host.h"
 
@@ -108,16 +109,6 @@ bool startsDecoding(const std::vector<uint8_t>& unit) {
     return false;
 }
 
-std::wstring describeSessionFailure(const std::string& code, const std::string& message) {
-    if (message.find("WaitingForServerToRegister") != std::string::npos)
-        return L"主机没有连上 Xbox 服务。请确认主机开着，或处于“睡眠（即时启动）”模式，并在主机的 设置 → 设备和连接 → 远程功能 里打开“启用远程功能”。";
-    if (code == "ConsoleNotFound" || message.find("not found") != std::string::npos)
-        return L"找不到这台主机，可能已从账号里移除。请刷新主机列表。";
-    if (message.find("InUse") != std::string::npos || message.find("busy") != std::string::npos)
-        return L"这台主机正在被别的设备串流。请先在那边断开。";
-    return std::format(L"主机拒绝了串流（{} {}）。", widen(code), widen(message));
-}
-
 } // namespace
 
 struct XboxWebSource::Impl {
@@ -127,7 +118,7 @@ struct XboxWebSource::Impl {
     std::string host, gsToken;
     std::string sessionId;
     xbox::WebView2Host web;
-    std::atomic<bool> streaming{false}, ended{false}, connected{false};
+    std::atomic<bool> streaming{false}, ended{false}, connected{false}, inputReady{false};
     std::wstring endReason;
     std::string disconnectReason;
     std::mutex endMutex;
@@ -198,11 +189,14 @@ struct XboxWebSource::Impl {
     mutable double receivedFps = 0, decodedFps = 0, videoMbps = 0;
 
     void end(const std::string& reason, std::wstring text) {
-        std::lock_guard lock(endMutex);
-        if (ended.load()) return;        // preserve the first, specific reason
-        disconnectReason = reason;
-        endReason = std::move(text);
-        ended = true;
+        {
+            std::lock_guard lock(endMutex);
+            if (ended.load()) return;        // preserve the first, specific reason
+            disconnectReason = reason;
+            endReason = std::move(text);
+            ended = true;
+        }
+        stateCv.notify_all();
     }
 
     ~Impl() {
@@ -255,6 +249,7 @@ bool XboxWebSource::connect(XboxConnectDesc desc) {
         openFlagPending_ = true;
         stats_ = {};
         stats_.state = XboxStats::State::Starting;
+        stats_.controlOnly = desc.controlOnly;
         stats_.transportEngine = 2;
         info_ = {};
         next = p_.exchange(std::move(next));
@@ -277,11 +272,12 @@ void XboxWebSource::run(XboxConnectDesc desc) {
     const auto session = p_.load();
     auto& p = *session;
     p.desc = std::move(desc);
-    const auto fail = [&](std::wstring message) {
-        log::error("xbox-web", "connect failed");
+    const auto fail = [&](std::wstring message, std::string reason = {}) {
+        log::error("xbox-web", reason.empty() ? "connect failed" : "connect failed: " + reason);
         std::lock_guard lock(mutex_);
         stats_.state = XboxStats::State::Failed;
         stats_.message = std::move(message);
+        if (!reason.empty()) stats_.disconnectReason = std::move(reason);
         initialized_ = true;
         started_ = false;
         ready_.notify_all();
@@ -307,15 +303,18 @@ void XboxWebSource::run(XboxConnectDesc desc) {
         log::info("xbox-web", "streaming region " + access.regionName + " host " + access.host);
 
         setState(XboxStats::State::Starting, L"正在唤醒主机并准备串流…");
-        p.sessionId = p.api->play(p.desc.serverId, p.desc.locale, p.desc.profile, p.desc.resolution);
+        if (p.desc.controlOnly) p.desc.profile.tier = xbox::QualityTier::P720;
+        p.sessionId = p.desc.controlOnly
+            ? p.api->play(p.desc.serverId, p.desc.locale, true, p.desc.resolution)
+            : p.api->play(p.desc.serverId, p.desc.locale, p.desc.profile, p.desc.resolution);
         {
             std::lock_guard lock(mutex_);
             stats_.qualityTier = int(p.desc.profile.tier);
             stats_.transportEngine = 2;
         }
         p.softwareDecodeActive.store(p.desc.softwareDecode);
-        log::info("xbox-web", std::format("profile tier={} bitrateKbps={} fullTeredo={} softwareDecode={} d3d11Decode={}",
-            int(p.desc.profile.tier), p.desc.profile.videoBitrateKbps,
+        log::info("xbox-web", std::format("profile tier={} controlOnly={} bitrateKbps={} fullTeredo={} softwareDecode={} d3d11Decode={}",
+            int(p.desc.profile.tier), p.desc.controlOnly, p.desc.profile.videoBitrateKbps,
             p.desc.profile.fullTeredo, p.desc.softwareDecode,
             p.desc.d3d11Decode || p.desc.profile.decodeBackend == xbox::DecodeBackend::D3D11VA));
         log::info("xbox-web", "session " + p.sessionId);
@@ -330,7 +329,7 @@ void XboxWebSource::run(XboxConnectDesc desc) {
             if (state.state == "Failed") {
                 log::error("xbox-web", "session failed code=" + (state.errorCode.empty() ? std::string("?") : state.errorCode) +
                                    " message=" + (state.errorMessage.empty() ? std::string("?") : state.errorMessage));
-                fail(describeSessionFailure(state.errorCode, state.errorMessage));
+                fail(xbox::describeSessionFailure(state.errorCode, state.errorMessage));
                 return;
             }
             if (state.state == "ReadyToConnect" && !connectSent) {
@@ -343,57 +342,65 @@ void XboxWebSource::run(XboxConnectDesc desc) {
 
         setState(XboxStats::State::Connecting, L"正在建立连接…");
 
-        // Audio output: stereo float at 48 kHz (v1 plumbing).
-        int opusError = 0;
-        p.opus = opus_decoder_create(48000, 2, &opusError);
-        if (p.opus && opusError == OPUS_OK) {
-            p.pcm.assign(5760 * 2, 0.f);
-            sink::AudioFormat layout;
-            layout.channels = 2;
-            layout.mask = SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT;
-            const WAVEFORMATEXTENSIBLE wave = sink::floatWave(layout);
-            p.audioReady = audio_.configure(wave.Format, sizeof(wave)) && audio_.start();
-            if (!p.audioReady) log::warn("xbox-web-audio", "the audio output could not be started; the stream continues without sound");
-        } else {
-            log::error("xbox-web-audio", std::format("Opus decoder creation failed code={}", opusError));
+        // Audio output: stereo float at 48 kHz (v1 plumbing). Skipped in lightweight controlOnly mode.
+        if (!p.desc.controlOnly) {
+            int opusError = 0;
+            p.opus = opus_decoder_create(48000, 2, &opusError);
+            if (p.opus && opusError == OPUS_OK) {
+                p.pcm.assign(5760 * 2, 0.f);
+                sink::AudioFormat layout;
+                layout.channels = 2;
+                layout.mask = SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT;
+                const WAVEFORMATEXTENSIBLE wave = sink::floatWave(layout);
+                p.audioReady = audio_.configure(wave.Format, sizeof(wave)) && audio_.start();
+                if (!p.audioReady) log::warn("xbox-web-audio", "the audio output could not be started; the stream continues without sound");
+            } else {
+                log::error("xbox-web-audio", std::format("Opus decoder creation failed code={}", opusError));
+            }
         }
 
         // The WebView2 media callbacks. Everything here runs on the host's STA
         // thread: queue and return, never block on the network or the decoder.
         xbox::WebView2HostCallbacks callbacks;
-        callbacks.videoFrame = [&p](std::vector<uint8_t>&& unit, uint32_t rtp, int64_t /*timestampUs*/,
-                                    bool keyframe, int64_t arrival) {
-            p.units.fetch_add(1, std::memory_order_relaxed);
-            p.videoBytes.fetch_add(unit.size(), std::memory_order_relaxed);
-            std::lock_guard lock(p.queueMutex);
-            // Latency first (v1): a decoder that falls behind drops the oldest.
-            const auto lost = xbox::trimVideoInputs(p.queue, 8);
-            if (lost) p.ingressEvicted.fetch_add(lost, std::memory_order_relaxed);
-            p.queue.push_back({std::move(unit), rtp, arrival, keyframe, lost > 0 && p.queue.empty()});
-            const unsigned depth = unsigned(p.queue.size());
-            p.queueDepth.store(depth, std::memory_order_relaxed);
-            if (depth > p.queueHighWater.load(std::memory_order_relaxed)) p.queueHighWater.store(depth, std::memory_order_relaxed);
-            p.queueCv.notify_one();
-        };
-        callbacks.audioFrame = [this, &p](std::vector<uint8_t>&& packet, uint32_t rtp, int64_t /*timestampUs*/, int64_t /*arrival*/) {
-            if (!p.audioReady || !p.opus) return;
-            // Time comes from RTP, not from counting decoded samples: a loss
-            // leaves a gap instead of pulling audio ahead (v1 contract).
-            if (p.haveAudioRtp) {
-                const auto advance = int32_t(rtp - p.lastAudioRtp);
-                if (advance <= 0) return;
-                p.audioRtpTicks += advance;
-            }
-            p.lastAudioRtp = rtp;
-            p.haveAudioRtp = true;
-            const int frames = opus_decode_float(p.opus, packet.data(), opus_int32(packet.size()), p.pcm.data(), 5760, 0);
-            if (frames <= 0) { p.audioDiscontinuity = true; return; }
-            const double ptsMs = double(p.audioRtpTicks) / 48.0;
-            const bool accepted = audio_.push(p.pcm.data(), size_t(frames) * 2 * sizeof(float), ptsMs, p.audioDiscontinuity);
-            if (!p.audioSamples) log::info("xbox-web-audio", std::format("first Opus block samples={} accepted={}", frames, accepted));
-            p.audioDiscontinuity = false;
-            p.audioSamples += uint64_t(frames);
-        };
+        if (p.desc.controlOnly) {
+            callbacks.keepalive = [&p](uint32_t frames) {
+                p.units.fetch_add(frames, std::memory_order_relaxed);
+            };
+        } else {
+            callbacks.videoFrame = [&p](std::vector<uint8_t>&& unit, uint32_t rtp, int64_t /*timestampUs*/,
+                                        bool keyframe, int64_t arrival) {
+                p.units.fetch_add(1, std::memory_order_relaxed);
+                p.videoBytes.fetch_add(unit.size(), std::memory_order_relaxed);
+                std::lock_guard lock(p.queueMutex);
+                // Latency first (v1): a decoder that falls behind drops the oldest.
+                const auto lost = xbox::trimVideoInputs(p.queue, 8);
+                if (lost) p.ingressEvicted.fetch_add(lost, std::memory_order_relaxed);
+                p.queue.push_back({std::move(unit), rtp, arrival, keyframe, lost > 0 && p.queue.empty()});
+                const unsigned depth = unsigned(p.queue.size());
+                p.queueDepth.store(depth, std::memory_order_relaxed);
+                if (depth > p.queueHighWater.load(std::memory_order_relaxed)) p.queueHighWater.store(depth, std::memory_order_relaxed);
+                p.queueCv.notify_one();
+            };
+            callbacks.audioFrame = [this, &p](std::vector<uint8_t>&& packet, uint32_t rtp, int64_t /*timestampUs*/, int64_t /*arrival*/) {
+                if (!p.audioReady || !p.opus) return;
+                // Time comes from RTP, not from counting decoded samples: a loss
+                // leaves a gap instead of pulling audio ahead (v1 contract).
+                if (p.haveAudioRtp) {
+                    const auto advance = int32_t(rtp - p.lastAudioRtp);
+                    if (advance <= 0) return;
+                    p.audioRtpTicks += advance;
+                }
+                p.lastAudioRtp = rtp;
+                p.haveAudioRtp = true;
+                const int frames = opus_decode_float(p.opus, packet.data(), opus_int32(packet.size()), p.pcm.data(), 5760, 0);
+                if (frames <= 0) { p.audioDiscontinuity = true; return; }
+                const double ptsMs = double(p.audioRtpTicks) / 48.0;
+                const bool accepted = audio_.push(p.pcm.data(), size_t(frames) * 2 * sizeof(float), ptsMs, p.audioDiscontinuity);
+                if (!p.audioSamples) log::info("xbox-web-audio", std::format("first Opus block samples={} accepted={}", frames, accepted));
+                p.audioDiscontinuity = false;
+                p.audioSamples += uint64_t(frames);
+            };
+        }
         callbacks.offer = [&p](std::string sdp) {
             std::lock_guard lock(p.signalTaskMutex);
             p.signalTasks.push_back({true, std::move(sdp), {}});
@@ -410,12 +417,24 @@ void XboxWebSource::run(XboxConnectDesc desc) {
                 std::lock_guard lock(p.stateMutex);
                 p.lastConnectionState = state;
             }
-            p.stateCv.notify_all();
-            if (state == "connected") p.connected = true;
-            else if (state == "failed" || state == "closed") {
+            if (state == "connected") {
+                p.connected = true;
+                p.stateCv.notify_all();
+            } else if (state == "failed" || state == "closed") {
                 p.connected = false;
-                p.end("connection lost", L"与主机的连接中断了。");
+                p.inputReady = false;
+                p.end("connection lost", p.streaming.load()
+                    ? L"与主机的连接中断了。"
+                    : xbox::describeIceOrConnectionFailure("WebRTC " + state, 2));
+            } else {
+                p.stateCv.notify_all();
             }
+        };
+        callbacks.inputReady = [&p] {
+            log::info("xbox-web", "input and control channels ready");
+            p.inputReady = true;
+            p.connected = true;
+            p.stateCv.notify_all();
         };
         callbacks.rumble = [&p](const xbox::WebRumble& r) {
             const auto level = [](double v) { return uint8_t(std::clamp(v, 0.0, 1.0) * 255.0); };
@@ -461,7 +480,7 @@ void XboxWebSource::run(XboxConnectDesc desc) {
                         p.web.sendRemoteIce(remote);
                     } catch (const std::exception& e) {
                         log::error("xbox-web", std::string("ICE exchange: ") + e.what());
-                        p.end("ice exchange failed", L"Xbox 连接失败：ICE 交换出错（" + widen(e.what()) + L"）。");
+                        p.end("ice exchange failed", xbox::describeIceOrConnectionFailure(e.what(), 2));
                     }
                 }
             }
@@ -471,7 +490,8 @@ void XboxWebSource::run(XboxConnectDesc desc) {
             const std::string why = p.web.startFailureReason();
             fail(L"WebView2 启动失败" + (why.empty()
                 ? std::wstring(L"（超时）。请确认已安装 Microsoft Edge WebView2 运行时。")
-                : L"：" + widen(why)));
+                : L"：" + widen(why)),
+                "webview-init-failed");
             return;
         }
         if (cancelled()) { fail(L"已取消。"); return; }
@@ -484,6 +504,7 @@ void XboxWebSource::run(XboxConnectDesc desc) {
             {"pollingRate", 250},
             {"vibration", true},
             {"deadzone", 0.0},   // SDL already applies the user's deadzone
+            {"controlOnly", p.desc.controlOnly},
         };
         if (p.desc.profile.videoBitrateKbps > 0) config["videoBitrate"] = p.desc.profile.videoBitrateKbps;
         if (p.desc.profile.audioBitrateKbps > 0) config["audioBitrate"] = p.desc.profile.audioBitrateKbps;
@@ -495,21 +516,27 @@ void XboxWebSource::run(XboxConnectDesc desc) {
         }
         p.web.startSession(config.dump());
 
-        // Wait for the WebRTC connection (offer/ICE exchange runs in the callbacks).
+        // Wait for the WebRTC connection (and input-channel handshake in controlOnly mode).
         {
             std::unique_lock lock(p.stateMutex);
-            const bool up = p.stateCv.wait_for(lock, std::chrono::seconds(60),
-                [&] { return p.connected.load() || p.ended.load() || cancelled(); });
-            if (!up || (!p.connected.load() && !cancelled())) {
-                fail(L"主机连上了，但没有完成握手。请重试。");
+            const bool up = p.stateCv.wait_for(lock, std::chrono::seconds(60), [&] {
+                const bool ready = p.desc.controlOnly ? p.inputReady.load() : p.connected.load();
+                return ready || p.ended.load() || cancelled();
+            });
+            if (cancelled()) { fail(L"已取消。"); return; }
+            if (p.ended.load()) {
+                std::wstring reason;
+                std::string code;
+                { std::lock_guard endLock(p.endMutex); reason = p.endReason; code = p.disconnectReason; }
+                fail(reason.empty() ? xbox::describeIceOrConnectionFailure({}, 2) : std::move(reason), std::move(code));
                 return;
             }
-        }
-        if (cancelled()) { fail(L"已取消。"); return; }
-        if (p.ended.load()) {
-            std::lock_guard lock(p.endMutex);
-            fail(p.endReason.empty() ? L"Xbox 连接失败。" : p.endReason);
-            return;
+            if (!up) {
+                fail(p.connected.load() ? xbox::describeHandshakeTimeout(2)
+                                        : xbox::describeIceOrConnectionFailure("timed out", 2),
+                     "connection timeout");
+                return;
+            }
         }
 
         // The service's advisory pulse; keep the historical 30 s unless faster.
@@ -519,7 +546,10 @@ void XboxWebSource::run(XboxConnectDesc desc) {
         } catch (const std::exception& e) {
             log::warn("xbox-web", std::string("configuration: ") + e.what());
         }
-        if (p.desc.resolution != xbox::StreamResolution::Auto) {
+        if (p.desc.controlOnly) {
+            p.width = 1280;
+            p.height = 720;
+        } else if (p.desc.resolution != xbox::StreamResolution::Auto) {
             const auto [vw, vh] = xbox::streamExtent(p.desc.resolution);
             p.width = vw;
             p.height = vh;
@@ -532,7 +562,8 @@ void XboxWebSource::run(XboxConnectDesc desc) {
         // Hand token renewal to the keepalive worker so keepalive(id, renew) does not double-refresh.
         p.api->setTokenRefresh({});
         p.stopDecode = false;
-        p.decodeThread = std::thread([this] { decodeLoop(); });
+        if (!p.desc.controlOnly) p.decodeThread = std::thread([this] { decodeLoop(); });
+        else log::info("xbox-web-control", "ready; V2 lightweight controlOnly active (decode, audio and frame IPC disabled)");
         p.keepaliveThread = std::thread([&p, cancelled, expiresAt = access.expiresAt]() mutable {
             auto next = Clock::now() + std::chrono::seconds(p.keepaliveSeconds);
             auto nextRenewal = Clock::time_point::min();
@@ -623,7 +654,8 @@ void XboxWebSource::run(XboxConnectDesc desc) {
         }
     } catch (const xbox::ServiceError& e) {
         log::error("xbox-web", std::format("service error {} {}", e.status, e.what()));
-        std::wstring message = xbox::describeXboxError(e.body);
+        std::wstring message = xbox::describeServiceBodyFailure(e.body);
+        if (message.empty()) message = xbox::describeXboxError(e.body);
         if (message.empty()) {
             if (e.status == 401 || e.status == 403 || std::string(e.what()) == "sign-in expired") message = L"Xbox 登录已失效，请重新登录。";
             else message = std::format(L"Xbox 服务返回错误（HTTP {}）。", e.status);
@@ -632,9 +664,14 @@ void XboxWebSource::run(XboxConnectDesc desc) {
         else setState(XboxStats::State::Failed, std::move(message));
     } catch (const xbox::NetworkError& e) {
         log::error("xbox-web", std::string("network: ") + e.what());
-        std::wstring message = cancel_ ? L"已取消。" : L"连不上 Xbox 服务，请检查网络。（" + widen(e.what()) + L"）";
+        std::wstring message = cancel_ ? L"已取消。" : L"连不上 Xbox 服务，请检查网络、Windows 代理或 Clash TUN / 加速器分流设置。（" + widen(e.what()) + L"）";
         if (!initialized_) fail(std::move(message));
         else setState(XboxStats::State::Failed, std::move(message));
+        if (p.desc.controlOnly && !cancelled()) {
+            std::lock_guard lock(mutex_);
+            stats_.reconnectable = true;
+            stats_.disconnectReason = "connection lost";
+        }
     } catch (const std::exception& e) {
         log::error("xbox-web", std::string("session failed: ") + e.what());
         if (!initialized_) fail(L"Xbox 串流出错：" + widen(e.what()));
@@ -911,8 +948,10 @@ void XboxWebSource::controller(const remoteplay::ControllerState& state) {
     }
     const auto now = Clock::now();
     const auto us = std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count();
-    const remoteplay::ControllerState effective = native ? remoteplay::ControllerState{}
-        : (mapped ? mapped->sample(us, state) : state);
+    std::optional<remoteplay::ControllerState> mappedSample;
+    if (mapped) mappedSample = mapped->sample(us, state);
+    // V2 does not implement native remote keyboard/mouse; never black out gamepad input when native is toggled.
+    const remoteplay::ControllerState effective = xbox::resolveWebGamepadState(state, mappedSample, native);
     const std::string message = xbox::gamepadStateJson(effective).dump();
     std::lock_guard lock(p.inputMutex);
     if (!p.streaming.load() || !p.desc.gamepad) return;
@@ -926,9 +965,22 @@ void XboxWebSource::controller(const remoteplay::ControllerState& state) {
 void XboxWebSource::setMappedController(std::weak_ptr<remoteplay::MappedController> mapped, bool native) {
     const auto session = p_.load();
     if (!session) return;
+    if (native)
+        log::warn("xbox-web", "nativeXbox keyboard/mouse is not supported on V2 transport; keeping virtual gamepad input active");
     std::lock_guard lock(session->inputMutex);
-    session->native = native;
+    session->native = false;
     session->mapped = std::move(mapped);
+}
+
+void XboxWebSource::resyncGamepad() {
+    const auto session = p_.load();
+    if (!session) return;
+    auto& p = *session;
+    if (!p.streaming.load() || p.ended.load() || cancel_.load()) return;
+    log::info("xbox-web", "resync gamepad 0 requested");
+    p.web.resyncGamepad();
+    std::lock_guard lock(p.inputMutex);
+    p.padSent = false;
 }
 
 void XboxWebSource::nativeKey(xbox::KeyboardFrame) {}
@@ -1044,16 +1096,19 @@ void XboxWebSource::close() noexcept {
         p.web.stop();
         p.hardwareDecodeStatus.store(false, std::memory_order_relaxed);
         if (p.decoderOpen) { p.decoder.close(); p.decoderOpen = false; }
-        // End the console session off-thread (v1 teardown contract).
+        // End the console session. Capture-side controlOnly waits for this
+        // bounded DELETE before handing the console's one slot to full streaming.
         if (p.api && !p.sessionId.empty()) {
-            std::thread([host = p.host, token = p.gsToken, id = std::exchange(p.sessionId, {})] {
+            const auto endSession = [host = p.host, token = p.gsToken, id = std::exchange(p.sessionId, {})] {
                 try {
                     xbox::StreamApi(xbox::makeWinHttpTransport(), host, token).stop(id);
                     log::info("xbox-web", "session " + id + " stopped");
                 } catch (const std::exception& e) {
                     log::warn("xbox-web", std::string("session stop: ") + e.what());
                 }
-            }).detach();
+            };
+            if (p.desc.controlOnly) endSession();
+            else std::thread(endSession).detach();
         }
     }
     audio_.stop();

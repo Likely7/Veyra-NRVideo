@@ -8,6 +8,8 @@
 #include <rtc/rtc.hpp>
 
 #include <nlohmann/json.hpp>
+#include <algorithm>
+#include <format>
 #include <random>
 #include <sstream>
 
@@ -111,6 +113,10 @@ std::string withoutCandidates(const std::string& sdp) {
     return out;
 }
 
+VOID CALLBACK gamepadTimerCallback(PTP_CALLBACK_INSTANCE, PVOID context, PTP_TIMER) {
+    static_cast<WebRtcSession*>(context)->tickControl(true);
+}
+
 } // namespace
 
 WebRtcSession::WebRtcSession() { logOnce(); }
@@ -163,7 +169,12 @@ bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono:
         else config.iceServers.emplace_back(host, port);
     }
     auto connection = std::make_shared<rtc::PeerConnection>(config);
-    { std::lock_guard lock(gate_->mutex); pc_ = std::move(connection); }
+    {
+        std::lock_guard lock(gate_->mutex);
+        pc_ = std::move(connection);
+        gamepadAddPending_ = false;
+        if (!gamepadTimer_) gamepadTimer_ = CreateThreadpoolTimer(&gamepadTimerCallback, this, nullptr);
+    }
 
     pc_->onStateChange([this, gate=gate_](rtc::PeerConnection::State state) {
         std::lock_guard callbackLock(gate->mutex);if(!gate->open)return;
@@ -364,14 +375,13 @@ void WebRtcSession::onMessageChannel(const std::string& text) {
     const std::string type = j.value("type", "");
     if (type == "HandshakeAck") {
         log::info("xbox", "handshake acknowledged");
-        // Control: authorise, then announce pad 0 (the reference client adds, removes and re-adds it).
+        // Control: authorise, then remove pad 0 and schedule the add 500 ms later
+        // (a 0 ms add/remove/add burst races the console's virtual pad registration).
         const auto sendControl = [this](const std::string& s) {
             return sendBinary(control_,reinterpret_cast<const uint8_t*>(s.data()),s.size());
         };
         bool initialized=sendControl(json{{"message", "authorizationRequest"}, {"accessKey", "4BDB3609-C1F1-4195-9B37-FEFF45DA8B8E"}}.dump());
-        initialized &= sendControl(json{{"message", "gamepadChanged"}, {"gamepadIndex", 0}, {"wasAdded", true}}.dump());
-        initialized &= sendControl(json{{"message", "gamepadChanged"}, {"gamepadIndex", 0}, {"wasAdded", false}}.dump());
-        initialized &= sendControl(json{{"message", "gamepadChanged"}, {"gamepadIndex", 0}, {"wasAdded", true}}.dump());
+        initialized &= scheduleGamepadResyncLocked();
         if (requestResolution_) {
             // Greenlight PR #1752 and Veyra PR #274 send both messages to request a home-stream profile.
             const json extent = {{"width", videoWidth_}, {"height", videoHeight_}};
@@ -429,21 +439,70 @@ void WebRtcSession::onInputChannel(const uint8_t* data, size_t size) {
     }
 }
 
+void WebRtcSession::armGamepadTimerLocked(std::chrono::steady_clock::duration delay) {
+    if (!gamepadTimer_) return;
+    const auto ticks100ns = std::chrono::duration_cast<std::chrono::nanoseconds>(delay).count() / 100;
+    const int64_t relative = -std::max<int64_t>(10000, ticks100ns); // negative = relative 100 ns interval (>= 1 ms)
+    ULARGE_INTEGER u{};
+    u.QuadPart = static_cast<ULONGLONG>(relative);
+    FILETIME due{};
+    due.dwLowDateTime = u.LowPart;
+    due.dwHighDateTime = u.HighPart;
+    SetThreadpoolTimer(static_cast<PTP_TIMER>(gamepadTimer_), &due, 0, 0);
+}
+
+bool WebRtcSession::scheduleGamepadResyncLocked() {
+    const std::string removed = json{{"message", "gamepadChanged"}, {"gamepadIndex", 0}, {"wasAdded", false}}.dump();
+    if (!sendBinary(control_, reinterpret_cast<const uint8_t*>(removed.data()), removed.size())) return false;
+    gamepadAddPending_ = true;
+    gamepadAddDue_ = Clock::now() + kGamepadResyncDelay;
+    armGamepadTimerLocked(kGamepadResyncDelay);
+    log::info("xbox", std::format("gamepad 0 resync scheduled ({} ms)", kGamepadResyncDelay.count()));
+    return true;
+}
+
+void WebRtcSession::flushPendingGamepadAddLocked(bool fromTimer) {
+    if (!gamepadAddPending_ || !gate_->open || closed_ || !handshakeDone_) return;
+    const auto now = Clock::now();
+    if (now < gamepadAddDue_) {
+        if (fromTimer) armGamepadTimerLocked(gamepadAddDue_ - now);
+        return;
+    }
+    gamepadAddPending_ = false;
+    const std::string added = json{{"message", "gamepadChanged"}, {"gamepadIndex", 0}, {"wasAdded", true}}.dump();
+    if (sendBinary(control_, reinterpret_cast<const uint8_t*>(added.data()), added.size()))
+        log::info("xbox", "gamepad 0 registered (delayed add)");
+}
+
+bool WebRtcSession::resyncGamepad() {
+    std::lock_guard lock(gate_->mutex);
+    if (!gate_->open || closed_ || !handshakeDone_) return false;
+    return scheduleGamepadResyncLocked();
+}
+
+void WebRtcSession::tickControl(bool fromTimer) {
+    std::lock_guard lock(gate_->mutex);
+    flushPendingGamepadAddLocked(fromTimer);
+}
+
 void WebRtcSession::sendGamepad(const GamepadFrame& frame) {
     std::lock_guard lock(gate_->mutex);
     if(!gate_->open||!handshakeDone_)return;
+    flushPendingGamepadAddLocked(false);
     const auto report=gamepadReport(++inputSequence_,nowMs(),{frame});
     sendBinary(input_,report.data(),report.size());
 }
 void WebRtcSession::sendMouse(const MouseFrame& frame) {
     std::lock_guard lock(gate_->mutex);
     if (!gate_->open || !handshakeDone_) return;
+    flushPendingGamepadAddLocked(false);
     const auto report = mouseReport(++inputSequence_, nowMs(), frame);
     sendBinary(input_, report.data(), report.size());
 }
 void WebRtcSession::sendKeyboard(const KeyboardFrame& frame) {
     std::lock_guard lock(gate_->mutex);
     if (!gate_->open || !handshakeDone_) return;
+    flushPendingGamepadAddLocked(false);
     const auto report = keyboardReport(++inputSequence_, nowMs(), frame);
     sendBinary(input_, report.data(), report.size());
 }
@@ -473,7 +532,20 @@ void WebRtcSession::requestKeyframe() {
 
 void WebRtcSession::close() {
     if (closed_.exchange(true)) return;
-    {std::lock_guard lock(gate_->mutex);gate_->open=false;handshakeDone_=false;connected_=false;}
+    {
+        std::lock_guard lock(gate_->mutex);
+        gate_->open=false;
+        handshakeDone_=false;
+        connected_=false;
+        gamepadAddPending_=false;
+    }
+    if (gamepadTimer_) {
+        auto* timer = static_cast<PTP_TIMER>(gamepadTimer_);
+        SetThreadpoolTimer(timer, nullptr, 0, 0);
+        WaitForThreadpoolTimerCallbacks(timer, TRUE);
+        CloseThreadpoolTimer(timer);
+        gamepadTimer_ = nullptr;
+    }
     // Wait for current callbacks via the gate, then detach callbacks before
     // releasing channels. Do not hold the gate while library callbacks reset.
     for(const auto& dc:{chat_,control_,input_,message_})if(dc)dc->resetCallbacks();

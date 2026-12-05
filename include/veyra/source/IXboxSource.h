@@ -33,6 +33,7 @@ public:
     virtual void videoReset(bool resetAudio = true) = 0;
     virtual void controller(const remoteplay::ControllerState& state) = 0;
     virtual void setMappedController(std::weak_ptr<remoteplay::MappedController>, bool native) = 0;
+    virtual void resyncGamepad() {}
     virtual void nativeKey(xbox::KeyboardFrame) = 0;
     virtual void nativeMouse(xbox::MouseFrame) = 0;
     virtual remoteplay::ControllerFeedback takeFeedback() = 0;

@@ -430,6 +430,11 @@ int main(){
         check(back&&pairs>=58&&pairs<=62,"2 s in a row at or under 1.00x restore the allowance");
         check(gate.apply(now+=333333,1.01,fg)==0&&gate.apply(now+=333333,0.99,fg)==0,"one pair over 1.00x switches it off again");
         check(gate.apply(now+=333333,std::nullopt,fg)==0,"no cost measured, no allowance");
+        // After >=2 s without FG cost samples (e.g. hold/skip aged out), off_ clears so a fresh
+        // in-budget probe recovers its phase allowance instead of deadlocking at 1X.
+        check(gate.apply(now+=veyra::engine::PhaseAllowanceHysteresis::kOnHold100ns,std::nullopt,fg)==0&&!gate.off(),
+              "2 s without FG samples clears stale PhaseAllowanceHysteresis off_ latch");
+        check(gate.apply(now+=333333,0.92,fg)==fg,"fresh in-budget pair after aged-out hold gets phase allowance");
         // B4: the fastest beat of the last minute.
         veyra::engine::RecentShortestInterval recent;int64_t r=300000000;
         for(int i=0;i<900;++i){recent.observe(r,333333);r+=333333;}
@@ -451,6 +456,20 @@ int main(){
         check(taper.phaseAllowance(80000000,333333)==0,"a pair 1.05x over budget earns no phase allowance");
         check(!taper.sustainableForInterval(80000000,333333,0.5,2.0),"over-budget pair with queued GPU work fails sustainability check");
         check(taper.sustainableForInterval(80000000,400000,0.5,0.0),"within-budget pair passes sustainability check");
+        // False-downgrade regression (2.2.4, field log 2026-12-04):
+        // Normal 2-batch pipelining (queuedMs=8.7 ms) at 31.34+0.34=31.68 ms on a 33.33 ms budget,
+        // and triple-P95 sum at 32.56+0.34=32.90 ms with 0 queued, MUST stay sustainable;
+        // deep queue buildup (>60% of budget = >20 ms) still tightens to 0.98x.
+        veyra::engine::FgRecoveryBudget pipelined;
+        pipelined.fgCost(30.9,80000000);pipelined.complete(31.34,true,false,80000000,30.9);
+        check(pipelined.sustainableForInterval(80000000,333333,0.34,8.73),
+              "in-budget pipelined pair (31.68 ms / 33.33 ms, queued 8.73 ms) stays sustainable");
+        veyra::engine::FgRecoveryBudget tightP95;
+        tightP95.fgCost(32.16,80000000);tightP95.complete(32.56,true,false,80000000,32.16);
+        check(tightP95.sustainableForInterval(80000000,333333,0.34,0.0),
+              "triple-P95 pair under budget (32.90 ms / 33.33 ms) stays sustainable");
+        check(!tightP95.sustainableForInterval(80000000,333333,0.34,22.0),
+              "deep queue buildup (>60% frame budget) tightens sustainability check");
         // Live Base-Cost Thermometer: base drop >= 1.5 ms sets baseCooled() and clears FgCostSettling hold.
         veyra::engine::FgRecoveryBudget thermo;
         int64_t t=90000000;

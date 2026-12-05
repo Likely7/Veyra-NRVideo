@@ -13,6 +13,8 @@
 #include <chrono>
 
 #include "veyra/Log.h"
+#include "veyra/xbox/ControlRequest.h"
+#include "veyra/xbox/ErrorDiagnostics.h"
 #include "veyra/xbox/StreamApi.h"
 
 namespace veyra::ui {
@@ -22,12 +24,14 @@ QString qs(const std::string& text) { return QString::fromUtf8(text.data(), qsiz
 
 QString describe(const std::exception& e) {
     if (const auto* service = dynamic_cast<const xbox::ServiceError*>(&e)) {
+        const std::wstring bodyHint = xbox::describeServiceBodyFailure(service->body);
+        if (!bodyHint.empty()) return veyra::ui::i18n::text(bodyHint);
         const std::wstring xerr = xbox::describeXboxError(service->body);
         if (!xerr.empty()) return veyra::ui::i18n::text(xerr);
         if (service->status == 400 || service->status == 401 || service->status == 403) return QObject::tr("Xbox 登录已失效，请重新登录。");
         return QObject::tr("Xbox 服务返回错误（HTTP %1）。").arg(service->status);
     }
-    if (dynamic_cast<const xbox::NetworkError*>(&e)) return QObject::tr("连不上 Xbox 服务，请检查网络。（%1）").arg(qs(e.what()));
+    if (dynamic_cast<const xbox::NetworkError*>(&e)) return QObject::tr("连不上 Xbox 服务，请检查网络、Windows 代理或 Clash TUN / 加速器分流设置。（%1）").arg(qs(e.what()));
     return QObject::tr("出错了：%1").arg(qs(e.what()));
 }
 
@@ -257,6 +261,7 @@ bool XboxModel::set(const QString& key, const QVariant& value) {
 }
 
 bool XboxModel::launchConsole(const QString& id, const QString& name, bool startupFullscreen) {
+    if (!loaded_) { loadSettings(); loaded_ = true; }
     if (!account_->signedIn()) { status_ = tr("请先登录 Xbox 账号。"); emit changed(); return false; }
     if (!launch_ || id.isEmpty()) return false;
     Launch launch;
@@ -293,18 +298,24 @@ bool XboxModel::connectStream() {
     for (const QVariant& c : std::as_const(consoles_)) if (c.toMap().value("id").toString() == selected_) name = c.toMap().value("name").toString();
     return launchConsole(selected_, name);
 }
-std::optional<source::XboxConnectDesc> XboxModel::controlRequest(const QString& host) const {
-    if (!account_->signedIn() || host.isEmpty()) return std::nullopt;
-    source::XboxConnectDesc request;
-    request.account = account_;
-    request.serverId = host.toStdString();
-    request.controlOnly = true;
-    request.transportEngine = 1;
-    for (const auto& console : consoles_) {
-        const auto fields = console.toMap();
-        if (fields.value("id").toString() == host) request.consoleName = fields.value("name").toString().toStdString();
+std::optional<source::XboxConnectDesc> XboxModel::controlRequest(const QString& host) {
+    if (!loaded_) {
+        loadSettings();
+        loaded_ = true;
+        emit changed();
     }
-    return request;
+    if (!account_->signedIn() || host.isEmpty()) return std::nullopt;
+    std::string consoleName;
+    for (const auto& console : std::as_const(consoles_)) {
+        const auto fields = console.toMap();
+        if (fields.value("id").toString() == host) {
+            consoleName = fields.value("name").toString().toStdString();
+            break;
+        }
+    }
+    return xbox::makeControlConnectDesc(
+        account_, host.toStdString(), std::move(consoleName),
+        {transportEngine_, turnUrl_.toStdString(), turnUser_.toStdString(), turnPass_.toStdString()});
 }
 
 bool XboxModel::resumeLast() { return resumeLast(false); }

@@ -558,7 +558,7 @@ void QmlPlayerBridge::updateRunStatus() {
         if (s.fgStepDownAutoRegulate) {
             fgStepText = tr("%1 %2X 已触发 VFG 自动调控，%3").arg(tier).arg(requested).arg(what);
         } else {
-            fgStepText = s.fgStepDownFullMs > 0 && s.fgStepDownBudgetMs > 0
+            fgStepText = s.fgStepDownFullMs > 0 && s.fgStepDownBudgetMs > 0 && s.fgStepDownFullMs > s.fgStepDownBudgetMs
                 ? tr("%1 %2X 每对约 %3 ms，超出 %4 ms 预算，%5").arg(tier).arg(requested)
                       .arg(s.fgStepDownFullMs, 0, 'f', digits).arg(s.fgStepDownBudgetMs, 0, 'f', digits).arg(what)
                 : tr("%1 %2X 超出显卡预算，%3").arg(tier).arg(requested).arg(what);
@@ -592,8 +592,9 @@ void QmlPlayerBridge::updateRunStatus() {
     else if (active) status = tr("采样中");
     else if (s.transport == engine::TransportState::Paused) status = tr("已暂停");
     // P0-2: a step-down the user did not choose is named with its numbers. Applied after
-    // the regular judgement, never over an error, recovery or settings change.
-    if (!fgStepText.isEmpty() && active && !s.applying && !s.failed && !s.remoteRecovering) {
+    // the regular judgement, never over an error, recovery or settings change, and not for
+    // refresh-alignment-only VFG auto-regulate when GPU is within budget.
+    if (!fgStepText.isEmpty() && !s.fgStepDownAutoRegulate && active && !s.applying && !s.failed && !s.remoteRecovering) {
         status = uiText(L"补帧调度降档"); level = QStringLiteral("warn");
         action = tr("性能不足"); hint = fgStepText + tr("。") + fgStepAdvice;
         secondaryFgWarning = false;

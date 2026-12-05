@@ -62,6 +62,11 @@ struct WebView2HostCallbacks {
     std::function<void(std::vector<IceCandidate> candidates)> ice;
     // RTCPeerConnection state and page readiness/failure.
     std::function<void(std::string state)> state;
+    // Fired once the console acknowledged the message-channel handshake and
+    // opened the control/input channels (used by controlOnly readiness).
+    std::function<void()> inputReady;
+    // Lightweight keepalive counter reported by controlOnly mode (no frame payload).
+    std::function<void(uint32_t frames)> keepalive;
     std::function<void(WebRumble)> rumble;
     std::function<void()> ready;                       // bundle executed
     std::function<void(std::string reason)> failed;    // environment/page/process failure
@@ -87,6 +92,7 @@ public:
     void sendAnswer(const std::string& sdp);
     void sendRemoteIce(const std::vector<IceCandidate>& candidates);
     void sendGamepad(const std::string& stateJson);
+    void resyncGamepad();
     void sendStop();
     // Explicit keyframe request (loss/decode recovery). The player's Control
     // channel also pulses every 5 s on its own; this maps to {type:'keyframe'}.

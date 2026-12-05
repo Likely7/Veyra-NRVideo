@@ -546,6 +546,31 @@ ColumnLayout {
         }
 
         FeelSection {
+            objectName: "controller-panel-auto-driving"
+            label: qsTr("步行／驾驶自动切换")
+            expanded: true
+            ToggleRow {
+                visible: !page.xbox
+                label: qsTr("PS5 自适应扳机自动识别（如 GTA V）")
+                hint: qsTr("根据 PS5 阻力扳机信号自动切换步行与驾驶（需在主机开启扳机效果）。按 %1 手动切换始终生效。").arg(page.input?.driveKeyLabel || "F6")
+                hintBelow: true
+                setting: "autoDrivingTrigger"
+            }
+            ToggleRow {
+                label: qsTr("进出载具时切换布局")
+                hint: qsTr("按下 %1 对应的键后延时切换。").arg(labels.names[3])
+                hintBelow: true
+                setting: "autoDriving"
+            }
+            TuneSlider {
+                setting: "autoDriveMs"
+                label: qsTr("进出载具切换延时")
+                visible: page.tune.autoDriving === true
+                minimum: 200; maximum: 3000; step: 50; initial: 1200; unit: " ms"
+            }
+        }
+
+        FeelSection {
             objectName: "controller-panel-driving-feel"
             visible: page.driving
             label: qsTr("驾驶")
@@ -567,18 +592,6 @@ ColumnLayout {
                 label: qsTr("鼠标转向灵敏度")
                 visible: page.tune.mouseSteering === true
                 minimum: .1; maximum: 6; step: .1; initial: 1; decimals: 1; unit: "×"
-            }
-            ToggleRow {
-                label: qsTr("进出载具时切换布局")
-                hint: qsTr("按下 %1 对应的键后延时切换。").arg(labels.names[3])
-                hintBelow: true
-                setting: "autoDriving"
-            }
-            TuneSlider {
-                setting: "autoDriveMs"
-                label: qsTr("进出载具切换延时")
-                visible: page.tune.autoDriving === true
-                minimum: 200; maximum: 3000; step: 50; initial: 1200; unit: " ms"
             }
         }
 
@@ -683,7 +696,7 @@ ColumnLayout {
             id: nativeXboxRow
             visible: page.xbox
             label: qsTr("Xbox 原生键鼠（实验）")
-            hint: qsTr("向 Xbox 发送键鼠报告。家用串流是否接受取决于主机和游戏，无响应时关闭此项。")
+            hint: qsTr("向 Xbox 发送键鼠报告（仅 V1 传输引擎支持；V2 增强版或主机／游戏不接受时自动保持虚拟手柄输入）。")
             hintBelow: true
             enabled: page.input !== null
             FeelSwitch {

@@ -21,7 +21,8 @@ struct ScanoutTelemetry {
     bool composed = false;
     int compositionMode = -1;
     double fps = 0.0;
-    std::optional<double> low1Fps;
+    std::optional<double> low1Fps;        // raw single-frame DXGI 1% low (diagnostics / hard gates)
+    std::optional<double> displayLow1Fps; // 200 ms DXGI micro-window 1% low (monitor-agnostic live UI/OSD)
     uint64_t displayedTotal = 0;
     uint64_t dropsTotal = 0;
     uint64_t repeatsTotal = 0;
@@ -163,6 +164,7 @@ public:
         t.supported = true;
         t.fps = rate_.rate(now100ns);
         t.low1Fps = pace_.lowFpsAvg(now100ns);
+        t.displayLow1Fps = pace_.lowFpsTimeWindowAvg(now100ns);
         return t;
     }
 

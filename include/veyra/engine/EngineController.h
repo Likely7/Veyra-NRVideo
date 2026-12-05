@@ -191,7 +191,8 @@ struct PlayerSnapshot {
     bool scanoutStatsSupported=false;
     bool scanoutComposed=false;
     std::optional<double> scanoutFps;
-    std::optional<double> scanoutLow1Fps;
+    std::optional<double> scanoutLow1Fps;        // raw single-frame DXGI 1% low (diagnostics / reports)
+    std::optional<double> scanoutDisplayLow1Fps; // 4-frame DXGI micro-window 1% low (live UI / OSD)
     uint64_t scanoutDisplayed=0,scanoutDrops=0,scanoutRepeats=0,scanoutMultiRepeats=0;
     bool displayLockActive=false;
     uint32_t flowPerf=0;int contentFps=0;
@@ -355,6 +356,7 @@ public:
     // Pad and rumble for the running Xbox session; no-ops when none is streaming.
     void xboxController(const remoteplay::ControllerState&);
     remoteplay::ControllerFeedback xboxFeedback();
+    bool xboxResyncGamepad();
     uint64_t xboxInputTarget() const;
     bool xboxMappedController(uint64_t target, std::weak_ptr<remoteplay::MappedController>, bool native);
     void xboxNativeKey(uint64_t target, xbox::KeyboardFrame);

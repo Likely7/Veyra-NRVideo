@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -112,6 +113,35 @@ int main() {
     full.leftX = 16000; full.leftY = -16000; full.rightX = -8000; full.rightY = 8000;
     full.l2 = 200; full.r2 = 100;
     roundTrip(full, "combined state round-trip");
+
+    // V2 nativeXbox blackout guard: V2 has no native K/M report channel, so requesting
+    // native=true must NEVER zero out mapped virtual gamepad or physical gamepad input.
+    {
+        remoteplay::ControllerState physical;
+        physical.inputActive = true;
+        physical.buttons = B::Square;
+        physical.leftX = 12000;
+        physical.l2 = 180;
+
+        remoteplay::ControllerState mapped = full;
+        const auto withMappedNative = xbox::resolveWebGamepadState(physical, mapped, true);
+        const auto withMappedNormal = xbox::resolveWebGamepadState(physical, mapped, false);
+        check(withMappedNative == mapped && withMappedNative == withMappedNormal,
+              "V2 nativeXbox=true preserves mapped virtual gamepad state instead of zeroing");
+        const json mappedJson = gamepadStateJson(withMappedNative);
+        check(mappedJson["A"].get<int>() == 1 && mappedJson["B"].get<int>() == 1 &&
+              mappedJson["LeftThumbXAxis"].get<double>() > 0.4 &&
+              mappedJson["LeftTrigger"].get<double>() > 0.7,
+              "V2 nativeXbox=true serializes non-zero mapped gamepad JSON");
+
+        const auto withPhysicalNative = xbox::resolveWebGamepadState(physical, std::nullopt, true);
+        check(withPhysicalNative == physical,
+              "V2 nativeXbox=true without mapped controller preserves physical gamepad state");
+        const json physicalJson = gamepadStateJson(withPhysicalNative);
+        check(physicalJson["X"].get<int>() == 1 && physicalJson["LeftThumbXAxis"].get<double>() > 0.3 &&
+              physicalJson["LeftTrigger"].get<double>() > 0.6,
+              "V2 nativeXbox=true serializes non-zero physical gamepad JSON");
+    }
 
     std::printf("v2 gamepad mapping: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;

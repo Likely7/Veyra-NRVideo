@@ -93,7 +93,50 @@ public:
         if(mean<=0.0)return {};
         return 10000000.0/mean;
     }
-    static constexpr int64_t kWindow=100000000,kGap=50000000;
+    // Contiguous 200 ms time-based real-scanout micro-window 1% low average over the last ten seconds.
+    // Measures the true displayed frame rate across every contiguous >= 200 ms DXGI scanout span
+    // (never crossing breakContinuity()/disjoint gaps), then averages the slowest 1% frame-times
+    // and converts to FPS. Scales cleanly from 24 fps to 360+ fps across all monitors (fixed-refresh
+    // integer, non-integer pulldown like 90@120 / 60@144 / 150@320 / 240@320, and VRR), eliminating
+    // single-refresh VSync grid quantization cliffs (e.g. 90@120 Hz -> ~86 fps instead of 68/60) while
+    // still dropping faithfully on genuine freezes, game dips, or DF 12-02 30 fps oscillation.
+    std::optional<double> lowFpsTimeWindowAvg(int64_t now,int64_t microWindow100ns=kMicroWindow100ns,
+                                              int64_t window100ns=kWindow)const{
+        if(microWindow100ns<=0||intervals_.empty())return {};
+        std::vector<double> recent;recent.reserve(intervals_.size());
+        size_t runStart=0;
+        int64_t runSum=0,prevTime=0;
+        for(size_t i=0;i<intervals_.size();++i){
+            const auto [t,dt]=intervals_[i];
+            if(dt<=0){runStart=i+1;runSum=0;prevTime=0;continue;}
+            const bool contiguous=(i>runStart&&t-dt==prevTime);
+            if(!contiguous){
+                runStart=i;
+                runSum=dt;
+            }else{
+                runSum+=dt;
+            }
+            prevTime=t;
+            while(runStart<i&&runSum-intervals_[runStart].second>=microWindow100ns){
+                runSum-=intervals_[runStart].second;
+                ++runStart;
+            }
+            if(runSum>=microWindow100ns&&t>now-window100ns){
+                const size_t frames=i-runStart+1;
+                recent.push_back(double(runSum)/double(frames));
+            }
+        }
+        if(recent.size()<kMinIntervals)return {};
+        const size_t slowestCount=(std::max<size_t>)(1,size_t(std::ceil(0.01*double(recent.size()))));
+        const size_t split=recent.size()-slowestCount;
+        std::nth_element(recent.begin(),recent.begin()+std::ptrdiff_t(split),recent.end());
+        double sum=0.0;
+        for(size_t i=split;i<recent.size();++i)sum+=recent[i];
+        const double mean=sum/double(slowestCount);
+        if(mean<=0.0)return {};
+        return 10000000.0/mean;
+    }
+    static constexpr int64_t kWindow=100000000,kGap=50000000,kMicroWindow100ns=2000000;
     static constexpr size_t kMinIntervals=100;
 private:
     int64_t last_=0;

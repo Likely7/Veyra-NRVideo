@@ -131,10 +131,10 @@ bool QmlPlayerBridge::scanoutStatsActive() const {
 bool QmlPlayerBridge::scanoutFpsKnown() const { return scanoutStatsActive(); }
 double QmlPlayerBridge::scanoutFps() const { return scanoutStatsActive() ? *impl_->snapshot.scanoutFps : 0.0; }
 bool QmlPlayerBridge::scanoutLowFpsKnown() const {
-    return scanoutStatsActive() && impl_->snapshot.scanoutLow1Fps.has_value();
+    return scanoutStatsActive() && impl_->snapshot.scanoutDisplayLow1Fps.has_value();
 }
 double QmlPlayerBridge::scanoutLowFps() const {
-    return scanoutLowFpsKnown() ? *impl_->snapshot.scanoutLow1Fps : 0.0;
+    return scanoutLowFpsKnown() ? *impl_->snapshot.scanoutDisplayLow1Fps : 0.0;
 }
 bool QmlPlayerBridge::scanoutComposed() const { return impl_->snapshot.scanoutComposed; }
 double QmlPlayerBridge::scanoutDrops() const { return double(impl_->snapshot.scanoutDrops); }

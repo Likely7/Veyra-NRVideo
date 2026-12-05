@@ -57,6 +57,7 @@ public:
     // Controller 0; on change and at least every 33 ms (console heartbeat).
     void controller(const remoteplay::ControllerState& state) override;
     void setMappedController(std::weak_ptr<remoteplay::MappedController>, bool native) override;
+    void resyncGamepad() override;
     void nativeKey(xbox::KeyboardFrame) override;
     void nativeMouse(xbox::MouseFrame) override;
     remoteplay::ControllerFeedback takeFeedback() override;

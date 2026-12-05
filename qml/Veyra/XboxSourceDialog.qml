@@ -165,8 +165,8 @@ DialogLayer {
         }
         VRow {
             visible: !xbDialog.chooseForCapture
-            label: qsTr("手柄")
-            hint: qsTr("把电脑手柄当作主机上的手柄")
+            label: qsTr("手柄与键鼠输入")
+            hint: qsTr("把电脑手柄和键鼠映射当作主机上的手柄输入")
             VSwitch { objectName: "xbox-gamepad"; checked: xbDialog.st.gamepad !== false; onToggled: checked => xbDialog.xb.set("gamepad", checked) }
         }
         XboxResolutionRow {

@@ -575,13 +575,13 @@ struct QmlPlayerBridge::Impl {
     bool acquirePad(unsigned user) {
         const bool ok = controller.start(); // no-op once initialized
         padUsers |= user;
-        controller.setFollowLastPressed((padUsers & PadPs5Control) != 0);
+        controller.setFollowLastPressed((padUsers & (PadPs5Control | PadXbox)) != 0);
         return ok;
     }
     void releasePad(unsigned user) {
         padUsers &= ~user;
         if (!padUsers) controller.stop();
-        else controller.setFollowLastPressed((padUsers & PadPs5Control) != 0);
+        else controller.setFollowLastPressed((padUsers & (PadPs5Control | PadXbox)) != 0);
     }
 #endif
     std::jthread ps5Worker;                  // last: joined before what it touches

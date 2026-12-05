@@ -54,6 +54,19 @@ public:
         Kind kind=Kind::OnTime;
     };
     static constexpr int64_t kEarlyBand100ns=10000,kHoldBand100ns=3000;
+    // Post-slip backward hold hysteresis (capped to 15% of period):
+    // - After a Repeat beat crossing OR a near-latch late slip on a non-faster-than-panel
+    //   integer cadence (e.g. 59.94@60 Hz where inline Present + flip crosses latch ~0.4-1.2 ms
+    //   before deadline reaches latchOf(target)), hold same-refresh bounce-backs up to 1.5 ms
+    //   for ~2.0 s (`kRepeatSlipGraceWindow100ns`, clamped to [60, 240] frames) so beat crossings
+    //   never cascade into Behind drops or double crossings even with -200 ppm drift / phase jitter.
+    // - On faster-than-panel streams (e.g. 60.06@60, 120.12@120) or mid-refresh late stalls,
+    //   keep the tight 2-frame / 1.0 ms late grace so steady latency never drifts beyond +1.0 ms.
+    static constexpr int64_t kRepeatSlipHoldBand100ns=15000,kLateSlipHoldBand100ns=10000;
+    static constexpr int64_t kRepeatSlipGraceWindow100ns=20000000; // 2.0 s
+    static constexpr int64_t kDriftMeasureSpan100ns=10000000;      // 1.0 s cadence drift window
+    static constexpr int64_t kFasterDriftMargin100ns=3000;         // -0.3 ms/s (~-300 ppm) => faster than panel
+    static constexpr unsigned kRepeatSlipGraceFrames=60,kRepeatSlipMaxGraceFrames=240,kLateSlipGraceFrames=2;
     // Released at least this long after the vblank before the target, never between latch and vblank.
     static constexpr int64_t kGuard100ns=3000;
     // Safety margin ahead of (latch + expectedFlip) before target vblank. Frames whose schedule
@@ -66,7 +79,8 @@ public:
     static constexpr int64_t kHardMiss100ns=2000;
     // Present() to flip-ready: prepared (pre-blitted) flip vs unprepared inline blit.
     static constexpr int64_t kPreparedFlip100ns=3500,kUnpreparedFlip100ns=10000;
-    static constexpr double kIntegerRatioTolerance=0.08;
+    static constexpr int64_t kMultiRefreshHoldBand100ns=5000;
+    static constexpr double kIntegerRatioTolerance=0.08,kMaxIntegerRatioTolerance=0.16;
     static constexpr unsigned kAnchorFrames=3;
 
     struct EligibilityInput {
@@ -109,14 +123,24 @@ public:
         return gridFresh && periodValid && ratio >= 0.9 && ratio <= 2.6 && runway >= 30000.0;
     }
 
-    void reset(){lastTarget_=0;lastDeadline_=0;anchoredCount_=0;}
+    void reset(){
+        lastTarget_=0;lastDeadline_=0;postSlipBand_=0;
+        anchoredCount_=0;postSlipGrace_=0;
+        driftAnchorDeadline_=0;driftRefreshes_=0;lastStepInt_=0;fasterThanPanel_=false;
+    }
     bool locked()const{return lastTarget_!=0;}
     bool anchored()const{return anchoredCount_>=kAnchorFrames;}
     unsigned anchoredCount()const{return anchoredCount_;}
 
     // Pure decision (no state mutation); call presented() after a frame is actually presented.
+    // Optional `nextDeadline` (next frame in the same batch, e.g. real frame B after generated G):
+    // when a generated frame on a stretched pair (e.g. 50 ms game drop on 60 Hz) hard-misses its
+    // midpoint target refresh, if a free refresh slot exists strictly before `nextDeadline`'s
+    // earliest target refresh, salvage G into that free slot instead of dropping it (prevents
+    // doubling a 1-refresh game drop into a 2-refresh freeze).
     Decision decide(const Grid& grid,int64_t deadline,int64_t now,bool generated,
-                    int64_t expectedFlip=kPreparedFlip100ns,int64_t allowance=kEarlyBand100ns)const{
+                    int64_t expectedFlip=kPreparedFlip100ns,int64_t allowance=kEarlyBand100ns,
+                    int64_t nextDeadline=0)const{
         Decision d;
         if(grid.period<=0)return d;
         const double period=grid.period;
@@ -135,11 +159,13 @@ public:
         double targetIndex=naturalIndex;
         int64_t target=vblankAt(targetIndex);
 
+        double lastIndex=0.0;
         if(lastTarget_){
-            const double lastIndex=std::round(double(lastTarget_-grid.vblank)/period);
+            lastIndex=std::round(double(lastTarget_-grid.vblank)/period);
             const double rawStep=double(deadline-lastDeadline_)/period;
             const double nearestInt=std::max(1.0,std::round(rawStep));
-            const bool nearIntegerRatio=std::abs(rawStep-nearestInt)<kIntegerRatioTolerance;
+            const double ratioTol=std::min(kMaxIntegerRatioTolerance,kIntegerRatioTolerance*nearestInt);
+            const bool nearIntegerRatio=std::abs(rawStep-nearestInt)<ratioTol;
             d.nearIntegerRatio=nearIntegerRatio;
 
             const int64_t next=vblankAt(lastIndex+1.0);
@@ -155,12 +181,35 @@ public:
                     target=continuity;
                     d.kind=Kind::Held;
                 }else if(target<next){
-                    // Only Held when targeting the exact same refresh as the previous frame within kHoldBand100ns.
+                    const int64_t backwardHold=postSlipGrace_>0
+                        ?std::max(kHoldBand100ns,std::min<int64_t>(postSlipBand_,int64_t(std::llround(period*0.15))))
+                        :kHoldBand100ns;
+                    // Only Held when targeting the exact same refresh as the previous frame within backwardHold
+                    // relative to the non-optimistic latch (optimistic `allowance` must never pull a frame down
+                    // into an occupied `lastIndex` only to condemn it as Behind).
                     // Strictly earlier than lastTarget_ (more than a full refresh behind) is ALWAYS Behind.
-                    d.kind=(sameRefreshAsLast&&latchOf(lastVblank)+allowance-deadline<=kHoldBand100ns)
+                    d.kind=(sameRefreshAsLast&&latchOf(lastVblank)-deadline<=backwardHold)
                         ?Kind::Held:Kind::Behind;
                     targetIndex=lastIndex+1.0;
                     target=next;
+                }else if(target<continuity&&lastStepInt_==int64_t(std::llround(nearestInt))){
+                    // Universal integer-multiple (N >= 2, e.g. 60@120, 60@180, 48@144, 72@144, 24@72/120/144)
+                    // backward continuity hysteresis: only active when the prior step established the same
+                    // N-refresh cadence (`lastStepInt_ == nearestInt`), never across a dropped-frame gap on
+                    // a 1:1 stream (where a dropped G temporarily makes rawStep == 2). Prevents 3-1-3-1
+                    // beat-crossing ping-pong when jitter or allowance steps pull a frame 1 refresh below
+                    // `continuity` within `backwardHoldMult`.
+                    const int64_t backwardHoldMult=postSlipGrace_>0
+                        ?std::max(kMultiRefreshHoldBand100ns,std::min<int64_t>(postSlipBand_,int64_t(std::llround(period*0.30))))
+                        :kMultiRefreshHoldBand100ns;
+                    const double prevStepIndex=lastIndex+nearestInt-1.0;
+                    const int64_t prevStepVblank=vblankAt(prevStepIndex);
+                    const bool oneRefreshBelowContinuity=int64_t(std::llround(naturalIndex))==int64_t(std::llround(prevStepIndex));
+                    if(oneRefreshBelowContinuity&&latchOf(prevStepVblank)-deadline<=backwardHoldMult){
+                        targetIndex=lastIndex+nearestInt;
+                        target=continuity;
+                        d.kind=Kind::Held;
+                    }
                 }else if(target>continuity){
                     d.kind=Kind::Repeat;
                 }
@@ -169,7 +218,7 @@ public:
                 const double pulldownMaxStep=std::max(1.0,std::ceil(rawStep));
                 const int64_t pulldownMax=vblankAt(lastIndex+pulldownMaxStep);
                 if(target<next){
-                    d.kind=(sameRefreshAsLast&&latchOf(lastVblank)+allowance-deadline<=kHoldBand100ns)
+                    d.kind=(sameRefreshAsLast&&latchOf(lastVblank)-deadline<=kHoldBand100ns)
                         ?Kind::Held:Kind::Behind;
                     targetIndex=lastIndex+1.0;
                     target=next;
@@ -185,15 +234,86 @@ public:
         const int64_t presentAt=std::max(now,d.release);
         if(presentAt>target-latchTicks)d.kind=Kind::TooLate;
         // Suppress generated-frame drops until startup pipeline settle has cleanly anchored.
-        const bool hardTooLate=(d.kind==Kind::TooLate)&&(presentAt>=target-kHardMiss100ns);
+        bool hardTooLate=(d.kind==Kind::TooLate)&&(presentAt>=target-kHardMiss100ns);
+        // Stretched-pair salvage: if a generated frame would otherwise drop (hardTooLate or Behind),
+        // retarget it into a free refresh slot strictly before `nextDeadline`'s earliest refresh
+        // instead of dropping it and doubling the visible stall.
+        if(generated&&(hardTooLate||d.kind==Kind::Behind)&&nextDeadline>deadline){
+            const double earliestReachableIdx=std::ceil((double(now+expectedFlip-grid.vblank)+grid.latch)/period);
+            double salvageIdx=std::max(hardTooLate?targetIndex+1.0:targetIndex,earliestReachableIdx);
+            if(lastTarget_)salvageIdx=std::max(salvageIdx,lastIndex+1.0);
+            const int64_t nextEarliest=nextDeadline-allowance-kHoldBand100ns;
+            const double nextNaturalIdx=std::ceil((double(nextEarliest-grid.vblank)+grid.latch+double(kPreparedFlip100ns))/period);
+            if(int64_t(std::llround(salvageIdx))<int64_t(std::llround(nextNaturalIdx))){
+                const int64_t salvageTarget=vblankAt(salvageIdx);
+                const int64_t salvageRelease=safeReleaseFor(salvageIdx,salvageTarget);
+                if(std::max(now,salvageRelease)+expectedFlip<=salvageTarget-latchTicks){
+                    targetIndex=salvageIdx;
+                    target=salvageTarget;
+                    d.target=salvageTarget;
+                    d.release=salvageRelease;
+                    d.latest=latchOf(salvageTarget);
+                    d.kind=(!lastTarget_||int64_t(std::llround(salvageIdx))>int64_t(std::llround(lastIndex))+1)
+                        ?Kind::Repeat:Kind::Held;
+                    hardTooLate=false;
+                }
+            }
+        }
         d.drop=generated&&(anchoredCount_>=kAnchorFrames)&&(d.kind==Kind::Behind||hardTooLate);
         return d;
     }
 
     void presented(const Decision& d,int64_t deadline,int64_t presentTime,const Grid& grid){
-        const bool late=presentTime>d.target-int64_t(std::llround(grid.latch));
-        lastTarget_=late&&grid.period>0?d.target+int64_t(std::llround(grid.period)):d.target;
+        const int64_t latchTicks=int64_t(std::llround(grid.latch));
+        const bool late=presentTime>d.target-latchTicks;
+        // Measure long-horizon cadence drift over >=1 s of continuous near-integer steps so we
+        // distinguish slower/equal-to-panel beat slips (59.94@60, 59.94@120, 119.88@120) from
+        // faster-than-panel streams (60.06@60, 60.06@120, 120.12@120) without jitter false trips.
+        double contentStepPeriod=grid.period;
+        if(lastDeadline_&&grid.period>0.0){
+            const double rawStep=double(deadline-lastDeadline_)/grid.period;
+            const double nearestInt=std::max(1.0,std::round(rawStep));
+            const double ratioTol=std::min(kMaxIntegerRatioTolerance,kIntegerRatioTolerance*nearestInt);
+            if(std::abs(rawStep-nearestInt)<ratioTol){
+                lastStepInt_=int64_t(std::llround(nearestInt));
+                contentStepPeriod=grid.period*nearestInt;
+                if(driftRefreshes_==0)driftAnchorDeadline_=lastDeadline_;
+                driftRefreshes_+=lastStepInt_;
+                const double expectedSpan=double(driftRefreshes_)*grid.period;
+                if(expectedSpan>=double(kDriftMeasureSpan100ns)){
+                    const double actualSpan=double(deadline-driftAnchorDeadline_);
+                    fasterThanPanel_=(actualSpan<expectedSpan-double(kFasterDriftMargin100ns));
+                    driftAnchorDeadline_=deadline;
+                    driftRefreshes_=0;
+                }
+            }else{
+                lastStepInt_=0;
+                driftRefreshes_=0;
+            }
+        }
+        if(late&&grid.period>0){
+            const double actualIndex=std::ceil((double(presentTime-grid.vblank)+grid.latch)/grid.period);
+            const int64_t actualVblank=grid.vblank+int64_t(std::llround(actualIndex*grid.period));
+            lastTarget_=std::max(d.target+int64_t(std::llround(grid.period)),actualVblank);
+        }else{
+            lastTarget_=d.target;
+        }
         lastDeadline_=deadline;
+        const unsigned beatGraceFrames=contentStepPeriod>0.0
+            ?std::clamp<unsigned>(unsigned(std::ceil(double(kRepeatSlipGraceWindow100ns)/contentStepPeriod)),
+                kRepeatSlipGraceFrames,kRepeatSlipMaxGraceFrames)
+            :kRepeatSlipGraceFrames;
+        const int64_t latchOfTarget=d.target-latchTicks-kPreparedFlip100ns;
+        const bool nearLatchBeatSlip=late&&!fasterThanPanel_&&(latchOfTarget-deadline<=kRepeatSlipHoldBand100ns);
+        if(d.kind==Kind::Repeat||nearLatchBeatSlip){
+            postSlipGrace_=std::max(postSlipGrace_,beatGraceFrames);
+            postSlipBand_=std::max(postSlipBand_,kRepeatSlipHoldBand100ns);
+        }else if(late){
+            if(postSlipGrace_==0)postSlipBand_=kLateSlipHoldBand100ns;
+            postSlipGrace_=std::max(postSlipGrace_,kLateSlipGraceFrames);
+        }else if(postSlipGrace_>0){
+            if(--postSlipGrace_==0)postSlipBand_=0;
+        }
         if(!late&&d.kind==Kind::OnTime){
             if(anchoredCount_<kAnchorFrames)++anchoredCount_;
         }else if(anchoredCount_<kAnchorFrames&&(late||d.kind==Kind::Behind||d.kind==Kind::TooLate)){
@@ -202,8 +322,9 @@ public:
     }
 
 private:
-    int64_t lastTarget_=0,lastDeadline_=0;
-    unsigned anchoredCount_=0;
+    int64_t lastTarget_=0,lastDeadline_=0,postSlipBand_=0,driftAnchorDeadline_=0,driftRefreshes_=0,lastStepInt_=0;
+    unsigned anchoredCount_=0,postSlipGrace_=0;
+    bool fasterThanPanel_=false;
 };
 
 // Learns how far before its deadline this stream's generated frames are reliably flip-ready:

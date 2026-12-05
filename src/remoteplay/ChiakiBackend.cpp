@@ -109,6 +109,9 @@ struct ChiakiBackend::Impl {
     std::atomic<uint32_t> applicationReason=0;
     std::array<ControllerState::Touch,2> lastLoggedTouches{};
     bool lastLoggedTouchClick=false;
+    std::array<uint8_t,11> lastLoggedLeftTrigger{},lastLoggedRightTrigger{};
+    bool hasLoggedTriggers=false;
+    int lastLoggedTriggerIntensity=-1;
     std::atomic<uint64_t> callbackRejected=0,transportErrors=0,assemblyErrors=0;
     std::atomic<int64_t> serverTargetBitrate=-1;
     std::atomic<uint64_t> qualityReports=0;
@@ -179,7 +182,61 @@ struct ChiakiBackend::Impl {
             // A remote termination is not a successful decoded EOF.
             self.token.failed(2000+static_cast<int>(event->quit.reason));break;
         case CHIAKI_EVENT_RUMBLE:{std::lock_guard lock(self.feedbackMutex);self.feedback.rumble=true;self.feedback.left=event->rumble.left;self.feedback.right=event->rumble.right;break;}
-        case CHIAKI_EVENT_TRIGGER_EFFECTS:{std::lock_guard lock(self.feedbackMutex);auto& f=self.feedback;f.triggers=true;f.leftTrigger[0]=event->trigger_effects.type_left;f.rightTrigger[0]=event->trigger_effects.type_right;std::copy_n(event->trigger_effects.left,10,f.leftTrigger.begin()+1);std::copy_n(event->trigger_effects.right,10,f.rightTrigger.begin()+1);break;}
+        case CHIAKI_EVENT_TRIGGER_EFFECTS:{
+            std::array<uint8_t,11> left{},right{};
+            left[0]=event->trigger_effects.type_left;
+            right[0]=event->trigger_effects.type_right;
+            std::copy_n(event->trigger_effects.left,10,left.begin()+1);
+            std::copy_n(event->trigger_effects.right,10,right.begin()+1);
+            static const bool logTriggers=[]{
+                const auto* value=std::getenv("VEYRA_TEST_RP_TRIGGER_LOG");
+                return value&&value[0]!='\0'&&std::string_view(value)!="0";
+            }();
+            bool logChanged=false;
+            {
+                std::lock_guard lock(self.feedbackMutex);
+                auto& f=self.feedback;
+                f.triggers=true;
+                f.leftTrigger=left;
+                f.rightTrigger=right;
+                if(logTriggers&&(!self.hasLoggedTriggers||left!=self.lastLoggedLeftTrigger||right!=self.lastLoggedRightTrigger)){
+                    self.hasLoggedTriggers=true;
+                    self.lastLoggedLeftTrigger=left;
+                    self.lastLoggedRightTrigger=right;
+                    logChanged=true;
+                }
+            }
+            if(logChanged){
+                try{
+                    const auto hex=[](const std::array<uint8_t,11>& t){
+                        return std::format("{:02x}:{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+                            t[0],t[1],t[2],t[3],t[4],t[5],t[6],t[7],t[8],t[9],t[10]);
+                    };
+                    log::info("rp-triggers",std::format("L={} R={}",hex(left),hex(right)));
+                }catch(...){}
+            }
+            break;
+        }
+        case CHIAKI_EVENT_TRIGGER_INTENSITY:{
+            const auto value=static_cast<uint8_t>(event->intensity);
+            bool logChanged=false;
+            {
+                std::lock_guard lock(self.feedbackMutex);
+                self.feedback.hasTriggerIntensity=true;
+                self.feedback.triggerIntensity=value;
+                if(self.lastLoggedTriggerIntensity!=int(value)){
+                    self.lastLoggedTriggerIntensity=int(value);
+                    logChanged=true;
+                }
+            }
+            if(logChanged){
+                try{
+                    const char* label=value==0?"off":value==1?"strong":value==2?"medium":value==3?"weak":"unknown";
+                    log::info("remoteplay",std::format("ps5 trigger intensity={} ({})",label,unsigned(value)));
+                }catch(...){}
+            }
+            break;
+        }
         case CHIAKI_EVENT_MOTION_RESET:{std::lock_guard lock(self.feedbackMutex);self.feedback.motionReset=true;break;}
         // Light bar colour and player indicator, as chiaki-ng's StreamSession forwards them.
         case CHIAKI_EVENT_LED_COLOR:{std::lock_guard lock(self.feedbackMutex);auto& f=self.feedback;f.led=true;std::copy_n(event->led_state,3,f.ledColor.begin());break;}

@@ -26,6 +26,8 @@
 #include <thread>
 
 #include "veyra/xbox/Account.h"
+#include "veyra/xbox/ControlRequest.h"
+#include "veyra/xbox/ErrorDiagnostics.h"
 #include "veyra/xbox/Protocol.h"
 #include "veyra/xbox/StreamApi.h"
 #include "veyra/xbox/StreamProfile.h"
@@ -157,8 +159,12 @@ void apiTests() {
           "full Xbox streaming keeps the existing device profile");
     http->add(host, "/v5/sessions/home/play", 200, R"({"sessionPath":"v5/sessions/home/CONTROLLER"})");
     check(api.play("F1", "en-US", true) == "CONTROLLER" &&
-          json::parse(http->seen.back().headers["X-MS-Device-Info"])["dev"]["os"]["name"] == "android",
-          "controller-only Xbox requests the low-bandwidth device profile");
+          json::parse(http->seen.back().body)["settings"]["osName"] == "android" &&
+          http->seen.back().headers["X-MS-Device-Info"] == deviceInfoForTier(QualityTier::P720) &&
+          json::parse(http->seen.back().headers["X-MS-Device-Info"])["dev"]["os"]["name"] == "android" &&
+          json::parse(http->seen.back().headers["X-MS-Device-Info"])["dev"]["displayInfo"]["dimensions"] ==
+              json{{"widthInPixels", 1280}, {"heightInPixels", 720}},
+          "controller-only Xbox sends consistent osName=android with P720 X-MS-Device-Info");
     const auto controllerProfile = http->seen.back().headers.at("X-MS-Device-Info");
     for (const auto resolution : {StreamResolution::FullHd, StreamResolution::QuadHd}) {
         http->add(host, "/v5/sessions/home/play", 200, R"({"sessionPath":"v5/sessions/home/EXPLICIT"})");
@@ -170,8 +176,9 @@ void apiTests() {
     }
     http->add(host, "/v5/sessions/home/play", 200, R"({"sessionPath":"v5/sessions/home/CONTROLLER"})");
     check(api.play("F1", "en-US", true, StreamResolution::QuadHd) == "CONTROLLER" &&
+          json::parse(http->seen.back().body)["settings"]["osName"] == "android" &&
           http->seen.back().headers.at("X-MS-Device-Info") == controllerProfile,
-          "controller-only Xbox keeps its device profile when a video resolution is supplied");
+          "controller-only Xbox keeps its consistent android/P720 profile when a video resolution is supplied");
     // The HQ tier must reach both the play settings and the device-info header, consistently.
     http->add(host, "/v5/sessions/home/play", 200, R"({"sessionPath":"v5/sessions/home/HQ-1","state":"Provisioning"})");
     StreamProfile hq;
@@ -339,6 +346,50 @@ void profileTests() {
           "the five combinations cover client/server addresses and the decoded/candidate/3074 ports");
     const auto dedup = StreamApi::parseIce(R"([{"candidate":"a=candidate:1 1 UDP 100 2001:0:4136:e378:8000:63bf:3fff:fdd2 3074 typ host","sdpMid":"0","sdpMLineIndex":"0"}])", true);
     check(dedup.size() == 4, "a candidate already on port 3074 does not duplicate the 3074 pairs");
+
+    // Control-only request builder (used by XboxModel::controlRequest): must inherit
+    // STUN/Teredo/TURN network resilience, P720 tier, and configured transportEngine (default V2).
+    {
+        const auto v2 = makeControlConnectDesc(
+            nullptr, "F4001234", "LivingRoom",
+            {2, "turn:relay.example.com:3478", "alice", "secret"});
+        check(v2.controlOnly && v2.gamepad && v2.serverId == "F4001234" && v2.consoleName == "LivingRoom" &&
+              v2.transportEngine == 2 && v2.profile.tier == QualityTier::P720 &&
+              v2.profile.useStun && v2.profile.fullTeredo &&
+              v2.profile.iceServers.size() == 1 &&
+              v2.profile.iceServers[0].url == "turn:relay.example.com:3478" &&
+              v2.profile.iceServers[0].username == "alice" &&
+              v2.profile.iceServers[0].credential == "secret",
+              "controlRequest builder populates P720, STUN, fullTeredo, custom TURN, and V2 transportEngine");
+
+        const auto v1 = makeControlConnectDesc(nullptr, "F1", {}, {1, {}, {}, {}});
+        check(v1.controlOnly && v1.transportEngine == 1 && v1.profile.tier == QualityTier::P720 &&
+              v1.profile.useStun && v1.profile.fullTeredo && v1.profile.iceServers.empty(),
+              "controlRequest builder honors explicit V1 transportEngine and omits empty TURN");
+
+        const auto fallback = makeControlConnectDesc(nullptr, "F2", {}, {0, {}, {}, {}});
+        check(fallback.transportEngine == 2, "controlRequest builder defaults unknown transportEngine to V2");
+    }
+
+    // Actionable user-facing diagnostics for common provisioning & ICE/WebRTC failures.
+    {
+        const std::wstring reg = describeSessionFailure("WNSError", "WaitingForServerToRegister");
+        check(reg.find(L"远程功能") != std::wstring::npos && reg.find(L"睡眠") != std::wstring::npos,
+              "WaitingForServerToRegister guidance names remote features and sleep mode");
+        const std::wstring inUse = describeSessionFailure("InUse", "Console is InUse");
+        check(inUse.find(L"远程游玩") != std::wstring::npos && inUse.find(L"占用") != std::wstring::npos,
+              "InUse guidance tells the user to close other active Xbox Remote Play sessions");
+        const std::wstring iceV1 = describeIceOrConnectionFailure("timed out connecting to the console", 1);
+        check(iceV1.find(L"TUN") != std::wstring::npos && iceV1.find(L"V2") != std::wstring::npos,
+              "V1 ICE timeout guidance mentions TUN/proxy and switching to V2");
+        const std::wstring iceV2 = describeIceOrConnectionFailure("timed out", 2);
+        check(iceV2.find(L"TUN") != std::wstring::npos,
+              "V2 ICE timeout guidance mentions proxy / Clash TUN");
+        check(!describeServiceBodyFailure(R"({"error":"WaitingForServerToRegister"})").empty() &&
+              !describeServiceBodyFailure(R"({"code":"InUse"})").empty() &&
+              describeServiceBodyFailure(R"({"code":"Other"})").empty(),
+              "service body diagnostics match WaitingForServerToRegister and InUse without masking unrelated errors");
+    }
 }
 
 // ---------------------------------------------------------------- token refresh / pulse
@@ -542,6 +593,7 @@ public:
                     else text = std::get<std::string>(data);
                     std::lock_guard l(mutex);
                     control.push_back(json::parse(text));
+                    controlTimes.push_back(std::chrono::steady_clock::now());
                     cv.notify_all();
                 });
             } else if (dc->label() == "input") {
@@ -596,6 +648,7 @@ public:
     std::condition_variable cv;
     std::vector<std::string> labels;
     std::vector<json> messages, control;
+    std::vector<std::chrono::steady_clock::time_point> controlTimes;
     std::vector<std::vector<uint8_t>> reports;
     std::string offerSdp;
     std::string cancelledTouchId;
@@ -664,11 +717,43 @@ void webrtcTests() {
         std::sort(sorted.begin(), sorted.end());
         check(sorted == std::vector<std::string>{"chat/chatV1", "control/controlV1", "input/1.0", "message/messageV1"}, "channel labels and protocols as the reference client");
     }
-    check(console.waitFor([&] { return console.control.size() >= 4; }), "control messages arrive");
+    check(console.waitFor([&] { return console.control.size() >= 2; }), "initial control messages arrive");
     {
         std::lock_guard l(console.mutex);
-        check(console.control.size() >= 2 && console.control[0].value("message", "") == "authorizationRequest" &&
-              console.control[1].value("message", "") == "gamepadChanged", "control: authorization, then the pad");
+        check(console.control.size() >= 2 &&
+              console.control[0].value("message", "") == "authorizationRequest" &&
+              console.control[1].value("message", "") == "gamepadChanged" &&
+              console.control[1].value("gamepadIndex", -1) == 0 &&
+              console.control[1].value("wasAdded", true) == false,
+              "control: authorization, then gamepadChanged(0, false) without 0 ms add burst");
+    }
+    // Verify gamepadChanged(0, true) is delayed (~500 ms), not sent in a 0 ms burst.
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    {
+        std::lock_guard l(console.mutex);
+        const bool earlyAdd = std::any_of(console.control.begin(), console.control.end(), [](const json& c) {
+            return c.value("message", "") == "gamepadChanged" && c.value("wasAdded", false);
+        });
+        check(!earlyAdd, "gamepadChanged(0, true) is not sent during the initial 150 ms window");
+    }
+    check(console.waitFor([&] {
+        return std::any_of(console.control.begin(), console.control.end(), [](const json& c) {
+            return c.value("message", "") == "gamepadChanged" && c.value("wasAdded", false);
+        });
+    }, 2000), "delayed gamepadChanged(0, true) arrives after 500 ms");
+    {
+        std::lock_guard l(console.mutex);
+        size_t addIdx = console.control.size();
+        for (size_t i = 0; i < console.control.size(); ++i) {
+            if (console.control[i].value("message", "") == "gamepadChanged" && console.control[i].value("wasAdded", false)) {
+                addIdx = i;
+                break;
+            }
+        }
+        const auto gapMs = addIdx < console.controlTimes.size() && console.controlTimes.size() > 1
+            ? std::chrono::duration_cast<std::chrono::milliseconds>(console.controlTimes[addIdx] - console.controlTimes[1]).count()
+            : -1;
+        check(gapMs >= 400, "gamepadChanged(0, true) follows gamepadChanged(0, false) by ~500 ms");
     }
     check(console.waitFor([&] { return !console.reports.empty(); }), "the input channel receives the client metadata report");
     {
@@ -851,7 +936,7 @@ void videoPreferenceTests(unsigned width, unsigned height, bool explicitRequest)
     check(connected, ("video preference connects to local peer: " + error).c_str());
     if (!connected) return;
     const auto* dimensionsTarget = "/streaming/characteristics/dimensionschanged";
-    const size_t controlCount = explicitRequest ? 6 : 4;
+    const size_t controlCount = explicitRequest ? 4 : 2;
     const auto isDimensions = [dimensionsTarget](const json& packet) {
         return packet.value("target", "") == dimensionsTarget;
     };
@@ -868,18 +953,80 @@ void videoPreferenceTests(unsigned width, unsigned height, bool explicitRequest)
                      {"safeAreaLeft", 0}, {"safeAreaTop", 0}, {"safeAreaRight", width}, {"safeAreaBottom", height},
                      {"supportsCustomResolution", true}},
               "console receives matching display, preference and safe-area dimensions");
-        check(console.control.size() == controlCount, "only explicit preferences add control messages");
+        size_t immediateControlCount = 0;
+        for (const auto& c : console.control) {
+            if (c.value("message", "") == "gamepadChanged" && c.value("wasAdded", false)) continue;
+            ++immediateControlCount;
+        }
+        check(immediateControlCount == controlCount, "only explicit preferences add control messages");
         if (explicitRequest) {
             const json extent = {{"width", width}, {"height", height}};
-            check(console.control.size() == 6 &&
-                  console.control[4] == json{{"message", "VideoPreference"}, {"type", "VideoPreference"},
+            check(console.control.size() >= 4 &&
+                  console.control[2] == json{{"message", "VideoPreference"}, {"type", "VideoPreference"},
                       {"resolution", extent}, {"dimensions", extent}, {"maxFPS", 60}} &&
-                  console.control[5] == json{{"message", "userRequestedResolutionUpdate"},
+                  console.control[3] == json{{"message", "userRequestedResolutionUpdate"},
                       {"resolutionAlias", std::to_string(height)}},
                   "both explicit resolution messages match the requested stream profile");
         }
     }
     session.close();
+}
+
+void gamepadResyncTests() {
+    FakeConsole console;
+    WebRtcSession session;
+    session.setBindAddress("127.0.0.1");
+    std::string error;
+    const bool connected = session.start(console, &error, std::chrono::seconds(15)) &&
+                           session.waitReady(std::chrono::seconds(5));
+    check(connected, ("gamepad resync connects to local peer: " + error).c_str());
+    if (!connected) return;
+
+    const auto countPad = [&](bool added) {
+        size_t n = 0;
+        for (const auto& c : console.control) {
+            if (c.value("message", "") == "gamepadChanged" && c.value("gamepadIndex", -1) == 0 &&
+                c.value("wasAdded", !added) == added) ++n;
+        }
+        return n;
+    };
+
+    // Wait for initial handshake delayed add to complete.
+    check(console.waitFor([&] { return countPad(false) == 1 && countPad(true) == 1; }, 2000),
+          "initial handshake completes 1 remove + 1 delayed add");
+
+    // First resync: immediately emits remove(0), delays add(0).
+    check(session.resyncGamepad(), "resyncGamepad succeeds while session is ready");
+    check(console.waitFor([&] { return countPad(false) == 2; }, 1000),
+          "first resync immediately sends gamepadChanged(0, false)");
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    {
+        std::lock_guard lock(console.mutex);
+        check(countPad(true) == 1, "first resync does not emit gamepadChanged(0, true) early");
+    }
+
+    // Second resync while first is pending: emits another remove(0) and resets the 500 ms timer.
+    const auto secondResyncAt = std::chrono::steady_clock::now();
+    check(session.resyncGamepad(), "repeated resyncGamepad succeeds and resets pending timer");
+    check(console.waitFor([&] { return countPad(false) == 3; }, 1000),
+          "repeated resync immediately sends another gamepadChanged(0, false)");
+    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    {
+        std::lock_guard lock(console.mutex);
+        check(countPad(true) == 1, "repeated resync cancels the first 500 ms deadline");
+    }
+    check(console.waitFor([&] { return countPad(true) == 2; }, 2000),
+          "resync eventually sends exactly one gamepadChanged(0, true) after the reset delay");
+    {
+        std::lock_guard lock(console.mutex);
+        const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            console.controlTimes.back() - secondResyncAt).count();
+        check(elapsedMs >= 400 && countPad(true) == 2,
+              "final gamepadChanged(0, true) fires ~500 ms after the last resyncGamepad call");
+    }
+
+    session.close();
+    check(!session.resyncGamepad(), "resyncGamepad returns false after session close");
 }
 
 void controlVideoFeedbackTests() {
@@ -1003,6 +1150,7 @@ int main(int argc, char** argv) {
     accountTests();
     videoRtpWindowTests();
     webrtcTests();
+    gamepadResyncTests();
     videoPreferenceTests(1920, 1080, false); // Auto
     videoPreferenceTests(1920, 1080, true);
     videoPreferenceTests(2560, 1440, true);

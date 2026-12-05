@@ -6007,6 +6007,20 @@
       "tr": "PS5 HDMI'si bir yakalama kartına bağlıyken Remote Play yalnızca kumandayı taşıyabilir, görüntü yakalama kartından gelir (4K/HDR mümkün); bu, el konsoluna yeniden yayın için de uygundur"
     },
     {
+      "zh": "PS5 自适应扳机自动识别（如 GTA V）",
+      "src": "qml/ControllerFeelPage.qml",
+      "zh-TW": "PS5 自適應扳機自動識別（如 GTA V）",
+      "en": "PS5 Adaptive Trigger auto-detect (e.g. GTA V)",
+      "ja": "PS5 アダプティブトリガー自動切替（GTA V など）",
+      "ko": "PS5 적응형 트리거 자동 감지 (예: GTA V)",
+      "es": "Detección automática de gatillos adaptativos PS5 (p. ej. GTA V)",
+      "fr": "Détection auto des gâchettes adaptatives PS5 (ex. GTA V)",
+      "de": "PS5 Adaptive Trigger Auto-Erkennung (z. B. GTA V)",
+      "pt-BR": "Detecção automática dos gatilhos adaptativos do PS5 (ex.: GTA V)",
+      "ru": "Автоопределение адаптивных триггеров PS5 (напр. GTA V)",
+      "tr": "PS5 Uyarlanabilir Tetik otomatik algılama (örn. GTA V)"
+    },
+    {
       "zh": "PS5 要求输入登录 PIN",
       "src": "qml/ControllerConnectionPage.qml",
       "zh-TW": "PS5 要求輸入登入 PIN",
@@ -8359,6 +8373,20 @@
       "tr": "X üst sınırdır"
     },
     {
+      "zh": "Xbox WebRTC / ICE 连接超时或失败",
+      "src": "include/veyra/xbox/ErrorDiagnostics.h",
+      "zh-TW": "Xbox WebRTC / ICE 連線逾時或失敗",
+      "en": "Xbox WebRTC / ICE connection timed out or failed",
+      "ja": "Xbox WebRTC / ICE 接続がタイムアウトまたは失敗しました",
+      "ko": "Xbox WebRTC / ICE 연결 시간 초과 또는 실패",
+      "es": "Tiempo de espera agotado o error en la conexión Xbox WebRTC / ICE",
+      "fr": "Expiration ou échec de la connexion Xbox WebRTC / ICE",
+      "de": "Xbox WebRTC / ICE-Verbindung abgelaufen oder fehlgeschlagen",
+      "pt-BR": "Tempo esgotado ou falha na conexão Xbox WebRTC / ICE",
+      "ru": "Тайм-аут или сбой подключения Xbox WebRTC / ICE",
+      "tr": "Xbox WebRTC / ICE bağlantısı zaman aşımına uğradı veya başarısız oldu"
+    },
+    {
       "zh": "Xbox 串流",
       "src": "qml/CineBar.qml",
       "zh-TW": "Xbox 串流",
@@ -8569,6 +8597,20 @@
       "tr": "Xbox kumanda ayarları kaydedilemedi."
     },
     {
+      "zh": "Xbox 手柄控制连接失败，请检查主机远程功能与网络代理/TUN 设置后重试。",
+      "src": "include/veyra/engine/XboxControllerSession.h",
+      "zh-TW": "Xbox 手把控制連線失敗，請檢查主機遠端功能與網路代理/TUN 設定後重試。",
+      "en": "Xbox controller connection failed. Check console Remote Features and network proxy/TUN settings, then retry.",
+      "ja": "Xbox コントローラー制御の接続に失敗しました。本体のリモート機能とネットワークのプロキシ/TUN 設定を確認して再試行してください。",
+      "ko": "Xbox 컨트롤러 제어 연결에 실패했습니다. 콘솔의 원격 기능과 네트워크 프록시/TUN 설정을 확인한 뒤 다시 시도하세요.",
+      "es": "Error al conectar el control de Xbox. Comprueba las funciones remotas de la consola y la configuración de proxy/TUN, y vuelve a intentarlo.",
+      "fr": "Échec de la connexion du contrôle Xbox. Vérifiez les fonctionnalités à distance de la console et vos paramètres proxy/TUN, puis réessayez.",
+      "de": "Xbox-Controller-Verbindung fehlgeschlagen. Prüfe die Remote-Funktionen der Konsole sowie Proxy-/TUN-Einstellungen und versuche es erneut.",
+      "pt-BR": "Falha ao conectar o controle do Xbox. Verifique os recursos remotos do console e as configurações de proxy/TUN e tente novamente.",
+      "ru": "Не удалось подключить управление Xbox. Проверьте удалённые функции консоли и настройки прокси/TUN, затем повторите попытку.",
+      "tr": "Xbox kumanda kontrol bağlantısı başarısız oldu. Konsolun uzaktan özelliklerini ve ağ proxy/TUN ayarlarını kontrol edip yeniden deneyin."
+    },
+    {
       "zh": "Xbox 服务结束了串流（",
       "src": "src/source/XboxSessionSource.cpp",
       "zh-TW": "Xbox 服務結束了串流（",
@@ -8667,20 +8709,6 @@
       "tr": "Xbox video çözme tekrar tekrar başarısız oldu ve görüntü kurtarılamadı. Yeniden bağlanın ve günlükleri saklayın."
     },
     {
-      "zh": "Xbox 连接失败。",
-      "src": "src/source/XboxWebSource.cpp",
-      "zh-TW": "Xbox 連接失敗。",
-      "en": "Xbox connection failed.",
-      "ja": "Xbox 接続に失敗しました。",
-      "ko": "Xbox 연결에 실패했습니다.",
-      "es": "Falló la conexión con Xbox.",
-      "fr": "Échec de la connexion Xbox.",
-      "de": "Xbox-Verbindung fehlgeschlagen.",
-      "pt-BR": "Falha na conexão com o Xbox.",
-      "ru": "Не удалось подключиться к Xbox.",
-      "tr": "Xbox bağlantısı başarısız."
-    },
-    {
       "zh": "Xbox 连接失败：",
       "src": "src/source/XboxSessionSource.cpp",
       "zh-TW": "Xbox 連線失敗：",
@@ -8693,20 +8721,6 @@
       "pt-BR": "Xbox ligação falhou: ",
       "ru": "Xbox соединение не удалось: ",
       "tr": "Xbox bağlantısı başarısız: "
-    },
-    {
-      "zh": "Xbox 连接失败：ICE 交换出错（",
-      "src": "src/source/XboxWebSource.cpp",
-      "zh-TW": "Xbox 連接失敗：ICE 交換出錯（",
-      "en": "Xbox connection failed: ICE exchange error (",
-      "ja": "Xbox 接続失敗：ICE 交換エラー（",
-      "ko": "Xbox 연결 실패: ICE 교환 오류(",
-      "es": "Falló la conexión con Xbox: error de intercambio ICE (",
-      "fr": "Échec de la connexion Xbox : erreur d’échange ICE (",
-      "de": "Xbox-Verbindung fehlgeschlagen: ICE-Austauschfehler (",
-      "pt-BR": "Falha na conexão com o Xbox: erro na troca ICE (",
-      "ru": "Не удалось подключиться к Xbox: ошибка обмена ICE (",
-      "tr": "Xbox bağlantısı başarısız: ICE değişim hatası ("
     },
     {
       "zh": "Xbox 连接失败：SDP 交换出错（",
@@ -9155,6 +9169,34 @@
       "pt-BR": ". Recomendado: Automático usa Alta em janela para não travar OBS e navegadores, e Tempo real em tela cheia para menor latência (recuando suavemente para Alta sob sobrecarga contínua ou composição do sistema). Selecionar Tempo real manualmente permanece fixo sem rebaixamento automático.",
       "ru": ". Рекомендуется «Авто»: в окне используется «Высокий», не мешая OBS и браузеру, а в полноэкранном режиме — «Реального времени» (плавно снижаясь до «Высокого» при длительной перегрузке или композиции DWM). Ручной выбор «Реального времени» не снижается автоматически.",
       "tr": ". Önerilen: Otomatik, pencere modunda OBS ve tarayıcıları yavaşlatmamak için Yüksek; tam ekranda en düşük gecikme için Gerçek Zamanlı kullanır (sürekli aşırı yük veya sistem bileşiminde yumuşakça Yükseğe döner). Manuel Gerçek Zamanlı seçimi otomatik düşürülmez."
+    },
+    {
+      "zh": "。请检查 Windows 代理、Clash TUN 模式或加速器分流设置（建议暂时关闭 TUN 虚拟网卡或为 Xbox/本机直连放行）。",
+      "src": "include/veyra/xbox/ErrorDiagnostics.h",
+      "zh-TW": "。請檢查 Windows 代理、Clash TUN 模式或加速器分流設定（建議暫時關閉 TUN 虛擬網卡或為 Xbox/本機直連放行）。",
+      "en": ". Check Windows proxy, Clash TUN mode, or game booster routing (temporarily disable the TUN virtual adapter or allow direct connections for Xbox/LAN).",
+      "ja": "。Windows プロキシ、Clash TUN モード、またはアクセラレーターのルーティング設定を確認してください（TUN 仮想アダプターを一時的にオフにするか、Xbox/ローカル直結を許可してください）。",
+      "ko": ". Windows 프록시, Clash TUN 모드 또는 가속기 라우팅 설정을 확인하세요(TUN 가상 어댑터를 잠시 끄거나 Xbox/로컬 직접 연결을 허용하는 것이 좋습니다).",
+      "es": ". Comprueba el proxy de Windows, el modo Clash TUN o el enrutamiento del acelerador (desactiva temporalmente el adaptador TUN o permite conexión directa para Xbox/red local).",
+      "fr": ". Vérifiez le proxy Windows, le mode Clash TUN ou le routage de votre accélérateur (désactivez temporairement l'adaptateur TUN ou autorisez la connexion directe pour Xbox/LAN).",
+      "de": ". Prüfe Windows-Proxy, Clash-TUN-Modus oder Booster-Routing (deaktiviere vorübergehend den TUN-Adapter oder erlaube Direktverbindungen für Xbox/LAN).",
+      "pt-BR": ". Verifique o proxy do Windows, o modo Clash TUN ou o roteamento do acelerador (desative temporariamente o adaptador TUN ou libere conexão direta para o Xbox/LAN).",
+      "ru": ". Проверьте прокси Windows, режим Clash TUN или маршрутизацию ускорителя (временно отключите виртуальный адаптер TUN или разрешите прямое подключение для Xbox/локальной сети).",
+      "tr": ". Windows proxy, Clash TUN modu veya hızlandırıcı yönlendirme ayarlarını kontrol edin (TUN sanal bağdaştırıcısını geçici olarak kapatın veya Xbox/yerel doğrudan bağlantıya izin verin)."
+    },
+    {
+      "zh": "。请检查 Windows 代理、Clash TUN 模式或加速器分流设置（建议暂时关闭 TUN 虚拟网卡，或在 Xbox 设置中切换为 V2 增强版传输引擎）。",
+      "src": "include/veyra/xbox/ErrorDiagnostics.h",
+      "zh-TW": "。請檢查 Windows 代理、Clash TUN 模式或加速器分流設定（建議暫時關閉 TUN 虛擬網卡，或在 Xbox 設定中切換為 V2 增強版傳輸引擎）。",
+      "en": ". Check Windows proxy, Clash TUN mode, or game booster routing (temporarily disable the TUN virtual adapter, or switch to the V2 Enhanced transport engine in Xbox settings).",
+      "ja": "。Windows プロキシ、Clash TUN モード、またはアクセラレーターのルーティング設定を確認してください（TUN 仮想アダプターを一時的にオフにするか、Xbox 設定で V2 拡張伝送エンジンに切り替えてください）。",
+      "ko": ". Windows 프록시, Clash TUN 모드 또는 가속기 라우팅 설정을 확인하세요(TUN 가상 어댑터를 잠시 끄거나 Xbox 설정에서 V2 향상 전송 엔진으로 전환하세요).",
+      "es": ". Comprueba el proxy de Windows, el modo Clash TUN o el enrutamiento del acelerador (desactiva temporalmente el adaptador TUN o cambia al motor de transporte V2 mejorado en los ajustes de Xbox).",
+      "fr": ". Vérifiez le proxy Windows, le mode Clash TUN ou le routage de votre accélérateur (désactivez temporairement l'adaptateur TUN ou passez au moteur de transport V2 amélioré dans les réglages Xbox).",
+      "de": ". Prüfe Windows-Proxy, Clash-TUN-Modus oder Booster-Routing (deaktiviere vorübergehend den TUN-Adapter oder wechsle in den Xbox-Einstellungen zur V2-Transport-Engine).",
+      "pt-BR": ". Verifique o proxy do Windows, o modo Clash TUN ou o roteamento do acelerador (desative temporariamente o adaptador TUN ou mude para o motor de transporte V2 aprimorado nas configurações do Xbox).",
+      "ru": ". Проверьте прокси Windows, режим Clash TUN или маршрутизацию ускорителя (временно отключите адаптер TUN или переключитесь на улучшенный транспорт V2 в настройках Xbox).",
+      "tr": ". Windows proxy, Clash TUN modu veya hızlandırıcı yönlendirme ayarlarını kontrol edin (TUN sanal bağdaştırıcısını geçici olarak kapatın veya Xbox ayarlarından V2 Gelişmiş aktarım motoruna geçin)."
     },
     {
       "zh": "「像素格式」会列出当前分辨率和帧率下可以用的选项。这几种常见格式的区别如下。",
@@ -11524,7 +11566,7 @@
     },
     {
       "zh": "主机拒绝了串流（{} {}）。",
-      "src": "src/source/XboxSessionSource.cpp",
+      "src": "include/veyra/xbox/ErrorDiagnostics.h",
       "zh-TW": "主機拒絕了串流（{} {}）。",
       "en": "The host refused the stream ({} {}).",
       "ja": "ホストがストリーミングを拒否しました（{} {}）。",
@@ -11619,6 +11661,20 @@
       "pt-BR": "A pesquisa da máquina atingiu um erro ({}); detalhes no registro. Você pode inserir o IP à mão.",
       "ru": "Поиск хоста нажал на ошибку {}; подробности в журнале. Вы можете ввести IP вручную.",
       "tr": "Sunucu aramasında hata oluştu ({}); ayrıntılar günlükte. IP'yi elle girebilirsiniz."
+    },
+    {
+      "zh": "主机未向 Xbox 服务注册。请在 Xbox 上打开「设置 → 设备和连接 → 远程功能」启用远程功能，并将电源模式设为「睡眠」后重试。",
+      "src": "include/veyra/xbox/ErrorDiagnostics.h",
+      "zh-TW": "主機未向 Xbox 服務註冊。請在 Xbox 上開啟「設定 → 裝置和連線 → 遠端功能」啟用遠端功能，並將電源模式設為「睡眠」後重試。",
+      "en": "Console is not registered with Xbox services. On your Xbox, open Settings → Devices & connections → Remote features, enable Remote features, set Power mode to Sleep, and retry.",
+      "ja": "本体が Xbox サービスに登録されていません。Xbox で「設定 → デバイスと接続 → リモート機能」を開いてリモート機能を有効にし、電源モードを「スリープ」にして再試行してください。",
+      "ko": "콘솔이 Xbox 서비스에 등록되지 않았습니다. Xbox에서 설정 → 장치 및 연결 → 원격 기능으로 이동해 원격 기능을 켜고 전원 모드를 절전으로 설정한 뒤 다시 시도하세요.",
+      "es": "La consola no está registrada en los servicios de Xbox. En tu Xbox, abre Configuración → Dispositivos y conexiones → Funciones remotas, actívalas, pon el modo de energía en Suspensión y vuelve a intentarlo.",
+      "fr": "La console n'est pas enregistrée auprès des services Xbox. Sur votre Xbox, ouvrez Paramètres → Appareils et connexions → Fonctionnalités à distance, activez-les, réglez le mode d'alimentation sur Veille, puis réessayez.",
+      "de": "Die Konsole ist nicht bei den Xbox-Diensten registriert. Öffne auf der Xbox Einstellungen → Geräte & Verbindungen → Remotefunktionen, aktiviere sie, stelle den Energiemodus auf Ruhemodus und versuche es erneut.",
+      "pt-BR": "O console não está registrado nos serviços do Xbox. No Xbox, abra Configurações → Dispositivos e conexões → Recursos remotos, ative os recursos remotos, defina o modo de energia como Suspensão e tente novamente.",
+      "ru": "Консоль не зарегистрирована в службах Xbox. На Xbox откройте «Параметры → Устройства и подключения → Удалённые функции», включите их, переведите режим питания в «Спящий режим» и повторите попытку.",
+      "tr": "Konsol Xbox hizmetlerine kayıtlı değil. Xbox'ta Ayarlar → Cihazlar ve bağlantılar → Uzaktan özellikler bölümünden uzaktan özellikleri etkinleştirin, güç modunu Uyku olarak ayarlayıp yeniden deneyin."
     },
     {
       "zh": "主机未提供可识别的拒绝原因，请将本次连接的诊断日志提供给维护者。",
@@ -11719,20 +11775,6 @@
       "tr": "Sunucu çözülebilir bir görüntü göndermedi; sunucuyu ve ağı kontrol edip yeniden bağlanın."
     },
     {
-      "zh": "主机没有连上 Xbox 服务。请确认主机开着，或处于“睡眠（即时启动）”模式，并在主机的 设置 → 设备和连接 → 远程功能 里打开“启用远程功能”。",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "主機沒有連上 Xbox 服務。請確認主機開著，或處於“睡眠（即時啟動）”模式，並在主機的 設定 → 裝置和連接 → 遠程功能 裡開啟“啟用遠程功能”。",
-      "en": "The console is not connected to Xbox services. Make sure it is on or in Sleep (instant-on) mode, and turn on \"Enable remote features\" under Settings → Devices & connections → Remote features on the console.",
-      "ja": "本体が Xbox サービスに接続されていません。本体の電源が入っているか「スリープ（クイック起動）」になっていることを確認し、本体の 設定 → デバイスと接続 → リモート機能 で「リモート機能を有効にする」をオンにしてください。",
-      "ko": "콘솔이 Xbox 서비스에 연결되지 않았습니다. 전원이 켜져 있거나 절전 모드인지 확인하고 설정 → 장치 및 연결 → 원격 기능을 켜세요.",
-      "es": "La consola no está conectada a Xbox servicios. Asegúrate de que esté en el modo Sleep (instant-on), y enciende \"Inable funciones remotas\" bajo Ajustes → Dispositivos &amp; conexiones → Funciones remotas en la consola.",
-      "fr": "La console n'est pas connectée aux services Xbox. Assurez-vous qu'il est activé ou en mode Sleep (instantan-on) et allumez \"Activer les fonctions distantes\" sous Paramètres → Appareils et connexions → Fonctions distantes sur la console.",
-      "de": "Die Konsole ist nicht mit Xbox Diensten verbunden. Stellen Sie sicher, dass es eingeschaltet oder im Ruhemodus (Instant-on) ist, und aktivieren Sie \"Remote-Features aktivieren\" unter Einstellungen → Geräte & Verbindungen → Remote-Features auf der Konsole.",
-      "pt-BR": "O console não está conectado a Xbox serviços. Certifique-se de que está ligado ou no modo Sleep (instant-on) e ligue \"Ativar recursos remotos\" em Configurações → Dispositivos e conexões → Recursos remotos no console.",
-      "ru": "Консоль не подключена к услугам Xbox. Убедитесь, что он включен или находится в режиме сна (мгновенно) и включите «Включить удаленные функции» в разделе Настройки → Устройства и соединения → Удаленные функции на консоли.",
-      "tr": "Konsol Xbox hizmetlerine bağlı değil. Açık ya da Uyku (anında açılma) modunda olduğundan emin olun ve konsolda Ayarlar → Cihazlar ve bağlantılar → Uzak özellikler altında \"Uzak özellikleri etkinleştir\"i açın."
-    },
-    {
       "zh": "主机现在连不上（离线、休眠，或地址变了）。开机后点「刷新」。",
       "src": "qml/PcSourceDialog.qml",
       "zh-TW": "主機現在連不上（離線、休眠，或地址變了）。開機後點「刷新」。",
@@ -11817,18 +11859,32 @@
       "tr": "Sunucu görüntüyü dönüştüremedi. HDR açıkken, sunucunun masaüstü çözünürlüğü yayın çözünürlüğüyle uyumsuz olduğunda bu olur."
     },
     {
-      "zh": "主机连上了，但没有完成握手。请重试。",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "主機連上了，但沒有完成握手。請重試。",
-      "en": "Connected to the host, but the handshake did not complete. Try again.",
-      "ja": "ホストに接続しましたが、ハンドシェイクが完了しませんでした。再試行してください。",
-      "ko": "호스트에 연결되었지만 핸드셰이크가 완료되지 않았습니다. 다시 시도해 보세요.",
-      "es": "Conectado al anfitrión, pero el apretón de manos no terminó. Inténtalo de nuevo.",
-      "fr": "Connecté à l'hôte, mais la poignée de main n'est pas terminée. Essaie encore.",
-      "de": "Mit dem Host verbunden, aber der Handshake wurde nicht abgeschlossen. Versuchen Sie es noch einmal.",
-      "pt-BR": "Ligado ao hospedeiro, mas o aperto de mão não completou. Tenta outra vez.",
-      "ru": "Подключен к хозяину, но рукопожатие не завершилось. Попробуй еще раз.",
-      "tr": "Sunucuya bağlanıldı ama el sıkışma tamamlanmadı. Tekrar deneyin."
+      "zh": "主机连上了，但数据通道握手超时。请检查 Windows 代理、Clash TUN 模式或加速器分流设置（建议关闭 TUN 或改用 V2 增强版传输引擎）后重试。",
+      "src": "include/veyra/xbox/ErrorDiagnostics.h",
+      "zh-TW": "主機連上了，但資料通道交握逾時。請檢查 Windows 代理、Clash TUN 模式或加速器分流設定（建議關閉 TUN 或改用 V2 增強版傳輸引擎）後重試。",
+      "en": "Connected to console, but the data channel handshake timed out. Check Windows proxy, Clash TUN mode, or booster routing (disable TUN or switch to V2 Enhanced transport) and retry.",
+      "ja": "本体に接続しましたが、データチャネルのハンドシェイクがタイムアウトしました。Windows プロキシ、Clash TUN、またはアクセラレーター設定を確認（TUN をオフにするか V2 拡張エンジンに変更）して再試行してください。",
+      "ko": "콘솔에 연결되었지만 데이터 채널 핸드셰이크 시간이 초과되었습니다. Windows 프록시, Clash TUN 또는 가속기 설정을 확인(TUN 끄기 또는 V2 향상 엔진으로 변경)한 뒤 다시 시도하세요.",
+      "es": "Conectado a la consola, pero expiró el protocolo de enlace del canal de datos. Comprueba el proxy de Windows, Clash TUN o el acelerador (desactiva TUN o usa el motor V2 mejorado) y vuelve a intentarlo.",
+      "fr": "Connecté à la console, mais la négociation du canal de données a expiré. Vérifiez le proxy Windows, Clash TUN ou l'accélérateur (désactivez TUN ou passez au moteur V2 amélioré) et réessayez.",
+      "de": "Mit der Konsole verbunden, aber der Datenkanal-Handshake lief ab. Prüfe Windows-Proxy, Clash TUN oder Booster (TUN deaktivieren oder V2-Engine wählen) und versuche es erneut.",
+      "pt-BR": "Conectado ao console, mas o handshake do canal de dados expirou. Verifique o proxy do Windows, Clash TUN ou acelerador (desative o TUN ou use o motor V2 aprimorado) e tente novamente.",
+      "ru": "Подключение к консоли установлено, но истекло время ожидания рукопожатия канала данных. Проверьте прокси Windows, Clash TUN или ускоритель (отключите TUN или выберите транспорт V2) и повторите.",
+      "tr": "Konsola bağlanıldı ancak veri kanalı el sıkışması zaman aşımına uğradı. Windows proxy, Clash TUN veya hızlandırıcı ayarlarını kontrol edip (TUN'u kapatın veya V2 Gelişmiş motoruna geçin) yeniden deneyin."
+    },
+    {
+      "zh": "主机连上了，但数据通道握手超时。请检查 Windows 代理、Clash TUN 模式或加速器分流设置（建议关闭 TUN 虚拟网卡）后重试。",
+      "src": "include/veyra/xbox/ErrorDiagnostics.h",
+      "zh-TW": "主機連上了，但資料通道交握逾時。請檢查 Windows 代理、Clash TUN 模式或加速器分流設定（建議關閉 TUN 虛擬網卡）後重試。",
+      "en": "Connected to console, but the data channel handshake timed out. Check Windows proxy, Clash TUN mode, or booster routing (disable the TUN virtual adapter) and retry.",
+      "ja": "本体に接続しましたが、データチャネルのハンドシェイクがタイムアウトしました。Windows プロキシ、Clash TUN、またはアクセラレーター設定を確認（TUN 仮想アダプターをオフ）して再試行してください。",
+      "ko": "콘솔에 연결되었지만 데이터 채널 핸드셰이크 시간이 초과되었습니다. Windows 프록시, Clash TUN 또는 가속기 설정을 확인(TUN 가상 어댑터 끄기)한 뒤 다시 시도하세요.",
+      "es": "Conectado a la consola, pero expiró el protocolo de enlace del canal de datos. Comprueba el proxy de Windows, Clash TUN o el acelerador (desactiva el adaptador TUN) y vuelve a intentarlo.",
+      "fr": "Connecté à la console, mais la négociation du canal de données a expiré. Vérifiez le proxy Windows, Clash TUN ou l'accélérateur (désactivez l'adaptateur TUN) et réessayez.",
+      "de": "Mit der Konsole verbunden, aber der Datenkanal-Handshake lief ab. Prüfe Windows-Proxy, Clash TUN oder Booster (TUN-Adapter deaktivieren) und versuche es erneut.",
+      "pt-BR": "Conectado ao console, mas o handshake do canal de dados expirou. Verifique o proxy do Windows, Clash TUN ou acelerador (desative o adaptador TUN) e tente novamente.",
+      "ru": "Подключение к консоли установлено, но истекло время ожидания рукопожатия канала данных. Проверьте прокси Windows, Clash TUN или ускоритель (отключите виртуальный адаптер TUN) и повторите.",
+      "tr": "Konsola bağlanıldı ancak veri kanalı el sıkışması zaman aşımına uğradı. Windows proxy, Clash TUN veya hızlandırıcı ayarlarını kontrol edip (TUN sanal bağdaştırıcısını kapatın) yeniden deneyin."
     },
     {
       "zh": "主机配对凭据加密保存在用户数据目录。",
@@ -13201,6 +13257,20 @@
       "pt-BR": "Instruções",
       "ru": "Инструкция",
       "tr": "Talimatlar"
+    },
+    {
+      "zh": "使用键鼠前请先关闭直连 Xbox 主机的实体手柄，电脑端无需插手柄；若游戏内无响应，连接后点击「重新挂载手柄」。",
+      "src": "qml/ControllerConnectionPage.qml",
+      "zh-TW": "使用鍵鼠前請先關閉直連 Xbox 主機的實體手把，電腦端無需插手把；若遊戲內無回應，連線後點擊「重新掛載手把」。",
+      "en": "Turn off any physical controller linked directly to the Xbox before using keyboard & mouse (no controller is needed on PC). If a game doesn't respond, click \"Re-mount controller\" after connecting.",
+      "ja": "キーボード・マウスを使う前に、Xbox 本体に直接接続された物理コントローラーの電源を切ってください（PC 側にコントローラーは不要です）。ゲーム内で反応しない場合は接続後に「コントローラーを再マウント」を押してください。",
+      "ko": "키보드와 마우스를 사용하기 전에 Xbox 본체에 직접 연결된 물리 컨트롤러를 끄세요(PC에는 컨트롤러가 필요 없습니다). 게임에서 반응이 없으면 연결 후 「컨트롤러 다시 마운트」를 클릭하세요.",
+      "es": "Apaga cualquier mando físico conectado directamente a la Xbox antes de usar teclado y ratón (no hace falta mando en el PC). Si el juego no responde, pulsa «Volver a montar mando» tras conectar.",
+      "fr": "Éteignez toute manette physique reliée directement à la Xbox avant d'utiliser clavier et souris (aucune manette n'est requise sur PC). Si le jeu ne répond pas, cliquez sur « Remonter la manette » après connexion.",
+      "de": "Schalte direkt mit der Xbox verbundene physische Controller aus, bevor du Maus & Tastatur nutzt (am PC ist kein Controller nötig). Reagiert das Spiel nicht, klicke nach dem Verbinden auf „Controller neu einbinden“.",
+      "pt-BR": "Desligue qualquer controle físico pareado diretamente ao Xbox antes de usar teclado e mouse (não é necessário controle no PC). Se o jogo não responder, clique em \"Remontar controle\" após conectar.",
+      "ru": "Перед использованием клавиатуры и мыши выключите физический геймпад, подключённый напрямую к Xbox (на ПК геймпад не нужен). Если игра не реагирует, после подключения нажмите «Переподключить геймпад».",
+      "tr": "Klavye ve fareyi kullanmadan önce Xbox konsoluna doğrudan bağlı fiziksel kumandayı kapatın (PC'de kumanda gerekmez). Oyun yanıt vermezse bağlandıktan sonra \"Kumandayı yeniden bağla\"ya tıklayın."
     },
     {
       "zh": "例如调色或增强后脸色不自然时，让人脸回到原画",
@@ -19742,18 +19812,18 @@
       "tr": "5 sn geri sar"
     },
     {
-      "zh": "向 Xbox 发送键鼠报告。家用串流是否接受取决于主机和游戏，无响应时关闭此项。",
+      "zh": "向 Xbox 发送键鼠报告（仅 V1 传输引擎支持；V2 增强版或主机／游戏不接受时自动保持虚拟手柄输入）。",
       "src": "qml/ControllerFeelPage.qml",
-      "zh-TW": "向 Xbox 傳送鍵鼠報告。家用串流是否接受取決於主機和遊戲，無反應時關閉此項。",
-      "en": "Sends keyboard and mouse reports to Xbox. Home streaming support depends on the console and game. Turn this off if input does not respond.",
-      "ja": "Xbox にキーボードとマウスの入力を送ります。対応状況は本体とゲームによって異なります。反応しない場合はオフにしてください。",
-      "ko": "Xbox로 키보드와 마우스 입력을 보냅니다. 가정용 스트리밍 지원은 콘솔과 게임에 따라 다릅니다. 반응이 없으면 끄세요.",
-      "es": "Envía entradas de teclado y ratón a Xbox. La compatibilidad depende de la consola y el juego. Desactiva la opción si no hay respuesta.",
-      "fr": "Envoie les entrées clavier et souris à la Xbox. La compatibilité dépend de la console et du jeu. Désactivez cette option si les entrées ne répondent pas.",
-      "de": "Sendet Tastatur- und Mausberichte an die Xbox. Die Unterstützung hängt von Konsole und Spiel ab. Bei fehlender Reaktion ausschalten.",
-      "pt-BR": "Envia relatórios de teclado e mouse para o Xbox. O suporte depende do console e do jogo. Desative se não houver resposta.",
-      "ru": "Отправляет ввод клавиатуры и мыши в Xbox. Поддержка зависит от консоли и игры. Выключите при отсутствии отклика.",
-      "tr": "Klavye ve fare raporlarını Xbox'a gönderir. Ev yayını desteği konsola ve oyuna bağlıdır. Giriş yanıt vermiyorsa bunu kapatın."
+      "zh-TW": "向 Xbox 傳送鍵鼠報告（僅 V1 傳輸引擎支援；V2 增強版或主機／遊戲不接受時自動保持虛擬手把輸入）。",
+      "en": "Send native keyboard & mouse reports to Xbox (V1 transport only; V2 Enhanced or unsupported titles automatically keep virtual gamepad input).",
+      "ja": "Xbox にネイティブのキーボード・マウス入力を送信します（V1 伝送エンジンのみ対応。V2 拡張版や非対応タイトルでは自動的に仮想コントローラー入力を維持します）。",
+      "ko": "Xbox로 네이티브 키보드/마우스 입력을 전송합니다(V1 전송 엔진 전용; V2 향상 버전이나 미지원 게임에서는 가상 컨트롤러 입력을 자동 유지합니다).",
+      "es": "Envía informes nativos de teclado y ratón a Xbox (solo motor V1; en V2 mejorado o juegos no compatibles se mantiene automáticamente el mando virtual).",
+      "fr": "Envoie des rapports clavier/souris natifs à la Xbox (moteur V1 uniquement ; en V2 amélioré ou sur les jeux incompatibles, l'entrée manette virtuelle est conservée).",
+      "de": "Sendet native Tastatur-/Maus-Eingaben an die Xbox (nur V1-Engine; bei V2 oder nicht unterstützten Spielen bleibt die virtuelle Gamepad-Eingabe automatisch aktiv).",
+      "pt-BR": "Envia entrada nativa de teclado e mouse para o Xbox (apenas motor V1; no V2 aprimorado ou em jogos sem suporte, mantém automaticamente o controle virtual).",
+      "ru": "Отправлять нативные отчёты клавиатуры и мыши на Xbox (только транспорт V1; в V2 или в неподдерживаемых играх автоматически сохраняется ввод виртуального геймпада).",
+      "tr": "Xbox'a yerel klavye ve fare girişi gönderir (yalnızca V1 motoru destekler; V2 Gelişmiş veya desteklenmeyen oyunlarda sanal kumanda girişi otomatik korunur)."
     },
     {
       "zh": "否",
@@ -24951,7 +25021,7 @@
     },
     {
       "zh": "展开监控面板",
-      "src": "qml/Veyra/ProPage.qml",
+      "src": "qml/ProPage.qml",
       "zh-TW": "展開監控面板",
       "en": "Expand telemetry panel",
       "ja": "モニターパネルを展開",
@@ -25816,6 +25886,20 @@
       "pt-BR": "Capturas SDR e HDR salvas juntas: %1 + %2",
       "ru": "Снимки SDR и HDR сохранены вместе: %1 + %2",
       "tr": "Hem SDR hem HDR ekran görüntüleri kaydedildi: %1 + %2"
+    },
+    {
+      "zh": "已向 Xbox 重新挂载虚拟手柄，约 0.5 秒后生效",
+      "src": "qml/ControllerConnectionPage.qml",
+      "zh-TW": "已向 Xbox 重新掛載虛擬手把，約 0.5 秒後生效",
+      "en": "Virtual controller re-mounted to Xbox; active in ~0.5 s",
+      "ja": "Xbox に仮想コントローラーを再マウントしました（約 0.5 秒後に有効）",
+      "ko": "Xbox에 가상 컨트롤러를 다시 마운트했습니다 (약 0.5초 후 적용)",
+      "es": "Mando virtual vuelto a montar en Xbox; activo en ~0,5 s",
+      "fr": "Manette virtuelle remontée sur Xbox ; active dans ~0,5 s",
+      "de": "Virtueller Controller an der Xbox neu eingebunden; aktiv in ~0,5 s",
+      "pt-BR": "Controle virtual remontado no Xbox; ativo em ~0,5 s",
+      "ru": "Виртуальный геймпад переподключён к Xbox; заработает через ~0,5 с",
+      "tr": "Sanal kumanda Xbox'a yeniden bağlandı; yaklaşık 0,5 sn içinde etkin"
     },
     {
       "zh": "已启用",
@@ -31600,6 +31684,20 @@
       "tr": "Kumanda"
     },
     {
+      "zh": "手柄与键鼠输入",
+      "src": "qml/XboxSourceDialog.qml",
+      "zh-TW": "手把與鍵鼠輸入",
+      "en": "Controller & KB/M input",
+      "ja": "コントローラー・キーマウ入力",
+      "ko": "컨트롤러 및 키보드/마우스 입력",
+      "es": "Entrada de mando y teclado/ratón",
+      "fr": "Entrée manette et clavier/souris",
+      "de": "Controller- & Maus/Tastatur-Eingabe",
+      "pt-BR": "Entrada de controle e teclado/mouse",
+      "ru": "Ввод с геймпада и клавиатуры/мыши",
+      "tr": "Kumanda ve klavye/fare girişi"
+    },
+    {
       "zh": "手柄已在转发",
       "src": "qml/ControllerPanelWindow.qml",
       "zh-TW": "手把輸入已轉送",
@@ -32287,7 +32385,7 @@
     },
     {
       "zh": "找不到这台主机，可能已从账号里移除。请刷新主机列表。",
-      "src": "src/source/XboxSessionSource.cpp",
+      "src": "include/veyra/xbox/ErrorDiagnostics.h",
       "zh-TW": "找不到這台主機，可能已從帳號裡移除。請刷新主機列表。",
       "en": "This console cannot be found; it may have been removed from the account. Refresh the console list.",
       "ja": "この本体が見つかりません。アカウントから削除された可能性があります。本体の一覧を更新してください。",
@@ -32396,6 +32494,20 @@
       "pt-BR": "Aloca mais bitrate para sombras, céus e superfícies suaves para reduzir blocos (apenas NVIDIA NVENC)",
       "ru": "Выделяет больше битрейта теням, небу и гладким градиентам, снижая квадратность (только NVIDIA NVENC)",
       "tr": "Bantlaşma ve bloklanmayı azaltmak için gölgelere, gökyüzüne ve yumuşak geçişlere daha fazla bit hızı ayırır (yalnızca NVIDIA NVENC)"
+    },
+    {
+      "zh": "把电脑手柄和键鼠映射当作主机上的手柄输入",
+      "src": "qml/XboxSourceDialog.qml",
+      "zh-TW": "把電腦手把和鍵鼠映射當作主機上的手把輸入",
+      "en": "Send your PC controller and keyboard/mouse mapping to the console as controller input",
+      "ja": "PC のコントローラーおよびキーマウ割り当てを本体のコントローラー入力として送信します",
+      "ko": "PC 컨트롤러와 키보드/마우스 매핑을 콘솔의 컨트롤러 입력으로 전달합니다",
+      "es": "Usa el mando del PC y el mapeo de teclado/ratón como entrada de mando en la consola",
+      "fr": "Utilise la manette PC et le mappage clavier/souris comme entrée manette sur la console",
+      "de": "Leitet PC-Controller sowie Maus-/Tastatur-Belegung als Controller-Eingabe an die Konsole weiter",
+      "pt-BR": "Envia o controle do PC e o mapeamento de teclado/mouse como entrada de controle no console",
+      "ru": "Передавать геймпад ПК и раскладку клавиатуры/мыши как ввод геймпада на консоли",
+      "tr": "PC kumandasını ve klavye/fare eşlemesini konsola kumanda girişi olarak aktarır"
     },
     {
       "zh": "把电脑手柄当作主机上的 Xbox 手柄（1 号）",
@@ -34303,7 +34415,7 @@
     },
     {
       "zh": "收起监控面板",
-      "src": "qml/Veyra/ProPage.qml",
+      "src": "qml/ProPage.qml",
       "zh-TW": "收起監控面板",
       "en": "Collapse telemetry panel",
       "ja": "モニターパネルを折りたたむ",
@@ -40280,6 +40392,20 @@
       "tr": "Temel Şekillendirme Kontrolleri"
     },
     {
+      "zh": "根据 PS5 阻力扳机信号自动切换步行与驾驶（需在主机开启扳机效果）。按 %1 手动切换始终生效。",
+      "src": "qml/ControllerFeelPage.qml",
+      "zh-TW": "根據 PS5 阻力扳機訊號自動切換步行與駕駛（需在主機開啟扳機效果）。按 %1 手動切換始終生效。",
+      "en": "Automatically switch between Walking and Driving from PS5 trigger resistance signals (requires Trigger Effect enabled on PS5). Manual toggle (%1) always takes priority.",
+      "ja": "PS5 のトリガー抵抗信号に応じて徒歩と運転を自動切替します（PS5 本体でトリガー効果を有効にする必要があります）。%1 による手動切替は常に優先されます。",
+      "ko": "PS5 트리거 저항 신호에 따라 도보/운전 레이아웃을 자동 전환합니다(PS5에서 트리거 효과 활성화 필요). %1 수동 전환은 항상 우선 적용됩니다.",
+      "es": "Cambia automáticamente entre a pie y conducción según la resistencia de los gatillos de PS5 (requiere activar el efecto de gatillos en PS5). El cambio manual (%1) siempre tiene prioridad.",
+      "fr": "Bascule automatiquement entre À pied et Conduite selon la résistance des gâchettes PS5 (nécessite l'effet gâchette activé sur PS5). Le basculement manuel (%1) reste toujours prioritaire.",
+      "de": "Wechselt anhand der PS5-Trigger-Widerstandssignale automatisch zwischen Zu Fuß und Fahren (Trigger-Effekte auf der PS5 erforderlich). Manuelles Umschalten (%1) hat immer Vorrang.",
+      "pt-BR": "Alterna automaticamente entre A pé e Direção pelos sinais de resistência dos gatilhos do PS5 (requer efeito de gatilho ativado no PS5). A alternância manual (%1) sempre tem prioridade.",
+      "ru": "Автоматически переключает режимы «Пешком» и «Вождение» по сигналам сопротивления триггеров PS5 (нужно включить эффект триггеров на PS5). Ручное переключение (%1) всегда имеет приоритет.",
+      "tr": "PS5 tetik direnci sinyallerine göre Yürüyüş ve Sürüş arasında otomatik geçiş yapar (PS5'te Tetik Efekti açık olmalıdır). %1 ile manuel geçiş her zaman önceliklidir."
+    },
+    {
       "zh": "格式 turn:主机:端口；复杂 NAT 下的兜底中继。用户名/密码可留空。",
       "src": "qml/XboxSourceDialog.qml",
       "zh-TW": "格式 turn:主機:端口；複雜 NAT 下的兜底中繼。使用者名/密碼可留空。",
@@ -43008,6 +43134,20 @@
       "pt-BR": "A pé",
       "ru": "Пешком",
       "tr": "Yaya"
+    },
+    {
+      "zh": "步行／驾驶自动切换",
+      "src": "qml/ControllerFeelPage.qml",
+      "zh-TW": "步行／駕駛自動切換",
+      "en": "Auto Walking / Driving switch",
+      "ja": "徒歩／運転の自動切替",
+      "ko": "도보/운전 자동 전환",
+      "es": "Cambio automático A pie / Conducción",
+      "fr": "Bascule auto À pied / Conduite",
+      "de": "Auto-Wechsel Zu Fuß / Fahren",
+      "pt-BR": "Alternância automática A pé / Direção",
+      "ru": "Автопереключение Пешком / Вождение",
+      "tr": "Otomatik Yürüyüş / Sürüş geçişi"
     },
     {
       "zh": "步骤 %1/%2",
@@ -58984,18 +59124,18 @@
       "tr": "Bu hesabın önce xbox.com'da yetişkin doğrulamasını tamamlaması gerekiyor."
     },
     {
-      "zh": "这台主机正在被别的设备串流。请先在那边断开。",
-      "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "這台主機正在被別的裝置串流。請先在那邊斷開。",
-      "en": "This console is being streamed by another device. Disconnect there first.",
-      "ja": "この本体は別のデバイスでストリーミング中です。先にそちらで切断してください。",
-      "ko": "이 콘솔은 다른 장치에서 스트리밍되고 있습니다. 먼저 연결을 끊으세요.",
-      "es": "Esta consola está siendo transmitida por otro dispositivo. Desconecte primero.",
-      "fr": "Cette console est diffusée par un autre appareil. Déconnectez-vous d'abord.",
-      "de": "Diese Konsole wird von einem anderen Gerät gestreamt. Trennen Sie sich zuerst dort.",
-      "pt-BR": "Este console está sendo transmitido por outro dispositivo. Desconecte-se primeiro.",
-      "ru": "Эта консоль транслируется другим устройством. Сначала отключайтесь.",
-      "tr": "Bu konsol başka bir cihaz tarafından yayınlanıyor. Önce oradan bağlantıyı kesin."
+      "zh": "这台 Xbox 主机正在被其他设备或会话占用。请先关闭其他活跃的 Xbox 远程游玩连接后再重试。",
+      "src": "include/veyra/xbox/ErrorDiagnostics.h",
+      "zh-TW": "這台 Xbox 主機正在被其他裝置或工作階段佔用。請先關閉其他活躍的 Xbox 遠端遊玩連線後再重試。",
+      "en": "This Xbox console is in use by another device or session. Close any other active Xbox Remote Play connection and retry.",
+      "ja": "この Xbox 本体は別のデバイスまたはセッションで使用中です。他のアクティブな Xbox リモートプレイ接続を閉じてから再試行してください。",
+      "ko": "이 Xbox 콘솔은 다른 장치나 세션에서 사용 중입니다. 다른 활성 Xbox 원격 플레이 연결을 닫은 뒤 다시 시도하세요.",
+      "es": "Esta consola Xbox está en uso por otro dispositivo o sesión. Cierra cualquier otra conexión activa de Juego remoto de Xbox y vuelve a intentarlo.",
+      "fr": "Cette console Xbox est utilisée par un autre appareil ou une autre session. Fermez les autres connexions de lecture à distance Xbox actives puis réessayez.",
+      "de": "Diese Xbox-Konsole wird von einem anderen Gerät oder einer anderen Sitzung verwendet. Schließe andere aktive Xbox-Remote-Play-Verbindungen und versuche es erneut.",
+      "pt-BR": "Este console Xbox está em uso por outro dispositivo ou sessão. Feche qualquer outra conexão ativa de Jogo Remoto do Xbox e tente novamente.",
+      "ru": "Эта консоль Xbox занята другим устройством или сеансом. Закройте другие активные подключения удалённой игры Xbox и повторите попытку.",
+      "tr": "Bu Xbox konsolu başka bir cihaz veya oturum tarafından kullanılıyor. Diğer etkin Xbox Uzaktan Oynatma bağlantılarını kapatıp yeniden deneyin."
     },
     {
       "zh": "这台主机没有 10 位（HDR）编码能力，或选择的编码不支持 HDR。请关闭 HDR，或换编码。",
@@ -59306,32 +59446,32 @@
       "tr": "Uzak Konsol"
     },
     {
-      "zh": "连不上 Xbox 服务，请检查网络。（",
+      "zh": "连不上 Xbox 服务，请检查网络、Windows 代理或 Clash TUN / 加速器分流设置。（",
       "src": "src/source/XboxSessionSource.cpp",
-      "zh-TW": "連不上 Xbox 服務，請檢查網路。（",
-      "en": "Cannot reach Xbox services; check the network. (",
-      "ja": "Xbox サービスに接続できません。ネットワークを確認してください。（",
-      "ko": "Xbox 서비스에 연결할 수 없습니다. 네트워크를 확인하세요. (",
-      "es": "No se puede llegar a Xbox servicios; comprobar la red. (G)",
-      "fr": "Impossible d'atteindre les services Xbox; vérifiez le réseau. (",
-      "de": "Kann Xbox Dienste nicht erreichen; überprüfen Sie das Netzwerk. ()",
-      "pt-BR": "Não é possível aceder aos serviços Xbox; verifique a rede. (",
-      "ru": "Невозможно связаться с Xbox служб; проверьте сеть. ()",
-      "tr": "Xbox hizmetlerine ulaşılamıyor; ağı kontrol edin. ("
+      "zh-TW": "連不上 Xbox 服務，請檢查網路、Windows 代理或 Clash TUN / 加速器分流設定。（",
+      "en": "Cannot reach Xbox services. Check your network, Windows proxy, or Clash TUN / booster routing. (",
+      "ja": "Xbox サービスに接続できません。ネットワーク、Windows プロキシ、または Clash TUN / アクセラレーターのルーティング設定を確認してください。（",
+      "ko": "Xbox 서비스에 연결할 수 없습니다. 네트워크, Windows 프록시 또는 Clash TUN / 가속기 라우팅 설정을 확인하세요. (",
+      "es": "No se puede conectar con los servicios de Xbox. Comprueba la red, el proxy de Windows o el enrutamiento de Clash TUN / acelerador. (",
+      "fr": "Impossible de joindre les services Xbox. Vérifiez votre réseau, le proxy Windows ou le routage Clash TUN / accélérateur. (",
+      "de": "Xbox-Dienste nicht erreichbar. Prüfe Netzwerk, Windows-Proxy oder Clash-TUN-/Booster-Routing. (",
+      "pt-BR": "Não foi possível conectar aos serviços do Xbox. Verifique a rede, o proxy do Windows ou o roteamento do Clash TUN / acelerador. (",
+      "ru": "Не удаётся связаться со службами Xbox. Проверьте сеть, прокси Windows или маршрутизацию Clash TUN / ускорителя. (",
+      "tr": "Xbox hizmetlerine ulaşılamıyor. Ağınızı, Windows proxy'nizi veya Clash TUN / hızlandırıcı yönlendirme ayarlarınızı kontrol edin. ("
     },
     {
-      "zh": "连不上 Xbox 服务，请检查网络。（%1）",
+      "zh": "连不上 Xbox 服务，请检查网络、Windows 代理或 Clash TUN / 加速器分流设置。（%1）",
       "src": "src/ui/XboxModel.cpp",
-      "zh-TW": "連不上 Xbox 服務，請檢查網路。（%1）",
-      "en": "Cannot reach Xbox services; check the network. (%1)",
-      "ja": "Xbox サービスに接続できません。ネットワークを確認してください。（%1）",
-      "ko": "Xbox 서비스에 연결할 수 없습니다. 네트워크를 확인하세요. (%1)",
-      "es": "No se puede llegar a los servicios Xbox; comprobar la red. %1",
-      "fr": "Impossible d'atteindre les services Xbox; vérifiez le réseau. %1",
-      "de": "Kann die Xbox Dienste nicht erreichen; überprüfen Sie das Netzwerk. (%1)",
-      "pt-BR": "Não é possível alcançar Xbox serviços; verifique a rede. (%1)",
-      "ru": "Невозможно связаться с Xbox; проверьте сеть. %1",
-      "tr": "Xbox hizmetlerine ulaşılamıyor; ağı kontrol edin. (%1)"
+      "zh-TW": "連不上 Xbox 服務，請檢查網路、Windows 代理或 Clash TUN / 加速器分流設定。（%1）",
+      "en": "Cannot reach Xbox services. Check your network, Windows proxy, or Clash TUN / booster routing. (%1)",
+      "ja": "Xbox サービスに接続できません。ネットワーク、Windows プロキシ、または Clash TUN / アクセラレーターのルーティング設定を確認してください。（%1）",
+      "ko": "Xbox 서비스에 연결할 수 없습니다. 네트워크, Windows 프록시 또는 Clash TUN / 가속기 라우팅 설정을 확인하세요. (%1)",
+      "es": "No se puede conectar con los servicios de Xbox. Comprueba la red, el proxy de Windows o el enrutamiento de Clash TUN / acelerador. (%1)",
+      "fr": "Impossible de joindre les services Xbox. Vérifiez votre réseau, le proxy Windows ou le routage Clash TUN / accélérateur. (%1)",
+      "de": "Xbox-Dienste nicht erreichbar. Prüfe Netzwerk, Windows-Proxy oder Clash-TUN-/Booster-Routing. (%1)",
+      "pt-BR": "Não foi possível conectar aos serviços do Xbox. Verifique a rede, o proxy do Windows ou o roteamento do Clash TUN / acelerador. (%1)",
+      "ru": "Не удаётся связаться со службами Xbox. Проверьте сеть, прокси Windows или маршрутизацию Clash TUN / ускорителя. (%1)",
+      "tr": "Xbox hizmetlerine ulaşılamıyor. Ağınızı, Windows proxy'nizi veya Clash TUN / hızlandırıcı yönlendirme ayarlarınızı kontrol edin. (%1)"
     },
     {
       "zh": "连不上主机，请检查网络和主机是否开机。",
@@ -61572,6 +61712,20 @@
       "pt-BR": "Ainda sem vídeo após reabrir a placa. Reconecte a placa ou reinicie o Veyra e tente novamente.",
       "ru": "После повторного открытия устройства изображения всё ещё нет. Переподключите карту или перезапустите Veyra и повторите попытку.",
       "tr": "Yakalama cihazı yeniden açıldıktan sonra video yok. Kartı yeniden bağlayın ya da Veyra'yı yeniden başlatıp tekrar deneyin."
+    },
+    {
+      "zh": "重新挂载手柄",
+      "src": "qml/ControllerConnectionPage.qml",
+      "zh-TW": "重新掛載手把",
+      "en": "Re-mount controller",
+      "ja": "コントローラーを再マウント",
+      "ko": "컨트롤러 다시 마운트",
+      "es": "Volver a montar mando",
+      "fr": "Remonter la manette",
+      "de": "Controller neu einbinden",
+      "pt-BR": "Remontar controle",
+      "ru": "Переподключить геймпад",
+      "tr": "Kumandayı yeniden bağla"
     },
     {
       "zh": "重新连接后生效。1440p 需要 Xbox Series X|S、支持的系统版本，以及 1440p 或 4K 主机显示设置。实际分辨率请查看串流统计。",
