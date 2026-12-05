@@ -1,4 +1,5 @@
 #include "veyra/media/DemuxSession.h"
+#include "veyra/base/CpuThreadPolicy.h"
 
 #include <windows.h>
 
@@ -986,6 +987,10 @@ bool DemuxSession::verifyStreams() {
 }
 
 void DemuxSession::threadMain() {
+    // Clear a priority inherited from the graph owner. Demux stays at normal,
+    // with no MMCSS class and no affinity.
+    SetThreadPriority(GetCurrentThread(), veyra::base::win32ThreadPriority(
+        veyra::base::scheduleFor(veyra::base::ThreadRole::Demux).priority));
     AVPacket* packet = av_packet_alloc();
     while (!stop_.load()) {
         enum class Work { Read, Seek, Reconnect, Idle, Stop } work = Work::Idle;

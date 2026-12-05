@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "veyra/source/MoonlightSessionSource.h"
+#include "veyra/base/CpuThreadApply.h"
 
 #include <windows.h>
 #include <mmreg.h>
@@ -287,6 +288,7 @@ struct MoonlightSessionSource::Callbacks {
                 : (videoFormat & VIDEO_FORMAT_MASK_AV1) ? CaptureCodec::Av1 : CaptureCodec::None;
         if (p.codec == CaptureCodec::None) return -1;
         p.decoder.setStreamProfile(true);
+        p.decoder.setNominalFps(redrawRate > 0 ? unsigned(redrawRate) : 60u);
         if (!p.decoder.open(p.codec, p.width, p.height, nullptr, 0, p.desc.decodeDevice.get(), p.desc.decodeQueue.get())) {
             log::error("moonlight", std::format("no usable decoder for {}", codecLabel(videoFormat)));
             return -1;
@@ -331,6 +333,8 @@ struct MoonlightSessionSource::Callbacks {
     }
 
     static void decodeLoop(MoonlightSessionSource& self) {
+        SetThreadPriority(GetCurrentThread(), veyra::base::win32ThreadPriority(
+            veyra::base::scheduleFor(veyra::base::ThreadRole::LiveDecode).priority));
         auto& p = *self.p_;
         std::vector<uint8_t> unit;
         bool seenIdr = false, recovering = false;

@@ -1,3 +1,4 @@
+#include "veyra/base/CpuThreadApply.h"
 #include "veyra/sink/CaptureAudioSession.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/sink/WasapiAudioSink.h"
@@ -84,6 +85,9 @@ struct CaptureAudioSession::Impl : AudioPcmSource {
     bool padUnderruns()const override{return false;}
     void observeRenderedPcm(const float* samples,size_t frames,unsigned channels,unsigned padding)override{recording.rendered(samples,frames,channels,padding);}
     void run(CaptureVideoSyncClock videoClock){
+        const base::ThreadScheduleScope schedule(base::ThreadRole::AudioRender);
+        if (!schedule.multimediaClass()) log::warn("capture-audio", "MMCSS Pro Audio unavailable; capture audio thread stays at normal priority");
+        else log::info("capture-audio", "audio thread schedule=Pro Audio pin=0");
         const bool remotePlayClock = videoClock == CaptureVideoSyncClock::RemotePlayArrival;
         RemotePlayAudioStartup remoteStartup;
         uint64_t startupObservation = 0;

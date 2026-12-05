@@ -66,6 +66,7 @@
 #include "veyra/engine/EffectChain.h"
 #include "veyra/engine/PosterFrame.h"
 #include <avrt.h>
+#include "veyra/base/CpuThreadApply.h"
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -682,8 +683,9 @@ const char* frameTraceKind(pipeline::FrameKind kind){
     }
     return "";
 }
-// MMCSS registration keeps the graph owner and capture callback threads ahead
-// of ordinary UI/background work; failure is logged once and ignored.
+// MMCSS registration keeps this thread ahead of ordinary UI work. The task
+// name comes from the CPU thread schedule (Playback for the graph owner).
+// Failure is logged once and ignored. The scope does not pin the thread.
 struct MmcssScope {
     HANDLE handle=nullptr;
     explicit MmcssScope(const wchar_t* task){DWORD index=0;handle=AvSetMmThreadCharacteristicsW(task,&index);
@@ -733,7 +735,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
         return false;
     };
     CoInitializeEx(nullptr,COINIT_MULTITHREADED);
-    MmcssScope mmcss(L"Pro Audio");
+    const auto cpu=base::currentCpuTopology();
+    log::info("scheduler",std::format("cpu logical={} physical={} (0=unknown) graph=Playback capture=Pro Audio audio=Pro Audio pin=0",cpu.logical,cpu.physical));
+    MmcssScope mmcss(base::scheduleFor(base::ThreadRole::GraphOwner).mmcssTask);
     status(L"正在初始化GPU与本地运行时…");
     // A recording belongs to the session (and device) it started in.
     if(recorder_->active())recorder_->sessionEnded(L"已切换播放内容，录制已保存");

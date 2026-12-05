@@ -36,6 +36,7 @@ extern "C" {
 
 #include <thread>
 #include <algorithm>
+#include "veyra/base/CpuThreadApply.h"
 namespace veyra::source {
 namespace {
 // Custom (P5): dump the RPU compositing parameters of the first frames so the
@@ -96,13 +97,12 @@ void dumpDoviMapping(const AVDOVIMetadata& meta, unsigned frameIndex) {
     out << "]}\n";
 }
 
-// File playback software decode: frame threading up to four workers regardless
-// of resolution (1080p60 H.264/HEVC on one thread fell below real time when
-// hardware decode was unavailable, sweep 2026-09-22 C2). Live capture keeps
-// its own low-latency single-thread policy in CaptureCompressedDecoder.
+// File playback software decode. The count is fileDecodeThreads (frame
+// threading, ceiling 4). 1080p60 H.264/HEVC on one thread fell below real
+// time when hardware decode was unavailable (sweep 2026-09-22 C2). Live
+// capture uses liveDecodeThreads in CaptureCompressedDecoder instead.
 unsigned softwareDecodeThreads(int, int) {
-    const unsigned cores = std::max(1u, std::thread::hardware_concurrency());
-    return std::clamp(cores / 2u, 2u, 4u);
+    return base::fileDecodeThreads(base::currentCpuTopology());
 }
 }
 

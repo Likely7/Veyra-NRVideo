@@ -1,3 +1,4 @@
+#include "veyra/base/CpuThreadApply.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/sink/WasapiAudioSink.h"
 #include "veyra/sink/RecordingAudioTap.h"
@@ -1281,6 +1282,11 @@ void AudioRenderer::setPaused(bool value)
 
 void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, double initialMs)
 {
+    // Pro Audio for the render deadline. The file reader thread stays at
+    // normal priority; it only fills the queue. No affinity mask.
+    const base::ThreadScheduleScope schedule(base::ThreadRole::AudioRender);
+    if (!schedule.multimediaClass()) log::warn("audio", "MMCSS Pro Audio unavailable; audio thread stays at normal priority");
+    else log::info("audio", "audio thread schedule=Pro Audio pin=0");
     const auto t0 = std::chrono::steady_clock::now();
     bool endpointReady = renderer && (!ownEndpoint || renderer->start(pcmFormat_));
     double lastClockMs = 0, recoveryTargetMs = 0;

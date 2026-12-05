@@ -1,3 +1,4 @@
+#include "veyra/base/CpuThreadPolicy.h"
 #include "veyra/sink/HdmiBitstreamOutput.h"
 #include "HdmiCarrierQueue.h"
 #include "../Ac3CarrierIntegrity.h"
@@ -51,7 +52,7 @@ struct ComApartment {
 
 struct RenderPriority {
     DWORD index = 0;
-    HANDLE task = AvSetMmThreadCharacteristicsW(L"Pro Audio", &index);
+    HANDLE task = AvSetMmThreadCharacteristicsW(veyra::base::scheduleFor(veyra::base::ThreadRole::AudioRender).mmcssTask, &index);
     ~RenderPriority() { if (task) AvRevertMmThreadCharacteristics(task); }
 };
 

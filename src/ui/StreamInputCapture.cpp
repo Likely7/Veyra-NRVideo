@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "veyra/ui/StreamInputCapture.h"
+#include "veyra/base/CpuThreadPolicy.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -235,7 +236,7 @@ struct StreamInputCapture::ConsoleInputWorker {
             const bool registered = RegisterRawInputDevices(devices, 2, sizeof(RAWINPUTDEVICE));
             ready.set_value(registered);
             if (registered) {
-                SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+                SetThreadPriority(GetCurrentThread(), veyra::base::win32ThreadPriority(veyra::base::scheduleFor(veyra::base::ThreadRole::Input).priority));
                 MSG message{};
                 while (GetMessageW(&message, nullptr, 0, 0) > 0)
                     DispatchMessageW(&message);

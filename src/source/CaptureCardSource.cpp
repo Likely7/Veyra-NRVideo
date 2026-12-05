@@ -1,4 +1,5 @@
 #include "veyra/source/CaptureCardSource.h"
+#include "veyra/base/CpuThreadApply.h"
 #include "veyra/source/CaptureStartFallback.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/source/DeckLinkCapture.h"
@@ -771,6 +772,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
     // backend (software MJPEG / D3D12VA for H.264/HEVC/AV1/VP9), then hand the
     // result to the mailbox. No source lock is held during decoding.
     void mjpegLoop(CaptureCompressedDecoder& decoder){
+        SetThreadPriority(GetCurrentThread(), base::win32ThreadPriority(base::scheduleFor(base::ThreadRole::LiveDecode).priority));
         for(;;){
             CompressedSample sample;AVFrame* target=nullptr;
             {
@@ -807,6 +809,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
         }
     }
     void decodeLoop(){
+        SetThreadPriority(GetCurrentThread(), base::win32ThreadPriority(base::scheduleFor(base::ThreadRole::LiveDecode).priority));
         std::deque<CompressedSample> metadata;
         bool recoveryBoundary=false;
         bool draining=false;
@@ -887,9 +890,16 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
     }
     HRESULT STDMETHODCALLTYPE SampleCB(double time,IMediaSample* sample)override{
         if(!acceptingSamples()||magewellDelivering.load())return S_OK;
-        // Register the DirectShow delivery thread with MMCSS once; the handle
-        // lives for the thread (revert happens when the thread exits).
-        static thread_local HANDLE mmcss=[]{DWORD index=0;HANDLE h=AvSetMmThreadCharacteristicsW(L"Pro Audio",&index);if(!h)log::warn("capture","MMCSS unavailable for the capture callback thread");return h;}();(void)mmcss;
+        // Pro Audio, once, from the thread schedule. The handle stays for this
+        // delivery thread; reverting it on every callback would drop and
+        // rejoin MMCSS per frame. No affinity mask.
+        static thread_local HANDLE mmcss=[]{
+            const auto schedule=base::scheduleFor(base::ThreadRole::CaptureDelivery);
+            SetThreadPriority(GetCurrentThread(), base::win32ThreadPriority(schedule.priority));
+            DWORD index=0;HANDLE h=schedule.mmcssTask?AvSetMmThreadCharacteristicsW(schedule.mmcssTask,&index):nullptr;
+            if(!h)log::warn("capture","MMCSS unavailable for the capture callback thread");
+            else log::info("capture","delivery thread schedule=Pro Audio pin=0");
+            return h;}();(void)mmcss;
         const auto arrival=Clock::now();BYTE* data=nullptr;
         REFERENCE_TIME sampleStart=0,sampleEnd=0;
         const bool sampleTime=sample&&sample->GetTime(&sampleStart,&sampleEnd)==S_OK;
@@ -1547,6 +1557,7 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         }
         if(SUCCEEDED(hr)){
             const auto extradata=captureCompressedExtradata(*native,codec);
+            p.compressedDecoder.setNominalFps(base::fpsFromFrameDuration100ns(compressedDuration));
             if(!p.compressedDecoder.open(codec,compressedWidth,compressedHeight,extradata.data(),extradata.size(),
                 static_cast<ID3D12Device*>(desc.d3d12Device),static_cast<ID3D12CommandQueue*>(desc.d3d12Queue))){
                 log::error("capture-decode",std::format("no usable decoder for codec={}; refusing implicit RGB conversion",captureCodecKey(codec)));
@@ -1769,11 +1780,12 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         // larger pool was measured with two and three spares: the 4K18
         // read-age effect was not monotonic (23.6 vs 25.2 ms across runs), so
         // the extra memory buys nothing reproducible.
-        const unsigned cores=std::thread::hardware_concurrency();
-        p.mjpegParallel=p.codec==CaptureCodec::Mjpeg&&cores>=4&&GetEnvironmentVariableW(L"VEYRA_TEST_MJPEG_SINGLE",nullptr,0)==0;
+        const unsigned mjpegFps=p.info.averageFps>1.0?unsigned(p.info.averageFps+0.5):60u;
+        const unsigned mjpegWorkers=base::liveDecodeThreads(base::currentCpuTopology(),base::LiveCodec::Mjpeg,p.layout.width,p.layout.height,mjpegFps);
+        p.mjpegParallel=p.codec==CaptureCodec::Mjpeg&&mjpegWorkers>=2&&GetEnvironmentVariableW(L"VEYRA_TEST_MJPEG_SINGLE",nullptr,0)==0;
         p.compressedOrder=p.lastPublishedOrder=p.reorderDrops=0;
         if(p.mjpegParallel){
-            const unsigned wanted=std::clamp(cores/4,2u,4u);
+            const unsigned wanted=mjpegWorkers;
             for(unsigned i=1;i<wanted;++i){
                 auto decoder=std::make_unique<CaptureCompressedDecoder>();
                 if(!decoder->open(p.codec,p.layout.width,p.layout.height,nullptr,0,nullptr,nullptr))break;
