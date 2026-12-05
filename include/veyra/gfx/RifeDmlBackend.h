@@ -2,6 +2,7 @@
 #pragma once
 #include <d3d12.h>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <string>
 
@@ -23,8 +24,13 @@ public:
     ~RifeDmlBackend();
     RifeDmlBackend(const RifeDmlBackend&) = delete;
     RifeDmlBackend& operator=(const RifeDmlBackend&) = delete;
-    // runtime\rife holds the runtime DLLs and the model (file checks only).
+    // runtime\rife or downloaded components\rife holds the runtime DLLs and models (file checks only).
+    static bool compiledIn();
     static bool runtimeInstalled();
+    static std::filesystem::path downloadRoot();
+    static std::filesystem::path runtimeDirectory();
+    // Graph-owned FP32 tensors and the colour input copy for the chosen model.
+    static uint64_t estimatedVramBytes(uint32_t width, uint32_t height, unsigned multiplier);
     // SDR colour only (R8G8B8A8_UNORM); multiplier 2 or 3.
     bool initialize(ID3D12Device*, ID3D12CommandQueue*, uint32_t width, uint32_t height, DXGI_FORMAT, unsigned multiplier);
     // `color` is in COPY_SOURCE; the list runs on the queue given to initialize().
@@ -36,6 +42,13 @@ public:
     // Records the conversion of that subframe into `output` (UNORDERED_ACCESS,
     // same format as initialize()).
     bool copyOutput(ID3D12GraphicsCommandList*, ID3D12Resource* output, unsigned sub, unsigned of);
+    // Arbitrary fractional phase API for single-pass adaptive target-FPS
+    // interpolation (PR #382): updates slot `slot` (< slotCount()) with any t in (0, 1),
+    // then runs RIFE and unpacks that slot without reloading the model.
+    unsigned slotCount() const;
+    bool setTimestep(ID3D12GraphicsCommandList*, unsigned slot, float t);
+    bool generateSlot(unsigned slot);
+    bool copyOutputSlot(ID3D12GraphicsCommandList*, ID3D12Resource* output, unsigned slot);
     // Drops the previous frame: the next capture starts a new pair.
     void reset();
     // A previous frame exists, so generate() has a real pair.

@@ -22,7 +22,9 @@ QtObject {
 
     function retarget() {
         if (!ready) return
-        if (!animate || duration <= 0 || Math.abs(targetValue - value) < 0.00001) {
+        // Snap immediately when animation is disabled or change is below visible granularity
+        // (prevents 60Hz software-UI repaints from tiny floating-point jitter).
+        if (!animate || duration <= 0 || Math.abs(targetValue - value) < 0.01) {
             tick.stop()
             value = targetValue
             return
@@ -46,9 +48,13 @@ QtObject {
 
     property Timer driver: Timer {
         id: tick
-        interval: 16
+        // 100 ms (10 Hz) in software UI cuts CPU software-UI repaints by 6x;
+        // GPU UI eases at 33 ms (30 Hz), the statistics refresh (F2, 2.2.3 plan:
+        // a 60 Hz easing repainted the overlay twice per statistics update).
+        interval: (typeof vySoftwareUi !== "undefined" && vySoftwareUi) ? 100 : 33
         repeat: true
         onTriggered: {
+            if (!root.animate) { root.value = root.targetValue; stop(); return }
             root.value = root.atTime(Date.now())
             if (Date.now() - root.started >= root.duration) { root.value = root.targetValue; stop() }
         }

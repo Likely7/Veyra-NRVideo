@@ -13,6 +13,8 @@
 // Local evidence for this path: tools/fsr_upscale_probe ->
 // logs/fsr/upscale-probe.log, and docs/FSR_UPSCALING_PLAN_2026-09-16.md.
 
+#include "veyra/gfx/FfxVersionSelect.h"
+
 #include <d3d12.h>
 
 #include <cstdint>
@@ -30,8 +32,11 @@ public:
 
     // maxRender* is the largest render (source) extent, maxUpscale* the largest
     // output extent. hdr selects the high-dynamic-range input contract.
+    // versionMode picks the provider generation from the loader's inventory:
+    // Auto takes the newest installed one, Fsr31/Fsr4 never fall back.
     bool initialize(ID3D12Device* device, uint32_t maxRenderWidth, uint32_t maxRenderHeight,
-                    uint32_t maxUpscaleWidth, uint32_t maxUpscaleHeight, bool hdr);
+                    uint32_t maxUpscaleWidth, uint32_t maxUpscaleHeight, bool hdr,
+                    FsrSrVersionMode versionMode = FsrSrVersionMode::Auto);
 
     // Records the upscale on the caller's command list. Resources must be in
     // the state declared here (color/motion/depth readable by compute, output

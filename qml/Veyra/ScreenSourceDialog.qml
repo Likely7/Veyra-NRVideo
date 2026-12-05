@@ -19,10 +19,7 @@ DialogLayer {
         if (label !== qsTr("开始捕获")) { dialogHost.close(); return }
         if (veyra.startScreenCapture()) { dialogHost.close(); dialogHost.startScreen() }
     }
-    Connections {
-        target: dialogHost
-        function onDialogChanged() { if (dialogHost.dialog === screenDialog.key) veyra.refreshCaptureTargets() }
-    }
+    onOpened: veyra.refreshCaptureTargets()
     readonly property var o: veyra.screenOptions
     // The chosen window is on another Windows virtual desktop (Win+Ctrl+D).
     readonly property bool otherDesktopTarget: {

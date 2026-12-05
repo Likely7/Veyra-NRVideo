@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <optional>
 
 namespace veyra::engine {
 namespace {
@@ -272,6 +273,10 @@ ChainValidation validateChain(const EffectChain& chain) {
         if (index >= effectTypeCount) return {false, "未知效果类型"};
         if(node.type==EffectType::NrEnhance&&!pipeline::validNrSizePolicy(node.nr.sizePolicy))
             return {false, "NR 内部处理分辨率非法"};
+        if(node.type==EffectType::NrEnhance&&!node.nr.residual.fineTune.valid())
+            return {false, "NR 画质微调超出范围"};
+        if(node.type==EffectType::NrEnhance&&!validNrStack(node.nr.stackStrength,node.nr.stackLimit,node.nr.stackDetail))
+            return {false, "NR 残差层参数超出范围"};
         if((node.type==EffectType::Protection||node.type==EffectType::Exclusion||node.type==EffectType::FrameGeneration)
             &&!node.protection.validate().empty())
             return {false,"保护区域参数无效"};
@@ -335,6 +340,10 @@ ChainValidation validateChain(const EffectChain& chain) {
     for(uint32_t i=0;i<chain.nodeCount;++i){
         const auto& node=chain.nodes[i];
         if(node.type!=EffectType::NrEnhance||!node.enabled)continue;
+        if(node.nr.residualStack){
+            if(!firstNr)return {false,"残差层前需要已启用的真实 NR 层"};
+            continue;
+        }
         if(firstNr&&(node.nr.runtime!=firstNr->runtime||node.nr.lowLatencyPairing!=firstNr->lowLatencyPairing))
             return {false, "启用的 NR 层必须使用同一运行时和 NR/SR 顺序"};
         firstNr=&node.nr;
@@ -386,6 +395,10 @@ EffectChain toChain(const EnhancementSettings& settings) {
         nr.nr.antiFlicker = layer.antiFlicker;
         nr.nr.lowLatencyPairing = layer.lowLatencyPairing;
         nr.nr.sizePolicy = layer.sizePolicy;
+        nr.nr.residualStack = layer.residualStack;
+        nr.nr.stackStrength = layer.stackStrength;
+        nr.nr.stackLimit = layer.stackLimit;
+        nr.nr.stackDetail = layer.stackDetail;
     }
     append(EffectType::Protection, settings.protection.enabled).protection = settings.protection;
     if(settings.nrHoldStrength>0){
@@ -526,8 +539,9 @@ void fromChain(const EffectChain& chain, EnhancementSettings& settings) {
             if(settings.nrLayerCount>=kMaxNrInstances)break;
             settings.nrLayers[settings.nrLayerCount]={node.nr.model,node.nr.residual,
                 node.nr.runtime,node.nr.temporal,node.nr.lowLatencyPairing,node.enabled,
-                node.nr.antiFlicker,node.nr.sizePolicy};
-            if (settings.nrLayerCount==0||(!settings.nr&&node.enabled)) {
+                node.nr.antiFlicker,node.nr.sizePolicy,node.nr.residualStack,
+                node.nr.stackStrength,node.nr.stackLimit,node.nr.stackDetail};
+            if (!node.nr.residualStack&&(settings.nrLayerCount==0||(!settings.nr&&node.enabled))) {
                 settings.model = node.nr.model;
                 settings.residual = node.nr.residual;
                 settings.nrRuntime = node.nr.runtime;
@@ -536,7 +550,7 @@ void fromChain(const EffectChain& chain, EnhancementSettings& settings) {
                 settings.lowLatency = node.nr.lowLatencyPairing;
                 settings.nrPolicy = node.nr.sizePolicy;
             }
-            settings.nr = settings.nr || node.enabled;
+            settings.nr = settings.nr || (node.enabled&&!node.nr.residualStack);
             ++settings.nrLayerCount;
             break;
         case EffectType::Protection:
@@ -592,7 +606,7 @@ void fromChain(const EffectChain& chain, EnhancementSettings& settings) {
             break;
         }
     }
-    if(settings.nrLayerCount<=1){settings.nrLayers={};settings.nrLayerCount=0;}
+    if(settings.nrLayerCount<=1&&!settings.nrLayers[0].residualStack){settings.nrLayers={};settings.nrLayerCount=0;}
 }
 
 ChainValidation compileChainExecutionPlan(const EffectChain& chain, const ChainExecutionRequest& request,
@@ -615,27 +629,34 @@ ChainValidation compileChainExecutionPlan(const EffectChain& chain, const ChainE
     for (uint32_t i = 0; i < chain.nodeCount; ++i) {
         const auto& node = chain.nodes[i];
         parameterIndices[i] = parameters[size_t(node.type)]++;
-        if (node.enabled && node.type == EffectType::NrEnhance) nrFirst = node.nr.lowLatencyPairing;
+        if (node.enabled && node.type == EffectType::NrEnhance&&!node.nr.residualStack) nrFirst = node.nr.lowLatencyPairing;
     }
     nrFirst = nrFirst && !request.stillImage && !request.exportJob;
     // SR processing is its evaluated size; a supersample shrink makes the step
     // output smaller than that.
     const auto resolved = pipeline::ResolutionPlan::make(request.source,true,pipeline::NrSizePolicy::Native,true,0,
-        request.srTarget,false,0,request.srPrescale,request.srOutput,request.dualSrEnabled,request.dualSrTarget);
+        request.srTarget,false,0,request.srPrescale,request.srOutput,request.dualSrEnabled,request.dualSrTarget,{},request.srSizing);
     const pipeline::SrStageExtents srStage{resolved.srInput,resolved.srOutput,resolved.base};
     ChainExecutionPlan plan;
     auto cursor = request.source;
+    std::optional<uint32_t> nrStackBase;
     const auto append = [&](uint32_t index) {
         const auto& node = chain.nodes[index];
         if (!node.enabled) return;
-        if (node.type == EffectType::SuperResolution && !srStage.enlarges() && cursor == srStage.output && !request.smartSr) return;
+        if (node.type == EffectType::SuperResolution && !srStage.enlarges() && cursor == srStage.output &&
+            !request.smartSr && request.srSizing == pipeline::SrSizing::ScaleToTarget) return;
         ChainExecutionStep step;
         step.type = node.type; step.nodeIndex = index;
         step.parameterIndex = parameterIndices[index];
         step.resourceIndex = plan.resourceCounts[size_t(node.type)]++;
         step.input = step.processing = step.output = cursor;
         if (node.type == EffectType::SuperResolution) { step.processing = srStage.evaluated; step.output = srStage.output; }
-        if (node.type == EffectType::NrEnhance) {
+        if (node.type != EffectType::NrEnhance) {
+            nrStackBase.reset();
+        } else if (node.nr.residualStack) {
+            step.nrStackBase=nrStackBase.value_or(step.resourceIndex);
+        } else {
+            if(!nrStackBase)nrStackBase=step.resourceIndex;
             step.processing = request.exportJob&&!request.stillImage?
                 exportNrProcessingExtent(cursor,node.nr.runtime,node.nr.sizePolicy):
                 pipeline::ResolutionPlan::make(cursor, false, node.nr.sizePolicy,
@@ -665,9 +686,13 @@ ChainValidation compileChainExecutionPlan(const EffectChain& chain, const ChainE
                 EffectType::Beauty, EffectType::AntiAliasing, EffectType::VideoHdr, EffectType::Exclusion, EffectType::FrameGeneration}
             : std::array{EffectType::VideoDenoise, EffectType::Color, EffectType::AntiAliasing, EffectType::SuperResolution, EffectType::NrEnhance,
                 EffectType::Protection, EffectType::NrStabilizer, EffectType::Beauty, EffectType::VideoHdr, EffectType::Exclusion, EffectType::FrameGeneration};
-        for (const auto type : order)
+        for (const auto type : order) {
             for (uint32_t i = 0; i < chain.nodeCount; ++i)
-                if (chain.nodes[i].type == type) append(i);
+                if (chain.nodes[i].type == type && !(type == EffectType::Color && chain.nodes[i].color.afterNr)) append(i);
+            if (type == EffectType::NrStabilizer)
+                for (uint32_t i = 0; i < chain.nodeCount; ++i)
+                    if (chain.nodes[i].type == EffectType::Color && chain.nodes[i].color.afterNr) append(i);
+        }
     }
     plan.output = cursor;
     result = plan;
@@ -677,16 +702,23 @@ ChainValidation compileChainExecutionPlan(const EffectChain& chain, const ChainE
 ChainGlobalSettings ChainGlobalSettings::capture(const EnhancementSettings& s) {
     ChainGlobalSettings c;
     c.srTarget = s.srTarget; c.videoSrQuality = s.videoSrQuality; c.dlssSrModel = s.dlssSrModel;
-    c.fsrSrSharpness=s.fsrSrSharpness;
+    c.fsrSrVersion = s.fsrSrVersion;
+    c.fsrSrSharpness=s.fsrSrSharpness;c.vsrStrength=s.vsrStrength;c.nisSharpness=s.nisSharpness;
     c.srPrescale = s.srPrescale; c.srOutput = s.srOutput;
     c.smartSr = s.smartSr;
     c.dualSrEnabled=s.dualSrEnabled;c.dualSrTarget=s.dualSrTarget;c.dualSrQuality=s.dualSrQuality;
     c.fgBackend = s.frameGenerationBackend; c.flow = s.flow;
     c.vfgQuality=s.vfgQuality;
+    c.vfgFlowResolution=s.vfgFlowResolution;
+    c.vfgHighFlowResolution=s.vfgHighFlowResolution;
+    c.amdVfgFlowResolution=s.amdVfgFlowResolution;
+    c.vfgPerfOptimized=s.vfgPerfOptimized;
     c.opticalFlowBackend = s.opticalFlowBackend; c.amdFlowHalfResolution = s.amdFlowHalfResolution;
+    c.nvidiaFlowGrid = s.nvidiaFlowGrid;
     c.nrPolicy = s.nrPolicy;
     c.hdrOutputMode=s.hdrOutputMode;c.fgMotion=s.fgMotion;c.srMotion=s.srMotion;c.nrMotion=s.nrMotion;
     c.hdrCurve=s.hdrCurve;c.hdrMetadata=s.hdrMetadata;
+    c.nrModelLab=s.nrModelLab;
     return c;
 }
 
@@ -694,14 +726,21 @@ void ChainGlobalSettings::apply(EnhancementSettings& s) const {
     s.nrPolicy = nrPolicy;
     s.hdrOutputMode=hdrOutputMode;s.fgMotion=fgMotion;s.srMotion=srMotion;s.nrMotion=nrMotion;
     s.hdrCurve=hdrCurve;s.hdrMetadata=hdrMetadata;
+    s.nrModelLab=nrModelLab;
     s.srTarget = srTarget; s.videoSrQuality = videoSrQuality; s.dlssSrModel = dlssSrModel;
-    s.fsrSrSharpness=fsrSrSharpness;
+    s.fsrSrVersion = fsrSrVersion;
+    s.fsrSrSharpness=fsrSrSharpness;s.vsrStrength=vsrStrength;s.nisSharpness=nisSharpness;
     s.srPrescale = srPrescale; s.srOutput = srOutput;
     s.smartSr = smartSr;
     s.dualSrEnabled=dualSrEnabled;s.dualSrTarget=dualSrTarget;s.dualSrQuality=dualSrQuality;
     s.frameGenerationBackend = fgBackend; s.flow = flow;
     s.vfgQuality=vfgQuality;
+    s.vfgFlowResolution=vfgFlowResolution;
+    s.vfgHighFlowResolution=vfgHighFlowResolution;
+    s.amdVfgFlowResolution=amdVfgFlowResolution;
+    s.vfgPerfOptimized=vfgPerfOptimized;
     s.opticalFlowBackend = opticalFlowBackend; s.amdFlowHalfResolution = amdFlowHalfResolution;
+    s.nvidiaFlowGrid = nvidiaFlowGrid;
 }
 
 ChainConfiguration ChainConfiguration::capture(const EffectChain& chain, const EnhancementSettings& s, int nr, int colour) {
@@ -719,10 +758,14 @@ void ChainConfiguration::apply(EnhancementSettings& s) const {
 
 bool ChainConfiguration::operator==(const ChainConfiguration& other) const {
     return chain == other.chain && srTarget == other.srTarget && videoSrQuality == other.videoSrQuality && dlssSrModel == other.dlssSrModel &&
-        fsrSrSharpness==other.fsrSrSharpness && srPrescale == other.srPrescale && srOutput == other.srOutput && smartSr == other.smartSr &&
+        fsrSrVersion == other.fsrSrVersion && fsrSrSharpness==other.fsrSrSharpness && vsrStrength==other.vsrStrength && nisSharpness==other.nisSharpness && srPrescale == other.srPrescale && srOutput == other.srOutput && smartSr == other.smartSr &&
         dualSrEnabled==other.dualSrEnabled&&dualSrTarget==other.dualSrTarget&&dualSrQuality==other.dualSrQuality&&
-        fgBackend == other.fgBackend && vfgQuality == other.vfgQuality && flow == other.flow && opticalFlowBackend == other.opticalFlowBackend &&
-        amdFlowHalfResolution == other.amdFlowHalfResolution && nrPolicy == other.nrPolicy &&
+        fgBackend == other.fgBackend && vfgQuality == other.vfgQuality && vfgFlowResolution == other.vfgFlowResolution &&
+        vfgHighFlowResolution == other.vfgHighFlowResolution && amdVfgFlowResolution == other.amdVfgFlowResolution &&
+        vfgPerfOptimized == other.vfgPerfOptimized &&
+        flow == other.flow && opticalFlowBackend == other.opticalFlowBackend &&
+        amdFlowHalfResolution == other.amdFlowHalfResolution && nvidiaFlowGrid == other.nvidiaFlowGrid &&
+        nrPolicy == other.nrPolicy &&
         // The author's own rendering globals had the same blind spot: a change to
         // the HDR output mode or to a motion source compared equal, so
         // persistSession() took its early return and the choice was lost on the
@@ -730,7 +773,7 @@ bool ChainConfiguration::operator==(const ChainConfiguration& other) const {
         hdrOutputMode == other.hdrOutputMode && fgMotion == other.fgMotion &&
         srMotion == other.srMotion && nrMotion == other.nrMotion &&
         selectedNr == other.selectedNr && selectedColour == other.selectedColour &&
-        hdrCurve == other.hdrCurve && hdrMetadata == other.hdrMetadata &&
+        hdrCurve == other.hdrCurve && hdrMetadata == other.hdrMetadata && nrModelLab == other.nrModelLab &&
         ((!editor && !other.editor) || (editor && other.editor && *editor == *other.editor));
 }
 
@@ -755,7 +798,7 @@ bool ChainConfiguration::valid() const {
             if (!parameters->validate().empty()) return false;
         }
     }
-    if (!validateChain(chain).accepted || chain.fgMultiplier < 2 || chain.fgMultiplier > (fgBackend==FrameGenerationBackend::Vfg?8u:6u) ||
+    if (!validateChain(chain).accepted || chain.fgMultiplier < 2 || chain.fgMultiplier > ((fgBackend==FrameGenerationBackend::Vfg||fgBackend==FrameGenerationBackend::AmdVfg)?8u:6u) ||
         !pipeline::validNrSizePolicy(nrPolicy)) return false;
     const auto& selectable = editor ? editor->nodes : chain;
     const auto selectionOk = [&](int index, EffectType type) {
@@ -797,8 +840,15 @@ bool ChainSession::select(ChainMode mode) {
     return true;
 }
 
-bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const EnhancementSettings& savedNext) {
-    const auto previous=savedPrevious.activeVideoSettings();const auto next=savedNext.activeVideoSettings();
+bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const EnhancementSettings& savedNext,
+                          bool sameFixedNrPlan) {
+    const auto previous=savedPrevious.activeVideoSettings();
+    auto next=savedNext.activeVideoSettings();
+    if (sameFixedNrPlan) {
+        next.nrPolicy = previous.nrPolicy;
+        for (uint32_t i=0; i<std::min(previous.nrLayerCount,next.nrLayerCount)&&i<next.nrLayers.size(); ++i)
+            next.nrLayers[i].sizePolicy = previous.nrLayers[i].sizePolicy;
+    }
     if(!previous.sameNrTopology(next))return true;
     // Everything the graph allocates or branches on. Live uniform parameters
     // (NR model/residual sliders, colour values, protection rectangles, audio,
@@ -830,13 +880,24 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if(previous.dualSrEnabled!=next.dualSrEnabled||previous.dualSrTarget!=next.dualSrTarget||previous.dualSrQuality!=next.dualSrQuality)return true;
     // A different DLSS SR model (render preset) needs a new SR feature.
     if (previous.dlssSrModel != next.dlssSrModel) return true;
+    // The FSR SR provider generation is chosen when the context is created; the
+    // sharpening is a dispatch uniform and never forces a rebuild.
+    if (previous.fsrSrVersion != next.fsrSrVersion) return true;
     if (previous.frameGenerationBackend != next.frameGenerationBackend) return true;
     if (previous.vfgQuality != next.vfgQuality) return true;
+    if (previous.vfgFlowResolution != next.vfgFlowResolution || previous.vfgHighFlowResolution != next.vfgHighFlowResolution ||
+        previous.amdVfgFlowResolution != next.amdVfgFlowResolution) return true;
     if (previous.opticalFlowBackend != next.opticalFlowBackend) return true;
     if (previous.amdFlowHalfResolution != next.amdFlowHalfResolution) return true;
+    if (previous.amdFlowPyramid != next.amdFlowPyramid) return true;
+    if (previous.amdFlowObject != next.amdFlowObject) return true;
+    if (previous.nvidiaFlowGrid != next.nvidiaFlowGrid) return true;
     if (previous.fgMotionRefine != next.fgMotionRefine) return true;
+    if (previous.fgBorderGuard != next.fgBorderGuard) return true;
+    if (previous.fgAntiFlicker != next.fgAntiFlicker) return true;
     if (previous.dlssgLite != next.dlssgLite) return true;
     if (previous.vfgAutoRegulate != next.vfgAutoRegulate) return true;
+    if (previous.vfgPerfOptimized != next.vfgPerfOptimized) return true;
     if (previous.hudAllEffects != next.hudAllEffects || previous.subtitleHold != next.subtitleHold) return true;
     // Live HUD Lock owns its mask and compose passes (pipeline/HudLock.h).
     if ((next.hudAllEffects || (previous.multiplier > 1 && next.multiplier > 1)) &&
@@ -850,7 +911,7 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
         previous.srMotion != next.srMotion || previous.nrMotion != next.nrMotion) return true;
     if (previous.color.lutNameString() != next.color.lutNameString()) return true;
     // The LUT's input space changes which table the colour stage binds.
-    if (previous.color.lutInputSpace != next.color.lutInputSpace) return true;
+    if (previous.color.lutInputSpace != next.color.lutInputSpace || previous.color.afterNr != next.color.afterNr) return true;
     // Anti-aliasing: method, tier and temporal mode decide the passes and textures.
     if(previous.additionalAntiAliasCount!=next.additionalAntiAliasCount)return true;
     if(!previous.antiAlias.sameStructure(next.antiAlias))return true;
@@ -865,7 +926,7 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     for(uint32_t i=0;i<std::min(next.additionalColorCount,kMaxColorInstances-1);++i){
         const auto& a=previous.additionalColors[i];
         const auto& b=next.additionalColors[i];
-        if(a.enabled!=b.enabled||a.lutName!=b.lutName||a.lutInputSpace!=b.lutInputSpace)return true;
+        if(a.enabled!=b.enabled||a.afterNr!=b.afterNr||a.lutName!=b.lutName||a.lutInputSpace!=b.lutInputSpace)return true;
     }
     // Arbitrary inter-effect node ordering remains the separate P3 executor.
     return false;

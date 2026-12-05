@@ -1,0 +1,59 @@
+name: Radio and podcast subtitle checks
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/radio-subtitles.yml'
+      - 'scripts/gamesub/**'
+      - 'src/ui/GameSub*'
+      - 'src/ui/QmlPlayerBridge.cpp'
+      - 'src/ui/bridge/Preferences.cpp'
+      - 'tests/unit/GameSubSubtitlePolicyTests.cpp'
+  pull_request:
+    paths:
+      - '.github/workflows/radio-subtitles.yml'
+      - 'scripts/gamesub/**'
+      - 'src/ui/GameSub*'
+      - 'src/ui/QmlPlayerBridge.cpp'
+      - 'src/ui/bridge/Preferences.cpp'
+      - 'include/veyra/ui/GameSub*'
+      - 'src/ui/bridge/Subtitles.cpp'
+      - 'tests/unit/GameSubSubtitlePolicyTests.cpp'
+      - 'apps/veyra-qml/GameSubSelfTest*'
+      - 'apps/veyra/ui/SubtitleOverlay*'
+      - 'tests/integration/SubtitleOverlayTests.cpp'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/gamesub/requirements.txt
+      - name: Exercise the worker protocol, recognition and OBS using generated data
+        env:
+          PYTHONPATH: scripts/gamesub/python
+        run: python -m unittest discover -s scripts/gamesub/tests -v
+      - run: python -B scripts/i18n/extract.py --check
+  host-policy:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3
+        with:
+          persist-credentials: false
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+      - name: Check database selection, subtitle layout and host policy with MSVC
+        shell: cmd
+        run: |
+          cl /nologo /std:c++20 /EHsc /W4 /utf-8 /Iinclude tests/unit/GameSubSubtitlePolicyTests.cpp /Fe:gamesub-host-policy.exe
+          if errorlevel 1 exit /b 1
+          gamesub-host-policy.exe

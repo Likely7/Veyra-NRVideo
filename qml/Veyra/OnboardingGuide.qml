@@ -147,10 +147,6 @@ Popup {
         activeFocusOnTab: enabled
         Accessible.role: Accessible.Button
         Accessible.name: text
-        Accessible.onPressAction: if (enabled) clicked()
-        Keys.onReturnPressed: clicked()
-        Keys.onEnterPressed: clicked()
-        Keys.onSpacePressed: clicked()
         Rectangle {
             anchors.fill: parent
             anchors.margins: -2

@@ -2,6 +2,7 @@
 #include "veyra/source/Nv12Pack.h"
 #include "veyra/sink/AnnexBParameterSets.h"
 #include "veyra/sink/MfLiveEncoder.h"
+#include "veyra/sink/AnnexBParameterSets.h"
 #include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/pipeline/GpuPassUtils.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
@@ -608,10 +609,11 @@ bool MfVideoEncoder::writeSample(IMFSample* sample){
     // Export: the ordinal frame index. Live recorder: microseconds.
     const int64_t index=liveTimestamps_?int64_t(time/10):llround(double(time)*double(fpsNum_)/double(fpsDen_)/double(kTicksPerSecond));
     UINT32 clean=0;
-    const bool key=SUCCEEDED(sample->GetUINT32(MFSampleExtension_CleanPoint,&clean))&&clean!=0;
+    bool key=SUCCEEDED(sample->GetUINT32(MFSampleExtension_CleanPoint,&clean))&&clean!=0;
     // The muxer writes avcC/hvcC from headers() inside this callback when the
     // sequence header was deferred, so the bytes have to be in place first.
     if(!ensureExtradata(sample,data,length)){buffer->Unlock();return false;}
+    if(!key&&containsAnnexBIdr(data,length,hevc_))key=true;
     const bool accepted=writer_(data,length,index,key);
     buffer->Unlock();
     if(!accepted){

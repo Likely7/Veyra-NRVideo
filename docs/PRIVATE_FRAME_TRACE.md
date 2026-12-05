@@ -26,6 +26,9 @@ an existing file. A valid trace has the `veyra-frame-trace/1` header and the
 | `Reset` | Lifecycle transition. `detail` and `count` contain the reason and outcome enums. |
 | `XessSleep`, `XessBind`, `XessPresent` | The XeSS provider's host cycle. `preparationCycle` can differ from `providerCycle`. |
 | `ProviderOutput`, `ProviderDeadline` | Calls observed by the existing XeSS hooks. Deadline events use the separate deadline-trace switch. |
+| `GpuClock` | Once a second per queue (`stage` = `graph` or `present`): `ID3D12CommandQueue::GetClockCalibration`. `gpuBegin` is the queue timestamp, `gpuFrequency` its frequency, `host` the same instant on the trace clock. Use it to place `Gpu` stamps on the host timeline. |
+
+The `Gpu` stage `NrPrep` is the first executing NR layer's input preparation (reduce and proxy encode), recorded before the `Nr` mark; it is not part of the enhancement processing time.
 
 Host timestamps use one monotonic clock at 10 million ticks per second. A zero
 timestamp field represents a missing observation. Sort by timestamp for the
@@ -33,6 +36,13 @@ timeline. Use `(session, revision, epoch, source)` to join source work and add
 `(batch, detail)` to identify subframes. `sourceA` identifies the previous
 endpoint of a continuous A/B pair. Use separate display instrumentation for
 display timing. The trace stores only categorical labels, numbers and clocks.
+
+In-app 性能诊断 uses the same CSV through a streaming writer: rows are appended
+while the session runs (so a recording is not limited by memory), the header
+counters are rewritten in place when it ends, and a process that dies leaves a
+readable `<path>.partial` with zero counters. It adds the `Mark` event (user
+mark, `detail` is the mark number) and the header keys `writer`,
+`started_utc_ms` and `finalized`. See [性能诊断](PERF_DIAGNOSTICS.md).
 
 The source-only tool `tools/frame_analyzer/veyra_frame_analyzer.py` reads the
 CSV locally with Python 3.10 or later and produces HTML, JSON and a frame table.

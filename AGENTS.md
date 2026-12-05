@@ -38,6 +38,16 @@
 - 正常增强/视频导出不得新增像素回读、逐pass CPU fence等待或无界队列。虚拟摄像机是已明确授权的兼容输出边界：开启时才运行GPU NV12转换/有界异步回读及共享队列，不使渲染线程等待消费者；摄像机视频与音频单独处理，XeSS显示端生成帧不冒充图内输出。
 - Guidance遵守current→previous、post-SR workingExtent像素单位，低置信度衰减；depth/confidence格式、资源状态和NGX参数沿用既有合同。
 - RAII与逆序释放、受限绝对路径加载、HRESULT/NGX错误、尺寸/格式及GPU计时日志保持。Smooth Motion由用户自行管理，不改驱动，不把其生成帧冒充软件录制输出。
+- **AMD VFG 与 NVIDIA VFG 严禁混用（永久规则）**：AMD 显卡（`VendorId == 0x1002`）专属 DirectML + HLSL 补帧后端（`FrameGenerationBackend::AmdVfg` / `pipeline::VfgAmdDmlBackend` / `HardwareEffect::AmdVfg`）仅限 AMD 显卡使用；NVIDIA 显卡（`VendorId == 0x10DE`）必须继续维持原版原生 CUDA VFG（`FrameGenerationBackend::Vfg` / `pipeline::VfgBackend` / `HardwareEffect::Vfg`）。严禁将 NVIDIA 显卡路由、回退或混用到 DirectML VFG，亦严禁在 AMD 显卡上调用原生 CUDA VFG；五层门控（`EffectAvailability` / UI 能力扫描 / `GraphDescription` & `ExportFeaturePolicy` / `EnhanceGraph::initAmdVfg` / `VfgAmdDmlBackend::initialize`）不得削弱或绕过。详见 `docs/AMD_VFG_DML_2026-12-02.md`。
+- **60/120 Hz 固定刷新补帧节奏、真实上屏 1% Low 与防丢帧铁律（永久规则）**：
+  1. **真实上屏硬门槛（以物理上屏为准，不以提交 1% Low 替代）**：60/120 Hz 固定刷新「自动同步」开启实时补帧时，必须**同时**满足：(a) **真实上屏零丢帧 / 零“重复 1 帧 + 顶掉 1 帧”振荡**（`dP > availableRefreshes == 0`、`dR >= 3 == 0`；59.94@60 Hz 仅允许数学频差单刷重复约 1 次/16.68 s，同频 60.00@60 Hz 接近 0）；(b) **真实上屏 1% Low（10 s p99）达标**（60 Hz 下 ≥ 55 fps，120 Hz 下 ≥ 110 fps；严禁放任固定刷新振荡退回 30/60 fps 上屏卡顿）；(c) **端到端上屏延迟不高于基线（≤ +1.0 ms）**。
+  2. **界面三项指标契约**：界面默认展示 **提交帧 + 上屏帧 + 1% Low 帧**，其中 **1% Low 严格取自真实 DXGI 上屏 1% Low**，严禁回退或冒充为提交 1% Low；在允许撕裂（Tearing）或 XeSS 接管等无 DXGI 上屏统计的模式下，1% Low 如实显示 `—`。
+  3. **受保护核心机制（未经真实上屏实测对比严禁删改 / 绕过）**：
+     - `DisplayLockedPacing`（`include/veyra/engine/DisplayLockedPacing.h`）：仅在 `DisplayLockedPacing::eligible()` 严格范围内启用（自动同步、固定刷新、非 VRR、非自定义上限、非 XeSS 接管、实测周期 = 标称 ±2%、输出间隔 0.9–2.6 刷新、窗口 ≥ 3 ms；240/320 Hz 自动不启用）；保留有界对称释放 `safeReleaseFor`（仅在截止时刻落入 latch 危险区时提前，不无条件压至上一刷新起始）、`kHardMiss100ns` 物理错过阈值、起步锚定宽限 `kAnchorFrames`、非整数 pulldown 保护与 `LockEarlyAllowance`。
+     - `EngineController` 预拷贝（`prepareAhead`）在补帧与真实帧统一生效，不得只对真实帧开而遗漏生成帧。
+     - `PresentSink` 非棘轮化 latch 校准（`latchMs_` 仅从真实 `[0.5, 2.0]` ms 上屏向下收紧，严禁每帧累加向上漂移）与亚刷新周期 DXGI 真实上屏监控（`ScanoutMonitor` / `ScanoutTelemetryTracker`）。
+     - `VfgBackend` 4X 混合档高档中间帧后 1 ms GPU 让出（`subframeYieldMs` / `VEYRA_TEST_VFG_SUBFRAME_YIELD_MS`）。
+  4. **修改强制门禁**：任何改动涉及上述四个文件 / 模块或其调度路径时，**必须**跑通 `ctest -R veyra_live_timing`（含 40 秒面板真实上屏仿真 + 同频相位扫频 + 资格门控 + 真实上屏统计单测）以及 `scripts/acceptance/frame-pacing-60hz-gate.py` 门禁验收并保留实测证据，方允许合并。
 
 ## 来源、运行组件与交付
 

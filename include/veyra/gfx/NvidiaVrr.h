@@ -1,9 +1,11 @@
 #pragma once
 #include <windows.h>
+#include "veyra/Log.h"
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <cwchar>
+#include <format>
 #include <mutex>
 #include <cstring>
 #include <string>
@@ -40,16 +42,19 @@ struct VrrState {
 // A display may be capable before an application's VRR presentation starts.
 // In particular G-SYNC Compatible can report all GetVRRInfo flags clear while
 // generic monitor capabilities say that the applied mode supports VRR (#45).
-// Permit the user's presentation request then, without inventing active flags
-// or assuming that the NVIDIA Control Panel setting is off.
+// Permit the user's explicit `variableRefresh` presentation request then,
+// without inventing active flags (enabled / inVrrMode stay false unless driver
+// confirms them, so DisplayLockedPacing still treats G-SYNC-off displays as
+// fixed refresh when `variableRefresh` is off).
 constexpr bool vrrPresentationAvailable(const VrrState& s){
     return s.enabled||s.inVrrMode||s.possible||s.requested
         ||(s.capsKnown&&s.supportsVrr&&s.currentlyCapable);
 }
-// 0 unknown, 1 unsupported, 2 supported but unavailable in the applied mode,
-// 3 presentation may request VRR (activation unconfirmed), 4 driver reports active.
+// 0 unknown, 1 unsupported, 2 supported by panel but disabled/unavailable in
+// driver or applied mode, 3 presentation may request VRR (activation unconfirmed),
+// 4 driver reports active.
 constexpr unsigned vrrLevel(const VrrState& s){
-    if(!s.known)return 0;
+    if(!s.known&&!s.capsKnown)return 0;
     if(s.enabled||s.inVrrMode)return 4;
     if(vrrPresentationAvailable(s))return 3;
     if(s.supportsVrr||s.currentlyCapable)return 2;
@@ -142,7 +147,7 @@ inline VrrState queryVrr(HWND window){
         return s;
     }
     VrrState state=queryNvidiaVrr(window);
-    if(state.known||!window)return state;
+    if(state.known||state.capsKnown||!window)return state;
     // Not an NVIDIA display (or no NVAPI): ask the AMD driver.
     MONITORINFOEXW monitor{};monitor.cbSize=sizeof(monitor);
     if(!GetMonitorInfoW(MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST),&monitor))return state;
@@ -187,16 +192,28 @@ inline VrrState queryNvidiaVrr(HWND window){
     if(state.status!=0)return state;
     Info info{};info.version=uint32_t(sizeof(Info))|(1u<<16);
     state.status=getVrr(displayId,&info);
-    if(state.status!=0)return state;
-    state.known=true;
-    state.enabled=info.flags&1u;state.possible=info.flags&2u;state.requested=info.flags&4u;
-    state.indicator=info.flags&8u;state.inVrrMode=info.flags&16u;
+    if(state.status==0){
+        state.known=true;
+        state.enabled=(info.flags&1u)!=0;state.possible=(info.flags&2u)!=0;state.requested=(info.flags&4u)!=0;
+        state.indicator=(info.flags&8u)!=0;state.inVrrMode=(info.flags&16u)!=0;
+    }
+    // #495: even when getVrr() fails (e.g. NVAPI_ERROR -1), still query generic
+    // monitor capabilities as fallback and log diagnostic details.
+    int capsStatus=-1;
+    uint8_t capsValid=0;
     if(getCaps){
         Caps caps{};caps.version=uint32_t(sizeof(Caps))|(1u<<16);caps.size=uint16_t(sizeof(Caps));caps.infoType=0x1002; // NV_MONITOR_CAPS_TYPE_GENERIC
-        if(getCaps(displayId,&caps)==0&&(caps.valid&1u)){
+        capsStatus=getCaps(displayId,&caps);
+        capsValid=caps.valid;
+        if(capsStatus==0&&(caps.valid&1u)){
             state.capsKnown=true;
-            state.supportsVrr=caps.data[0]&1u;state.trueGsync=caps.data[0]&4u;state.currentlyCapable=caps.data[0]&16u;
+            state.supportsVrr=(caps.data[0]&1u)!=0;state.trueGsync=(caps.data[0]&4u)!=0;state.currentlyCapable=(caps.data[0]&16u)!=0;
         }
+    }
+    if(state.status!=0){
+        veyra::log::warn("display-vrr",std::format(
+            "NvAPI_DISP_GetVRRInfo failed status={} monitor={} displayId={} capsStatus={} capsValid={} capsKnown={} supportsVrr={} currentlyCapable={} trueGsync={}",
+            state.status,name,displayId,capsStatus,unsigned(capsValid),state.capsKnown,state.supportsVrr,state.currentlyCapable,state.trueGsync));
     }
     return state;
 }

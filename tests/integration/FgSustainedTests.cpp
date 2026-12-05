@@ -51,6 +51,9 @@ int wmain(int argc,wchar_t** argv){
         auto options=PlayerOptions::from(settings);
         const std::wstring source=argv[1];
         options.captureReplayForTest=!fileProfile&&!source.starts_with(L"capture:")&&!source.starts_with(L"capture2:");
+        // EngineController reads once per process whether VEYRA_TEST_VIDEO_WORK_MS exists
+        // (2.2.3 deep-perf batch 7); arm it before the first open so later values apply.
+        SetEnvironmentVariableW(L"VEYRA_TEST_VIDEO_WORK_MS",L"0");
         engine.open(window,source,options);
         const auto opened=Clock::now();auto started=Clock::time_point{};
         int reported=-1;bool stalled=false,cleared=false;

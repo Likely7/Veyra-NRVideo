@@ -7,6 +7,14 @@ namespace {
 constexpr uint32_t kPs5Bitrates[] = {5000, 10000, 15000, 20000, 30000, 50000, 80000, 100000};
 #ifdef VEYRA_ENABLE_REMOTEPLAY
 std::filesystem::path ps5Settings() { return remoteplay::profileDirectory() / L"settings.ini"; }
+QString ps5EndMessage(const engine::EngineController::RemoteStreamEndStatus& state) {
+    if (state.ending) return state.standby ? QmlPlayerBridge::tr("正在发送主机待机请求，请稍候…") : QmlPlayerBridge::tr("正在断开串流…");
+    if (!state.requested || !state.finished) return {};
+    if (state.error && state.disconnected) return QmlPlayerBridge::tr("串流已结束，本次主机状态请求未完成（错误 %1）。").arg(state.error);
+    if (state.error) return QmlPlayerBridge::tr("待机请求未发送成功（错误 %1）。可重试或仅断开串流。").arg(state.error);
+    if (state.disconnected) return state.standby ? QmlPlayerBridge::tr("已发送主机待机请求，串流已断开。") : QmlPlayerBridge::tr("串流已断开，主机保持运行。");
+    return {};
+}
 #endif
 }
 QVariantMap QmlPlayerBridge::ps5() const {
@@ -17,24 +25,42 @@ QVariantMap QmlPlayerBridge::ps5() const {
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     out["available"] = true;
     const auto& s = impl_->snapshot;
+    const bool pending = impl_->openingSource && impl_->ps5OpenGen == impl_->liveOpenGen;
     const bool opening = (s.remotePlay && s.transport == engine::TransportState::Opening) || (impl_->ps5Watching && impl_->openingSource);
-    out["active"] = s.remotePlay && (s.running || s.transport == engine::TransportState::Opening || s.transport == engine::TransportState::Stopping);
+    out["active"] = pending || (s.remotePlay && (s.running || s.transport == engine::TransportState::Opening || s.transport == engine::TransportState::Stopping));
     out["state"] = s.remotePlay && s.failed ? QStringLiteral("failed")
         : s.remotePlay && s.remoteRecovering ? QStringLiteral("recovering")
         : opening ? QStringLiteral("starting")
         : ps5VideoActive() ? QStringLiteral("connected") : QStringLiteral("off");
+    const auto ending = impl_->engine.remotePlayEndStatus();
+    out["canEndStream"] = ending.canEnd;
+    out["canStandby"] = ending.canEnd && ending.connected;
+    out["ending"] = ending.ending;
+    out["endMessage"] = ps5EndMessage(ending);
     const auto c = impl_->controller.capabilities();
     out["controller"] = c.connected;
     out["pad"] = c.connected ? QString::fromStdString(c.name) : QString{};
     out["gyro"] = c.gyro && c.accel;
     out["calibrating"] = c.calibrating;
     out["touchpadPressOnly"] = impl_->prefBool("ps5TouchpadPressOnly",false);
+    out["micMuted"] = impl_->ps5MicMuted;
 #else
     out["available"] = false;
+    out["canEndStream"] = false;
+    out["canStandby"] = false;
+    out["ending"] = false;
+    out["endMessage"] = QString();
 #endif
     return out;
 }
 QVariantList QmlPlayerBridge::ps5Profiles() const { return impl_->ps5ProfileList; }
+QObject* QmlPlayerBridge::psnModel() const {
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+    return impl_->psn.get();
+#else
+    return nullptr;
+#endif
+}
 
 bool QmlPlayerBridge::ps5VideoActive() const {
     const auto& snapshot = impl_->snapshot;
@@ -119,8 +145,34 @@ QVariantMap QmlPlayerBridge::xboxControl() const {
     out["enabled"] = impl_->prefBool("xboxCaptureControl", false);
     out["background"] = impl_->prefBool("xboxControlBackground", false);
     out["host"] = impl_->prefs.value("xboxControlHost");
+    if (!out.contains("transportEngine")) {
+        const bool v2 = xboxControlV2();
+        out["transportEngine"] = v2 ? 2 : 1;
+        out["v2"] = v2;
+    }
 #endif
     return out;
+}
+bool QmlPlayerBridge::xboxControlV2() const {
+#ifdef VEYRA_ENABLE_XBOX
+    const auto& i = *impl_;
+    const auto& s = i.snapshot;
+    if (s.xboxActive && (s.running || s.transport == engine::TransportState::Opening)) {
+        if (s.xbox.transportEngine == 1 || s.xbox.transportEngine == 2) return s.xbox.transportEngine == 2;
+    }
+    const auto control = i.engine.xboxControlStatus();
+    if (control.requested && (control.stream.transportEngine == 1 || control.stream.transportEngine == 2))
+        return control.stream.transportEngine == 2;
+    if (i.xbox) return i.xbox->state().value("transportEngine", 2).toInt() == 2;
+#endif
+    return false;
+}
+bool QmlPlayerBridge::resyncXboxGamepad() {
+#ifdef VEYRA_ENABLE_XBOX
+    return impl_->engine.xboxResyncGamepad();
+#else
+    return false;
+#endif
 }
 uint64_t QmlPlayerBridge::xboxInputTarget() const {
 #ifdef VEYRA_ENABLE_XBOX
@@ -185,6 +237,13 @@ void QmlPlayerBridge::setupXbox() {
     auto& i = *impl_;
     i.xbox = std::make_unique<ui::XboxModel>();
     connect(i.xbox.get(), &ui::XboxModel::notice, this, &QmlPlayerBridge::notice);
+    connect(i.xbox.get(), &ui::XboxModel::changed, this, [this, lastEngine = 2]() mutable {
+        const int engine = impl_->xbox ? impl_->xbox->state().value("transportEngine", 2).toInt() : 2;
+        if (engine != lastEngine) {
+            lastEngine = engine;
+            emit xboxControlChanged();
+        }
+    });
     i.xboxTimer = new QTimer(this);
     i.xboxTimer->setTimerType(Qt::PreciseTimer);
     connect(i.xboxTimer, &QTimer::timeout, this, [this] {
@@ -248,6 +307,7 @@ void QmlPlayerBridge::tickXbox() {
     if (active != i.xboxWasActive) {
         i.xboxWasActive = active;
         i.xbox->updateStream(active, s.xbox);
+        emit xboxControlChanged();
     } else if (active && periodic) {
         i.xbox->updateStream(true, s.xbox);
     }
@@ -291,8 +351,12 @@ void QmlPlayerBridge::tickXbox() {
         i.releasePad(Impl::PadXbox);
     }
     const auto c = i.controller.capabilities();
+    const int transportEngine = (control.requested && (control.stream.transportEngine == 1 || control.stream.transportEngine == 2))
+        ? control.stream.transportEngine
+        : i.xbox->state().value("transportEngine", 2).toInt();
     const QVariantMap next{{"state", state}, {"keepaliveFps", control.stream.receivedFps},
         {"message", i18n::text(control.stream.message)},
+        {"transportEngine", transportEngine}, {"v2", transportEngine == 2},
         {"pad", (i.padUsers & Impl::PadXbox) && c.connected ? QString::fromStdString(c.name) : QString{}}};
     if (i.xboxControlState != next) {
         i.xboxControlState = next;
@@ -452,6 +516,11 @@ void QmlPlayerBridge::ps5Load() {
     auto& i = *impl_;
     try {
         const auto directory = remoteplay::profileDirectory();
+        if (!i.psn) {
+            i.psn = std::make_unique<PsnService>(directory);
+            connect(i.psn.get(), &PsnService::changed, this, &QmlPlayerBridge::psnChanged);
+            emit psnChanged();
+        }
         if (i.ps5Profile.empty()) {
             wchar_t last[80]{};
             GetPrivateProfileStringW(L"RemotePlay", L"LastProfile", L"", last, 80, ps5Settings().c_str());
@@ -480,24 +549,50 @@ void QmlPlayerBridge::ps5Load() {
         bool known = false;
         for (const auto& p : i.ps5ProfileList) known = known || p.toMap().value("id").toString() == QString::fromStdWString(i.ps5Profile);
         if (!known) i.ps5Profile = i.ps5ProfileList.isEmpty() ? std::wstring{} : i.ps5ProfileList.front().toMap().value("id").toString().toStdWString();
-        // Form defaults, then the selected pairing's own values.
-        i.ps5Form = QVariantMap{{"host", QString()}, {"account", QString()}, {"quality", 3}, {"codec", 0}, {"bitrate", 2}, {"viewOnly", false},
-            {"decode", int(std::min(2u, GetPrivateProfileIntW(L"RemotePlay", L"DecodeMode", 0, ps5Settings().c_str())))},
-            {"sampling", int(std::min(1u, GetPrivateProfileIntW(L"RemotePlay", L"FineSampling", 1, ps5Settings().c_str())))}};
-        if (!i.ps5Profile.empty())
-            if (auto saved = remoteplay::loadProfile(directory / i.ps5Profile)) {
-                i.ps5Form["host"] = QString::fromStdString(saved->host);
-                i.ps5Form["account"] = QString::fromStdString(remoteplay::accountIdToBase64(saved->credentials.accountId));
-                i.ps5Form["quality"] = (saved->video.height == 1080 ? 2 : 0) + (saved->video.fps == 60 ? 1 : 0);
-                i.ps5Form["codec"] = int(saved->video.codec);
-                const auto found = std::find(std::begin(kPs5Bitrates), std::end(kPs5Bitrates), saved->video.bitrateKbps);
-                i.ps5Form["bitrate"] = found == std::end(kPs5Bitrates) ? 2 : int(found - std::begin(kPs5Bitrates));
-                i.ps5Form["viewOnly"] = saved->viewOnly;
+        // Form defaults, then the selected pairing's own values. Only when the
+        // pairing changed: the same pairing keeps edits not yet saved by a connect.
+        if (i.ps5FormProfile != i.ps5Profile) {
+            i.ps5FormProfile = i.ps5Profile;
+            wchar_t savedMode[16]{};
+            GetPrivateProfileStringW(L"RemotePlay", L"ConnectionMode", L"", savedMode, 16, ps5Settings().c_str());
+            QString connectionMode = QString::fromWCharArray(savedMode);
+            if (connectionMode != QLatin1String("psn") && connectionMode != QLatin1String("local")) connectionMode.clear();
+            wchar_t savedDuid[80]{};
+            GetPrivateProfileStringW(L"RemotePlay", L"PsnDuid", L"", savedDuid, 80, ps5Settings().c_str());
+            QString psnDuid = QString::fromWCharArray(savedDuid).toLower();
+            if (psnDuid.size() != 64 || !std::all_of(psnDuid.begin(), psnDuid.end(), [](QChar c) {
+                    return (c >= QLatin1Char('0') && c <= QLatin1Char('9')) || (c >= QLatin1Char('a') && c <= QLatin1Char('f'));
+                })) psnDuid.clear();
+            const QString effectiveMode = connectionMode.isEmpty() ? (i.ps5Profile.empty() ? QStringLiteral("psn") : QStringLiteral("local")) : connectionMode;
+            i.ps5Form = QVariantMap{{"host", QString()}, {"account", QString()}, {"quality", 3}, {"codec", 0}, {"bitrate", 2}, {"viewOnly", false},
+                {"connection", effectiveMode},
+                {"psnDuid", psnDuid},
+                {"decode", int(std::min(2u, GetPrivateProfileIntW(L"RemotePlay", L"DecodeMode", 0, ps5Settings().c_str())))},
+                {"sampling", int(std::min(1u, GetPrivateProfileIntW(L"RemotePlay", L"FineSampling", 1, ps5Settings().c_str())))},
+                {"mic", GetPrivateProfileIntW(L"RemotePlay", L"Microphone", 0, ps5Settings().c_str()) != 0}};
+            if (!i.ps5Profile.empty())
+                if (auto saved = remoteplay::loadProfile(directory / i.ps5Profile)) {
+                    i.ps5Form["host"] = QString::fromStdString(saved->host);
+                    i.ps5Form["account"] = QString::fromStdString(remoteplay::accountIdToBase64(saved->credentials.accountId));
+                    i.ps5Form["quality"] = (saved->video.height == 1080 ? 2 : 0) + (saved->video.fps == 60 ? 1 : 0);
+                    i.ps5Form["codec"] = int(saved->video.codec);
+                    const auto found = std::find(std::begin(kPs5Bitrates), std::end(kPs5Bitrates), saved->video.bitrateKbps);
+                    i.ps5Form["bitrate"] = found == std::end(kPs5Bitrates) ? 2 : int(found - std::begin(kPs5Bitrates));
+                    i.ps5Form["viewOnly"] = saved->viewOnly;
+                }
+            if (connectionMode == QLatin1String("psn")) {
+                i.ps5Form["quality"] = int(std::min(3u, GetPrivateProfileIntW(L"RemotePlay", L"PsnQuality", 3, ps5Settings().c_str())));
+                i.ps5Form["codec"] = int(std::min(2u, GetPrivateProfileIntW(L"RemotePlay", L"PsnCodec", 0, ps5Settings().c_str())));
+                i.ps5Form["bitrate"] = int(std::min(7u, GetPrivateProfileIntW(L"RemotePlay", L"PsnBitrate", 2, ps5Settings().c_str())));
+                i.ps5Form["decode"] = int(std::min(2u, GetPrivateProfileIntW(L"RemotePlay", L"PsnDecode", 0, ps5Settings().c_str())));
+                i.ps5Form["sampling"] = int(std::min(1u, GetPrivateProfileIntW(L"RemotePlay", L"PsnSampling", 1, ps5Settings().c_str())));
+                i.ps5Form["viewOnly"] = GetPrivateProfileIntW(L"RemotePlay", L"PsnViewOnly", 0, ps5Settings().c_str()) != 0;
             }
+        }
         if (i.ps5Status.isEmpty())
             i.ps5Status = failures ? tr("有配对存档无法读取或解密，详情见日志。请使用原 Windows 账户；不要删除原件。")
                         : !i.ps5Profile.empty() ? tr("已加载保存的主机，直接点“连接”，无需重新填写 8 位配对码。")
-                        : tr("首次使用：PS5 设置 → 系统 → 远程游玩 → 关联设备，填写账号 ID 与 8 位配对码后配对。");
+                        : tr("首次使用可选择 PSN，登录后直接连接已启用远程游玩的 PS5 或主要 PS4；局域网配对仍可使用。");
         veyra::log::info("remoteplay-ui", std::format("profiles={} readFailures={}", i.ps5ProfileList.size(), failures));
     } catch (...) {
         impl_->ps5Status = tr("无法读取远程游玩目录；原有配对文件不会被改动。");
@@ -525,7 +620,19 @@ bool QmlPlayerBridge::ps5Set(const QString& key, const QVariant& value) {
         }
         impl_->engine.setRemotePlayTouchpadPressOnly(enabled);
 #endif
-    } else if (key == QLatin1String("viewOnly")) impl_->ps5Form[key] = value.toBool();
+    } else if (key == QLatin1String("viewOnly") || key == QLatin1String("mic")) impl_->ps5Form[key] = value.toBool();
+    else if (key == QLatin1String("connection")) {
+        const auto mode = value.toString();
+        if (mode != QLatin1String("local") && mode != QLatin1String("psn")) return false;
+        impl_->ps5Form[key] = mode;
+        impl_->ps5Status.clear();
+    } else if (key == QLatin1String("psnDuid")) {
+        const auto id = value.toString().toLower();
+        if (id.size() != 64 || !std::all_of(id.begin(), id.end(), [](QChar c) {
+                return (c >= QLatin1Char('0') && c <= QLatin1Char('9')) || (c >= QLatin1Char('a') && c <= QLatin1Char('f'));
+            })) return false;
+        impl_->ps5Form[key] = id;
+    }
     else if (key == QLatin1String("host") || key == QLatin1String("account")) impl_->ps5Form[key] = value.toString().trimmed();
     else return false;
     emit ps5Changed();
@@ -631,40 +738,90 @@ bool QmlPlayerBridge::ps5Connect(bool startupFullscreen) {
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     auto& i = *impl_;
     if (i.ps5Busy) return false;
-    const auto path = i.ps5Profile.empty() ? std::filesystem::path{} : remoteplay::profileDirectory() / i.ps5Profile;
-    auto saved = path.empty() ? std::nullopt : remoteplay::loadProfile(path);
-    const auto host = asciiOnly(i.ps5Form.value("host").toString());
-    if (!saved || !remoteplay::validHost(host)) { i.ps5Status = tr("请先完成配对，并填写有效主机地址。"); emit ps5Changed(); return false; }
-    saved->host = host; saved->video = ps5Video(i.ps5Form); saved->viewOnly = i.ps5Form.value("viewOnly").toBool();
-    if (!remoteplay::saveProfile(path, *saved)) { i.ps5Status = tr("保存连接设置失败，请检查目录权限。"); emit ps5Changed(); return false; }
+    const bool psnMode = i.ps5Form.value("connection").toString() == QLatin1String("psn");
+    std::optional<remoteplay::NativeConnectRequest> saved;
+    QString consoleLabel;
+    if (psnMode) {
+        if (!i.psn) { i.ps5Status = tr("请先登录 PSN 并选择主机。"); emit ps5Changed(); return false; }
+        saved.emplace();
+        saved->video = ps5Video(i.ps5Form);
+        saved->viewOnly = i.ps5Form.value("viewOnly").toBool();
+        const auto duid = i.ps5Form.value("psnDuid").toString();
+        if (!i.psn->prepareConnection(duid, *saved)) {
+            i.ps5Status = i.psn->property("status").toString(); emit ps5Changed(); return false;
+        }
+        for (const auto& entry : i.psn->property("consoles").toList()) {
+            const auto console = entry.toMap();
+            if (console.value("id").toString() == duid) { consoleLabel = console.value("label").toString(); break; }
+        }
+        if (consoleLabel.isEmpty()) consoleLabel = saved->ps5 ? tr("PS5") : tr("主要 PS4");
+        if (!saved->ps5) saved->video.codec = remoteplay::Codec::H264;
+    } else {
+        const auto path = i.ps5Profile.empty() ? std::filesystem::path{} : remoteplay::profileDirectory() / i.ps5Profile;
+        saved = path.empty() ? std::nullopt : remoteplay::loadProfile(path);
+        const auto host = asciiOnly(i.ps5Form.value("host").toString());
+        if (!saved || !remoteplay::validHost(host)) { i.ps5Status = tr("请先完成配对，并填写有效主机地址。"); emit ps5Changed(); return false; }
+        saved->host = host; saved->video = ps5Video(i.ps5Form); saved->viewOnly = i.ps5Form.value("viewOnly").toBool();
+        if (!remoteplay::saveProfile(path, *saved)) { i.ps5Status = tr("保存连接设置失败，请检查目录权限。"); emit ps5Changed(); return false; }
+        consoleLabel = QString::fromStdString(host);
+    }
     source::RemotePlayConnectDesc desc; desc.request = std::move(*saved);
     const int decode = std::clamp(i.ps5Form.value("decode").toInt(), 0, 2);
     desc.decodeMode = static_cast<source::RemotePlayConnectDesc::DecodeMode>(decode);
     desc.highQualitySampling = i.ps5Form.value("sampling").toInt() == 1;
-    WritePrivateProfileStringW(L"RemotePlay", L"DecodeMode", std::to_wstring(decode).c_str(), ps5Settings().c_str());
-    WritePrivateProfileStringW(L"RemotePlay", L"FineSampling", desc.highQualitySampling ? L"1" : L"0", ps5Settings().c_str());
+    // Voice chat uses the microphone chosen for recording (empty: Windows default).
+    desc.microphone = i.ps5Form.value("mic").toBool();
+    desc.microphoneId = recordingMicrophoneId().toStdWString();
+    // This contains only the transport choice, console ID and video preferences.
+    // These are dialog defaults only; the authoritative resume tuple is saved
+    // atomically with lastSource before opening any connection below.
+    WritePrivateProfileStringW(L"RemotePlay", L"ConnectionMode", psnMode ? L"psn" : L"local", ps5Settings().c_str());
+    WritePrivateProfileStringW(L"RemotePlay", L"Microphone", desc.microphone ? L"1" : L"0", ps5Settings().c_str());
+    if (psnMode) {
+        WritePrivateProfileStringW(L"RemotePlay", L"PsnDuid", i.ps5Form.value("psnDuid").toString().toStdWString().c_str(), ps5Settings().c_str());
+        WritePrivateProfileStringW(L"RemotePlay", L"PsnQuality", std::to_wstring(i.ps5Form.value("quality").toInt()).c_str(), ps5Settings().c_str());
+        WritePrivateProfileStringW(L"RemotePlay", L"PsnCodec", std::to_wstring(i.ps5Form.value("codec").toInt()).c_str(), ps5Settings().c_str());
+        WritePrivateProfileStringW(L"RemotePlay", L"PsnBitrate", std::to_wstring(i.ps5Form.value("bitrate").toInt()).c_str(), ps5Settings().c_str());
+        WritePrivateProfileStringW(L"RemotePlay", L"PsnDecode", std::to_wstring(decode).c_str(), ps5Settings().c_str());
+        WritePrivateProfileStringW(L"RemotePlay", L"PsnSampling", desc.highQualitySampling ? L"1" : L"0", ps5Settings().c_str());
+        WritePrivateProfileStringW(L"RemotePlay", L"PsnViewOnly", desc.request.viewOnly ? L"1" : L"0", ps5Settings().c_str());
+    } else {
+        WritePrivateProfileStringW(L"RemotePlay", L"DecodeMode", std::to_wstring(decode).c_str(), ps5Settings().c_str());
+        WritePrivateProfileStringW(L"RemotePlay", L"FineSampling", desc.highQualitySampling ? L"1" : L"0", ps5Settings().c_str());
+    }
     const bool viewOnly = desc.request.viewOnly;
+    if (!rememberSource(QStringLiteral("ps5"), consoleLabel)) {
+        if (startupFullscreen) i.startupFullscreen.cancel();
+        i.ps5Status = tr("保存连接目标失败，请检查配置目录权限后重试。");
+        emit ps5Changed();
+        return false;
+    }
     // The console has one Remote Play slot; the engine ends PS5 手柄控制 first.
     if (i.engine.remoteControlRequested()) emit notice(tr("已结束 PS5 手柄控制：PS5 同一时间只允许一个远程游玩连接"), false);
     rememberPosition(true);
     // The session id is cleared with the flag: the previous session's id left over here
     // ended "opening" on the next snapshot while the old source still ran.
     emit mediaOpenRequested();
-    i.openingSource = true; i.openingSessionId = 0; i.sourceLabel = L"PS5 · " + std::wstring(host.begin(), host.end()); i.resumeSession = 0; i.screenFillActive = false;
+    i.openingSource = true; i.openingSessionId = 0; i.sourceLabel = L"PlayStation · " + consoleLabel.toStdWString(); i.resumeSession = 0; i.screenFillActive = false;
     auto request = std::make_shared<source::RemotePlayConnectDesc>(std::move(desc));
-    openAfterLivePage(tr("正在连接 PS5 · %1").arg(QString::fromStdString(host)), [this, request, viewOnly, startupFullscreen] {
+    i.ps5OpenGen = i.liveOpenGen + 1;
+    openAfterLivePage(tr("正在连接 PlayStation · %1").arg(consoleLabel), [this, request, viewOnly, startupFullscreen] {
         auto& i = *impl_;
         if (i.preOpen) i.preOpen();
         i.engine.previewView({});
         i.engine.openRemotePlay(i.videoWindow, std::move(*request), i.options);
         bindOpeningSession(startupFullscreen);
         refreshSubtitles({});
-        // Controller forwarding at 8 ms, as 1.4.4; view-only leaves the pad to the PS5.
+        // Controller forwarding at 4 ms with a precise timer, matching Xbox and
+        // Moonlight. poll() keeps the latest sticks and buttons and queues the
+        // motion samples from this interval; the session still sends one state
+        // per 4 ms. View-only leaves the pad to the PS5.
         // Started with the session: the poll stops the pad when no session runs.
         if (!viewOnly) {
             if (!i.acquirePad(Impl::PadPs5)) veyra::log::warn("remoteplay-input", "SDL gamepad initialization failed");
             if (!i.controllerTimer) {
                 i.controllerTimer = new QTimer(this);
+                i.controllerTimer->setTimerType(Qt::PreciseTimer);
                 connect(i.controllerTimer, &QTimer::timeout, this, [this] {
                     auto& j = *impl_;
                     if (j.engine.remotePlayInputActive()) {
@@ -677,17 +834,17 @@ bool QmlPlayerBridge::ps5Connect(bool startupFullscreen) {
                     }
                 });
             }
-            i.controllerTimer->start(8);
+            i.controllerTimer->start(4);
         } else {
             if (i.controllerTimer) i.controllerTimer->stop();
             i.releasePad(Impl::PadPs5);
         }
     }, QStringLiteral("min"), startupFullscreen);
+    i.ps5MicMuted = false; // a new session starts unmuted
     i.ps5Watching = true;
-    rememberSource(QStringLiteral("ps5"), QString::fromStdString(host));
-    i.ps5Status = tr("连接已开始。需要登录 PIN 时在下方提交。关闭面板不停止串流。");
-    veyra::log::info("remoteplay-ui", std::format("connect quality={} codec={} bitrate={} decode={} viewOnly={}",
-        i.ps5Form.value("quality").toInt(), i.ps5Form.value("codec").toInt(), i.ps5Form.value("bitrate").toInt(), decode, viewOnly));
+    i.ps5Status = tr("连接已开始。主机要求登录 PIN 时会自动弹出输入窗口。关闭此设置面板不停止串流。");
+    veyra::log::info("remoteplay-ui", std::format("connect mode={} quality={} codec={} bitrate={} decode={} viewOnly={} mic={}",
+        psnMode ? "psn" : "local", i.ps5Form.value("quality").toInt(), i.ps5Form.value("codec").toInt(), i.ps5Form.value("bitrate").toInt(), decode, viewOnly, desc.microphone));
     emit ps5Changed();
     return true;
 #else
@@ -757,9 +914,77 @@ bool QmlPlayerBridge::ps5SendLoginPin(const QString& requestId,const QString& pi
     return false;
 #endif
 }
+bool QmlPlayerBridge::ps5SubmitLoginPin(const QString& pin,const QString& requestId) {
+    return ps5SendLoginPin(requestId, pin);
+}
+bool QmlPlayerBridge::ps5CancelLoginPin(const QString& requestId) {
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+    auto& i=*impl_;
+    bool valid=false;
+    const auto id=requestId.toULongLong(&valid);
+    if(!valid||!id||id!=i.ps5Prompt.requestId)return false;
+    bool controllerOnly=false;
+    if(!i.engine.cancelRemotePlayLoginPin(id,controllerOnly))return false;
+    if(controllerOnly){
+        // Suspend only this capture session. The user's saved enable setting is
+        // unchanged; an explicit retry or a new capture can start it again.
+        i.ps5ControlPinCanceledSession=i.snapshot.sessionId;
+        i.ps5ControlProfile.clear();
+        i.ps5ControlPrompt={};
+        if(i.ps5ControlTimer)i.ps5ControlTimer->stop();
+        i.releasePad(Impl::PadPs5Control);
+        tickPs5Control(true);
+    }else{
+        ++i.liveOpenGen;i.pendingLiveText.clear();
+        i.openingSource=false;i.openingSessionId=0;
+    }
+    i.ps5Prompt={};i.ps5PromptControlOnly=false;
+    emit ps5LoginPromptChanged();
+    i.ps5Status=tr("已取消本次 PlayStation 登录连接。");
+    emit ps5Changed();
+    return true;
+#else
+    (void)requestId;
+    return false;
+#endif
+}
+bool QmlPlayerBridge::ps5EndStream(bool standby) {
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+    if(!impl_->engine.endRemotePlay(standby)){
+        emit notice(tr("当前串流无法执行此操作，请等待连接状态更新。"),false);
+        return false;
+    }
+    impl_->ps5Status=standby?tr("正在发送主机待机请求，请稍候…"):tr("正在断开串流…");
+    emit ps5Changed();
+    emit notice(impl_->ps5Status,false);
+    return true;
+#else
+    (void)standby;
+    return false;
+#endif
+}
+void QmlPlayerBridge::ps5ToggleMicMute() {
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+    auto& i = *impl_;
+    if (!i.ps5Form.value("mic").toBool() || !i.snapshot.remotePlay) return;
+    i.ps5MicMuted = !i.ps5MicMuted;
+    i.engine.remotePlayMicrophoneMuted(i.ps5MicMuted);
+    emit notice(i.ps5MicMuted ? tr("PS5 麦克风已静音") : tr("PS5 麦克风已开启"), false);
+    emit ps5Changed();
+#endif
+}
 void QmlPlayerBridge::ps5Cancel() {
+    const auto& s = impl_->snapshot;
+    const bool pending = impl_->openingSource && impl_->ps5OpenGen == impl_->liveOpenGen;
+    const bool active = s.remotePlay && (s.running || s.transport == engine::TransportState::Opening || s.transport == engine::TransportState::Stopping);
+    // Also invalidate a deferred open waiting for the Home-page animation.
+    if (pending || active) { stopPlayback(); return; }
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+    if (impl_->psn && (impl_->psn->busy() || impl_->psn->awaitingRedirect())) {
+        impl_->psn->cancel(); return;
+    }
+#endif
     if (impl_->ps5Busy && impl_->ps5Worker.joinable()) { impl_->ps5Worker.request_stop(); return; }
-    if (impl_->snapshot.remotePlay) stopPlayback();
 }
 void QmlPlayerBridge::ps5Calibrate() {
 #ifdef VEYRA_ENABLE_REMOTEPLAY
@@ -781,6 +1006,7 @@ void QmlPlayerBridge::tickPs5() {
         if (!r.savedPath.empty()) {
             i.ps5Profile = r.savedPath;
             WritePrivateProfileStringW(L"RemotePlay", L"LastProfile", i.ps5Profile.c_str(), ps5Settings().c_str());
+            i.ps5FormProfile.reset();  // reload the form from the pairing just saved
             const auto status = i.ps5Status; ps5Load(); i.ps5Status = status;
             pairSaved = true;
         }
@@ -816,8 +1042,10 @@ void QmlPlayerBridge::tickPs5() {
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     if (i.ps5Watching && !i.ps5Busy) {
         const auto& s = i.snapshot;
-        const bool active = s.remotePlay && (s.running || s.transport == engine::TransportState::Opening || s.transport == engine::TransportState::Stopping);
-        QString message = veyra::ui::i18n::text(s.failed ? s.status : s.remoteRecovering ? s.remoteRecoveryMessage
+        const bool pending = i.openingSource && i.ps5OpenGen == i.liveOpenGen;
+        const bool active = pending || (s.remotePlay && (s.running || s.transport == engine::TransportState::Opening || s.transport == engine::TransportState::Stopping));
+        QString message = pending && !s.remotePlay ? tr("正在建立 PlayStation 连接…")
+                          : veyra::ui::i18n::text(s.failed ? s.status : s.remoteRecovering ? s.remoteRecoveryMessage
                           : s.remotePlay && s.running ? std::wstring(L"PS5 画面已进入播放；关闭此面板不停止串流。") : active ? s.status : std::wstring(L"PS5 串流已停止，可以重新连接。"));
         if (s.remotePlay && s.running && !s.failed && !s.remoteRecovering) {
             const auto& r = s.remoteStream; const auto& p = r.requestedProfile;
@@ -831,6 +1059,22 @@ void QmlPlayerBridge::tickPs5() {
         }
         if (message != i.ps5Status) { i.ps5Status = message; changed = true; }
         if (!active && !s.remotePlay) i.ps5Watching = false;
+    }
+    const auto ending = i.engine.remotePlayEndStatus();
+    const QVariantMap endState{{"session", QVariant::fromValue<qulonglong>(ending.sessionId)}, {"attempt", ending.attempt},
+        {"canEnd", ending.canEnd}, {"connected", ending.connected}, {"ending", ending.ending}, {"finished", ending.finished}, {"error", ending.error}};
+    if (endState != i.ps5LastEndStatus) {
+        i.ps5LastEndStatus = endState;
+        changed = true;
+        const auto message = ps5EndMessage(ending);
+        if (!message.isEmpty()) i.ps5Status = message;
+        if (ending.finished && ending.attempt) {
+            const auto key = QString::number(ending.sessionId) + QLatin1Char(':') + QString::number(ending.attempt);
+            if (key != i.ps5EndNoticed) {
+                i.ps5EndNoticed = key;
+                if (!message.isEmpty()) emit notice(message, ending.error != 0);
+            }
+        }
     }
 #endif
     if (changed) emit ps5Changed();
@@ -895,6 +1139,7 @@ void QmlPlayerBridge::ps5ControlSet(const QString& key, const QVariant& value) {
     if (!impl_->savePrefs()) { impl_->prefs = previous; emit notice(tr("PS5 手柄控制设置保存失败"), true); emit ps5ControlChanged(); return; }
     veyra::log::info("remoteplay-control", std::format("ui {}={}", key.toStdString(), on));
     if (key == QLatin1String("enabled")) {
+        impl_->ps5ControlPinCanceledSession = 0;
         impl_->ps5ControlNoPair = false;
         if (!on) stopPs5Control();
         else if (captureCardLive()) startPs5Control(false);
@@ -903,11 +1148,14 @@ void QmlPlayerBridge::ps5ControlSet(const QString& key, const QVariant& value) {
     emit ps5ControlChanged();
 }
 void QmlPlayerBridge::ps5ControlRestart() {
+    impl_->ps5ControlPinCanceledSession = 0;
     if (impl_->prefBool("ps5CaptureControl", false) && captureCardLive()) startPs5Control(true);
 }
 void QmlPlayerBridge::startPs5Control(bool restart) {
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     auto& i = *impl_;
+    if (restart) i.ps5ControlPinCanceledSession = 0;
+    if (i.ps5ControlPinCanceledSession && i.ps5ControlPinCanceledSession == i.snapshot.sessionId) return;
 #ifdef VEYRA_ENABLE_XBOX
     if (i.engine.xboxControlStatus().requested) return;
 #endif
@@ -935,7 +1183,7 @@ void QmlPlayerBridge::startPs5Control(bool restart) {
     const auto running = i.engine.remoteControlStatus();
     if (!restart && running.requested && (running.alive || running.starting) && profile == i.ps5ControlProfile) {
         if (!(i.padUsers & Impl::PadPs5Control)) i.acquirePad(Impl::PadPs5Control);
-        if (i.ps5ControlTimer && !i.ps5ControlTimer->isActive()) i.ps5ControlTimer->start(8);
+        if (i.ps5ControlTimer && !i.ps5ControlTimer->isActive()) i.ps5ControlTimer->start(4);
         return;
     }
     // Keepalive profile, the lightest the console accepts. Never written back to the pairing.
@@ -948,11 +1196,13 @@ void QmlPlayerBridge::startPs5Control(bool restart) {
     i.ps5ControlNoPair = false;
     if (i.streamInput) i.streamInput->releasePs5();
     i.engine.startRemoteControl(std::move(desc));
-    // The pad is read on the UI thread every 8 ms, as for the PS5 stream (the
-    // session sends one state per 4 ms and queues the rest).
+    // The pad is read on the UI thread every 4 ms with a precise timer, as for the PS5 stream.
+    // The session still sends one state per 4 ms; motion samples queued by one poll
+    // stay queued and are merged with the next poll when the edges match.
     if (!i.acquirePad(Impl::PadPs5Control)) veyra::log::warn("remoteplay-input", "SDL gamepad initialization failed");
     if (!i.ps5ControlTimer) {
         i.ps5ControlTimer = new QTimer(this);
+        i.ps5ControlTimer->setTimerType(Qt::PreciseTimer);
         connect(i.ps5ControlTimer, &QTimer::timeout, this, [this] {
             auto& j = *impl_;
             // A PS5 stream polls the pad with its own timer and takes the slot.
@@ -965,7 +1215,7 @@ void QmlPlayerBridge::startPs5Control(bool restart) {
             j.controller.feedback(j.engine.remotePlayFeedback(), focused);
         });
     }
-    i.ps5ControlTimer->start(8);
+    i.ps5ControlTimer->start(4);
     tickPs5Control(true);
 #else
     (void)restart;
@@ -989,7 +1239,7 @@ void QmlPlayerBridge::tickPs5Control(bool force) {
     // Switched on while the capture card was still opening, or the capture came
     // back by itself: start once it is live. A failed session stays requested
     // until the user restarts it, so this never loops.
-    if (!force && !i.ps5ControlNoPair && i.prefBool("ps5CaptureControl", false) && captureCardLive() && !i.engine.remoteControlRequested())
+    if (!force && !i.ps5ControlNoPair && i.ps5ControlPinCanceledSession != i.snapshot.sessionId && i.prefBool("ps5CaptureControl", false) && captureCardLive() && !i.engine.remoteControlRequested())
         startPs5Control(false);
     const auto st = i.engine.remoteControlStatus();
     i.ps5ControlPrompt=st.loginPin;

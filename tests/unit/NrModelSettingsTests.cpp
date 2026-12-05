@@ -139,9 +139,11 @@ int wmain(int argc,wchar_t** argv){
             settings.nrRuntime=NrRuntime::LmxxfAmd;settings.nrLayers[0].runtime=NrRuntime::LmxxfAmd;
             job.nvidiaAdapter=false;job.amdNr=true;describeStages(job,settings,md);
             const Extent bounded{uint32_t(1920*percent/100)&~1u,uint32_t(1080*percent/100)&~1u};
+            // AMD NR is budgeted separately. With NR the only flow consumer the AMD flow
+            // follows the NR budget (2.2.3: no 8K FidelityFX flow for an NR-only export).
             manualExports&=md.nrLayersExtent==std::vector<Extent>{bounded}&&md.flowWidth==1920&&md.flowHeight==1080&&md.workWidth==7680&&md.validateFixedExecutionPlan().empty();
         }
-        check(manualExports,"all 76 percentages survive export freeze and size real per-layer plans at 8K, with AMD input budget retained");
+        check(manualExports,"all 76 export percentages retain AMD NR's input budget, with NR-only AMD flow at the 1080p budget at 8K");
         auto invalidManual=manual;invalidManual.nrLayers[0].runtime=NrRuntime::LmxxfAmd;invalidManual.nrLayers[0].sizePolicy=NrSizePolicy(124);
         check(exportNrSizePolicy(NrRuntime::LmxxfAmd,NrSizePolicy(124))==NrSizePolicy(124)&&
             !freezeExportSettings(invalidManual).validate().empty(),"invalid manual export policy cannot be normalized into an admitted AMD preset");
@@ -155,6 +157,68 @@ int wmain(int argc,wchar_t** argv){
         check(doc->layout.initialize(doc->nodes).accepted,"manual node document initializes");doc->nodes.firstOf(EffectType::NrEnhance)->nr.sizePolicy=pipeline::nrSizePolicyForPercent(37);config.editor=doc;
         ChainSessionStore sc(out/L"manual-session.v1");auto reload=std::make_unique<ChainSession>();
         check(sc.save(*session)&&sc.load(*reload)&&*reload==*session,"List, Nodes and detached node drafts retain independent percentages across disk session restore");
+    }
+    {
+        using ngx::NrWeightModel;
+        auto recipe=a;
+        auto hidden=recipe;
+        hidden.nrModelLab.set(152,.91f,1);
+        check(!requiresGraphRebuild(recipe,hidden)&&recipe.sameActiveVideoParameters(hidden),
+            "a saved disabled recipe does not touch native NR");
+        hidden.nrModelLab.setEnabled(NrWeightModel::A,true);
+        auto bOnly=hidden;bOnly.nrLayers[1].enabled=false;
+        auto inactive=bOnly;inactive.nrModelLab.set(152,1.1f,1);
+        check(!requiresGraphRebuild(bOnly,inactive)&&bOnly.sameActiveVideoParameters(inactive),
+            "editing an unselected model leaves B inference untouched");
+        recipe.nrModelLab=hidden.nrModelLab;
+        recipe.nrModelLab.set(445,1.12f,1);
+        recipe.nrModelLab.setEnabled(NrWeightModel::B,true);
+        check(requiresGraphRebuild(a,recipe)&&!a.sameVideoConfiguration(recipe)&&recipe.nrModelLab.enabledModels==3,
+            "active A and B recipes require fresh native features");
+        auto fine=recipe;fine.nrLayers[0].residual.fineTune={true,.3f,.4f};
+        check(!requiresGraphRebuild(recipe,fine)&&recipe.sameVideoConfiguration(fine)&&!recipe.sameActiveVideoParameters(fine),
+            "fine tune reaches a live graph without rebuilding the weights");
+        recipe=fine;recipe.color.enabled=true;recipe.color.exposure=.25f;
+        recipe.additionalColorCount=1;recipe.additionalColors[0].enabled=true;
+        recipe.additionalColors[0].exposure=-.1f;recipe.additionalColors[0].afterNr=true;
+        const auto exported=freezeExportSettings(recipe);
+        pipeline::EnhanceGraphDesc graph;StageRequest stage;stage.width=1920;stage.height=1080;stage.nr=true;stage.exportJob=true;
+        describeStages(stage,exported,graph);
+        check(graph.validateFixedExecutionPlan().empty()&&graph.nrModelLab==recipe.nrModelLab&&
+            graph.nrLayersResidual[0].fineTune.maxBrighten==.3f&&!graph.nodeColor(0)&&graph.tailColor(1),
+            "the export plan places pre/post grades on either side of the real NR stack");
+        auto position=recipe;position.additionalColors[0].afterNr=false;
+        check(requiresGraphRebuild(recipe,position)&&!recipe.sameVideoConfiguration(position),"moving an enabled grade rebuilds its binding");
+        recipe.nrModelLab.setEnabled(NrWeightModel::B,false);
+        check(recipe.nrModelLab.stored(NrWeightModel::B).size()==1&&recipe.nrModelLab.active(NrWeightModel::B).empty(),
+            "disabling only B retains its saved value");
+
+        const auto flatPath=out/L"nr-edit-flat.v1";
+        PresetStore writer(flatPath),flatReader(flatPath);
+        const bool flatSaved=writer.load()&&writer.put(L"baseline",a)&&writer.setDefault(0);
+        const auto oldFlat=bytes(flatPath);
+        check(flatSaved&&writer.put(L"Lab",recipe)&&writer.setDefault(1)&&bytes(flatPath)==oldFlat&&
+            flatReader.load()&&flatReader.defaultSettings()==recipe,"version 43 keeps the legacy preset and round-trips weights, grades and per-layer tuning");
+
+        const auto path=out/L"nr-edit-library.v1";
+        PresetLibrary library(path),libraryReader(path);library.setIncludeBuiltins(false);libraryReader.setIncludeBuiltins(false);
+        PresetEntry saved;saved.name=L"Native Lab";saved.chain=toChain(recipe);saved.color=recipe.color;saved.globals=ChainGlobalSettings::capture(recipe);
+        check(library.load()&&library.put(saved)&&libraryReader.load()&&libraryReader.entries().size()==1&&
+            libraryReader.entries().front()==saved,"version 31 preserves independent A/B settings and grade placement in the preset library");
+
+        auto storedSession=std::make_unique<ChainSession>(ChainSession::initial(recipe));
+        const bool nodeSelected=storedSession->select(ChainMode::Node);
+        auto& config=storedSession->configurations[1];
+        auto draft=std::make_shared<NodeEditorDocument>();draft->nodes=config.chain;
+        const bool initialized=draft->layout.initialize(draft->nodes).accepted;
+        draft->globals=ChainGlobalSettings::capture(recipe);
+        draft->globals->nrModelLab.set(152,.98f,1);
+        config.editor=draft;
+        ChainSessionStore store(out/L"nr-edit-session.v1");auto reread=std::make_unique<ChainSession>();
+        check(nodeSelected&&initialized&&store.save(*storedSession)&&store.load(*reread)&&*reread==*storedSession,
+            "version 26 restores List, Nodes and detached model recipes");
+        auto broken=recipe;broken.nrModelLab.axes[1].id=broken.nrModelLab.axes[0].id;
+        check(!broken.validate().empty(),"duplicate weight axes are rejected before setting admission");
     }
     std::cout<<"NR model settings failures="<<failures<<std::endl;return failures?1:0;
 }

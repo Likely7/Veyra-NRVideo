@@ -440,6 +440,74 @@ bool writeReplayFile(const std::wstring& path,const ReplayBuffer::Clip& clip,std
     return true;
 }
 
+// A finished recording is a fragmented MP4: its moov box is written before any
+// sample, so it carries no duration and Explorer, the Windows media property
+// handler and some editors show no length. Copy the packets unchanged into a
+// regular MP4 beside it and swap it in. On any failure the fragmented file stays
+// as it was; a copy interrupted at exit only leaves the ".indexing" temporary.
+bool indexRecording(const std::wstring& path,std::wstring& error){
+    const std::wstring temporary=path+L".indexing";
+    AVFormatContext* input=nullptr;
+    AVFormatContext* output=nullptr;
+    AVPacket* packet=nullptr;
+    auto cleanup=[&](bool keepTemporary){
+        av_packet_free(&packet);
+        if(output){if(output->pb)avio_closep(&output->pb);avformat_free_context(output);output=nullptr;}
+        avformat_close_input(&input);
+        if(!keepTemporary){std::error_code code;std::filesystem::remove(temporary,code);}
+    };
+    auto fail=[&](std::wstring reason,int rc){
+        error=rc<0?reason+L"："+avError(rc):std::move(reason);
+        cleanup(false);
+        return false;
+    };
+    int rc=avformat_open_input(&input,utf8(path).c_str(),nullptr,nullptr);
+    if(rc<0)return fail(L"无法打开录制文件",rc);
+    if((rc=avformat_find_stream_info(input,nullptr))<0)return fail(L"无法读取录制文件",rc);
+    if((rc=avformat_alloc_output_context2(&output,nullptr,"mp4",nullptr))<0||!output)return fail(L"无法创建封装器",rc);
+    for(unsigned i=0;i<input->nb_streams;++i){
+        const AVStream* from=input->streams[i];
+        AVStream* to=avformat_new_stream(output,nullptr);
+        if(!to)return fail(L"无法创建流",0);
+        if((rc=avcodec_parameters_copy(to->codecpar,from->codecpar))<0)return fail(L"无法复制流参数",rc);
+        to->codecpar->codec_tag=0;
+        to->time_base=from->time_base;
+        to->avg_frame_rate=from->avg_frame_rate;
+        to->disposition=from->disposition;
+        av_dict_copy(&to->metadata,from->metadata,0);
+    }
+    if((rc=avio_open(&output->pb,utf8(temporary).c_str(),AVIO_FLAG_WRITE))<0)return fail(L"无法创建临时文件",rc);
+    // Keep the recorder's timing: no shift of negative AAC priming, which the
+    // edit list trims as it did in the fragmented file.
+    output->avoid_negative_ts=AVFMT_AVOID_NEG_TS_DISABLED;
+    AVDictionary* options=nullptr;
+    av_dict_set(&options,"use_editlist","1",0);
+    rc=avformat_write_header(output,&options);
+    av_dict_free(&options);
+    if(rc<0)return fail(L"无法写入文件头",rc);
+    packet=av_packet_alloc();
+    if(!packet)return fail(L"内存不足",0);
+    while((rc=av_read_frame(input,packet))>=0){
+        const AVStream* from=input->streams[packet->stream_index];
+        av_packet_rescale_ts(packet,from->time_base,output->streams[packet->stream_index]->time_base);
+        packet->pos=-1;
+        rc=av_interleaved_write_frame(output,packet);
+        av_packet_unref(packet);
+        if(rc<0)return fail(L"写入失败（磁盘已满？）",rc);
+    }
+    if(rc!=AVERROR_EOF)return fail(L"读取录制文件失败",rc);
+    if((rc=av_write_trailer(output))<0)return fail(L"文件收尾失败",rc);
+    cleanup(true);
+    std::error_code code;
+    std::filesystem::rename(temporary,path,code);   // replaces the fragmented file
+    if(code){
+        error=L"无法替换录制文件："+wide(code.message());
+        std::filesystem::remove(temporary,code);
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 // One output file, or one stretch of the instant replay buffer: the capture
@@ -523,6 +591,11 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
     OutputFile file,previousFile;
     bool originSet=false;
 
+    // Rewrite each finished part into a regular MP4 (indexRecording) off the
+    // writer thread, so a large part never backs up the live encoder.
+    std::vector<std::thread> indexers;         // writer thread adds, join() joins
+    std::atomic<unsigned> indexing{0};
+
     // Shared state.
     std::atomic<bool> closing{false},failed{false},encoderFinished{false},writerFinished{false};
     mutable std::mutex textMutex;
@@ -531,18 +604,23 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
     ~Segment() override {
         if(encoderThread.joinable())encoderThread.join();
         if(writerThread.joinable())writerThread.join();
+        for(auto& indexer:indexers)if(indexer.joinable())indexer.join();
         releaseMux();
     }
 
     bool done() const {
-        if(!encoderFinished.load()||!writerFinished.load()||pending>=0)return false;
+        if(!encoderFinished.load()||!writerFinished.load()||indexing.load()||pending>=0)return false;
         // An encoder failure may leave submitted capture commands in flight.
         // Keep their textures alive without making the playback thread wait.
         for(const auto& slot:slots)
             if(slot.fence&&slot.fence->GetCompletedValue()<slot.value)return false;
         return true;
     }
-    void join(){if(encoderThread.joinable())encoderThread.join();if(writerThread.joinable())writerThread.join();}
+    void join(){
+        if(encoderThread.joinable())encoderThread.join();
+        if(writerThread.joinable())writerThread.join();
+        for(auto& indexer:indexers)if(indexer.joinable())indexer.join();
+    }
     std::wstring errorText() const {std::lock_guard lock(textMutex);return error;}
     std::wstring encoderText() const {std::lock_guard lock(textMutex);return encoderName;}
     std::wstring noteText() const {std::lock_guard lock(textMutex);return note;}
@@ -867,24 +945,18 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
     void encodeMediaFoundation(){
         const bool com=SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED));
         {
-            // Declared before the encoder: the packet callback stored inside it
-            // publishes the deferred sequence header.
             bool headersPublished=false;
             auto encoder=sink::createMediaFoundationLiveEncoder();
             sink::EncoderConfig config;config.hevc=hevc;config.fpsNum=fps;config.fpsDen=1;config.bitrateMbps=bitrateMbps;
             config.rateControl=sink::ExportRateControl::Vbr;config.adapterVendorId=vendor;config.drainTimeoutMs=kGpuWaitMs;
-            sink::MfLiveEncoder* live=encoder.get();
-            auto writer=[this,live,&headersPublished](const uint8_t* bytes,size_t size,int64_t ptsUs,bool key){
-                // Quick Sync fills SPS/PPS on the first stream change, which is
-                // this sample. The file header (avcC/hvcC) has to be written
-                // before the writer thread muxes the packet.
+            auto writer=[this,encoderPtr=encoder.get(),&headersPublished](const uint8_t* bytes,size_t size,int64_t ptsUs,bool key){
                 if(!headersPublished){
-                    auto h=live->liveHeaders();
+                    auto h=encoderPtr->liveHeaders();
                     if(h.empty()){
-                        veyra::log::error("live-recorder","encoded sample arrived without SPS/PPS; muxer header was not written");
+                        fail(L"编码器未输出视频参数集（SPS/PPS）");
                         return false;
                     }
-                    publishHeaders(std::move(h),live->liveDescription());
+                    publishHeaders(std::move(h),encoderPtr->liveDescription());
                     headersPublished=true;
                 }
                 pushVideo(std::vector<uint8_t>(bytes,bytes+size),ptsUs,key);
@@ -892,18 +964,16 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
             };
             if(!encoder->openLive(width,height,config,writer)){fail(L"系统硬件编码器无法开始录制："+encoder->liveError());}
             else{
-                if(auto h=encoder->liveHeaders();!h.empty()){
-                    publishHeaders(std::move(h),encoder->liveDescription());
+                auto initHeaders=encoder->liveHeaders();
+                if(!initHeaders.empty()){
+                    publishHeaders(std::move(initHeaders),encoder->liveDescription());
                     headersPublished=true;
+                    veyra::log::info("live-recorder",std::format("encoder ready {} path={}",utf8(encoder->liveDescription()),name()));
                 }else{
-                    // encoderReady gates capture. Leaving it false until the
-                    // header exists deadlocks: no frame is submitted, so the
-                    // MFT never emits the stream change that carries SPS/PPS.
                     {std::lock_guard lock(textMutex);encoderName=encoder->liveDescription();}
                     encoderReady=true;
-                    veyra::log::info("live-recorder","sequence header deferred; muxer header waits for the first encoded sample");
+                    veyra::log::info("live-recorder",std::format("encoder ready (deferred headers) {} path={}",utf8(encoder->liveDescription()),name()));
                 }
-                veyra::log::info("live-recorder",std::format("encoder ready {} path={}",utf8(encoder->liveDescription()),name()));
                 HANDLE event=CreateEventW(nullptr,FALSE,FALSE,nullptr);
                 auto encode=[&](unsigned index,int64_t ptsUs){
                     auto& slot=slots[index];
@@ -1033,7 +1103,17 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
         freeOutput(out);
         if(ok&&out.frames){
             ++savedFiles;
-            std::lock_guard lock(textMutex);savedPath=out.path;
+            {std::lock_guard lock(textMutex);savedPath=out.path;}
+            ++indexing;
+            indexers.emplace_back([this,path=out.path]{
+                const auto began=std::chrono::steady_clock::now();
+                std::wstring reason;
+                const bool indexed=indexRecording(path,reason);
+                const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-began).count();
+                if(indexed)veyra::log::info("live-recorder",std::format("part indexed path={} ms={}",utf8(path),ms));
+                else veyra::log::warn("live-recorder",std::format("part left fragmented path={} ms={} reason={}",utf8(path),ms,utf8(reason)));
+                --indexing;
+            });
         }else if(!out.frames&&out.headerWritten){
             std::error_code code;
             std::filesystem::remove(out.path,code);
@@ -1220,7 +1300,7 @@ struct LiveRecorder::State {
     mutable std::mutex m;
     bool replayMode=false;
     RecordingSettings settings;
-    bool armed=false;
+    std::atomic<bool> armed{false};
     std::shared_ptr<Segment> current,pendingCapture;
     std::vector<std::shared_ptr<Segment>> finishing;
     std::wstring baseName;
@@ -1358,7 +1438,8 @@ void LiveRecorder::stop(const std::wstring& note){
     veyra::log::info("live-recorder",std::format("{} requested note={}",s.replayMode?"replay buffer stop":"stop",utf8(note)));
 }
 
-bool LiveRecorder::active() const{std::lock_guard lock(s_->m);return s_->armed;}
+bool LiveRecorder::active() const{return s_->armed.load(std::memory_order_acquire);}
+bool LiveRecorder::blocksPrepareAhead() const{return active();}
 
 RecordingStatus LiveRecorder::status() const{
     auto& s=*s_;

@@ -35,10 +35,46 @@ void QmlPlayerBridge::setFsrSrSharpness(int value) {
     s.fsrSrSharpness=unsigned(value);
     if(impl_->commit(s))emit settingsChanged();
 }
+int QmlPlayerBridge::fsrSrVersion() const { return int(settings().fsrSrVersion); }
+void QmlPlayerBridge::setFsrSrVersion(int value) {
+    if(value<0||value>=int(engine::kFsrSrVersionCount))return;
+    auto s=settings();
+    const auto version=static_cast<engine::FsrSrVersion>(value);
+    if(s.fsrSrVersion==version)return;
+    s.fsrSrVersion=version;
+    if(impl_->commit(std::move(s)))emit settingsChanged();
+}
+QString QmlPlayerBridge::fsrSrProviderText() const {
+    const auto& v=impl_->snapshot.fsrSrProviderVersion;
+    if(v.empty()||v=="unknown")return {};
+    return QString::fromStdString(v);
+}
+int QmlPlayerBridge::vsrStrength() const { return int(settings().vsrStrength); }
+void QmlPlayerBridge::setVsrStrength(int value) {
+    if (value < 0 || value > 100) return;
+    auto s = settings();
+    if (s.vsrStrength == unsigned(value)) return;
+    s.vsrStrength = unsigned(value);
+    if (!impl_->commit(s)) return;
+    impl_->prefs[QStringLiteral("vsrStrength")] = value;
+    if (impl_->prefsSaveTimer) impl_->prefsSaveTimer->start(); else (void)impl_->savePrefs();
+    emit settingsChanged();
+}
+int QmlPlayerBridge::nisSharpness() const { return int(settings().nisSharpness); }
+void QmlPlayerBridge::setNisSharpness(int value) {
+    if (value < 0 || value > 100) return;
+    auto s = settings();
+    if (s.nisSharpness == unsigned(value)) return;
+    s.nisSharpness = unsigned(value);
+    if (!impl_->commit(s)) return;
+    impl_->prefs[QStringLiteral("nisSharpness")] = value;
+    if (impl_->prefsSaveTimer) impl_->prefsSaveTimer->start(); else (void)impl_->savePrefs();
+    emit settingsChanged();
+}
 QVariantList QmlPlayerBridge::dlssSrModelChoices() const {
-    return {QVariantMap{{"id", "0"}, {"label", "DLSS 4 · K"}},
-            QVariantMap{{"id", "1"}, {"label", "DLSS 4.5 · M"}},
-            QVariantMap{{"id", "2"}, {"label", "DLSS 4.5 · L"}}};
+    return {QVariantMap{{"id", "0"}, {"label", tr("DLSS 4 · 经典稳定版（K · 省显卡）")}},
+            QVariantMap{{"id", "1"}, {"label", tr("DLSS 4.5 · 新一代高清版（M · 鬼影更少）")}},
+            QVariantMap{{"id", "2"}, {"label", tr("DLSS 4.5 · 低清强化版（L · 适合 720p/1080p）")}}};
 }
 void QmlPlayerBridge::setDlssSrModel(int value) {
     if (value < 0 || unsigned(value) >= engine::kDlssSrModelCount) return;
@@ -84,15 +120,16 @@ void QmlPlayerBridge::setDualSrQuality(int quality){
     auto s=settings();if(int(s.dualSrQuality)==quality)return;
     s.dualSrQuality=uint32_t(quality);if(impl_->commit(s))emit settingsChanged();
 }
-// Algorithm ids of the SR lists: "rtx" standard, "rtx-hb" high bitrate and
-// "rtx-st" streaming RTX Video SR (each with tiers 1 low .. 4 ultra); DLSS SR
-// and FSR keep their numeric ids.
+// Algorithm ids of the SR lists: "rtx" standard, "rtx-hb" high bitrate,
+// "rtx-st" streaming and "rtx-db" 1:1 AI deblur (each with tiers 1 low .. 4 ultra);
+// DLSS SR and FSR keep their numeric ids.
 QString QmlPlayerBridge::srAlgorithmOf(int quality) const {
     if(quality>=0)quality=int(engine::currentVideoSrQuality(unsigned(quality)));
     if(quality<0||!engine::rtxVideoSr(unsigned(quality)))return QString::number(quality);
     switch(engine::videoSrFamily(unsigned(quality))){
     case engine::VideoSrFamily::HighBitrate:return QStringLiteral("rtx-hb");
     case engine::VideoSrFamily::Streaming:return QStringLiteral("rtx-st");
+    case engine::VideoSrFamily::Deblur:return QStringLiteral("rtx-db");
     default:return QStringLiteral("rtx");
     }
 }
@@ -104,7 +141,8 @@ int QmlPlayerBridge::srTierOf(int quality) const {
 int QmlPlayerBridge::srQualityFor(const QString& algorithm,int tier) const {
     const auto family=algorithm==QLatin1String("rtx")?std::optional(engine::VideoSrFamily::Standard):
         algorithm==QLatin1String("rtx-hb")?std::optional(engine::VideoSrFamily::HighBitrate):
-        algorithm==QLatin1String("rtx-st")?std::optional(engine::VideoSrFamily::Streaming):std::nullopt;
+        algorithm==QLatin1String("rtx-st")?std::optional(engine::VideoSrFamily::Streaming):
+        algorithm==QLatin1String("rtx-db")?std::optional(engine::VideoSrFamily::Deblur):std::nullopt;
     if(family)return int(engine::videoSrQualityFor(*family,tier>=1&&tier<=4?unsigned(tier):engine::kDefaultVideoSrQuality));
     bool ok=false;const int value=algorithm.toInt(&ok);
     return ok&&value>=0&&engine::validVideoSrQuality(unsigned(value))?int(engine::currentVideoSrQuality(unsigned(value))):-1;
@@ -124,7 +162,7 @@ QString QmlPlayerBridge::srQualityLabel(int quality,bool withFamily) const {
     const QString tier=tiers[engine::videoSrTier(unsigned(quality))-1];
     if(!withFamily)return tier;
     const auto family=engine::videoSrFamily(unsigned(quality));
-    return (family==engine::VideoSrFamily::HighBitrate?tr("高码率"):family==engine::VideoSrFamily::Streaming?tr("流媒体"):tr("标准"))+QLatin1Char(' ')+tier;
+    return (family==engine::VideoSrFamily::HighBitrate?tr("高码率"):family==engine::VideoSrFamily::Streaming?tr("强锐化"):family==engine::VideoSrFamily::Deblur?tr("去模糊"):tr("标准"))+QLatin1Char(' ')+tier;
 }
 int QmlPlayerBridge::srOutput() const { return int(settings().srOutput); }
 bool QmlPlayerBridge::smartSr() const { return settings().smartSr; }
@@ -135,6 +173,49 @@ void QmlPlayerBridge::setSmartSr(bool enabled) {
     if (enabled && !engine::ngxVideoSr(s.videoSrQuality)) { emit notice(tr("智能超分目前仅支持 RTX 视频超分（标准）"), true); return; }
     s.smartSr = enabled;
     if (impl_->commit(s)) emit settingsChanged();
+}
+void QmlPlayerBridge::enableSmartSrOneClick() {
+    auto s = settings();
+    const uint32_t tier = engine::rtxVideoSr(s.videoSrQuality) ? engine::videoSrTier(s.videoSrQuality) : engine::kDefaultVideoSrQuality;
+    const uint32_t q = engine::videoSrQualityFor(engine::VideoSrFamily::Standard, tier);
+    const auto cap = effectCapabilities().value("sr" + QString::number(q)).toMap();
+    if (!cap.value("available").toBool()) { emit notice(cap.value("reason").toString(), true); return; }
+    bool hasNode = false;
+    for (uint32_t i = 0; i < impl_->chain.nodeCount; ++i) {
+        if (impl_->chain.nodes[i].type == engine::EffectType::SuperResolution) {
+            impl_->chain.nodes[i].enabled = true;
+            hasNode = true;
+            break;
+        }
+    }
+    if (!hasNode) { emit notice(tr("请先添加超分节点"), true); return; }
+    s.sr = true;
+    s.videoSrQuality = q;
+    s.dualSrEnabled = false;
+    s.srOutput = pipeline::SrOutput::Target;
+    s.smartSr = true;
+    if (impl_->commit(s)) { emit chainChanged(); emit settingsChanged(); }
+}
+void QmlPlayerBridge::enableDeblurSrOneClick() {
+    auto s = settings();
+    const uint32_t tier = engine::rtxVideoSr(s.videoSrQuality) ? engine::videoSrTier(s.videoSrQuality) : engine::kDefaultVideoSrQuality;
+    const uint32_t q = engine::videoSrQualityFor(engine::VideoSrFamily::Deblur, tier);
+    const auto cap = effectCapabilities().value("sr" + QString::number(q)).toMap();
+    if (!cap.value("available").toBool()) { emit notice(cap.value("reason").toString(), true); return; }
+    bool hasNode = false;
+    for (uint32_t i = 0; i < impl_->chain.nodeCount; ++i) {
+        if (impl_->chain.nodes[i].type == engine::EffectType::SuperResolution) {
+            impl_->chain.nodes[i].enabled = true;
+            hasNode = true;
+            break;
+        }
+    }
+    if (!hasNode) { emit notice(tr("请先添加超分节点"), true); return; }
+    s.sr = true;
+    s.videoSrQuality = q;
+    s.dualSrEnabled = false;
+    s.smartSr = false;
+    if (impl_->commit(s)) { emit chainChanged(); emit settingsChanged(); }
 }
 // The double SR reduction works with every SR backend; the supersample shrink
 // runs on RTX Video SR (every family) only.
@@ -172,7 +253,8 @@ void QmlPlayerBridge::setAudioOffsetMs(int value) {
     s.audioOffsetMs = value;
     if (!impl_->commit(std::move(s))) return;
     impl_->prefs[QStringLiteral("audioOffsetMs")] = value;
-    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "audio offset not saved");
+    if (impl_->prefsSaveTimer) impl_->prefsSaveTimer->start();
+    else if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "audio offset not saved");
     emit settingsChanged();
 }
 #undef VEYRA_BOOL_PROP
@@ -231,6 +313,7 @@ QVariantMap QmlPlayerBridge::hdrDisplayInfo()const{
     if(window){displays.request(window,"ui");known=displays.state(displays.monitorOf(window));}
     const engine::DisplayColorState c=known?known->color:engine::DisplayColorState{};
     return {{"valid",c.peakValid},{"plausible",c.peakPlausible},{"peakNits",int(c.peakNits)},
+            {"peakSource",int(c.peakSource)},{"edidName",QString::fromStdString(c.edidName)},
             {"fullFrameNits",int(c.fullFrameNits)},{"minNits",c.minNits}};
 }
 bool QmlPlayerBridge::hdrCurve()const{return settings().hdrCurve.enabled;}
@@ -270,9 +353,11 @@ bool QmlPlayerBridge::commitHdrTuning(engine::EnhancementSettings settings){
     after.hdrCurve=curve;after.hdrMetadata=metadata;
     impl_->facade.setPending(after);
     impl_->draftGlobals.hdrCurve=curve;impl_->draftGlobals.hdrMetadata=metadata;
-    impl_->persistSession();
+    if(impl_->sessionSaveTimer)impl_->sessionSaveTimer->start();
+    else impl_->persistSession();
     if(!impl_->hdrRestoring&&impl_->hdrMemorySaveTimer){impl_->hdrMemoryDirty=true;impl_->hdrMemorySaveTimer->start();}
     emit settingsChanged();
+    emit mediaStateChanged();
     if(chainValid()!=wasValid)emitChainChanged();
     return true;
 }
@@ -342,7 +427,7 @@ QVariantMap QmlPlayerBridge::hdrCurveCoverage() const {
           {"lift",snap.hdrInLiftPercent}};
 }
 
-void QmlPlayerBridge::observeHdrCoverage(bool on){if(impl_->hdrCoverageObserved==on)return;impl_->hdrCoverageObserved=on;impl_->engine.observeHdrCoverage(on);emit snapshotChanged();}
+void QmlPlayerBridge::observeHdrCoverage(bool on){if(impl_->hdrCoverageObserved==on)return;impl_->hdrCoverageObserved=on;impl_->engine.observeHdrCoverage(on);emit telemetryChanged();}
 QVariantMap QmlPlayerBridge::hdrCurveGraph() const {
   auto base=settings().hdrCurve;if(!base.displayPeakNits)base.displayPeakNits=effectiveHdrDisplayPeakNits();
   engine::HdrCurveSettings c;engine::HdrMetadataSettings metadata;
@@ -668,12 +753,21 @@ bool QmlPlayerBridge::applyRecommendedHdrTuning(){
   // The finding is the same in both modes; only the thing it names differs. In the
   // axes mode the content comes from the source and the environment stays the user's
   // choice, exactly like a manual pick there.
+  const auto hdrPresetLabel = [](const QString& key) -> QString {
+    if (key == QLatin1String("darkLift") || key == QLatin1String("dark")) return QmlPlayerBridge::tr("暗场提亮");
+    if (key == QLatin1String("highlightGuard") || key == QLatin1String("highlight")) return QmlPlayerBridge::tr("高光保护");
+    if (key == QLatin1String("darkAndBright")) return QmlPlayerBridge::tr("暗亮双修");
+    if (key == QLatin1String("brightRoom")) return QmlPlayerBridge::tr("明亮环境");
+    if (key == QLatin1String("darkRoom")) return QmlPlayerBridge::tr("暗室观影");
+    if (key == QLatin1String("punch")) return QmlPlayerBridge::tr("强化冲击");
+    return QmlPlayerBridge::tr("标准");
+  };
   if(hdrPresetMode()==QLatin1String("axes")){
     QString environment=impl_->prefString("hdrAxesEnvironment");
     if(environment.isEmpty())environment=QStringLiteral("compensate");
     const QString content=QString::fromLatin1(engine::hdrAxesContentForPreset(rec.presetId));
     if(!applyHdrAxesPreset(content,environment))return false;
-    emit notice(tr("已按片源自动选档：%1").arg(content),false);
+    emit notice(tr("已按片源自动选档：%1").arg(hdrPresetLabel(content)),false);
     return true;
   }
   const auto* preset=engine::findHdrTuningPreset(rec.presetId);
@@ -698,7 +792,7 @@ bool QmlPlayerBridge::applyRecommendedHdrTuning(){
   veyra::log::info("hdr-recommend",std::format("applied preset={} reason={} cll={} fall={} mastering={} displayPeak={} mode={}",
       rec.presetId,rec.reasonKey,rec.cllNits,rec.fallNits,snap.sourceMasteringPeakNits,
       effectiveHdrDisplayPeakNits(),hdrPresetMode().toStdString()));
-  emit notice(tr("已按片源自动选档：%1").arg(QString::fromLatin1(rec.presetId)),false);
+  emit notice(tr("已按片源自动选档：%1").arg(hdrPresetLabel(QString::fromLatin1(rec.presetId))),false);
   return true;
 }
 
@@ -1160,8 +1254,7 @@ int QmlPlayerBridge::fgMultiplier() const {
     return node && node->enabled ? int(impl_->chain.fgMultiplier) : 1;
 }
 void QmlPlayerBridge::setFgMultiplier(int multiplier) {
-    const auto choices=settings().frameGenerationBackend==engine::FrameGenerationBackend::Vfg?
-        std::span<const uint32_t>(engine::kVfgMultiplierChoices):settings().frameGenerationBackend==engine::FrameGenerationBackend::Anr?std::span<const uint32_t>(engine::kAnrMultiplierChoices):std::span<const uint32_t>(engine::kFgMultiplierChoices);
+    const auto choices = engine::frameGenerationMultiplierChoices(settings().frameGenerationBackend);
     const bool legal = std::find(choices.begin(),choices.end(),uint32_t(std::max(multiplier,0)))!=choices.end();
     if (!legal || multiplier > fgMaxMultiplier()) {
         emit notice(tr("补帧倍率超出当前后端范围"), true); return;
@@ -1283,7 +1376,8 @@ void QmlPlayerBridge::setNrHoldStrength(double value) {
         emit notice(uiText(error),true);return;
     }
     impl_->prefs[QStringLiteral("nrHoldStrength")]=value;
-    if(!impl_->savePrefs())veyra::log::warn("ui-prefs","output stabiliser strength not saved");
+    if(impl_->prefsSaveTimer)impl_->prefsSaveTimer->start();
+    else if(!impl_->savePrefs())veyra::log::warn("ui-prefs","output stabiliser strength not saved");
     emit settingsChanged();
     if(previous.enabled!=node->enabled)emitChainChanged();
     else emitParameterChanged(&QmlPlayerBridge::nrStabilizerChanged,wasValid);
@@ -1314,7 +1408,8 @@ void QmlPlayerBridge::setNrHoldTolerance(double value) {
         if(!impl_->commit(settings))return;
     }
     impl_->prefs[QStringLiteral("nrHoldTolerance")]=value;
-    if(!impl_->savePrefs())veyra::log::warn("ui-prefs","output stabiliser tolerance not saved");
+    if(impl_->prefsSaveTimer)impl_->prefsSaveTimer->start();
+    else if(!impl_->savePrefs())veyra::log::warn("ui-prefs","output stabiliser tolerance not saved");
     emit settingsChanged();
 }
 
@@ -1330,6 +1425,7 @@ void QmlPlayerBridge::setVolume(double value) {
     const double volume = std::clamp(value, 0.0, double(sink::kMaxAudioGain));
     impl_->engine.setVolume(float(volume), impl_->snapshot.muted);
     impl_->snapshot.volume=float(volume);
+    emit mediaStateChanged();
     emit snapshotChanged();
     // Kept for the next launch (user 2026-11-08). A slider drag calls this for
     // every move, so the file is written 0.5 s after the last change and on exit.
@@ -1345,6 +1441,7 @@ void QmlPlayerBridge::setMuted(bool value) {
     impl_->snapshot.muted=value;
     impl_->prefs[QStringLiteral("audioMuted")]=value;
     if(impl_->prefsSaveTimer)impl_->prefsSaveTimer->start();
+    emit mediaStateChanged();
     emit snapshotChanged();
 }
 double QmlPlayerBridge::playbackSpeed() const { return impl_->snapshot.playbackSpeed; }
@@ -1353,7 +1450,7 @@ double QmlPlayerBridge::minimumPlaybackRate() const { return engine::kMinPlaybac
 double QmlPlayerBridge::maximumPlaybackRate() const { return engine::kMaxPlaybackRate; }
 void QmlPlayerBridge::setPlaybackRate(double rate) {
     if(!impl_->engine.setPlaybackRate(rate))return;
-    impl_->snapshot.playbackRate=rate;emit snapshotChanged();
+    impl_->snapshot.playbackRate=rate;emit mediaStateChanged();emit snapshotChanged();
 }
 
 

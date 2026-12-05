@@ -26,14 +26,11 @@ DialogLayer {
         if (label !== qsTr("连接并开始")) { dialogHost.close(); return }
         if (veyra.startCaptureSession()) dialogHost.close()
     }
-    Connections {
-        target: dialogHost
-        function onDialogChanged() {
-            if (dialogHost.dialog !== "capture" || captureDialog.onboardingActive) return
-            veyra.refreshCaptureDevices()
-            // The PS5 手柄控制 host list is the PS5 dialog's saved pairings.
-            if (veyra.ps5Control.available === true) veyra.ps5Load()
-        }
+    onOpened: {
+        if (captureDialog.onboardingActive) return
+        veyra.refreshCaptureDevices()
+        // The PS5 手柄控制 host list is the PS5 dialog's saved pairings.
+        if (veyra.ps5Control.available === true) veyra.ps5Load()
     }
     function onboardingTarget(key) {
         const rows = {
@@ -48,6 +45,7 @@ DialogLayer {
     }
     function labelOf(list, id, fallback) { const f = list.find(x => String(x.id) === String(id)); return f ? f.label : fallback }
     readonly property bool live: veyra.captureSignalLevel !== "idle"
+    readonly property bool pcmOnlyInput: veyra.captureAudioInputs.some(input => input.id === veyra.captureAudioChoice && input.pcmOnly === true)
     readonly property var pc: veyra.ps5Control
     readonly property var xc: veyra.xboxControl ?? ({})
     readonly property bool xboxControllerSelected: xc.available === true && (
@@ -68,25 +66,45 @@ DialogLayer {
         }
     }
 
-    VButton {
-        objectName: "capture-guide-open"
+    RowLayout {
         Layout.alignment: Qt.AlignLeft
         Layout.bottomMargin: 4
-        text: qsTr("如何选择采集格式？")
-        onClicked: captureDialog.guideRequested()
+        spacing: 8
+        VButton {
+            objectName: "capture-auto-adapt-open"
+            primary: !autoAdapt.open
+            iconName: "sparkles"
+            text: qsTr("一键适配")
+            enabled: !captureDialog.onboardingActive
+            onClicked: autoAdapt.open = !autoAdapt.open
+        }
+        VButton {
+            objectName: "capture-guide-open"
+            text: qsTr("如何选择采集格式？")
+            onClicked: captureDialog.guideRequested()
+        }
+    }
+    CaptureAutoAdaptPanel {
+        id: autoAdapt
+        Layout.bottomMargin: 4
+    }
+    Connections {
+        target: dialogHost
+        function onDialogChanged() { if (dialogHost.dialog !== "capture") autoAdapt.open = false }
     }
 
-    // dialogs.js .cap-prev: the picture and a signal line under it. The
-    // picture is the session's own poster still when the engine made one;
-    // there is no periodic frame grab here, because that would sit on the
-    // live capture path. The status line is live.
+    // dialogs.js .cap-prev: compact single-row status bar when idle so device,
+    // resolution, frame-rate, pixel-format and audio pickers stay above the fold;
+    // expands to the poster frame once connected or a preview still is ready.
     Rectangle {
+        id: capturePreviewCard
         objectName: "capture-preview"
+        readonly property bool showPoster: captureDialog.live || capturePoster.status === Image.Ready
         Layout.fillWidth: true
         Layout.topMargin: 4
-        implicitHeight: 180 + 34
+        implicitHeight: showPoster ? (180 + 34) : 38
         radius: 10
-        color: Theme.videoBlack
+        color: showPoster ? Theme.videoBlack : Theme.card2
         border.width: 1
         border.color: Theme.stroke
         clip: true
@@ -104,7 +122,7 @@ DialogLayer {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 90 - height / 2
             spacing: 8
-            visible: !capturePoster.visible
+            visible: capturePreviewCard.showPoster && !capturePoster.visible
             VIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "video"; size: 22; color: Theme.t3 }
             Text {
                 text: captureDialog.live ? qsTr("画面在主窗口播放") : qsTr("连接后在主窗口显示画面")
@@ -114,8 +132,9 @@ DialogLayer {
             }
         }
         RowLayout {
-            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-            height: 34
+            anchors.left: parent.left; anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: capturePreviewCard.showPoster ? 34 : parent.height
             anchors.leftMargin: 10; anchors.rightMargin: 10
             spacing: 8
             VTag {
@@ -210,17 +229,6 @@ DialogLayer {
             }
         }
         VRow {
-            objectName: "capture-legacy-entry"
-            label: qsTr("旧版格式选择")
-            hint: qsTr("直接查看完整格式列表，包含被常用帧率筛选隐藏的模式")
-            VButton {
-                objectName: "capture-legacy-open"
-                text: qsTr("打开旧版格式列表")
-                enabled: !veyra.captureQueryBusy && veyra.captureDeviceId.length > 0
-                onClicked: legacyPicker.open()
-            }
-        }
-        VRow {
             id: resolutionRow
             label: qsTr("分辨率")
             hint: qsTr("先选择分辨率，再选择该分辨率支持的帧率和像素格式")
@@ -277,7 +285,9 @@ DialogLayer {
             id: pixelFormatRow
             label: qsTr("像素格式")
             // Never search veyra.captureFormats here: a card can list 15000+ (logs(18)).
-            hint: veyra.captureFormatCostHint ? qsTr("该格式比低延迟格式多一道处理环节，高分辨率/高帧率下建议优先低延迟格式") : qsTr("只列出当前分辨率和帧率下的像素格式")
+            hint: veyra.captureFormatCostHint
+                ? qsTr("该格式需额外解码转换（延迟更高、更吃 CPU）；建议优先选 NV12（最省带宽）、YUY2（文字更锐利）或 P010（HDR 专用）")
+                : qsTr("推荐 NV12（最省带宽 · 通用）或 YUY2（文字更锐利）；HDR 请选 P010")
             VSelect {
                 objectName: "capture-format"
                 enabled: !veyra.captureQueryBusy && veyra.captureResolutionId.length > 0 && veyra.captureFrameRateId.length > 0
@@ -286,6 +296,17 @@ DialogLayer {
                 value: captureDialog.labelOf(veyra.capturePixelOptions, veyra.capturePixelId, veyra.captureResolutionId.length ? qsTr("请选择像素格式") : qsTr("请先选择分辨率"))
                 options: veyra.capturePixelOptions
                 onPicked: id => veyra.capturePixelId = id
+            }
+        }
+        VRow {
+            objectName: "capture-legacy-entry"
+            label: qsTr("旧版格式选择")
+            hint: qsTr("直接查看完整格式列表，包含被常用帧率筛选隐藏的模式")
+            VButton {
+                objectName: "capture-legacy-open"
+                text: qsTr("打开旧版格式列表")
+                enabled: !veyra.captureQueryBusy && veyra.captureDeviceId.length > 0
+                onClicked: legacyPicker.open()
             }
         }
         VRow {
@@ -364,13 +385,25 @@ DialogLayer {
     DialogGroup {
         VRow {
             label: qsTr("音频输入")
-            hint: qsTr("录制采集卡声音需选择输入；本机监听可独立关闭")
+            hint: captureDialog.pcmOnlyInput ? qsTr("在主机上选择线性 PCM 7.1。重新连接采集后生效。")
+                                            : qsTr("录制采集卡声音需选择输入；本机监听可独立关闭")
             VSelect {
                 objectName: "capture-audio"
                 implicitWidth: 260
                 value: captureDialog.labelOf(veyra.captureAudioInputs, veyra.captureAudioChoice, qsTr("不采集音频"))
                 options: veyra.captureAudioInputs
                 onPicked: id => veyra.captureAudioChoice = Number(id)
+            }
+        }
+        VRow {
+            visible: veyra.captureAudioLayouts.length > 0
+            label: qsTr("PCM 输入声道")
+            hint: qsTr("选择与主机一致的声道布局。重新连接采集后生效。")
+            VSeg {
+                objectName: "capture-audio-pcm-layout"
+                options: veyra.captureAudioLayouts
+                current: String(veyra.captureAudioChannels)
+                onPicked: id => veyra.captureAudioChannels = Number(id)
             }
         }
         VRow {
@@ -414,6 +447,7 @@ DialogLayer {
             }
         }
         VRow {
+            visible: !captureDialog.pcmOnlyInput && veyra.captureAudioChannels === 0
             label: qsTr("Dolby / DTS 位流")
             VSeg {
                 objectName: "capture-audio-ingress"

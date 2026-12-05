@@ -23,7 +23,7 @@ bool run(unsigned width,unsigned height,bool nr,const std::filesystem::path& dir
     pipeline::EnhanceGraph graph(ctx,ring);pipeline::EnhanceGraphDesc gd;
     gd.sourceWidth=gd.workWidth=width;gd.sourceHeight=gd.workHeight=height;
     gd.rgbInput=true;gd.stillImage=true;gd.enableFg=false;gd.enableNr=nr;gd.noFeatures=!nr;
-    gd.runtimeAbsPath=(std::filesystem::path(VEYRA_PROJECT_ROOT)/"runtime_local/nvidia").wstring();
+    gd.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
     if(!graph.initialize(gd)||!graph.createViews())return false;
     if(graph.fgCapabilityAvailable()||graph.fgCreated())return false;
     graph.setFgEnabled(true);if(graph.fgEnabled())return false;
@@ -55,8 +55,10 @@ bool tiled(unsigned width,unsigned height,bool nr,const std::filesystem::path& d
     // Independent display contract: half-transparent white composites to
     // sRGB 188 over black; fully transparent color contributes nothing.
     if(!nr){source.pixels[0]=source.pixels[1]=source.pixels[2]=255;source.pixels[3]=128;source.pixels[7]=0;}
-    pipeline::EnhanceGraphDesc gd;gd.enableNr=nr;gd.noFeatures=!nr;gd.runtimeAbsPath=(std::filesystem::path(VEYRA_PROJECT_ROOT)/"runtime_local/nvidia").wstring();
-    if(protect){gd.protection.enabled=true;gd.protection.featherPixels=0;gd.protection.regions[0]={0,0,1,1};if(protect==2){gd.protection.featherPixels=32;gd.protection.regions[0]={.25f,.25f,.75f,.75f};}}
+    engine::TiledImageProcessor::Request gd;gd.settings.nr=nr;
+    gd.runtimeDirectory=runtime::localRuntimeDirectory().wstring();
+    auto& protection=gd.settings.protection;
+    if(protect){protection.enabled=true;protection.featherPixels=0;protection.regions[0]={0,0,1,1};if(protect==2){protection.featherPixels=32;protection.regions[0]={.25f,.25f,.75f,.75f};}}
     std::atomic<bool> cancel=false;engine::TiledImageProcessor::Stats stats;sink::RgbaImage result;
     bool ok=engine::TiledImageProcessor::process(ctx,ring,source,result,gd,cancel,stats);
     int maxError=0;uint64_t brightness=0;
@@ -127,7 +129,7 @@ bool captureRgb(bool nr){
     if(!ctx.initialize(device,st)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,st))return false;
     pipeline::EnhanceGraph graph(ctx,ring);pipeline::EnhanceGraphDesc gd;
     gd.sourceWidth=gd.sourceHeight=gd.workWidth=gd.workHeight=256;gd.rgbInput=true;gd.enableNr=nr;gd.enableNvofStandalone=nr;gd.enableFg=false;gd.noFeatures=!nr;
-    gd.runtimeAbsPath=(std::filesystem::path(VEYRA_PROJECT_ROOT)/"runtime_local/nvidia").wstring();
+    gd.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
     if(!graph.initialize(gd)||!graph.createViews())return false;
     AVFrame* f=av_frame_alloc();f->format=AV_PIX_FMT_BGR0;f->width=f->height=256;
     if(av_frame_get_buffer(f,32)<0){av_frame_free(&f);return false;}
@@ -152,7 +154,7 @@ bool srPixels(unsigned iw,unsigned ih,unsigned ow,unsigned oh,const std::filesys
     pipeline::EnhanceGraph graph(ctx,ring);pipeline::EnhanceGraphDesc gd;
     gd.sourceWidth=iw;gd.sourceHeight=ih;gd.workWidth=ow;gd.workHeight=oh;
     gd.rgbInput=gd.stillImage=gd.enableSr=true;gd.enableNr=gd.enableFg=false;
-    gd.runtimeAbsPath=(std::filesystem::path(VEYRA_PROJECT_ROOT)/"runtime_local/nvidia").wstring();
+    gd.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
     if(!graph.initialize(gd)||!graph.createViews())return false;
     AVFrame* f=av_frame_alloc();f->format=AV_PIX_FMT_RGBA;f->width=iw;f->height=ih;
     if(av_frame_get_buffer(f,32)<0){av_frame_free(&f);return false;}
@@ -177,7 +179,7 @@ bool protectionPixels(){
     if(!ctx.initialize(device,st)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,st))return false;
     pipeline::EnhanceGraph graph(ctx,ring);pipeline::EnhanceGraphDesc gd;
     gd.sourceWidth=gd.sourceHeight=gd.workWidth=gd.workHeight=256;gd.rgbInput=gd.stillImage=true;gd.enableNr=true;gd.enableFg=false;
-    gd.runtimeAbsPath=(std::filesystem::path(VEYRA_PROJECT_ROOT)/"runtime_local/nvidia").wstring();
+    gd.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
     if(!graph.initialize(gd)||!graph.createViews())return false;
     AVFrame* f=av_frame_alloc();f->format=AV_PIX_FMT_RGBA;f->width=f->height=256;
     if(av_frame_get_buffer(f,32)<0){av_frame_free(&f);return false;}
@@ -234,7 +236,7 @@ bool protectionMoving(const std::filesystem::path& directory){
         pipeline::EnhanceGraph graph(ctx,ring);pipeline::EnhanceGraphDesc gd;
         gd.sourceWidth=gd.workWidth=width;gd.sourceHeight=gd.workHeight=height;
         gd.rgbInput=gd.enableNr=gd.enableNvofStandalone=true;gd.enableFg=false;
-        gd.runtimeAbsPath=(std::filesystem::path(VEYRA_PROJECT_ROOT)/"runtime_local/nvidia").wstring();
+        gd.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
         gd.protection.enabled=mode==1;gd.protection.featherPixels=0;
         gd.protection.regions[0]={16.f/width,16.f/height,112.f/width,64.f/height};
         gd.protection.regions[1]={32.f/width,192.f/height,224.f/width,240.f/height};
@@ -309,7 +311,7 @@ bool nrOptionalResourcePixels(const std::filesystem::path& directory,bool rgba=f
         pipeline::EnhanceGraph graph(ctx,ring);pipeline::EnhanceGraphDesc gd;
         gd.sourceWidth=gd.workWidth=width;gd.sourceHeight=gd.workHeight=height;
         gd.rgbInput=gd.stillImage=gd.enableNr=true;gd.enableFg=false;
-        gd.runtimeAbsPath=(std::filesystem::path(VEYRA_PROJECT_ROOT)/"runtime_local/nvidia").wstring();
+    gd.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
         ID3D12Resource* rawProxy=nullptr;ID3D12Resource* rawNeural=nullptr;
         gd.nrParameterProbe=[&](NVSDK_NGX_Parameter* parameters,ID3D12Resource* proxy,ID3D12Resource* neural,uint32_t w,uint32_t h){
             rawProxy=proxy;rawNeural=neural;if(!mode)return;
@@ -397,7 +399,7 @@ bool tiledColors(unsigned width,unsigned height,unsigned count,bool sparse,const
         sink::readRgba8(ctx,ring,graph->videoFrameResource(out.videoSlot),reference);
     out={};ring.drainQueue();graph->shutdown();graph.reset();
     std::atomic<bool> cancel=false;engine::TiledImageProcessor::Stats stats;
-    const bool processed=engine::TiledImageProcessor::process(ctx,ring,source,result,desc,cancel,stats);
+    const bool processed=engine::TiledImageProcessor::process(ctx,ring,source,result,{settings,{},L"",0},cancel,stats);
     bool ok=direct&&processed&&result.width==width&&result.height==height&&result.pixels.size()==source.pixels.size()&&reference.pixels.size()==source.pixels.size()&&stats.tiles==2&&stats.nrEvaluations==0;
     int maxError=0;size_t changed=0;
     if(direct&&reference.pixels.size()==source.pixels.size())for(size_t i=0;i<source.pixels.size();++i)
@@ -423,8 +425,121 @@ bool tiledColorMatrix(const std::filesystem::path& directory){
     ok=tiledColors(17,1301,6,false,directory)&&ok;
     return tiledColors(1301,17,6,true,directory)&&ok;
 }
+bool tiledModelLab(const std::filesystem::path& directory){
+    gfx::D3D12DeviceContext ctx;gfx::CommandSlotRing ring;Status status;gfx::DeviceContextDesc device;device.enableDebugLayer=true;
+    if(!ctx.initialize(device,status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,status))return false;
+    engine::TiledImageProcessor::Request request;
+    request.runtimeDirectory=runtime::localRuntimeDirectory().wstring();request.outputDitherStep=0;
+    auto& settings=request.settings;settings.nr=true;settings.nrLayerCount=2;
+    settings.color.enabled=true;settings.color.afterNr=true;settings.color.exposure=.08f;
+    for(auto& layer:settings.nrLayers)layer.enabled=true;
+    settings.nrLayers[1].model.performance=false;
+    settings.nrLayers[1].residual.fineTune.enabled=true;
+    settings.nrLayers[1].residual.fineTune.radius=4;
+    settings.nrLayers[1].residual.fineTune.clarity=.7f;
+    settings.nrLayers[1].residual.fineTune.maxBrighten=.2f;
+    sink::RgbaImage input;input.width=1300;input.height=240;input.pixels.resize(size_t(input.width)*input.height*4);
+    for(uint32_t y=0;y<input.height;++y)for(uint32_t x=0;x<input.width;++x){
+        auto* pixel=input.pixels.data()+(size_t(y)*input.width+x)*4;
+        pixel[0]=uint8_t(32+(x/2+y)%150);pixel[1]=uint8_t(36+(x/4+y/2)%170);
+        pixel[2]=uint8_t(40+(x/5+y*3)%150);pixel[3]=255;
+    }
+    std::atomic<bool> cancel=false;
+    engine::TiledImageProcessor::Stats stockStats,editedStats,restoredStats;
+    sink::RgbaImage stock,edited,restored;
+    const auto render=[&](auto& image,auto& stats){return engine::TiledImageProcessor::process(ctx,ring,input,image,request,cancel,stats);};
+    bool ok=render(stock,stockStats);
+    settings.nrModelLab.set(152,.9f,1);settings.nrModelLab.set(445,.92f,1);settings.nrModelLab.enabledModels=3;
+    ok=render(edited,editedStats)&&ok;
+    settings.nrModelLab.enabledModels=0;
+    ok=render(restored,restoredStats)&&ok;
+    size_t changed=0,seamChanged=0;
+    if(ok)for(size_t i=0;i<stock.pixels.size();i+=4){
+        const bool different=!std::equal(stock.pixels.begin()+i,stock.pixels.begin()+i+3,edited.pixels.begin()+i);
+        changed+=different;
+        if(i/4%input.width>=1260)seamChanged+=different;
+    }
+    ok=ok&&stock.width==input.width&&stock.height==input.height&&stock.pixels==restored.pixels&&
+        stockStats.tiles==2&&stockStats.nrEvaluations==4&&editedStats.nrEvaluations==4&&editedStats.nrModelLabModels==3&&
+        restoredStats.nrModelLabModels==0&&changed>1000&&seamChanged>20;
+    if(ok)ok=sink::saveImage((directory/L"tile-lab-stock.png").wstring(),stock)&&sink::saveImage((directory/L"tile-lab-edited.png").wstring(),edited);
+    std::cout<<"TILED_MODEL_LAB tiles="<<editedStats.tiles<<" evaluations="<<editedStats.nrEvaluations
+        <<" modelMask="<<unsigned(editedStats.nrModelLabModels)<<" changed="<<changed<<" seamChanged="<<seamChanged<<" pass="<<ok<<std::endl;
+    ring.shutdown();ctx.shutdown();return ok;
+}
+bool compareTiledModelLab(const std::filesystem::path& directory) {
+    gfx::D3D12DeviceContext ctx;
+    gfx::CommandSlotRing ring;
+    Status status;
+    if(!ctx.initialize({},status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,status))return false;
+
+    engine::TiledImageProcessor::Request request;
+    request.runtimeDirectory=runtime::localRuntimeDirectory().wstring();
+    request.outputDitherStep=0;
+    auto& settings=request.settings;
+    settings.nr=true;
+    settings.nrMotion=engine::MotionSource::Zero;
+    settings.nrPolicy=pipeline::NrSizePolicy::Native;
+    settings.nrModelLab.set(445,.92f,1);
+    settings.nrModelLab.setEnabled(ngx::NrWeightModel::B,true);
+    settings.color.enabled=true;
+    settings.color.afterNr=true;
+    settings.color.exposure=.18f;
+    settings.residual.fineTune.enabled=true;
+    settings.residual.fineTune.radius=4;
+    settings.residual.fineTune.clarity=.35f;
+
+    constexpr unsigned width=1371,height=1327;
+    sink::RgbaImage source;
+    source.width=width;source.height=height;source.pixels.resize(size_t(width)*height*4);
+    const auto freeFrame=[](AVFrame* p){av_frame_free(&p);};
+    std::unique_ptr<AVFrame,decltype(freeFrame)> frame(av_frame_alloc(),freeFrame);
+    if(!frame)return false;
+    frame->width=width;frame->height=height;frame->format=AV_PIX_FMT_RGBA;
+    frame->color_range=AVCOL_RANGE_JPEG;frame->color_trc=AVCOL_TRC_IEC61966_2_1;frame->colorspace=AVCOL_SPC_RGB;
+    if(av_frame_get_buffer(frame.get(),32)<0)return false;
+    for(unsigned y=0;y<height;++y) {
+        auto* stripe=source.pixels.data()+size_t(y)*width*4;
+        for(unsigned x=0;x<width;++x){
+            const unsigned checker=((x/21)^(y/19))&1;
+            stripe[x*4]=uint8_t(16+(x*3+y)%138+18*checker);
+            stripe[x*4+1]=uint8_t(40+(x+y*2)%128+12*checker);
+            stripe[x*4+2]=uint8_t(52+(x/3+y*2)%128+22*checker);
+            stripe[x*4+3]=255;
+        }
+        memcpy(frame->data[0]+size_t(y)*frame->linesize[0],stripe,size_t(width)*4);
+    }
+    pipeline::EnhanceGraphDesc desc;
+    desc.rgbInput=true;desc.stillImage=true;desc.runtimeAbsPath=request.runtimeDirectory;desc.outputDitherStep=0;
+    engine::StageRequest stages;
+    stages.nr=true;stages.width=width;stages.height=height;stages.stillImage=true;stages.nvidiaAdapter=ctx.adapter().isNvidia;
+    engine::describeStages(stages,settings,desc);
+    sink::RgbaImage reference;
+    {
+        pipeline::EnhanceGraph graph(ctx,ring);
+        pipeline::EnhanceGraph::FrameOutputs out;
+        if(!graph.initialize(desc)||!graph.createViews()||!graph.process(frame.get(),0,true,out,1)||
+            !sink::readRgba8(ctx,ring,graph.videoFrameResource(out.videoSlot),reference)||
+            graph.metrics().nrEvaluateCount!=1||graph.nrModelLabModels()!=2)return false;
+        out={};if(!ring.drainQueue())return false;
+        graph.shutdown();
+    }
+
+    std::atomic<bool> cancel=false;
+    engine::TiledImageProcessor::Stats stats;
+    sink::RgbaImage tiled;
+    const bool processed=engine::TiledImageProcessor::process(ctx,ring,source,tiled,request,cancel,stats);
+    const bool ok=processed&&tiled.width==width&&tiled.height==height&&stats.tiles==4&&stats.nrEvaluations==4&&
+        stats.nrModelLabModels==2&&sink::saveImage((directory/L"model-lab-full.png").wstring(),reference)&&
+        sink::saveImage((directory/L"model-lab-tiled.png").wstring(),tiled);
+    std::cout<<"TILED_LAB_COMPARISON "<<width<<'x'<<height<<" nrFull=1 nrTiled="<<stats.nrEvaluations
+        <<" tiles="<<stats.tiles<<" modelMask="<<unsigned(stats.nrModelLabModels)<<" pass="<<ok<<std::endl;
+    return ok;
+}
 int wmain(int argc,wchar_t** argv){
-    if(argc!=2&&!(argc==3&&(std::wstring(argv[1])==L"--nr-optional"||std::wstring(argv[1])==L"--nr-optional-rgba"||std::wstring(argv[1])==L"--tiled-color")))return 2;CoInitializeEx(nullptr,COINIT_MULTITHREADED);std::filesystem::path directory(argv[argc-1]);std::filesystem::create_directories(directory);
+    if(argc!=2&&!(argc==3&&(std::wstring(argv[1])==L"--nr-optional"||std::wstring(argv[1])==L"--nr-optional-rgba"||std::wstring(argv[1])==L"--tiled-color"||std::wstring(argv[1])==L"--tiled-model-lab"||std::wstring(argv[1])==L"--tiled-lab-compare")))return 2;CoInitializeEx(nullptr,COINIT_MULTITHREADED);std::filesystem::path directory(argv[argc-1]);std::filesystem::create_directories(directory);
+    if(argc==3&&std::wstring_view(argv[1])==L"--tiled-lab-compare"){const bool ok=compareTiledModelLab(directory);CoUninitialize();return ok?0:1;}
+    if(argc==3&&std::wstring_view(argv[1])==L"--tiled-model-lab") {const bool ok=tiledModelLab(directory);CoUninitialize();return ok?0:1;}
     if(argc==3){bool result=std::wstring(argv[1])==L"--tiled-color"?tiledColorMatrix(directory):nrOptionalResourcePixels(directory,std::wstring(argv[1])==L"--nr-optional-rgba");CoUninitialize();return result?0:1;}
     if(!tiledColorMatrix(directory)){CoUninitialize();return 1;}
     bool ok=true;for(auto e:{pipeline::Extent{1,1},{257,513},{97,9001},{4097,257},{257,4097}}){if(!run(e.width,e.height,false,directory)){ok=false;break;}}

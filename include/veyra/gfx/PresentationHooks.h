@@ -140,6 +140,51 @@ inline bool douyinLiveCompanionRunning() {
     });
 }
 
+// Single-snapshot probe of all known overlay / capture tools (replaces 4-5
+// separate CreateToolhelp32Snapshot kernel walks during startup and polling).
+struct PresentationOverlayScan {
+    bool rivaTuner = false;
+    bool nvidiaOverlay = false;
+    bool gamePP = false;
+    bool douyin = false;
+    bool obs = false;   // OBS Studio (O1, deep-perf 2026-11-30: 直播 / OBS 兼容 "自动")
+};
+
+inline PresentationOverlayScan scanPresentationOverlays() {
+    PresentationOverlayScan out;
+    static constexpr wchar_t douyinLauncher[] = {0x76F4, 0x64AD, 0x4F34, 0x4FA3, L'.', L'e', L'x', L'e', 0};
+    const HANDLE raw = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (raw == INVALID_HANDLE_VALUE) return out;
+    struct Snapshot { HANDLE handle; ~Snapshot() { CloseHandle(handle); } } snapshot{raw};
+    PROCESSENTRY32W process{};
+    process.dwSize = sizeof(process);
+    bool rtssServer = false;
+    for (BOOL found = Process32FirstW(snapshot.handle, &process); found;
+         found = Process32NextW(snapshot.handle, &process)) {
+        const wchar_t* name = process.szExeFile;
+        if (!rtssServer && _wcsicmp(name, L"RTSS.exe") == 0) rtssServer = true;
+        if (!out.nvidiaOverlay && (_wcsicmp(name, L"NVIDIA Overlay.exe") == 0 || _wcsicmp(name, L"NVIDIA Share.exe") == 0))
+            out.nvidiaOverlay = true;
+        if (!out.gamePP && _wcsnicmp(name, L"GamePP", 6) == 0)
+            out.gamePP = true;
+        if (!out.douyin && (_wcsicmp(name, douyinLauncher) == 0 || _wcsicmp(name, L"MediaSDK_Server.exe") == 0))
+            out.douyin = true;
+        if (!out.obs && (_wcsicmp(name, L"obs64.exe") == 0 || _wcsicmp(name, L"obs32.exe") == 0 || _wcsicmp(name, L"obs.exe") == 0))
+            out.obs = true;
+    }
+    if (rtssServer) {
+        HANDLE map = OpenFileMappingW(FILE_MAP_READ, FALSE, L"RTSSSharedMemoryV2");
+        if (map) {
+            if (const auto* header = static_cast<const DWORD*>(MapViewOfFile(map, FILE_MAP_READ, 0, 0, sizeof(DWORD)))) {
+                out.rivaTuner = header[0] == 0x52545353;
+                UnmapViewOfFile(header);
+            }
+            CloseHandle(map);
+        }
+    }
+    return out;
+}
+
 // RTSS reads this variable from the process it hooks whenever it (re)loads its profile for
 // it ("Name,value[,Name,value…]", RTSSHooks64.dll); EnableOSD is one of the properties it
 // accepts. With EnableOSD,0 it still counts frames but never draws in this process.

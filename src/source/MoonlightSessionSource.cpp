@@ -531,9 +531,15 @@ struct MoonlightSessionSource::Callbacks {
     }
 };
 
-MoonlightSessionSource::MoonlightSessionSource() : p_(std::make_unique<Impl>()) { p_->owner = this; }
+MoonlightSessionSource::MoonlightSessionSource() : p_(std::make_unique<Impl>()) {
+    p_->owner = this;
+    frameEvent_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+}
 
-MoonlightSessionSource::~MoonlightSessionSource() { close(); }
+MoonlightSessionSource::~MoonlightSessionSource() {
+    close();
+    if (frameEvent_) { CloseHandle(frameEvent_); frameEvent_ = nullptr; }
+}
 
 bool MoonlightSessionSource::connect(MoonlightConnectDesc desc) {
     close();
@@ -546,6 +552,7 @@ bool MoonlightSessionSource::connect(MoonlightConnectDesc desc) {
         std::lock_guard lock(mutex_);
         initialized_ = started_ = false;
         latest_.reset();
+        if (frameEvent_) ResetEvent(frameEvent_);
         view_.reset();
         sequence_ = skipped_ = 0;
         openFlagPending_ = true;
@@ -743,6 +750,7 @@ void MoonlightSessionSource::publish(std::shared_ptr<AVFrame> frame, const pipel
         item.packet.flags |= static_cast<pipeline::FrameFlags>(pipeline::FrameFlagBits::Drop);
     }
     latest_ = std::move(item);
+    if (frameEvent_) SetEvent(frameEvent_);
 }
 
 SourceReadStatus MoonlightSessionSource::read(pipeline::FramePacket& packet, const AVFrame** frame) {
@@ -754,6 +762,7 @@ SourceReadStatus MoonlightSessionSource::read(pipeline::FramePacket& packet, con
     info_ = latest_->info;
     view_ = std::move(latest_->frame);
     latest_.reset();
+    if (frameEvent_) ResetEvent(frameEvent_);
     if (frame) *frame = view_.get();
     return SourceReadStatus::Frame;
 }

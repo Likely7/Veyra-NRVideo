@@ -37,7 +37,7 @@ int main() {
 
     const auto retry = gpuFenceRetry(1000);
     check(retry.wakeAt == 1000 + kGpuFenceRetry100ns && !retry.precise, "a fence retry is a short sleep, not a spin");
-    check(kPreciseWakeTail100ns == 10000 && kPreciseWakeTail100ns * 6 < 10000000 / 60,
+    check(kPreciseWakeTail100ns == 2000 && kPreciseWakeTail100ns * 6 < 10000000 / 60,
           "the precise-wake spin is 1 ms, under one 60 Hz frame");
 
     PresentationScheduler clock;

@@ -41,7 +41,14 @@ $patches = @(
     "0002-chiaki-video-metadata.patch",
     "0003-chiaki-feedback-history.patch",
     "0004-chiaki-pad-proc-no.patch",
-    "0005-chiaki-udp-receive-buffer.patch"
+    "0005-chiaki-udp-receive-buffer.patch",
+    "0006-chiaki-psn-cancellation.patch",
+    "0007-chiaki-stun-cancellation.patch",
+    "0008-chiaki-psn-socket-ownership.patch",
+    "0009-chiaki-psn-notification-locks.patch",
+    "0010-chiaki-psn-notification-lifecycle.patch",
+    "0011-chiaki-psn-websocket-deadline.patch",
+    "0012-chiaki-standby-send-result.patch"
 )
 foreach ($name in $patches) {
     $patch = Join-Path $Root "scripts/remoteplay/patches/$name"

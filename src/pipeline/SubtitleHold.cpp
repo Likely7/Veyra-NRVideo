@@ -129,72 +129,66 @@ bool SubtitleHold::update(ID3D12GraphicsCommandList* list, StateTracker& tracker
     auto* memoryBefore = memory_[1 - parity].Get(); auto* memoryNow = memory_[parity].Get();
     auto* maskBefore = mask_[1 - parity].Get(); auto* maskNow = mask_[parity].Get();
     float c[kConstants]{};
-    const auto run = [&](unsigned stage, UINT groupsX, UINT groupsY, ID3D12Resource* written) {
+    const auto run = [&](unsigned stage, UINT groupsX, UINT groupsY) {
         constants(c, stage, reset);
         const UINT base = (parity * kStages + stage) * kTrackStride;
         track_.bind(list, c, gpuHandleOf(track_, base).ptr, gpuHandleOf(track_, base + 3).ptr);
         list->Dispatch(groupsX, groupsY, 1);
-        tracker.uavBarrier(list, written);
     };
     const UINT zoneGroupsX = (zone_.w + 7) / 8, zoneGroupsY = (zone_.h + 7) / 8;
     const UINT blockGroupsX = (blocks_ + 7) / 8, blockGroupsY = (blocksY_ + 7) / 8;
     // The frame frame generation gets starts as a copy of the real frame (made by the pass that owns it, when
     // this one fills a shared frame: that pass's update ran first for this parity).
     if (!sharesInput_) {
-        tracker.transitionGroup(list, {
-            {now, D3D12_RESOURCE_STATE_COPY_SOURCE},
-            {input_[parity].Get(), D3D12_RESOURCE_STATE_COPY_DEST},
-        });
+        tracker.queueTransition(list, now, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        tracker.queueTransition(list, input_[parity].Get(), D3D12_RESOURCE_STATE_COPY_DEST);
+        tracker.flushBarriers(list);
         list->CopyResource(input_[parity].Get(), now);
     }
-    tracker.transitionGroup(list, {
-        {detection_[parity], kRead},
-        {detection_[1-parity], kRead},
-        {now, kRead},
-        {before, kRead},
-        {maskBefore, kRead},
-        {memoryBefore, kRead},
-        {accept_.Get(), kWrite},
-        {memoryNow, kWrite},
-    });
+    tracker.queueTransition(list, detection_[parity], kRead);
+    tracker.queueTransition(list, detection_[1 - parity], kRead);
+    tracker.queueTransition(list, now, kRead);
+    tracker.queueTransition(list, before, kRead);
+    tracker.queueTransition(list, maskBefore, kRead);
+    tracker.queueTransition(list, memoryBefore, kRead);
+    tracker.queueTransition(list, accept_.Get(), kWrite);
+    tracker.queueTransition(list, memoryNow, kWrite);
+    tracker.queueTransition(list, blockMoves_.Get(), kWrite);
+    tracker.flushBarriers(list);
     // 0: which blocks move
-    tracker.transition(list, blockMoves_.Get(), kWrite);
-    run(0, blockGroupsX, blockGroupsY, blockMoves_.Get());
-    // 1: does the zone move
-    tracker.transitionGroup(list, {
-        {blockMoves_.Get(), kRead},
-        {moving_.Get(), kWrite},
-    });
-    run(1, 1, 1, moving_.Get());
+    run(0, blockGroupsX, blockGroupsY);
+    // 1: does the zone move (UAV -> SRV implies full UAV synchronization)
+    tracker.queueTransition(list, blockMoves_.Get(), kRead);
+    tracker.queueTransition(list, moving_.Get(), kWrite);
+    tracker.flushBarriers(list);
+    run(1, 1, 1);
     // 2: the counts
-    tracker.transitionGroup(list, {
-        {moving_.Get(), kRead},
-        {state_.Get(), kWrite},
-    });
-    run(2, zoneGroupsX, zoneGroupsY, state_.Get());
+    tracker.queueTransition(list, moving_.Get(), kRead);
+    tracker.queueTransition(list, state_.Get(), kWrite);
+    tracker.flushBarriers(list);
+    run(2, zoneGroupsX, zoneGroupsY);
     // 3: found and followed bars; what is remembered
-    tracker.transition(list, state_.Get(), kRead);
-    run(3, zoneGroupsX, zoneGroupsY, accept_.Get());
-    tracker.uavBarrier(list, memoryNow);
+    tracker.queueTransition(list, state_.Get(), kRead);
+    tracker.flushBarriers(list);
+    run(3, zoneGroupsX, zoneGroupsY);
     // 4: the mask
-    tracker.transitionGroup(list, {
-        {accept_.Get(), kRead},
-        {maskNow, kWrite},
-    });
-    run(4, zoneGroupsX, zoneGroupsY, maskNow);
+    tracker.queueTransition(list, accept_.Get(), kRead);
+    tracker.queueUavBarrier(list, memoryNow);
+    tracker.queueTransition(list, maskNow, kWrite);
+    tracker.flushBarriers(list);
+    run(4, zoneGroupsX, zoneGroupsY);
     // the masked pixels of the frame frame generation gets, filled in
-    tracker.transitionGroup(list, {
-        {maskNow, kRead},
-        {input_[parity].Get(), kWrite},
-    });
+    tracker.queueTransition(list, maskNow, kRead);
+    tracker.queueUavAccess(list, input_[parity].Get());
+    tracker.flushBarriers(list);
     float f[kConstants]{};
     f[0] = std::bit_cast<float>(zone_.x); f[1] = std::bit_cast<float>(zone_.y); f[2] = std::bit_cast<float>(zone_.w); f[3] = std::bit_cast<float>(uint32_t(rule_.reach));
     f[4] = std::bit_cast<float>(zone_.h);
     fill_.bind(list, f, gpuHandleOf(fill_, parity * kFillStride).ptr, gpuHandleOf(fill_, parity * kFillStride + 2).ptr);
     list->Dispatch(zoneGroupsX, zoneGroupsY, 1);
-    tracker.uavBarrier(list, input_[parity].Get());
-    for (ID3D12Resource* r : {input_[parity].Get(), maskNow, maskBefore, memoryNow, memoryBefore, accept_.Get(), state_.Get(), moving_.Get(), blockMoves_.Get(), now, before, detection_[parity], detection_[1-parity]})
-        tracker.transition(list, r, D3D12_RESOURCE_STATE_COMMON);
+    for (ID3D12Resource* r : {input_[parity].Get(), maskNow, maskBefore, memoryNow, memoryBefore, accept_.Get(), state_.Get(), moving_.Get(), blockMoves_.Get(), now, before, detection_[parity], detection_[1 - parity]})
+        tracker.queueTransition(list, r, D3D12_RESOURCE_STATE_COMMON);
+    tracker.flushBarriers(list);
     return true;
 }
 
@@ -202,18 +196,18 @@ bool SubtitleHold::compose(ID3D12GraphicsCommandList* list, StateTracker& tracke
     if (!list || slot >= generatedCount_ || parity > 1 || !writable_[slot] || !real_[0] || !real_[1] || !zone_.w) return false;
     auto* generated = generated_[slot];
     // The zone of the generated frame as it was made: the frame itself is written in place.
-    tracker.transitionGroup(list, {
-        {generated, D3D12_RESOURCE_STATE_COPY_SOURCE},
-        {zoneCopy_.Get(), D3D12_RESOURCE_STATE_COPY_DEST},
-    });
+    tracker.queueTransition(list, generated, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    tracker.queueTransition(list, zoneCopy_.Get(), D3D12_RESOURCE_STATE_COPY_DEST);
+    tracker.flushBarriers(list);
     D3D12_TEXTURE_COPY_LOCATION target{}, source{};
     target.pResource = zoneCopy_.Get(); target.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX; target.SubresourceIndex = 0;
     source.pResource = generated; source.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX; source.SubresourceIndex = 0;
     const D3D12_BOX box{zone_.x, zone_.y, 0, zone_.x + zone_.w, zone_.y + zone_.h, 1};
     list->CopyTextureRegion(&target, 0, 0, 0, &source, &box);
     ID3D12Resource* const reads[] = {zoneCopy_.Get(), real_[0], real_[1], input_[0].Get(), input_[1].Get(), mask_[0].Get(), mask_[1].Get()};
-    for (ID3D12Resource* r : reads) tracker.transition(list, r, kRead);
-    tracker.transition(list, generated, kWrite);
+    for (ID3D12Resource* r : reads) tracker.queueTransition(list, r, kRead);
+    tracker.queueTransition(list, generated, kWrite);
+    tracker.flushBarriers(list);
     float c[kConstants]{};
     c[0] = std::bit_cast<float>(zone_.x); c[1] = std::bit_cast<float>(zone_.y); c[2] = std::bit_cast<float>(zone_.w);
     c[3] = std::bit_cast<float>(zone_.h);
@@ -221,8 +215,9 @@ bool SubtitleHold::compose(ID3D12GraphicsCommandList* list, StateTracker& tracke
     const UINT base = (slot * 2 + parity) * kComposeStride;
     compose_.bind(list, c, gpuHandleOf(compose_, base).ptr, gpuHandleOf(compose_, base + 7).ptr);
     list->Dispatch((zone_.w + 7) / 8, (zone_.h + 7) / 8, 1);
-    tracker.transitionFromUav(list, generated, D3D12_RESOURCE_STATE_COMMON);
-    for (ID3D12Resource* r : reads) tracker.transition(list, r, D3D12_RESOURCE_STATE_COMMON);
+    tracker.queueTransition(list, generated, D3D12_RESOURCE_STATE_COMMON);
+    for (ID3D12Resource* r : reads) tracker.queueTransition(list, r, D3D12_RESOURCE_STATE_COMMON);
+    tracker.flushBarriers(list);
     return true;
 }
 }

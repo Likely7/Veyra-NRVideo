@@ -23,12 +23,19 @@ void QmlPlayerBridge::setVirtualCameraEnabled(bool enabled){
     cameraAction(*this,[&]{
         std::wstring error;
         const bool before=virtualCameraEnabled();
+        const auto previousError=impl_->virtualCameraState.value("error").toString();
         if(impl_->engine.setVirtualCamera(enabled,uint32_t(virtualCameraFps()),error)){
             if(enabled&&!before)emit notice(tr("虚拟摄像机已启用，在直播软件中选择 Veyra Virtual Camera"),false);
-        }else if(!error.empty()&&!impl_->engine.virtualCameraSnapshot().failed){
-            emit notice(i18n::text(error),true);
+            pollVirtualCamera();
+        }else{
+            pollVirtualCamera();
+            if(!error.empty()){
+                const auto translated=i18n::text(error);
+                if(previousError==translated||!impl_->virtualCameraState.value("failed").toBool()||
+                   impl_->virtualCameraState.value("error").toString()!=translated)
+                    emit notice(translated,true);
+            }
         }
-        pollVirtualCamera();
     });
 }
 void QmlPlayerBridge::uninstallVirtualCamera(){
@@ -64,6 +71,23 @@ void QmlPlayerBridge::installVirtualCamera(){
 void QmlPlayerBridge::pollVirtualCamera(){
     cameraAction(*this,[&]{
         const auto s=impl_->engine.virtualCameraSnapshot();
+        auto& i=*impl_;
+        if(i.hasLastVirtualCam &&
+           s.active==i.lastVcActive && s.installed==i.lastVcInstalled && s.failed==i.lastVcFailed &&
+           s.systemInstalled==i.lastVcSysInstalled && s.installing==i.lastVcInstalling &&
+           s.systemOutdated==i.lastVcOutdated && s.width==i.lastVcW && s.height==i.lastVcH &&
+           s.fpsLimit==i.lastVcFpsLim && s.processingWidth==i.lastVcProcW && s.processingHeight==i.lastVcProcH &&
+           s.consumerFps==i.lastVcConsFps && s.presentedFps==i.lastVcPresFps &&
+           s.frames==i.lastVcFrames && s.dropped==i.lastVcDropped &&
+           s.error==i.lastVcError && s.setupError==i.lastVcSetupError) return;
+        i.hasLastVirtualCam=true;
+        i.lastVcActive=s.active; i.lastVcInstalled=s.installed; i.lastVcFailed=s.failed;
+        i.lastVcSysInstalled=s.systemInstalled; i.lastVcInstalling=s.installing;
+        i.lastVcOutdated=s.systemOutdated; i.lastVcW=s.width; i.lastVcH=s.height;
+        i.lastVcFpsLim=s.fpsLimit; i.lastVcProcW=s.processingWidth; i.lastVcProcH=s.processingHeight;
+        i.lastVcConsFps=s.consumerFps; i.lastVcPresFps=s.presentedFps;
+        i.lastVcFrames=s.frames; i.lastVcDropped=s.dropped;
+        i.lastVcError=s.error; i.lastVcSetupError=s.setupError;
         QVariantMap state{{"active",s.active},{"installed",s.installed},{"failed",s.failed},
             {"systemInstalled",s.systemInstalled},{"installing",s.installing},
             {"width",s.width},{"height",s.height},{"fpsLimit",s.fpsLimit},{"consumerFps",s.consumerFps},

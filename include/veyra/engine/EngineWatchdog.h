@@ -33,6 +33,16 @@ public:
     void beat();
     // Owner thread, when it leaves the playback loop.
     void disarm();
+    // Temporarily extend the report threshold during cold GPU shader/PTX JIT
+    // compilation (e.g. RTX 50-series first-run nvngx_vsr.dll takes 14-16 s).
+    void setReportThresholdMs(uint64_t ms);
+    struct ScopedGrace {
+        EngineWatchdog* watchdog = nullptr;
+        ScopedGrace(EngineWatchdog* wd, uint64_t thresholdMs, const char* label = nullptr);
+        ~ScopedGrace();
+        ScopedGrace(const ScopedGrace&) = delete;
+        ScopedGrace& operator=(const ScopedGrace&) = delete;
+    };
     // Last completed loop stage (string literals only), written by CpuStallTrace.
     std::atomic<const char*>* stage();
     // A reported stall is still in progress.

@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
+#include <QRandomGenerator>
 #include <QSaveFile>
 #include <QUrl>
 #include <algorithm>
@@ -95,7 +96,8 @@ void PlaylistModel::noteNetworkAddress(const ProtectedNetworkAddress& address) {
 bool PlaylistModel::supported(const QString& path) {
     static const QSet<QString> suffixes{
         "mp4", "mkv", "mov", "avi", "webm", "ts", "m2ts", "mts", "m4v", "wmv",
-        "mpg", "mpeg", "vob", "flv", "ogv", "asf", "3gp", "jpg", "jpeg", "png", "bmp", "webp"
+        "mpg", "mpeg", "vob", "flv", "ogv", "asf", "3gp", "strm",
+        "jpg", "jpeg", "png", "bmp", "webp"
     };
     return suffixes.contains(QFileInfo(path).suffix().toLower());
 }
@@ -138,6 +140,17 @@ void PlaylistModel::setPlayback(const QString& path, const QString& state) {
 void PlaylistModel::setAutoAdvance(bool enabled) {
     if (autoAdvance_ == enabled) return;
     autoAdvance_ = enabled; emit autoAdvanceChanged(); saveTimer_.start();
+}
+void PlaylistModel::setRepeatMode(int mode) {
+    mode = std::clamp(mode, int(OrderStop), int(Shuffle));
+    if (repeatMode_ == mode) return;
+    repeatMode_ = mode;
+    if (mode != OrderStop && !autoAdvance_) {
+        autoAdvance_ = true;
+        emit autoAdvanceChanged();
+    }
+    emit repeatModeChanged();
+    saveTimer_.start();
 }
 void PlaylistModel::setStatus(QString text) {
     if (status_ == text) return;
@@ -282,7 +295,24 @@ bool PlaylistModel::next() { const int at = currentIndex(); return playFrom(at <
 bool PlaylistModel::previous() { const int at = currentIndex(); return playFrom(at < 0 ? count() - 1 : at - 1, -1); }
 bool PlaylistModel::advanceAfterEnd() {
     const int row = currentIndex();
-    return autoAdvance_ && row >= 0 && !entries_[row].isNetwork() && playFrom(row + 1, 1);
+    if (!autoAdvance_ || row < 0 || entries_[row].isNetwork()) return false;
+    if (repeatMode_ == RepeatOne) return play(row);
+    if (repeatMode_ == Shuffle) {
+        std::vector<int> candidates;
+        candidates.reserve(entries_.size());
+        for (int i = 0; i < count(); ++i) {
+            if (i == row || entries_[i].isNetwork()) continue;
+            if (QFileInfo(entries_[i].path).isFile()) candidates.push_back(i);
+        }
+        if (!candidates.empty()) {
+            const auto pick = candidates[QRandomGenerator::global()->bounded(quint32(candidates.size()))];
+            return play(pick);
+        }
+        return play(row);
+    }
+    if (playFrom(row + 1, 1)) return true;
+    if (repeatMode_ == RepeatAll) return playFrom(0, 1);
+    return false;
 }
 bool PlaylistModel::move(int from, int to) {
     if (from < 0 || to < 0 || from >= count() || to >= count() || from == to) return false;
@@ -336,7 +366,7 @@ bool PlaylistModel::save() {
             array.append(QJsonObject{{"path", entry.path}, {"size", double(entry.size)}, {"modified", double(entry.modified)}});
         }
     }
-    const auto bytes = QJsonDocument(QJsonObject{{"version", 1}, {"sort", sort_}, {"autoAdvance", autoAdvance_}, {"entries", array}}).toJson(QJsonDocument::Compact);
+    const auto bytes = QJsonDocument(QJsonObject{{"version", 1}, {"sort", sort_}, {"autoAdvance", autoAdvance_}, {"repeatMode", repeatMode_}, {"entries", array}}).toJson(QJsonDocument::Compact);
     if (bytes.size() > maxStorageSize) {
         emit error(tr("播放列表保存失败：%1").arg(QStringLiteral("%1 > %2 bytes").arg(bytes.size()).arg(maxStorageSize)));
         return false;
@@ -362,6 +392,7 @@ void PlaylistModel::load() {
     }
     sort_ = std::clamp(object.value("sort").toInt(), int(Manual), int(SmallestFirst));
     autoAdvance_ = object.value("autoAdvance").toBool(true);
+    repeatMode_ = std::clamp(object.value("repeatMode").toInt(int(OrderStop)), int(OrderStop), int(Shuffle));
     for (const auto& value : object.value("entries").toArray()) {
         const auto stored = value.toObject();
         Entry entry;

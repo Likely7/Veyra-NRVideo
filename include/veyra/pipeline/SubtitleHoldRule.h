@@ -40,38 +40,38 @@ namespace veyra::pipeline::overlay {
 
 // What the rule measures in, for a picture of a given height (the numbers are for 2160 lines).
 struct Rule {
-    int flank = 5;       // a bar's flank is looked for this many pixels to each side
-    int stand = 4;       // counted frames in a row before a pixel has stood (the same at every size)
+    int flank = 7;       // a bar's flank is looked for this many pixels to each side (covers bold 4K & dense CJK strokes)
+    int stand = 2;       // counted frames in a row before a pixel has stood (~66 ms at 30 FPS)
     int longest = 110;   // a bar longer than this along its own direction is not an overlay's
-    int shortest = 4;    // nor one shorter than this
+    int shortest = 3;    // nor one shorter than this (supports compact CJK stroke segments)
     int fresh = 24;      // a followed bar may have this many pixels outside what is remembered
     int memory = 60;     // real frames a place stays remembered after a bar was found there
-    int grow = 3;        // the mask is the bars and this many pixels round them
-    int reach = 24;      // how far the fill looks for a pixel outside the mask
-    int hole = 9;        // a pixel with an accepted bar this near on all four sides is inside a small shape, and masked
+    int grow = 5;        // the mask is the bars and this many pixels round them (covers black outline + drop shadow)
+    int reach = 28;      // how far the fill looks for a pixel outside the mask
+    int hole = 12;       // a pixel with an accepted bar this near on all four sides is inside a small shape, and masked
 };
-inline constexpr float kContrast = 0.10f;       // a bar differs this much from its flanks (the picture as encoded, 0..1)
-inline constexpr float kMoveRatio = 2.0f;       // a block moves when its change is this many times its own detail
-inline constexpr float kMoveFloor = 0.004f * 0.004f;   // and more than this (mean square): below it there is nothing to judge
-inline constexpr int kMoveShareDivisor = 10;    // the zone moves when a tenth of its blocks do
+inline constexpr float kContrast = 0.08f;       // a bar differs this much from its flanks (the picture as encoded, 0..1)
+inline constexpr float kMoveRatio = 1.25f;      // a block moves when its change is this many times its non-static detail
+inline constexpr float kMoveFloor = 0.0025f * 0.0025f; // and more than this (mean square): allows motion under translucent bars
+inline constexpr int kMoveShareDivisor = 16;    // the zone moves when 1/16 of its blocks do
 inline constexpr int kBlock = 16;
-inline constexpr int kNearBlocks = 1;           // a frame counts for a pixel when a block this near to its own moves
+inline constexpr int kNearBlocks = 2;           // a frame counts for a pixel when a block this near to its own moves
 inline constexpr float kWeightFloor = 1e-4f;    // added to the denominator of m
 inline constexpr int kKinds = 4;                // bright with flanks left/right, bright up/down, dark left/right, dark up/down
-inline constexpr int kMaxFlank = 8, kMaxGrow = 4, kMaxReach = 32, kMaxLongest = 160, kMaxHole = 12;
+inline constexpr int kMaxFlank = 10, kMaxGrow = 6, kMaxReach = 40, kMaxLongest = 160, kMaxHole = 16;
 
 inline int scaled(double value, uint32_t height, int low, int high) {
     return std::clamp(int(std::floor(value * double(height) / 2160.0 + 0.5)), low, high);
 }
 inline Rule ruleFor(uint32_t height) {
     Rule r;
-    r.flank = scaled(5, height, 2, kMaxFlank);
+    r.flank = scaled(7, height, 3, kMaxFlank);
     r.longest = scaled(110, height, 16, kMaxLongest);
-    r.shortest = scaled(4, height, 2, 8);
+    r.shortest = scaled(3, height, 2, 6);
     r.fresh = scaled(24, height, 4, 48);
-    r.grow = scaled(3, height, 1, kMaxGrow);
-    r.reach = scaled(24, height, 4, kMaxReach);
-    r.hole = scaled(9, height, 2, kMaxHole);
+    r.grow = scaled(5, height, 2, kMaxGrow);
+    r.reach = scaled(28, height, 8, kMaxReach);
+    r.hole = scaled(12, height, 3, kMaxHole);
     return r;
 }
 // The zone: a square round the screen centre, a whole number of blocks, on even pixels. Since Subtitle Hold

@@ -33,6 +33,9 @@ struct EngineSample {
     uint64_t frames=0,generated=0,captureReceived=0,captureDropped=0,captureRateSkipped=0,previewSkipped=0;
     unsigned displayVrr=0;int compositionMode=-1;int contentFps=0;
     uint32_t sourceWidth=0,sourceHeight=0;
+    bool scanoutSupported=false,scanoutComposed=false,displayLockActive=false;
+    double scanoutFps=-1.0,scanoutLow1Fps=-1.0;
+    uint64_t scanoutDisplayed=0,scanoutDrops=0,scanoutRepeats=0,scanoutMultiRepeats=0;
 };
 
 // Writes telemetry.csv: one row per second with CPU (system and Veyra), Veyra

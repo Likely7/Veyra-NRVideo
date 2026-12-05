@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG = ROOT / 'i18n/catalog.json'
-LANGS = ('zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'ru')
+LANGS = ('zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'ru', 'tr')
 HAN = re.compile('[一-鿿]')
 ESC = {'n': '\n', 't': '\t', '"': '"', "'": "'", '\\': '\\', '0': '\0'}
 
@@ -177,9 +177,25 @@ def main():
             if placeholders(t) != want:
                 problems += 1
                 print(f'placeholder mismatch [{lang}] {e["zh"]!r} -> {t!r}')
-    print(f'entries={len(entries)} dropped={sorted(set(old) - set(found))[:8]} missing={missing} placeholder problems={problems}')
+    added = sorted(set(found) - set(old))
+    dropped = sorted(set(old) - set(found))
+    print(f'entries={len(entries)} added={len(added)} dropped={len(dropped)} missing={missing} placeholder problems={problems}')
     if '--check' in sys.argv:
-        sys.exit(1 if problems else 0)
+        # A check must fail on anything that leaves a language showing Chinese: a source
+        # string the catalog does not have yet, a stale entry, or an empty translation.
+        # (Until 2026-11-29 it failed only on placeholder mismatches, so "0 missing" was
+        # reported while SettingsPage.qml:240 had no translations in 9 languages.)
+        for zh, ctx in added[:20]:
+            print(f'not in catalog: {zh!r}' + (f' ctx={ctx!r}' if ctx else ''))
+        for zh, ctx in dropped[:20]:
+            print(f'stale catalog entry: {zh!r}' + (f' ctx={ctx!r}' if ctx else ''))
+        shown = 0
+        for e in entries:
+            gaps = [lang for lang in LANGS if not e[lang]]
+            if gaps and (e['zh'], e.get('ctx', '')) not in set(added) and shown < 20:
+                shown += 1
+                print(f'missing {",".join(gaps)}: {e["zh"]!r}')
+        sys.exit(1 if problems or added or dropped or any(missing.values()) else 0)
     CATALOG.parent.mkdir(exist_ok=True)
     CATALOG.write_text(json.dumps({'entries': entries}, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
 

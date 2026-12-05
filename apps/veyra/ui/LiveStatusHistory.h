@@ -59,23 +59,32 @@ inline OutputRateAssessment assessOutputRate(const engine::PlayerSnapshot& s,con
     return result;
 }
 struct DashboardHistory {
+    static constexpr unsigned kFgLimitedEnterTicks=6,kFgLimitedExitTicks=20;
     std::deque<std::optional<double>> points;
     uint64_t session=0,revision=0,epoch=0;
     unsigned low=0,good=0,inputLow=0,resetSamples=0;
-    bool overloaded=false,inputLimited=false;
+    unsigned fgLimitedHigh=0,fgLimitedClear=0;
+    bool overloaded=false,inputLimited=false,fgLimitedLatched=false;
     OutputRateAssessment output;
     struct SkipSample{double seconds;uint64_t count;};
     std::deque<SkipSample> skipped;
     uint64_t presentationRevision=0;
     double previousHz=0;
     bool previousComparison=false;
+    void clearFgScheduleLimited(){
+        fgLimitedHigh=fgLimitedClear=0;
+        fgLimitedLatched=false;
+    }
     void sample(const engine::PlayerSnapshot& s,RateContext context={}){
         if(session!=s.sessionId||revision!=s.applied.revision){
             points.clear();low=good=inputLow=resetSamples=0;epoch=0;
+            clearFgScheduleLimited();
             skipped.clear();overloaded=inputLimited=false;session=s.sessionId;revision=s.applied.revision;
         }
         if(presentationRevision!=s.presentationRevision||std::abs(previousHz-context.displayHz)>.5||previousComparison!=context.comparison){
-            low=good=0;overloaded=false;presentationRevision=s.presentationRevision;previousHz=context.displayHz;previousComparison=context.comparison;
+            low=good=0;overloaded=false;
+            clearFgScheduleLimited();
+            presentationRevision=s.presentationRevision;previousHz=context.displayHz;previousComparison=context.comparison;
         }
         const bool active=s.running&&!s.image&&s.transport==engine::TransportState::Playing&&!s.applying;
         points.push_back(active?s.metrics.flow.enhancementProcessing.mean:std::optional<double>{});
@@ -100,13 +109,28 @@ struct DashboardHistory {
         }else skipped.clear();
         output=assessOutputRate(s,context,skippedFps);
         const double actual=output.actualFps,target=output.targetFps;
-        if(!active||!s.metrics.flow.rateWindowReady||target<=0){low=good=0;overloaded=false;return;}
-        if(actual<target*.95){good=0;if(++low>=8)overloaded=true;}
-        else{low=0;if(++good>=8)overloaded=false;}
+        if(!active||!s.metrics.flow.rateWindowReady||target<=0){
+            low=good=0;overloaded=false;
+        }else if(actual<target*.95){
+            good=0;if(++low>=8)overloaded=true;
+        }else{
+            low=0;if(++good>=8)overloaded=false;
+        }
+        if(!active||s.applied.multiplier<=1||context.comparison){
+            clearFgScheduleLimited();
+            return;
+        }
+        const bool fgRaw=(s.fgBudgetLimited||s.xessGenerationSuppressed)&&(!output.policyLimited()||overloaded);
+        if(fgRaw){
+            fgLimitedClear=0;
+            if(!fgLimitedLatched&&++fgLimitedHigh>=kFgLimitedEnterTicks)fgLimitedLatched=true;
+        }else{
+            fgLimitedHigh=0;
+            if(fgLimitedLatched&&++fgLimitedClear>=kFgLimitedExitTicks)fgLimitedLatched=false;
+        }
     }
     bool fgScheduleLimited(const engine::PlayerSnapshot& s)const{
-        return s.applied.multiplier>1&&!output.comparison&&(s.fgBudgetLimited||s.xessGenerationSuppressed)&&
-            (!output.policyLimited()||overloaded);
+        return s.applied.multiplier>1&&!output.comparison&&fgLimitedLatched;
     }
     const wchar_t* rateStatus(const engine::PlayerSnapshot& s)const{
         if(resetSamples>=3)return L"输入时间线异常";

@@ -1,11 +1,13 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Keyboard.js" as K
 Rectangle {
     id: btn
     property string text: ""
     property bool primary: false
     property bool ghost: false
+    property bool danger: false
     property bool icon: false
     property string glyph: ""
     // A Lucide name from IconData.js; drawn before the text with the design's 7px gap.
@@ -30,15 +32,18 @@ Rectangle {
         + (iconName.length ? 25 : 0) + (trailingIcon.length ? 19 : 0) + 24)
     implicitHeight: Theme.ctlHeight
     radius: Theme.rCtl
-    color: primary ? Theme.accent
-         : ghost ? (hover.hovered ? Qt.rgba(1, 1, 1, 0.07) : "transparent")
+    color: primary ? (enabled ? Theme.accent : Theme.card3)
+         : danger && hover.hovered ? Qt.rgba(Theme.err.r, Theme.err.g, Theme.err.b, 0.14)
+         : ghost ? (hover.hovered ? Theme.tint(0.07) : "transparent")
          : (hover.hovered ? Theme.card3 : Theme.card2)
-    border.width: (primary || ghost) ? 0 : 1
-    border.color: hover.hovered ? Qt.rgba(1, 1, 1, 0.2) : Theme.stroke2
+    border.width: ((primary && enabled) || ghost) ? 0 : 1
+    border.color: (primary && !enabled) ? Theme.stroke
+                : danger && hover.hovered ? Qt.rgba(Theme.err.r, Theme.err.g, Theme.err.b, 0.45)
+                : (hover.hovered ? Theme.tint(0.22) : Theme.stroke2)
     Behavior on color { ColorAnimation { duration: Theme.d(Theme.durFast) } }
     // .btn:active { transform: scale(.95) }
-    // A disabled button reads as such (undo with nothing to undo).
-    opacity: enabled ? 1.0 : 0.4
+    // A disabled button reads as such while keeping disabled primary labels legible.
+    opacity: enabled ? 1.0 : (primary ? 0.78 : 0.45)
     scale: tap.pressed ? 0.95 : 1.0
     Behavior on scale { NumberAnimation { duration: Theme.d(400); easing.bezierCurve: Theme.spring } }
 
@@ -46,7 +51,7 @@ Rectangle {
     VAccentFill {
         anchors.fill: parent
         radius: parent.radius
-        visible: btn.primary && Theme.accentGradient
+        visible: btn.primary && btn.enabled && Theme.accentGradient
     }
 
     Row {
@@ -67,7 +72,8 @@ Rectangle {
             elide: Text.ElideMiddle
             anchors.verticalCenter: parent.verticalCenter
             text: btn.glyph.length > 0 ? btn.glyph + (btn.text.length > 0 ? "  " + btn.text : "") : btn.text
-            color: btn.primary ? Theme.accentInk : (btn.ghost ? Theme.t2 : Theme.t1)
+            color: btn.primary ? (btn.enabled ? Theme.accentInk : Theme.t3)
+                 : (btn.danger && hover.hovered ? Theme.err : (btn.ghost ? Theme.t2 : Theme.t1))
             font.family: Theme.fontUi
             font.pixelSize: btn.fontSize > 0 ? btn.fontSize : Theme.fsBody
             font.weight: btn.primary ? Font.DemiBold : Font.Medium
@@ -85,5 +91,28 @@ Rectangle {
     ToolTip.delay: 500
     ToolTip.text: tip.length > 0 ? tip : label.text
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-    TapHandler { id: tap; gesturePolicy: TapHandler.WithinBounds; onTapped: btn.clicked() }
+    // A tap takes no focus, so a text field being edited never saw editingFinished
+    // and its onEdited value was lost when the button acted (PS5 address, screen
+    // crop). Finish that edit first, as a focus change would.
+    function finishTextEdit() {
+        const field = btn.Window.activeFocusItem
+        if (field !== btn && K.isTextInput(field)) field.focus = false
+    }
+    function activate() { btn.finishTextEdit(); btn.clicked() }
+    // longPressThreshold 0: a click held before release still counts (it was
+    // dropped after the platform long-press time, ~0.8 s).
+    TapHandler { id: tap; gesturePolicy: TapHandler.WithinBounds; longPressThreshold: 0; onTapped: btn.activate() }
+
+    // Keyboard and screen readers: Tab reaches the button, Space/Enter press it,
+    // and Narrator reads its label (or its tooltip for icon-only buttons).
+    // Accepting Space/Enter as ShortcutOverride keeps the window's shortcuts
+    // (Space = play/pause) off them while the button has focus.
+    activeFocusOnTab: enabled
+    Accessible.role: Accessible.Button
+    Accessible.name: text.length > 0 ? text : tip
+    Accessible.description: text.length > 0 ? tip : ""
+    Accessible.onPressAction: btn.activate()
+    Keys.onShortcutOverride: event => event.accepted = K.isActivateKey(event)
+    Keys.onPressed: event => K.activate(event, () => btn.activate())
+    VFocusRing {}
 }

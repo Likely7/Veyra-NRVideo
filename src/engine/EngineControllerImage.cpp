@@ -3,6 +3,7 @@
 #include "veyra/engine/TiledImageProcessor.h"
 #include "veyra/engine/VideoPresenter.h"
 #include "veyra/gfx/CommandSlotRing.h"
+#include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/RuntimePaths.h"
 #include <filesystem>
 #include <format>
@@ -35,43 +36,47 @@ void EngineController::runLargeImage(HWND window,const sink::RgbaImage& original
     frame->color_range=AVCOL_RANGE_JPEG;frame->color_trc=AVCOL_TRC_IEC61966_2_1;frame->colorspace=AVCOL_SPC_RGB;
     if(av_frame_get_buffer(frame.get(),32)<0){status(L"大图预览内存不足",true);return;}
     sink::RgbaImage enhanced;EnhancementSettings applied;applied.revision=0;
+    std::optional<ChainRuntimeOrder> appliedOrder;
+    const auto renderedMatches=[&](const EnhancementSettings& settings,const std::optional<ChainRuntimeOrder>& order){
+        if(enhanced.pixels.empty()||order!=appliedOrder)return false;
+        if(settings==applied)return true;
+        auto content=settings;
+        content.captureCompatible=applied.captureCompatible;
+        return content.sameActiveVideoParameters(applied);
+    };
     pipeline::EnhanceGraph::FrameOutputs out;bool havePreview=false;
     int lastComparison=-1;float lastSplit=-1;uint64_t previewRevision=0;PreviewView lastView;RECT lastClient{};
     while(!stop_){
-        EnhancementSettings requested;std::wstring save;
-        {std::lock_guard lock(mutex_);requested=desired_;if(!enhanced.pixels.empty())save.swap(savePath_);}
+        EnhancementSettings requested;std::optional<ChainRuntimeOrder> order;
+        {std::lock_guard lock(mutex_);requested=desired_;order=desiredNodeOrder_;}
+        const auto rejectCurrentRequest=[&]{
+            if(desired_!=requested||desiredNodeOrder_!=order)return;
+            desired_.rejectVideoRequest(requested,applied);
+            desiredNodeOrder_=appliedOrder;
+            snapshot_.desired=desired_;
+            snapshot_.rejectedRevision=requested.revision;
+        };
         if(requested.captureCompatible!=captureCompatible){
             if(!ring.drainQueue()){status(L"显示切换排空失败",true);break;}
             presenter.close();
             if(!presenter.open(ctx,window,preview,requested.captureCompatible)){
                 presenter.close();
                 if(!presenter.open(ctx,window,preview,captureCompatible)){status(L"显示切换恢复失败",true);break;}
-                std::lock_guard lock(mutex_);desired_.rejectVideoRequest(requested,applied);snapshot_.desired=desired_;snapshot_.rejectedRevision=requested.revision;snapshot_.backendWarning=L"直播兼容模式未能启用，已恢复";continue;
+                std::lock_guard lock(mutex_);
+                if(desired_==requested&&desiredNodeOrder_==order){
+                    desired_.captureCompatible=captureCompatible;
+                    snapshot_.desired=desired_;
+                    snapshot_.rejectedRevision=requested.revision;
+                    snapshot_.applying=desired_!=applied||desiredNodeOrder_!=appliedOrder;
+                    snapshot_.backendWarning=L"直播兼容模式未能启用，已恢复";
+                }
+                continue;
             }
             captureCompatible=requested.captureCompatible;
         }
-        auto contentSettings=requested;contentSettings.captureCompatible=applied.captureCompatible;
-        if(!enhanced.pixels.empty()&&contentSettings.sameVideoConfiguration(applied)){
-            applied=requested;
-            std::lock_guard lock(mutex_);snapshot_.applied=applied;snapshot_.applying=desired_!=applied;
-        }
-        if(!save.empty()){
-            try {
-            auto ext=std::filesystem::path(save).extension().wstring();for(auto& c:ext)c=towlower(c);
-            if(!sink::saveImage(save,enhanced,ext==L".jpg"||ext==L".jpeg"))status(L"图片保存失败（目标可能已存在）",false);
-            else {status(L"图片已保存，完整结果仍可继续预览");veyra::log::info("image-save",std::format("tiled full-resolution saved extent={}x{} revision={}",enhanced.width,enhanced.height,applied.revision));}
-            }catch(const std::exception& e){veyra::log::warn("image-save",std::format("save exception; retaining full result/session: {}",e.what()));status(L"保存异常，增强结果已保留；可再次保存",false);}
-        }
-        if(requested.revision==applied.revision&&requested!=applied){
-            applied=requested;
-            std::lock_guard lock(mutex_);snapshot_.applied=applied;snapshot_.applying=desired_!=applied;
-        }
-        if(requested.revision!=applied.revision){
-            pipeline::EnhanceGraphDesc desc;desc.enableNr=requested.nr;desc.nrRuntime=requested.nrRuntime;desc.noFeatures=!requested.nr;
-            desc.model=requested.model;desc.nrTemporal=requested.nrTemporal;desc.residual=requested.residual;desc.protection=requested.protection;desc.exclusion=requested.exclusion;desc.color=requested.color;desc.settingsRevision=requested.revision;
-            desc.additionalColors=requested.additionalColors;desc.additionalColorCount=requested.additionalColorCount;
-            describeAntiAlias(requested,desc);
-            desc.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
+        // A graph revision tracks rebuilds. Uniform edits also change tile pixels.
+        if(!renderedMatches(requested,order)){
+            TiledImageProcessor::Request tileRequest{requested, order, runtime::localRuntimeDirectory().wstring()};
             sink::RgbaImage candidate;TiledImageProcessor::Stats stats;
             status(L"正在分块增强大图，保留完整输出尺寸…");
             // Faces cannot be found tile by tile; the beauty nodes are not applied here.
@@ -79,21 +84,66 @@ void EngineController::runLargeImage(HWND window,const sink::RgbaImage& original
                 veyra::log::warn("image-tiles","beauty nodes are not applied to tiled large images");
                 std::lock_guard lock(mutex_);snapshot_.backendWarning=L"大图分块处理不支持美颜，本图未应用美颜";
             }
-            bool processed=false;
-            try{processed=TiledImageProcessor::process(ctx,ring,original,candidate,desc,stop_,stats,[this](uint32_t n,uint32_t total){status(std::format(L"大图分块增强 {}/{} · 每块独立上下文",n,total));});}
+            bool processed=false, stockFallback=false;
+            try {
+                const auto processTiles = [&] {
+                    return TiledImageProcessor::process(ctx,ring,original,candidate,tileRequest,stop_,stats,
+                        [this](uint32_t n,uint32_t total){status(std::format(L"大图分块增强 {}/{} · 每块独立上下文",n,total));});
+                };
+                processed = processTiles();
+                if (!processed && stats.nrModelLabFailed && enhanced.pixels.empty() && !stop_ &&
+                    SUCCEEDED(ctx.device()->GetDeviceRemovedReason())) {
+                    tileRequest.settings.nrModelLab.enabledModels = 0;
+                    processed = stockFallback = processTiles();
+                }
+            }
             catch(const std::exception& e){veyra::log::warn("image-tiles",std::format("settings exception; retaining previous result: {}",e.what()));}
             if(!processed){
                 if(stop_)break;
                 if(enhanced.pixels.empty()){status(L"大图分块增强失败，请查看诊断",true);break;}
-                std::lock_guard lock(mutex_);desired_.rejectVideoRequest(requested,applied);
-                snapshot_.desired=desired_;snapshot_.rejectedRevision=requested.revision;snapshot_.applying=desired_!=applied;
-                snapshot_.status=L"大图参数应用失败，已保留上一结果";continue;
+                std::lock_guard lock(mutex_);rejectCurrentRequest();
+                snapshot_.applying=desired_!=applied||desiredNodeOrder_!=appliedOrder;
+                snapshot_.status=L"大图参数应用失败，已保留上一结果";
+                if (stats.nrModelLabFailed) snapshot_.backendWarning=L"NR 模型权重未能应用，已保留上一结果；详见诊断日志";
+                continue;
             }
-            enhanced=std::move(candidate);applied=requested;lastComparison=-1;
-            {std::lock_guard lock(mutex_);snapshot_.applied=applied;snapshot_.desired=desired_;snapshot_.applying=desired_!=applied;
-                snapshot_.nrEvaluated=stats.nrEvaluations;snapshot_.frames=1;snapshot_.transport=TransportState::Playing;
-                auto& plan=snapshot_.metrics.resolution;plan.source=plan.base=plan.output={original.width,original.height};plan.nr={std::min(1280u,original.width)+256,std::min(1280u,original.height)+256};plan.flow=plan.fg={};plan.srApplied=false;plan.settingsRevision=applied.revision;
-                snapshot_.status=std::format(L"{}×{} · 分块NR（非整图上下文）· 保存保留完整尺寸",original.width,original.height);}
+            enhanced=std::move(candidate);applied=tileRequest.settings;appliedOrder=order;lastComparison=-1;
+            std::lock_guard lock(mutex_);
+            if(stockFallback){
+                rejectCurrentRequest();
+                snapshot_.backendWarning=L"NR 模型权重未能应用，大图已使用原权重；详见诊断日志";
+            }
+            snapshot_.applied=applied;
+            snapshot_.applying=desired_!=applied||desiredNodeOrder_!=appliedOrder;
+            snapshot_.nrEvaluated=stats.nrEvaluations;snapshot_.frames=1;snapshot_.transport=TransportState::Playing;
+            snapshot_.nrActive=stats.nrEvaluations!=0;snapshot_.nrModelLabModels=stats.nrModelLabModels;
+            auto& plan=snapshot_.metrics.resolution;plan.source=plan.base=plan.output={original.width,original.height};plan.nr=stats.nrProcessing;plan.flow=plan.fg={};plan.srApplied=false;plan.settingsRevision=applied.revision;
+            snapshot_.status=std::format(L"{}×{} · 分块NR（非整图上下文）· 保存保留完整尺寸",original.width,original.height);
+        }else if(requested!=applied){
+            applied=requested;
+            std::lock_guard lock(mutex_);
+            snapshot_.applied=applied;
+            snapshot_.applying=desired_!=applied||desiredNodeOrder_!=appliedOrder;
+            snapshot_.metrics.resolution.settingsRevision=applied.revision;
+        }
+        std::wstring save;
+        {
+            std::lock_guard lock(mutex_);
+            if(saveRevision_&&(snapshot_.rejectedRevision==saveRevision_||desired_.revision>saveRevision_))savePath_.clear();
+            if(!savePath_.empty()&&(!saveRevision_||applied.revision==saveRevision_)&&
+                renderedMatches(desired_,desiredNodeOrder_))save.swap(savePath_);
+            if(savePath_.empty())saveRevision_=0;
+        }
+        if(!save.empty()){
+            try {
+                auto ext=std::filesystem::path(save).extension().wstring();for(auto& c:ext)c=towlower(c);
+                if(!sink::saveImage(save,enhanced,ext==L".jpg"||ext==L".jpeg"))status(L"图片保存失败（目标可能已存在）",false);
+                else {
+                    {std::lock_guard lock(mutex_);snapshot_.savedFramePath=save;snapshot_.savedFrameSecondaryPath.clear();snapshot_.savedFrameConvertedToSdr=false;}
+                    status(L"图片已保存，完整结果仍可继续预览");
+                    veyra::log::info("image-save",std::format("tiled full-resolution saved extent={}x{} revision={}",enhanced.width,enhanced.height,applied.revision));
+                }
+            }catch(const std::exception& e){veyra::log::warn("image-save",std::format("save exception; retaining full result/session: {}",e.what()));status(L"保存异常，增强结果已保留；可再次保存",false);}
         }
         const int comparison=comparisonMode_.load();const float split=comparisonSplit_.load();
         const auto view=previewView();RECT client{};GetClientRect(window,&client);

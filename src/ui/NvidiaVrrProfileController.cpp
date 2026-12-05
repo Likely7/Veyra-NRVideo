@@ -77,8 +77,41 @@ NvidiaVrrProfileController::NvidiaVrrProfileController(const std::filesystem::pa
     const auto key = QString::fromLatin1(QCryptographicHash::hash(executable_.toUtf8(), QCryptographicHash::Sha256).toHex());
     backupPath_ = QDir(QString::fromStdWString(dataDirectory.wstring())).filePath(QStringLiteral("driver-profiles/vrr-%1.json").arg(key));
     auto result = std::make_shared<std::string>();
-    auto* worker = QThread::create([executable = executable_.toStdWString(), result] {
-        *result = gfx::nvidiaVsyncProfileDiagnostic(executable);
+    const auto backupDir = QDir(QString::fromStdWString(dataDirectory.wstring())).filePath(QStringLiteral("driver-profiles"));
+    auto* worker = QThread::create([executable = executable_, backupPath = backupPath_, backupDir, result] {
+        // Migrate orphaned NVIDIA VRR DRS profiles left behind by older portable
+        // versions\<ver>\veyra_qml_ui.exe paths to the current executable path.
+        const QDir dir(backupDir);
+        if (!QFileInfo::exists(backupPath) && dir.exists()) {
+            const auto entries = dir.entryList({QStringLiteral("vrr-*.json")}, QDir::Files);
+            for (const auto& name : entries) {
+                const QString oldPath = dir.filePath(name);
+                if (oldPath == backupPath) continue;
+                QFile f(oldPath);
+                if (!f.open(QIODevice::ReadOnly) || f.size() > 32768) continue;
+                const auto obj = QJsonDocument::fromJson(f.readAll()).object();
+                const QString oldExe = obj[QStringLiteral("executable")].toString().toLower();
+                if (oldExe.isEmpty() || oldExe == executable || !oldExe.endsWith(QStringLiteral("veyra_qml_ui.exe"))) continue;
+                const auto cur = gfx::inspectVrrProfile(executable.toStdWString());
+                if (cur && !cur.snapshot.configured() && gfx::planVrrProfileRepair(cur.snapshot).allowed) {
+                    if (saveBackup(backupPath, cur.snapshot)) {
+                        const auto repaired = gfx::repairVrrProfile(cur.snapshot);
+                        log::info("vrr-profile", std::format("migrated orphaned VRR profile from previous version ok={} changed={}",
+                            bool(repaired), repaired.changed));
+                    }
+                }
+                // Best-effort cleanup of stale backup entry whose exe no longer exists.
+                if (!QFileInfo::exists(oldExe)) {
+                    const auto oldInspect = gfx::inspectVrrProfile(oldExe.toStdWString());
+                    if (const auto oldBackup = readBackup(oldPath, oldExe); oldBackup.state && oldInspect) {
+                        (void)gfx::restoreVrrProfile(*oldBackup.state, oldInspect.snapshot);
+                    }
+                    QFile::remove(oldPath);
+                }
+                break;
+            }
+        }
+        *result = gfx::nvidiaVsyncProfileDiagnostic(executable.toStdWString());
     });
     connect(worker, &QThread::finished, this, [result] { log::info("display-driver-vsync", *result); });
     connect(worker, &QThread::finished, worker, &QObject::deleteLater);

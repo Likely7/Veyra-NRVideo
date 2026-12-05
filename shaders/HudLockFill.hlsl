@@ -18,9 +18,9 @@ int seekCell(int2 p, int2 step, float orientation, int count) {
     return 0;
 }
 
-bool shortGap(int2 p, int2 axis, float orientation) {
-    const int first = seekCell(p, -axis, orientation, 4);
-    return first != 0 && seekCell(p, axis, orientation, 5 - first) != 0;
+bool shortGap(int2 p, int2 axis, float orientation, int span) {
+    const int first = seekCell(p, -axis, orientation, span);
+    return first != 0 && seekCell(p, axis, orientation, span + 1 - first) != 0;
 }
 
 [numthreads(8, 8, 1)]
@@ -30,7 +30,10 @@ void main(uint3 id : SV_DispatchThreadID) {
         protection[id.xy] = 0.0;
         return;
     }
+    const int2 p = int2(id.xy);
     protection[id.xy] = candidates[id.xy] > 0.25 ||
-                        shortGap(int2(id.xy), int2(1, 0), 1.0) ||
-                        shortGap(int2(id.xy), int2(0, 1), 0.5) ? 1.0 : 0.0;
+                        shortGap(p, int2(1, 0), 1.0, 4) ||
+                        shortGap(p, int2(0, 1), 0.5, 4) ||
+                        shortGap(p, int2(1, 0), 0.75, 2) ||
+                        shortGap(p, int2(0, 1), 0.75, 2) ? 1.0 : 0.0;
 }

@@ -195,6 +195,18 @@ inline bool copyCaptureSample(const CaptureMediaLayout& layout,const uint8_t* sr
     const bool rowConvert=(layout.format==AV_PIX_FMT_BGR0&&(layout.packing==CapturePacking::Bgr24||layout.packing==CapturePacking::Rgb555||layout.packing==CapturePacking::Rgb565))||
         (layout.format==AV_PIX_FMT_YUYV422&&(layout.packing==CapturePacking::Uyvy||layout.packing==CapturePacking::Yvyu));
     const bool straight=!flip&&!rowConvert;
+    // Matching pitches are one memcpy (2.2.4). Other straight layouts stay on
+    // copyPlaneRows, which is one memcpy per plane when the row is unpadded.
+    if(straight&&layout.planes==1&&size_t(dst.linesize[0])==size_t(layout.stride)){
+        std::memcpy(dst.data[0],src,size_t(layout.stride)*layout.height);
+        return true;
+    }
+    if(straight&&layout.planes==2&&layout.packing!=CapturePacking::Nv21&&
+       size_t(dst.linesize[0])==size_t(layout.stride)&&size_t(dst.linesize[1])==size_t(layout.chromaStride)){
+        std::memcpy(dst.data[0],src,size_t(layout.stride)*layout.height);
+        std::memcpy(dst.data[1],src+layout.chromaOffset,size_t(layout.chromaStride)*layout.chromaRows());
+        return true;
+    }
     if(straight)copyPlaneRows(dst.data[0],dst.linesize[0],src,layout.stride,layout.rowBytes,layout.height);
     // When rows are flipped, read the source ascending and write the
     // destination descending: the read stream keeps the hardware prefetcher

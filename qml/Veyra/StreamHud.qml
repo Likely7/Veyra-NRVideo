@@ -52,6 +52,8 @@ Rectangle {
                 + (s.width > 0 ? " · " + s.width + "×" + s.height : "")
                 + (s.codec ? " · " + s.codec : "") + (s.hdr ? " HDR" : "")
                 + ((!hud.ps5On || s.decodeConfirmed) ? " · " + (s.hardware ? qsTr("硬件解码") : qsTr("软件解码")) : "")
+                + (hud.xboxOn && s.transport ? (s.transport === 2 ? " · V2" : " · V1") : "")
+                + (hud.xboxOn && s.tier !== undefined ? " · " + (s.tier === 2 ? qsTr("HQ") : s.tier === 0 ? qsTr("720p") : qsTr("1080p")) : "")
             color: Theme.t1
             font.family: Theme.fontMono
             font.pixelSize: 12
@@ -98,11 +100,22 @@ Rectangle {
                 ? qsTr("收 ") + hud.num(s.receivedFps) + qsTr(" / 解 ") + hud.num(s.decodedFps)
                   + " / " + qsTr("提交") + " " + hud.num(s.submitFps) + qsTr(" fps  ·  丢帧 ") + (s.dropped || 0)
                 : hud.xboxOn
-                ? qsTr("收 ") + hud.num(s.receivedFps) + qsTr(" / 解 ") + hud.num(s.decodedFps) + qsTr(" fps  ·  丢帧 ") + (s.dropped || 0) + qsTr("  ·  关键帧请求 ") + (s.keyframes || 0)
+                ? qsTr("收 ") + hud.num(s.receivedFps) + qsTr(" / 解 ") + hud.num(s.decodedFps) + qsTr(" fps  ·  丢帧 ") + (s.dropped || 0)
+                  + (s.transport === 1
+                      ? qsTr("  ·  重传恢复 ") + (s.recovered || 0) + qsTr("  ·  整帧丢弃 ") + (s.incompleteDrops || 0)
+                      : qsTr("  ·  关键帧请求 ") + (s.keyframes || 0))
                 : qsTr("收 ") + hud.num(s.receivedFps) + qsTr(" / 解 ") + hud.num(s.decodedFps) + qsTr(" fps  ·  包 ") + (s.packets || 0)
                   + qsTr("  ·  FEC 恢复 ") + (s.recovered || 0) + qsTr("  ·  未恢复 ") + (s.lost || 0) + qsTr("  ·  丢帧 ") + (s.dropped || 0)
             color: (s.lost || 0) > 0 ? Theme.warn : Theme.t2
             font.family: Theme.fontMono
+            font.pixelSize: 11
+        }
+        Text {
+            objectName: "stream-hud-ps5-mic"
+            visible: hud.ps5On && !!hud.player.ps5 && hud.player.ps5.mic === true
+            text: (hud.player.ps5 && hud.player.ps5.micMuted ? qsTr("麦克风已静音") : qsTr("麦克风开启")) + " · Ctrl+Alt+Shift+M"
+            color: hud.player.ps5 && hud.player.ps5.micMuted ? Theme.warn : Theme.ok
+            font.family: Theme.fontUi
             font.pixelSize: 11
         }
         Text {

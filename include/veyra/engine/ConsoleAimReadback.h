@@ -14,6 +14,7 @@ public:
     ConsoleAimReadback();
     ~ConsoleAimReadback() override;
     void setProbe(std::shared_ptr<remoteplay::AimTest>);
+    bool blocksPrepareAhead() const override;
     bool record(ID3D12GraphicsCommandList*, const Frame&) override;
     void submitted(ID3D12Fence*, uint64_t) override;
     void discarded() override;

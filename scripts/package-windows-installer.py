@@ -37,6 +37,7 @@ def read_stage(stage, build, local_test):
         raise ValueError("Expected a per-GPU NVIDIA or AMD stage")
     if not local_test and (metadata.get("localOnly") or not metadata.get("releaseReady")):
         raise ValueError("The stage must pass the publisher audit, or be marked --local-test")
+    portable.check_vendor_vfg_paths(flavor, version, (row["path"] for row in metadata["files"]))
 
     payload = {}
     seen = set()
@@ -110,7 +111,7 @@ def build_setup(args):
         panel, icon = compose_branding(directory)
         (directory / "portable-package.txt").write_bytes(f"VEYRA_PORTABLE_V1\n{flavor}\n".encode("ascii"))
         (directory / "veyra-installation.txt").write_bytes(f"Veyra.Win64.{flavor}".encode("ascii"))
-        version_dir = rf"\versions\{version}"
+        version_dir = r"\app"
         files = [
             installer_file(args.build / "veyra_portable_launcher.exe", "", "Veyra.exe"),
             installer_file(args.build / "portable-update-trust.json", ""),
