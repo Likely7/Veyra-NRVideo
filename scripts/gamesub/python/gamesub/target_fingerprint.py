@@ -164,6 +164,27 @@ class AssetReferences:
         return x
 
 
+def _window_energy(test, width):
+    """Positive sums for all valid lags, sharing the interior of the template.
+
+    A direct subtraction of long prefix sums loses weak energy after a loud
+    transient. With the normal small lag radius the windows have a common
+    middle; add its energy and the two positive edge sums, with no subtraction.
+    """
+    shifts=len(test)-width
+    if shifts>=width:  # unusually wide search; same original convolution
+        return signal.convolve(test*test,np.ones(width),mode='valid',method='fft')
+    energy=np.empty(shifts+1,dtype=np.float64)
+    edge=test[:shifts]
+    energy[:-1]=np.cumsum((edge*edge)[::-1],dtype=np.float64)[::-1]
+    energy[-1]=0.
+    right=test[width:]
+    energy[1:]+=np.cumsum(right*right,dtype=np.float64)
+    core=test[shifts:width]
+    energy+=np.dot(core,core)
+    return energy
+
+
 class WaveformVerifier:
     """Independent PCM evidence in a small neighborhood of a retrieved position."""
     def __init__(self, rate, options):
@@ -195,7 +216,7 @@ class WaveformVerifier:
         ref = x[origin+first:origin+last]
         test = q[first-radius:last+radius]
         numerator = signal.correlate(test, ref, mode='valid', method='fft')
-        energy = signal.convolve(test*test, np.ones(len(ref)), mode='valid', method='fft')
+        energy = _window_energy(test,len(ref))
         scores = numerator/np.sqrt(np.maximum(1e-20, energy*np.dot(ref, ref)))
         k = int(np.argmax(abs(scores)))
         corr = float(abs(scores[k]))
@@ -388,44 +409,54 @@ class TargetLibrary(Library):
                 query[int(h)].add(int(t))
 
     def _candidates(self, query, duration):
-        parts, postings = [], []
-        weights = {}
-        for h, ts in query.items():
-            rows = self._rows(h)
-            weights[h] = (1+log1p(self.cfg.max_postings/(1+len(rows)))
-                           /log1p(self.cfg.max_postings)) if self.options.rare_weights else 1.
-            if len(rows):
-                postings.append((h, ts, rows))
-                base = (rows[:, 0].astype(np.int64) << 32)+rows[:, 1]+(1 << 31)
-                parts.extend(base-int(qt) for qt in ts)
-        if not parts:
-            return []
-        # Rank all offsets exactly as before, but sort one packed integer per
-        # hit instead of allocating/copying four columns and an indirect sort.
-        keys = np.sort(np.concatenate(parts))
-        from .police_landmark_fast import eligible_offsets
-        centers, upper = eligible_offsets(keys, self.options.candidate_votes)
-        eligible = np.argsort(-upper, kind='stable')[:self.options.offset_limit]
-        if not len(eligible):
-            return []
-        chosen = [int(centers[k]) for k in eligible]
-        offsets = {}
-        hits_by_center = {packed: set() for packed in chosen}
-        allowed = np.zeros(self.track_slots, dtype=bool)
-        for packed in chosen:
-            n = packed >> 32
-            allowed[n] = True
-            offsets.setdefault(n, []).append((packed & ((1 << 32)-1))-(1 << 31))
-        # Recover hash/time evidence only for the bounded, already-ranked set.
-        # The offset_limit still applies before freshness/position filtering.
-        for h, ts, rows in postings:
-            for n, rt in rows[allowed[rows[:, 0]]]:
-                n, rt = int(n), int(rt)
-                for qt in ts:
-                    qt = int(qt)
-                    for d in offsets[n]:
-                        if abs(rt-qt-d) <= 1:
-                            hits_by_center[(n << 32)+d+(1 << 31)].add((int(h), qt))
+        from .native_compat import target_candidates
+        retrieved = (target_candidates(query, self.posting_index,
+                     self.options.candidate_votes, self.options.offset_limit)
+                     if self.posting_index is not None else None)
+        if retrieved is not None:
+            chosen, hits_by_center, row_counts = retrieved
+            weights = {h: (1+log1p(self.cfg.max_postings/(1+count))
+                       /log1p(self.cfg.max_postings)) if self.options.rare_weights else 1.
+                       for h, count in row_counts.items()}
+        else:
+            parts, postings = [], []
+            weights = {}
+            for h, ts in query.items():
+                rows = self._rows(h)
+                weights[h] = (1+log1p(self.cfg.max_postings/(1+len(rows)))
+                               /log1p(self.cfg.max_postings)) if self.options.rare_weights else 1.
+                if len(rows):
+                    postings.append((h, ts, rows))
+                    base = (rows[:, 0].astype(np.int64) << 32)+rows[:, 1]+(1 << 31)
+                    parts.extend(base-int(qt) for qt in ts)
+            if not parts:
+                return []
+            # Rank all offsets exactly as before, but sort one packed integer per
+            # hit instead of allocating/copying four columns and an indirect sort.
+            keys = np.sort(np.concatenate(parts))
+            from .police_landmark_fast import eligible_offsets
+            centers, upper = eligible_offsets(keys, self.options.candidate_votes)
+            eligible = np.argsort(-upper, kind='stable')[:self.options.offset_limit]
+            if not len(eligible):
+                return []
+            chosen = [int(centers[k]) for k in eligible]
+            offsets = {}
+            hits_by_center = {packed: set() for packed in chosen}
+            allowed = np.zeros(self.track_slots, dtype=bool)
+            for packed in chosen:
+                n = packed >> 32
+                allowed[n] = True
+                offsets.setdefault(n, []).append((packed & ((1 << 32)-1))-(1 << 31))
+            # Recover hash/time evidence only for the bounded, already-ranked set.
+            # The offset_limit still applies before freshness/position filtering.
+            for h, ts, rows in postings:
+                for n, rt in rows[allowed[rows[:, 0]]]:
+                    n, rt = int(n), int(rt)
+                    for qt in ts:
+                        qt = int(qt)
+                        for d in offsets[n]:
+                            if abs(rt-qt-d) <= 1:
+                                hits_by_center[(n << 32)+d+(1 << 31)].add((int(h), qt))
         frame = HOP/self.cfg.rate
         ranked = []
         for packed in chosen:

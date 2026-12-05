@@ -97,7 +97,8 @@ def fast_analyzer(density):
     from .vendor.landmark import Analyzer
     from .vendor import stft
     from scipy.signal import lfilter
-    from .police_landmark_fast import forward, backward, pair
+    from .native_compat import analyzer_loops
+    forward, backward, pair = analyzer_loops()
 
     class FastAnalyzer(Analyzer):
         def find_peaks(self, d, sr):

@@ -22,34 +22,53 @@ HASHES = 1 << 20
 
 
 class TrackPostings:
-    """All landmarks, sorted by track then time, with direct per-track ranges."""
-    def __init__(self, manifest, metadata_sha256, source_rows):
+    """Exact rows for a known track and time. V2 splits long recordings into 4096-frame pages."""
+    def __init__(self, manifest, metadata_sha256, source_rows, candidate_source_sha256=None):
         paths = bundle_paths(manifest, TRACK_POSTING_FILES)
         meta = json.loads(paths['index.json'].read_text('utf-8'))
-        if (meta['version'] != 1 or meta['metadata_sha256'] != metadata_sha256
-                or meta['rows'] != source_rows):
+        self.version = meta['version']
+        if (self.version not in (1, 2) or meta['metadata_sha256'] != metadata_sha256
+                or meta['rows'] != source_rows or (self.version == 2 and candidate_source_sha256
+                and meta.get('source_sha256') != candidate_source_sha256)):
             raise ValueError('Track postings differ from the candidate index or metadata')
+        self.track_slots = meta['track_slots']
+        self.pages = 1 if self.version == 1 else meta['pages_per_track']
+        if self.version == 2 and (self.pages < 1 or self.pages != meta['maximum_frame']//4096 + 1):
+            raise ValueError('Bad track posting page layout')
         self.offsets = np.load(paths['offsets.npy'], mmap_mode='r', allow_pickle=False)
         self.packed = np.load(paths['packed.npy'], mmap_mode='r', allow_pickle=False)
         if (self.offsets.dtype != np.dtype('<u4') or self.packed.dtype != np.dtype('<u4')
-                or self.offsets.shape != (meta['track_slots']+1,) or self.packed.shape != (source_rows,)
+                or self.offsets.shape != (self.track_slots*self.pages+1,) or self.packed.shape != (source_rows,)
                 or self.offsets[0] != 0 or self.offsets[-1] != source_rows
                 or np.any(self.offsets[1:] < self.offsets[:-1])):
             raise ValueError('Incomplete track posting files')
 
     def reference_rows(self, n, first, last):
-        first, last = max(0, first), min((1 << 12)-1, last)
-        if not 0 <= n < len(self.offsets)-1 or last < first:
+        first, last = max(0, int(first)), min(self.pages*4096-1, int(last))
+        if not 0 <= n < self.track_slots or last < first:
             return np.empty((0, 2), np.int32)
-        track = self.packed[int(self.offsets[n]):int(self.offsets[n+1])]
-        a = track.searchsorted(first << 20, side='left')
-        b = track.searchsorted((last << 20) | (HASHES-1), side='right')
-        p = track[a:b]
-        return np.column_stack((p >> 20, p & (HASHES-1)))
+        parts = []
+        for page in range(first//4096, last//4096+1):
+            slot = int(n)*self.pages + page
+            values = self.packed[int(self.offsets[slot]):int(self.offsets[slot+1])]
+            base = page*4096
+            low = np.uint32(max(0, first-base) << 20)
+            high = np.uint32((min(4095, last-base) << 20) | (HASHES-1))
+            rows = values[values.searchsorted(low):values.searchsorted(high, side='right')]
+            if len(rows):
+                parts.append(np.column_stack(((rows >> 20)+base, rows & (HASHES-1))))
+        if not parts:
+            return np.empty((0, 2), np.int32)
+        out = parts[0] if len(parts) == 1 else np.concatenate(parts)
+        # Preserve the exact hash/time ordering of the full forward-index scan.
+        # V1 retains its original chronological ordering for NPC/police callers.
+        if self.version == 2:
+            return out[np.lexsort((out[:,0],out[:,1]))].astype(np.int32, copy=False)
+        return out
 
 
 class CompactPostings:
-    def __init__(self, directory, library, cfg, *, track_path=None):
+    def __init__(self, directory, library, cfg, *, track_path=None, candidate_only=False):
         paths = bundle_paths(directory, POSTING_FILES)
         self.meta = json.loads(paths['index.json'].read_text('utf-8'))
         stat = Path(library).stat()
@@ -57,7 +76,9 @@ class CompactPostings:
             raise ValueError('Compact postings differ from the library/configuration')
         self.track_postings = None
         if self.meta.get('binding') == 'metadata_sha256':
-            if ((not self.meta.get('full_postings') and track_path is None)
+            # A discovery-only view never performs per-track continuation rescue.
+            # It needs the bound candidate index but no second track index.
+            if ((not candidate_only and not self.meta.get('full_postings') and track_path is None)
                     or stat.st_size != self.meta['metadata_bytes']):
                 raise ValueError('Compact metadata binding differs')
             with Path(library).open('rb') as stream:
@@ -65,7 +86,18 @@ class CompactPostings:
             if digest != self.meta['metadata_sha256']:
                 raise ValueError('Compact metadata checksum differs')
             if track_path is not None:
-                self.track_postings = TrackPostings(track_path, digest, self.meta['source_rows'])
+                self.track_postings = TrackPostings(track_path, digest, self.meta['source_rows'],
+                                                    self.meta.get('source_sha256'))
+            elif self.meta.get('full_postings') and not candidate_only:
+                # A version-specific supplement may be added without replacing the player's resource manifest.
+                extra = paths['index.json'].with_name(f'postings.by-track-{digest}.index.json')
+                if extra.is_file():
+                    try:
+                        self.track_postings = TrackPostings(extra, digest, self.meta['source_rows'],
+                                                            self.meta.get('source_sha256'))
+                    except (OSError, ValueError, KeyError, TypeError, EOFError) as exc:
+                        import warnings
+                        warnings.warn(f'Ignoring unusable optional track index {extra}: {exc}', RuntimeWarning)
         elif self.meta.get('binding') == 'resource_revision':
             db = sqlite3.connect(Path(library).resolve().as_uri()+'?mode=ro', uri=True)
             try:
@@ -94,6 +126,7 @@ class CompactPostings:
                 or self.packed.shape != (int(self.offsets[-1]),)):
             raise ValueError('Incomplete compact posting files')
         self.cap = cfg.max_postings
+        self._reference_tracks = {}   # per-open-library; only filled during continuation rescue
 
     def lookup(self, h):
         if not 0 <= h < HASHES or self.counts[h] > self.cap:
@@ -126,25 +159,40 @@ class CompactPostings:
         times = pairs[a:b] & self.frame_mask
         return tuple(int(t) for t in times[(times >= max(0, first)) & (times <= last)]) if last >= 0 else ()
 
-    def reference_rows(self, n, first, last):
-        """Recover exact (frame, hash) rows, including hashes above the query cap.
+    def _load_reference_track(self, n):
+        # The immutable forward index groups rows by hash. Transpose only this
+        # recording on demand, including its hot hashes. Never scan once per
+        # channel, time window or variant of the same query.
+        chunks = []
+        for begin in range(0,len(self.packed),1_000_000):
+            block=self.packed[begin:begin+1_000_000]
+            selected=np.flatnonzero((block >> self.frame_bits)==n)
+            if len(selected):
+                positions=(selected+begin).astype(self.offsets.dtype,copy=False)
+                hashes=np.searchsorted(self.offsets,positions,side='right')-1
+                frames=(block[selected] & self.frame_mask).astype(np.uint64)
+                chunks.append((frames << 20) | hashes.astype(np.uint64))
+        keys=np.concatenate(chunks) if chunks else np.empty(0,np.uint64)
+        keys.sort()
+        return keys
 
-        The rare continuation rescue scans the packed file in bounded blocks.
-        This avoids retaining a second per-track index or the original SQLite.
-        Global positions retain SQL's hash/track/frame order.
-        """
+    def reference_rows(self, n, first, last):
         if not self.meta.get('full_postings'):
             raise ValueError('Reference recovery requires all source postings')
-        parts = []
-        for begin in range(0, len(self.packed), 1000000):
-            block = self.packed[begin:begin+1000000]
-            times = block & self.frame_mask
-            selected = np.flatnonzero(((block >> self.frame_bits) == n)
-                                     & (times >= first) & (times <= last))
-            if len(selected):
-                hashes = np.searchsorted(self.offsets, selected + begin, side='right') - 1
-                parts.append(np.column_stack((times[selected], hashes)).astype(np.int32))
-        return np.concatenate(parts) if parts else np.empty((0, 2), np.int32)
+        first,last=max(0,int(first)),min(self.frame_mask,int(last))
+        if n<0 or n>self.meta.get('maximum_track', (1 << (32-self.frame_bits))-1) or first>last:
+            return np.empty((0,2),np.int32)
+        keys=self._reference_tracks.pop(n,None)
+        if keys is None:
+            keys=self._load_reference_track(n)
+            if len(self._reference_tracks)>=2:
+                del self._reference_tracks[next(iter(self._reference_tracks))]
+        self._reference_tracks[n]=keys
+        a=keys.searchsorted(np.uint64(first << 20))
+        b=keys.searchsorted(np.uint64((last << 20) | (HASHES-1)),side='right')
+        rows=keys[a:b]
+        out=np.column_stack((rows >> 20,rows & (HASHES-1))).astype(np.int32)
+        return out[np.lexsort((out[:,0],out[:,1]))] if len(out) else out
 
 
 class CompactLibrary(Library):
@@ -309,6 +357,7 @@ def build(source, destination, cfg, source_sha256, *, full_postings=False):
         index_bytes=sum((destination/f).stat().st_size for f in ('counts.npy', 'offsets.npy', 'pairs.npy')),
         build_seconds=time.monotonic()-started)
     db.close()
+    del pairs  # Windows cannot remove the verified temporary file while it is mapped.
     meta = pack(destination, meta)
     print(json.dumps(meta), flush=True)
     return meta
@@ -333,6 +382,7 @@ def pack(destination, meta=None):
         assert np.array_equal(result & ((1 << bits)-1), block[:, 1])
         packed[first:first+len(block)] = result
     packed.flush()
+    if len(pairs):del block  # The last slice also owns a reference to the mapping.
     del packed, pairs
     temp.replace(destination/'packed.npy')
     meta.update(storage='packed32', frame_bits=bits, maximum_track=maximum_track,

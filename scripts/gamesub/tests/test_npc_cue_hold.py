@@ -33,6 +33,8 @@ def channel(d):
     ch = Channel.__new__(Channel)
     ch.cv = threading.Condition()
     ch.resource = SimpleNamespace(config=Config(), id='npc', priority=20, conversations=Path('catalog.json'))
+    ch.npc_probe_capable = ch.npc_startup = False
+    ch.npc_discovery = ch.npc_result = None
     ch.npc_mode = d.conversation['npc_mode']
     ch.generation = 0
     ch.pending = ch.last_submitted = None

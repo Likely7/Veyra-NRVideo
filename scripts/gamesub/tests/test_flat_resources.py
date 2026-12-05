@@ -1,4 +1,5 @@
 import hashlib
+import gc
 import json
 from pathlib import Path
 import sqlite3
@@ -62,7 +63,7 @@ class FlatResourceStageTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):stage_resources(source,output)
             (output/'police/dispatch.spectral.entries.npy').unlink()
             issues=[];self.assertEqual(len(load_resources(manifest,issues=issues)),5)
-            self.assertEqual(issues,[{'channel':'police_dispatch','part':'spectral_templates','path':'police/dispatch.spectral.entries.npy'}])
+            self.assertEqual(issues,[{'channel':'police_dispatch','part':'spectral_templates','path':str(Path('police/dispatch.spectral.entries.npy'))}])
 
     def test_real_flat_postings_dct_and_spectral_readers_keep_the_same_references(self):
         with TemporaryDirectory() as tmp:
@@ -84,7 +85,7 @@ class FlatResourceStageTests(unittest.TestCase):
             manifest,_=stage_resources(source,root/'GameSub');flat_spec=load_resources(manifest)[0]
             # The fixture's DCT/spectrum binding is held in its SQLite metadata.
             # Resource.id identifies this row; it is not part of the physical filenames.
-            old=old_spec.open();flat=flat_spec.open()
+            old=old_spec.open();flat=flat_spec.open();before=after=None
             try:
                 from numpy.testing import assert_array_equal
                 assert_array_equal(old.references('clip'),flat.references('clip'))
@@ -95,6 +96,8 @@ class FlatResourceStageTests(unittest.TestCase):
                 self.assertEqual(flat.posting_index.lookup(317).tolist(),[[1,4]])
             finally:
                 old.close();flat.close()
+                old=flat=before=after=None
+                gc.collect()  # Release mapped arrays before Windows removes the fixture.
 
     def test_development_original_audio_is_never_packaged(self):
         with TemporaryDirectory() as tmp:

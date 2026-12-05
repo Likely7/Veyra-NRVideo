@@ -144,6 +144,24 @@ class Library:
         return tuple(t for t, in self.db.execute(
             'SELECT t FROM fp WHERE h=? AND n=? AND t BETWEEN ? AND ? ORDER BY t', (h,n,first,last)))
 
+    def scoped_votes(self, query, tracks):
+        votes=defaultdict(list)
+        for h,times in query.items():
+            for n,rt in self.scoped_postings(h,tracks):
+                for qt in times:
+                    votes[n,rt-qt].append((h,qt))
+        return votes
+
+    def scoped_support(self, query, n, center, cutoff):
+        hits=set()
+        for h,times in query.items():
+            fresh=[t for t in times if (t+(h&63))*HOP/self.cfg.rate>=cutoff]
+            if not fresh:continue
+            positions=self.scoped_times(h,n,min(fresh)+center-1,max(fresh)+center+1)
+            for rt in positions:
+                hits.update((h,t) for t in fresh if abs(rt-t-center)<=1)
+        return hits
+
     def _votes(self,query):
         votes=defaultdict(list)
         for h,ts in query.items():

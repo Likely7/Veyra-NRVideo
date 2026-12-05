@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sqlite3
 
-from .config import Config
+from .config import Config, NPC_STARTUP_INTERVAL
 from .fingerprint import Library
 from .resource_files import POSTING_FILES, TEMPLATE_FILES, TRACK_POSTING_FILES, bundle_paths
 
@@ -28,10 +28,11 @@ class Resource:
 
     def __post_init__(self):
         if self.id == 'music':
-            # Legacy song packs wait 2.35 s before even submitting a query.
-            # Runtime cadence is independent of the immutable fingerprint index.
+            # Start collecting independent matches after one second. Keep the
+            # pack's query interval, vote floors and confirmation count: this
+            # removes startup waiting without adding steady-state query work.
             object.__setattr__(self, 'config', replace(self.config,
-                warmup=max(self.config.interval, min(self.config.warmup, 1.5))))
+                warmup=max(self.config.interval, min(self.config.warmup, 1.0))))
 
     def open(self):
         # SQLite connections belong to the recognition thread that opens them.
@@ -40,12 +41,22 @@ class Resource:
         if self.backend == 'landmark':
             if self.track_index is not None:
                 raise ValueError('A track index requires compact candidate postings')
-            lib = Library(self.database, self.config, readonly=True)
+            lib = None
+            if self.id == 'npc':
+                from .npc_native import open_npc_library
+                lib = open_npc_library(self.database, self.config)
+            if lib is None:
+                lib = Library(self.database, self.config, readonly=True)
         elif self.backend in ('compact', 'police_target'):
             from .compact_postings import CompactPostings, CompactLibrary
             posting = CompactPostings(self.index, self.database, self.config, track_path=self.track_index)
             if self.backend == 'compact':
-                lib = CompactLibrary(self.database, self.config, posting)
+                lib = None
+                if self.id=='npc':
+                    from .npc_native import open_npc_library
+                    lib=open_npc_library(self.database,self.config,index=posting)
+                if lib is None:
+                    lib = CompactLibrary(self.database, self.config, posting)
             else:
                 from .target_fingerprint import TargetLibrary, AssetReferences
                 lib = TargetLibrary(self.database, self.config, posting_index=posting)
@@ -142,6 +153,12 @@ def load_resources(path, language='zh-Hans', *, issues=None):
             database = location(row.get('database'), 'database')
             subtitles = location(row['subtitles'], 'subtitles') if row.get('subtitles') is not None else None
             index = location(row.get('index'), 'index', group=POSTING_FILES) if backend != 'landmark' else None
+            if rid=='npc' and backend=='landmark' and database is not None:
+                from .npc_native import packed_index_path
+                packed=packed_index_path(database)
+                if packed is not None:
+                    backend='compact'
+                    index=location(str(packed),'index',group=POSTING_FILES)
             track_index = location(row['track_index'], 'track_index', group=TRACK_POSTING_FILES) if row.get('track_index') else None
             references = templates = spectral_templates = None
             if backend == 'police_target':
@@ -167,7 +184,7 @@ def load_resources(path, language='zh-Hans', *, issues=None):
             output.append(Resource(rid, database, cfg, backend, subtitles, index, references,
                                    int(row.get('priority', 0)), str(row.get('revision', '')),
                                    conversations, police_metadata, templates, spectral_templates, track_index))
-        except (OSError, ValueError, KeyError, TypeError) as exc:
+        except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
             if issues is None:
                 raise
             issues.append(dict(channel=rid, message=str(exc)))
@@ -178,6 +195,9 @@ def load_resources(path, language='zh-Hans', *, issues=None):
 
 def capture_config(resources):
     # Capture cadence covers all modules; each worker applies its own rate/window.
+    interval=min(r.config.interval for r in resources)
+    if any(r.id=='npc' and r.conversations is not None for r in resources):
+        interval=min(interval,NPC_STARTUP_INTERVAL)
     return replace(resources[0].config, window=max(r.config.window for r in resources),
-                   interval=min(r.config.interval for r in resources),
+                   interval=interval,
                    warmup=min(r.config.warmup for r in resources))

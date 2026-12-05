@@ -1,4 +1,5 @@
 import collections, json, threading, time, math
+from copy import copy, deepcopy
 import numpy as np
 from .fingerprint import Evidence,Library,audio_view,audio_views,resample_audio
 from .tracker import Timeline,Tracker
@@ -109,12 +110,21 @@ class Engine:
         self.last_step=None
         self.last_evidence=Evidence()
         self.query_pcm=None
+        self.last_priority_end=None
+        self.priority_before=None
+        self.priority_had_proposals=False
+        self.priority_committed=False
+        self.priority_over_budget=0
     def reset(self):
         self.tracker=(self.tracker_type(self.lib.cfg) if self.song_channel else
                       Tracker(self.lib.cfg,pending_ttl=getattr(self.lib,'candidate_ttl',0.)))
         self.last_step=None
         self.last_evidence=Evidence()
         self.query_pcm=None
+        self.last_priority_end=None
+        self.priority_before=None
+        self.priority_had_proposals=False
+        self.priority_committed=False
         self.police=PoliceState()
         self.police_origin=None
         with self.d.lock:
@@ -154,36 +164,113 @@ class Engine:
             level=level_db(self.query_pcm)
             silent=level<c.silence_db
         self.last_evidence=evidence
-        line=self.tracker.update(evidence,end,silent)
+        self._apply_evidence(evidence,end,level,silent,start)
+        return evidence.discovery
+
+    def step_priority(self,y,end,proposals,*,budget_ms=200.):
+        """Verify proposals without entering full-library discovery.
+
+        The caller owns this Engine and its SQLite/validators on one thread.
+        An over-budget pass is not a negative observation and cannot confirm.
+        """
+        if not math.isfinite(budget_ms) or budget_ms<=0:
+            raise ValueError('priority verification budget must be positive')
+        if not proposals and self.tracker.pending(end) is None and self.tracker.expected(end) is None:
+            return None
+        if self.last_priority_end is not None and end<self.last_priority_end:
+            return None
+        allow_pending=True
+        if end==self.last_priority_end:
+            if not proposals or self.priority_had_proposals:
+                return None
+            # Delayed discovery refines this observation from its *pre-window*
+            # tracker state. It never adds another hit to the same PCM/end.
+            base=self.priority_before
+            self.priority_had_proposals=True
+            # The pending kernel already ran for this PCM, possibly exceeding
+            # budget without a commit. A complete late proposal gets its own
+            # first-pass DCT/competition check, never that expensive kernel again.
+            allow_pending=False
+        else:
+            base=copy(self.tracker)
+            self.priority_before=base
+            self.priority_had_proposals=bool(proposals)
+            self.last_priority_end=end
+        self.priority_committed=False
+        start=time.perf_counter()
+        from .priority_verify import verify_proposals
+        views=audio_views(y,getattr(self.lib,'audio_channel_mask',0))
+        def level_db(samples):
+            tail=samples[-max(1,round(self.lib.cfg.rate*min(.35,self.lib.cfg.interval))):]
+            return 20*math.log10(max(1e-5,float(np.sqrt(np.mean(tail**2)))))
+        _,pcm=max(views,key=lambda item:level_db(item[1]))
+        level=level_db(pcm)
+        silent=level<self.lib.cfg.silence_db
+        evidence=Evidence() if silent else verify_proposals(self.lib,base,y,end,proposals,
+                                                          allow_pending=allow_pending)
+        if evidence.query_view is not None and (evidence.discovery or evidence.continuation):
+            pcm=audio_view(y,evidence.query_view,getattr(self.lib,'audio_channel_mask',0))
+            level=level_db(pcm)
+            silent=level<self.lib.cfg.silence_db
+        def within_budget():
+            return (time.perf_counter()-start)*1000<=budget_ms
+        tracker=copy(base)
+        if not self._apply_evidence(evidence,end,level,silent,start,tracker=tracker,commit_guard=within_budget):
+            self.priority_over_budget+=1
+            return None
+        self.query_pcm=pcm
+        self.last_step=end
+        self.last_evidence=evidence
+        self.priority_committed=True
+        return evidence
+
+    def _apply_evidence(self,evidence,end,level,silent,start,*,tracker=None,commit_guard=None):
+        c=self.lib.cfg
+        tracker=self.tracker if tracker is None else tracker
+        line=tracker.update(evidence,end,silent)
+        metadata=None
+        if line.audio_id and line.audio_id!=self.loaded:
+            n=self.lib.by_id[line.audio_id]
+            _,title,duration=self.lib.tracks[n]
+            info,=self.lib.db.execute('SELECT info FROM tracks WHERE n=?',(n,)).fetchone() or (None,)
+            metadata=(title,duration,track_source_kind(info) or getattr(self.lib,'source_kind',''),
+                      song_metadata(info),self.lib.cues(line.audio_id))
+        catalog=getattr(self.lib,'police_metadata',None)
+        occurrence=False
+        report=None
+        police=None
+        police_status=None
+        if catalog and line.state=='LOCKED' and line.match and line.match.capture_timestamp==end:
+            origin=end-line.pos
+            previous=self.police_origin
+            occurrence=(previous is None or line.audio_id!=previous[0] or abs(origin-previous[1])>=c.jump)
+            if occurrence:
+                report=catalog.for_track(self.lib,line.audio_id)
+                if report:
+                    report=dict(report,updatedAt=end,occurrence=self.police_occurrence+1)
+                    police=deepcopy(self.police)
+                    police.apply(report)
+                    police_status=police.snapshot()
+        if commit_guard is not None and not commit_guard():
+            return False
+        self.tracker=tracker
         with self.d.lock:
             self.d.level=level
-            if line.audio_id and line.audio_id!=self.loaded:
-                n=self.lib.by_id[line.audio_id]
-                _,self.d.title,self.d.duration=self.lib.tracks[n]
-                info,=self.lib.db.execute('SELECT info FROM tracks WHERE n=?',(n,)).fetchone() or (None,)
-                self.d.source_kind=track_source_kind(info) or getattr(self.lib,'source_kind','')
-                self.d.music=song_metadata(info)
-                self.d.cues=self.lib.cues(line.audio_id)
+            if metadata is not None:
+                self.d.title,self.d.duration,self.d.source_kind,self.d.music,self.d.cues=metadata
                 self.loaded=line.audio_id
-            catalog=getattr(self.lib,'police_metadata',None)
-            if catalog and line.state=='LOCKED' and line.match and line.match.capture_timestamp==end:
-                origin=end-line.pos
-                previous=self.police_origin
-                occurrence=(previous is None or line.audio_id!=previous[0] or abs(origin-previous[1])>=c.jump)
-                if occurrence:
-                    self.police_origin=(line.audio_id,origin)
-                    self.police_occurrence+=1
-                    report=catalog.for_track(self.lib,line.audio_id)
-                    if report:
-                        report=dict(report,updatedAt=end,occurrence=self.police_occurrence)
-                        self.d.police_report=report
-                        self.police.apply(report)
-                        self.d.police_status=self.police.snapshot()
-                        if hasattr(self.d,'source_kind'):
-                            self.d.source_kind='police'
+            if occurrence:
+                self.police_origin=(line.audio_id,origin)
+                self.police_occurrence+=1
+                if report:
+                    self.d.police_report=report
+                    self.police=police
+                    self.d.police_status=police_status
+                    if hasattr(self.d,'source_kind'):
+                        self.d.source_kind='police'
             self.d.line=line
             self.d.work_ms=(time.perf_counter()-start)*1000
-        return evidence.discovery
+        return True
 
 class Session:
     def __init__(self,path,cfg,display):

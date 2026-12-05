@@ -72,14 +72,45 @@ class MusicContinuityTest(unittest.TestCase):
         self.step(expires)
         self.assertIsNone(self.display.snapshot(expires)['music'])
         self.assertIsNone(self.engine.tracker.expected(7.51))
-    def test_music_resource_can_start_with_radio_length_warmup(self):
+    def test_music_resource_can_start_after_one_second(self):
         from pathlib import Path
         from gamesub.resources import Resource
         resource = Resource('music', Path('unused'), self.lib.cfg)
-        self.assertEqual(resource.config.warmup, 1.5)
+        self.assertEqual(resource.config.warmup, 1.0)
+        self.assertEqual(resource.config.interval, self.lib.cfg.interval)
+        self.assertEqual(resource.config.min_votes, self.lib.cfg.min_votes)
+        self.assertEqual(resource.config.margin, self.lib.cfg.margin)
+        self.assertEqual(resource.config.confirm, self.lib.cfg.confirm)
         self.assertEqual(resource.config.signature(), self.lib.cfg.signature())
         radio = Resource('radio', Path('unused'), self.lib.cfg)
         self.assertEqual(radio.config.warmup, 2.35)
+    def test_first_second_can_start_confirmation_without_increasing_query_rate(self):
+        from pathlib import Path
+        from gamesub.resources import Resource
+        from gamesub.multi import AudioWindow, Channel
+        cfg = Resource('music', Path('unused'), self.lib.cfg).config
+        self.lib.cfg = cfg
+        self.lib.evidence = lambda y, now, *args: hit(now, 10 + now)
+        resource = SimpleNamespace(id='music', config=cfg, open=lambda: self.lib)
+        channel = Channel(resource)
+        try:
+            self.assertTrue(channel.ready.wait(2))
+            self.assertEqual(channel.error, '')
+            def submit(now):
+                samples = np.full(round(now * cfg.rate), .1, np.float32)
+                channel.submit(AudioWindow(samples, cfg.rate, now))
+            submit(1.)
+            with channel.cv:
+                self.assertTrue(channel.cv.wait_for(lambda: channel.processed_windows == 1, timeout=2))
+            self.assertIsNone(channel.music(1., 0.))  # One observation cannot lock.
+            submit(1.25)
+            self.assertEqual(channel.last_submitted, 1.)  # Keep the shipped 0.5 s cadence.
+            submit(1.5)
+            with channel.cv:
+                self.assertTrue(channel.cv.wait_for(lambda: channel.processed_windows == 2, timeout=2))
+            self.assertEqual(channel.music(1.5, 0.)['audio_id'], 'song-a')
+        finally:
+            channel.close()
     def test_short_song_queries_keep_full_window_fallback(self):
         calls = []
         def evidence(y, *args):

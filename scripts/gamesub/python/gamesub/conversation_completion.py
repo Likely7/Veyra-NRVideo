@@ -196,11 +196,7 @@ class ScopedMatcher:
         for shift in (0, HOP//2):
             for t, h in lib.hashes(y[shift:]):
                 query[int(h)].add(int(t))
-        votes = defaultdict(list)
-        for h, times in query.items():
-            for n, rt in lib.scoped_postings(h, ns):
-                for qt in times:
-                    votes[n, rt-qt].append((h, qt))
+        votes = lib.scoped_votes(query,ns)
         bins = set((n, d+delta) for n, d in votes for delta in (-1, 0, 1))
         frame = HOP/cfg.rate
         duration = len(y)/cfg.rate
@@ -292,6 +288,9 @@ class ConversationEngine:
     def step(self, y, end):
         started = time.perf_counter()
         discovery = self.base.step(y, end)
+        return self._finish_step(y, end, discovery, started)
+
+    def _finish_step(self, y, end, discovery, started):
         cfg, state = self.lib.cfg, self.state
         current_pcm = self.base.query_pcm
         audible = self.audible(current_pcm, end)

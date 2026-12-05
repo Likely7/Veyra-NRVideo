@@ -2,6 +2,8 @@ from dataclasses import dataclass, asdict
 import json
 from pathlib import Path
 
+NPC_STARTUP_INTERVAL = .125
+
 @dataclass(frozen=True)
 class Config:
     rate: int = 11025

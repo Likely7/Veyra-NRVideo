@@ -5,10 +5,11 @@ from functools import lru_cache
 import json
 from pathlib import Path
 import unicodedata
+import time
 
 import numpy as np
 
-from .fingerprint import HOP, Match
+from .fingerprint import HOP, Match, audio_view
 
 
 def text_key(text):
@@ -121,14 +122,7 @@ class ScopedMatcher(CompletionMatcher):
         duration = len(y)/lib.cfg.rate
         center = round((match.offset_seconds-duration)/(HOP/lib.cfg.rate))
         n = lib.by_id[self.catalog.clips[match.audio_id]['acoustic_id']]
-        hits = set()
-        for h, times in query.items():
-            fresh = [t for t in times if (t+(h&63))*HOP/lib.cfg.rate >= duration-.6]
-            if not fresh:
-                continue
-            times_at_position = lib.scoped_times(h,n,min(fresh)+center-1,max(fresh)+center+1)
-            for rt in times_at_position:
-                hits.update((h,t) for t in fresh if abs(rt-t-center)<=1)
+        hits = lib.scoped_support(query,n,center,duration-.6)
         return self.quality(query,hits,duration)
 
     def _match_mono(self, y, end, ids):
@@ -140,11 +134,7 @@ class ScopedMatcher(CompletionMatcher):
             logical[lib.by_id[self.catalog.clips[aid]['acoustic_id']]].append(aid)
         ns = sorted(logical)
         query = self.query(y,end)
-        votes = defaultdict(list)
-        for h, times in query.items():
-            for n, rt in lib.scoped_postings(h, ns):
-                for qt in times:
-                    votes[n, rt-qt].append((h, qt))
+        votes = lib.scoped_votes(query,ns)
         bins = set((n, d+delta) for n, d in votes for delta in (-1, 0, 1))
         frame = HOP/cfg.rate
         duration = len(y)/cfg.rate
@@ -195,11 +185,13 @@ class ConversationEngine(CompletionEngine):
         self.scoped = ScopedMatcher(lib.conversations)
         self.quality = None
         self.volume = None
+        self._startup_verification = None
         self.statistics.update(clarity_rejections=0, volume_rejections=0)
 
     def reset(self):
         super().reset()
         self.quality = self.volume = None
+        self._startup_verification = None
 
     def audible(self, y, end):
         self.quality = None
@@ -234,13 +226,49 @@ class ConversationEngine(CompletionEngine):
         return accepted
 
     def admit_match(self, y, end, match):
-        self.quality = self.scoped.support(y, end, match)
+        self.quality = self._match_quality(y, end, match, self.base.last_evidence)
         if not self.quality['accepted']:
             self.statistics['clarity_rejections'] += 1
         return self.quality['accepted']
 
+    def _match_quality(self, y, end, match, evidence):
+        quality = self.scoped.support(y, end, match)
+        # Mixed-audio coverage counts the masking source too. Before the first
+        # anchor, a full-library winner may instead prove its current reference
+        # spectrum, including the existing deliberately misaligned controls.
+        if quality.get('strong') or self.state.anchor is not None:
+            return quality
+        if (evidence is None or evidence.discovery != match or evidence.ambiguous
+                or not evidence.can_lock or evidence.query_view is None
+                or match.capture_timestamp != end
+                or match.matched_hash_count < 2*max(1,match.runner_up)):
+            return quality
+        duration = len(y)/self.lib.cfg.rate
+        frame = HOP/self.lib.cfg.rate
+        center = round((match.offset_seconds-duration)/frame)
+        saved = self._startup_verification
+        if saved is None or saved[0] is not y or saved[1:3] != (end,match):
+            n = self.lib.by_id[self.lib.conversations.clips[match.audio_id]['acoustic_id']]
+            verified = self.lib._verify_position(n,y,center)
+            # Retain the PCM owner as well as its identity. Promotion and final
+            # admission must share exactly this observation, never a prior one.
+            self._startup_verification = y,end,match,verified
+        else:
+            verified = saved[3]
+        if verified is None:
+            return quality
+        origin,count,last = verified
+        age = max(0.,duration-last*frame)
+        position_error = abs(origin*frame+duration-match.offset_seconds)
+        if (count < max(12,self.lib.cfg.min_votes+3) or age > min(.20,self.lib.cfg.fresh)
+                or position_error > self.lib.cfg.track_error):
+            return quality
+        return dict(quality,accepted=True,strong=True,
+                    reference_verification=dict(hash_count=int(count),age=float(age),
+                                                position_error=float(position_error)))
+
     def promote_discovery(self, y, end, discovery, evidence):
-        quality = self.scoped.support(y, end, discovery)
+        quality = self._match_quality(y, end, discovery, evidence)
         expected = self.base.tracker.expected(end)
         follows = (expected is None or
                    (expected[0] == discovery.audio_id and abs(expected[1]-discovery.offset_seconds) < self.lib.cfg.jump)
@@ -249,6 +277,46 @@ class ConversationEngine(CompletionEngine):
             self.base.tracker.accept_verified(discovery, end)
             return True
         return False
+
+    def startup_searching(self):
+        # Once any real utterance anchors a scene, keep the ordinary tracker.
+        return self.state.anchor is None
+
+    def step_probe(self, y, end):
+        """An extra full-library observation can only use existing strong admission.
+
+        Failed probes never update/reset the ordinary tracker or its candidate.
+        They cannot manufacture consecutive weak confirmations between its ticks.
+        """
+        if not self.startup_searching():
+            return False
+        started=time.perf_counter()
+        evidence=self.lib.evidence(y,end)
+        return self.accept_probe(y,end,evidence,started)
+
+    def accept_probe(self,y,end,evidence,started=None):
+        """Commit on the tracker owner, never behind an already processed observation."""
+        if (not self.startup_searching() or
+                (self.base.last_step is not None and end<=self.base.last_step)):
+            return False
+        if started is None:started=time.perf_counter()
+        discovery=evidence.discovery
+        if (discovery is None or discovery.capture_timestamp!=end or evidence.ambiguous
+                or not evidence.can_lock or evidence.query_view is None):
+            return False
+        pcm=audio_view(y,evidence.query_view,getattr(self.lib,'audio_channel_mask',0))
+        if not self.audible(pcm,end):
+            return False
+        if not self.promote_discovery(pcm,end,discovery,evidence):
+            return False
+        tail=pcm[-max(1,round(self.lib.cfg.rate*min(.35,self.lib.cfg.interval))):]
+        self.actual.level=20*np.log10(max(1e-5,float(np.sqrt(np.mean(tail**2)))))
+        self.actual.line=self.base.tracker.line
+        self.base.query_pcm=pcm
+        self.base.last_evidence=evidence
+        self.base.last_step=end
+        self._finish_step(y,end,discovery,started)
+        return self.state.anchor is not None and self.state.anchor.capture_timestamp==end
 
     def caption_deadline(self, line, mode, end):
         if line.state != 'LOCKED':

@@ -1,4 +1,4 @@
-"""Radio/music and both NPC policies must use independently clear channels."""
+"""Broadcast workers mix once; dialogue policies retain independently clear channels."""
 from dataclasses import replace
 import hashlib
 from pathlib import Path
@@ -96,15 +96,16 @@ class StereoResourceTests(unittest.TestCase):
                 self.assertIn(evidence.query_view, ('ch0', 'ch1'))
             finally:
                 compact.close()
+                del compact  # Release mapped files before TemporaryDirectory removes them on Windows.
 
-    def test_multi_resource_workers_receive_and_match_stereo(self):
+    def test_multi_resource_workers_mix_broadcast_only_and_keep_npc_police_stereo(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             lib, y = library(root)
             cfg = lib.cfg
             lib.close()
             db = root/'library.sqlite'
-            engine = MultiEngine([Resource('radio', db, cfg), Resource('npc', db, cfg)])
+            engine = MultiEngine([Resource(rid, db, cfg) for rid in ('music', 'radio', 'podcast', 'npc', 'police_dispatch')])
             try:
                 for channel in engine.channels:
                     self.assertTrue(channel.ready.wait(3))
@@ -117,9 +118,15 @@ class StereoResourceTests(unittest.TestCase):
                     while not all(c.processed_windows > old for c, old in zip(engine.channels, previous)):
                         self.assertLess(time.monotonic(), deadline)
                         threading.Event().wait(.005)
+                # Broadcast sees the actual zero mixed signal; dialogue still
+                # retains each independently audible source channel.
                 for channel in engine.channels:
-                    self.assertEqual(channel.published.line.audio_id, 'target')
-                    self.assertEqual(channel.published.line.state, 'LOCKED')
+                    if channel.resource.id in ('music', 'radio', 'podcast'):
+                        self.assertIsNone(channel.published.line.audio_id)
+                        self.assertNotEqual(channel.published.line.state, 'LOCKED')
+                    else:
+                        self.assertEqual(channel.published.line.audio_id, 'target')
+                        self.assertEqual(channel.published.line.state, 'LOCKED')
             finally:
                 engine.close()
 

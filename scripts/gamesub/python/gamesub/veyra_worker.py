@@ -439,8 +439,15 @@ class _Stream:
                 and 0 <= now-line.match.capture_timestamp <= MAX_AUDIO_AGE_US/1e6):
             # A short source may first lock at its final sample. Select its
             # last cue for reading without changing the actual match/PTS.
+            terminal = display.duration
+            if display.cues:
+                # The stored cue ends at the source rate; the track duration
+                # may round up by one sample at the fingerprint rate.
+                last_end = display.cues[-1][1]
+                if 0 <= terminal-last_end <= 1/self.cfg.rate:
+                    terminal = last_end
             cue_time = min(line.match.capture_timestamp,
-                           line.stamp + display.duration-line.pos-1e-6)
+                           line.stamp + terminal-line.pos-1e-6)
             snapshot = display.snapshot(cue_time)
         cue = ((line.revision, line.audio_id, snapshot['cue_start_seconds'], snapshot['cue_end_seconds'])
                if snapshot['source_text'] or snapshot['translated_text'] else None)
@@ -532,7 +539,19 @@ def _serve_resources(resources, fd, manifest=None, language='zh-Hans', path_issu
     obs = _ObsView()
     server = _start_obs(obs)
     engine = MultiEngine(resources)
-    stream = _Stream(capture_config(resources), obs if server else None)
+    def cadence(resources):
+        cfg=capture_config(resources)
+        broadcast = next((c for c in getattr(engine,'channels',()) if getattr(c,'broadcast',None)), None)
+        if broadcast is not None:
+            from dataclasses import replace
+            cfg=replace(cfg, interval=min(cfg.interval,broadcast.interval), warmup=min(cfg.warmup,broadcast.warmup))
+        if getattr(getattr(engine,'provider',None),'fast_scan',False):
+            from dataclasses import replace
+            # Only the police discovery owner examines the extra ticks.
+            # The other channels retain their own independent resource intervals.
+            return replace(cfg,interval=min(.125,cfg.interval))
+        return cfg
+    stream = _Stream(cadence(resources), obs if server else None)
     try:
         _write('ready', protocol=PROTOCOL_VERSION, audio_protocols=[PROTOCOL_VERSION, AUDIO_PROTOCOL_VERSION],
                channels=[r.id for r in resources], npc_modes=['precision', 'completion'],
@@ -556,7 +575,7 @@ def _serve_resources(resources, fd, manifest=None, language='zh-Hans', path_issu
                         if changed:
                             engine.reconfigure(revised)
                             with stream.cv:
-                                stream.configure_window(capture_config(revised))
+                                stream.configure_window(cadence(revised))
                         if revised and (changed or stamp != manifest_stamp):
                             _write('resources_reloaded', channels=[r.id for r in revised])
                         manifest_stamp = stamp
@@ -580,7 +599,8 @@ def _serve_resources(resources, fd, manifest=None, language='zh-Hans', path_issu
                 window = stream.window(now_us, consumed)
                 if window:
                     parts, end_us, consumed = window
-                    engine.submit(np.concatenate(parts[::-1]), stream.rate, end_us/1e6, stream.channel_mask)
+                    engine.submit(np.concatenate(parts[::-1]), stream.rate, end_us/1e6, stream.channel_mask,
+                                  sample_end=consumed)
                 stream.publish(engine, now_us)
                 channel_issues = []
                 loaded = loading = 0

@@ -3,9 +3,11 @@ from concurrent.futures import Future
 from copy import copy
 from dataclasses import replace
 import hashlib
+import os
 import threading
 import time
-from math import gcd
+import sys
+from math import gcd, isfinite
 
 import numpy as np
 from scipy.signal import resample_poly
@@ -65,8 +67,21 @@ class AudioWindow:
 
 
 class Channel:
-    def __init__(self, resource, npc_mode='precision'):
+    def __init__(self, resource, npc_mode='precision', *, broadcast=None):
         self.resource = resource
+        self.broadcast = broadcast
+        self.stream_stats = {}
+        self.last_stock_submission=None
+        self.stock_pending=False
+        self.tracking_broadcast=False
+        self.broadcast_error = ''
+        self.npc_probe_capable = self.npc_startup = False
+        self.npc_discovery=self.npc_result=None
+        self.interval, self.warmup = resource.config.interval, resource.config.warmup
+        if self.broadcast is not None:
+            from .broadcast_stream import BroadcastStreamEngine
+            self.interval = min(self.interval, BroadcastStreamEngine.interval)
+            self.warmup = min(self.warmup, BroadcastStreamEngine.warmup)
         self.npc_mode = validate_npc_mode(npc_mode)
         self.cv = threading.Condition()
         self.generation = 0
@@ -86,7 +101,12 @@ class Channel:
     def reset(self):
         with self.cv:
             self.generation += 1
-            self.pending = self.last_submitted = None
+            self.pending = self.last_submitted = self.last_stock_submission = None
+            self.stock_pending=self.tracking_broadcast=False
+            self.npc_startup = self.npc_probe_capable and self.npc_mode=='precision'
+            self.npc_result=None
+            if self.npc_discovery is not None:
+                self.npc_discovery.reset()
             self.published = Display()
             self.presentation = None
             self.presentation_token = None
@@ -107,18 +127,62 @@ class Channel:
         with self.cv:
             if self.closed or self.error:
                 return
-            if self.last_submitted is not None and window.end-self.last_submitted < self.resource.config.interval-1e-5:
-                return
-            if len(window.samples)/window.rate < self.resource.config.warmup:
-                return
+            if self.broadcast is not None:
+                # Generate legacy ticks from *submitted* PCM, just as an ordinary
+                # Channel does. Extra early-search ticks cannot evict a pending
+                # legacy window, shift its phase, or enter the queue after lock.
+                cfg=self.resource.config
+                size=len(window.samples)/window.rate
+                stock_due=(size>=cfg.warmup and (self.last_stock_submission is None
+                           or window.end-self.last_stock_submission>=cfg.interval-1e-5))
+                if not stock_due:
+                    if self.tracking_broadcast or (self.pending is not None and self.stock_pending):
+                        return
+                    if size<self.warmup or (self.last_submitted is not None
+                            and window.end-self.last_submitted<self.interval-1e-5):
+                        return
+                if stock_due:
+                    self.last_stock_submission=window.end
+                if not hasattr(window,'broadcast_stock'):
+                    window.broadcast_stock={}
+                window.broadcast_stock[self.resource.id]=stock_due
+                self.stock_pending=stock_due
+            elif self.npc_probe_capable:
+                cfg=self.resource.config
+                size=len(window.samples)/window.rate
+                stock_due=(size>=cfg.warmup and (self.last_stock_submission is None
+                           or window.end-self.last_stock_submission>=cfg.interval-1e-5))
+                if not stock_due:
+                    if (not self.npc_startup or self.npc_mode!='precision'
+                            or size<cfg.warmup):
+                        return
+                    self.npc_discovery.submit(window,{'npc':(self,)})
+                    return
+                if stock_due:
+                    self.last_stock_submission=window.end
+            else:
+                if self.last_submitted is not None and window.end-self.last_submitted < self.interval-1e-5:
+                    return
+                if len(window.samples)/window.rate < self.warmup:
+                    return
             if self.pending is not None:
                 self.replaced_windows += 1
             self.last_submitted = window.end
             self.pending = (self.generation, window)
             self.cv.notify()
 
+    def submit_proposals(self,window,evidence,generation,source='primary'):
+        if source!='npc-startup':return
+        with self.cv:
+            if (self.closed or generation!=self.generation or not self.npc_startup
+                    or self.npc_mode!='precision'):
+                return
+            if self.npc_result is None or window.end>self.npc_result[1].end:
+                self.npc_result=generation,window,evidence
+                self.cv.notify()
+
     def _run(self):
-        lib = None
+        lib = engine = None
         try:
             lib = self.resource.open()
             display = Display()
@@ -130,20 +194,49 @@ class Channel:
                     else:
                         from .conversation import ConversationEngine
                     return ConversationEngine(lib, display)
+                if self.broadcast is not None:
+                    from .broadcast_stream import BroadcastStreamEngine
+                    from .stream_native import StreamNativeError
+                    try:
+                        return BroadcastStreamEngine(lib, display, self.broadcast, self.resource.id)
+                    except (OSError, ValueError, StreamNativeError) as exc:
+                        # Reject the optional index, not this channel's working original library.
+                        self.broadcast_error=f'{type(exc).__name__}: {exc}'
+                        self.stream_stats={'stream_error':self.broadcast_error}
+                        self.interval,self.warmup=self.resource.config.interval,self.resource.config.warmup
+                        self.broadcast=None
+                        print(f'GameSub {self.resource.id} stream unavailable; using original search: {exc}',
+                              file=sys.stderr,flush=True)
+
                 return Engine(lib, display, song_channel=self.resource.id == 'music')
             with self.cv:
                 engine_mode = self.npc_mode
             engine = create_engine(engine_mode)
+            with self.cv:
+                self.npc_probe_capable=(self.resource.id=='npc' and conversation
+                                        and getattr(lib,'native_backend',None) is not None)
+                self.npc_startup=self.npc_probe_capable and engine_mode=='precision'
+                if self.npc_probe_capable:
+                    from .npc_startup import StartupProvider
+                    from .priority_verify import DiscoveryWorker
+                    self.npc_discovery=DiscoveryWorker(StartupProvider(self.resource),source='npc-startup')
+                    if engine_mode=='precision':
+                        self.npc_discovery.reset()  # Open its SQLite on its own thread during warmup.
             generation = -1
             self.ready.set()
             while True:
                 with self.cv:
-                    self.cv.wait_for(lambda: self.closed or self.pending is not None)
+                    self.cv.wait_for(lambda: self.closed or self.pending is not None or self.npc_result is not None)
                     if self.closed:
                         return
-                    current, window = self.pending
+                    evidence=None
+                    if self.pending is not None:
+                        current,window=self.pending
+                        self.pending=None
+                    else:
+                        current,window,evidence=self.npc_result
+                        self.npc_result=None
                     mode = self.npc_mode
-                    self.pending = None
                 if conversation and mode != engine_mode:
                     engine = create_engine(mode)
                     engine_mode = mode
@@ -151,14 +244,36 @@ class Channel:
                     engine.reset()
                     generation = current
                 lib.query_cache = window
+                publish=True
                 try:
                     lib.audio_channel_mask = window.channel_mask
-                    engine.step(window.pcm(lib.cfg, multichannel=getattr(lib, 'accepts_multichannel', False)), window.end)
+                    if self.broadcast is not None:
+                        engine.step_window(window)
+                    else:
+                        # Broadcast content uses one mid mix throughout discovery,
+                        # tracking and transitions. Dialogue retains source channels.
+                        multichannel = (self.resource.id not in ('music', 'radio', 'podcast')
+                                        and getattr(lib, 'accepts_multichannel', False))
+                        pcm=window.pcm(lib.cfg,multichannel=multichannel)
+                        if evidence is not None:
+                            publish=(mode=='precision' and engine.accept_probe(pcm,window.end,evidence))
+                        else:
+                            engine.step(pcm,window.end)
                 finally:
                     lib.query_cache = None
                 with self.cv:
                     self.processed_windows += 1
                     if current == self.generation and not self.closed:
+                        if self.npc_probe_capable:
+                            was_searching=self.npc_startup
+                            self.npc_startup=(mode=='precision' and engine.startup_searching())
+                            if was_searching and not self.npc_startup:
+                                self.npc_discovery.reset()
+                                self.npc_result=None
+                            self.stream_stats=dict(npc_probe_error=self.npc_discovery.error,
+                                npc_probe_windows=self.npc_discovery.processed,
+                                npc_probe_replaced=self.npc_discovery.replaced)
+                    if current == self.generation and not self.closed and publish:
                         # Publish an immutable-in-practice copy; in-flight reset can't resurrect it.
                         published = Display()
                         for name in ('line', 'title', 'duration', 'cues', 'level', 'work_ms', 'music'):
@@ -169,6 +284,11 @@ class Channel:
                             if hasattr(display, name):
                                 setattr(published, name, getattr(display, name))
                         self.published = published
+                        if self.broadcast is not None:
+                            self.tracking_broadcast=engine.tracker.expected(window.end) is not None
+                            self.stream_stats = dict(stream_checks=engine.stream_checks,
+                                stream_accepts=engine.stream_accepts, legacy_steps=engine.legacy_steps,
+                                last_evidence=engine.source, shared_stream_windows=self.broadcast.windows_processed)
                     self.cv.notify_all()
         except BaseException as exc:
             with self.cv:
@@ -177,6 +297,10 @@ class Channel:
                 self.presentation = None
         finally:
             self.ready.set()
+            if self.npc_discovery is not None:
+                self.npc_discovery.close()
+            if self.broadcast is not None and engine is not None:
+                engine.close()
             if lib is not None:
                 lib.close()
 
@@ -264,36 +388,272 @@ class Channel:
             self.thread.join(timeout=2)
 
 
+class PriorityVerifyChannel(Channel):
+    """A resource's sole SQLite/validator owner, with no global discovery loop."""
+    def __init__(self, resource, npc_mode='precision', budget_ms=200.):
+        self.budget_ms = budget_ms
+        self.over_budget_windows = 0
+        self.proposal_pending = {}
+        self.latest_window = None
+        self.anchor = None
+        self.evidence_at = None
+        super().__init__(resource, npc_mode)
+
+    def reset(self):
+        with self.cv:
+            super().reset()
+            self.proposal_pending = {}
+            self.latest_window = None
+            self.anchor = self.evidence_at = None
+
+    def expected_snapshot(self, end):
+        with self.cv:
+            anchor = self.anchor
+            if anchor is not None and 0 <= end-anchor.stamp <= self.resource.config.track_memory:
+                elapsed = None if self.evidence_at is None else end-self.evidence_at
+                return anchor.audio_id, anchor.pos+end-anchor.stamp, elapsed
+        return None
+
+    def submit(self, window, proposals=()):
+        with self.cv:
+            if self.closed or self.error:
+                return
+            self.latest_window = window
+            if self.last_submitted is not None and window.end-self.last_submitted < self.resource.config.interval-1e-5:
+                return
+            # Discovery warmup is not a second gate on an already nominated ID.
+            # The unchanged DCT verifier still decides overlap and can_confirm.
+            if not len(window.samples):
+                return
+            if self.pending is not None:
+                self.replaced_windows += 1
+            self.last_submitted = window.end
+            self.pending = (self.generation, window, tuple(proposals))
+            self.cv.notify()
+
+    def submit_proposals(self, window, proposals, generation, source='primary'):
+        from .priority_verify import CandidateProposal
+        if source not in ('primary', 'rescue'):
+            raise ValueError('unknown discovery source')
+        proposals = tuple(proposals)
+        if any(not isinstance(value, CandidateProposal) for value in proposals):
+            raise ValueError('provider must return CandidateProposal objects')
+        with self.cv:
+            if self.closed or self.error or generation != self.generation:
+                return
+            if self.latest_window is not None and self.latest_window.end-window.end > self.resource.config.fresh:
+                return
+            self.proposal_pending[source] = (generation, window, proposals)
+            self.cv.notify()
+
+    def _run(self):
+        lib = None
+        try:
+            lib = self.resource.open()
+            if not callable(getattr(lib, '_verify', None)) or not callable(getattr(lib, 'verify_candidate', None)):
+                raise ValueError('priority resource lacks the existing DCT/candidate verifier')
+            display = Display()
+            engine = Engine(lib, display)
+            generation = -1
+            self.ready.set()
+            while True:
+                with self.cv:
+                    self.cv.wait_for(lambda: self.closed or self.pending is not None or bool(self.proposal_pending))
+                    if self.closed:
+                        return
+                    # Fresh continuation PCM takes priority over another discovery
+                    # result. With no known ID, verify the delayed proposal first.
+                    continuation = self.pending is not None and (engine.tracker.pending(self.pending[1].end)
+                        is not None or engine.tracker.expected(self.pending[1].end) is not None)
+                    if self.proposal_pending and not continuation:
+                        source = max(self.proposal_pending, key=lambda key: (
+                            self.proposal_pending[key][1].end, key == 'primary'))
+                        current, window, proposals = self.proposal_pending.pop(source)
+                        if self.latest_window is not None and self.latest_window.end-window.end > self.resource.config.fresh:
+                            continue
+                    else:
+                        current, window, proposals = self.pending
+                        self.pending = None
+                if current != generation:
+                    engine.reset()
+                    generation = current
+                lib.query_cache = window
+                try:
+                    lib.audio_channel_mask = window.channel_mask
+                    evidence = engine.step_priority(window.pcm(lib.cfg,
+                        multichannel=getattr(lib, 'accepts_multichannel', False)), window.end,
+                        proposals, budget_ms=self.budget_ms)
+                finally:
+                    lib.query_cache = None
+                with self.cv:
+                    self.processed_windows += 1
+                    self.over_budget_windows = engine.priority_over_budget
+                    if evidence is not None and current == self.generation and not self.closed:
+                        self.anchor = engine.tracker.anchor
+                        self.evidence_at = window.end
+                        published = Display()
+                        for name in ('line', 'title', 'duration', 'cues', 'level', 'work_ms', 'music',
+                                     'source_kind', 'police_status', 'police_report'):
+                            setattr(published, name, getattr(display, name))
+                        self.published = published
+                        if (self.pending is None and self.latest_window is not None
+                                and self.latest_window.end-window.end >= self.resource.config.interval-1e-5
+                                and engine.tracker.pending(self.latest_window.end) is not None):
+                            self.pending = (current, self.latest_window, ())
+                    self.cv.notify_all()
+        except BaseException as exc:
+            with self.cv:
+                self.error = f'{type(exc).__name__}: {exc}'
+                self.published = Display()
+                self.presentation = None
+        finally:
+            self.ready.set()
+            if lib is not None:
+                lib.close()
+
+    def close(self, wait=True):
+        with self.cv:
+            self.proposal_pending = {}
+            self.latest_window = None
+        super().close(wait)
+
+
 class MultiEngine:
-    def __init__(self, resources, npc_mode='precision'):
+    def __init__(self, resources, npc_mode='precision', *, candidate_provider=None,
+                 priority_verify=True, priority_budget_ms=200.):
+        from .recognition_groups import SharedFrontend
+        if not isfinite(priority_budget_ms) or priority_budget_ms<=0:
+            raise ValueError('priority verification budget must be positive')
         self.npc_mode = validate_npc_mode(npc_mode)
+        self.frontend = SharedFrontend()
+        self.broadcast=None
+        shared=os.environ.get('GAMESUB_BROADCAST_STREAM_INDEX')
+        if shared:
+            from .broadcast_stream import BroadcastFront
+            self.broadcast=BroadcastFront(shared)
+        self._provider_override = candidate_provider
+        self._priority_enabled = priority_verify
+        self.priority_budget_ms = priority_budget_ms
+        self.provider_error = ''
+        self.provider = self._make_provider(resources)
         self.npc_mode_revision = 0
-        self.channels = [Channel(r, self.npc_mode) for r in resources]
+        self.channels = [self._new_channel(r) for r in resources]
         self.retired = []
+        self.discovery_retired = []
+        self.discovery = self._new_discovery()
+        self.rescue_discovery = self._new_rescue_discovery()
         self.police = PoliceState()
         self.offset = 0.
+
+    def _make_provider(self, resources):
+        if not self._priority_enabled:
+            return None
+        provider = None
+        try:
+            from .stream_provider import configured_provider
+            provider = self._provider_override if self._provider_override is not None else configured_provider(resources)
+            if provider is None:
+                return None
+            complete = set(provider.complete_resources)
+            existing = {r.id: r for r in resources}
+            if not complete.issubset(existing) or any(existing[rid].backend != 'police_target' for rid in complete):
+                raise ValueError('complete candidate resources do not match target-verifier resources')
+            rescue = getattr(provider, 'rescue_provider', None)
+            if rescue is not None and not set(rescue.complete_resources).issubset(complete):
+                raise ValueError('rescue resources differ from the complete primary index')
+            return provider
+        except Exception as exc:
+            self.provider_error = f'{type(exc).__name__}: {exc}'
+            if provider is not None:
+                for item in (provider, getattr(provider, 'rescue_provider', None)):
+                    if item is not None:
+                        try:
+                            item.close()
+                        except Exception as closing:
+                            self.provider_error += f'; close: {type(closing).__name__}: {closing}'
+            print(f'GameSub priority provider unavailable; using legacy discovery: {self.provider_error}',
+                  file=sys.stderr, flush=True)
+            return None
+
+    def _new_channel(self, resource):
+        if self.provider is not None and resource.id in self.provider.complete_resources:
+            return PriorityVerifyChannel(resource, self.npc_mode, self.priority_budget_ms)
+        return Channel(resource, self.npc_mode,
+                       broadcast=self.broadcast if resource.id in ('radio','music') else None)
+
+    def _new_discovery(self):
+        if self.provider is None:
+            return None
+        from .priority_verify import DiscoveryWorker
+        return DiscoveryWorker(self.provider)
+
+    def _new_rescue_discovery(self):
+        rescue = getattr(self.provider, 'rescue_provider', None)
+        if rescue is None:
+            return None
+        from .priority_verify import DiscoveryWorker
+        return DiscoveryWorker(rescue, source='rescue')
+
+    def _fallback_provider(self, error):
+        self.provider_error = f'{type(error).__name__}: {error}'
+        print(f'GameSub priority provider failed; using legacy discovery: {self.provider_error}',
+              file=sys.stderr, flush=True)
+        self.provider = None
+        for discovery in (self.discovery, self.rescue_discovery):
+            if discovery is not None:
+                discovery.close(wait=False)
+                self.discovery_retired.append(discovery)
+        self.discovery = self.rescue_discovery = None
+        replacement = []
+        for channel in self.channels:
+            if isinstance(channel, PriorityVerifyChannel):
+                channel.close(wait=False)
+                self.retired.append(channel)
+                replacement.append(Channel(channel.resource, self.npc_mode))
+            else:
+                replacement.append(channel)
+        self.channels = replacement
 
     def reconfigure(self, resources):
         self.retired = [c for c in self.retired if c.thread.is_alive()]
         if self.retired:
             raise RuntimeError('Previous resource reload is still closing')
+        if self._provider_override is not None:
+            if list(resources) != [c.resource for c in self.channels]:
+                # Do not close the working provider and then discover that its
+                # externally supplied completeness proof belongs to other data.
+                raise RuntimeError('Changed resources require a new explicit candidate provider')
+            self.reset()
+            return
+        for discovery in (self.discovery, self.rescue_discovery):
+            if discovery is not None:
+                discovery.close()
+                if discovery.thread.is_alive():
+                    raise RuntimeError('Previous candidate provider is still closing')
+        self.discovery = self.rescue_discovery = None
+        self.provider_error = ''
+        self.provider = self._make_provider(resources)
+        self.frontend.reset()
         previous_police = {c.resource.id: c.resource for c in self.channels
                            if getattr(c.resource, 'police_metadata', None) is not None}
         existing = {c.resource.id: c for c in self.channels}
         replacement = []
         for resource in resources:
             old = existing.pop(resource.id, None)
-            if old is not None and old.resource == resource:
+            priority = self.provider is not None and resource.id in self.provider.complete_resources
+            if old is not None and old.resource == resource and isinstance(old, PriorityVerifyChannel) == priority:
                 replacement.append(old)
             else:
                 if old is not None:
                     old.close(wait=False)
                     self.retired.append(old)
-                replacement.append(Channel(resource, self.npc_mode))
+                replacement.append(self._new_channel(resource))
         for old in existing.values():
             old.close(wait=False)
             self.retired.append(old)
         self.channels = replacement
+        self.discovery = self._new_discovery()
+        self.rescue_discovery = self._new_rescue_discovery()
         revised_police = {c.resource.id: c.resource for c in self.channels
                           if getattr(c.resource, 'police_metadata', None) is not None}
         if previous_police != revised_police:
@@ -307,18 +667,50 @@ class MultiEngine:
         for channel in self.channels:
             channel.set_npc_mode(mode, force=changed)
 
-    def submit(self, samples, rate, end, channel_mask=0):
-        window = AudioWindow(samples, rate, end, channel_mask)
-        for channel in self.channels:
-            channel.submit(window)
+    def submit(self, samples, rate, end, channel_mask=0, *, sample_end=None):
+        from .recognition_groups import group_channels
+        window = self.frontend.window(samples, rate, end, channel_mask)
+        window.sample_end = sample_end
+        if self.broadcast is not None:
+            window.broadcast_epoch=self.broadcast.epoch
+        groups = group_channels(self.channels)
+        window.expected = {c.resource.id: value for c in self.channels
+                           if isinstance(c, PriorityVerifyChannel)
+                           and (value := c.expected_snapshot(end)) is not None}
+        if self.discovery is not None:
+            failed = next((c for c in self.channels if isinstance(c, PriorityVerifyChannel) and c.error), None)
+            error = self.discovery.error or (self.rescue_discovery.error if self.rescue_discovery else '') or (
+                f'{failed.resource.id}: {failed.error}' if failed else '')
+            if error:
+                self._fallback_provider(RuntimeError(error))
+                groups = group_channels(self.channels)
+        for channels in groups.values():
+            for channel in channels:
+                if isinstance(channel, PriorityVerifyChannel):
+                    channel.submit(window)
+                else:
+                    channel.submit(window)
+        if self.discovery is not None:
+            self.discovery.submit(window, groups)
+        if self.rescue_discovery is not None:
+            self.rescue_discovery.submit(window, groups)
 
     def reset(self):
         self.police = PoliceState()
+        self.frontend.reset()
+        if self.broadcast is not None:
+            self.broadcast.epoch+=1
+        if self.discovery is not None:
+            self.discovery.reset()
+        if self.rescue_discovery is not None:
+            self.rescue_discovery.reset()
         for channel in self.channels:
             channel.reset()
 
     def snapshot(self, now=None):
         now = time.monotonic() if now is None else now
+        discovery = getattr(self, 'discovery', None)
+        rescue = getattr(self, 'rescue_discovery', None)
         reports=[]
         for channel in self.channels:
             with channel.cv:
@@ -346,11 +738,19 @@ class MultiEngine:
                     audio_id=json_identity(selected),
                     valid_until_us=min((c['valid_until_us'] for c in selected), default=None),
                     diagnostics={c.resource.id: dict(error=c.error, processed=c.processed_windows,
-                                  replaced=c.replaced_windows) for c in self.channels})
+                                  replaced=c.replaced_windows,
+                                  over_budget=getattr(c,'over_budget_windows',0),
+                                  priority=isinstance(c,PriorityVerifyChannel), **getattr(c,'stream_stats',{})) for c in self.channels},
+                    provider_error=getattr(self,'provider_error','') or (discovery.error if discovery else '')
+                        or (rescue.error if rescue else ''))
 
     def close(self):
+        for discovery in self.discovery_retired + [d for d in (self.discovery,self.rescue_discovery) if d]:
+            discovery.close()
+        self.provider = self.discovery = self.rescue_discovery = None
         for channel in self.channels + self.retired:
             channel.close()
+        self.frontend.reset()
 
 
 def json_identity(captions):

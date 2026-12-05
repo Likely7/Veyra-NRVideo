@@ -1,9 +1,11 @@
 """Copy a GameSub manifest into four flat, portable resource directories."""
 import argparse
+from contextlib import closing
 import json
 from pathlib import Path
 import re
 import shutil
+import sqlite3
 import sys
 from tempfile import TemporaryDirectory
 
@@ -60,6 +62,18 @@ def plan_resources(source):
         if row.get('references') is not None:
             raise ValueError(f'{rid}: original references do not belong in a portable resource pack')
         backend = row.get('backend', 'landmark')
+        if rid == 'npc' and backend == 'landmark':
+            database = resolve(row.get('database'))
+            index = database.with_name('npc.postings.index.json')
+            if index.is_file():
+                # Match the runtime's declaration without importing NumPy on a build host.
+                with closing(sqlite3.connect(database.as_uri()+'?mode=ro', uri=True)) as db:
+                    declaration = db.execute("SELECT value FROM meta WHERE key='npc_postings'").fetchone()
+                if declaration is not None:
+                    if declaration[0] != index.name:
+                        raise ValueError('Unknown NPC packed index declaration')
+                    row = dict(row, backend='compact', index=str(index))
+                    backend = 'compact'
         if backend not in ('landmark', 'compact', 'police_target'):
             raise ValueError(f'{rid}: unknown backend {backend!r}')
         if backend == 'police_target' and not row.get('templates'):

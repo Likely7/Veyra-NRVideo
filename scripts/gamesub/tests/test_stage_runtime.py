@@ -56,7 +56,7 @@ class RuntimeStageTests(unittest.TestCase):
             app = root/'app'; app.mkdir()
             (app/'veyra_qml_ui.exe').write_bytes(b'test fixture')
             dest = stage.stage(app, root/'python.zip', root/'libs')
-            self.assertEqual(dest, root/'GameSub')
+            self.assertEqual(dest, (root/'GameSub').resolve())
             self.assertFalse((app/'GameSub').exists())
 
 
