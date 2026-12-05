@@ -1,6 +1,6 @@
 #include "veyra/pipeline/VfgBackend.h"
 #include "veyra/pipeline/VfgOverlap.h"
-#include "veyra/base/CpuThreadPolicy.h"
+#include "veyra/base/CpuThreadApply.h"
 #include "veyra/pipeline/VfgAmpereCompat.h"
 #include "veyra/pipeline/VfgFlowScalePatch.h"
 #include "veyra/pipeline/FrameBatch.h"
@@ -486,10 +486,12 @@ struct VfgBackend::Impl {
             hr(completion->Signal(queuedFence),"release VFG waits after CUDA fault");
     }
     void work(){
-        // Stay at normal so this thread does not inherit the graph owner's
-        // Playback priority. No affinity (i9-9900K schedule). The persistent
-        // CUDA context and the mixed-tier yield timer are the 2.2.4 worker.
-        SetThreadPriority(GetCurrentThread(), veyra::base::win32ThreadPriority(veyra::base::ThreadPriorityClass::Normal));
+        // Playback on purpose, not by inheriting the graph owner. The capture
+        // callback stays on Pro Audio and can still preempt this submit. No
+        // affinity. The persistent CUDA context and the mixed-tier yield timer
+        // are the 2.2.4 worker. The scope drops MMCSS when the thread returns.
+        const veyra::base::ThreadScheduleScope schedule(veyra::base::ThreadRole::VfgWorker);
+        log::info("vfg", schedule.multimediaClass()?"worker schedule=Playback":"worker schedule=Playback unavailable; Win32 base stays normal");
         // Keep the CUDA context bound persistently on this dedicated worker thread
         // (avoids per-subframe cuCtxPushCurrent/cuCtxPopCurrent overhead).
         Current workerCtx(*this,false);

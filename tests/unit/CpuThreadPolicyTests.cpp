@@ -82,6 +82,7 @@ int main() {
     checkRole(ThreadRole::Ui, ThreadPriorityClass::Normal, nullptr, "UI");
     checkRole(ThreadRole::CaptureDelivery, ThreadPriorityClass::Normal, L"Pro Audio", "capture delivery");
     checkRole(ThreadRole::GraphOwner, ThreadPriorityClass::Normal, L"Playback", "graph owner");
+    checkRole(ThreadRole::VfgWorker, ThreadPriorityClass::Normal, L"Playback", "VFG worker");
     checkRole(ThreadRole::AudioRender, ThreadPriorityClass::Normal, L"Pro Audio", "audio");
     checkRole(ThreadRole::LiveDecode, ThreadPriorityClass::Normal, nullptr, "live decode");
     checkRole(ThreadRole::FileDecode, ThreadPriorityClass::Normal, nullptr, "file decode");
