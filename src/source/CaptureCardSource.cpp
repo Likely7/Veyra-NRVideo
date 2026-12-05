@@ -1024,15 +1024,25 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                 recoveryBoundary=true;
                 std::lock_guard lock(mutex);workerFrame=target;++compressedErrors;++dropped;continue;
             }
+            // av_frame_clone only refs the decoder surface. Doing it under the
+            // source mutex kept the callback from queueing the next packet and
+            // the reader from taking the previous frame for the length of the
+            // allocation. The free of a replaced unread surface stays outside
+            // for the same reason. The published pointer is unchanged.
+            AVFrame* cloned=hardware?av_frame_clone(decodedFrame):nullptr;
+            AVFrame* replacedHardware=nullptr;
+            bool hardwareCloneFailed=false;
             {
                 std::lock_guard lock(mutex);
                 if(hardware){
-                    AVFrame* cloned=av_frame_clone(decodedFrame);
-                    if(!cloned){++compressedErrors;workerFrame=target;continue;}
-                    if(pending)++dropped;          // mailbox semantics: newest wins
-                    if(pendingHardware)av_frame_free(&pendingHardware);
-                    pendingHardware=cloned;
-                    workerFrame=target;
+                    if(!cloned){++compressedErrors;workerFrame=target;hardwareCloneFailed=true;}
+                    else{
+                        if(pending)++dropped;          // mailbox semantics: newest wins
+                        replacedHardware=pendingHardware;
+                        pendingHardware=cloned;
+                        cloned=nullptr;
+                        workerFrame=target;
+                    }
                 }else{
                     // The caller only releases its frame on the next read, so
                     // a replaced pending frame goes back to the pool instead of
@@ -1041,6 +1051,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                     pendingFrame=target;
                     if(!compressedFree.empty()){workerFrame=compressedFree.back();compressedFree.pop_back();}
                 }
+                if(hardwareCloneFailed)continue;
                 pendingIsHardware=hardware;
                 pendingDiscontinuity=(pending&&pendingDiscontinuity)||stamp.bad||recoveryBoundary;
                 recoveryBoundary=false;
@@ -1051,6 +1062,8 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                 // Signal under mutex so readWithWait()'s ResetEvent can never race ahead of SetEvent.
                 if(frameEvent)SetEvent(frameEvent);
             }
+            if(replacedHardware)av_frame_free(&replacedHardware);
+            if(cloned)av_frame_free(&cloned);
             wake.notify_one();decodeWake.notify_one();
         }
     }
@@ -1089,6 +1102,18 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                 if(signalProbeEnabled&&arrival>=nextSignalProbe){nextSignalProbe=arrival+std::chrono::seconds(1);probeNow=true;}}
             if(probeNow)signalSample=sampleCaptureSignal(layout,data,size_t(sample->GetActualDataLength()));
             if(staged)stagedOk=writeCaptureFrame(layout,data,size_t(sample->GetActualDataLength()),*staged,verticalFlip.load(),pictureCompare.load(std::memory_order_relaxed)?&pictureReference:nullptr,&commitPicture,canSkipRepeatCopy?&skippedRepeatCopy:nullptr,unreadPictureId);
+        }
+        // Same split as the native path above. Receive already holds the pin
+        // mutex, so the next sample cannot start until this callback returns,
+        // and the bytes below cannot be reordered with another callback. The
+        // source mutex is what the decode worker needs to publish. Holding it
+        // across this memcpy delayed that publish by the copy.
+        std::vector<uint8_t> compressedPayload;
+        if(valid&&compressedPath){
+            {std::lock_guard lock(mutex);compressedPayload=takePayload();}
+            const auto* payload=reinterpret_cast<const uint8_t*>(data);
+            const size_t payloadBytes=size_t(sample->GetActualDataLength());
+            compressedPayload.assign(payload,payload+payloadBytes);
         }
         {
             std::lock_guard lock(mutex);
@@ -1132,11 +1157,9 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                 // Compressed payloads are decoded by our own backend instead of
                 // being expanded by the system graph's decoder/color converter.
                 if(compressedPath){
-                    // MPEG chain: the callback only copies the compressed
-                    // payload; the decode worker produces the NV12 frame.
-                    const auto* payload=reinterpret_cast<const uint8_t*>(data);
-                    const size_t bytes=size_t(sample->GetActualDataLength());
-                    CompressedSample entry;entry.payload=takePayload();entry.payload.assign(payload,payload+bytes);
+                    // The bytes were copied above, outside this mutex. The
+                    // decode worker produces the NV12 or hardware frame.
+                    CompressedSample entry;entry.payload=std::move(compressedPayload);
                     const auto overflow=capturePacketOverflow(compressedQueue.size(),compressedQueueLimit,codec==CaptureCodec::Mjpeg);
                     if(overflow!=CapturePacketOverflow::Keep){
                         // MJPEG is intra-only: dropping a queued packet skips one picture and
