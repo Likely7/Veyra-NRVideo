@@ -8037,20 +8037,6 @@
       "tr": "Windows HDR kapalı"
     },
     {
-      "zh": "Windows 不允许 Veyra 使用麦克风，请在 设置 → 隐私和安全性 → 麦克风 中允许桌面应用访问",
-      "src": "src/engine/MicrophoneCapture.cpp",
-      "zh-TW": "Windows 不允許 Veyra 使用麥克風，請在 設定 → 隱私權與安全性 → 麥克風 中允許桌面應用程式存取",
-      "en": "Windows does not let Veyra use the microphone; allow desktop apps in Settings → Privacy & security → Microphone",
-      "ja": "Windows が Veyra のマイク使用を許可していません。設定 → プライバシーとセキュリティ → マイク でデスクトップ アプリのアクセスを許可してください",
-      "ko": "Windows에서 마이크 접근을 허용하지 않았습니다. 설정 → 개인 정보 및 보안 → 마이크에서 데스크톱 앱의 접근을 허용하세요.",
-      "es": "Windows no permite que Veyra use el micrófono; permitir aplicaciones de escritorio en Ajustes → Privacidad & seguridad → Micrófono",
-      "fr": "Windows ne permet pas à Veyra d'utiliser le microphone; permettre des applications de bureau dans Paramètres → Confidentialité et sécurité → Microphone",
-      "de": "Windows lässt Veyra das Mikrofon nicht benutzen; erlaubt Desktop-Apps in Einstellungen → Datenschutz & Sicherheit → Mikrofon",
-      "pt-BR": "O Windows não permite que Veyra use o microfone; permite aplicativos de desktop em Configurações → Privacidade e segurança → Microfone",
-      "ru": "Windows не позволяет Veyra использовать микрофон; разрешить настольные приложения в настройках → Конфиденциальность и безопасность → Микрофон",
-      "tr": "Windows, Veyra'nın mikrofonu kullanmasına izin vermiyor; Ayarlar → Gizlilik ve güvenlik → Mikrofon bölümünde masaüstü uygulamalarına izin verin"
-    },
-    {
       "zh": "Windows 实时字幕需要 Windows 11 22H2 或更新版本",
       "src": "src/ui/LiveTranslation.cpp",
       "zh-TW": "Windows 即時字幕需要 Windows 11 22H2 或更新版本",
@@ -32074,20 +32060,6 @@
       "pt-BR": "O dispositivo selecionado não foi encontrado. Verifique a conexão e atualize a lista de dispositivos de captura.",
       "ru": "Выбранное устройство не найдено. Проверьте подключение и обновите список устройств захвата.",
       "tr": "Seçilen cihaz bulunamadı. Bağlantıyı kontrol edip yakalama cihazı listesini yenileyin."
-    },
-    {
-      "zh": "找不到所选麦克风，请插回设备或重新选择",
-      "src": "src/engine/MicrophoneCapture.cpp",
-      "zh-TW": "找不到所選麥克風，請插回裝置或重新選擇",
-      "en": "The chosen microphone is not found; plug it back in or choose another",
-      "ja": "選択したマイクが見つかりません。接続し直すか、別のデバイスを選んでください",
-      "ko": "선택한 마이크를 찾을 수 없습니다. 다시 연결하거나 다른 것을 선택하세요",
-      "es": "El micrófono elegido no se encuentra; conectarlo de nuevo o elegir otro",
-      "fr": "Le microphone choisi n'est pas trouvé; branchez-le ou choisissez un autre microphone",
-      "de": "Das gewählte Mikrofon wird nicht gefunden; Stecken Sie es wieder ein oder wählen Sie ein anderes",
-      "pt-BR": "O microfone escolhido não é encontrado; conecte-o de volta ou escolha outro",
-      "ru": "Выбранный микрофон не найден, подключите его обратно или выберите другой.",
-      "tr": "Seçilen mikrofon bulunamadı; yeniden takın ya da başka birini seçin"
     },
     {
       "zh": "找不到美乐威运行库 LibMWCapture.dll（应在软件的 runtime\\magewell 文件夹里，或装美乐威驱动/SDK）",
@@ -65142,34 +65114,6 @@
       "pt-BR": "Microfone ativado",
       "ru": "Микрофон включён",
       "tr": "Mikrofon açık"
-    },
-    {
-      "zh": "麦克风无法录音（0x{:08X}）",
-      "src": "src/engine/MicrophoneCapture.cpp",
-      "zh-TW": "麥克風無法錄音（0x{:08X}）",
-      "en": "The microphone cannot record (0x{:08X})",
-      "ja": "マイクで録音できません（0x{:08X}）",
-      "ko": "마이크가 녹음할 수 없습니다. (0x{:08X})",
-      "es": "El micrófono no puede grabar (0x {:08X})",
-      "fr": "Le microphone ne peut pas enregistrer (0x {:08X})",
-      "de": "Das Mikrofon kann nicht aufnehmen (0x {:08X})",
-      "pt-BR": "O microfone não pode gravar (0x {:08X})",
-      "ru": "Микрофон не может записывать (0x{:08X})",
-      "tr": "Mikrofon kayıt yapamıyor (0x{:08X})"
-    },
-    {
-      "zh": "麦克风被其他程序独占，请关闭独占模式后再试",
-      "src": "src/engine/MicrophoneCapture.cpp",
-      "zh-TW": "麥克風被其他程式獨占，請關閉獨占模式後再試",
-      "en": "Another program holds the microphone exclusively; turn off its exclusive mode and try again",
-      "ja": "別のプログラムがマイクを排他使用しています。排他モードをオフにしてからもう一度お試しください",
-      "ko": "다른 프로그램이 마이크를 독점 사용 중입니다. 단독 모드를 끄고 다시 시도하세요.",
-      "es": "Otro programa mantiene el micrófono exclusivamente; apaga su modo exclusivo e intenta de nuevo",
-      "fr": "Un autre programme tient le microphone exclusivement; éteignez son mode exclusif et essayez à nouveau",
-      "de": "Ein anderes Programm hält das Mikrofon exklusiv; schalten Sie den exklusiven Modus aus und versuchen Sie es erneut",
-      "pt-BR": "Outro programa detém o microfone exclusivamente; desligue seu modo exclusivo e tente novamente",
-      "ru": "Другая программа держит микрофон исключительно; выключите его эксклюзивный режим и попробуйте снова.",
-      "tr": "Başka bir program mikrofonu özel olarak tutuyor; özel modunu kapatıp tekrar deneyin"
     },
     {
       "zh": "麦克风设备",
