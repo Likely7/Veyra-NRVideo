@@ -14,9 +14,10 @@ enum class NvidiaLowLatency : unsigned { Off=0, On=1 };
 // Legacy value 2 selected On + Boost; keep the opt-in, but never enable Boost.
 constexpr NvidiaLowLatency savedNvidiaLowLatency(int value){return value==1||value==2?NvidiaLowLatency::On:NvidiaLowLatency::Off;}
 struct PresentationSettings {
-    // Low-latency queue: DXGI maximum frame latency 1 instead of 3.
-    // Native NVIDIA Reflex is selected separately below. Reduces queueing,
-    // which cannot be measured on this machine - do not claim a figure for it.
+    // One in-flight batch on live preview when set. It does not by itself
+    // change DXGI MaximumFrameLatency: that is 1 only while explicit VSync
+    // waits on the latency object, and 3 for Automatic and Tearing
+    // (PresentLatency.h). Native NVIDIA Reflex is selected separately.
     bool enabled=false;
     PacingMode mode=PacingMode::LowQueue;  // deprecated, see above
     DisplaySync display=DisplaySync::Automatic;

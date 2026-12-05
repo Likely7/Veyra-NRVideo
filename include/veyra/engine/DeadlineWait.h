@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include "veyra/Log.h"
+#include "veyra/engine/PresentLatency.h"
 namespace veyra::engine {
 class DeadlineWait {
 public:
@@ -20,7 +21,7 @@ public:
     // Long waits still sleep; this is not used for fence/capacity polling.
     template<class Cancel>
     bool until(int64_t deadline,HANDLE wakeEvent,HANDLE secondEvent,Cancel&& cancelled){
-        constexpr int64_t tail100ns=10000; // at most 1 ms of one CPU core
+        constexpr int64_t tail100ns=kPreciseWakeTail100ns; // at most 1 ms of one CPU core
         auto remaining=deadline-now100ns();
         if(remaining<=0||cancelled())return false;
         if(remaining>tail100ns){

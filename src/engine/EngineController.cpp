@@ -13,6 +13,7 @@
 #include "veyra/engine/DeadlineWait.h"
 #include "veyra/engine/EnhancementDelayEstimate.h"
 #include "veyra/engine/LiveGpuScheduler.h"
+#include "veyra/engine/PresentLatency.h"
 #include "veyra/engine/LivePresentationResetPolicy.h"
 #include "veyra/engine/TimingWindow.h"
 #include "veyra/engine/FrameFlowWindow.h"
@@ -2845,6 +2846,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(liveScheduler&&!transaction){
                     const auto enhancementPending=[&]{
                         const bool fgRunning=options.fg;
+                        // Ready-driven capture keeps the mailbox free while a batch
+                        // is still queued to present. Low-queue and VSync already
+                        // waited here; Automatic only waited on the GPU fence, so a
+                        // present hold could commit the next sample early. The
+                        // queued batch still presents on its own deadline. Streams
+                        // and file playback keep their lookahead.
+                        if(deferMailboxWhilePresentQueued(cardTiming||isScreen,fgRunning,liveScheduler->occupancy()))return true;
                         if(presentationEffective.enabled&&!fgRunning&&(isCapture||!fileAwaitingVideo)&&liveScheduler->occupancy()>=1)return true;
                         // Explicit VSync, live, no generation: throttle only before the
                         // read. A frame read while the display queue is full would wait
@@ -4091,7 +4099,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     auto step=std::make_shared<LiveStepState>();
                     watch->jobStart=step->readyStart;
                     const bool submitThenPresent=(isCapture&&presenter->xessActive()&&!xessPresentAfterReady)||
-                        (physicalCapture&&!options.fg&&presenter->independentQueue()&&!capturePresentAfterReady);
+                        presentBeforeCpuFence(physicalCapture,options.fg,presenter->independentQueue(),capturePresentAfterReady);
                     for(unsigned i=0;i<out.batch.count;++i)if(out.batch.frames[i].kind!=pipeline::FrameKind::Generated||out.batch.frames[i].validity==pipeline::GenerationValidity::Valid)++step->remaining;
                     const double sourceIntervalMs=double(isCapture?liveInterval:liveSourceInterval100ns(pkt.duration,activeSource->info().averageFps))/10000;
                     const auto baselineReady=pkt.decodedHost100ns>0?pkt.decodedHost100ns:captureArrival;
@@ -4126,7 +4134,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             if(privateTrace)traceCpu("ReadyWait",batch.batch,host100ns(watch->readyObserved),s.readyMs);
                         }
                         if(!isCapture&&fileAwaitingVideo&&!seekPreviewPending&&!fileInputEnded&&
-                           (liveScheduler->occupancy()<2||!pendingCompletions.empty()))return {State::Pending,now+2000};
+                           (liveScheduler->occupancy()<2||!pendingCompletions.empty())){const auto retry=gpuFenceRetry(now);return {State::Pending,retry.wakeAt,retry.precise};}
                         if(!isCapture&&audioStarted&&fileAudioAlignPending){
                             if(audioPipe.endpointRecovering())return {State::Pending,now+10000};
                             const double ptsMs=double(batch.batch.b100ns)/10000,media=audio.mediaTimeMs();
@@ -4156,7 +4164,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                     return {State::Failed};
                                 }
                                 s.seenUnfinished[s.next]=true;
-                                return {State::Pending,host100ns()+2000};
+                                const auto retry=gpuFenceRetry(host100ns());
+                                return {State::Pending,retry.wakeAt,retry.precise};
                             }
                             if(readiness==PreviewFrameReadiness::Invalid){
                                 if(privateTrace)traceSubframe(diagnostics::TraceKind::Discarded,batch.batch,item,decisionTime,unsigned(readiness),0,"Invalid",false);
@@ -4235,7 +4244,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                         ++generatedDropCapacity;++s.dropped;++s.handled;++s.next;s.deadlineStart.reset();s.capacityStart.reset();continue;
                                     }
                                 }
-                                return {State::Pending,optionalNow+2000};
+                                const auto retry=gpuFenceRetry(optionalNow);
+                                return {State::Pending,retry.wakeAt,retry.precise};
                             }
                             if(privateTrace&&s.capacityStart)traceCpu("DisplayCapacityWait",batch.batch,optionalNow,elapsedMs(*s.capacityStart),&item);
                             s.capacityStart.reset();
