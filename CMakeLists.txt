@@ -1713,7 +1713,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     add_dependencies(veyra_qml_ui veyra_libdovi_runtime)
   endif()
   # The QML copy is its own always-run step rather than a POST_BUILD of the link:
-  # its two long E:/project paths on the link statement pushed that command past
+  # its two long E:/项目 (non-ASCII) paths on the link statement pushed that command past
   # CMake's response-file threshold, and link.exe reads response files in the
   # ANSI code page (the UTF-8 Qt library paths then fail to open).
   add_custom_target(veyra_qml_files ALL
